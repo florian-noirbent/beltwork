@@ -142,8 +142,8 @@ Session rotation: a session token is never carried across a sign-in or a change 
 ## 1.3 Station
 
 Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every route returns
-`401 unauthorized` without a session. Every `200` body is `stationSnapshotResponseSchema`. The two
-commands, `createBuilding` and `updateBuilding`, are idempotent: they take an optional
+`401 unauthorized` without a session. Every `200` body is `stationSnapshotResponseSchema`. The three
+commands, `createBuilding`, `updateBuilding` and `discardGoods`, are idempotent: they take an optional
 `Idempotency-Key` header and also return `422 idempotency_key_reused` (section 1.10).
 
 | Method  | Path                                | Contract         | Purpose                                                                              | Input schemas                                                                   | Errors                                                                                                                                                                                                                                                                                                                                              |
@@ -151,6 +151,7 @@ commands, `createBuilding` and `updateBuilding`, are idempotent: they take an op
 | `GET`   | `/v1/station`                       | `getStation`     | Settle the station and return its snapshot.                                          | none                                                                            | `404 station_not_found`                                                                                                                                                                                                                                                                                                                             |
 | `POST`  | `/v1/station/buildings`             | `createBuilding` | Start a construction in an empty slot.                                               | body `createStationBuildingRequestSchema`                                       | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused`, `429 rate_limited`                                                               |
 | `PATCH` | `/v1/station/buildings/:buildingId` | `updateBuilding` | Upgrade a building to its next level, or cancel its running construction or upgrade. | params `stationBuildingParamsSchema`, body `updateStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_under_construction \| building_already_upgrading \| max_level_reached \| prerequisite_not_met \| life_support_level_too_low \| construction_queue_full \| insufficient_resources \| construction_not_running`, `422 idempotency_key_reused`, `429 rate_limited` |
+| `POST`  | `/v1/station/inventory/discard`     | `discardGoods`   | Throw goods of the inventory away for nothing, which frees storage.                  | body `discardGoodsRequestSchema`                                                | `400 invalid_payload`, `404 station_not_found`, `409 insufficient_inventory`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                                                                                                                                                      |
 
 Every route of this section settles the station before it answers (ADR-0003): in one transaction
 it locks the station, brings it to the clock time, applies the command if there is one, saves the
@@ -281,6 +282,29 @@ cancelled. Two cancels of one station run one after the other under the station 
 first refunds: the second answers `404 building_not_found` for a cancelled construction and
 `409 construction_not_running` for a cancelled upgrade.
 
+### Discard Goods Request
+
+`POST /v1/station/inventory/discard` with the body `discardGoodsRequestSchema`, a resource and a
+whole number of units of at least 1:
+
+```json
+{
+  "resource_key": "metals",
+  "amount": 200
+}
+```
+
+The units leave the inventory for good and nothing is paid for them. It is the way out for a station
+over its storage capacity (ADR-0007, section 8) with goods that no hub buys. The command
+(`discardGoods` in `packages/domain/src/station/commands/discard.ts`) runs in the settle, at the
+clock time. `amount` is the most to discard: the station may have burned or used some units since the
+client read its snapshot, so it discards what it holds when that is less, and answers
+`409 insufficient_inventory` only when it holds none (or the resource does not exist).
+
+The settle then runs the factory start pass, so a job that waited for storage may start (ADR-0006,
+section 6), and the journal gets a `station.inventory.discarded.v1` entry (`info`, such as
+`Discarded Metals x200.`) with the units that left.
+
 ### Station Snapshot Response Shape
 
 `stationSnapshotResponseSchema`, used by:
@@ -288,6 +312,7 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
 - `GET /v1/station`
 - `POST /v1/station/buildings`
 - `PATCH /v1/station/buildings/:buildingId`
+- `POST /v1/station/inventory/discard`
 - `PUT /v1/station/buildings/:buildingId/production`
 - `DELETE /v1/station/buildings/:buildingId/production`
 - `POST /v1/mining/operations`
@@ -843,6 +868,7 @@ Query parameters, all optional and each given at most once:
   `station.trade.trip.committed.v1`, `station.trade.trip.arrived.v1`,
   `station.trade.trip.returned.v1`, `station.contract.delivery.committed.v1`,
   `station.contract.reward.received.v1`, `station.contract.delivery.returned.v1`,
+  `station.inventory.discarded.v1`,
   `station.factory.batch.finished.v1`, `station.factory.blocked.v1`,
   `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1` and
   `station.constraint.supply.v1`. Any other value answers
@@ -1251,7 +1277,7 @@ because each one takes a freighter of the Trade Dock.
 A command a client may need to send again, because it does not know whether the first request ran
 (the connection dropped, a proxy answered `504`), is marked `idempotent: true` in its contract.
 Today these are `POST /v1/station/buildings`, `PATCH /v1/station/buildings/:buildingId`,
-`PUT` and `DELETE /v1/station/buildings/:buildingId/production`, `POST /v1/mining/operations`,
+`POST /v1/station/inventory/discard`, `PUT` and `DELETE /v1/station/buildings/:buildingId/production`, `POST /v1/mining/operations`,
 `PATCH /v1/mining/operations/:operationId` and `POST /v1/trade/trips`. Each later command
 route is idempotent from its first version (roadmap, section 3.7).
 

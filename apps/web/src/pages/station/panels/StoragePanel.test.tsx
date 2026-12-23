@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
 import { buildBuildingRow, buildStationPanelContext } from '../../../test/fixtures/stationRows'
 import type { StationPanelContext } from './types'
@@ -78,6 +78,58 @@ describe('StoragePanel', () => {
 
     expect(screen.queryByRole('link', { name: /^Sell / })).toBeNull()
     expect(screen.getByText('Build a Trade Dock to sell goods at the hubs.')).toBeInTheDocument()
+  })
+
+  it('discards everything held of a resource once the player confirms it', () => {
+    const onDiscardGoods = vi.fn(async () => {})
+    renderStorage({ onDiscardGoods })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Water Ice' }))
+    const form = screen.getByRole('form', { name: 'Discard Water Ice' })
+    expect(within(form).getByLabelText('Units to discard')).toHaveFocus()
+    expect(
+      within(form).getByText('Discarded goods are gone for good, and nothing is paid for them.'),
+    ).toBeInTheDocument()
+    expect(onDiscardGoods).not.toHaveBeenCalled()
+    fireEvent.click(within(form).getByRole('button', { name: 'Discard 1,200' }))
+
+    expect(onDiscardGoods).toHaveBeenCalledExactlyOnceWith('water', 1_200)
+    expect(screen.queryByRole('form')).toBeNull()
+  })
+
+  it('discards the amount the player types, and none above what the station holds', () => {
+    const onDiscardGoods = vi.fn(async () => {})
+    renderStorage({ onDiscardGoods })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Metals' }))
+    const form = screen.getByRole('form', { name: 'Discard Metals' })
+    const amount = within(form).getByLabelText('Units to discard')
+    fireEvent.change(amount, { target: { value: '41' } })
+    expect(amount).toBeInvalid()
+    expect(within(form).getByText('A whole number from 1 to 40.')).toBeInTheDocument()
+    expect(within(form).getByRole('button', { name: 'Discard' })).toBeDisabled()
+
+    fireEvent.change(amount, { target: { value: '15' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Discard 15' }))
+    expect(onDiscardGoods).toHaveBeenCalledExactlyOnceWith('metals', 15)
+  })
+
+  it('keeps the goods when the player does not confirm', () => {
+    const onDiscardGoods = vi.fn(async () => {})
+    renderStorage({ onDiscardGoods })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Metals' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }))
+
+    expect(screen.queryByRole('form')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Discard Metals' })).toHaveFocus()
+    expect(onDiscardGoods).not.toHaveBeenCalled()
+  })
+
+  it('offers no discard of a resource the station has none of', () => {
+    renderStorage({ inventory: [{ resourceKey: 'metals', amount: 0 }] })
+
+    expect(screen.queryByRole('button', { name: 'Discard Metals' })).toBeNull()
   })
 
   it('says nothing about selling with an empty inventory', () => {

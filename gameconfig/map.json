@@ -13,7 +13,8 @@
   },
   "station_spawn_rules": {
     "mode": "random",
-    "avoid_overlap_radius": 120
+    "avoid_overlap_radius": 120,
+    "min_border_distance": 1000
   },
   "asteroid_spawn_rules": {
     "template_selection": "weighted_random",
@@ -21,7 +22,7 @@
     "seed": "beltwork-belt",
     "top_up_interval_sec": 3600,
     "station_scan_guarantee": {
-      "enabled": false,
+      "enabled": true,
       "min_asteroids": 1
     }
   }

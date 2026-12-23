@@ -181,7 +181,7 @@ describe('BuildingPanelShell', () => {
     expect(screen.getByText('Time left: 30s')).toBeInTheDocument()
   })
 
-  it('cancels the running upgrade on click and says the full cost comes back', () => {
+  it('asks for a confirmation before it cancels the running upgrade', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-03-12T17:01:00.000Z'))
     const onCancelConstruction = vi.fn(async () => {})
@@ -199,10 +199,38 @@ describe('BuildingPanelShell', () => {
       screen.getByText('Cancelling gives the full cost back to the station.'),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel upgrade' }))
-    expect(onCancelConstruction).toHaveBeenCalledWith(fixtureId(201))
+
+    expect(screen.getByRole('group', { name: 'Cancel this upgrade?' })).toBeInTheDocument()
+    expect(onCancelConstruction).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, cancel' }))
+    expect(onCancelConstruction).toHaveBeenCalledExactlyOnceWith(fixtureId(201))
   })
 
-  it('cancels a construction on click', () => {
+  it('keeps the upgrade when the player does not confirm, with the focus on the safe answer', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-12T17:01:00.000Z'))
+    const onCancelConstruction = vi.fn(async () => {})
+    renderShell(
+      {
+        status: 'upgrading',
+        upgrade_started_at: '2026-03-12T17:00:00.000Z',
+        upgrade_finish_at: '2026-03-12T17:04:00.000Z',
+        next_level: NEXT_LEVEL,
+      },
+      buildStationPanelContext({ onCancelConstruction }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upgrade' }))
+    const keep = screen.getByRole('button', { name: 'Keep upgrade' })
+    expect(keep).toHaveFocus()
+    fireEvent.click(keep)
+
+    expect(screen.getByRole('button', { name: 'Cancel upgrade' })).toHaveFocus()
+    expect(screen.queryByRole('group', { name: /cancel this/i })).not.toBeInTheDocument()
+    expect(onCancelConstruction).not.toHaveBeenCalled()
+  })
+
+  it('cancels a construction once confirmed', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-03-12T17:00:30.000Z'))
     const onCancelConstruction = vi.fn(async () => {})
@@ -218,6 +246,7 @@ describe('BuildingPanelShell', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel construction' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, cancel' }))
     expect(onCancelConstruction).toHaveBeenCalledWith(fixtureId(201))
   })
 
@@ -237,7 +266,8 @@ describe('BuildingPanelShell', () => {
       upgrade_finish_at: '2026-03-12T17:04:00.000Z',
       next_level: NEXT_LEVEL,
     })
-    expect(screen.getByRole('button', { name: 'Cancel upgrade' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upgrade' }))
+    expect(screen.getByRole('button', { name: 'Yes, cancel' })).toBeInTheDocument()
 
     act(() => {
       vi.advanceTimersByTime(1_000)

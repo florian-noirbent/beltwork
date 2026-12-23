@@ -343,7 +343,7 @@ export type StationMiningRig = z.infer<typeof stationMiningRigSchema>
 
 /**
  * The player's station. Returned by `GET /v1/station` and by every command that changes the
- * station (build, upgrade, start and stop production, start and recall mining), so the client
+ * station (build, upgrade, discard, start and stop production, start and recall mining), so the client
  * replaces its state with it.
  *
  * - `mining_rig_capacity` is the rigs the mining docks can have out at once, 0 without built
@@ -429,6 +429,18 @@ export const updateStationBuildingRequestSchema = z.discriminatedUnion('action',
 
 export type UpdateStationBuildingRequest = z.infer<typeof updateStationBuildingRequestSchema>
 
+/**
+ * `POST /v1/station/inventory/discard` body: the resource to throw away and the most units of it.
+ * The station discards what it holds when that is less than `amount`, since it may have burned or
+ * used some since the client read its snapshot.
+ */
+export const discardGoodsRequestSchema = z.object({
+  resource_key: z.string().min(1),
+  amount: z.int().min(1),
+})
+
+export type DiscardGoodsRequest = z.infer<typeof discardGoodsRequestSchema>
+
 /** `404 station_not_found`: the player has no station. */
 export const stationNotFoundErrorSchema = apiErrorSchema(['station_not_found'])
 
@@ -494,6 +506,24 @@ export const stationRoutes = {
         'insufficient_resources',
         'construction_not_running',
       ]),
+      422: idempotencyKeyReusedErrorSchema,
+      429: rateLimitedErrorSchema,
+    },
+  },
+  discardGoods: {
+    method: 'POST',
+    path: '/v1/station/inventory/discard',
+    summary:
+      'Throw goods of the inventory away for nothing, which frees storage. Answers with the station snapshot.',
+    body: discardGoodsRequestSchema,
+    idempotent: true,
+    rateLimit: 'write',
+    responses: {
+      200: stationSnapshotResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      404: stationNotFoundErrorSchema,
+      409: apiErrorSchema(['insufficient_inventory']),
       422: idempotencyKeyReusedErrorSchema,
       429: rateLimitedErrorSchema,
     },

@@ -327,7 +327,8 @@ What this feature owns:
 
 - API-to-frontend model mapping (`snake_case` -> `camelCase`)
 - Station build, upgrade and cancel calls (`cancelStationConstruction(buildingId)` sends
-  `PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`)
+  `PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`), and the discard call
+  (`discardGoods(resourceKey, amount)` sends `POST /v1/station/inventory/discard`)
 - Mining start and recall calls (`POST /v1/mining/operations`,
   `PATCH /v1/mining/operations/:operationId`)
 - Map snapshot fetch and asteroid scan call. `fetchMapSnapshot(area?)` takes an optional
@@ -550,7 +551,8 @@ Files:
   of the map's hub panel that the market page reads (roadmap item `P7-09`).
 - `sellShortcut.ts`: the "Sell" shortcut of the storage panel (roadmap item `P7-05`).
   `marketSellPath` builds `/market?sell=<resourceId>` (`MARKET_SELL_PARAM`), `hubForSale` picks the
-  hub with the highest bid among those that buy the resource now (the first on a tie), and
+  hub with the shortest trip among those that buy the resource now for at least 90 percent of the
+  best bid (then the highest bid, then the first), and
   `saleShortcutTripBuilderState` is the first state of the trip builder with one sale line, built
   with the builder's own reducer. The line's quantity is `saleShortcutQuantity`: the least of what
   the station holds, the `cargo_units` of one leg and what the hub buys before its stock is full.
@@ -749,7 +751,7 @@ Owns:
   `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
 - Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
   `buildBuildingInSlot`, `upgradeBuildingById`, `cancelConstructionById` (cancel a running
-  construction or upgrade), `startProductionInBuilding`,
+  construction or upgrade), `discardInventoryGoods`, `startProductionInBuilding`,
   `stopProductionInBuilding`, `deployMiningRigToAsteroid` (start a mining operation),
   `recallMiningOperationById`, selection setters
 - Live clock: `uiNowMs`, the time that mining progress and factory cycle progress are drawn for
@@ -760,7 +762,7 @@ Important behavior:
 - Loads station snapshot and map snapshot on mount
 - Applies snapshot through `applyStationSnapshot`
 - Reconciles selected map element when map refresh changes entity set (`selectionOnMap`)
-- Station actions (build, upgrade, cancel, start and stop production, start and recall mining) run
+- Station actions (build, upgrade, cancel, discard, start and stop production, start and recall mining) run
   through one helper, `runStationCommand`, which marks an action pending, applies the station
   snapshot the API answers and lets a failure reach the caller. The asteroid scan is called by the asteroid panel, which then calls
   `refreshMapSnapshot`.
@@ -1213,7 +1215,10 @@ inside it and never compete with the shell's drawer, backdrop and banners. The e
 its size never depends on the canvas drawn in it. The end-to-end golden path checks in a real
 browser that both bars end above the canvas on the station and the map
 (`e2e/support/shell.ts`); the app tests run without layout and check the order and the classes.
-The other pages keep their own height, and the window scrolls when they are taller than it.
+The section is at least 16rem tall (`min-h-64`), so on a short window, such as a phone in
+landscape, the window scrolls instead of leaving a sliver of canvas. The other pages keep their
+own height, and the window scrolls when they are taller than it. The page background is a layer
+fixed to the window (`App.tsx`), so it stays behind a page of any height.
 
 ## 11. Renderer + Panel Pattern
 
@@ -1290,8 +1295,9 @@ when it refuses the level (`lifeSupportGateLevel`).
   a progress bar and a countdown that advances four times a second (`useNowMs`), then
   `Finishing...` until the reload at the finish time applies it. Until the finish it also shows a
   `Cancel construction` or `Cancel upgrade` button, disabled while a station action is pending,
-  with a line that says the full cost comes back (`onCancelConstruction` of the panel context,
-  section 9.4). It hides the button once the finish is past, since the API then answers a cancel
+  with a line that says the full cost comes back. The button asks for a confirmation in its place,
+  since the time already spent is lost: `Keep upgrade`, which takes the focus, or `Yes, cancel`,
+  which cancels the job (`onCancelConstruction` of the panel context, section 9.4). It hides both once the finish is past, since the API then answers a cancel
   with `409 construction_not_running`; with a browser clock behind the server's, a click just
   before the finish can still get that refusal. At the maximum level
   (`nextLevel` is `null`) it says so. Otherwise it shows the next level with what it changes
@@ -1347,6 +1353,12 @@ station has a built Trade Dock (`hasBuiltTradeDock` of `features/station/tradeDo
 Dock at level 1 or more, as the API counts it). Without one, a Trade Dock being required to trade
 (decision D22), it shows no link and says that selling needs a Trade Dock.
 
+Each resource the station holds also has a "Discard" button, for goods that no hub buys. It opens
+`DiscardGoodsForm` under the resource, for one resource at a time: the units to discard, everything
+held at first, a line that says they are gone for good, a "Keep" button and a button that names the
+units. A confirmed discard calls `onDiscardGoods` of the panel context; when the API answers
+`409 insufficient_inventory`, the page says that the goods are gone and reloads the snapshot.
+
 ## 11.3 Factory Panel
 
 The refinery and the assembler share one panel, `FactoryPanel` in `pages/station/panels/factory/`.
@@ -1366,8 +1378,9 @@ the API refuses production until the building is built. Its parts:
 - `FactorySpeedNotice`: the one area that says why the factory is not at full speed. It lists the
   blocked reason of the job (`missing_inputs` with the inputs of one cycle the station lacks, or
   `storage_full`) and then the `slowdownReason` of the job (`low_power`, `too_hot`,
-  `no_water`), the station's reason, which the API sends for a running or blocked job. It renders
-  nothing when there is no reason.
+  `no_water`), the station's reason, which the API sends for a running or blocked job. While a
+  cycle runs, its title names the next cycle and a line says that the running one keeps the speed
+  it started at (ADR-0007, section 7). It renders nothing when there is no reason.
 - `ProductionOrderForm`: the blueprint picker (locked blueprints are listed, disabled, with the
   level they need), the recipe of the selected blueprint with the units the station holds
   (`RecipeLines`), the mode (continuous or batch) and the start button. The batch count is a whole
@@ -1406,6 +1419,8 @@ Map and station canvases both implement:
 
 - Resize-aware canvas dimensions and camera transforms (`scale`, `offset`) through
   `pages/render/useCanvasCamera.ts`
+- Wheel zoom through `pages/render/useCanvasWheel.ts`, which adds a listener that is not passive:
+  React's own is, so an `onWheel` prop could not keep the window from scrolling
 - Pointer world-coordinate conversion
 - Drag-threshold protection to avoid accidental click-select during pan
 - Overlay panel opening on selected entity

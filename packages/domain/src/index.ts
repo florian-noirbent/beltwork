@@ -31,6 +31,7 @@ export {
 } from './map/placement.js'
 export {
   asteroidSpawnRules,
+  stationSpawnBounds,
   stationSpawnRules,
   type OccupiedMap,
   type SpawnDistances,
@@ -137,6 +138,11 @@ export {
   type CancelResult,
 } from './station/commands/cancel.js'
 export { debitCost, refundCost, resourceShortfall } from './station/commands/cost.js'
+export {
+  discardGoods,
+  type DiscardRefusal,
+  type DiscardResult,
+} from './station/commands/discard.js'
 export {
   commitTradeTrip,
   tradeTripLegMs,

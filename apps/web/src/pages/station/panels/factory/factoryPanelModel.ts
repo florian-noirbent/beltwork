@@ -1,3 +1,4 @@
+import { parseWholeNumberUpTo } from '../../../../components/parseWholeNumber'
 import type { StationFactoryBlockedReason, StationFactorySlowdownReason } from '@beltwork/contracts'
 import type { CatalogBlueprintEntry } from '../../../../features/catalog/catalog'
 import type { FactoryJobRow, InventoryRow, ProductionOrder } from '../../../../types/app'
@@ -183,12 +184,7 @@ export type ProductionMode = ProductionOrder['mode']
  * @returns The whole number from 1 to `maxBatchCycles`, or `null` for anything else.
  */
 export function parseBatchCount(text: string, maxBatchCycles: number): number | null {
-  const trimmed = text.trim()
-  if (!/^\d+$/.test(trimmed)) {
-    return null
-  }
-  const count = Number(trimmed)
-  return count >= 1 && count <= maxBatchCycles ? count : null
+  return parseWholeNumberUpTo(text, maxBatchCycles)
 }
 
 /**

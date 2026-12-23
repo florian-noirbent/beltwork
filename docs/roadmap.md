@@ -2681,9 +2681,9 @@ multiplies its importance.
   requires one, or whether a player in that case is expected to upgrade the scanner. The item
   built the first option as a config rule, `asteroid_spawn_rules.station_scan_guarantee`
   (`enabled`, `min_asteroids`), and left it off (`false`, `1`), which keeps the behaviour of the
-  scope above: the top-up fills the belt to its target and promises nothing near a station. Turning
-  it on is a config change. Whether to turn it on, and with which count, is an open question for
-  the owner; the counts are content values for the balancing pass (`P7-12`).
+  scope above: the top-up fills the belt to its target and promises nothing near a station. The owner
+  turned it on with one asteroid on 2026-12-22, together with a smallest distance between a new
+  station and the borders of the map (`station_spawn_rules.min_border_distance`).
 - **As built:** `packages/domain/src/world/asteroid-generation.ts` holds the generator that
   `apps/api/src/map/asteroid-spawn.ts` held, which is deleted: `selectWeightedTemplate` and
   `planAsteroidBeltTopUp`, a pure function of a seed, the config values and the map (stations with
@@ -5774,7 +5774,7 @@ All three records are decided.
 1. **The ten questions of the balancing passes.** `gameconfig/README.md` lists them as Q1 to Q10
    ("Questions for the owner" of the review of `P7-12`, and "Findings that no value can fix" of
    `P8-08`): whether hub stock should return towards its target (D21), whether the station scan
-   guarantee should be on (`map.json`, `station_scan_guarantee`, off today), whether a session
+   guarantee should be on (`map.json`, `station_scan_guarantee`), whether a session
    should hold two rig trips, the ratio of sinks to faucets that stays at 0 against
    `sink_faucet_target`, the growth of the money supply, contractors that hold back as a group, a
    storage full of goods that no hub buys, a reward that does not settle in its price range, the
@@ -5783,6 +5783,8 @@ All three records are decided.
    rig cargo that grows with the docks (Q3), no target for the sinks, since credits are only for hub
    trading (Q4), holding back accepted (Q6), a fill target of 70 percent (Q8) and the gate as it is
    (Q10). The growth of the money supply (Q5) stays open.
+   Q2 and Q9 were answered on 2026-12-22: the guarantee is on, and no new station starts near a
+   border or in a corner.
 2. **Contract budgets per template or together.** Each template has its own
    `base_budget_credits` (`contracts.json`), so the station parts and the rig kits are sized and
    paid apart; the two together pay 8,100,000 credits per daily active player and week. The
@@ -5797,21 +5799,14 @@ All three records are decided.
 
 1. **The slowdown of a running factory cycle.** The factory panel and the snapshot describe the
    station's efficiency now, which is the speed of the next cycle (`slowdown_reason`, ADR-0007,
-   section 7). A cycle that started at full speed keeps its duration, so the panel can say "not at
-   full speed" while the running cycle is at full speed. Showing the speed of the running cycle
+   section 7). A cycle that started at full speed keeps its duration, so while a cycle runs the
+   panel says that the reason counts from the next one. Showing the speed of the running cycle
    means storing its factor or reason with the cycle.
-2. **Smaller points raised in reviews.** Cancelling a construction or an upgrade asks for no
-   confirmation (the refund is full). The "Sell" shortcut of the storage panel picks the hub with
-   the highest bid and ignores the distance. The shell reloads the wallet at every reload of the
+2. **Smaller points raised in reviews.** The shell reloads the wallet at every reload of the
    station snapshot, one small request per factory cycle; carrying the balances in the snapshot
    would remove it. The contract leaderboard pages with an offset cursor, which can shift by a row
    while the contract is open. The delivery quote does not check the freighters, the cargo or the
-   inventory; the commit does (`docs/route.md`, "Delivery Quote"). On a short window (a phone in
-   landscape) the station and map canvases get only the height left under the credits and the
-   status bar, about 130 pixels; a minimum height would make the window scroll instead. The wheel
-   handler of the canvases calls `preventDefault()` on React's passive listener, which does
-   nothing and logs a console error, harmless while those pages cannot scroll. `main` is
-   `h-screen`, so a page taller than the window shows the page background below the first screen.
+   inventory; the commit does (`docs/route.md`, "Delivery Quote").
 
 ### 16.4 Engineering follow-ups
 

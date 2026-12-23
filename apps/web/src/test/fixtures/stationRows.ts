@@ -78,6 +78,7 @@ export function buildStationPanelContext(
     onBuildBuilding: vi.fn(async () => {}),
     onUpgradeBuilding: vi.fn(async () => {}),
     onCancelConstruction: vi.fn(async () => {}),
+    onDiscardGoods: vi.fn(async () => {}),
     onStartProduction: vi.fn(async () => {}),
     onStopProduction: vi.fn(async () => {}),
     onRecallMiningOperation: vi.fn(async () => {}),

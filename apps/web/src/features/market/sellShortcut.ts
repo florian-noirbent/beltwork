@@ -3,7 +3,7 @@ import { initialTripBuilderState, tripBuilderReducer, type TripBuilderState } fr
 
 /**
  * The "sell" shortcut of the station's storage panel: it opens the market page with a sale line of
- * one resource (`/market?sell=<resourceId>`), at the hub that pays the most for it.
+ * one resource (`/market?sell=<resourceId>`), at the closest hub that pays about the best price.
  */
 
 /** The query parameter that names the resource the market page opens a sale of. */
@@ -20,29 +20,34 @@ export function marketSellPath(resourceId: string): string {
 }
 
 /**
+ * The share of the best bid that a closer hub must at least pay for the sell shortcut to prefer it,
+ * in percent: a small loss on the price is worth a shorter trip.
+ */
+const CLOSER_HUB_MIN_BID_PERCENT = 90
+
+/**
  * The hub the sell shortcut opens: among the hubs that buy the resource now (their stock is not
- * full), the one with the highest bid estimate; the first of them on a tie.
+ * full) at a bid estimate close to the best one (`CLOSER_HUB_MIN_BID_PERCENT`), the one with the
+ * shortest trip. On the same trip time, or without a station to measure from, the highest bid wins,
+ * then the first hub.
  *
  * @param hubs The hubs of the market.
  * @param resourceId The resource to sell.
  * @returns The hub, or `undefined` when no hub buys the resource now.
  */
 export function hubForSale(hubs: readonly MarketHub[], resourceId: string): MarketHub | undefined {
-  let best: { hub: MarketHub; bidCredits: number } | undefined
-  for (const hub of hubs) {
+  const offers = hubs.flatMap((hub) => {
     const commodity = hub.commodities.find((candidate) => candidate.resourceId === resourceId)
-    if (
-      commodity === undefined ||
+    return commodity === undefined ||
       commodity.maxSaleUnits === 0 ||
       commodity.bidPriceCredits === null
-    ) {
-      continue
-    }
-    if (best === undefined || commodity.bidPriceCredits > best.bidCredits) {
-      best = { hub, bidCredits: commodity.bidPriceCredits }
-    }
-  }
-  return best?.hub
+      ? []
+      : [{ hub, bidCredits: commodity.bidPriceCredits, legMs: hub.legDurationMs ?? 0 }]
+  })
+  const bestBidCredits = Math.max(...offers.map((offer) => offer.bidCredits))
+  return offers
+    .filter((offer) => offer.bidCredits * 100 >= bestBidCredits * CLOSER_HUB_MIN_BID_PERCENT)
+    .sort((one, other) => one.legMs - other.legMs || other.bidCredits - one.bidCredits)[0]?.hub
 }
 
 /**

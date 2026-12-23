@@ -1,9 +1,19 @@
+import { useState } from 'react'
 import { useNowMs } from '../../../../hooks/useNowMs'
 import type { BuildingRow } from '../../../../types/app'
 import { constructionJobProgress, formatConstructionDuration } from './constructionOrder'
 
 /** Milliseconds between two redraws of the countdown. */
 const COUNTDOWN_TICK_MS = 250
+
+/**
+ * Where the player is with a cancel: `idle` before they ask for one, `asking` while the panel asks
+ * them to confirm it, `kept` once they chose to keep the job.
+ */
+type CancelStep = 'idle' | 'asking' | 'kept'
+
+const cancelButtonClassName =
+  'rounded-md border border-amber-300/40 bg-slate-800/75 px-3 py-2 text-sm text-amber-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60'
 
 type ConstructionProgressProps = {
   building: Pick<BuildingRow, 'status' | 'upgradeStartedAt' | 'upgradeFinishAt'>
@@ -18,7 +28,8 @@ type ConstructionProgressProps = {
 /**
  * The running construction or upgrade of a building: the level it reaches, a progress bar and a
  * countdown to its finish, advanced four times a second, and a cancel button that says the full
- * cost comes back. Once the finish is past it hides the button, since the API answers a cancel
+ * cost comes back. The button asks for a confirmation first, since the time already spent is lost,
+ * and the focus moves to the answer that keeps the job. Once the finish is past it hides both, since the API answers a cancel
  * after the finish with `409 construction_not_running`, and waits for the snapshot that applies
  * the job, which `useStationState` reloads at the finish time.
  */
@@ -28,10 +39,12 @@ export function ConstructionProgress({
   onCancel,
   isCancelDisabled,
 }: ConstructionProgressProps) {
+  const [cancelStep, setCancelStep] = useState<CancelStep>('idle')
   const nowMs = useNowMs(building.status !== 'idle', COUNTDOWN_TICK_MS)
   const jobProgress = constructionJobProgress(building, nowMs)
   const isConstructing = building.status === 'constructing'
   const title = isConstructing ? 'Under construction' : `Upgrading to level ${targetLevel}`
+  const jobName = isConstructing ? 'construction' : 'upgrade'
   const isFinishing = jobProgress !== null && jobProgress.remainingMs <= 0
 
   return (
@@ -62,18 +75,47 @@ export function ConstructionProgress({
           </p>
         </>
       ) : null}
-      {isFinishing ? null : (
+      {isFinishing ? null : cancelStep === 'asking' ? (
+        <div role="group" aria-label={`Cancel this ${jobName}?`} className="grid gap-2">
+          <p className="m-0 font-medium">Cancel this {jobName}?</p>
+          <p className="m-0 text-xs text-amber-200/80">
+            The station gets the full cost back, but the time already spent is lost.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              autoFocus
+              className={cancelButtonClassName}
+              onClick={() => setCancelStep('kept')}
+            >
+              Keep {jobName}
+            </button>
+            <button
+              type="button"
+              disabled={isCancelDisabled}
+              className={cancelButtonClassName}
+              onClick={() => {
+                setCancelStep('idle')
+                onCancel()
+              }}
+            >
+              Yes, cancel
+            </button>
+          </div>
+        </div>
+      ) : (
         <>
           <p className="m-0 text-xs text-amber-200/80">
             Cancelling gives the full cost back to the station.
           </p>
           <button
             type="button"
+            autoFocus={cancelStep === 'kept'}
             disabled={isCancelDisabled}
-            className="rounded-md border border-amber-300/40 bg-slate-800/75 px-3 py-2 text-sm text-amber-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
-            onClick={onCancel}
+            className={cancelButtonClassName}
+            onClick={() => setCancelStep('asking')}
           >
-            {isConstructing ? 'Cancel construction' : 'Cancel upgrade'}
+            Cancel {jobName}
           </button>
         </>
       )}

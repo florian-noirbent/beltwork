@@ -103,13 +103,14 @@ export function testCatalogWithBuilding(
 }
 
 /**
- * The test catalog with the station scan guarantee of `map.json` turned on (roadmap item `P5-04`).
+ * The test catalog with the station scan guarantee of `map.json` set by the test (roadmap item
+ * `P5-04`).
  *
  * @param minAsteroids Asteroids that are not depleted that each station keeps within its level 1
- *   scan range.
+ *   scan range, or `null` to turn the guarantee off.
  * @returns A new catalog; `testGameCatalog` is not changed.
  */
-export function testCatalogWithStationScanGuarantee(minAsteroids: number): GameCatalog {
+export function testCatalogWithStationScanGuarantee(minAsteroids: number | null): GameCatalog {
   const map = testGameCatalog.config.map
   return {
     ...testGameCatalog,
@@ -119,7 +120,10 @@ export function testCatalogWithStationScanGuarantee(minAsteroids: number): GameC
         ...map,
         asteroid_spawn_rules: {
           ...map.asteroid_spawn_rules,
-          station_scan_guarantee: { enabled: true, min_asteroids: minAsteroids },
+          station_scan_guarantee: {
+            enabled: minAsteroids !== null,
+            min_asteroids: minAsteroids ?? 1,
+          },
         },
       },
     },

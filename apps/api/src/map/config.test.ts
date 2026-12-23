@@ -14,12 +14,25 @@ describe('mapRules', () => {
     )
   })
 
-  it('reads the belt rules, with the guarantee off as in map.json', () => {
-    expect(mapRules(testGameCatalog).asteroidSpawnRules).toEqual({
+  it('reads the belt rules, with no guarantee while it is off', () => {
+    expect(mapRules(testCatalogWithStationScanGuarantee(null)).asteroidSpawnRules).toEqual({
       targetNonDepletedAsteroids: map.asteroid_spawn_rules.target_non_depleted_asteroids,
       seed: map.asteroid_spawn_rules.seed,
       topUpIntervalMs: map.asteroid_spawn_rules.top_up_interval_sec * 1000,
       stationScanGuarantee: null,
+    })
+  })
+
+  it('reads the station spawn rules', () => {
+    expect(mapRules(testGameCatalog).stationSpawnRules).toEqual({
+      avoidOverlapRadius: map.station_spawn_rules.avoid_overlap_radius,
+      minBorderDistance: map.station_spawn_rules.min_border_distance,
+    })
+  })
+
+  it('has the guarantee on in map.json, with one asteroid', () => {
+    expect(mapRules(testGameCatalog).asteroidSpawnRules.stationScanGuarantee).toMatchObject({
+      minAsteroids: 1,
     })
   })
 

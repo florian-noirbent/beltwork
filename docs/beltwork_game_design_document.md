@@ -134,10 +134,11 @@ Asteroids **properties** that influence mining output:
 
 The belt is shared and renews itself: when a launch takes the last units of an asteroid, a new
 asteroid appears elsewhere in the belt, so the number of asteroids with units left stays the same.
-Emptied asteroids stay where they are. Nothing promises an asteroid within reach of a new station's
-first scanner: the config has a station scan guarantee (`station_scan_guarantee` of
-`gameconfig/map.json`, roadmap item `P5-04`), and it is off. Whether to turn it on is an open
-question for the owner (question Q2 of `gameconfig/README.md`, roadmap section 16).
+Emptied asteroids stay where they are. Every station keeps at least one asteroid with units left
+within reach of a first scanner: when none is there, the belt adds one (`station_scan_guarantee` of
+`gameconfig/map.json`, roadmap item `P5-04`). A new station also starts away from the borders and the
+corners of the map (`station_spawn_rules.min_border_distance`), so little of its scan range is lost
+outside.
 
 ---
 
@@ -161,7 +162,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Fusion reactor - produce power for all other buildings - consume water at a constant rate - level up: more power. Without water it still supplies a smaller baseline that always covers the buildings other than the factories with one rig out, so a lack of power never keeps a station whose owner was away from sending a rig for water (decision D17)
 
-- Storage - station inventory - level up: more space. Above capacity, nothing is lost: deliveries still arrive, but factories wait and no rig can be launched until the station is back within capacity (decision D7)
+- Storage - station inventory - level up: more space. Above capacity, nothing is lost: deliveries still arrive, but factories wait and no rig can be launched until the station is back within capacity (decision D7). Goods can be discarded for nothing to make room, so a station full of goods that no hub buys is never stuck
 
 - Life support - caps the level of every factory at its own level (`max_factory_level_gate`, 1 plus 1 per level) - consume water at a constant rate (0.001 per second today), from the same water as the reactor. Without water it holds every factory at its slowest speed (the efficiency floor, a quarter of full speed today), whatever the power and heat, and stops nothing; the cap is unchanged (decision D17)
 
