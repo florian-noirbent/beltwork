@@ -285,6 +285,7 @@ describe('apiRoutes', () => {
       'auth.logout',
       'station.createBuilding',
       'station.updateBuilding',
+      'station.discardGoods',
       'production.startProduction',
       'production.stopProduction',
       'map.scanAsteroid',
@@ -304,6 +305,7 @@ describe('apiRoutes', () => {
     expect(idempotent.map(({ name }) => name)).toEqual([
       'station.createBuilding',
       'station.updateBuilding',
+      'station.discardGoods',
       'production.startProduction',
       'production.stopProduction',
       'mining.startOperation',

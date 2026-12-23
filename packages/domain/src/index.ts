@@ -138,6 +138,11 @@ export {
 } from './station/commands/cancel.js'
 export { debitCost, refundCost, resourceShortfall } from './station/commands/cost.js'
 export {
+  discardGoods,
+  type DiscardRefusal,
+  type DiscardResult,
+} from './station/commands/discard.js'
+export {
   commitTradeTrip,
   tradeTripLegMs,
   tradeTripStationRefusal,

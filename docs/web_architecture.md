@@ -327,7 +327,8 @@ What this feature owns:
 
 - API-to-frontend model mapping (`snake_case` -> `camelCase`)
 - Station build, upgrade and cancel calls (`cancelStationConstruction(buildingId)` sends
-  `PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`)
+  `PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`), and the discard call
+  (`discardGoods(resourceKey, amount)` sends `POST /v1/station/inventory/discard`)
 - Mining start and recall calls (`POST /v1/mining/operations`,
   `PATCH /v1/mining/operations/:operationId`)
 - Map snapshot fetch and asteroid scan call. `fetchMapSnapshot(area?)` takes an optional
@@ -750,7 +751,7 @@ Owns:
   `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
 - Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
   `buildBuildingInSlot`, `upgradeBuildingById`, `cancelConstructionById` (cancel a running
-  construction or upgrade), `startProductionInBuilding`,
+  construction or upgrade), `discardInventoryGoods`, `startProductionInBuilding`,
   `stopProductionInBuilding`, `deployMiningRigToAsteroid` (start a mining operation),
   `recallMiningOperationById`, selection setters
 - Live clock: `uiNowMs`, the time that mining progress and factory cycle progress are drawn for
@@ -761,7 +762,7 @@ Important behavior:
 - Loads station snapshot and map snapshot on mount
 - Applies snapshot through `applyStationSnapshot`
 - Reconciles selected map element when map refresh changes entity set (`selectionOnMap`)
-- Station actions (build, upgrade, cancel, start and stop production, start and recall mining) run
+- Station actions (build, upgrade, cancel, discard, start and stop production, start and recall mining) run
   through one helper, `runStationCommand`, which marks an action pending, applies the station
   snapshot the API answers and lets a failure reach the caller. The asteroid scan is called by the asteroid panel, which then calls
   `refreshMapSnapshot`.
@@ -1351,6 +1352,12 @@ The storage panel gives each resource of the inventory a "Sell" link to `marketS
 station has a built Trade Dock (`hasBuiltTradeDock` of `features/station/tradeDock.ts`: a Trade
 Dock at level 1 or more, as the API counts it). Without one, a Trade Dock being required to trade
 (decision D22), it shows no link and says that selling needs a Trade Dock.
+
+Each resource the station holds also has a "Discard" button, for goods that no hub buys. It opens
+`DiscardGoodsForm` under the resource, for one resource at a time: the units to discard, everything
+held at first, a line that says they are gone for good, a "Keep" button and a button that names the
+units. A confirmed discard calls `onDiscardGoods` of the panel context; when the API answers
+`409 insufficient_inventory`, the page says that the goods are gone and reloads the snapshot.
 
 ## 11.3 Factory Panel
 

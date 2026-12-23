@@ -64,6 +64,22 @@ export async function cancelStationConstruction(buildingId: string): Promise<Sta
 }
 
 /**
+ * Throws goods of the station's inventory away. Nothing comes back for them.
+ *
+ * @param resourceKey The resource to discard.
+ * @param amount The most units to discard, at least 1: the API discards what the station still
+ *   holds when that is less.
+ * @returns The station after the request.
+ */
+export async function discardGoods(resourceKey: string, amount: number): Promise<StationSnapshot> {
+  return toStationSnapshot(
+    await callRoute(apiRoutes.station.discardGoods, {
+      body: { resource_key: resourceKey, amount },
+    }),
+  )
+}
+
+/**
  * Starts a factory job in a building, replacing the job it has (ADR-0006, section 7). A start is
  * never refused for missing inputs: the job then shows as `blocked`.
  *

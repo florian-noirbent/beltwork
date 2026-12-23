@@ -1484,7 +1484,9 @@ Q3 are the questions of the review above, and the figures here add to them.
   sale, and the game has no way to discard goods. In the harness this stops the four selling bots
   for good (Q1). In the long runs the small contractor delivers for the last time between the
   10th and the 22nd week, depending on the seed, and the latecomer stops in the fifth week in one
-  run of four. Should a station be able to discard goods?
+  run of four. Should a station be able to discard goods? **Answered on 2026-12-22: yes.** The
+  storage panel discards goods for nothing (`POST /v1/station/inventory/discard`). The bots of the
+  harness do not discard yet, so the figures of this document are those without it.
 - **Q8. The reward does not settle inside its price range.** The supply of a week moves by more
   than the target band is wide: the cycler's path changes, and a contractor that waits for the
   closest approach delivers nothing in some weeks and two weeks of production in the next. The

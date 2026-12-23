@@ -334,6 +334,34 @@ describe('StationHomePage', () => {
     expect(refreshStationSnapshot).toHaveBeenCalledTimes(1)
   })
 
+  it('discards goods from the storage panel, and reloads the station when none are left', async () => {
+    const discardInventoryGoods = vi.fn(async () => {
+      throw new ApiRequestError(apiRoutes.station.discardGoods, 409, 'insufficient_inventory')
+    })
+    const refreshStationSnapshot = vi.fn(async () => {})
+    renderWithState(
+      buildBaseState({
+        inventory: [{ resourceKey: 'metals', amount: 40 }],
+        buildings: [
+          { ...buildConstructingStorage(), level: 1, status: 'idle', upgradeFinishAt: null },
+        ],
+        discardInventoryGoods,
+        refreshStationSnapshot,
+      }),
+    )
+
+    await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
+    clickSlotOneBuilding()
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard Metals' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard 40' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The station no longer holds these goods.',
+    )
+    expect(discardInventoryGoods).toHaveBeenCalledWith('metals', 40)
+    expect(refreshStationSnapshot).toHaveBeenCalledTimes(1)
+  })
+
   it('navigates to map from scanner and survey panel', async () => {
     const state = buildBaseState({
       buildings: [

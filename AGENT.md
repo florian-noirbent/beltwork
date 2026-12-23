@@ -61,6 +61,8 @@ documents that match the code matter as much as features.
   takes its volume ([ADR-0007](docs/adr/0007-station-constraints.md), section 8). While the
   inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the
   factory rules of the domain start no cycle, but nothing is lost: a rig's cargo arrives in full.
+  The player can discard goods for nothing to make room (`POST /v1/station/inventory/discard`, the
+  "Discard" button of the storage panel), so goods that no hub buys never block a station for good.
   A station without storage has no capacity; a new station has storage from the start. The web
   client's status bar shows the use against the capacity (`P4-06`), and its asteroid panel names
   the cause of a launch refused with `storage_full`.

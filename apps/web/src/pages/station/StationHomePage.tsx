@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCatalog } from '../../features/catalog/useCatalog'
+import { apiErrorCodeOf } from '../../api/errors'
 import { useStation } from '../../features/station/useStation'
 import { CanvasElementList } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
@@ -67,6 +68,7 @@ export function StationHomePage() {
     buildBuildingInSlot,
     upgradeBuildingById,
     cancelConstructionById,
+    discardInventoryGoods,
     startProductionInBuilding,
     stopProductionInBuilding,
     recallMiningOperationById,
@@ -389,6 +391,28 @@ export function StationHomePage() {
     }
   }
 
+  /**
+   * Discards goods of the inventory. A refusal means the station holds none any more, so its
+   * snapshot is reloaded for the storage panel to show it.
+   */
+  async function handleDiscardGoods(resourceKey: string, amount: number) {
+    try {
+      setActionError(null)
+      await discardInventoryGoods(resourceKey, amount)
+    } catch (error) {
+      if (apiErrorCodeOf(error) !== 'insufficient_inventory') {
+        setActionError('Discard failed. Please try again.')
+        return
+      }
+      setActionError('The station no longer holds these goods.')
+      try {
+        await refreshStationSnapshot()
+      } catch {
+        // The message stays; the next refresh brings the snapshot up to date.
+      }
+    }
+  }
+
   async function handleStartProduction(buildingId: string, order: ProductionOrder) {
     try {
       setActionError(null)
@@ -507,6 +531,7 @@ export function StationHomePage() {
             onBuildBuilding: handleBuildBuilding,
             onUpgradeBuilding: handleUpgradeBuilding,
             onCancelConstruction: handleCancelConstruction,
+            onDiscardGoods: handleDiscardGoods,
             onStartProduction: handleStartProduction,
             onStopProduction: handleStopProduction,
             onRecallMiningOperation: handleRecallMiningOperation,
