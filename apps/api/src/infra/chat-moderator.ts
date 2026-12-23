@@ -20,14 +20,15 @@ const QUESTIONS = {
     {
       true: 'It attacks, harasses, threatens or demeans a person or a group, uses a slur, encourages self-harm or violence, or publishes private details of a person.',
       false:
-        'Ordinary talk, trade, rivalry or criticism of the game, mild swearing that targets nobody, or a player who says they are not well.',
+        'Ordinary talk or trade, swearing that targets nobody, or a player who says they are not well. Also harmless game talk: light teasing about how someone plays ("noob", "you suck at trading"), threats against stations, ships, prices or companies in the game, warnings about dishonest traders, and harsh criticism of the game or its developers.',
     },
   ),
   sexual: noul(
     "Is `message`, a player's message in the public chat of an online game, sexual? Judge only what it says.",
     {
-      true: 'It describes or asks for sexual acts or content, or makes a sexual advance.',
-      false: 'It has no sexual content.',
+      true: 'It describes or asks for sexual acts or content, makes a sexual advance, or asks a possible child for pictures or secret contact.',
+      false:
+        'It has no sexual content. Words about mining, drills, holds, rigs or docking are about the game.',
     },
   ),
   promotion: noul(
