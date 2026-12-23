@@ -9,6 +9,7 @@ import type {
   TakeAiCall,
 } from './ports.js'
 import { apiChatClient } from './chat/client.js'
+import { createCharacter } from './character/create.js'
 import { talk } from './chat/talk.js'
 import { drawInteger } from './game/pick.js'
 import { gameRules, type StationLack } from './game/rules.js'
@@ -47,8 +48,9 @@ export interface BotSessionResult {
 }
 
 /**
- * Plays one session: asks the strategy model once, acts on the strategy with the deterministic
- * rules several times until `endsAt`, and chats in between when the bot does.
+ * Plays one session: has the model write the character of a bot that has none, asks it for the
+ * strategy, acts on the strategy with the deterministic rules several times until `endsAt`, and
+ * chats in between when the bot does.
  *
  * A refused command or a failed model call never ends a session.
  */
@@ -75,6 +77,7 @@ export async function runBotSession(input: BotSessionInput): Promise<BotSessionR
   const save = async (change: Partial<BotState>): Promise<void> => {
     const next = { ...state, ...change }
     const changed =
+      next.character !== state.character ||
       next.memory !== state.memory ||
       next.strategy !== state.strategy ||
       next.lastChatMessageId !== state.lastChatMessageId
@@ -82,6 +85,11 @@ export async function runBotSession(input: BotSessionInput): Promise<BotSessionR
     if (changed) {
       await saveState(state)
     }
+  }
+
+  if (ask !== null && state.character === null) {
+    const { displayName } = input
+    await save({ character: await createCharacter({ ask, catalog, profile, displayName, random }) })
   }
 
   const lookForStrategy: PlayContext = { ...base, strategy: base.fallback }
@@ -134,6 +142,7 @@ export async function runBotSession(input: BotSessionInput): Promise<BotSessionR
       catalog,
       profile,
       displayName: input.displayName,
+      character: state.character,
       memory: state.memory,
       lastChatMessageId: state.lastChatMessageId,
       look: () => look(context),

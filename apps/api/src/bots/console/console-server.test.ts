@@ -80,9 +80,12 @@ describeIfDb('bots console', () => {
     expect(text).toContain('storage_full')
   })
 
-  it('shows the memory and the sessions of a bot', async () => {
-    await db.update(botPlayers).set({ strategy: { focus: 'components' } })
+  it('shows the character, the memory and the sessions of a bot', async () => {
+    const character = { personality: 'You mumble.', backstory: 'You fixed cranes.' }
+    await db.update(botPlayers).set({ character, strategy: { focus: 'components' } })
     const text = await read(`/bots/${playerId}`)
+    expect(text).toContain('You mumble.')
+    expect(text).toContain('You fixed cranes.')
     expect(text).toContain('Plan: refine metal')
     expect(text).toContain('components')
     expect(text).toContain(`/sessions/${sessionId}`)

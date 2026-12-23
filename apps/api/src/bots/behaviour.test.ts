@@ -23,18 +23,20 @@ const SESSION_MS = 30 * 60_000
 
 const bots = testBotsConfig()
 
-/** A model that plans the default strategy of an archetype, in a code fence, and greets the chat. */
+/** A model that writes a character, plans the default strategy of an archetype in a code fence, and greets the chat. */
 function scriptedModel(profile: BotProfileConfig): LanguageModel {
   const strategy = bots.default_strategies[profile.archetype]
+  const answers = {
+    character: JSON.stringify({ personality: 'You mumble.', backstory: 'You fixed cranes.' }),
+    strategy: `\`\`\`json\n${JSON.stringify({ ...strategy, memory: 'keep going' })}\n\`\`\``,
+    chat: JSON.stringify({ message: 'Anyone selling water?', memory_note: null }),
+  }
   return {
     name: 'scripted/model',
     complete: ({ purpose }) =>
       Promise.resolve({
         kind: 'answer',
-        text:
-          purpose === 'chat'
-            ? JSON.stringify({ message: 'Anyone selling water?', memory_note: null })
-            : `\`\`\`json\n${JSON.stringify({ ...strategy, memory: 'keep going' })}\n\`\`\``,
+        text: answers[purpose],
         usage: { inputTokens: 1, cachedInputTokens: 0, outputTokens: 1 },
       }),
   }
@@ -53,7 +55,7 @@ async function playDays(profile: BotProfileConfig, days: number) {
   const bot = await createBot(services, { ...bots, profiles: [profile] }, random)
   const actions: BotActionRecord[] = []
   const calls: AiCallRecord[] = []
-  let state: BotState = { memory: '', strategy: null, lastChatMessageId: null }
+  let state: BotState = { character: null, memory: '', strategy: null, lastChatMessageId: null }
 
   const apiUntil = async (until: Date) =>
     createInjectedGameApi({

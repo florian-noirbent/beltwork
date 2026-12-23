@@ -9,6 +9,7 @@ import type {
   TradeTripPhase,
   TripLineSide,
 } from '@beltwork/domain'
+import type { BotCharacter } from '@beltwork/bots'
 import { sql } from 'drizzle-orm'
 import {
   bigint,
@@ -1333,6 +1334,8 @@ export const botPlayers = pgTable(
     status: botStatusEnum('status').default('active').notNull(),
     /** Whether it chats, drawn at its creation from its profile. */
     chats: boolean('chats').notNull(),
+    /** Its personality and backstory (`BotCharacter`), or `null` before the model wrote them. */
+    character: jsonb('character').$type<BotCharacter>(),
     /** The memory text that its strategy and chat calls share. */
     memory: text('memory').default('').notNull(),
     /** Its last valid strategy, or `null` before the first one. */

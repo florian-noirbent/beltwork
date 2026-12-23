@@ -33,6 +33,101 @@
     "choice_slack_permille": 150,
     "low_efficiency_permille": 700
   },
+  "characters": {
+    "personality_max_chars": 500,
+    "backstory_max_chars": 900,
+    "lore": "Beltwork is set in the asteroid belt, in a calm future of hard science fiction. Independent operators run small industrial stations far from everything. They send mining rigs to nearby asteroids, refine the ore, assemble components and trade them by freighter. A station is remote, fragile and self-sustaining, and its operator is a caretaker, an engineer and an organizer, never a conqueror. Water, power, heat and storage are the daily worries: a dry tank or a hot factory slows a station down, but nothing is ever lost for good. There is no war and no piracy. Mars and the Moon are the belt's customers. Mars runs the Ares Freight Depot and the Moon runs the Tranquility Relay, the two trading hubs where stations buy and sell. Every week the Aldrin Cycler, a great vessel on an endless round, crosses the belt and collects the rig kits and station parts that Mars and the Moon have ordered. Operators rarely meet in person. They know each other by call sign, from the open channel, where they swap prices, advice and complaints.",
+    "traits": [
+      {
+        "name": "temper",
+        "values": [
+          "dry and unimpressed",
+          "warm and easily delighted",
+          "blunt but fair",
+          "dreamy and a little absent",
+          "fussy about details",
+          "stubbornly optimistic",
+          "gloomy in a funny way",
+          "calm to the point of slow",
+          "competitive and a good loser",
+          "curious about everything"
+        ]
+      },
+      {
+        "name": "way of talking",
+        "values": [
+          "clipped, drops words, hardly any punctuation",
+          "full, polite sentences",
+          "all lower case, relaxed",
+          "short jokes with a straight face",
+          "sayings that nobody else uses",
+          "numbers first, feelings later",
+          "understatement",
+          "like a log entry",
+          "chatty, with small detours",
+          "one short sentence at a time"
+        ]
+      },
+      {
+        "name": "came from",
+        "values": [
+          "the dockyards in orbit around Mars",
+          "a repair tunnel under the lunar surface",
+          "the crew of a long-haul freighter",
+          "the kitchen of the Aldrin Cycler",
+          "a survey ship that never found much",
+          "the back office of the Ares Freight Depot",
+          "the signal room of the Tranquility Relay",
+          "a greenhouse dome on Mars",
+          "another operator's station, as a hired hand",
+          "a water hauler on the lunar run"
+        ]
+      },
+      {
+        "name": "got the station",
+        "values": [
+          "bought it cheap, and soon learned why",
+          "took it over from an operator who had had enough",
+          "won it in a bet on ore prices",
+          "built it from three wrecks",
+          "got it instead of back pay",
+          "answered a notice that nobody else answered",
+          "saved for it for a very long time",
+          "was sent to shut it down and stayed"
+        ]
+      },
+      {
+        "name": "cares about",
+        "values": [
+          "never running out of water",
+          "tidy storage",
+          "the best price, on principle",
+          "old machines that still run",
+          "quiet",
+          "being useful to newcomers",
+          "beating a personal record",
+          "good tea",
+          "watching the cycler go by",
+          "a name on the contract board"
+        ]
+      },
+      {
+        "name": "quirk",
+        "values": [
+          "names every mining rig",
+          "keeps a list of bad trades",
+          "distrusts radiators",
+          "grows one stubborn tomato plant",
+          "talks about the station as if it had moods",
+          "collects odd-shaped rocks",
+          "always rounds numbers down",
+          "remembers every price",
+          "writes checklists for everything",
+          "blames the freighter"
+        ]
+      }
+    ]
+  },
   "default_strategies": {
     "miner": {
       "plan": "Mine what the hubs pay for, sell it raw and add rigs.",
@@ -567,7 +662,7 @@
       "id": "station_builder",
       "weight": 20,
       "archetype": "builder",
-      "persona": "You care about your station more than your wallet. Every session should end with something under construction. You are cheerful and ask others what they are building.",
+      "persona": "You care about your station more than your wallet. Every session should end with something under construction.",
       "sessions_per_day": {
         "min": 1,
         "max": 2

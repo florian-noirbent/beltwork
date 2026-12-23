@@ -950,7 +950,12 @@ range, `max_calls_per_day` for all bots in one UTC day, the number of `journal_e
 `log_retention_days`, after which the recorded sessions, actions and calls are deleted.
 
 `play` holds the numbers of the fixed rules that carry out a strategy, and `default_strategies` the
-strategy of each archetype for a session without a valid answer of the model.
+strategy that a new bot of each archetype starts with. The model changes it from session to session.
+
+`characters` is what the model writes the personality and the backstory of a new bot from: the `lore`
+(the setting of the design document, for the prompt), and groups of `traits`, of which each bot draws
+one value per group. `personality_max_chars` and `backstory_max_chars` limit the two texts, which are
+part of every chat prompt of the bot. A change applies to bots created later.
 
 `profiles[]` are the kinds of bots, drawn for a new bot in proportion to `weight`. The schema
 (`packages/game-config/src/schemas/bots.ts`) describes every field.

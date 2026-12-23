@@ -46,7 +46,7 @@ export interface GameApi {
 }
 
 /** Why a bot asks the language model. */
-export type AiCallPurpose = 'strategy' | 'chat'
+export type AiCallPurpose = 'character' | 'strategy' | 'chat'
 
 /** One request to a language model that must answer a JSON object. */
 export interface LanguageModelRequest {
@@ -150,8 +150,18 @@ export type Random01 = () => number
 /** Asks for one call of the daily budget (`ai.max_calls_per_day`), and takes it. */
 export type TakeAiCall = () => Promise<boolean>
 
+/** Who a bot plays in the world of the game, written once by the model. */
+export interface BotCharacter {
+  /** How it is and how it talks. */
+  readonly personality: string
+  /** Where it comes from and how it got its station. */
+  readonly backstory: string
+}
+
 /** What a bot carries from one session to the next. */
 export interface BotState {
+  /** `null` until the model has written it, at the start of the bot's first session. */
+  readonly character: BotCharacter | null
   /** The memory text that its strategy and chat calls share. */
   readonly memory: string
   /** Its last valid strategy as stored, checked again by the behaviour; `null` for a new bot. */

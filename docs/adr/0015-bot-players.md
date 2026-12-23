@@ -23,8 +23,12 @@ API, account or clock. It measures the economy and cannot play in the live world
 Bots fill the gap between the real players of the last 24 hours and
 `population.min_daily_active_players` of `gameconfig/bots.json`. Each has a profile of that file,
 which sets when it plays, for how long and what it aims at. About twice a day it plays a session of
-about 30 minutes: a language model, when one is configured, chooses its strategy at the start and
+about 30 minutes: a language model, when one is configured, reviews its strategy at the start and
 may chat, and deterministic rules act on the strategy (`packages/bots`).
+
+A new bot starts with the default strategy of its play style, which is tuned to earn well. The model
+changes it: a field that its answer leaves out or gets wrong keeps its value, so a poor answer costs
+little and no answer costs nothing.
 
 ### 2. A process of its own that uses the public API in process
 
@@ -93,9 +97,19 @@ contracts, so a budget sized without them would leave less for the real players.
 
 ### 6. Disclosure
 
-The owner decided on 2026-12-22 that players get no notice that bots exist, and that a bot tells the
-truth about being driven by an AI when someone asks it directly. So nothing in the game marks a bot,
-and the instructions of the chat model must never have it claim to be a person.
+The owner decided on 2026-12-22 that players get no notice that bots exist, and on 2026-12-23 that
+bots answer in character instead of saying that they are bots. So nothing in the game marks a bot.
+
+- **Characters.** At the start of its first session, which is due as soon as the bot exists, the model
+  writes its personality and a short backstory from its play style, a few traits drawn at random and
+  the lore of the game (`characters` of `gameconfig/bots.json`). The bot keeps them for good and
+  speaks as that character in the chat.
+- **The limit.** Asked whether it is a bot, a bot stays in character and leaves the question open. It
+  never claims to be a human and never denies being a bot or an AI: a story is part of the game, a
+  false answer to a sincere question is not. The instructions of the chat model say so, and
+  `packages/bots/src/chat/guard.ts` holds back a message that does it anyway.
+- **To check before opening the game to players in the EU:** the transparency rules of the EU AI Act
+  for systems that talk with people. A bot that does not answer the question may not meet them.
 
 ### 7. Observability
 

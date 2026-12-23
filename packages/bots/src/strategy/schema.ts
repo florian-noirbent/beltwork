@@ -1,8 +1,5 @@
-import type { BotStrategy, GameCatalog } from '@beltwork/game-config'
+import type { GameCatalog } from '@beltwork/game-config'
 import { z } from 'zod'
-
-/** What the strategy model answers: the strategy of the session and the bot's updated memory. */
-export type StrategyAnswer = BotStrategy & { readonly memory: string }
 
 /** The ids that a strategy may name, from the catalog. */
 export interface StrategyIds {
@@ -41,7 +38,8 @@ export function strategyIds(catalog: GameCatalog): StrategyIds {
 }
 
 /**
- * The schema of the strategy model's answer. Its enums keep a provider that enforces schemas to the
+ * The schema of the strategy model's answer, a change of the current strategy: `null` keeps a field
+ * as it is, because providers that enforce a schema want every field present. Its enums keep a provider that enforces schemas to the
  * ids of the catalog; `parseStrategyAnswer` checks them again for one that does not.
  */
 export function strategyAnswerSchema(catalog: GameCatalog) {
@@ -51,24 +49,40 @@ export function strategyAnswerSchema(catalog: GameCatalog) {
     plan: z.string().describe('The idea of this session in one or two sentences.'),
     build: z
       .array(z.strictObject({ building: z.enum(ids.buildings), level: units }))
-      .describe('Levels to reach, in order.'),
+      .nullable()
+      .describe('Levels to reach, in order. Null keeps the current value.'),
     produce: z
       .array(z.strictObject({ resource: z.enum(ids.products), units }))
-      .describe('Components to make, with the stock to hold.'),
+      .nullable()
+      .describe('Components to make, with the stock to hold. Null keeps the current value.'),
     sell: z
       .array(z.strictObject({ resource: z.enum(ids.resources), keep: units }))
-      .describe('Goods to sell, with the units to keep.'),
+      .nullable()
+      .describe('Goods to sell, with the units to keep. Null keeps the current value.'),
     buy: z
       .array(z.strictObject({ resource: z.enum(ids.resources), units, max_price: units }))
-      .describe('Goods to buy: the stock to hold and the highest unit price, 0 for any price.'),
+      .nullable()
+      .describe(
+        'Goods to buy: the stock to hold and the highest unit price, 0 for any price. Null keeps the current value.',
+      ),
     mine: z
       .array(z.enum(ids.rawResources))
-      .describe('Raw resources to mine when nothing is lacking, or empty.'),
+      .nullable()
+      .describe(
+        'Raw resources to mine when nothing is lacking, or empty. Null keeps the current value.',
+      ),
     deliver: z
       .array(z.enum(ids.contractResources))
-      .describe('Resources whose cycler contract to fill, or empty.'),
-    haul: z.boolean().describe('Whether to buy at one hub to sell at another.'),
-    memory: z.string().describe('The whole new memory text, which replaces the old one.'),
+      .nullable()
+      .describe('Resources whose cycler contract to fill, or empty. Null keeps the current value.'),
+    haul: z
+      .boolean()
+      .nullable()
+      .describe('Whether to buy at one hub to sell at another. Null keeps the current value.'),
+    memory: z
+      .string()
+      .nullable()
+      .describe('The whole new memory text, which replaces the old one. Null keeps the old one.'),
   })
 }
 

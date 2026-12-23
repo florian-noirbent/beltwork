@@ -392,6 +392,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0027_station_net_worth.sql`            | Creates `station_net_worth`, the stored net worth of each station that the net worth leaderboard ranks ([ADR-0012](adr/0012-net-worth-leaderboard.md), sections 4 to 6; section `station_net_worth`), with the board index `station_net_worth_board_idx`. It creates no row: the value needs the config, so the world bootstrap that runs after the migrations on every release counts a row for every existing station. The previous release does not read the table. No wipe is needed.                                                                                               |
 | `0028_chat_messages.sql`                | Creates `chat_messages`, the messages of the world chat (section `chat_messages`). No wipe is needed. The cleanup event is created by the next `npm run world:bootstrap`.                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `0029_bot_players.sql`                  | Creates `bot_status`, `bot_session_status`, `bot_players`, `bot_sessions`, `bot_ai_calls` and `bot_actions` ([ADR-0015](adr/0015-bot-players.md); section `bot_players`). No existing table changes, and no existing player becomes a bot. No wipe is needed.                                                                                                                                                                                                                                                                                                                           |
+| `0030_bot_characters.sql`               | Adds `bot_players.character`, empty for the bots that exist: the model writes it at the start of their next session. No wipe is needed.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -1818,20 +1819,21 @@ Key constraints:
 - Foreign key: `player_id -> players.id` (`ON DELETE CASCADE`)
 - Index `bot_players_status_next_session_idx` on `(status, next_session_at)`, for the due sessions
 
-| Column                 | Type                  | Description                                               |
-| ---------------------- | --------------------- | --------------------------------------------------------- |
-| `player_id`            | `uuid`                | The player.                                               |
-| `profile_id`           | `text`                | Id of its profile in `gameconfig/bots.json`.              |
-| `status`               | `bot_status`          | `active` or `retired`.                                    |
-| `chats`                | `boolean`             | Whether it chats, drawn at its creation from its profile. |
-| `memory`               | `text`                | The text that its strategy and chat calls share.          |
-| `strategy`             | `jsonb \| null`       | Its last valid strategy; `null` before the first one.     |
-| `last_chat_message_id` | `bigint \| null`      | The last chat message it has read.                        |
-| `next_session_at`      | `timestamptz \| null` | Start of its next session; `null` once retired.           |
-| `next_session_minutes` | `integer \| null`     | Length of its next session.                               |
-| `created_at`           | `timestamptz`         | Creation, by the clock of the bots process.               |
-| `retired_at`           | `timestamptz \| null` | Retirement.                                               |
-| `retired_reason`       | `text \| null`        | `real_players_joined` or `daily_replacement`.             |
+| Column                 | Type                  | Description                                                                                                            |
+| ---------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `player_id`            | `uuid`                | The player.                                                                                                            |
+| `profile_id`           | `text`                | Id of its profile in `gameconfig/bots.json`.                                                                           |
+| `status`               | `bot_status`          | `active` or `retired`.                                                                                                 |
+| `chats`                | `boolean`             | Whether it chats, drawn at its creation from its profile.                                                              |
+| `character`            | `jsonb \| null`       | Its personality and backstory, written by the model; `null` before that. Added by migration `0030_bot_characters.sql`. |
+| `memory`               | `text`                | The text that its strategy and chat calls share.                                                                       |
+| `strategy`             | `jsonb \| null`       | Its current strategy; `null` before the first one.                                                                     |
+| `last_chat_message_id` | `bigint \| null`      | The last chat message it has read.                                                                                     |
+| `next_session_at`      | `timestamptz \| null` | Start of its next session; `null` once retired.                                                                        |
+| `next_session_minutes` | `integer \| null`     | Length of its next session.                                                                                            |
+| `created_at`           | `timestamptz`         | Creation, by the clock of the bots process.                                                                            |
+| `retired_at`           | `timestamptz \| null` | Retirement.                                                                                                            |
+| `retired_reason`       | `text \| null`        | `real_players_joined` or `daily_replacement`.                                                                          |
 
 Current runtime behavior:
 
@@ -1881,7 +1883,7 @@ Key constraints:
 | ------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------------------------------- |
 | `id`                                                   | `bigint`          | Call id.                                                                                        |
 | `session_id`                                           | `uuid`            | The session.                                                                                    |
-| `purpose`                                              | `text`            | `strategy` or `chat`.                                                                           |
+| `purpose`                                              | `text`            | `character`, `strategy` or `chat`.                                                              |
 | `model`                                                | `text`            | Provider and model.                                                                             |
 | `status`                                               | `text`            | `ok`, `invalid_output`, `refused`, `truncated`, `timeout`, `rate_limited`, `error` or `budget`. |
 | `system_prompt`, `prompt`                              | `text`            | The stable and the changing part of the prompt.                                                 |

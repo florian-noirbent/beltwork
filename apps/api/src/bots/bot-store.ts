@@ -280,6 +280,7 @@ export async function findDueBots(db: Database, now: Date, limit: number): Promi
       displayName: players.displayName,
       profileId: botPlayers.profileId,
       chats: botPlayers.chats,
+      character: botPlayers.character,
       memory: botPlayers.memory,
       strategy: botPlayers.strategy,
       lastChatMessageId: botPlayers.lastChatMessageId,
@@ -298,9 +299,9 @@ export async function findDueBots(db: Database, now: Date, limit: number): Promi
     )
     .orderBy(asc(botPlayers.nextSessionAt))
     .limit(limit)
-  return rows.map(({ memory, strategy, lastChatMessageId, ...bot }) => ({
+  return rows.map(({ character, memory, strategy, lastChatMessageId, ...bot }) => ({
     ...bot,
-    state: { memory, strategy, lastChatMessageId },
+    state: { character, memory, strategy, lastChatMessageId },
   }))
 }
 
@@ -369,6 +370,7 @@ export async function saveBotState(db: Database, playerId: string, state: BotSta
   await db
     .update(botPlayers)
     .set({
+      character: withoutNullCharacters(state.character),
       memory: withoutNullCharacters(state.memory),
       strategy: withoutNullCharacters(state.strategy ?? null),
       lastChatMessageId: state.lastChatMessageId,

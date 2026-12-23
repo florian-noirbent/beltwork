@@ -3,6 +3,7 @@ import type { BotProfileConfig, GameCatalog } from '@beltwork/game-config'
 import type { GameView } from '../game/view.js'
 import type { AskModel } from '../play/askModel.js'
 import type { Actions } from '../play/actions.js'
+import type { BotCharacter } from '../ports.js'
 import { chatAnswerSchema, chatPrompt, chatSystemPrompt } from '../prompts/chatPrompt.js'
 import { readJsonObject } from '../strategy/json.js'
 import { withChatNote } from '../strategy/memory.js'
@@ -24,6 +25,7 @@ export interface TalkInput {
   readonly catalog: GameCatalog
   readonly profile: BotProfileConfig
   readonly displayName: string
+  readonly character: BotCharacter | null
   readonly memory: string
   readonly lastChatMessageId: number | null
   /** Reads the station, or answers `null` when it cannot. */
@@ -42,7 +44,17 @@ interface ChatAnswer {
  * since its own last message, so that a bot never talks to itself.
  */
 export async function talk(input: TalkInput): Promise<ChatOutcome> {
-  const { chat, ask, actions, catalog, profile, displayName, memory, lastChatMessageId } = input
+  const {
+    chat,
+    ask,
+    actions,
+    catalog,
+    profile,
+    displayName,
+    character,
+    memory,
+    lastChatMessageId,
+  } = input
   const { ai } = catalog.config.bots
   const unchanged: ChatOutcome = { memory, lastChatMessageId }
   const reading = { kind: 'read_chat', reason: 'looks at the chat', detail: {} }
@@ -80,6 +92,7 @@ export async function talk(input: TalkInput): Promise<ChatOutcome> {
     prompt: chatPrompt({
       profile,
       displayName,
+      character,
       view,
       messages,
       lastReadId: lastChatMessageId,

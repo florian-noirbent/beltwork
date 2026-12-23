@@ -2,6 +2,7 @@ import type { BotProfileConfig } from '@beltwork/game-config'
 import { loadGameCatalog } from '@beltwork/game-config/loader'
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage } from '@beltwork/contracts'
+import { parseCharacter } from './character/create.js'
 import type { BotState, LanguageModel } from './ports.js'
 import { runBotSession, type BotSessionInput } from './session.js'
 import {
@@ -22,6 +23,8 @@ import {
 
 const catalog = await loadGameCatalog()
 const SESSION_MS = 30 * 60_000
+
+const character = { personality: 'You mumble.', backstory: 'You fixed cranes.' }
 
 const strategyText = (memory = 'the plan') =>
   JSON.stringify({ ...strategyWith({ plan: 'mine metals', mine: ['metals'] }), memory })
@@ -52,7 +55,7 @@ function setUp(
       }),
       displayName: 'Orbit',
       catalog,
-      state: { memory: 'old memory', strategy: null, lastChatMessageId: null },
+      state: { character, memory: 'old memory', strategy: null, lastChatMessageId: null },
       chats: false,
       endsAt: AT + SESSION_MS,
       api: game,
@@ -109,23 +112,45 @@ describe('the strategy of a session', () => {
     expect(saved).toEqual([])
   })
 
+  it('starts a new bot with the default plan, and changes only what the model answers', async () => {
+    const model = scriptedModel(
+      JSON.stringify({ plan: 'more water', mine: ['water'], build: null }),
+    )
+    const { run } = setUp(model)
+    const { strategy } = (await run()).state
+    const fallback = catalog.config.bots.default_strategies[profileWith(catalog).archetype]
+    expect(strategy).toEqual({ ...fallback, plan: 'more water', mine: ['water'] })
+    expect(model.requests[0]?.prompt).toContain(JSON.stringify(fallback))
+    expect(model.requests[0]?.prompt).toContain('This is your first session')
+  })
+
+  it('asks a second time after an answer of no use', async () => {
+    const { recorder, run, source } = setUp(scriptedModel('Hm.', strategyText()))
+    await run()
+    expect(recorder.calls.map(({ status }) => status)).toEqual(['invalid_output', 'ok'])
+    expect(source()).toBe('model')
+  })
+
   it.each([
-    ['an answer that is no strategy', scriptedModel('I would mine.'), 'invalid_output'],
-    ['a model that throws', scriptedModel(new Error('boom')), 'error'],
+    ['an answer that is no strategy', scriptedModel('I would mine.'), 'invalid_output', 2],
+    ['a model that throws', scriptedModel(new Error('boom')), 'error', 2],
     [
       'a timeout',
       scriptedModel({ kind: 'failure', reason: 'timeout', message: 'slow', usage: null }),
       'timeout',
+      1,
     ],
   ])(
     'falls back after %s: the stored strategy, or else the default',
-    async (_name, model, status) => {
+    async (_name, model, status, attempts) => {
       const stored = strategyWith({ plan: 'last time', mine: ['water'] })
-      const state = { memory: 'kept', strategy: stored, lastChatMessageId: null }
+      const state = { character, memory: 'kept', strategy: stored, lastChatMessageId: null }
       const withStored = setUp(model, { state })
       const result = await withStored.run()
       expect(withStored.source()).toBe('stored')
-      expect(withStored.recorder.calls).toMatchObject([{ status, memoryAfter: 'kept' }])
+      expect(withStored.recorder.calls).toMatchObject(
+        Array(attempts).fill({ status, memoryAfter: 'kept' }),
+      )
       expect(result.state).toEqual(state)
 
       const fresh = setUp(model)
@@ -141,6 +166,48 @@ describe('the strategy of a session', () => {
     expect(model.requests).toEqual([])
     expect(recorder.calls).toMatchObject([{ status: 'budget', responseText: null }])
     expect(source()).toBe('default')
+  })
+})
+
+describe('the character of a bot', () => {
+  const nobody: BotState = { character: null, memory: '', strategy: null, lastChatMessageId: null }
+
+  it('is written once, before the first strategy, and stored', async () => {
+    const model = scriptedModel(JSON.stringify(character), strategyText())
+    const { recorder, saved, run } = setUp(model, { state: nobody })
+    const { state } = await run()
+    expect(recorder.calls.map(({ purpose }) => purpose)).toEqual(['character', 'strategy'])
+    expect(saved[0]).toEqual({ ...nobody, character })
+    expect(state.character).toEqual(character)
+    const { lore, traits } = catalog.config.bots.characters
+    expect(model.requests[0]?.system).toContain(lore)
+    for (const { name } of traits) {
+      expect(model.requests[0]?.prompt).toContain(`- ${name}: `)
+    }
+  })
+
+  it('stays open when the model gives none, and the session goes on', async () => {
+    const { recorder, run, source } = setUp(
+      scriptedModel('No.', '{"personality": " "}', strategyText()),
+      {
+        state: nobody,
+      },
+    )
+    expect((await run()).state.character).toBeNull()
+    expect(recorder.calls.map(({ purpose, status }) => [purpose, status])).toEqual([
+      ['character', 'invalid_output'],
+      ['character', 'invalid_output'],
+      ['strategy', 'ok'],
+    ])
+    expect(source()).toBe('model')
+  })
+
+  it('is no longer than the config allows', () => {
+    const limits = { personality_max_chars: 5, backstory_max_chars: 4 }
+    expect(parseCharacter(JSON.stringify(character), limits)).toEqual({
+      personality: 'You m',
+      backstory: 'You ',
+    })
   })
 })
 
