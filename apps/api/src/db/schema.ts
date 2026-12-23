@@ -116,6 +116,17 @@ export const buildingStatusEnum = pgEnum('building_status', [
   'upgrading',
 ] as const satisfies readonly BuildingStatus[])
 
+/** Whether a bot still plays (`active`) or has stopped connecting for good (`retired`). */
+export const botStatusEnum = pgEnum('bot_status', ['active', 'retired'])
+
+/** How a play session of a bot stands: `running` until it ends in one of the other ways. */
+export const botSessionStatusEnum = pgEnum('bot_session_status', [
+  'running',
+  'completed',
+  'interrupted',
+  'failed',
+])
+
 /**
  * Player accounts and profile credentials.
  */
@@ -1305,4 +1316,105 @@ export const chatMessages = pgTable(
     index('chat_messages_sent_at_idx').on(table.sentAt),
     check('chat_messages_body_chk', sql`char_length(${table.body}) between 1 and 280`),
   ],
+)
+
+/**
+ * The players that the bots process plays. A bot is an ordinary row of `players` with its own row
+ * here, and this table is the only place that tells the two apart: no public route reads it.
+ */
+export const botPlayers = pgTable(
+  'bot_players',
+  {
+    playerId: uuid('player_id')
+      .references(() => players.id, { onDelete: 'cascade' })
+      .primaryKey(),
+    /** Id of its profile in `gameconfig/bots.json`. */
+    profileId: text('profile_id').notNull(),
+    status: botStatusEnum('status').default('active').notNull(),
+    /** Whether it chats, drawn at its creation from its profile. */
+    chats: boolean('chats').notNull(),
+    /** The memory text that its strategy and chat calls share. */
+    memory: text('memory').default('').notNull(),
+    /** Its last valid strategy, or `null` before the first one. */
+    strategy: jsonb('strategy'),
+    lastChatMessageId: bigint('last_chat_message_id', { mode: 'number' }),
+    /** When its next session starts; `null` once it is retired. */
+    nextSessionAt: timestamp('next_session_at', { withTimezone: true }),
+    /** Length of its next session, in minutes. */
+    nextSessionMinutes: integer('next_session_minutes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    retiredAt: timestamp('retired_at', { withTimezone: true }),
+    /** Why it retired: `real_players_joined` or `daily_replacement`. */
+    retiredReason: text('retired_reason'),
+  },
+  (table) => [index('bot_players_status_next_session_idx').on(table.status, table.nextSessionAt)],
+)
+
+/** Play sessions of the bots, for the operator. Deleted after `ai.log_retention_days`. */
+export const botSessions = pgTable(
+  'bot_sessions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    playerId: uuid('player_id')
+      .references(() => botPlayers.playerId, { onDelete: 'cascade' })
+      .notNull(),
+    status: botSessionStatusEnum('status').default('running').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    plannedEndAt: timestamp('planned_end_at', { withTimezone: true }).notNull(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    /** The message of the error that ended a `failed` session. */
+    error: text('error'),
+  },
+  (table) => [
+    index('bot_sessions_player_started_idx').on(table.playerId, table.startedAt),
+    index('bot_sessions_started_idx').on(table.startedAt),
+  ],
+)
+
+/** Every call to the language model, with its full prompt and answer (`AiCallRecord`). */
+export const botAiCalls = pgTable(
+  'bot_ai_calls',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    sessionId: uuid('session_id')
+      .references(() => botSessions.id, { onDelete: 'cascade' })
+      .notNull(),
+    purpose: text('purpose').notNull(),
+    model: text('model').notNull(),
+    status: text('status').notNull(),
+    systemPrompt: text('system_prompt').notNull(),
+    prompt: text('prompt').notNull(),
+    responseText: text('response_text'),
+    parsed: jsonb('parsed'),
+    error: text('error'),
+    inputTokens: integer('input_tokens'),
+    cachedInputTokens: integer('cached_input_tokens'),
+    outputTokens: integer('output_tokens'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    latencyMs: integer('latency_ms').notNull(),
+    memoryBefore: text('memory_before').notNull(),
+    memoryAfter: text('memory_after').notNull(),
+  },
+  (table) => [
+    index('bot_ai_calls_session_idx').on(table.sessionId, table.id),
+    index('bot_ai_calls_started_idx').on(table.startedAt),
+  ],
+)
+
+/** What the bots did in the game, in order (`BotActionRecord`). */
+export const botActions = pgTable(
+  'bot_actions',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    sessionId: uuid('session_id')
+      .references(() => botSessions.id, { onDelete: 'cascade' })
+      .notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+    kind: text('kind').notNull(),
+    outcome: text('outcome').notNull(),
+    code: text('code'),
+    reason: text('reason').notNull(),
+    detail: jsonb('detail').notNull(),
+  },
+  (table) => [index('bot_actions_session_idx').on(table.sessionId, table.id)],
 )

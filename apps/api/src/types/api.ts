@@ -42,6 +42,11 @@ export type BuildServerOptions = ApiGameConfig & {
   /** The live update streams. Defaults to `createLiveUpdateStreams` with the environment's limits. */
   liveUpdateStreams?: LiveUpdateStreams
   /**
+   * Whether the metrics of the process report the shared world (the event backlog and the ledger).
+   * Defaults to `true`. The bots process turns it off, so that only the API reports them.
+   */
+  reportsWorldMetrics?: boolean
+  /**
    * Checks every message posted through this server. Defaults to `createChatModerator`, which the
    * environment sets: Jev everywhere but in test, unless `CHAT_MODERATION_ENABLED` is `false`.
    */

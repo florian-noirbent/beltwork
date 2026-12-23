@@ -31,13 +31,16 @@ The reasons behind the main design choices are recorded as Architecture Decision
 ## 2. Runtime Components
 
 - `apps/web`: React + TypeScript SPA.
-- `apps/api`: Fastify + TypeScript API. Its workspace builds two long-running processes from the
+- `apps/api`: Fastify + TypeScript API. Its workspace builds three long-running processes from the
   same code and the same environment (section 4.7):
   - the API (`src/index.ts`, `npm run dev:api`, `node apps/api/dist/index.js`), which answers
     HTTP and pushes live updates to the browsers over Server-Sent Events (section 4.21);
   - the worker (`src/worker.ts`, `npm run dev:worker`, `node apps/api/dist/worker.js`), which runs
     the domain event agent alone (section 4.10) and opens no port, except its metrics server when
-    `WORKER_METRICS_PORT` is set (section 4.14).
+    `WORKER_METRICS_PORT` is set (section 4.14);
+  - the bots (`src/bots.ts`, `npm run dev:bots`, `node apps/api/dist/bots.js`), which play the bot
+    players through the API's own server without listening, and open no port except their operator
+    console when `BOTS_CONSOLE_PORT` is set (section 4.23). The game runs without this process.
 
   The agent runs in the worker, in the API, or in both. The API starts its own agent only when
   `RUN_WORKER_IN_PROCESS` is `true`, the default in development, so `npm run dev:api` alone still
@@ -47,22 +50,25 @@ The reasons behind the main design choices are recorded as Architecture Decision
   with its agent on one database, lets all three race for the same 40 events, and checks that each
   ran once.
 
-  Both processes boot the same way (`src/process-lifecycle.ts`): `loadGameConfigOrExit` validates
+  The processes boot the same way (`src/process-lifecycle.ts`): `loadGameConfigOrExit` validates
   the game config and exits with code 1 and every issue on standard error before the API listens
-  or the agent polls; `createAppServices` (`src/app-services.ts`) builds the same service container.
-  Both shut down gracefully on SIGTERM (`docker stop`) or SIGINT (Ctrl+C) through
+  the agent polls or a bot plays; `createAppServices` (`src/app-services.ts`) builds the same service container.
+  They shut down gracefully on SIGTERM (`docker stop`) or SIGINT (Ctrl+C) through
   `exitOnShutdownSignal`: the API ends its open live update streams, stops accepting connections
   and finishes the requests in progress (`server.close()`), the agent starts no new poll or event and finishes the event in
   progress, then the database pool closes and the process exits with code 0. A failure during the
   shutdown exits with code 1, and a second signal exits with code 1 at once. The log lines are
   `shutdown_started`, `shutdown_completed`, `shutdown_failed` and `shutdown_forced`. The worker logs
-  with pino and the same serializers as the API's Fastify logger. Both call `handlePoolErrors`
+  with pino and the same serializers as the API's Fastify logger. All call `handlePoolErrors`
   (`src/db/client.ts`) at start, so a database connection lost outside a query (a PostgreSQL
   restart) is logged and does not end the process (section 4.14).
 
 - `packages/game-config` (`@beltwork/game-config`): Zod schemas, the typed `GameCatalog`,
   cross-file reference checks and the loader for `gameconfig/*.json`. Used by the API. It may
   import only `zod` and Node built-ins (enforced by ESLint) and holds no game rules.
+- `packages/bots` (`@beltwork/bots`): how a bot player behaves: its prompts, its strategy and the
+  rules that play it. It has no I/O: the bots process gives it the game API, the language model, the
+  clock and the recorder through the ports of `src/ports.ts` (section 4.23).
 - `packages/contracts` (`@beltwork/contracts`): Zod schemas and inferred types for every HTTP
   request, response and error body, and one contract per route (`apiRoutes`). Used by the API, which
   validates requests and types responses with them, and by the web client, which parses every
@@ -75,7 +81,8 @@ The reasons behind the main design choices are recorded as Architecture Decision
 Docker Compose runs them as six services (section 4.9): `postgres`, the one-shot `migrate` and
 `bootstrap` commands of the API image, `api`, `worker` (the same image), and `web`, the static
 build served by nginx. The production stack (`deploy/compose.yml`, `docs/deployment.md`) adds a
-seventh, `proxy`, which terminates TLS and serves the web app and the API on one origin.
+seventh, `proxy`, which terminates TLS and serves the web app and the API on one origin. Both have
+an optional service more, `bots` (the API image again), behind the Compose profile of that name.
 
 ## 3. Frontend Architecture
 
@@ -752,6 +759,11 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `true`, but `false` in test) turns on the check of its messages, which needs
   `CHAT_MODERATION_API_KEY`; `CHAT_MODERATION_BASE_URL`, `CHAT_MODERATION_MODEL` and
   `CHAT_MODERATION_THRESHOLD` (default `0.7`) set it.
+  The `BOTS_*` variables are read by the bots process only (section 4.23): `BOTS_LLM_PROVIDER`
+  (`anthropic` or `openai_compatible`), `BOTS_LLM_MODEL` (unset, no model is called),
+  `BOTS_LLM_BASE_URL`, `BOTS_LLM_API_KEY`, `BOTS_LLM_TIMEOUT_MS` (default 60000),
+  `BOTS_CONSOLE_PORT` (unset, no console) and `BOTS_CONSOLE_TOKEN` (required with a port, at least 16
+  characters).
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
   a secret shorter than 32 characters, a missing `METRICS_TOKEN` or one shorter than 32
   characters, and a missing `WEB_APP_URL`. Development and test keep the permissive defaults: the
@@ -912,6 +924,9 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
    runs two. Each serves its metrics on port 9464 (`WORKER_METRICS_PORT`) inside the Compose
    network.
 5. `web` is independent: it only serves files.
+6. `bots` (API image, `node apps/api/dist/bots.js`) starts after `bootstrap` too, but only with the
+   Compose profile `bots` (`docker compose --profile bots up`). Its console is published on
+   `127.0.0.1:9465` by the local stack and on no port by the production stack.
 
 The production stack, `deploy/compose.yml` (roadmap item P8-07, `docs/deployment.md`), runs the
 same chain on the images of a release, without published ports except those of `proxy`: Caddy,
@@ -1906,12 +1921,27 @@ are constants; `hub_id` is a configured hub and `side` a trade side. The number 
 | `beltwork_trade_units_total`                    | counter   | `hub_id`, `side`                     | API             | Units traded by the committed trips, by hub and side (`sale`, `purchase`). With the trips, it is the trade throughput.                                                                                                                                                                                                                                                                                  |
 | `beltwork_chat_checks_total`                    | counter   | `verdict`                            | API             | Chat messages checked by Jev, by verdict: `allowed`, `refused` or `unavailable` (the check failed, so the message was not posted).                                                                                                                                                                                                                                                                      |
 | `beltwork_metrics_collector_failures_total`     | counter   | `collector`                          | API, worker     | Scrapes in which a collector (`process`, `db_pool`, `domain_event_backlog`, `ledger`) failed; its gauges are absent from that scrape rather than stale.                                                                                                                                                                                                                                                 |
+| `beltwork_bots_active`                          | gauge     | `profile`                            | bots            | Active bot players of each profile, after each run of the population loop.                                                                                                                                                                                                                                                                                                                              |
+| `beltwork_bots_population`                      | gauge     | `kind`                               | bots            | What the population loop last read: `real_daily_active`, the real players of the last 24 hours, and `target_bots`, the active bots needed.                                                                                                                                                                                                                                                              |
+| `beltwork_bots_created_total`                   | counter   | `profile`                            | bots            | Bot players created.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `beltwork_bots_retired_total`                   | counter   | `reason`                             | bots            | Bot players retired: `real_players_joined` or `daily_replacement`.                                                                                                                                                                                                                                                                                                                                      |
+| `beltwork_bot_sessions_running`                 | gauge     | none                                 | bots            | Bot sessions in progress.                                                                                                                                                                                                                                                                                                                                                                               |
+| `beltwork_bot_sessions_finished_total`          | counter   | `status`                             | bots            | Bot sessions ended: `completed`, `interrupted` (the process stopped) or `failed`.                                                                                                                                                                                                                                                                                                                       |
+| `beltwork_bot_session_duration_seconds`         | histogram | `status`                             | bots            | Length of the bot sessions.                                                                                                                                                                                                                                                                                                                                                                             |
+| `beltwork_bot_actions_total`                    | counter   | `kind`, `outcome`                    | bots            | What the bots did or tried, by kind and by outcome: `ok`, `refused`, `skipped` or `error`.                                                                                                                                                                                                                                                                                                              |
+| `beltwork_bot_ai_calls_total`                   | counter   | `purpose`, `model`, `status`         | bots            | Calls to the language model. The status `budget` is a call that `ai.max_calls_per_day` prevented.                                                                                                                                                                                                                                                                                                       |
+| `beltwork_bot_ai_tokens_total`                  | counter   | `model`, `kind`                      | bots            | Tokens as the provider reports them: `input`, `cached_input` or `output`.                                                                                                                                                                                                                                                                                                                               |
+| `beltwork_bot_ai_call_duration_seconds`         | histogram | `purpose`, `model`                   | bots            | Time the language model took to answer.                                                                                                                                                                                                                                                                                                                                                                 |
 | `process_resident_memory_bytes`                 | gauge     | none                                 | API, worker     | Resident memory of the process.                                                                                                                                                                                                                                                                                                                                                                         |
 | `nodejs_heap_used_bytes`                        | gauge     | none                                 | API, worker     | V8 heap in use.                                                                                                                                                                                                                                                                                                                                                                                         |
 | `process_uptime_seconds`                        | gauge     | none                                 | API, worker     | Seconds since the process started.                                                                                                                                                                                                                                                                                                                                                                      |
 
+The bots process also reports the HTTP, settle and trade metrics of the requests that its bots make,
+as a target of its own; its console serves them all (section 4.23). The API has no metric about bots.
+
 The backlog and ledger gauges are read from shared tables, so only the API adds their collectors
-(`addDomainEventBacklogCollector` and `addLedgerCollector` in `buildServerWithServices`): a worker
+(`addDomainEventBacklogCollector` and `addLedgerCollector` in `buildServerWithServices`, unless
+`reportsWorldMetrics` is `false`, as in the bots process): another process
 would report the same values again. The ledger collector sums every ledger entry on each scrape;
 the entries are indexed by `effective_at`, and a long-running world may need a stored daily total
 instead. `kind` and `tag` come from the constants of the domain, so they add six series. Durations use `startStopwatch` (`clock.ts`), a monotonic timer that is never game
@@ -1923,7 +1953,7 @@ nothing. `hub_id` is a hub of `gameconfig/hubs.json` that the commit found, and 
 or `purchase`, so they add a few series per hub.
 
 **Lost database connections.** `handlePoolErrors(pool, logger, onError)` (`db/client.ts`), called
-once by `index.ts` and `worker.ts`, listens to the pool's `error` event, which `pg` emits when an
+once by `index.ts`, `worker.ts` and `bots.ts`, listens to the pool's `error` event, which `pg` emits when an
 idle connection fails (PostgreSQL restarts, a failover, a terminated backend). An `error` event
 without a listener would end the process. The listener logs `database_pool_client_error` and
 counts it; the pool has already dropped the connection and opens a new one on the next query. It
@@ -2254,8 +2284,9 @@ lock and returns it when it exists. Otherwise it reads the predecessor week, the
 opened earlier, and takes its cycler lock; it creates nothing when a later week exists (a caller
 whose clock is behind another's); it inserts the week with `ON CONFLICT DO NOTHING` on `opens_at`,
 with the path that `cyclerPath` draws from `cycler.seed`, `cycler.edge_margin_permille`, the map
-bounds and `opens_at`; it counts the connection days of registered players over the seven UTC days
-before `opens_at` once; and for each template it reads the predecessor contract, the latest of the
+bounds and `opens_at`; it counts the connection days of registered players (bot players among them
+while `population.count_in_contract_budgets` of `gameconfig/bots.json` is on, section 4.23) over the
+seven UTC days before `opens_at` once; and for each template it reads the predecessor contract, the latest of the
 template in an earlier week, sizes the new contract with `sizeContract` and inserts it with the
 reward, the demand, the budget and the active player days. `ensureContractWeek` runs the same in a
 transaction of its own. Two callers for one week serialize on the predecessor's lock, or on the
@@ -2497,6 +2528,51 @@ simultaneous posts, the verdicts of the check, a renamed and a deleted author, t
 cleanup; `infra/chat-moderator.test.ts` the requests to Jev and its failures, against a local
 stand-in; `infra/chat-moderator.live.test.ts` the verdicts of the real Jev on sample messages, with
 `RUN_LIVE_TESTS=1` (not in CI); `packages/contracts/src/chat.test.ts` the normalization and the query.
+
+### 4.23 Bot Players
+
+[ADR-0015](adr/0015-bot-players.md) gives the reasons. The bots process (`src/bots.ts`) keeps the
+number of active players above a floor. `packages/bots` holds how a bot behaves; the files below, in
+`apps/api/src/bots/`, decide which bots exist, when each plays, and give it the live game.
+
+| File                                                  | What                                                                                                                                                                                   |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bots-server.ts`                                      | `buildBotsServer`: the API's server without the check of chat messages, which is for players only.                                                                                     |
+| `run-bots.ts`, `leader-lock.ts`                       | `runBots`: waits for the lead (a session-level advisory lock, `AdvisoryLockKey.botsLeader`), then steps the orchestrator every 10 seconds. A lost lock ends the sessions.              |
+| `orchestrator.ts`                                     | `BotOrchestrator.step`: the population loop every minute, the due sessions at every step, the deletion of old records every day. The first step takes over what a crashed leader left. |
+| `bot-population.ts`, `population-loop.ts`             | `planPopulation`, a pure function of what the database holds, and `reconcilePopulation`, which creates and retires.                                                                    |
+| `bot-schedule.ts`                                     | `planNextSession`: a pure function that draws the next session from the profile.                                                                                                       |
+| `bot-accounts.ts`, `bot-names.ts`                     | `createBot`, `signInBot` and the generator of pseudonyms.                                                                                                                              |
+| `play-session.ts`                                     | `playSession`: runs `runBotSession` of `@beltwork/bots` with the ports below and stores the outcome.                                                                                   |
+| `game-api.ts`                                         | `GameApi`: any route contract as a request injected into the server, with the bot's cookie, a fresh idempotency key and an address of its own.                                         |
+| `bot-recorder.ts`, `ai-budget.ts`, `session-timer.ts` | The recorder of actions and calls, the daily budget of calls, and the waits that end when the process stops.                                                                           |
+| `bot-store.ts`                                        | The SQL over the tables of the bots.                                                                                                                                                   |
+| `llm/`                                                | The language model behind the configured endpoint (`createLanguageModel`).                                                                                                             |
+| `console/`                                            | The operator console, which also serves `GET /metrics` of this process.                                                                                                                |
+
+**A session.** A bot whose `next_session_at` has passed plays when fewer than
+`max_concurrent_sessions` do. `claimSession` moves `next_session_at` to the session after this one
+and inserts the `bot_sessions` row in one transaction, so a crash loses no plan. A session that has
+waited for more than 30 minutes, or fell due while no process ran, is planned again from the bot's
+profile instead of being played late, so a restart brings no crowd online. The behaviour stores its
+memory and strategy whenever they change, and an error in it ends the session as `failed`.
+
+**Stopping.** On SIGTERM every wait of a session returns at once and tells the behaviour to end. The
+sessions are stored as `interrupted` and the lock is released. A request to the model that is in
+progress is waited for, up to `BOTS_LLM_TIMEOUT_MS`, which is why the Compose services allow 90
+seconds. A process that is killed leaves `running` rows, which the next leader marks as `interrupted`.
+
+**Log lines.** `bots_leading`, `bots_waiting_for_lead`, `bots_lead_ended`, `bots_lead_failed`,
+`bots_model_not_configured`, `bots_step_failed` (with `part`), `bot_created`, `bot_retired` (with
+`reason`), `bot_creation_completed`, `bot_profile_reassigned`, `bot_session_started`,
+`bot_session_finished` (with `status` and `durationSeconds`), `bot_session_error`,
+`bot_session_not_stored`, `bot_state_not_saved`, `bot_sessions_interrupted`, `bot_sessions_deleted`,
+`bot_ai_call_failed`, `bot_ai_budget_unavailable` and `bot_record_failed`. None holds a prompt, an
+answer or a chat message. The database holds those.
+
+**Tests.** Each file has its unit or database tests beside it. `play-session.test.ts` plays a session
+through the real server, `run-bots.test.ts` covers two processes and a lost lock, and
+`src/bots.test.ts` starts the process.
 
 ## 5. Persistence and Data Ownership
 

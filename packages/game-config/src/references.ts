@@ -37,6 +37,7 @@ const FILE = {
   contracts: GAME_CONFIG_FILES.contracts.fileName,
   newStation: GAME_CONFIG_FILES.newStation.fileName,
   objectives: GAME_CONFIG_FILES.objectives.fileName,
+  bots: GAME_CONFIG_FILES.bots.fileName,
   gameAssets: GAME_CONFIG_FILES.gameAssets.fileName,
   pageAssets: GAME_CONFIG_FILES.pageAssets.fileName,
 } as const
@@ -1627,6 +1628,56 @@ export const assetIdsUnique: ReferenceRule = {
   },
 }
 
+/** The lists of a bot strategy whose entries name a resource in `resource`. */
+const BOT_STRATEGY_RESOURCE_LINES = ['produce', 'sell', 'buy'] as const
+
+export const botStrategiesExist: ReferenceRule = {
+  name: 'bot-strategies-exist',
+  description:
+    'Every default strategy in bots.json names known buildings, at levels they can reach, known resources, and the resources of contracts to deliver.',
+  check(config) {
+    const resources = resourceIds(config)
+    const buildings = buildingIds(config)
+    const maxLevelById = new Map(config.buildings.buildings.map((b) => [b.id, b.max_level]))
+    const contractResources = new IdSet(
+      'contract resource',
+      FILE.contracts,
+      config.contracts.issuers.flatMap((issuer) =>
+        issuer.templates.map((template) => template.resource_id),
+      ),
+    )
+    return Object.entries(config.bots.default_strategies).flatMap(([archetype, strategy]) => {
+      const issue = (path: readonly PropertyKey[], message: string): GameConfigIssue => ({
+        file: FILE.bots,
+        path: ['default_strategies', archetype, ...path],
+        message,
+      })
+      const unknownIn = (ids: IdSet, list: string, entries: readonly string[]) =>
+        entries.flatMap((id, index) => (ids.has(id) ? [] : [issue([list, index], ids.unknown(id))]))
+      return [
+        ...strategy.build.flatMap(({ building, level }, index) => {
+          if (!buildings.has(building)) {
+            return [issue(['build', index, 'building'], buildings.unknown(building))]
+          }
+          const maxLevel = maxLevelById.get(building) ?? 0
+          return level > maxLevel
+            ? [issue(['build', index, 'level'], `level ${level} is above the maximum ${maxLevel}`)]
+            : []
+        }),
+        ...BOT_STRATEGY_RESOURCE_LINES.flatMap((list) =>
+          unknownIn(
+            resources,
+            list,
+            strategy[list].map((line) => line.resource),
+          ),
+        ),
+        ...unknownIn(resources, 'mine', strategy.mine),
+        ...unknownIn(contractResources, 'deliver', strategy.deliver),
+      ]
+    })
+  },
+}
+
 /** Every reference rule, in the order they run. */
 export const REFERENCE_RULES: readonly ReferenceRule[] = [
   startupResourcesExist,
@@ -1665,6 +1716,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   objectiveGoalsReachable,
   objectivesFollowPrerequisites,
   objectivesStayBelowContractGate,
+  botStrategiesExist,
   assetIdsUnique,
 ]
 

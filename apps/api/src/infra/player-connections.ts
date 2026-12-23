@@ -1,7 +1,7 @@
-import { and, count, eq, gte, lt, ne, sql } from 'drizzle-orm'
+import { and, count, eq, gte, lt, ne, notExists, sql } from 'drizzle-orm'
 import type { PlayerActivity } from '../application/ports/player-activity.js'
 import type { Database, Tx } from '../db/client.js'
-import { playerConnectionDays, players } from '../db/schema.js'
+import { botPlayers, playerConnectionDays, players } from '../db/schema.js'
 
 /**
  * The record of player connections (ADR-0011, section 5, D32): `players.last_seen_at`, the last
@@ -86,8 +86,16 @@ export async function recordPlayerConnection(
   `)
 }
 
-/** `PlayerActivity` over Drizzle: one count over `player_connection_days` and `players`. */
+/**
+ * `PlayerActivity` over Drizzle: one count over `player_connection_days` and `players`.
+ *
+ * Bot players are registered players (ADR-0015). Whether they count is
+ * `population.count_in_contract_budgets` of `gameconfig/bots.json`.
+ */
 export class DrizzlePlayerActivity implements PlayerActivity<Tx> {
+  /** @param options `countBots`: whether the days of bot players are counted. */
+  constructor(private readonly options: { readonly countBots: boolean }) {}
+
   async countRegisteredPlayerDays(
     tx: Tx,
     range: { readonly fromDay: number; readonly toDay: number },
@@ -99,6 +107,14 @@ export class DrizzlePlayerActivity implements PlayerActivity<Tx> {
       .where(
         and(
           ne(players.authType, 'guest'),
+          this.options.countBots
+            ? undefined
+            : notExists(
+                tx
+                  .select({ playerId: botPlayers.playerId })
+                  .from(botPlayers)
+                  .where(eq(botPlayers.playerId, players.id)),
+              ),
           gte(playerConnectionDays.day, utcDay(new Date(range.fromDay))),
           lt(playerConnectionDays.day, utcDay(new Date(range.toDay))),
         ),

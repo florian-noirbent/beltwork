@@ -1,12 +1,12 @@
 import { asc, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
-import { playerConnectionDays, players } from '../db/schema.js'
+import { botPlayers, playerConnectionDays, players } from '../db/schema.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { DrizzlePlayerActivity, recordPlayerConnection } from './player-connections.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
-const activity = new DrizzlePlayerActivity()
+const activity = new DrizzlePlayerActivity({ countBots: true })
 const THROTTLE_SECONDS = 300
 const MIN_ABSENCE_SECONDS = 1800
 const DAY_MS = 86_400_000
@@ -256,5 +256,31 @@ describe.runIf(runDbTests)('DrizzlePlayerActivity.countRegisteredPlayerDays', ()
 
     await db.update(players).set({ authType: 'local' }).where(eq(players.id, guestId))
     expect(await countWeekBefore(OPENS_AT)).toBe(2)
+  })
+
+  it('counts a bot player like a registered one, or leaves it out, as it is told', async () => {
+    await clearTestDatabase()
+    const realId = await insertPlayer()
+    const botId = await insertPlayer()
+    await db.insert(botPlayers).values({
+      playerId: botId,
+      profileId: 'casual_miner',
+      chats: false,
+      status: 'retired',
+      createdAt: new Date(OPENS_AT - 5 * DAY_MS),
+    })
+    await connect(realId, OPENS_AT - 3 * DAY_MS)
+    await connect(botId, OPENS_AT - 3 * DAY_MS)
+    await connect(botId, OPENS_AT - 2 * DAY_MS)
+
+    const countWith = (countBots: boolean) =>
+      db.transaction((tx) =>
+        new DrizzlePlayerActivity({ countBots }).countRegisteredPlayerDays(tx, {
+          fromDay: OPENS_AT - 7 * DAY_MS,
+          toDay: OPENS_AT,
+        }),
+      )
+    expect(await countWith(true)).toBe(3)
+    expect(await countWith(false)).toBe(1)
   })
 })

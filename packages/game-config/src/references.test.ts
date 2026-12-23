@@ -5,6 +5,7 @@ import {
   assetIdsUnique,
   asteroidCompositionResourcesExist,
   blueprintBuildingsExist,
+  botStrategiesExist,
   blueprintBuildingsScaleSpeed,
   blueprintResourcesExist,
   buildingHeatKeysMatchRole,
@@ -1602,5 +1603,32 @@ describe(objectivesStayBelowContractGate.name, () => {
     ).toEqual([
       'objectives.json at objectives[8].goal.level: level 3 is at least the contract gate, min_trade_dock_level 3 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
     ])
+  })
+})
+
+describe('bot-strategies-exist', () => {
+  it('accepts the repository config', () => {
+    expect(issuesAfter(botStrategiesExist, () => undefined)).toEqual([])
+  })
+
+  it('names an unknown building, resource and contract resource', () => {
+    const issues = issuesAfter(botStrategiesExist, (config) => {
+      const { miner } = config.bots.default_strategies
+      miner.build = [{ building: 'casino', level: 1 }]
+      miner.sell = [{ resource: 'gold', keep: 0 }]
+      miner.deliver = ['water']
+    })
+    expect(issues).toHaveLength(3)
+    expect(issues[0]).toContain('unknown building "casino"')
+    expect(issues[1]).toContain('unknown resource "gold"')
+    expect(issues[2]).toContain('unknown contract resource "water"')
+  })
+
+  it('refuses a level above the maximum of the building', () => {
+    const issues = issuesAfter(botStrategiesExist, (config) => {
+      config.bots.default_strategies.miner.build = [{ building: 'storage', level: 99 }]
+    })
+    expect(issues).toHaveLength(1)
+    expect(issues[0]).toContain('above the maximum')
   })
 })

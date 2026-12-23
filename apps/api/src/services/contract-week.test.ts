@@ -20,6 +20,7 @@ import {
   weekAt,
 } from '../test/contractFixtures.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
+import { testGameCatalog } from '../test/testGameConfig.js'
 import { contractPorts } from './contract.service.js'
 
 /**
@@ -235,7 +236,11 @@ describe.runIf(runDbTests)('ensureContractWeek', () => {
       await emptyWorld()
       await insertDailyPlayers(WEEK, 2)
       await insertPredecessor({ committedUnits: 3 })
-      const week = await currentContractWeek(contractPorts({ db }), rules, now)
+      const week = await currentContractWeek(
+        contractPorts({ db, catalog: testGameCatalog }),
+        rules,
+        now,
+      )
       if (week === null) {
         throw new Error('no current week')
       }
@@ -263,7 +268,11 @@ describe.runIf(runDbTests)('ensureContractWeek', () => {
     }
 
     const again = await ensureTestWeek(WEEK, changed)
-    const read = await currentContractWeek(contractPorts({ db }), changed, WEEK.opensAt + DAY_MS)
+    const read = await currentContractWeek(
+      contractPorts({ db, catalog: testGameCatalog }),
+      changed,
+      WEEK.opensAt + DAY_MS,
+    )
 
     expect(again.kind).toBe('existing')
     expect(read).toEqual(again.kind === 'existing' ? again.week : null)
@@ -320,7 +329,13 @@ describe.runIf(runDbTests)('ensureContractWeek', () => {
     const before = await snapshotContractRows()
 
     expect(await ensureTestWeek(PREVIOUS)).toEqual({ kind: 'superseded' })
-    expect(await currentContractWeek(contractPorts({ db }), rules, PREVIOUS.opensAt)).toBeNull()
+    expect(
+      await currentContractWeek(
+        contractPorts({ db, catalog: testGameCatalog }),
+        rules,
+        PREVIOUS.opensAt,
+      ),
+    ).toBeNull()
     expect(await snapshotContractRows()).toEqual(before)
   })
 

@@ -181,6 +181,14 @@ documents that match the code matter as much as features.
   characters under the author's display name, checked by the Jev decision model before it is posted. A player may post 5 per 30 seconds, and messages are
   deleted after 30 days. New ones arrive through the live update stream.
 
+- **Bot players.** A separate process (`apps/api/src/bots.ts`, `npm run dev:bots`) plays bot players
+  while fewer than 50 real players are active a day
+  ([ADR-0015](docs/adr/0015-bot-players.md)). It creates and retires them, plans their sessions from
+  the profiles of `gameconfig/bots.json`, and plays each session (`packages/bots`) through the public
+  API, injected in process. `bot_players` is the only place that tells a bot from a player: never read
+  it in a route or show it to a player. Players get no notice that bots exist, and a bot tells the
+  truth about being driven by an AI when it is asked directly.
+
 The map draws the week's cycler on its path from side to side, moved in the browser with
 `cyclerPosition` of the domain and no request, and the freighters of delivery trips on their way to
 the meeting point and back. `GET /v1/map` creates the current week on its first read, like the
@@ -235,6 +243,8 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
   game outcomes.
 - `apps/api`: HTTP API and domain event processing. It owns the database schema and the
   migrations, and it is the only part that talks to the database.
+- `packages/bots`: the behaviour of a bot player, with no I/O of its own. The bots process of
+  `apps/api` implements its ports (`docs/architecture.md`, section 4.23).
 - `packages/game-config`: schemas, typed catalog and loader for `gameconfig/*.json`.
 - `packages/contracts`: Zod schemas and types for every HTTP request, response and error body.
 - `packages/domain`: pure game rules, with no I/O, clock or random source of their own. It holds

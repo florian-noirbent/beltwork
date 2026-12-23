@@ -82,6 +82,7 @@ flowchart LR
         Static["nginx<br/>static web app"]
         API["API<br/>Fastify"]
         Worker["Worker<br/>domain event agent"]
+        Bots["Bots (optional)<br/>bot players"]
         DB[("PostgreSQL")]
     end
     subgraph Packages["Shared packages"]
@@ -97,6 +98,7 @@ flowchart LR
     API -- "Server-Sent Events" --> Web
     API -- "settle on request" --> DB
     Worker -- "due events" --> DB
+    Bots -- "API requests in process" --> DB
     DB -. "LISTEN/NOTIFY" .-> API
     Web --> Contracts
     Web --> Domain
@@ -218,7 +220,8 @@ request. The rest of this file is the reference for every command.
 ## Project structure
 
 - `apps/web`: React app
-- `apps/api`: Fastify API, and the worker process that runs deferred game events
+- `apps/api`: Fastify API, the worker process that runs deferred game events, and the bots process
+- `packages/bots`: how a bot player behaves
 - `packages/game-config`: schemas, typed catalog and loader for the game config
 - `packages/contracts`: Zod schemas and types for every API request, response and error
   (listed per route in `docs/route.md`)
@@ -284,6 +287,18 @@ The two modes:
 | -------------- | -------------------------------------------- | -------------- | ------------------------ |
 | In process     | `true` (the default in development)          | API            | The API                  |
 | Separate agent | `false` (the default in test and production) | API and worker | The worker (one or more) |
+
+Bot players keep a world with few players alive ([ADR-0015](docs/adr/0015-bot-players.md)). They are
+a third process, which nothing else needs:
+
+```bash
+npm run dev:bots
+```
+
+It creates bots over the next hours until 50 players are active a day (`gameconfig/bots.json`), in the
+database of `apps/api/.env`. Set `BOTS_LLM_MODEL` and its key there to let a language model choose
+their strategies and chat, and `BOTS_CONSOLE_PORT` with `BOTS_CONSOLE_TOKEN` for the console that
+shows what each bot does and why.
 
 Several agents may run at once (two workers, or a worker beside an API with its own agent): each
 event still runs once. The API and the worker stop gracefully on SIGTERM or Ctrl+C: they finish
@@ -530,6 +545,8 @@ The worker has no HTTP server. Set `WORKER_METRICS_PORT` to have it serve its ow
 (`GET /metrics`, behind the same token) on that port. The event backlog is read from the database,
 so only the API reports it, once however many workers run.
 
+The bots process serves its metrics on its console, when `BOTS_CONSOLE_PORT` is set.
+
 Every request gets an id: the `X-Request-Id` header the client or a proxy sent, when it is 1 to
 128 letters, digits, `-`, `_`, `.` or `:`, or a new UUID otherwise. It is logged as `reqId` on every
 line of the request and sent back as `X-Request-Id`. Logs are JSON lines (pino), and the error
@@ -592,6 +609,15 @@ only, and load Google Identity Services only when `VITE_GOOGLE_CLIENT_ID` is set
 `VITE_API_URL` makes the app call the API on its own origin, as the production stack does. The web server answers `index.html` for any path that is not a file
 (client-side routes), caches the hashed bundles for a year, and makes the browser revalidate
 `index.html` and the unhashed images.
+
+Bot players are left out unless you ask for them. Their console is then on
+[http://localhost:9465](http://localhost:9465), with any user name and the password
+`compose-local-only-bots-console` unless `BOTS_CONSOLE_TOKEN` is set. The `BOTS_LLM_*` variables of the
+root `.env` configure their model.
+
+```bash
+docker compose --profile bots up --build
+```
 
 Stop containers (add `-v` to delete the database volume):
 
