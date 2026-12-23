@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StationState } from '@beltwork/domain'
 import type { LedgerTransaction } from '../application/ports/ledger.js'
 import type { StationNetWorthRow } from '../application/ports/station-net-worths.js'
-import { asteroid, stationBuildings, stationInventory, stations } from '../db/schema.js'
+import {
+  asteroid,
+  domainEvents,
+  stationBuildings,
+  stationInventory,
+  stations,
+} from '../db/schema.js'
 import type { Database } from '../db/client.js'
 import { mapRules } from '../map/config.js'
 import { createTestServices } from '../test/createTestServices.js'
@@ -40,10 +46,12 @@ function createFakeDb(options: FakeDbOptions) {
       resourceKey: string
       amount: number
     }> | null
+    insertedEventValues: { payloadJson: unknown; dueAt: Date } | null
   } = {
     insertedStationValues: null,
     insertedBuildingValues: null,
     insertedInventoryValues: null,
+    insertedEventValues: null,
   }
 
   const db = {
@@ -51,7 +59,10 @@ function createFakeDb(options: FakeDbOptions) {
       return {
         from(table: unknown) {
           if (table === stations && 'x' in selection && 'y' in selection) {
-            return Promise.resolve(options.stationPoints)
+            // The stations are read with their players, to leave out the inactive ones.
+            return {
+              innerJoin: () => ({ where: () => Promise.resolve(options.stationPoints) }),
+            }
           }
 
           if (table === asteroid && 'x' in selection && 'y' in selection) {
@@ -116,6 +127,16 @@ function createFakeDb(options: FakeDbOptions) {
           values(payload: Array<{ stationId: string; resourceKey: string; amount: number }>) {
             captures.insertedInventoryValues = payload
             return Promise.resolve([])
+          },
+        }
+      }
+
+      // The belt top-up that station creation asks for while the station scan guarantee is on.
+      if (table === domainEvents) {
+        return {
+          values(payload: { payloadJson: unknown; dueAt: Date }) {
+            captures.insertedEventValues = payload
+            return { onConflictDoNothing: () => Promise.resolve([]) }
           },
         }
       }
@@ -229,8 +250,15 @@ describe('createStationForPlayer', () => {
 
     expect(findPointWithFallback).toHaveBeenCalledTimes(1)
     const map = mapRules(repositoryGameConfig.catalog)
+    const border = map.stationSpawnRules.minBorderDistance
+    expect(border).toBeGreaterThan(0)
     expect(vi.mocked(findPointWithFallback).mock.calls[0]?.[0]).toMatchObject({
-      worldBounds: map.worldBounds,
+      worldBounds: {
+        minX: map.worldBounds.minX + border,
+        maxX: map.worldBounds.maxX - border,
+        minY: map.worldBounds.minY + border,
+        maxY: map.worldBounds.maxY - border,
+      },
       maxAttempts: 5000,
       requiredRules: [{ points: map.hubPoints, minDistance: map.spawnConstraints.minHubDistance }],
       rules: [
@@ -263,6 +291,11 @@ describe('createStationForPlayer', () => {
         amount: resource.amount,
       })),
     )
+
+    expect(captures.insertedEventValues).toMatchObject({
+      payloadJson: { trigger: 'station_created', station_id: 'st-new' },
+      dueAt: TEST_CLOCK_START,
+    })
 
     expect(openedFor).toEqual(['player-1'])
     expect(posted).toEqual([

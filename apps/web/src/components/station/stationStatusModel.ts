@@ -138,6 +138,7 @@ const levelEffectFormats: Record<
   heat_dissipation_mhps: { label: 'Heat dissipation', format: formatHeatMhps },
   storage_capacity_cm3: { label: 'Storage capacity', format: formatVolumeCm3 },
   factory_level_gate: { label: 'Highest factory level', format: (level) => String(level) },
+  rig_cargo_units: { label: 'Cargo per rig', format: (units) => `${String(units)} units` },
 }
 
 /** One line of the effect of a next level, ready to show. */

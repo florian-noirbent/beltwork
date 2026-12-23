@@ -11,6 +11,7 @@ import {
   type StationState,
   type TradeLine,
 } from '../../src/index.js'
+import { rigCargoUnits } from '../scenarios/first-hour.js'
 import type { HarnessAsteroid, HarnessRules } from './rules.js'
 import { add, type EconomyWorld, type Units } from './world.js'
 
@@ -187,9 +188,13 @@ export function reachableAsteroids(rules: HarnessRules, station: StationState): 
   return rules.asteroids.filter((asteroid) => asteroid.distance <= area.rangeUnits)
 }
 
-/** The units of each raw resource in one full rig load of an asteroid. */
-export function loadOf(rules: HarnessRules, asteroid: HarnessAsteroid): Units {
-  const cargo = rules.scenario.docks.rig.cargoUnits
+/** The units of each raw resource in one full rig load that a station brings from an asteroid. */
+export function loadOf(
+  rules: HarnessRules,
+  station: StationState,
+  asteroid: HarnessAsteroid,
+): Units {
+  const cargo = rigCargoUnits(station, rules.scenario.docks)
   return new Map(
     [...asteroid.composition].map(([resourceId, share]) => [resourceId, share * cargo]),
   )
@@ -237,7 +242,7 @@ export function asteroidForDemand(
   let bestUnits = 0
   for (const asteroid of reachableAsteroids(rules, station)) {
     let units = 0
-    for (const [resourceId, inLoad] of loadOf(rules, asteroid)) {
+    for (const [resourceId, inLoad] of loadOf(rules, station, asteroid)) {
       units += Math.min(inLoad, demand.get(resourceId) ?? 0)
     }
     if (units > bestUnits) {
@@ -263,7 +268,7 @@ export function asteroidForSale(
   let bestValue = 0
   for (const asteroid of reachableAsteroids(world.rules, station)) {
     let value = 0
-    for (const [resourceId, units] of loadOf(world.rules, asteroid)) {
+    for (const [resourceId, units] of loadOf(world.rules, station, asteroid)) {
       value += units * bestBid(world, at, resourceId, units)
     }
     if (value > bestValue) {

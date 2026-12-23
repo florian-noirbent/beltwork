@@ -25,9 +25,14 @@ const REFINERY_BUDGET_MS = 20 * 60_000
 /**
  * The Trade Dock is built within 22 minutes of the station's creation, after the refinery: a new
  * player reaches level 1 in the first session (roadmap decision D22, item `P6-07`). The first rig
- * load pays for both, so the dock follows the refinery at once.
+ * load and the kit pay for the refinery, and the second load for the dock.
  */
 const TRADE_DOCK_BUDGET_MS = 22 * 60_000
+/**
+ * The first round trip takes at most this long, so that a session of 15 minutes holds two trips
+ * (owner decision of 2026-12-22: the first trips are small and fast).
+ */
+const FIRST_TRIP_BUDGET_MS = 7.5 * 60_000
 /** The run stops after two hours, far beyond the budgets. */
 const HORIZON_MS = 2 * 60 * 60_000
 
@@ -122,6 +127,29 @@ describe('first-hour scenario', () => {
       { kind: 'launch', at: 0, units: expect.any(Number) as unknown },
     ])
     expect(result.refusedLaunches).toEqual([])
+  })
+
+  it('brings the first small load home within half of a 15 minute session', () => {
+    const result = playFirstSession()
+    const [first, second] = result.actions.filter((action) => action.kind === 'launch')
+
+    expect(first, report(result)).toMatchObject({ at: 0, units: 150 })
+    expect(second?.at ?? Infinity, report(result)).toBeLessThanOrEqual(FIRST_TRIP_BUDGET_MS)
+  })
+
+  it('misses that target with the 600 units that a rig carried at every level before', () => {
+    const config = configCopy()
+    for (const building of config.buildings.buildings) {
+      for (const scaling of building.level_scaling) {
+        if (scaling.stat === config.asteroids.mining_rules.rig_cargo_stat) {
+          scaling.base = 600
+        }
+      }
+    }
+    const result = playFirstSession(config)
+
+    const second = result.actions.filter((action) => action.kind === 'launch')[1]
+    expect(second?.at ?? Infinity, report(result)).toBeGreaterThan(FIRST_TRIP_BUDGET_MS)
   })
 
   it('builds a refinery within the budget', () => {

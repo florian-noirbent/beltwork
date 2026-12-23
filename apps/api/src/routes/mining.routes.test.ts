@@ -6,7 +6,7 @@ import { formatJournalResourceList } from '../application/catalog-names.js'
 import { db, pool } from '../db/client.js'
 import { asteroid, miningOperations, scannedAsteroids, stations } from '../db/schema.js'
 import { asteroidCompositionForTemplate } from '../services/mining-config.service.js'
-import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
+import { testGameCatalog, testGameConfig, testRigCargoUnits } from '../test/testGameConfig.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
 import { recordScan } from '../test/miningFixtures.js'
@@ -346,7 +346,7 @@ describe('mining routes', () => {
         checkReadiness: async () => {},
         clock,
       })
-      const cargoUnits = services.miningDockRig.cargoUnits
+      const cargoUnits = testRigCargoUnits()
 
       /** A new guest with mining docks: the cookie of its session. */
       const newMiner = async () => {
@@ -938,7 +938,7 @@ describe('mining routes', () => {
           templateId: 'common_chondrite',
           x: stationX,
           y: stationY,
-          remainingUnits: 300,
+          remainingUnits: 100,
           seed: 'mining-seed-3',
           isDepleted: false,
         })
@@ -968,7 +968,7 @@ describe('mining routes', () => {
       })
 
       // The wake settled the station at its due time, the arrival, and moved to the next phase end,
-      // the return 300 seconds later (the asteroid lies on the station), which is due too.
+      // the return 100 seconds later (the asteroid lies on the station), which is due too.
       expect(await selectWakeDueTimes()).toHaveLength(1)
       await processDueDomainEventsOnce(services)
 
@@ -982,8 +982,8 @@ describe('mining routes', () => {
         .where(and(eq(miningOperations.id, operationId), eq(miningOperations.stationId, stationId)))
         .limit(1)
 
-      expect(operationRow?.quantity).toBe(300)
-      expect(operationRow?.quantityTarget).toBe(300)
+      expect(operationRow?.quantity).toBe(100)
+      expect(operationRow?.quantityTarget).toBe(100)
       expect(operationRow?.completedAt).not.toBeNull()
 
       const [asteroidAfterMining] = await db
@@ -1112,7 +1112,7 @@ describe('mining routes', () => {
         .from(miningOperations)
         .where(and(eq(miningOperations.id, operationId), eq(miningOperations.stationId, stationId)))
         .limit(1)
-      expect(operationRow?.quantity).toBe(600)
+      expect(operationRow?.quantity).toBe(testRigCargoUnits())
 
       const [asteroidAfterMining] = await db
         .select({
@@ -1121,7 +1121,7 @@ describe('mining routes', () => {
         .from(asteroid)
         .where(eq(asteroid.id, targetAsteroid.id))
         .limit(1)
-      expect(asteroidAfterMining?.remainingUnits).toBe(300)
+      expect(asteroidAfterMining?.remainingUnits).toBe(900 - testRigCargoUnits())
 
       const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
       if (!composition) {

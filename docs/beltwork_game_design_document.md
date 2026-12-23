@@ -110,11 +110,11 @@ What a rig brings back is fixed when it launches (decision D15, ADR-0010):
 - Several rigs may work one asteroid at the same time. An asteroid accepts rigs until its unreserved units reach zero, and a launch at an asteroid with nothing left to reserve is refused. A player competes with a rival's launch, not with its arrival: a rig never arrives to find its asteroid taken.
 - A recall brings the rig home with what it has mined so far, and the part not yet mined goes back to the asteroid.
 - A rig is sent only to an asteroid the player has scanned, and a scan reaches only the asteroids within the range of the station's scanner (decision D18). A scan is a snapshot: it shows the units left when it was taken, and a scan once taken stays valid.
-- The rig mines at a rate also fixed when it leaves: the rig's mining speed, raised by the level of the mining docks and by the asteroid's yield. Better docks or a richer asteroid fill the cargo sooner; they do not add units to the haul. An upgrade of the docks applies to the rigs launched after it.
+- The rig mines at a rate also fixed when it leaves: the rig's mining speed, raised by the level of the mining docks and by the asteroid's yield. Better docks or a richer asteroid fill the cargo sooner; better docks also send out rigs that carry more, which counts from the next launch. An upgrade of the docks applies to the rigs launched after it.
 
 Advanced rigs unlock better efficiency, reduced waste, and improved autonomy.
 
-> **MVP:** there is one kind of rig. The mining docks level sets how many rigs can be out at once and how fast they mine.
+> **MVP:** there is one kind of rig. The mining docks level sets how many rigs can be out at once, how fast they mine and how much each carries: the first trips are small and fast, and the cargo grows with every level (decided by the owner on 2026-12-22).
 
 ### 5.2 Standardized raw Resources (MVP)
 
@@ -134,10 +134,15 @@ Asteroids **properties** that influence mining output:
 
 The belt is shared and renews itself: when a launch takes the last units of an asteroid, a new
 asteroid appears elsewhere in the belt, so the number of asteroids with units left stays the same.
-Emptied asteroids stay where they are. Nothing promises an asteroid within reach of a new station's
-first scanner: the config has a station scan guarantee (`station_scan_guarantee` of
-`gameconfig/map.json`, roadmap item `P5-04`), and it is off. Whether to turn it on is an open
-question for the owner (question Q2 of `gameconfig/README.md`, roadmap section 16).
+Emptied asteroids stay where they are. Every station keeps at least one asteroid with units left
+within reach of a first scanner: when none is there, the belt adds one (`station_scan_guarantee` of
+`gameconfig/map.json`, roadmap item `P5-04`). A new station also starts away from the borders and the
+corners of the map (`station_spawn_rules.min_border_distance`), so little of its scan range is lost
+outside.
+
+A station whose player has not connected for 30 days leaves the map and frees its place
+(`inactive_stations.hide_after_days`). When the player comes back, the station does too, at the closest
+free place to its old one, and the player is told if it moved. Nothing else is lost.
 
 ---
 
@@ -161,7 +166,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Fusion reactor - produce power for all other buildings - consume water at a constant rate - level up: more power. Without water it still supplies a smaller baseline that always covers the buildings other than the factories with one rig out, so a lack of power never keeps a station whose owner was away from sending a rig for water (decision D17)
 
-- Storage - station inventory - level up: more space. Above capacity, nothing is lost: deliveries still arrive, but factories wait and no rig can be launched until the station is back within capacity (decision D7)
+- Storage - station inventory - level up: more space. Above capacity, nothing is lost: deliveries still arrive, but factories wait and no rig can be launched until the station is back within capacity (decision D7). Goods can be discarded for nothing to make room, so a station full of goods that no hub buys is never stuck
 
 - Life support - caps the level of every factory at its own level (`max_factory_level_gate`, 1 plus 1 per level) - consume water at a constant rate (0.001 per second today), from the same water as the reactor. Without water it holds every factory at its slowest speed (the efficiency floor, a quarter of full speed today), whatever the power and heat, and stops nothing; the cap is unchanged (decision D17)
 
@@ -171,7 +176,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Assembler (factory) - convert component into advanced components - level up: faster cycles - consume energy
 
-- Mining Docks - send mining operation - Level up: Increase the max mining rig and mining efficiency; a level that adds a rig slot also costs rig kits, the assembler's first product - consume power while a rig is out, and more for each active rig. Whether a launch needs the power to carry the docks and its rig is a config rule, `launch_power_check` (decision D34, decided by the owner on 2026-12-15), and the balancing pass (`P7-12`) decided that it does
+- Mining Docks - send mining operation - Level up: Increase the max mining rig, the cargo of each rig and mining efficiency; a level that adds a rig slot also costs rig kits, the assembler's first product - consume power while a rig is out, and more for each active rig. Whether a launch needs the power to carry the docks and its rig is a config rule, `launch_power_check` (decision D34, decided by the owner on 2026-12-15), and the balancing pass (`P7-12`) decided that it does
 
 - Trade Dock - sends freighters to the trading hubs and to the Aldrin Cycler - level up: more freighters, lower commission (down to a floor), and from a set level deliveries to planetary contracts (section 7.4)
 
@@ -203,7 +208,7 @@ These four limits decide what a station can run at full speed. They never destro
 - The reactor and life support burn water all the time. Without water the station keeps a baseline of power and its factories run at the floor, until water arrives again. Power never keeps the station from sending one rig to fetch it, though, while the launch check of decision D34 is on, it may refuse a dry station a second rig.
 - Storage capacity is a volume. When the station holds more than its capacity, nothing is lost, but factories wait and no new rig can leave. As soon as the station is back within capacity, the factories start again by themselves, even when it is the burning of water that brought it back.
 - The station screen shows power generation against demand, heat against cooling, water, and storage use against capacity, and a slow factory names its reason: low power, too hot, or no water.
-- The first values pace these limits for the first days of play: the radiators built in the first session cool one running factory, a second factory needs more radiators, one rig load of water keeps the reactor and life support running for a night of about eight hours, and storage at its first level holds about ten rig loads. The targets and the values that meet them are in `gameconfig/README.md`, and the balancing pass may replace them.
+- The first values pace these limits for the first days of play: the radiators built in the first session cool one running factory, a second factory needs more radiators, the water that the first session leaves keeps the reactor and life support running for a night of at least eight hours, and storage holds about forty loads of docks at its own level. The targets and the values that meet them are in `gameconfig/README.md`, and the balancing pass may replace them.
 
 ---
 
@@ -254,7 +259,7 @@ The spread alone is not enough: it scales with trade volume, not with income, so
 
 **Measurement.** Every ledger entry kind is tagged as a faucet, a sink or a transfer. The game tracks money supply per active player, faucet and sink totals by kind, and money velocity. The starting target is sinks at 80 to 100% of faucets over a trailing 7 days.
 
-> **D8, decided on 2026-12-15 for the target.** The target is a config value, not a fixed rule: the optional `sink_faucet_target` of `contracts.json` (`P6-14`). The balancing pass (`P7-12`) set it to 40 to 100 percent, because the sinks of the present rules cannot reach 80 percent in a steady state (`gameconfig/README.md`), and the economy harness (`P7-06`) and the final balance pass (`P8-08`) measure the ratio against it ([ADR-0008](adr/0008-currency-and-ledger.md)). Credits are for trading and are not a building cost (decided on 2026-12-14), so without enough of the configurable sinks the money supply grows with the contract rewards.
+> **D8, decided on 2026-12-15 for the target.** The target is a config value, not a fixed rule: the optional `sink_faucet_target` of `contracts.json` (`P6-14`). The balancing pass (`P7-12`) set it to 40 to 100 percent, because the sinks of the present rules cannot reach 80 percent in a steady state (`gameconfig/README.md`), and the economy harness (`P7-06`) and the final balance pass (`P8-08`) measure the ratio against it ([ADR-0008](adr/0008-currency-and-ledger.md)). Credits are for trading and are not a building cost (decided on 2026-12-14), so without enough of the configurable sinks the money supply grows with the contract rewards. On 2026-12-22 the owner confirmed that credits are only for hub trading, and the target was removed from the config.
 
 ### 7.4 Planetary Contracts (Mars and Moon)
 

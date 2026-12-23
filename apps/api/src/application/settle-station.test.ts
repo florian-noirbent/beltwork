@@ -7,7 +7,7 @@ import {
   type StationState,
 } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
-import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
+import { testGameCatalog, testGameConfig, testRigCargoUnits } from '../test/testGameConfig.js'
 import type { StationJournalRecord } from './ports/station-journal.js'
 import type { StationNetWorthRow } from './ports/station-net-worths.js'
 import {
@@ -548,7 +548,7 @@ describe('settleStation', () => {
       const launch = launchMiningOperation({
         id: 'op-1',
         at: T0,
-        rig: testGameConfig.miningDockRig,
+        rig: { ...testGameConfig.miningDockRig, cargoUnits: testRigCargoUnits() },
         rigSlots: 1,
         docksRateMultiplier: 1,
         activeOperations: 0,

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCatalog } from '../../features/catalog/useCatalog'
+import { apiErrorCodeOf } from '../../api/errors'
 import { useStation } from '../../features/station/useStation'
 import { CanvasElementList } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
@@ -28,6 +29,7 @@ import {
   type StationImageSize,
 } from './slotLayout'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from '../render/useCanvasCamera'
+import { useCanvasWheel } from '../render/useCanvasWheel'
 import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from '../styles'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
@@ -66,6 +68,7 @@ export function StationHomePage() {
     buildBuildingInSlot,
     upgradeBuildingById,
     cancelConstructionById,
+    discardInventoryGoods,
     startProductionInBuilding,
     stopProductionInBuilding,
     recallMiningOperationById,
@@ -310,12 +313,11 @@ export function StationHomePage() {
     setActionError(null)
   }
 
-  function handleWheel(event: WheelEvent<HTMLCanvasElement>) {
+  function handleWheel(event: WheelEvent) {
     if (!canvasSize) {
       return
     }
 
-    event.preventDefault()
     const pointer = toWorldCoordinates(event.clientX, event.clientY)
     const nextScale = Math.min(
       maximumScale,
@@ -336,6 +338,8 @@ export function StationHomePage() {
       },
     })
   }
+
+  useCanvasWheel(canvasRef, canvasSize !== null, handleWheel)
 
   /**
    * Shows why a build, an upgrade or a cancel failed. A refusal carries only its code, so the
@@ -384,6 +388,28 @@ export function StationHomePage() {
       await cancelConstructionById(buildingId)
     } catch (error) {
       await reportConstructionFailure('cancel', error)
+    }
+  }
+
+  /**
+   * Discards goods of the inventory. A refusal means the station holds none any more, so its
+   * snapshot is reloaded for the storage panel to show it.
+   */
+  async function handleDiscardGoods(resourceKey: string, amount: number) {
+    try {
+      setActionError(null)
+      await discardInventoryGoods(resourceKey, amount)
+    } catch (error) {
+      if (apiErrorCodeOf(error) !== 'insufficient_inventory') {
+        setActionError('Discard failed. Please try again.')
+        return
+      }
+      setActionError('The station no longer holds these goods.')
+      try {
+        await refreshStationSnapshot()
+      } catch {
+        // The message stays; the next refresh brings the snapshot up to date.
+      }
     }
   }
 
@@ -481,7 +507,6 @@ export function StationHomePage() {
               setIsDragging(false)
               didDragRef.current = false
             }}
-            onWheel={handleWheel}
           />
         ) : (
           <div className="h-full w-full" />
@@ -506,6 +531,7 @@ export function StationHomePage() {
             onBuildBuilding: handleBuildBuilding,
             onUpgradeBuilding: handleUpgradeBuilding,
             onCancelConstruction: handleCancelConstruction,
+            onDiscardGoods: handleDiscardGoods,
             onStartProduction: handleStartProduction,
             onStopProduction: handleStopProduction,
             onRecallMiningOperation: handleRecallMiningOperation,

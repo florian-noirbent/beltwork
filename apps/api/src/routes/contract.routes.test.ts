@@ -559,7 +559,14 @@ describe.runIf(runDbTests)('contract routes', () => {
     it('gives a station a shorter trip on the day the cycler passes it than on the first day', async () => {
       const world = await startWorld({ at: WEEK.opensAt })
       const trader = await joinDeliverer(world)
-      const passing = closestApproach(EXAMPLE_CYCLER_PATH, WEEK, trader.position)
+      // A spawn is random, and the cycler passes a station beside its entry on the first day.
+      const position: Point = { x: 5_000, y: 5_000 }
+      await pool.query('update stations set x = $1, y = $2 where id = $3', [
+        position.x,
+        position.y,
+        trader.stationId,
+      ])
+      const passing = closestApproach(EXAMPLE_CYCLER_PATH, WEEK, position)
 
       const first = await delivered(
         commitDelivery(world, trader, [deliver(world.contracts.marsContractId, 1)]),

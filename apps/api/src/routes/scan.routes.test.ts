@@ -19,7 +19,7 @@ import {
 } from '../test/stationFixtures.js'
 import { createTestClock, type TestClock } from '../test/testClock.js'
 import { clearTestDatabaseWithIssuingHubs } from '../test/contractFixtures.js'
-import { testGameConfig } from '../test/testGameConfig.js'
+import { testGameConfig, testRigCargoUnits } from '../test/testGameConfig.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -230,6 +230,6 @@ describe.runIf(runDbTests)('scanner rules (decision D18)', () => {
         and(eq(scannedAsteroids.asteroidId, asteroidId), ne(scannedAsteroids.playerId, other.id)),
       )
     // The launch refreshed the scan with the units it left on the asteroid (ADR-0010).
-    expect(stored?.remainingUnits).toBe(900 - testGameConfig.miningDockRig.cargoUnits)
+    expect(stored?.remainingUnits).toBe(900 - testRigCargoUnits())
   })
 })

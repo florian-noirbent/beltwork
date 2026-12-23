@@ -299,6 +299,7 @@ describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
 
   describe('station scan guarantee', () => {
     const guaranteed = testCatalogWithStationScanGuarantee(2)
+    const unguaranteed = testCatalogWithStationScanGuarantee(null)
     const rangeUnits = mapRules(guaranteed).asteroidSpawnRules.stationScanGuarantee?.rangeUnits ?? 0
     const farPoint = { x: 9_000, y: 9_000 }
 
@@ -337,7 +338,7 @@ describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
       await fillCornerBelt()
       await seedMiningStation(farPoint.x, farPoint.y)
 
-      const report = await topUpAsteroidBelt({ db, catalog: testGameCatalog }, TEST_CLOCK_START)
+      const report = await topUpAsteroidBelt({ db, catalog: unguaranteed }, TEST_CLOCK_START)
 
       expect(report).toMatchObject({ before: target, generated: 0, guaranteed: 0 })
     })
@@ -345,7 +346,7 @@ describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
     it('makes the creation of a station ask for a top-up, only while the guarantee is on', async () => {
       await clearTestDatabase()
       const [first] = await db.insert(players).values({ displayName: 'Off' }).returning()
-      await createStationForPlayer(servicesWith(), first?.id ?? '')
+      await createStationForPlayer(servicesWith(unguaranteed), first?.id ?? '')
       expect(await selectBeltEvents()).toEqual([])
 
       const [second] = await db.insert(players).values({ displayName: 'On' }).returning()

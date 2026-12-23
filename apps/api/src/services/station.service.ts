@@ -10,7 +10,6 @@ import {
   cancelStationConstruction,
   distanceUnits,
   findPointWithFallback,
-  stationSpawnRules,
   travelDurationMs,
   upgradeStationBuilding,
   type BuildOrder,
@@ -38,9 +37,10 @@ import {
   stations,
 } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
-import { mapRules, spawnDistances } from '../map/config.js'
+import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
+import { readStationPlacementRules, stationArea } from './station-placement.js'
 import type { MiningDockRigConfig } from './mining-config.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 
@@ -121,6 +121,10 @@ function findBuildableBuilding(
  * transit accounts with the starting grant paid from the treasury (`openPlayerWallet`). A player
  * has one station: when theirs exists already, nothing is written and its id is returned.
  *
+ * The station stands at a random position at least `station_spawn_rules.min_border_distance` of
+ * `map.json` from every side of the world (`stationSpawnBounds`), away from the hubs and, when
+ * there is room, from the other active stations and the asteroids (`readStationPlacementRules`).
+ *
  * The startup buildings are part of the station from its creation instant, which is also its
  * `last_simulated_at`, so the first settle burns what they consume from that instant on. That
  * settle also schedules the station's wake event (ADR-0003, section 3); creation schedules none.
@@ -146,33 +150,15 @@ export async function createStationForPlayer(
 ): Promise<string> {
   const mapConfig = mapRules(services.catalog)
 
-  const existingStationPoints = await services.db
-    .select({
-      x: stations.x,
-      y: stations.y,
-    })
-    .from(stations)
-
-  const asteroidPoints = await services.db
-    .select({
-      x: asteroid.x,
-      y: asteroid.y,
-    })
-    .from(asteroid)
-
+  const spawnedAt = services.clock.now()
   const { point: stationPoint, usedFallback } = findPointWithFallback({
-    worldBounds: mapConfig.worldBounds,
+    worldBounds: stationArea(mapConfig),
     maxAttempts: STATION_SPAWN_MAX_ATTEMPTS,
-    ...stationSpawnRules(spawnDistances(mapConfig), {
-      hubs: mapConfig.hubPoints,
-      stations: existingStationPoints,
-      asteroids: asteroidPoints,
-    }),
+    ...(await readStationPlacementRules(services.db, mapConfig, spawnedAt)),
     // A new station's position needs no reproducibility, so it uses the platform's random source.
     random01: Math.random,
   })
 
-  const spawnedAt = services.clock.now()
   const { newStation } = services.catalog.config
   const insertedStationId = await services.db.transaction(async (tx) => {
     const [insertedStation] = await tx

@@ -1,7 +1,8 @@
 {
   "mining_rules": {
     "rig_slot_stat": "max_active_rigs",
-    "mining_rate_stat": "mining_rate_multiplier"
+    "mining_rate_stat": "mining_rate_multiplier",
+    "rig_cargo_stat": "rig_cargo_units"
   },
   "asteroid_templates": [
     {

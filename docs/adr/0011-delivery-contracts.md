@@ -259,6 +259,11 @@ among it that the reward does not settle inside its range and that a group that 
 paid more per unit, is in `gameconfig/README.md` ("Final balance pass"), with the questions it
 leaves to the owner.
 
+**Note of 2026-12-22 on the target.** The owner lowered `target_fill_permille` from 850 to 700, so a
+contract filled in the last 30 percent of the week is on target, accepted that a group that holds back
+is paid more per unit, kept the gate, and removed `sink_faucet_target`. No rule of this record
+changes; its examples keep the values at their date.
+
 ### 4. Daily active players (D32)
 
 The owner decided that the count is taken from each player's last connection date and that every

@@ -1,5 +1,5 @@
 import type { Point } from '../geometry/point.js'
-import type { DistanceRule } from './placement.js'
+import type { DistanceRule, WorldBounds } from './placement.js'
 
 /** The minimum distances of `gameconfig/map.json` that placement keeps, in world units. */
 export type SpawnDistances = {
@@ -18,6 +18,30 @@ export type OccupiedMap = {
   hubs: readonly Point[]
   stations: readonly Point[]
   asteroids: readonly Point[]
+}
+
+/**
+ * The part of the world where a new station may stand: the world bounds without the strip along
+ * each side that is closer to it than the border distance. A station there keeps most of its scan
+ * range inside the world, and none starts in a corner. Pass it to `findPointWithFallback` as its
+ * bounds, so the fallback keeps the distance too.
+ *
+ * @param worldBounds Whole-number bounds of the world.
+ * @param minBorderDistance Smallest distance from every side
+ *   (`station_spawn_rules.min_border_distance`), a whole number that leaves at least one position,
+ *   which the config check `station-spawn-area-has-room` requires.
+ * @returns The bounds of the area. Its edge is exactly `minBorderDistance` from the sides.
+ */
+export function stationSpawnBounds(
+  worldBounds: WorldBounds,
+  minBorderDistance: number,
+): WorldBounds {
+  return {
+    minX: worldBounds.minX + minBorderDistance,
+    maxX: worldBounds.maxX - minBorderDistance,
+    minY: worldBounds.minY + minBorderDistance,
+    maxY: worldBounds.maxY - minBorderDistance,
+  }
 }
 
 /**

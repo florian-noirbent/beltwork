@@ -1,4 +1,8 @@
-import { miningRateMultiplierForLevel, miningRateUnitsPerMin } from '@beltwork/domain'
+import {
+  miningRateMultiplierForLevel,
+  miningRateUnitsPerMin,
+  miningRigCargoForLevel,
+} from '@beltwork/domain'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadApiGameConfig, type ApiGameConfig } from './game-config.js'
 
@@ -23,6 +27,15 @@ describe('mining rate on the repository config', () => {
       base: 1,
       per_level_multiplier: 1.09,
     })
+  })
+
+  it('sends a small rig from new docks and a larger one from every level after', () => {
+    const { catalog, miningDockRig } = config
+    const maxLevel = catalog.buildingsById.get('mining_docks')?.max_level ?? 0
+    const cargo = Array.from({ length: maxLevel }, (_, index) =>
+      miningRigCargoForLevel(index + 1, miningDockRig.rigCargoScaling),
+    )
+    expect(cargo).toEqual([150, 250, 350, 450, 550, 650, 750, 850, 950, 1050])
   })
 
   it('has the yield multipliers that the domain table copies', () => {

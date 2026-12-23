@@ -82,6 +82,7 @@ describe('levelEffectLine', () => {
     ['heat_dissipation_mhps', 3_600, 4_248, 'Heat dissipation', '3.6 hps', '4.25 hps'],
     ['storage_capacity_cm3', 0, 60_000_000, 'Storage capacity', '0 m³', '60 m³'],
     ['factory_level_gate', 2, 3, 'Highest factory level', '2', '3'],
+    ['rig_cargo_units', 150, 225, 'Cargo per rig', '150 units', '225 units'],
   ] as const)('formats %s', (kind, current, next, label, currentText, nextText) => {
     expect(levelEffectLine({ kind, current, next })).toEqual({
       kind,

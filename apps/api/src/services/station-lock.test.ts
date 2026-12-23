@@ -47,6 +47,7 @@ import {
   revokeSessionAndDeleteEphemeralGuestIfNeeded,
 } from './session.service.js'
 import { getStationSnapshotForPlayer, upgradeStationBuildingForPlayer } from './station.service.js'
+import { testRigCargoUnits } from '../test/testGameConfig.js'
 
 /**
  * Concurrency acceptance tests of the station lock (roadmap item P1-05, ADR-0003 sections 4 and
@@ -503,7 +504,7 @@ describe('station lock', () => {
       const east = await seedMiningStation(120, 0)
       const clock = newClock()
       const services = createTestServices({ clock })
-      const cargoUnits = services.miningDockRig.cargoUnits
+      const cargoUnits = testRigCargoUnits()
       // Enough for one full rig and 30 units more.
       const sharedAsteroidId = await insertAsteroid(60, 0, cargoUnits + 30)
 

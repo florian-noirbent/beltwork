@@ -16,7 +16,7 @@ import {
   type StationState,
 } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
-import { testGameConfig } from '../test/testGameConfig.js'
+import { testGameConfig, testRigCargoUnits } from '../test/testGameConfig.js'
 import {
   toStationSnapshot,
   type BuildableBuildingDefinition,
@@ -153,8 +153,14 @@ describe('toStationSnapshot', () => {
             cost: [{ resource_key: 'metals', amount: 34 }],
             duration_sec: 203,
             unmet_prerequisites: [],
-            // The docks give no constraint stat, and the gate caps factories only.
-            effects: [],
+            // The docks give the cargo of their rigs, and the gate caps factories only.
+            effects: [
+              {
+                kind: 'rig_cargo_units',
+                current: testRigCargoUnits(3),
+                next: testRigCargoUnits(4),
+              },
+            ],
             life_support_gate: null,
           },
         },
@@ -182,7 +188,7 @@ describe('toStationSnapshot', () => {
       // 60 units per minute at docks level 3: 60 * 1.09 ^ 2, to the millionth.
       docks_mining_rate_units_per_min: 71.286,
       mining_rig: {
-        cargo_units: testGameConfig.miningDockRig.cargoUnits,
+        cargo_units: testRigCargoUnits(3),
         move_speed_units_per_min: testGameConfig.miningDockRig.moveSpeedUnitsPerMin,
       },
       active_mining_operations: [operation],
@@ -385,7 +391,7 @@ describe('toStationSnapshot', () => {
         cost: [{ resource_key: 'metals', amount: 10 }],
         duration_sec: 60,
         unmet_prerequisites: [],
-        effects: [],
+        effects: [{ kind: 'rig_cargo_units', current: 0, next: testRigCargoUnits(1) }],
         life_support_gate: null,
       },
     })

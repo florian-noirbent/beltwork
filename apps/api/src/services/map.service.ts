@@ -19,6 +19,7 @@ import { scanAsteroid } from '../application/scan-asteroid.js'
 import { asteroid, players, scannedAsteroids, stationBuildings, stations } from '../db/schema.js'
 import { DrizzleAsteroidScans } from '../infra/asteroid-scans.js'
 import { isOnMap } from '../infra/map-asteroids.js'
+import { isActiveStation } from '../infra/station-activity.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { contractPorts } from './contract.service.js'
@@ -77,9 +78,10 @@ function inArea(position: { x: PgColumn; y: PgColumn }, area: MapBoundingBox | n
 
 /**
  * Reads the stations in the scope's area, each named after its owner, in one query that joins
- * `players`.
+ * `players`. A station whose player has not connected for a month is left out
+ * (`isActiveStation`).
  */
-export const readMapStations: MapReader<MapStation[]> = async ({ db }, { area }) => {
+export const readMapStations: MapReader<MapStation[]> = async ({ db, catalog }, { area, at }) => {
   return db
     .select({
       id: stations.id,
@@ -89,7 +91,7 @@ export const readMapStations: MapReader<MapStation[]> = async ({ db }, { area })
     })
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
-    .where(inArea(stations, area))
+    .where(and(isActiveStation(new Date(at), mapRules(catalog)), inArea(stations, area)))
 }
 
 /**

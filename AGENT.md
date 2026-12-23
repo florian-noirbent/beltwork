@@ -40,14 +40,17 @@ documents that match the code matter as much as features.
   hub and asteroid, and the week's Aldrin Cycler on its path. A player can scan an asteroid within the range of the station's built scanner, which
   grows with the scanner's level (`409 scanner_required`, `409 out_of_range`, decision D18), send
   mining rigs to an asteroid they have scanned (`409 scan_required`) from the mining docks (the
-  docks level sets how many rigs can be out at once), and recall a rig. The map draws the scan
+  docks level sets how many rigs can be out at once and how much each carries: the first trips are
+  small and fast), and recall a rig. The map draws the scan
   range around the station and rings the asteroids inside it, and the asteroid panel previews the
   haul and the round trip of a rig sent now and says why a scan or a launch is disabled (`P5-06`).
   A rig flies out, mines at a rate scaled by the docks level and the asteroid's yield (`P5-02`),
   flies back, and its haul, fixed at launch ([ADR-0010](docs/adr/0010-mining-reservation.md)), is
   split into resources by the asteroid's composition. Asteroids deplete, and the
   belt replaces them: a world-scoped event tops it up to its target when a launch empties an
-  asteroid and every hour (`P5-04`).
+  asteroid and every hour (`P5-04`). A station whose player has not connected for 30 days is hidden
+  from the map and frees its place; when the player comes back, it stands at the closest valid
+  position to its old one.
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
   `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
@@ -61,6 +64,8 @@ documents that match the code matter as much as features.
   takes its volume ([ADR-0007](docs/adr/0007-station-constraints.md), section 8). While the
   inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the
   factory rules of the domain start no cycle, but nothing is lost: a rig's cargo arrives in full.
+  The player can discard goods for nothing to make room (`POST /v1/station/inventory/discard`, the
+  "Discard" button of the storage panel), so goods that no hub buys never block a station for good.
   A station without storage has no capacity; a new station has storage from the start. The web
   client's status bar shows the use against the capacity (`P4-06`), and its asteroid panel names
   the cause of a launch refused with `storage_full`.

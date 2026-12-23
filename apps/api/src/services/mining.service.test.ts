@@ -6,7 +6,7 @@ import { asteroid, miningOperations, scannedAsteroids } from '../db/schema.js'
 import { recordScan } from '../test/miningFixtures.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-import { testGameConfig } from '../test/testGameConfig.js'
+import { testGameConfig, testRigCargoUnits } from '../test/testGameConfig.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import { processDueDomainEventsOnce } from './domain-events.service.js'
@@ -84,7 +84,7 @@ describe('mining command times', () => {
         .select({ remainingUnits: asteroid.remainingUnits })
         .from(asteroid)
         .where(eq(asteroid.id, targetAsteroid.id))
-      expect(asteroidAtLaunch?.remainingUnits).toBe(700 - testGameConfig.miningDockRig.cargoUnits)
+      expect(asteroidAtLaunch?.remainingUnits).toBe(700 - testRigCargoUnits())
 
       // The asteroid lies on the station: the rig arrives at once and mines for a minute.
       clock.advance(60_000)

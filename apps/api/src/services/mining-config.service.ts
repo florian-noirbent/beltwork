@@ -3,6 +3,7 @@ import {
   findLevelScaling,
   miningRateMultiplierForLevel,
   miningRigCapacityForLevel,
+  miningRigCargoForLevel,
   type StationState,
 } from '@beltwork/domain'
 import {
@@ -19,7 +20,6 @@ import {
 export const MINING_DOCKS_BUILDING_ID = 'mining_docks'
 
 export type MiningDockRigConfig = {
-  cargoUnits: number
   moveSpeedUnitsPerMin: number
   miningSpeedUnitsPerMin: number
   /**
@@ -33,6 +33,11 @@ export type MiningDockRigConfig = {
    * `@beltwork/domain`.
    */
   miningRateScaling: DeepReadonly<LevelScaling>
+  /**
+   * The docks' `level_scaling` entry for the rig cargo stat (named by `asteroids.json`
+   * `mining_rules.rig_cargo_stat`). Read it with `miningRigCargoForLevel` of `@beltwork/domain`.
+   */
+  rigCargoScaling: DeepReadonly<LevelScaling>
 }
 
 function miningConfigError(path: PropertyKey[], message: string): GameConfigError {
@@ -41,18 +46,21 @@ function miningConfigError(path: PropertyKey[], message: string): GameConfigErro
 
 /**
  * Reads the mining rig settings from the catalog: the rig of the mining docks, its rig slot stat
- * (named by `asteroids.json` `mining_rules.rig_slot_stat`), which must use stepped scaling, and
- * its mining rate stat (named by `mining_rules.mining_rate_stat`), in any growth form. The rate
+ * (named by `asteroids.json` `mining_rules.rig_slot_stat`), which must use stepped scaling, its
+ * mining rate stat (named by `mining_rules.mining_rate_stat`) and its rig cargo stat (named by
+ * `mining_rules.rig_cargo_stat`), both in any growth form. The rate
  * stat must be finite and above 0 at every level of the docks: a launch stores the rate it gives,
- * and an operation's mining rate is greater than zero (`assertMiningOperation`).
+ * and an operation's mining rate is greater than zero (`assertMiningOperation`). The cargo stat must
+ * give at least one whole unit at every level, since a launch reserves at least one.
  *
  * The API calls it once at boot, in `loadApiGameConfig`, so that a catalog without these
  * settings stops the process; services read the result from `AppServices.miningDockRig`.
  *
  * @param catalog Validated game catalog.
- * @returns Rig speeds, cargo, slot scaling and rate scaling.
- * @throws GameConfigError when the mining docks, their rig, their rig slot scaling or their mining
- *   rate scaling is missing, or when the rate stat is not above 0 at some level.
+ * @returns Rig speeds, slot scaling, rate scaling and cargo scaling.
+ * @throws GameConfigError when the mining docks, their rig, their rig slot scaling, their mining
+ *   rate scaling or their rig cargo scaling is missing, or when the rate stat is not above 0 or the
+ *   cargo stat below 1 at some level.
  */
 export function miningDockRigConfig(catalog: GameCatalog): MiningDockRigConfig {
   const buildings = catalog.config.buildings.buildings
@@ -97,12 +105,30 @@ export function miningDockRigConfig(catalog: GameCatalog): MiningDockRigConfig {
     }
   }
 
+  const rigCargoStat = catalog.config.asteroids.mining_rules.rig_cargo_stat
+  const cargoScaling = findLevelScaling(docks.level_scaling, rigCargoStat)
+  if (!cargoScaling) {
+    throw miningConfigError(
+      ['buildings', docksIndex, 'level_scaling'],
+      `building "${MINING_DOCKS_BUILDING_ID}" must scale "${rigCargoStat}" (asteroids.json mining_rules.rig_cargo_stat)`,
+    )
+  }
+  for (let level = 1; level <= docks.max_level; level += 1) {
+    const cargoUnits = miningRigCargoForLevel(level, cargoScaling)
+    if (!Number.isSafeInteger(cargoUnits) || cargoUnits < 1) {
+      throw miningConfigError(
+        ['buildings', docksIndex, 'level_scaling'],
+        `building "${MINING_DOCKS_BUILDING_ID}" must scale "${rigCargoStat}" to at least 1 unit at every level, got ${cargoUnits} at level ${level}`,
+      )
+    }
+  }
+
   return {
-    cargoUnits: rig.cargo_units,
     moveSpeedUnitsPerMin: rig.move_speed_units_per_min,
     miningSpeedUnitsPerMin: rig.mining_speed_units_per_min,
     rigSlotScaling: slotScaling,
     miningRateScaling: rateScaling,
+    rigCargoScaling: cargoScaling,
   }
 }
 
@@ -112,26 +138,29 @@ export type MiningDocksCapacity = {
   readonly rigSlots: number
   /** The docks' mining rate multiplier (`miningRateMultiplierForLevel`). */
   readonly rateMultiplier: number
+  /** Units a rig launched now carries home at most (`miningRigCargoForLevel`). */
+  readonly cargoUnits: number
 }
 
 /**
- * Reads what a station's mining docks give at their level: rig slots and the mining rate
- * multiplier. The launch, its snapshot and the station snapshot read them here, so they agree.
+ * Reads what a station's mining docks give at their level: rig slots, the mining rate
+ * multiplier and the cargo of a rig. The launch, its snapshot and the station snapshot read them here, so they agree.
  *
  * @param station The station.
- * @param rigConfig Rig settings, for the slot and rate scaling.
+ * @param rigConfig Rig settings, for the slot, rate and cargo scaling.
  * @returns The capacity of the built docks, or `null` without docks or while they are under
  *   construction.
  */
 export function miningDocksCapacity(
   station: StationState,
-  rigConfig: Pick<MiningDockRigConfig, 'rigSlotScaling' | 'miningRateScaling'>,
+  rigConfig: Pick<MiningDockRigConfig, 'rigSlotScaling' | 'miningRateScaling' | 'rigCargoScaling'>,
 ): MiningDocksCapacity | null {
   const docks = findBuiltStationBuilding(station, MINING_DOCKS_BUILDING_ID)
   return docks
     ? {
         rigSlots: miningRigCapacityForLevel(docks.level, rigConfig.rigSlotScaling),
         rateMultiplier: miningRateMultiplierForLevel(docks.level, rigConfig.miningRateScaling),
+        cargoUnits: miningRigCargoForLevel(docks.level, rigConfig.rigCargoScaling),
       }
     : null
 }

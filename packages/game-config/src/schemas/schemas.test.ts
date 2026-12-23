@@ -450,9 +450,9 @@ describe('buildingsConfigSchema', () => {
   it('rejects an invalid rig', () => {
     const file = realFile('buildings')
     expect(getAt(file, ['buildings', 6, 'id'])).toBe('mining_docks')
-    setAt(file, ['buildings', 6, 'operational_rules', 'rig', 'cargo_units'], 0)
+    setAt(file, ['buildings', 6, 'operational_rules', 'rig', 'move_speed_units_per_min'], 0)
     expect(issuesOf(buildingsConfigSchema, file)).toEqual([
-      'buildings[6].operational_rules.rig.cargo_units: Too small: expected number to be >0',
+      'buildings[6].operational_rules.rig.move_speed_units_per_min: Too small: expected number to be >0',
     ])
   })
 
@@ -1005,8 +1005,17 @@ describe('mapConfigSchema', () => {
     const file = realFile('map')
     setAt(file, ['coordinate_system'], 'polar')
     setAt(file, ['station_spawn_rules', 'mode'], 'grid')
+    setAt(file, ['station_spawn_rules', 'min_border_distance'], -1)
     setAt(file, ['spawn_constraints', 'min_asteroid_separation'], -1)
-    expect(issuesOf(mapConfigSchema, file)).toHaveLength(3)
+    expect(issuesOf(mapConfigSchema, file)).toHaveLength(4)
+  })
+
+  it('requires a whole number of days above zero before a station is hidden', () => {
+    for (const days of [0, 1.5]) {
+      const file = realFile('map')
+      setAt(file, ['inactive_stations', 'hide_after_days'], days)
+      expect(issuesOf(mapConfigSchema, file)).toHaveLength(1)
+    }
   })
 
   it('requires a hub distance of at least zero', () => {

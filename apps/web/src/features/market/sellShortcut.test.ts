@@ -38,6 +38,21 @@ describe('hubForSale', () => {
     expect(hubForSale([relay, ares], 'water')?.id).toBe('relay')
   })
 
+  it('prefers a closer hub that pays at least 90% of the best bid', () => {
+    const offer = (id: string, bidPriceCredits: number, legDurationMs: number | null) => ({
+      ...ares,
+      id,
+      legDurationMs,
+      commodities: ares.commodities.map((commodity) => ({ ...commodity, bidPriceCredits })),
+    })
+    const far = offer('far', 100, 900_000)
+
+    expect(hubForSale([far, offer('near', 90, 300_000)], 'water')?.id).toBe('near')
+    expect(hubForSale([far, offer('near', 89, 300_000)], 'water')?.id).toBe('far')
+    expect(hubForSale([offer('low', 95, 900_000), far], 'water')?.id).toBe('far')
+    expect(hubForSale([offer('one', 95, null), offer('two', 100, null)], 'water')?.id).toBe('two')
+  })
+
   it('keeps the first hub on a tie', () => {
     const twin = { ...ares, id: 'twin' }
     expect(hubForSale([ares, twin], 'water')?.id).toBe('ares')

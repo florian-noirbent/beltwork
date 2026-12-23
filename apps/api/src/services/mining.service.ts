@@ -108,7 +108,8 @@ function decisionHolder(): {
  * The launch command (ADR-0010): its preparation locks the asteroid (after the station, in the
  * lock order of ADR-0003, section 5) and reads it with the player's scan of it; its command calls
  * `launchMiningOperation` at the settle instant and adds the new operation to the station, or
- * throws the refusal. The launch fixes the operation's mining rate from the rig, the docks' rate
+ * throws the refusal. The launch fixes the rig's cargo from the docks'
+ * level, and the operation's mining rate from the rig, the docks' rate
  * multiplier at their level when the command runs, and the yield multiplier of the asteroid's
  * template (roadmap item `P5-02`).
  *
@@ -137,9 +138,10 @@ function launchCommand(services: AppServices, asteroidId: string): MiningCommand
         const launch = launchMiningOperation({
           id: randomUUID(),
           at,
-          rig: services.miningDockRig,
+          // Without docks the launch is refused for want of a rig slot, and reads neither the cargo
+          // nor the rate.
+          rig: { ...services.miningDockRig, cargoUnits: docks?.cargoUnits ?? 0 },
           rigSlots: docks?.rigSlots ?? 0,
-          // Not read without docks: the launch is then refused for want of a rig slot.
           docksRateMultiplier: docks?.rateMultiplier ?? 1,
           activeOperations: stationRigsAway(station),
           stationPosition: station.position,

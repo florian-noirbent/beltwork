@@ -78,6 +78,7 @@ describe('loadGameCatalog', () => {
       'map.json at world_bounds: Invalid input: expected object, received undefined',
       'map.json at spawn_constraints: Invalid input: expected object, received undefined',
       'map.json at station_spawn_rules: Invalid input: expected object, received undefined',
+      'map.json at inactive_stations: Invalid input: expected object, received undefined',
       'map.json at asteroid_spawn_rules: Invalid input: expected object, received undefined',
       'market.json: no schema covers this file; register it in packages/game-config/src/files.ts',
     ])

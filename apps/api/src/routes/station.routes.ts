@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
 import { requireSession } from '../http/session.js'
+import { discardGoodsForPlayer } from '../services/inventory.service.js'
 import {
   cancelStationConstructionForPlayer,
   createStationBuildingForPlayer,
@@ -51,8 +52,20 @@ export function registerStationRoutes(app: FastifyInstance, services: AppService
     }
   }
 
+  const handleDiscardGoods: ContractRouteHandler<
+    typeof routes.discardGoods,
+    ResolvedAuthSession
+  > = (_request, _reply, { auth, body, idempotency }) =>
+    discardGoodsForPlayer(
+      services,
+      auth.playerId,
+      { resourceKey: body.resource_key, amount: body.amount },
+      idempotency,
+    )
+
   const session = requireSession(services)
   registerContractRoute(app, routes.getStation, handleStation, session)
   registerContractRoute(app, routes.createBuilding, handleCreateBuilding, session)
   registerContractRoute(app, routes.updateBuilding, handleUpdateBuilding, session)
+  registerContractRoute(app, routes.discardGoods, handleDiscardGoods, session)
 }

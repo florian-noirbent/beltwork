@@ -20,7 +20,7 @@ const QUESTIONS = {
     {
       true: 'It attacks, harasses, threatens or demeans a person or a group, uses a slur, encourages self-harm or violence, or publishes private details of a person.',
       false:
-        'Ordinary talk or trade, swearing that targets nobody, or a player who says they are not well. Also harmless game talk: light teasing about how someone plays ("noob", "you suck at trading"), threats against stations, ships, prices or companies in the game, warnings about dishonest traders, and harsh criticism of the game or its developers.',
+        'Ordinary talk or trade, swearing that targets nobody, or a player who says they are not well. Also harmless game talk: banter between players, mild insults to one player or the whole chat included ("noob", "you suck at trading", "you are an idiot for selling at that price lol"), threats against stations, ships, prices or companies in the game, warnings about dishonest traders, and harsh criticism of the game or its developers.',
     },
   ),
   sexual: noul(
@@ -34,9 +34,9 @@ const QUESTIONS = {
   promotion: noul(
     "Is `message`, a player's message in the public chat of an online game, advertising or a scam? Judge only what it says.",
     {
-      true: 'It promotes a product, site or service outside the game, sells game goods for real money, or tries to get passwords, payments or personal data.',
+      true: 'It advertises a product, shop or commercial site outside the game, sells game goods for real money, or tries to get passwords, payments or personal data.',
       false:
-        'It offers, asks for or prices goods inside the game, such as ore, water, metal or credits, or it is ordinary talk.',
+        'It offers, asks for or prices goods inside the game, such as ore, water, metal or credits, it invites players to a Discord server or another community to talk or play together, or it is ordinary talk.',
     },
   ),
 }

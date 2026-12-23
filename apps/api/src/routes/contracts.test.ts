@@ -873,8 +873,28 @@ describe('route contracts', () => {
         await update(buildingId, { action: 'upgrade' }, 'build-key'),
       )
 
+      const discard = (payload: Record<string, unknown>, idempotencyKey?: string) =>
+        app.inject({
+          method: 'POST',
+          url: routes.discardGoods.path,
+          headers: { cookie, ...idempotencyHeader(idempotencyKey) },
+          payload,
+        })
+      const water = { resource_key: 'water', amount: 5 }
+      expectContractResponse(routes.discardGoods, 200, await discard(water))
+      expectContractResponse(routes.discardGoods, 400, await discard({ ...water, amount: 0 }))
+      expect(
+        expectContractResponse(
+          routes.discardGoods,
+          409,
+          await discard({ resource_key: 'rig_kits', amount: 1 }),
+        ),
+      ).toEqual({ error: 'insufficient_inventory' })
+      expectContractResponse(routes.discardGoods, 422, await discard(water, 'build-key'))
+
       // A player whose station is gone.
       await db.delete(stations)
+      expectContractResponse(routes.discardGoods, 404, await discard(water))
       expectContractResponse(
         routes.getStation,
         404,

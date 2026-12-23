@@ -42,6 +42,7 @@ import {
   startupBuildingPrerequisitesMet,
   startupBuildingsExist,
   stationScanGuaranteeFits,
+  stationSpawnAreaHasRoom,
   startupResourcesExist,
   statReferencesExist,
   tradeDockDefined,
@@ -324,6 +325,7 @@ describe(statReferencesExist.name, () => {
     const issues = issuesAfter(statReferencesExist, (config) => {
       setAt(config, ['asteroids', 'mining_rules', 'rig_slot_stat'], 'max_rigs')
       setAt(config, ['asteroids', 'mining_rules', 'mining_rate_stat'], 'mining_rate')
+      setAt(config, ['asteroids', 'mining_rules', 'rig_cargo_stat'], 'rig_cargo')
       setAt(config, ['asteroids', 'scan_rules', 'scan_range_stat'], 'scan_range')
       setAt(config, ['blueprints', 'global_rules', 'speed_scaling_stat'], 'speed')
       setAt(config, ['blueprints', 'global_rules', 'efficiency_scaling_stat'], 'efficiency')
@@ -332,7 +334,7 @@ describe(statReferencesExist.name, () => {
       setAt(config, ['buildings', 'station_constraints', 'heat_dissipation_stat'], 'cooling')
       setAt(config, ['buildings', 'station_constraints', 'factory_gate_stat'], 'gate')
     })
-    expect(issues).toHaveLength(9)
+    expect(issues).toHaveLength(10)
     expect(issues[0]).toMatch(
       /^asteroids\.json at mining_rules\.rig_slot_stat: unknown building level_scaling stat "max_rigs" \(not defined in buildings\.json; known: .*max_active_rigs/,
     )
@@ -340,20 +342,23 @@ describe(statReferencesExist.name, () => {
       /^asteroids\.json at mining_rules\.mining_rate_stat: unknown building level_scaling stat "mining_rate"/,
     )
     expect(issues[2]).toMatch(
+      /^asteroids\.json at mining_rules\.rig_cargo_stat: unknown building level_scaling stat "rig_cargo"/,
+    )
+    expect(issues[3]).toMatch(
       /^asteroids\.json at scan_rules\.scan_range_stat: unknown building level_scaling stat "scan_range"/,
     )
-    expect(issues[3]).toMatch(/^blueprints\.json at global_rules\.speed_scaling_stat: /)
-    expect(issues[4]).toMatch(/^blueprints\.json at global_rules\.efficiency_scaling_stat: /)
-    expect(issues[5]).toMatch(
+    expect(issues[4]).toMatch(/^blueprints\.json at global_rules\.speed_scaling_stat: /)
+    expect(issues[5]).toMatch(/^blueprints\.json at global_rules\.efficiency_scaling_stat: /)
+    expect(issues[6]).toMatch(
       /^buildings\.json at station_constraints\.storage_capacity_stat: unknown building level_scaling stat "capacity"/,
     )
-    expect(issues[6]).toMatch(
+    expect(issues[7]).toMatch(
       /^buildings\.json at station_constraints\.power_generation_stat: unknown building level_scaling stat "power_kw"/,
     )
-    expect(issues[7]).toMatch(
+    expect(issues[8]).toMatch(
       /^buildings\.json at station_constraints\.heat_dissipation_stat: unknown building level_scaling stat "cooling"/,
     )
-    expect(issues[8]).toMatch(
+    expect(issues[9]).toMatch(
       /^buildings\.json at station_constraints\.factory_gate_stat: unknown building level_scaling stat "gate"/,
     )
   })
@@ -828,9 +833,12 @@ describe(stationScanGuaranteeFits.name, () => {
   })
 
   it('checks nothing while the guarantee is off', () => {
-    expect(issuesAfter(stationScanGuaranteeFits, (config) => setAt(config, keepOut, 5000))).toEqual(
-      [],
-    )
+    expect(
+      issuesAfter(stationScanGuaranteeFits, (config) => {
+        setAt(config, guarantee, false)
+        setAt(config, keepOut, 5000)
+      }),
+    ).toEqual([])
   })
 })
 
@@ -1076,6 +1084,40 @@ describe(hubDistanceLeavesRoom.name, () => {
   })
 })
 
+describe(stationSpawnAreaHasRoom.name, () => {
+  const border = ['map', 'station_spawn_rules', 'min_border_distance']
+
+  it('accepts a border distance of zero', () => {
+    expect(issuesAfter(stationSpawnAreaHasRoom, (config) => setAt(config, border, 0))).toEqual([])
+  })
+
+  it('accepts a border distance that leaves one position when the hubs exclude nothing', () => {
+    expect(
+      issuesAfter(stationSpawnAreaHasRoom, (config) => {
+        setAt(config, ['map', 'spawn_constraints', 'min_hub_distance'], 0)
+        setAt(config, border, 5_000)
+      }),
+    ).toEqual([])
+  })
+
+  it('reports a border distance that leaves no position', () => {
+    // Beyond the middle of the world both sides are negative, and their product must not pass.
+    for (const distance of [5_001, 9_000]) {
+      expect(
+        issuesAfter(stationSpawnAreaHasRoom, (config) => setAt(config, border, distance)),
+      ).toEqual([
+        `map.json at station_spawn_rules.min_border_distance: a distance of ${String(distance)} from every side of the world leaves no position for a station`,
+      ])
+    }
+  })
+
+  it('reports a border distance whose area the hub disks can fill by more than half', () => {
+    expect(issuesAfter(stationSpawnAreaHasRoom, (config) => setAt(config, border, 4_500))).toEqual([
+      'map.json at station_spawn_rules.min_border_distance: a distance of 4500 from every side of the world leaves 1002001 positions for stations, and the disks around the hubs can hold up to 1575242 of them, more than 0.5',
+    ])
+  })
+})
+
 describe(assetIdsUnique.name, () => {
   it('reports an icon id reused in another file', () => {
     expect(
@@ -1244,10 +1286,10 @@ describe(contractBudgetsFillTargetBand.name, () => {
   it('reports a budget one credit short', () => {
     expect(
       issuesAfter(contractBudgetsFillTargetBand, (config) =>
-        setAt(config, templatePath(0, 'base_budget_credits'), 125_999),
+        setAt(config, templatePath(0, 'base_budget_credits'), 71_999),
       ),
     ).toEqual([
-      'contracts.json at issuers[0].templates[0].base_budget_credits: the smallest budget, 125999 credits (base_budget_credits times min_daily_active_players 1), buys fewer than 7 units at the highest price of "station_parts", 18000 credits: it needs at least 126000',
+      'contracts.json at issuers[0].templates[0].base_budget_credits: the smallest budget, 71999 credits (base_budget_credits times min_daily_active_players 1), buys fewer than 4 units at the highest price of "station_parts", 18000 credits: it needs at least 72000',
     ])
   })
 

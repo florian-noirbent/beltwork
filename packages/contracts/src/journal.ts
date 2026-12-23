@@ -42,6 +42,7 @@ export interface JournalEventTypeDefinition {
  * - `station.contract.reward.received.v1`: a freighter met the cycler, and the reward of its
  *   deliveries moved to the wallet.
  * - `station.contract.delivery.returned.v1`: a freighter came home empty from the cycler.
+ * - `station.inventory.discarded.v1`: the player threw goods of the inventory away.
  * - `station.factory.batch.finished.v1`: a factory job in batch mode ran its last cycle.
  * - `station.factory.blocked.v1`: a factory job became blocked, or its blocked reason changed (a
  *   `warning`), and the summary of the waits of a job that blocked again and again, once it has
@@ -52,6 +53,9 @@ export interface JournalEventTypeDefinition {
  *   back within it (an `info` entry).
  * - `station.constraint.supply.v1`: a resource that the station burns, such as water, ran out (a
  *   `warning`), and it is back (an `info` entry).
+ * - `station.relocated.v1`: the player came back after their station was hidden for inactivity, and
+ *   it stands at a new position because its place was no longer valid (a `warning`, so that the
+ *   "While you were away" summary shows it).
  *
  * A constraint or a factory block that comes back within the hold writes no new entry, so a
  * condition that comes and goes with the cycles is summarised, not listed cycle by cycle (roadmap
@@ -68,11 +72,13 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.contract.delivery.committed.v1': { label: 'Delivery launch' },
   'station.contract.reward.received.v1': { label: 'Contract reward' },
   'station.contract.delivery.returned.v1': { label: 'Delivery return' },
+  'station.inventory.discarded.v1': { label: 'Discard' },
   'station.factory.batch.finished.v1': { label: 'Batch finished' },
   'station.factory.blocked.v1': { label: 'Factory blocked' },
   'station.constraint.slowdown.v1': { label: 'Slowdown' },
   'station.constraint.over_capacity.v1': { label: 'Over capacity' },
   'station.constraint.supply.v1': { label: 'Supply' },
+  'station.relocated.v1': { label: 'Relocation' },
 } as const satisfies Readonly<Record<string, JournalEventTypeDefinition>>
 
 /** An event type of the journal registry. */

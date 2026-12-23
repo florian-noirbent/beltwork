@@ -17,7 +17,7 @@ import {
 } from '../test/stationFixtures.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-import { testGameCatalog } from '../test/testGameConfig.js'
+import { testGameCatalog, testRigCargoUnits } from '../test/testGameConfig.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 
 /**
@@ -195,7 +195,7 @@ describe('storage capacity on a mining launch', () => {
         throw new Error('missing_common_chondrite_composition')
       }
       const cargo = allocateResourceBreakdown(operation?.quantity ?? 0, composition)
-      expect(operation?.quantity).toBe(300)
+      expect(operation?.quantity).toBe(testRigCargoUnits())
 
       const after = await inventoryOf(app, pilot)
       // The reactor burns 0.002 water per second over the 1 260 seconds of the trip, 2.52 units.

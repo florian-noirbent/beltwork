@@ -267,6 +267,10 @@ describe('FactoryPanel', () => {
 
       const notice = screen.getByRole('region', { name: 'Why this factory is not at full speed' })
       expect(within(notice).getByText(title)).toBeInTheDocument()
+      expect(within(notice).getByText('Next cycle not at full speed')).toBeInTheDocument()
+      expect(
+        within(notice).getByText('The running cycle keeps the speed it started at.'),
+      ).toBeInTheDocument()
       expect(
         within(screen.getByRole('region', { name: 'Current job' })).getByText('Running'),
       ).toBeInTheDocument()
@@ -287,6 +291,8 @@ describe('FactoryPanel', () => {
       )
 
       const notice = screen.getByRole('region', { name: 'Why this factory is not at full speed' })
+      expect(within(notice).getByText('Not at full speed')).toBeInTheDocument()
+      expect(within(notice).queryByText(/running cycle/)).not.toBeInTheDocument()
       expect(
         within(notice)
           .getAllByRole('listitem')

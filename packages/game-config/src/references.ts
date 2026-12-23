@@ -413,6 +413,11 @@ export const statReferencesExist: ReferenceRule = {
       },
       {
         file: FILE.asteroids,
+        path: ['mining_rules', 'rig_cargo_stat'],
+        stat: config.asteroids.mining_rules.rig_cargo_stat,
+      },
+      {
+        file: FILE.asteroids,
         path: ['scan_rules', 'scan_range_stat'],
         stat: config.asteroids.scan_rules.scan_range_stat,
       },
@@ -1110,6 +1115,21 @@ export const MAX_HUB_EXCLUSION_SHARE = 0.5
  */
 const HALF_CELL_DIAGONAL = Math.SQRT1_2
 
+/**
+ * An upper bound of the positions that the disks of radius `min_hub_distance` around the hubs
+ * exclude. The sum is at least their number, whatever the overlaps and whatever part of a disk lies
+ * outside the area it is compared with, so the bound is safe without more geometry.
+ */
+function hubExcludedPositionsBound(config: GameConfig): number {
+  const radius = config.map.spawn_constraints.min_hub_distance
+  // A distance of zero excludes nothing, not even the position of the hub.
+  if (radius === 0) {
+    return 0
+  }
+  const widenedRadius = radius + HALF_CELL_DIAGONAL
+  return config.hubs.hubs.length * Math.PI * widenedRadius * widenedRadius
+}
+
 export const hubDistanceLeavesRoom: ReferenceRule = {
   name: 'hub-distance-leaves-room',
   description:
@@ -1117,16 +1137,9 @@ export const hubDistanceLeavesRoom: ReferenceRule = {
   check(config) {
     const { min_x, max_x, min_y, max_y } = config.map.world_bounds
     const radius = config.map.spawn_constraints.min_hub_distance
-    // A distance of zero excludes nothing, not even the position of the hub.
-    if (radius === 0) {
-      return []
-    }
     // The bounds are inclusive, so a side from 0 to 10 has 11 positions.
     const worldPositions = (max_x - min_x + 1) * (max_y - min_y + 1)
-    // The sum is at least the number of positions the disks exclude, whatever the overlaps and
-    // whatever part of a disk lies outside the world, so the bound is safe without more geometry.
-    const widenedRadius = radius + HALF_CELL_DIAGONAL
-    const excludedPositionsBound = config.hubs.hubs.length * Math.PI * widenedRadius * widenedRadius
+    const excludedPositionsBound = hubExcludedPositionsBound(config)
     if (excludedPositionsBound <= MAX_HUB_EXCLUSION_SHARE * worldPositions) {
       return []
     }
@@ -1135,6 +1148,33 @@ export const hubDistanceLeavesRoom: ReferenceRule = {
         file: FILE.map,
         path: ['spawn_constraints', 'min_hub_distance'],
         message: `the ${String(config.hubs.hubs.length)} hubs of ${FILE.hubs} exclude disks of radius ${String(radius)} that can hold up to ${excludedPositionsBound.toFixed(0)} positions, more than ${String(MAX_HUB_EXCLUSION_SHARE)} of the ${String(worldPositions)} positions of the world`,
+      },
+    ]
+  },
+}
+
+export const stationSpawnAreaHasRoom: ReferenceRule = {
+  name: 'station-spawn-area-has-room',
+  description:
+    'station_spawn_rules.min_border_distance of map.json leaves positions inside the world bounds for new stations, and the disks of radius min_hub_distance around the hubs, bounded as in hub-distance-leaves-room, hold at most half of them.',
+  check(config) {
+    const { min_x, max_x, min_y, max_y } = config.map.world_bounds
+    const border = config.map.station_spawn_rules.min_border_distance
+    const width = Math.max(max_x - min_x + 1 - 2 * border, 0)
+    const height = Math.max(max_y - min_y + 1 - 2 * border, 0)
+    const positions = width * height
+    const excluded = hubExcludedPositionsBound(config)
+    if (positions > 0 && excluded <= MAX_HUB_EXCLUSION_SHARE * positions) {
+      return []
+    }
+    return [
+      {
+        file: FILE.map,
+        path: ['station_spawn_rules', 'min_border_distance'],
+        message:
+          positions === 0
+            ? `a distance of ${String(border)} from every side of the world leaves no position for a station`
+            : `a distance of ${String(border)} from every side of the world leaves ${String(positions)} positions for stations, and the disks around the hubs can hold up to ${excluded.toFixed(0)} of them, more than ${String(MAX_HUB_EXCLUSION_SHARE)}`,
       },
     ]
   },
@@ -1665,6 +1705,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   hubCommodityResourcesExist,
   hubPositionsInsideWorld,
   hubDistanceLeavesRoom,
+  stationSpawnAreaHasRoom,
   contractIssuersExist,
   contractResourcesExist,
   contractSeedPricesInRange,

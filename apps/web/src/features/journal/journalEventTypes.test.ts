@@ -27,6 +27,7 @@ describe('journal event types', () => {
     ['station.constraint.slowdown.v1', 'Slowdown'],
     ['station.constraint.over_capacity.v1', 'Over capacity'],
     ['station.constraint.supply.v1', 'Supply'],
+    ['station.relocated.v1', 'Relocation'],
     ['station.unknown.v1', 'Archive'],
     ['toString', 'Archive'],
   ])('labels %s as %s', (eventType, label) => {
