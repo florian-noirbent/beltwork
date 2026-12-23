@@ -8,7 +8,8 @@ import { captureCanvasDrawing, type CanvasContextSpies } from '../../test/fixtur
 import { stubCanvasViewport } from '../../test/fixtures/canvasViewport'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { StationHomePage } from './StationHomePage'
-import { getCoveringView, stationImageSize } from './slotLayout'
+import { getFittingView, stationImageSize, stationSlotLayout } from './slotLayout'
+import { PLATFORM_PATH } from './stationArt'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
 import { buildBuildableBuildingRow } from '../../test/fixtures/stationRows'
 import { ApiRequestError } from '../../api/errors'
@@ -22,6 +23,13 @@ const FREE_NEXT_LEVEL = {
   unmetPrerequisites: [],
   effects: [],
   lifeSupportGateLevel: null,
+}
+
+/** Where the first view of a canvas of this size draws the middle of slot 1. */
+function firstSlotPoint(canvasSize = { width: 800, height: 600 }) {
+  const { scale, offset } = getFittingView(canvasSize, stationImageSize)
+  const [slot] = stationSlotLayout
+  return { clientX: slot.x * scale + offset.x, clientY: slot.y * scale + offset.y }
 }
 
 beforeEach(() => {
@@ -126,8 +134,8 @@ function clickSlotOne() {
     throw new Error('canvas_not_found')
   }
 
-  fireEvent.pointerDown(canvas, { clientX: 255, clientY: 194 })
-  fireEvent.pointerUp(canvas, { clientX: 255, clientY: 194 })
+  fireEvent.pointerDown(canvas, firstSlotPoint())
+  fireEvent.pointerUp(canvas, firstSlotPoint())
 }
 
 function clickSlotOneBuilding() {
@@ -136,8 +144,8 @@ function clickSlotOneBuilding() {
     throw new Error('canvas_not_found')
   }
 
-  fireEvent.pointerDown(canvas, { clientX: 255, clientY: 165 })
-  fireEvent.pointerUp(canvas, { clientX: 255, clientY: 165 })
+  fireEvent.pointerDown(canvas, firstSlotPoint())
+  fireEvent.pointerUp(canvas, firstSlotPoint())
 }
 
 describe('StationHomePage', () => {
@@ -441,8 +449,7 @@ describe('StationHomePage keyboard access and accessibility', () => {
 })
 
 describe('StationHomePage camera', () => {
-  // An 800x600 viewport covers the 1536x1024 station image at scale 600 / 1024 (59%), which
-  // leaves a 900px wide image centred at offset x = -50.
+  // The 1536x1024 scene fits an 800x600 viewport at scale 800 / 1536 (52%), centred vertically.
 
   function getStationCanvas() {
     const canvas = document.querySelector('canvas')
@@ -479,8 +486,7 @@ describe('StationHomePage camera', () => {
    */
   function getDrawnBackground(spies: CanvasContextSpies) {
     const backgroundDraws = spies.drawImage.mock.calls.filter(
-      ([image]) =>
-        image instanceof HTMLImageElement && image.src.endsWith('/img/page/station_map.webp'),
+      ([image]) => image instanceof HTMLImageElement && image.src.endsWith(PLATFORM_PATH),
     )
     const latest = backgroundDraws.at(-1)
     if (!latest) {
@@ -515,24 +521,24 @@ describe('StationHomePage camera', () => {
     }
   }
 
-  it('starts zoomed to cover the viewport', () => {
+  it('starts with the whole station in view', () => {
     stubCanvasViewport({ width: 800, height: 600 })
     renderWithState(buildBaseState())
 
-    expect(screen.getByText('Zoom: 59%')).toBeInTheDocument()
+    expect(screen.getByText('Zoom: 52%')).toBeInTheDocument()
   })
 
   it('fits the first view to the canvas again when it is resized before any pan or zoom', () => {
     const viewport = stubCanvasViewport({ width: 800, height: 600 })
     renderWithState(buildBaseState())
-    expect(screen.getByText('Zoom: 59%')).toBeInTheDocument()
+    expect(screen.getByText('Zoom: 52%')).toBeInTheDocument()
 
     // The shell's credits and status bar load after the canvas is first measured.
     act(() => {
       viewport.resize({ width: 1600, height: 600 })
     })
 
-    const view = getCoveringView({ width: 1600, height: 600 }, stationImageSize)
+    const view = getFittingView({ width: 1600, height: 600 }, stationImageSize)
     expect(screen.getByText(`Zoom: ${(view.scale * 100).toFixed(0)}%`)).toBeInTheDocument()
   })
 
@@ -544,13 +550,14 @@ describe('StationHomePage camera', () => {
     fireEvent.pointerMove(canvas, { clientX: 430, clientY: 300 })
     fireEvent.pointerUp(canvas, { clientX: 430, clientY: 300 })
 
-    // In a 1600px viewport the 900px image is centred: offset x moves from -20 to 350.
+    // In a 1600px viewport the 800px scene is centred: offset x moves from 0 to 400.
     act(() => {
       viewport.resize({ width: 1600, height: 600 })
     })
 
-    expect(screen.getByText('Zoom: 59%')).toBeInTheDocument()
-    fireEvent.pointerUp(getStationCanvas(), { clientX: 655, clientY: 194 })
+    expect(screen.getByText('Zoom: 52%')).toBeInTheDocument()
+    const { clientX, clientY } = firstSlotPoint()
+    fireEvent.pointerUp(getStationCanvas(), { clientX: clientX + 400, clientY })
     expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
   })
 
@@ -570,7 +577,7 @@ describe('StationHomePage camera', () => {
 
     fireEvent.wheel(getStationCanvas(), { deltaY: -100, clientX: 400, clientY: 300 })
 
-    expect(screen.getByText('Zoom: 64%')).toBeInTheDocument()
+    expect(screen.getByText('Zoom: 57%')).toBeInTheDocument()
   })
 
   it('pans by the pointer movement while dragging, within the image', () => {
@@ -580,17 +587,20 @@ describe('StationHomePage camera', () => {
     renderWithState(buildBaseState())
     const canvas = getStationCanvas()
 
+    // Zoomed in ten times around the middle, the scene is larger than the canvas on both axes.
+    for (let step = 0; step < 10; step += 1) {
+      fireEvent.wheel(canvas, { deltaY: -100, clientX: 400, clientY: 300 })
+    }
+    const before = getDrawnBackground(spies)
+
     fireEvent.pointerDown(canvas, { clientX: 400, clientY: 300 })
     fireEvent.pointerMove(canvas, { clientX: 370, clientY: 280 })
+    expect(getDrawnBackground(spies)).toEqual({ ...before, x: before.x - 30, y: before.y - 20 })
 
-    // x moves from -50 by -30. The image is exactly as tall as the canvas, so y stays at 0.
-    expect(getDrawnBackground(spies)).toEqual({ x: -80, y: 0, width: 900, height: 600 })
-
-    // The 900px image cannot move further left than 800 - 900 = -100.
-    fireEvent.pointerMove(canvas, { clientX: 200, clientY: 300 })
-    fireEvent.pointerUp(canvas, { clientX: 200, clientY: 300 })
-
-    expect(getDrawnBackground(spies)).toEqual({ x: -100, y: 0, width: 900, height: 600 })
+    // The scene cannot move further left than its right edge at the canvas's right edge.
+    fireEvent.pointerMove(canvas, { clientX: -2000, clientY: 300 })
+    fireEvent.pointerUp(canvas, { clientX: -2000, clientY: 300 })
+    expect(getDrawnBackground(spies).x).toBeCloseTo(800 - before.width)
     expect(screen.queryByRole('heading', { name: /empty slot/i })).not.toBeInTheDocument()
   })
 
@@ -600,15 +610,23 @@ describe('StationHomePage camera', () => {
     const spies = captureCanvasDrawing()
     renderWithState(buildBaseState())
 
-    // At 600 / 1024 with offset (-50, 0), the pointer at (200, 300) is over image point
-    // (426.67, 512). Zooming 10% keeps it there, which moves the offset to (-75, -30).
-    fireEvent.wheel(getStationCanvas(), { deltaY: -100, clientX: 200, clientY: 300 })
+    // Four steps make the scene larger than the canvas on both axes, so nothing is clamped.
+    const pointer = { clientX: 200, clientY: 300 }
+    for (let step = 0; step < 4; step += 1) {
+      fireEvent.wheel(getStationCanvas(), { deltaY: -100, ...pointer })
+    }
+    const before = getDrawnBackground(spies)
+    fireEvent.wheel(getStationCanvas(), { deltaY: -100, ...pointer })
+    const after = getDrawnBackground(spies)
 
-    const background = getDrawnBackground(spies)
-    expect(background.width).toBeCloseTo(990)
-    expect(background.height).toBeCloseTo(660)
-    expect(background.x).toBeCloseTo(-75)
-    expect(background.y).toBeCloseTo(-30)
+    expect(after.width).toBeCloseTo(before.width * 1.1)
+    const shareUnderPointer = (view: { x: number; y: number; width: number; height: number }) => [
+      (pointer.clientX - view.x) / view.width,
+      (pointer.clientY - view.y) / view.height,
+    ]
+    const [shareX, shareY] = shareUnderPointer(before)
+    expect(shareUnderPointer(after)[0]).toBeCloseTo(shareX)
+    expect(shareUnderPointer(after)[1]).toBeCloseTo(shareY)
   })
 
   it('draws upgrade progress for the time of the draw, not of the last tick', () => {

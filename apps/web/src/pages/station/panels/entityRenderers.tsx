@@ -17,7 +17,6 @@ const emptySlotRenderer: StationEntityRenderer<EmptySlotRendererData> = {
       <p className="m-0">Empty</p>
     </>
   ),
-  getHitRadius: (data) => Math.min(data.width, data.height) * 0.5,
   renderPanel: ({ data, context }) => (
     <EmptySlotPanel data={{ slotIndex: data.slotIndex }} context={context} />
   ),
@@ -35,7 +34,6 @@ const buildingSlotRenderer: StationEntityRenderer<BuildingSlotRendererData> = {
       </p>
     </>
   ),
-  getHitRadius: (data) => Math.min(data.width, data.height) * 0.5,
   renderPanel: ({ data, context }) =>
     renderBuildingPanel({
       data: {

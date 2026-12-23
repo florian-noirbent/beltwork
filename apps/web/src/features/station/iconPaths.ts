@@ -146,7 +146,7 @@ export function getBuildingIcon(
 }
 
 /** The size of the base look of a building on its pad, as a fraction of the size of its last look. */
-export const BUILDING_BASE_SCALE = 0.62
+export const BUILDING_BASE_SCALE = 0.5
 
 /**
  * How large to draw a building's look on its pad. Every look fills its image, so a later, bigger

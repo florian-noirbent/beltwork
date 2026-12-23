@@ -91,7 +91,6 @@ export type StationEntityRenderer<TData> = {
   kind: StationSlotEntity['kind']
   getLabel: (data: TData) => string
   getTooltip: (data: TData) => ReactNode
-  getHitRadius: (data: TData, scale: number) => number
   renderPanel: (props: StationPanelProps<TData>) => ReactNode
 }
 

@@ -321,8 +321,8 @@ Files:
   from the list `build/optimizedImages.ts` serves as the module `virtual:beltwork-icons` (empty
   under Vitest): a built building shows the look of the highest stage at or below its level
   (`getBuildingIconPath`, `<icon>_lv<level>`, the `icon_level_visuals` of `buildings.json`), drawn
-  at a scale that grows with the level its look starts at (`buildingIconScale`, from 0.62 for the
-  base look to 1), over the empty pad, so every look keeps one scale on the station canvas, an
+  at a scale that grows with the level its look starts at (`buildingIconScale`, from 0.5 for the
+  base look to 1), on the painted pad, so every look keeps one scale on the station canvas, an
   asteroid one of its template's variants (`getAsteroidIconPath`, `<icon>_v<n>`), and a station one
   of the variants of its visual tier (`getStationIconPath(tier, id)`, `station_t<tier>_v<n>`),
   else of the highest tier below that has some, else `default_station`. A variant is picked from
@@ -1511,22 +1511,42 @@ helpers find the main canvas first, and skip `aria-hidden` canvases) and paints 
 
 ## 13.3 Station Camera
 
-`pages/station/slotLayout.ts`, a module with no import, holds the slot positions, the station
-image size and the first view (`getCoveringView`, which `getCoverScale` sizes so the image covers
-the canvas). The end-to-end tests (`e2e/support/stationScreen.ts`) click a slot with them.
+`pages/station/slotLayout.ts`, a module with no import, holds the scene's isometric grid
+(`stationPoint(x, y, z)`), the slot positions on it, the scene size and the first view
+(`getFittingView`, which shows the whole station). The end-to-end tests
+(`e2e/support/stationScreen.ts`) click a slot with them.
 
-Defined in `pages/station/render/stationScene.ts`:
+`pages/station/stationArt.ts` lists the images the scene is composed of. The platform is one image
+with its pads, pipes, containers and berths; each large element of the outer ring is its own image
+with a grid position, a width and the point it stands on, so it can be moved, swapped, given a lamp
+or left out by editing one entry. The scene is drawn on three canvases:
 
-- `clampCameraOffset(..., imageSize)` clamps view to the bounds of a station image of the given
-  size
-- `drawStationScene(...)` paints background and slot overlays
-- Slot visuals differentiate empty platform vs building sprite
-- `findNearestStationSlotHit(...)` performs slot hit-test
-- A building under the pointer is drawn a few pixels higher, lifted off its pad
+- `StationSpaceLayer` (`render/stationSpace.ts`), under the scene: a nebula, stars and asteroids
+  that drift at three distances. It stays in place when the station is panned.
+- The scene (`drawStationScene(...)` in `render/stationScene.ts`), which redraws only when the state
+  or the view changes: the platform, the ring's elements, then the slots from back to front.
+- `StationFxLayer` (`render/stationFx.ts`), over it: the ships, the lamps and lit windows, a status
+  lamp for each building (amber while it is constructed or upgraded, red while its factory is
+  blocked, bright while it produces) and the ring of the hovered and selected pads.
 
-Over the scene, `StationFxCanvas` draws the light layer of `render/stationFx.ts` on its own clock:
-the empty pads breathe a faint cyan, and the pad under the pointer and the selected one get a ring
-that follows the pad's diamond. It lets the pointer through.
+The two layers are `components/canvas/AnimatedLayer.tsx`: decorative, at most 30 frames a second,
+stopped while the tab is hidden, and still under `prefers-reduced-motion`, where only docked ships
+show. All three canvases use the screen's pixel density, up to 2.
+
+`stationShips.ts` decides which ship is at which berth: the mining rigs use the left one and leave
+and come home at the times of the active mining operations; the Trade Dock's freighters use the
+right one at the times of the trips (`useStationTrips`). A service shuttle, which stands for nothing
+in the game, calls once a minute at a berth no trip needs.
+
+A building's base is measured on its image (`features/station/buildingBases.json`: its ends, and how
+much to flatten the image, because the generated art is up to a few degrees off the grid), so every
+look stands on the middle of its pad. Run `npm run assets:measure` after adding or changing a
+building image; a test fails when one is not measured.
+
+`stationScene.ts` also has:
+
+- `clampCameraOffset(..., imageSize)`, which clamps the view to the bounds of the scene
+- `findStationSlotAt(...)`, the hit-test: the pad's diamond, or the body of the building in front
 
 ## 13.4 Visual Design System
 
@@ -1553,8 +1573,8 @@ The palette, type and motion are tokens in the `@theme` block of `src/index.css`
 
 The art is delivered as WebP copies: `build/optimizedImages.ts`, a Vite plugin, writes a copy of
 each source PNG of `public/assets` into `public/img` (git-ignored) before the dev server or a build
-starts, at the width each family is drawn (512 pixels for buildings, 256 for the other icons, 1920
-or 2048 for page art). The client loads only those copies (`features/station/iconPaths.ts`); the
+starts, at the width each family is drawn (512 pixels for buildings, 256 for the other icons, 640
+for the station's elements, 2048 for its platform, 1920 for page art). The client loads only those copies (`features/station/iconPaths.ts`); the
 1024 pixel PNGs stay in Git LFS as the sources. A copy is written again only when its source is
 newer, and a source that is not a PNG (an LFS pointer) is skipped with a warning.
 

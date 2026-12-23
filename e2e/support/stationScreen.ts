@@ -1,18 +1,10 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import {
-  getCoveringView,
+  getFittingView,
   stationImageSize,
   stationSlotLayout,
 } from '../../apps/web/src/pages/station/slotLayout'
 import { expectShellAboveCanvas } from './shell'
-
-/**
- * How far above a slot's centre the tests click, in station image pixels. The page selects the
- * slot whose hit circle (radius half the slot's smaller side) is nearest: an empty slot's circle is
- * centred on the slot, a building's 30 % of the slot's height higher. This point lies well inside
- * both, so one click selects a slot whether it holds a building or not.
- */
-const SLOT_CLICK_RAISE = 24
 
 /**
  * The station page (`/station`): a canvas of building slots and the panel of the selected slot.
@@ -54,12 +46,12 @@ export class StationScreen {
     if (box === null) {
       throw new Error('the station canvas is not displayed')
     }
-    const view = getCoveringView(box, stationImageSize)
+    const view = getFittingView(box, stationImageSize)
     await expect(this.scene.getByText(`Zoom: ${(view.scale * 100).toFixed(0)}%`)).toBeVisible()
 
     await this.page.mouse.click(
       box.x + view.offset.x + slot.x * view.scale,
-      box.y + view.offset.y + (slot.y - SLOT_CLICK_RAISE) * view.scale,
+      box.y + view.offset.y + slot.y * view.scale,
     )
     await expect(this.scene.getByText(`Selected: ${label}`)).toBeVisible()
   }

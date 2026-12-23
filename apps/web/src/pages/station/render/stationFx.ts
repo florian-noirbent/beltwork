@@ -1,91 +1,268 @@
+import type { BuildingRow } from '../../../types/app'
+import { loadImage } from '../../render/loadImage'
 import type { StationSlotEntity } from '../panels/types'
+import { STATION_UNIT_PX, stationPoint } from '../slotLayout'
+import { shipSprites, stationDecorations } from '../stationArt'
+import type { BerthSide, BerthVisit } from '../stationShips'
+import { spriteRect } from './spriteRect'
 import type { StationCameraState } from './stationScene'
 
 /**
- * The light layer of the station, drawn on its own canvas over the scene and animated on its own
- * clock: each empty pad breathes a faint cyan, the pad under the pointer gets a ring of light, and
- * the selected pad a dashed ring that runs slowly around it. It is decoration; the
- * scene canvas (`stationScene.ts`) carries everything the player needs.
+ * What moves on the station, drawn on its own canvas over the scene: the ships at the berths, the
+ * lamps, the lit windows and a ring around the pad under the pointer and the selected one. Each
+ * building has a status lamp at the front of its pad: amber and blinking while it is constructed or
+ * upgraded, red while its factory is blocked, bright cyan while it produces, faint cyan otherwise.
+ * The panels say the same in words, so nothing depends on this layer.
  */
 
 export type StationFxFrame = {
-  width: number
-  height: number
   camera: StationCameraState
   entities: readonly StationSlotEntity[]
   hoveredSlotIndex: number | null
   selectedSlotIndex: number | null
+  /** The ships at, coming to or leaving the berths. */
+  visits: readonly BerthVisit[]
   /** Milliseconds since the layer started; frozen at 0 when motion is reduced. */
   timeMs: number
 }
 
-/** Size of the lit diamond against the slot box: the pad art fills about this share of it. */
-const PAD_SHARE = 0.86
+const CYAN = '#5be0e6'
+const AMBER = '#ffbf57'
+const RED = '#ff5d5d'
+const GREEN = '#54e39a'
 
-export function drawStationFxFrame(context: CanvasRenderingContext2D, frame: StationFxFrame) {
-  const { width, height, camera, entities, timeMs } = frame
-  context.setTransform(1, 0, 0, 1, 0, 0)
-  context.clearRect(0, 0, width, height)
+/** The middle of each berth's landing pad, in grid units. */
+const BERTHS: Readonly<Record<BerthSide, { x: number; y: number; z: number }>> = {
+  left: { x: -13.6, y: 6.4, z: -0.95 },
+  right: { x: 13.6, y: 6.4, z: -0.95 },
+}
 
-  for (const entity of entities) {
-    const { slot } = entity
-    const x = slot.x * camera.scale + camera.offsetX
-    const y = slot.y * camera.scale + camera.offsetY
-    const radiusX = (slot.width / 2) * PAD_SHARE * camera.scale
-    const radiusY = (slot.height / 2) * PAD_SHARE * camera.scale
-    const isHovered = frame.hoveredSlotIndex === slot.slotIndex
-    const isSelected = frame.selectedSlotIndex === slot.slotIndex
+/** How high above the berths ships fly, in grid units: they settle on the pad as they stop. */
+const MAX_LIFT = 1
 
-    if (entity.kind === 'empty_slot' && !isHovered && !isSelected) {
-      // Each pad breathes on its own phase, so the deck shimmers instead of blinking.
-      const breath = 0.5 + 0.5 * Math.sin(timeMs / 1100 + slot.slotIndex * 1.7)
-      drawBaseGlow(context, x, y, radiusX * 0.9, radiusY * 0.9, 0.05 + 0.08 * breath)
-      continue
+/** The windows painted on the platform's wall: grid x, drop below the middle, size, colour. */
+const WINDOWS: ReadonlyArray<readonly [x: number, drop: number, size: number, color: string]> = [
+  [-9.9, 6.55, 0.35, CYAN],
+  [-7, 7.66, 0.53, AMBER],
+  [-2.98, 7.66, 0.45, CYAN],
+  [0.98, 7.65, 0.49, AMBER],
+  [5.05, 7.66, 0.45, CYAN],
+  [9.78, 6.73, 0.4, CYAN],
+  [11.4, 5.71, 0.32, AMBER],
+]
+
+/** Whether a lamp with this period is lit, for `duty` of each period. */
+function isLit(timeMs: number, periodMs: number, duty: number, phase = 0): boolean {
+  return (timeMs / periodMs + phase) % 1 < duty
+}
+
+export function drawStationFxFrame(
+  context: CanvasRenderingContext2D,
+  frame: StationFxFrame,
+  images: Map<string, HTMLImageElement>,
+) {
+  const { camera, timeMs } = frame
+  const unit = STATION_UNIT_PX * camera.scale
+  const toCanvas = (point: { x: number; y: number }) => ({
+    x: point.x * camera.scale + camera.offsetX,
+    y: point.y * camera.scale + camera.offsetY,
+  })
+  const lamp = (x: number, y: number, z: number, color: string, power: number) =>
+    drawLamp(context, toCanvas(stationPoint(x, y, z)), unit, color, power)
+
+  WINDOWS.forEach(([x, drop, size, color], index) => {
+    const flicker = 0.28 + 0.1 * Math.sin(timeMs / 1100 + index * 1.9)
+    const point = toCanvas(stationPoint(x, 0, -drop))
+    drawGlow(context, point, unit * (0.4 + size * 1.6), color, flicker)
+  })
+
+  // Navigation lights, as on a ship: red to port, green to starboard, in a slow double blink.
+  const navigation = isLit(timeMs, 4000, 0.05) || isLit(timeMs, 4000, 0.05, 0.9) ? 1 : 0.1
+  lamp(-16, 2.6, -0.5, RED, navigation)
+  lamp(16, 2.6, -0.5, GREEN, navigation)
+  drawDecorationLamps(context, frame, images)
+
+  for (const entity of frame.entities) {
+    drawPadRing(context, entity, frame)
+    if (entity.kind === 'building_slot') {
+      const { color, power } = buildingLamp(entity.building, timeMs, entity.slot.slotIndex)
+      const front = toCanvas({
+        x: entity.slot.x,
+        y: entity.slot.y + entity.slot.height * 0.46,
+      })
+      drawLamp(context, front, unit, color, power)
     }
+  }
 
-    // A building covers its pad, and the scene already lifts and lights it: only pads get rings.
-    if (entity.kind === 'empty_slot' && (isHovered || isSelected)) {
-      drawBaseGlow(context, x, y, radiusX, radiusY, isSelected ? 0.26 : 0.2)
-      context.save()
-      context.strokeStyle = `rgba(129, 231, 237, ${isSelected ? 0.85 : 0.55})`
-      context.lineWidth = isSelected ? 1.8 : 1.2
-      if (isSelected) {
-        context.setLineDash([10, 7])
-        context.lineDashOffset = -timeMs / 40
-      }
-      context.shadowColor = 'rgba(91, 224, 230, 0.8)'
-      context.shadowBlur = 8
-      context.lineJoin = 'round'
-      // The pads are isometric squares: the ring follows the diamond of the pad.
-      context.beginPath()
-      context.moveTo(x, y - radiusY)
-      context.lineTo(x + radiusX, y)
-      context.lineTo(x, y + radiusY)
-      context.lineTo(x - radiusX, y)
-      context.closePath()
-      context.stroke()
-      context.restore()
-    }
+  for (const side of ['left', 'right'] as const) {
+    const visit = frame.visits.find((candidate) => candidate.berth === side)
+    const sign = side === 'left' ? -1 : 1
+    const isMoving = visit !== undefined && visit.state !== 'docked'
+    const color = visit === undefined ? CYAN : isMoving ? AMBER : GREEN
+    const power = visit === undefined ? 0.3 : isMoving && !isLit(timeMs, 900, 0.5) ? 0.1 : 0.8
+    lamp(sign * 12.9, 6.9, -0.9, color, power)
+    lamp(sign * 14.2, 5.6, -0.9, color, power)
+  }
+  for (const visit of frame.visits) {
+    drawShip(context, visit, camera, images)
   }
 }
 
-function drawBaseGlow(
+/** The status lamp of a building. */
+export function buildingLamp(
+  building: Pick<BuildingRow, 'status' | 'factoryJob'>,
+  timeMs: number,
+  phase: number,
+): { color: string; power: number } {
+  if (building.status !== 'idle') {
+    return { color: AMBER, power: isLit(timeMs, 1400, 0.5) ? 1 : 0.15 }
+  }
+  if (building.factoryJob?.status === 'blocked') {
+    return { color: RED, power: isLit(timeMs, 2200, 0.6) ? 0.9 : 0.25 }
+  }
+  if (building.factoryJob?.status === 'running') {
+    return { color: CYAN, power: 0.75 + 0.2 * Math.sin(timeMs / 450 + phase) }
+  }
+  return { color: CYAN, power: 0.3 }
+}
+
+function drawDecorationLamps(
   context: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  radiusX: number,
-  radiusY: number,
-  alpha: number,
+  { camera, timeMs }: StationFxFrame,
+  images: Map<string, HTMLImageElement>,
+) {
+  stationDecorations.forEach((decoration, index) => {
+    const { lamp } = decoration
+    if (!lamp) {
+      return
+    }
+    // The image gives the proportions the lamp's place is measured in.
+    const image = loadImage(decoration.path, images, () => {})
+    if (!image.complete || image.naturalWidth <= 0) {
+      return
+    }
+    const ground = stationPoint(decoration.position.x, decoration.position.y, -0.6)
+    const rect = spriteRect(decoration, ground, image, camera)
+    const point = { x: rect.x + lamp.x * rect.width, y: rect.y + lamp.y * rect.height }
+    const power = isLit(timeMs, lamp.periodMs, lamp.duty, index * 0.37) ? 1 : 0.1
+    drawLamp(context, point, STATION_UNIT_PX * camera.scale, lamp.color, power)
+  })
+}
+
+/** Rings the pad under the pointer, and the selected one with dashes that run around it. */
+function drawPadRing(
+  context: CanvasRenderingContext2D,
+  { slot }: StationSlotEntity,
+  { camera, hoveredSlotIndex, selectedSlotIndex, timeMs }: StationFxFrame,
+) {
+  const isSelected = selectedSlotIndex === slot.slotIndex
+  if (!isSelected && hoveredSlotIndex !== slot.slotIndex) {
+    return
+  }
+  const x = slot.x * camera.scale + camera.offsetX
+  const y = slot.y * camera.scale + camera.offsetY
+  const halfWidth = (slot.width / 2) * camera.scale
+  const halfHeight = (slot.height / 2) * camera.scale
+  context.save()
+  context.strokeStyle = `rgba(129, 231, 237, ${isSelected ? 0.9 : 0.6})`
+  context.lineWidth = isSelected ? 2 : 1.4
+  if (isSelected) {
+    context.setLineDash([10, 7])
+    context.lineDashOffset = -timeMs / 40
+  }
+  context.shadowColor = 'rgba(91, 224, 230, 0.8)'
+  context.shadowBlur = 8
+  context.lineJoin = 'round'
+  context.beginPath()
+  // Only the two front edges: a building on the pad hides the back ones.
+  context.moveTo(x - halfWidth, y)
+  context.lineTo(x, y + halfHeight)
+  context.lineTo(x + halfWidth, y)
+  context.stroke()
+  context.restore()
+}
+
+function drawShip(
+  context: CanvasRenderingContext2D,
+  visit: BerthVisit,
+  camera: StationCameraState,
+  images: Map<string, HTMLImageElement>,
+) {
+  const sprite = shipSprites[visit.ship]
+  const image = loadImage(sprite.path, images, () => {})
+  if (!image.complete || image.naturalWidth <= 0 || visit.opacity <= 0) {
+    return
+  }
+  const berth = BERTHS[visit.berth]
+  // Every line crosses its berth at 30 degrees. The freighter climbs to the right; the others come
+  // down past the station's side, so at the right berth they are drawn mirrored.
+  const isFreighter = visit.ship === 'freighter'
+  const isMirrored = visit.berth === 'right' && !isFreighter
+  const directionX = isMirrored ? -1 : 1
+  const directionY = isFreighter ? -1 : 1
+  const ground = stationPoint(
+    berth.x + visit.distance * directionX,
+    berth.y + visit.distance * directionY,
+    berth.z + Math.min(MAX_LIFT, Math.abs(visit.distance) * 0.4),
+  )
+  const rect = spriteRect(sprite, ground, image, camera)
+  const centerX = ground.x * camera.scale + camera.offsetX
+
+  context.save()
+  context.globalAlpha = visit.opacity
+  if (isMirrored) {
+    context.translate(centerX * 2, 0)
+    context.scale(-1, 1)
+  }
+  if (visit.thrust > 0) {
+    // The engines are at the back end of the image.
+    const engine = {
+      x: rect.x + rect.width * (isFreighter ? 0.08 : 0.05),
+      y: rect.y + rect.height * (isFreighter ? 0.82 : 0.2),
+    }
+    const size = STATION_UNIT_PX * camera.scale
+    drawGlow(context, engine, size * (0.6 + visit.thrust), '#5bd6ff', 0.25 + visit.thrust * 0.7)
+    drawGlow(context, engine, size * (0.25 + visit.thrust * 0.3), '#ffffff', visit.thrust * 0.8)
+  }
+  context.drawImage(image, rect.x, rect.y, rect.width, rect.height)
+  context.restore()
+}
+
+function drawLamp(
+  context: CanvasRenderingContext2D,
+  point: { x: number; y: number },
+  unit: number,
+  color: string,
+  power: number,
 ) {
   context.save()
-  context.translate(x, y)
-  context.scale(1, radiusY / radiusX)
-  const gradient = context.createRadialGradient(0, 0, 0, 0, 0, radiusX)
-  gradient.addColorStop(0, `rgba(91, 224, 230, ${alpha})`)
-  gradient.addColorStop(1, 'rgba(91, 224, 230, 0)')
-  context.fillStyle = gradient
+  context.globalAlpha *= 0.4 + 0.6 * power
+  context.fillStyle = power > 0.5 ? '#ffffff' : color
   context.beginPath()
-  context.arc(0, 0, radiusX, 0, Math.PI * 2)
+  context.arc(point.x, point.y, Math.max(1.2, unit * 0.09), 0, Math.PI * 2)
   context.fill()
+  context.restore()
+  drawGlow(context, point, unit * 0.6, color, power * 0.75)
+}
+
+/** Adds a soft round light. */
+function drawGlow(
+  context: CanvasRenderingContext2D,
+  point: { x: number; y: number },
+  radius: number,
+  color: string,
+  alpha: number,
+) {
+  if (alpha <= 0) {
+    return
+  }
+  context.save()
+  context.globalCompositeOperation = 'lighter'
+  context.globalAlpha *= Math.min(1, alpha)
+  const gradient = context.createRadialGradient(point.x, point.y, 0, point.x, point.y, radius)
+  gradient.addColorStop(0, color)
+  gradient.addColorStop(1, `${color}00`)
+  context.fillStyle = gradient
+  context.fillRect(point.x - radius, point.y - radius, radius * 2, radius * 2)
   context.restore()
 }
