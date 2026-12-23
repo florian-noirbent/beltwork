@@ -19,6 +19,7 @@ export function BuildingConstructionSection({ data, context }: BuildingConstruct
   if (data.status !== 'idle') {
     return (
       <ConstructionProgress
+        key={`${data.buildingId}-${data.upgradeStartedAt}`}
         building={data}
         targetLevel={data.level + 1}
         isCancelDisabled={context.isActionPending}

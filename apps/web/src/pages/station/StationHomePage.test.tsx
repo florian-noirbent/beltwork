@@ -302,6 +302,7 @@ describe('StationHomePage', () => {
     await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
     clickSlotOneBuilding()
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel construction' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, cancel' }))
 
     await waitFor(() => expect(cancelConstructionById).toHaveBeenCalledWith('building-1'))
     expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
@@ -324,6 +325,7 @@ describe('StationHomePage', () => {
     await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
     clickSlotOneBuilding()
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel construction' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, cancel' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The building has no construction or upgrade to cancel any more.',
@@ -522,6 +524,16 @@ describe('StationHomePage camera', () => {
     expect(screen.getByText('Zoom: 59%')).toBeInTheDocument()
     fireEvent.pointerUp(getStationCanvas(), { clientX: 655, clientY: 194 })
     expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
+  })
+
+  it('keeps the page from scrolling while the wheel zooms the canvas', () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    renderWithState(buildBaseState())
+
+    // `fireEvent` answers false when a listener prevented the default action.
+    expect(fireEvent.wheel(getStationCanvas(), { deltaY: 100, clientX: 400, clientY: 300 })).toBe(
+      false,
+    )
   })
 
   it('zooms in by 10% per wheel step', () => {

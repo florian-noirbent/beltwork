@@ -29,7 +29,7 @@ export function FactoryPanel({ data, context }: BuildingPanelProps) {
           void context.onStopProduction(data.buildingId)
         }}
       />
-      <FactorySpeedNotice issues={issues} />
+      <FactorySpeedNotice issues={issues} isCycleRunning={job?.status === 'running'} />
       <ProductionOrderForm
         key={data.buildingId}
         options={options}
