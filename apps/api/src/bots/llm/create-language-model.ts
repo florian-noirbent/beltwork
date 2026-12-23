@@ -11,6 +11,7 @@ export type LanguageModelEnv = Pick<
   | 'BOTS_LLM_MODEL'
   | 'BOTS_LLM_BASE_URL'
   | 'BOTS_LLM_API_KEY'
+  | 'BOTS_LLM_REASONING_EFFORT'
   | 'BOTS_LLM_TIMEOUT_MS'
 >
 
@@ -42,5 +43,9 @@ export function createLanguageModel(
     // `parseEnv` refuses this already.
     throw new Error('BOTS_LLM_BASE_URL must be set when BOTS_LLM_PROVIDER is openai_compatible')
   }
-  return openAiCompatibleModel({ ...options, baseUrl: options.baseUrl })
+  return openAiCompatibleModel({
+    ...options,
+    baseUrl: options.baseUrl,
+    reasoningEffort: env.BOTS_LLM_REASONING_EFFORT,
+  })
 }

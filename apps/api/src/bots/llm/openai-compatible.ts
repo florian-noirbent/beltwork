@@ -29,9 +29,13 @@ const completionSchema = z.object({
  * answer that does not end. It does not retry: a bot that gets no answer plays its last strategy.
  */
 export function openAiCompatibleModel(
-  options: LanguageModelOptions & { readonly baseUrl: string },
+  options: LanguageModelOptions & {
+    readonly baseUrl: string
+    /** Sent as `reasoning_effort`, or left out when `undefined`. */
+    readonly reasoningEffort: string | undefined
+  },
 ): LanguageModel {
-  const { model, baseUrl, apiKey, timeoutMs, fetch = globalThis.fetch } = options
+  const { model, baseUrl, reasoningEffort, apiKey, timeoutMs, fetch = globalThis.fetch } = options
   const url = `${baseUrl.replace(/\/+$/, '')}/chat/completions`
   return {
     name: `openai_compatible/${model}`,
@@ -43,7 +47,10 @@ export function openAiCompatibleModel(
             'content-type': 'application/json',
             ...(apiKey === undefined ? {} : { authorization: `Bearer ${apiKey}` }),
           },
-          body: JSON.stringify(bodyOf(model, request)),
+          body: JSON.stringify({
+            ...bodyOf(model, request),
+            ...(reasoningEffort === undefined ? {} : { reasoning_effort: reasoningEffort }),
+          }),
           signal: AbortSignal.timeout(timeoutMs),
         })
         if (!response.ok) {

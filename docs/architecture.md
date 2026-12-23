@@ -768,7 +768,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `CHAT_MODERATION_BASE_URL`, `CHAT_MODERATION_MODEL` and `CHAT_MODERATION_THRESHOLD` (default
   `0.7`) set it. The `BOTS_*` variables are read by the bots process only (section 4.23):
   `BOTS_LLM_PROVIDER` (`anthropic` or `openai_compatible`), `BOTS_LLM_MODEL` (unset, no model is
-  called), `BOTS_LLM_BASE_URL`, `BOTS_LLM_API_KEY`, `BOTS_LLM_TIMEOUT_MS` (default 60000),
+  called), `BOTS_LLM_BASE_URL`, `BOTS_LLM_API_KEY`, `BOTS_LLM_REASONING_EFFORT` (for
+  `openai_compatible`; unset, not sent), `BOTS_LLM_TIMEOUT_MS` (default 60000),
   `BOTS_CONSOLE_PORT` (unset, no console) and `BOTS_CONSOLE_TOKEN` (required with a port, at least
   16 characters).
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),

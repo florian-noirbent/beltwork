@@ -122,6 +122,7 @@ services:
       BOTS_LLM_MODEL: ${BOTS_LLM_MODEL:-}
       BOTS_LLM_BASE_URL: ${BOTS_LLM_BASE_URL:-}
       BOTS_LLM_API_KEY: ${BOTS_LLM_API_KEY:-}
+      BOTS_LLM_REASONING_EFFORT: ${BOTS_LLM_REASONING_EFFORT:-}
       BOTS_CONSOLE_PORT: 9465
       # A public fallback, acceptable for the same reason as the session secret's.
       BOTS_CONSOLE_TOKEN: ${BOTS_CONSOLE_TOKEN:-compose-local-only-bots-console}
