@@ -54,8 +54,8 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
     "husky": "^9.1.7",
-    "lint-staged": "^17.7.0",
-    "openai": "^7.74.1",
+    "lint-staged": "^17.7.1",
+    "openai": "^7.80.0",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0"
