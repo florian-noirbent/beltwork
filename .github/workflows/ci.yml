@@ -111,7 +111,7 @@ jobs:
       # end-to-end job. Add every new workspace here.
       - run: >-
           npm test --workspace @beltwork/web --workspace @beltwork/contracts
-          --workspace @beltwork/game-config --workspace @beltwork/domain
+          --workspace @beltwork/game-config --workspace @beltwork/domain --workspace @beltwork/bots
 
   api-test:
     name: API tests
