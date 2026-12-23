@@ -15,7 +15,6 @@ const validProduction = {
   SESSION_COOKIE_SECRET: productionSecret,
   METRICS_TOKEN: 'm'.repeat(MIN_PRODUCTION_METRICS_TOKEN_LENGTH),
   WEB_APP_URL: 'https://beltwork.example',
-  TYPESAFE_API_KEY: 'typesafe-key',
 }
 
 /**
@@ -107,7 +106,6 @@ describe('parseEnv', () => {
       expect(message).toMatch(/SESSION_COOKIE_SECRET/)
       expect(message).toMatch(/METRICS_TOKEN/)
       expect(message).toMatch(/WEB_APP_URL/)
-      expect(message).toMatch(/TYPESAFE_API_KEY/)
     })
   })
 
@@ -208,24 +206,25 @@ describe('parseEnv', () => {
   })
 
   describe('world chat moderation', () => {
-    it('is on by default in production only', () => {
-      expect(parseEnv({}).CHAT_MODERATION_ENABLED).toBe(false)
+    it('is on by default everywhere but in test, with Jev on Runware', () => {
       expect(parseEnv({ NODE_ENV: 'test' }).CHAT_MODERATION_ENABLED).toBe(false)
-      expect(parseEnv(validProduction)).toMatchObject({
-        CHAT_MODERATION_ENABLED: true,
-        TYPESAFE_BASE_URL: 'https://api.typesafe.ai',
-        CHAT_MODERATION_MODEL: 'jev-latest',
-        CHAT_MODERATION_THRESHOLD: 0.7,
-      })
+      for (const source of [{}, validProduction]) {
+        expect(parseEnv(source)).toMatchObject({
+          CHAT_MODERATION_ENABLED: true,
+          CHAT_MODERATION_BASE_URL: 'https://api.runware.ai',
+          CHAT_MODERATION_MODEL: 'typesafe:jev@1.16',
+          CHAT_MODERATION_THRESHOLD: 0.7,
+        })
+      }
     })
 
-    it('needs an API key when it is on, in every environment', () => {
-      const withoutKey = { ...validProduction, TYPESAFE_API_KEY: '' }
-      expect(refusal(withoutKey)).toMatch(/TYPESAFE_API_KEY: must be set/)
-      expect(refusal({ CHAT_MODERATION_ENABLED: 'true' })).toMatch(/TYPESAFE_API_KEY/)
+    it('reads an explicit true or false, and an empty key as no key', () => {
+      const env = parseEnv({ CHAT_MODERATION_ENABLED: 'false', CHAT_MODERATION_API_KEY: '' })
+      expect(env.CHAT_MODERATION_ENABLED).toBe(false)
+      expect(env.CHAT_MODERATION_API_KEY).toBeUndefined()
       expect(
-        parseEnv({ ...withoutKey, CHAT_MODERATION_ENABLED: 'false' }).CHAT_MODERATION_ENABLED,
-      ).toBe(false)
+        parseEnv({ NODE_ENV: 'test', CHAT_MODERATION_ENABLED: 'true' }).CHAT_MODERATION_ENABLED,
+      ).toBe(true)
     })
 
     it('refuses a threshold outside 0 to 1', () => {

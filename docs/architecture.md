@@ -736,9 +736,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   the limits and timings of the live update streams (section 4.21). `CHAT_POST_MAX` (default 5),
   `CHAT_POST_WINDOW_SECONDS` (default 30) and `CHAT_MESSAGE_RETENTION_DAYS` (default 30) set the pace
   limit and the retention of the world chat (section 4.22). `CHAT_MODERATION_ENABLED` (default
-  `true` in production, `false` elsewhere) turns on the check of its messages, which then requires
-  `TYPESAFE_API_KEY`; `TYPESAFE_BASE_URL`, `CHAT_MODERATION_MODEL` and `CHAT_MODERATION_THRESHOLD`
-  (default `0.7`) set it.
+  `true`, but `false` in test) turns on the check of its messages, which needs
+  `CHAT_MODERATION_API_KEY`; `CHAT_MODERATION_BASE_URL`, `CHAT_MODERATION_MODEL` and
+  `CHAT_MODERATION_THRESHOLD` (default `0.7`) set it.
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
   a secret shorter than 32 characters, a missing `METRICS_TOKEN` or one shorter than 32
   characters, and a missing `WEB_APP_URL`. Development and test keep the permissive defaults: the
@@ -2446,12 +2446,12 @@ One conversation shared by every player (`docs/route.md`, section 1.16).
 | Web        | `features/chat`, `components/chat`                                                   | The chat bar and panel of the shell (`docs/web_architecture.md`, section 7.12).                                                                                                                                                                                                |
 
 **The check of a message.** `JevChatModerator` sends the text, and nothing about its author, to Jev,
-the decision model of TypeSafe, with its SDK. Jev answers three yes or no questions with a
+the decision model of TypeSafe, which Runware serves, with TypeSafe's SDK. Jev answers three yes or no questions with a
 probability each: is the message abusive, sexual, or advertising or a scam? The message is refused
 when one reaches `CHAT_MODERATION_THRESHOLD`. The check runs before the transaction, so a slow answer
 holds neither the `chatPost` lock nor a connection. A request may take 2.5 seconds and is sent once
 more after a failure. When both fail the verdict is `unavailable`, and the message is not posted:
-an unchecked message never appears. A failure is logged as `chat_check_failed`, without the text.
+an unchecked message never appears. The same holds without an API key. A failure is logged as `chat_check_failed`, without the text.
 
 The check belongs to the server, not to the request. `buildServer` takes a `chatModerator` option,
 so a process that posts the game's own messages through a server of its own can pass
@@ -2460,7 +2460,8 @@ so a process that posts the game's own messages through a server of its own can 
 **Tests.** `routes/chat.routes.test.ts` the routes on Postgres: paging, the pace limit under
 simultaneous posts, the verdicts of the check, a renamed and a deleted author, the event on another player's stream and the
 cleanup; `infra/chat-moderator.test.ts` the requests to Jev and its failures, against a local
-stand-in; `packages/contracts/src/chat.test.ts` the normalization and the query.
+stand-in; `infra/chat-moderator.live.test.ts` the verdicts of the real Jev on sample messages, with
+`RUN_LIVE_TESTS=1` (not in CI); `packages/contracts/src/chat.test.ts` the normalization and the query.
 
 ## 5. Persistence and Data Ownership
 

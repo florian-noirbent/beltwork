@@ -45,6 +45,9 @@ export const allowAllChatModerator: ChatModerator = {
   review: () => Promise.resolve('allowed'),
 }
 
+/** The probability, from 0 to 1, that a message has each problem of `QUESTIONS`. */
+export type ChatAssessment = Record<keyof typeof QUESTIONS, number>
+
 export type JevChatModeratorOptions = {
   apiKey: string
   /** Root of the API that serves Jev, without `/v1/systemone`. */
@@ -84,16 +87,32 @@ export class JevChatModerator implements ChatModerator {
     return verdict
   }
 
+  /**
+   * Asks Jev about one message.
+   *
+   * @param text The normalized text of the message.
+   * @returns The probability of each problem.
+   * @throws Any error of the request, or a `TypeError` for an answer without the probabilities.
+   */
+  async assess(text: string): Promise<ChatAssessment> {
+    const { answers } = await this.client.systemOne({
+      state: { message: text },
+      questions: QUESTIONS,
+    })
+    const assessment = {
+      abuse: answers.abuse.noul,
+      sexual: answers.sexual.noul,
+      promotion: answers.promotion.noul,
+    }
+    if (!Object.values(assessment).every(Number.isFinite)) {
+      throw new TypeError('Jev answered without a probability')
+    }
+    return assessment
+  }
+
   private async ask(text: string): Promise<ChatVerdict> {
     try {
-      const { answers } = await this.client.systemOne({
-        state: { message: text },
-        questions: QUESTIONS,
-      })
-      const probabilities = [answers.abuse.noul, answers.sexual.noul, answers.promotion.noul]
-      if (!probabilities.every(Number.isFinite)) {
-        throw new TypeError('Jev answered without a probability')
-      }
+      const probabilities = Object.values(await this.assess(text))
       return Math.max(...probabilities) >= this.options.threshold ? 'refused' : 'allowed'
     } catch (error) {
       const { name, status } = error as { name?: string; status?: number }
@@ -105,9 +124,10 @@ export class JevChatModerator implements ChatModerator {
 
 /**
  * Builds the chat moderator of the process: Jev when `CHAT_MODERATION_ENABLED` is on, otherwise
- * `allowAllChatModerator`.
+ * `allowAllChatModerator`. On but without an API key, every check is `unavailable`, so that a missing
+ * key never lets messages through unchecked.
  *
- * @param env Parsed environment, for the `CHAT_MODERATION_*` and `TYPESAFE_*` settings.
+ * @param env Parsed environment, for the `CHAT_MODERATION_*` settings.
  * @param logger Logger of the process.
  * @param metrics Metrics of the process.
  * @returns The moderator.
@@ -116,8 +136,8 @@ export function createChatModerator(
   env: Pick<
     Env,
     | 'CHAT_MODERATION_ENABLED'
-    | 'TYPESAFE_API_KEY'
-    | 'TYPESAFE_BASE_URL'
+    | 'CHAT_MODERATION_API_KEY'
+    | 'CHAT_MODERATION_BASE_URL'
     | 'CHAT_MODERATION_MODEL'
     | 'CHAT_MODERATION_THRESHOLD'
   >,
@@ -127,12 +147,18 @@ export function createChatModerator(
   if (!env.CHAT_MODERATION_ENABLED) {
     return allowAllChatModerator
   }
-  if (env.TYPESAFE_API_KEY === undefined) {
-    throw new Error('CHAT_MODERATION_ENABLED needs TYPESAFE_API_KEY')
+  if (env.CHAT_MODERATION_API_KEY === undefined) {
+    return {
+      review() {
+        logger.error('chat_moderation_key_missing')
+        metrics.chatChecks.inc({ verdict: 'unavailable' })
+        return Promise.resolve('unavailable')
+      },
+    }
   }
   return new JevChatModerator({
-    apiKey: env.TYPESAFE_API_KEY,
-    baseUrl: env.TYPESAFE_BASE_URL,
+    apiKey: env.CHAT_MODERATION_API_KEY,
+    baseUrl: env.CHAT_MODERATION_BASE_URL,
     model: env.CHAT_MODERATION_MODEL,
     threshold: env.CHAT_MODERATION_THRESHOLD,
     logger,

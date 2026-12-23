@@ -28,10 +28,10 @@ x-api-environment: &api-environment
   # Bearer token of GET /metrics. Production requires one; this public fallback is acceptable for
   # the same reason as the session secret's. Set METRICS_TOKEN before exposing the stack.
   METRICS_TOKEN: ${METRICS_TOKEN:-compose-local-only-metrics-token-not-for-deployment}
-  # Jev checks the world chat in production by default, which needs an API key. The local stack
-  # posts messages unchecked unless both are set.
-  CHAT_MODERATION_ENABLED: ${CHAT_MODERATION_ENABLED:-false}
-  TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
+  # Jev checks the world chat, which needs an API key of Runware. Without it the game runs, but no
+  # chat message can be posted. CHAT_MODERATION_ENABLED=false posts messages unchecked.
+  CHAT_MODERATION_ENABLED: ${CHAT_MODERATION_ENABLED:-true}
+  CHAT_MODERATION_API_KEY: ${CHAT_MODERATION_API_KEY:-}
 
 services:
   postgres:

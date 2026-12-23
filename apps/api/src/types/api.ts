@@ -43,7 +43,7 @@ export type BuildServerOptions = ApiGameConfig & {
   liveUpdateStreams?: LiveUpdateStreams
   /**
    * Checks every message posted through this server. Defaults to `createChatModerator`, which the
-   * environment sets: Jev in production, unless `CHAT_MODERATION_ENABLED` is `false`.
+   * environment sets: Jev everywhere but in test, unless `CHAT_MODERATION_ENABLED` is `false`.
    */
   chatModerator?: ChatModerator
 }

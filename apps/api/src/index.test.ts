@@ -65,7 +65,6 @@ describe('API boot', () => {
       SESSION_COOKIE_SECRET: 'a-production-session-secret-of-40-chars!',
       WEB_APP_URL: 'https://beltwork.example',
       METRICS_TOKEN: 'a-production-metrics-token-of-40-chars!!',
-      CHAT_MODERATION_ENABLED: 'false',
       TEST_CLOCK_ENABLED: 'true',
       RUN_WORKER_IN_PROCESS: 'true',
       PORT: '0',

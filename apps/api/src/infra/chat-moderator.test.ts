@@ -67,8 +67,8 @@ function createModerator(url: string) {
   const metrics = createAppMetrics()
   const env = parseEnv({
     CHAT_MODERATION_ENABLED: 'true',
-    TYPESAFE_API_KEY: 'test-key',
-    TYPESAFE_BASE_URL: url,
+    CHAT_MODERATION_API_KEY: 'test-key',
+    CHAT_MODERATION_BASE_URL: url,
     CHAT_MODERATION_MODEL: 'jev-test',
     CHAT_MODERATION_THRESHOLD: '0.7',
   })
@@ -82,9 +82,20 @@ describe('createChatModerator', () => {
   })
 
   it('checks nothing when the moderation is off', async () => {
-    const moderator = createChatModerator(parseEnv({}), createTestLogger(), createAppMetrics())
+    const moderator = createChatModerator(
+      parseEnv({ CHAT_MODERATION_ENABLED: 'false' }),
+      createTestLogger(),
+      createAppMetrics(),
+    )
     expect(moderator).toBe(allowAllChatModerator)
     expect(await moderator.review(TEXT)).toBe('allowed')
+  })
+
+  it('finds every check unavailable without an API key', async () => {
+    const logger = createTestLogger()
+    const moderator = createChatModerator(parseEnv({}), logger, createAppMetrics())
+    expect(await moderator.review(TEXT)).toBe('unavailable')
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith('chat_moderation_key_missing')
   })
 
   it('sends the text alone to the configured model', async () => {
