@@ -41,8 +41,8 @@ let world: World | null = null
 const openStreams: TestEventStream[] = []
 
 /**
- * A listening server with the hubs bootstrapped, whose streams beat every 50 milliseconds, merge
- * hub price changes over 20 milliseconds and allow two streams per player.
+ * A listening server with the hubs bootstrapped, whose streams beat every 50 milliseconds and allow
+ * two streams per player.
  *
  * @param clock The clock of the server, for a test that moves time.
  */
@@ -56,7 +56,6 @@ async function startWorld(clock: TestClock = createTestClock()): Promise<World> 
       {
         ...env,
         STREAM_HEARTBEAT_MS: 50,
-        STREAM_HUB_PRICES_INTERVAL_MS: 20,
         STREAM_MAX_PER_PLAYER: 2,
       },
       createTestLogger(),
@@ -78,7 +77,7 @@ async function open(cookie: string, headers: Record<string, string> = {}) {
   return stream
 }
 
-/** Sells metals at the hub: one journal row for the trader, one new stock for the hub. */
+/** Sells metals at the hub: one journal row for the trader. */
 async function sellMetals(trader: TestTrader): Promise<void> {
   if (world === null) {
     throw new Error('no world')
@@ -139,7 +138,7 @@ describe.runIf(runDbTests)('stream routes', () => {
     await vi.waitFor(() => expect(stream.messages).toContain(': heartbeat'))
   })
 
-  it("pushes a trade's journal row to its player only, and the hub's new prices to everyone", async () => {
+  it("pushes a trade's journal row to its player only", async () => {
     await startWorld()
     const trader = await joinTrader(world!.app, { inventory: { metals: 100 } })
     const other = await joinTrader(world!.app, { inventory: { metals: 100 } })
@@ -148,25 +147,13 @@ describe.runIf(runDbTests)('stream routes', () => {
 
     await sellMetals(trader)
 
-    await vi.waitFor(() =>
-      expect(traderStream.events).toEqual(
-        expect.arrayContaining([
-          { event: 'journal', data: {} },
-          { event: 'hub_prices', data: { hub_ids: [HUB_ID] } },
-        ]),
-      ),
-    )
-    await vi.waitFor(() =>
-      expect(otherStream.events).toEqual([{ event: 'hub_prices', data: { hub_ids: [HUB_ID] } }]),
-    )
+    await vi.waitFor(() => expect(traderStream.events).toEqual([{ event: 'journal', data: {} }]))
 
     // The other player's own trade comes after the first on the same connection, so its journal
     // event is the only one that stream gets.
     await sellMetals(other)
-    await vi.waitFor(() =>
-      expect(otherStream.events.filter(({ event }) => event === 'journal')).toHaveLength(1),
-    )
-    expect(traderStream.events.filter(({ event }) => event === 'journal')).toHaveLength(1)
+    await vi.waitFor(() => expect(otherStream.events).toEqual([{ event: 'journal', data: {} }]))
+    expect(traderStream.events).toHaveLength(1)
   })
 
   it('refuses a stream over the limit of the player with 429 stream_limit_reached', async () => {

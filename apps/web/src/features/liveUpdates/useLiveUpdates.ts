@@ -1,4 +1,4 @@
-import type { StreamEventName } from '@beltwork/contracts'
+import type { StreamEventData, StreamEventName } from '@beltwork/contracts'
 import { useContext, useEffect, useEffectEvent } from 'react'
 import { LiveUpdatesContext, type LiveUpdatesContextValue } from './liveUpdatesContext'
 
@@ -20,29 +20,18 @@ export function useLiveUpdates(): LiveUpdatesContextValue {
 }
 
 /**
- * Calls `onEvent` for every event of the stream whose name is in `names`, for as long as the
- * component is mounted. `onEvent` may change between renders: the latest one is called.
+ * Calls `onData` with the data of every event `name` of the stream, for as long as the component is
+ * mounted. `onData` may change between renders: the latest one is called.
  *
- * @param names The event names to follow. The subscription follows their joined value, so an
- *   array literal is fine.
- * @param onEvent Called with the event's name.
+ * @param name The event name to follow.
+ * @param onData Called with the event's data, parsed with its schema.
  */
-export function useLiveUpdateEvents(
-  names: readonly StreamEventName[],
-  onEvent: (name: StreamEventName) => void,
+export function useLiveUpdateEvent<Name extends StreamEventName>(
+  name: Name,
+  onData: (data: StreamEventData<Name>) => void,
 ): void {
   const { subscribe } = useLiveUpdates()
-  const handleEvent = useEffectEvent(onEvent)
-  const key = names.join(',')
+  const handleData = useEffectEvent(onData)
 
-  useEffect(() => {
-    const unsubscribes = (key === '' ? [] : (key.split(',') as StreamEventName[])).map((name) =>
-      subscribe(name, () => handleEvent(name)),
-    )
-    return () => {
-      for (const unsubscribe of unsubscribes) {
-        unsubscribe()
-      }
-    }
-  }, [key, subscribe])
+  useEffect(() => subscribe(name, (data) => handleData(data)), [name, subscribe])
 }

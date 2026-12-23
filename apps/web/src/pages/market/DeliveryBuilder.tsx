@@ -43,6 +43,8 @@ type DeliveryBuilderProps = {
   dispatch: Dispatch<DeliveryBuilderAction>
   /** Called once a trip is committed, to reload the market, the contracts and the station. */
   onCommitted: () => void
+  /** Called when the player leaves a sent delivery for a new one: the contracts load again. */
+  onNewTrip: () => void
 }
 
 /** How often the meeting and return times of the estimate move, in milliseconds. */
@@ -68,6 +70,7 @@ export function DeliveryBuilder({
   state,
   dispatch,
   onCommitted,
+  onNewTrip,
 }: DeliveryBuilderProps) {
   const { resources } = useCatalog()
   const { step } = state
@@ -166,7 +169,10 @@ export function DeliveryBuilder({
         <button
           type="button"
           className={`${stationButtonClassName} justify-self-start`}
-          onClick={() => dispatch({ type: 'newTrip' })}
+          onClick={() => {
+            dispatch({ type: 'newTrip' })
+            onNewTrip()
+          }}
         >
           New trip
         </button>

@@ -10,7 +10,7 @@ import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.j
 import type { Database, Tx } from '../db/client.js'
 import { chatMessages, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
-import { notifyLiveUpdate } from '../infra/live-update-channel.js'
+import { notifyLiveUpdate, type SharedChatMessage } from '../infra/live-update-channel.js'
 import type { AppServices } from '../types/api.js'
 
 const MS_PER_SECOND = 1000
@@ -55,7 +55,7 @@ export async function listChatMessages(
 
 /**
  * `POST /v1/chat/messages`: posts a message to the world chat under the player's current display
- * name, and announces it to the live update streams (ADR-0014).
+ * name, and sends it to the live update streams (ADR-0014).
  *
  * Posts run one at a time (`AdvisoryLockKey.chatPost`). A player who already posted `CHAT_POST_MAX`
  * messages within the last `CHAT_POST_WINDOW_SECONDS` is refused, whichever address they post from.
@@ -67,7 +67,7 @@ export async function listChatMessages(
  * @param services Database, clock, environment and chat moderator.
  * @param playerId The author.
  * @param body The text, normalized by `chatMessageBodySchema`.
- * @returns The message as stored.
+ * @returns The message as stored, and the id of the one before it.
  * @throws ApiError `chat_too_fast` over the pace limit, `chat_message_refused` when the check
  *   refuses the text, `chat_check_unavailable` when it could not be checked, `unauthorized` when the player was deleted
  *   since the request was authenticated.
@@ -94,6 +94,14 @@ export async function postChatMessage(
       throw new ApiError('unauthorized')
     }
 
+    // The lock keeps another post from coming between this message and the new one.
+    const [previous] = await tx
+      .select({ id: chatMessages.id })
+      .from(chatMessages)
+      .orderBy(desc(chatMessages.id))
+      .limit(1)
+    const previousId = previous?.id ?? null
+
     const [row] = await tx
       .insert(chatMessages)
       .values({ playerId, authorName: author.displayName, body, sentAt })
@@ -101,8 +109,13 @@ export async function postChatMessage(
     if (row === undefined) {
       throw new Error('the chat message was not inserted')
     }
-    await notifyLiveUpdate(tx, { kind: 'chat' })
-    return { message: toChatMessage(row, playerId) }
+    await notifyLiveUpdate(tx, {
+      kind: 'chat',
+      authorId: playerId,
+      message: toSharedChatMessage(row),
+      previousId,
+    })
+    return { message: toChatMessage(row, playerId), previous_id: previousId }
   })
 }
 
@@ -137,12 +150,15 @@ async function requireAcceptableText(
   }
 }
 
-function toChatMessage(row: ChatMessageRow, viewerId: string): ChatMessage {
+function toSharedChatMessage(row: ChatMessageRow): SharedChatMessage {
   return {
     id: row.id,
     author_name: row.authorName,
     body: row.body,
     sent_at: row.sentAt.toISOString(),
-    is_own: row.playerId === viewerId,
   }
+}
+
+function toChatMessage(row: ChatMessageRow, viewerId: string): ChatMessage {
+  return { ...toSharedChatMessage(row), is_own: row.playerId === viewerId }
 }

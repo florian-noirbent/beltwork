@@ -63,11 +63,6 @@ export function ContractsWeek({ week, boardContractId }: ContractsWeekProps) {
       <section aria-label="Contracts" className={stationSectionWrapperClassName}>
         <h1 className={stationSectionTitleClassName}>Contracts</h1>
         <WeekSelector week={week} nowMs={nowMs} onSelect={selectWeek} />
-        {feed.isStale ? (
-          <p role="status" className="text-xs text-amber-200">
-            The contracts could not be refreshed: this is the last progress loaded.
-          </p>
-        ) : null}
         {feed.snapshot === null ? (
           <EmptyState>No contracts were offered that week.</EmptyState>
         ) : null}

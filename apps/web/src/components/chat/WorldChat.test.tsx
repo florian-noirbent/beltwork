@@ -61,8 +61,9 @@ function stubApi() {
         body,
         is_own: true,
       })
+      const previousId = stored.at(-1)?.id ?? null
       stored.push(message)
-      return Promise.resolve(routeResponse(postMessage, 200, { message }))
+      return Promise.resolve(routeResponse(postMessage, 200, { message, previous_id: previousId }))
     }),
   )
 }
@@ -78,10 +79,14 @@ async function renderChat() {
   await act(async () => sources.latest().open())
   return {
     ...view,
-    /** Another player posts a message, which the stream announces. */
-    receive: async (message: Partial<ChatMessage>) => {
-      stored.push(buildChatMessage({ id: (stored.at(-1)?.id ?? 0) + 1, ...message }))
-      await act(async () => sources.latest().emit('chat', {}))
+    /** Another player posts a message, which the stream brings unless it is `missed`. */
+    receive: async (fields: Partial<ChatMessage>, { missed = false } = {}) => {
+      const previousId = stored.at(-1)?.id ?? null
+      const message = buildChatMessage({ id: (previousId ?? 0) + 1, ...fields })
+      stored.push(message)
+      if (!missed) {
+        await act(async () => sources.latest().emit('chat', { message, previous_id: previousId }))
+      }
     },
   }
 }
@@ -123,6 +128,34 @@ describe('WorldChat', () => {
     expect(await within(log()).findByText('Thanks')).toBeVisible()
     fireEvent.click(bar())
     expect(bar()).toHaveAccessibleName('World chat')
+  })
+
+  it('shows the messages of the stream and the sent ones without loading the chat again', async () => {
+    const { receive } = await renderChat()
+    fireEvent.click(bar())
+    await within(log()).findByText('Anyone selling water?')
+    vi.mocked(fetch).mockClear()
+
+    await receive({ body: 'Ceres is out of ice' })
+    expect(within(log()).getByText('Ceres is out of ice')).toBeVisible()
+    sendDraft('Try Vesta')
+    expect(await within(log()).findByText('Try Vesta')).toBeVisible()
+    await receive({ body: 'Thanks' })
+    expect(within(log()).getByText('Thanks')).toBeVisible()
+
+    expect(vi.mocked(fetch).mock.calls.map(([, init]) => init?.method)).toEqual(['POST'])
+  })
+
+  it('loads the chat when the stream shows that a message was missed', async () => {
+    const { receive } = await renderChat()
+    fireEvent.click(bar())
+    await within(log()).findByText('Anyone selling water?')
+
+    await receive({ body: 'Ceres is out of ice' }, { missed: true })
+    await receive({ body: 'Try Vesta' })
+
+    expect(await within(log()).findByText('Ceres is out of ice')).toBeVisible()
+    expect(within(log()).getAllByRole('listitem')).toHaveLength(3)
   })
 
   it('opens a labelled panel with the focus in the field, and gives it back on Escape', async () => {

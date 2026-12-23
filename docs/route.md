@@ -937,10 +937,10 @@ Roadmap item `P8-02`. A summary waits for the player after an absence: the authe
 by default) after the player's stored last connection as a return, and records that last connection
 as `players.away_since`. While a summary waits, a further return keeps the earlier start, so one
 summary covers both absences. A first connection is no return. A tab that keeps
-sending requests (a visible market or contracts page polls) keeps the last connection fresh, so it
-records no absence. A tab left open that sends nothing for longer than that (a hidden tab, or a
-station with no change due) records one at its next request; the web shell reads the summary only
-when it mounts, so it shows that summary at the next load of the page.
+sending requests keeps the last connection fresh, so it records no absence. A tab left open that
+sends nothing for longer than that (a hidden tab, a market or contracts page the player only
+watches, or a station with no change due) records one at its next request; the web shell reads the
+summary only when it mounts, so it shows that summary at the next load of the page.
 
 `GET /v1/journal/away-summary` answers `{ "summary": null }` when no summary waits. Otherwise it
 settles the player's station up to the clock's time, as `GET /v1/station` does, so the entries of
@@ -1555,9 +1555,9 @@ a station shows the change on its next settle, such as the next `GET /v1/station
 
 Contracts: `apiRoutes.stream` (`packages/contracts/src/stream.ts`), [ADR-0014](adr/0014-live-updates-over-server-sent-events.md).
 
-| Method | Path         | Contract | Purpose                                                                           | Input schemas | 200 body                                           | Errors                                                                                      |
-| ------ | ------------ | -------- | --------------------------------------------------------------------------------- | ------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/stream` | `open`   | Open the session's live update stream: journal, hub price and chat changes (SSE). | none          | `streamResponseSchema` (text, `text/event-stream`) | `401 unauthorized`, `429 rate_limited \| stream_limit_reached` (`streamRefusedErrorSchema`) |
+| Method | Path         | Contract | Purpose                                                                         | Input schemas | 200 body                                           | Errors                                                                                      |
+| ------ | ------------ | -------- | ------------------------------------------------------------------------------- | ------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/stream` | `open`   | Open the session's live update stream: journal changes and chat messages (SSE). | none          | `streamResponseSchema` (text, `text/event-stream`) | `401 unauthorized`, `429 rate_limited \| stream_limit_reached` (`streamRefusedErrorSchema`) |
 
 The route answers a Server-Sent Events stream that stays open (roadmap item `P8-10`); its contract
 is the one `stream` route of `apiRoutes`. Before it opens, the origin check refuses an `Origin`
@@ -1575,16 +1575,14 @@ CORS headers of every response. The body is a sequence of messages, each ended b
 - first `retry: 5000`, the delay before the browser opens the stream again after it ended or broke;
 - `event: journal` with `data: {}`: rows were added to the caller's journal, from any process
   (a settle, a command, the worker's wake);
-- `event: hub_prices` with `data: {"hub_ids":[...]}`: the prices of these hubs moved (a trade
-  commit, or the world bootstrap's new parameters). Every stream receives it. The first change is
-  sent at once and the changes within `STREAM_HUB_PRICES_INTERVAL_MS` (default 2000 ms) after an
-  event are sent together when that time ends;
-- `event: chat` with `data: {}`: a message was posted to the world chat (section 1.16). Every stream
-  receives it;
+- `event: chat` with `data: {"message":{...},"previous_id":...}`: a message was posted to the world
+  chat (section 1.16). Every stream receives it, one event per message in the order of their ids.
+  The data is the body that `POST /v1/chat/messages` answers, with `is_own` true on the author's
+  streams only;
 - `: heartbeat`, a comment, every `STREAM_HEARTBEAT_MS` (default 25 000 ms).
 
-The data of each event follows `streamEventSchemas`. Events carry no game state: the client reads
-the journal (section 1.6), the hubs (section 1.9), the trips, the wallet and the chat through their routes.
+The data of each event follows `streamEventSchemas`. A `journal` event carries no game state:
+the client reads the journal through its route (section 1.6).
 An event is sent only for a committed write. At every heartbeat the stream checks its
 cookie again; it ends once the session is gone or another session replaced it. The check records
 no connection of the player: only the opening, like every authenticated request, does. It also ends when
@@ -1611,19 +1609,22 @@ order of their ids.
   page that starts just after one, so a client that keeps the last id it read misses no message.
   The two exclude each other. `has_more` says whether more messages follow in that direction.
   `limit` is 1 to 100 (default 50).
-- `POST` takes `{ "body": "..." }` and answers the stored `message`. The text is put on one line
-  (each run of white space and control characters becomes one space), trimmed, and stripped of
-  direction controls; it must then have 1 to 280 characters, one of them visible. A player may post
-  `CHAT_POST_MAX` messages (default 5) within `CHAT_POST_WINDOW_SECONDS` (default 30), from any
-  address; a further one answers `429 chat_too_fast`. It takes no `Idempotency-Key`: a post whose
-  answer was lost may be there twice when it is sent again.
+- `POST` takes `{ "body": "..." }` and answers the stored `message` and `previous_id`, the id of the
+  message just before it (`null` for the first one). A client that holds the chat up to
+  `previous_id` appends the message; any other client missed one and reads `after` the last id it
+  has. The text is put on one line (each run of white space and control characters becomes one
+  space), trimmed, and stripped of direction controls; it must then have 1 to 280 characters, one of
+  them visible. A player may post `CHAT_POST_MAX` messages (default 5) within
+  `CHAT_POST_WINDOW_SECONDS` (default 30), from any address; a further one answers `429
+chat_too_fast`. It takes no `Idempotency-Key`: a post whose answer was lost may be there twice
+  when it is sent again.
 - Before a message is posted, its text is checked (`docs/architecture.md`, section 4.22). A text with
   abuse, sexual content, advertising or a scam answers `409 chat_message_refused`. When the check
   fails, the message is not posted either: `503 chat_check_unavailable`, and the client may send it
   again later.
 
-Each post sends a `chat` event to every live update stream (section 1.15). Messages are deleted after
-`CHAT_MESSAGE_RETENTION_DAYS` (default 30).
+Each post sends the message in a `chat` event to every live update stream (section 1.15). Messages
+are deleted after `CHAT_MESSAGE_RETENTION_DAYS` (default 30).
 
 ## 2. Frontend Route Contract (Implemented)
 

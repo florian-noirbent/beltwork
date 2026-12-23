@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { usePollingFeed } from './usePollingFeed'
 
 /**
- * The generic part of the polled feeds (`useMarketFeed`, `useContractsFeed`). The polling, the
+ * The generic part of the feeds (`useMarketFeed`, `useContractsFeed`, `useLiveFeed`). The polling, the
  * visibility and the stale snapshot are covered through `useMarketFeed.test.tsx`; these cover what
  * only the generic hook offers.
  */

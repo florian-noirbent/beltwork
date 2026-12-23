@@ -12,7 +12,6 @@ const settings: LiveUpdateStreamsSettings = {
   maxPerPlayer: 2,
   maxTotal: 3,
   heartbeatMs: 1_000,
-  hubPricesIntervalMs: 500,
 }
 
 /** A source of updates driven by the test. */
@@ -119,47 +118,29 @@ describe('LiveUpdateStreams', () => {
     expect(other.body.events()).toEqual([])
   })
 
-  it('sends the first hub price change at once and merges the next ones into one event', async () => {
-    const { body } = await openStream('player-a')
-
-    fake.handlers.onUpdate({ kind: 'hub_prices', hubId: 'vesta_yard' })
-    expect(body.events()).toEqual(['event: hub_prices\ndata: {"hub_ids":["vesta_yard"]}\n\n'])
-
-    fake.handlers.onUpdate({ kind: 'hub_prices', hubId: 'ceres_exchange' })
-    fake.handlers.onUpdate({ kind: 'hub_prices', hubId: 'vesta_yard' })
-    expect(body.events()).toHaveLength(1)
-
-    vi.advanceTimersByTime(settings.hubPricesIntervalMs)
-    expect(body.events()).toEqual([
-      'event: hub_prices\ndata: {"hub_ids":["vesta_yard"]}\n\n',
-      'event: hub_prices\ndata: {"hub_ids":["ceres_exchange","vesta_yard"]}\n\n',
-    ])
-
-    // A quiet interval closes the window, so the next change is sent at once again.
-    vi.advanceTimersByTime(settings.hubPricesIntervalMs)
-    fake.handlers.onUpdate({ kind: 'hub_prices', hubId: 'ceres_exchange' })
-    expect(body.events()).toHaveLength(3)
-  })
-
-  it('sends hub price changes to every stream', async () => {
+  it('sends each chat message at once to every stream, as its own to its author only', async () => {
     const a = await openStream('player-a')
     const b = await openStream('player-b')
 
-    fake.handlers.onUpdate({ kind: 'hub_prices', hubId: 'vesta_yard' })
+    const message = { author_name: 'Ada', body: 'hello', sent_at: '2026-03-11T18:00:00.000Z' }
+    for (const id of [1, 2]) {
+      fake.handlers.onUpdate({
+        kind: 'chat',
+        authorId: 'player-a',
+        message: { id, ...message },
+        previousId: id === 1 ? null : id - 1,
+      })
+    }
 
-    expect(a.body.events()).toEqual(b.body.events())
-    expect(a.body.events()).toHaveLength(1)
-  })
-
-  it('sends each chat message at once to every stream, without its content', async () => {
-    const a = await openStream('player-a')
-    const b = await openStream('player-b')
-
-    fake.handlers.onUpdate({ kind: 'chat' })
-    fake.handlers.onUpdate({ kind: 'chat' })
-
-    expect(a.body.events()).toEqual(['event: chat\ndata: {}\n\n', 'event: chat\ndata: {}\n\n'])
-    expect(b.body.events()).toEqual(a.body.events())
+    const eventsFor = (isOwn: boolean) =>
+      [
+        { message: { id: 1, ...message, is_own: isOwn }, previous_id: null },
+        { message: { id: 2, ...message, is_own: isOwn }, previous_id: 1 },
+      ].map((data) => `event: chat\ndata: ${JSON.stringify(data)}\n\n`)
+    expect(a.body.events()).toEqual(eventsFor(true))
+    expect(b.body.events()).toEqual(eventsFor(false))
+    // The id of the author never reaches a browser.
+    expect(b.body.events().join('')).not.toContain('player-a')
   })
 
   it('refuses a stream over the limit of the player, and over the limit of the process', async () => {
@@ -262,8 +243,6 @@ describe('LiveUpdateStreams', () => {
 
   it('ends every stream and the source when it closes', async () => {
     const { body } = await openStream('player-a')
-    fake.handlers.onUpdate({ kind: 'hub_prices', hubId: 'vesta_yard' })
-    fake.handlers.onUpdate({ kind: 'hub_prices', hubId: 'ceres_exchange' })
 
     await streams.close()
 

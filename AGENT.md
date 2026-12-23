@@ -123,10 +123,10 @@ documents that match the code matter as much as features.
   have a rate limit of their own ([ADR-0013](docs/adr/0013-market-abuse-guards.md), `P7-07`).
 - **Live updates.** While a page of the shell is visible, the browser holds one Server-Sent Events
   stream, `GET /v1/stream` ([ADR-0014](docs/adr/0014-live-updates-over-server-sent-events.md)):
-  the API tells it when the player's journal grew or a hub's prices moved, from PostgreSQL
-  `LISTEN/NOTIFY`, and the market page then loads again instead of polling every ten seconds. The
-  journal banners load at each journal event too. Whenever the stream is not open, the pages poll
-  as before (`P8-10`).
+  the API tells it when the player's journal grew, and the journal banners then load, and sends it
+  each message of the world chat, from PostgreSQL `LISTEN/NOTIFY` (`P8-10`). Only the chat polls
+  while the stream is not open. The market and contracts pages load when they open and when the
+  player starts a new trip.
 - **Production.** The API starts and stops a factory job in the refinery or the assembler
   (`PUT` and `DELETE /v1/station/buildings/:buildingId/production`,
   [ADR-0006](docs/adr/0006-factory-jobs.md)): a blueprint runs continuously or for a batch of
@@ -220,11 +220,11 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
   of that simulation too, so a rig comes home with its cargo on any read after its return.
 - API code reads the current time only from `services.clock.now()` (`apps/api/src/clock.ts`). A
   lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
-- The server never pushes state: updates reach the browser when a page loads, after a command,
+- The server never pushes game state: updates reach the browser when a page loads, after a command,
   and when the web client refreshes at the station's next change (`next_change_at` of the
-  snapshot, `P3-08`). The live update stream (ADR-0014) only tells the browser that the journal,
-  a hub's prices or the world chat changed, and the browser reads the new state through the usual routes; polling
-  stays the fallback. There is no WebSocket.
+  snapshot, `P3-08`). The live update stream (ADR-0014) tells the browser that the journal
+  changed, which it then reads through the usual route, and carries the messages of the world chat.
+  There is no WebSocket.
 
 ## Stack
 

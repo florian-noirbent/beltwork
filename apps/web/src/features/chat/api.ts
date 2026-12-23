@@ -1,4 +1,4 @@
-import { apiRoutes, type ChatMessage, type ChatMessagesResponse } from '@beltwork/contracts'
+import { apiRoutes, type ChatMessagesResponse, type PostedChatMessage } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
 
 /**
@@ -29,9 +29,8 @@ export function fetchChatMessages(position: ChatPagePosition): Promise<ChatMessa
  * Posts a message to the world chat.
  *
  * @param body The text as typed; the API normalizes it.
- * @returns The message as stored.
+ * @returns The message as stored, and the id of the one before it.
  */
-export async function postChatMessage(body: string): Promise<ChatMessage> {
-  const { message } = await callRoute(apiRoutes.chat.postMessage, { body: { body } })
-  return message
+export function postChatMessage(body: string): Promise<PostedChatMessage> {
+  return callRoute(apiRoutes.chat.postMessage, { body: { body } })
 }

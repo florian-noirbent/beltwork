@@ -193,12 +193,6 @@ const envSchema = z
      * closed.
      */
     STREAM_HEARTBEAT_MS: z.coerce.number().int().positive().default(25_000),
-    /**
-     * The least time between two `hub_prices` events of the live update stream, in milliseconds.
-     * The first price change is sent at once; the changes that follow within this time are sent
-     * together when it ends, so a burst of trades makes each browser load the hubs once.
-     */
-    STREAM_HUB_PRICES_INTERVAL_MS: z.coerce.number().int().positive().default(2_000),
     /** Messages one player may post to the world chat within `CHAT_POST_WINDOW_SECONDS`. */
     CHAT_POST_MAX: z.coerce.number().int().positive().default(5),
     /** Length of the sliding window of `CHAT_POST_MAX`, in seconds. */

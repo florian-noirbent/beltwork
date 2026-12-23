@@ -10,8 +10,7 @@ import { createContext } from 'react'
  *   provider waits before it tries again. The feeds poll.
  * - `connecting`: the stream is opening, or the browser is opening it again after it broke. The
  *   feeds poll until it is open.
- * - `open`: the stream delivers its events. The feeds stop polling and load when an event says that
- *   their data changed.
+ * - `open`: the stream delivers its events. The feeds stop polling and follow the events.
  */
 export type LiveUpdatesStatus = 'unavailable' | 'closed' | 'connecting' | 'open'
 

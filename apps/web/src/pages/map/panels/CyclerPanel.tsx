@@ -44,7 +44,7 @@ type CyclerPanelProps = {
 
 /**
  * Panel of the week's Aldrin Cycler on the map (ADR-0011): where it is, when it leaves the map, and
- * from the contracts feed (`GET /v1/contracts`, polled while the panel is open) the distance from
+ * from the contracts feed (`GET /v1/contracts`, loaded when the panel opens) the distance from
  * the player's station now, the trip time of a delivery that leaves now, when the cycler passes
  * nearest to the station and the last instant for a delivery. These are computed in the browser
  * with the cycler functions of `@beltwork/domain` (`cyclerReach`), so they move with the clock

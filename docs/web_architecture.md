@@ -207,10 +207,10 @@ The query parameter `sell` names a resource to sell (`/market?sell=<resourceId>`
 "Sell" shortcut of the storage panel opens (section 11.2): without `hub`, the page opens the hub
 that bids the most for the resource among those that buy it now, and the trip builder starts with
 a sale line of it (section 7.6). The page then writes that hub to the URL (`hub`, replacing the
-history entry), so the hub and the trip being built stay when a later poll, or the player's own
+history entry), so the hub and the trip being built stay when a later load, or the player's own
 sale, moves the highest bid to another hub. When no hub buys the resource now, the first hub is
-opened and written. With a Trade Dock, the trip section of a hub that does not buy the resource
-now says so. Choosing a hub in the list drops `sell`.
+opened and written. With a Trade Dock, the trip section of a hub that does not buy the resource now
+says so. Choosing a hub in the list drops `sell`.
 
 With `destination=cycler` (`/market?destination=cycler`) the trip goes to the week's Aldrin Cycler
 instead of a hub: no hub is selected and the page shows the delivery builder (section 9.6). The
@@ -638,10 +638,11 @@ Files:
   `min_trade_dock_level`. `fetchLeaderboardPage`, `requestDeliveryQuote` and `commitDeliveryTrip`
   call the board, the quote and the commit (`POST /v1/trade/trips` with the destination `cycler`
   and the idempotency key of the confirmation).
-- `useContractsFeed.ts`: the feed of a week through `usePollingFeed` (section 8.3). The current
-  week is polled every `CONTRACTS_FEED_POLL_MS` (10 seconds) while the page is visible, so the
-  progress of other players shows; a past week never changes and is loaded once. A caller that
-  changes the week mounts it again with the week as key.
+- `useContractsFeed.ts`: the feed of a week through `usePollingFeed` (section 8.3). It loads when
+  its page or panel opens, and again only on `refresh()`: the trip to the cycler calls it after the
+  player's own delivery and at `New trip`. It neither polls nor follows the live update stream, so
+  the deliveries of other players show at the next load. A caller that changes the week mounts it
+  again with the week as key.
 - `cyclerReach.ts`: `cyclerReach(week, station, nowMs)`, computed in the browser with
   `meetCycler`, `closestApproach` and `lastDeliveryInstant` of `@beltwork/domain` from the week's
   stored path, the station's `position` and the freighter's speed (served by `GET /v1/contracts`)
@@ -650,7 +651,7 @@ Files:
   delivery. These are the functions the quote and the commit routes call, so for the same clock
   time the times are the route's, and they move with the clock without a request.
 - `deliveryEstimate.ts`: `estimateDelivery`, the live estimate of the delivery builder with
-  `quoteDeliveryTrip` of `@beltwork/domain` on the progress of the last poll and the clock: the
+  `quoteDeliveryTrip` of `@beltwork/domain` on the progress of the last load and the clock: the
   fixed reward and the meeting, or the largest quantity that fits each line over the demand left,
   or that the cycler is out of reach, or that the week is over, or that two lines are for
   contracts of one resource. `deliveryCargoUnits` sums the units, which one leg carries.
@@ -720,12 +721,14 @@ The browser side of the live update stream (roadmap item `P8-10`,
   `subscribe`).
 - `useLiveUpdates.ts`: `useLiveUpdates()` reads the context, and answers `unavailable` with a
   `subscribe` that delivers nothing outside the provider, so a feed works the same without it;
-  `useLiveUpdateEvents(names, onEvent)` subscribes for as long as the component is mounted.
+  `useLiveUpdateEvent(name, onData)` hands on the data of each event `name` for as long as the
+  component is mounted.
 - `liveUpdatesTransport.ts`: the URL and the retry delays (`liveUpdatesRetryDelayMs`).
 
-The stream replaces polls, never the data's own routes: every state but `open` keeps the polling
-of decision D12 (`useLiveFeed`, section 8.3). Today the journal banners and the world chat (section 7.12) follow it: the market
-feed loads on demand (section 7.6) and the contracts page polls.
+Two features follow the stream today. The journal banners load the new entries at each `journal`
+event. The world chat (section 7.12) takes each message from its `chat` event, and polls in every
+state but `open` (`useLiveFeed`, section 8.3). The market and the contracts load on demand (sections
+7.6 and 7.9).
 
 ## 7.12 Chat Feature (`features/chat`)
 
@@ -735,10 +738,14 @@ The world chat (`docs/route.md`, section 1.16), which `components/chat/WorldChat
 - `chatLog.ts`: `createChatLog()` holds a run of messages without a gap. It loads the newest page
   first, then only what was posted after the newest message held, and older pages on demand. When
   more than one page was posted meanwhile (a tab hidden for long), it starts over from the newest
-  page. Overlapping loads are merged by message id.
-- `useWorldChat.ts`: the hook of the shell. It loads through `useLiveFeed` (section 8.3), at each
-  `chat` event of the live update stream, or every `CHAT_POLL_MS` (10 s) while the stream is not
-  open.
+  page. Overlapping loads are merged by message id. `receive(posted)`
+  adds a message that was just posted without a request, when the log holds the message before it
+  (`previous_id`); otherwise it answers `false`, since a message was missed. The log is a store that
+  the hook reads with `useSyncExternalStore`.
+- `useWorldChat.ts`: the hook of the shell. It hands the message of each `chat` event, and the
+  answer of the player's own post, to `receive`. It loads through `useLiveFeed` (section 8.3) when
+  the stream opens, when `receive` answers `false`, and every `CHAT_POLL_MS` (10 s) while the stream
+  is not open.
 
 ## 8. Hooks Layer (Role of `hooks/`)
 
@@ -825,22 +832,22 @@ Important behavior:
 
 ## 8.3 `usePollingFeed` and `useLiveFeed`
 
-The polling behind the feeds of the market page (`useMarketFeed`, section 7.6, which loads once)
-and of the contracts (`useContractsFeed`, section 7.9), decision D12: polling behind one hook, so the transport can
-change. It takes a stable `load` function and a period. It loads at once and then every period
-while the page is visible, and sends nothing while it is hidden (Page Visibility API); when the
-page becomes visible again it loads at once. A period of `null` loads once, for data that does not
-change: becoming visible again does not load it a second time. A failed poll keeps the last snapshot and marks it stale (`isStale`); a first load that
-fails gives the `error` status. An answer older than the last load started is dropped. `refresh()`
-loads at once and restarts the interval.
+The loads behind the feeds of the market page (`useMarketFeed`, section 7.6) and of the contracts
+(`useContractsFeed`, section 7.9), which load once, and of the world chat, which polls without the
+stream (`useLiveFeed`). Decision D12: polling behind one hook, so the transport can change. It takes
+a stable `load` function and a period. It loads at once and then every period while the page is
+visible, and sends nothing while it is hidden (Page Visibility API); when the page becomes visible
+again it loads at once. A period of `null` loads once, for data that does not change: becoming
+visible again does not load it a second time. A failed poll keeps the last snapshot and marks it
+stale (`isStale`); a first load that fails gives the `error` status. An answer older than the last
+load started is dropped. `refresh()` loads at once and restarts the interval.
 
-`useLiveFeed(load, pollMs, events)` (`hooks/useLiveFeed.ts`) is `usePollingFeed` with the live
+`useLiveFeed(load, pollMs)` (`hooks/useLiveFeed.ts`) is `usePollingFeed` with the live
 update stream (section 7.11): while the stream is `open` it passes a period of `null`, so the
-interval stops, and it calls `refresh()` at each event of `events`. Each change of the stream's
-state restarts the feed, which loads at once: when the stream opens, the load catches a change made
-before the stream listened, and when it closes or breaks, the feed polls again from a fresh load.
-No feed uses it today: the market feed loads on demand (section 7.6) and the contracts feed
-polls with `usePollingFeed`.
+interval stops, and the caller follows the events itself (`useLiveUpdateEvent`). Each change of the
+stream's state restarts the feed, which loads at once: when the stream opens, the load catches a
+change made before the stream listened, and when it closes or breaks, the feed polls again from a
+fresh load. The world chat uses it (section 7.12).
 
 ## 9. Page Layer (Role of `pages/`)
 
@@ -932,7 +939,7 @@ Core responsibilities:
   trip time)
 - The cycler panel (`pages/map/panels/CyclerPanel.tsx`) shows where the cycler is and when it
   leaves the map, with the time left, on a clock of its own (every second). It reads the contracts
-  feed (`useContractsFeed`, section 7.9, polled while the panel is open) for the distance from the
+  feed (`useContractsFeed`, section 7.9, loaded when the panel opens) for the distance from the
   station now and the figures of `cyclerReach` (the trip that leaves now, the nearest pass and the
   last instant for a delivery, the `CyclerReachFigures` of the contracts page), which move with
   the clock without a request. At the Trade Dock gate (`stationGate`) it lists the week's
@@ -1053,7 +1060,7 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
 - `ContractsPage` reads `week` and `board` from the URL (section 6.7) and mounts `ContractsWeek`
   with the week as key
 - `ContractsWeek` reads its data from `useContractsFeed` (section 7.9) and shows a loading state, a
-  failure with a retry, a note when a poll failed, a message for a week the API does not have and
+  failure with a retry, a message for a week the API does not have and
   an empty state for a week without contracts. It has the week selector (`WeekSelector`, the
   current week and `PAST_WEEKS_OFFERED` weeks before it) and says when the week closes, or that a
   past week is read-only with its final boards. It says that a delivery counts when the freighter
@@ -1643,12 +1650,12 @@ Typed test doubles live in `src/test/fixtures/`:
 - `mapPanelContext.ts` builds a loaded market snapshot and feed from those fixtures
   (`buildMarketSnapshot`, `buildMarketFeed` with a `refresh` spy) and the context of a map panel
   (`buildMapPanelContext`), for the map panels and `AbstractPanel`, which take the market feed as a
-  prop instead of polling it.
+  prop instead of loading it.
 
 - `eventSource.ts` (`stubEventSource()`) replaces the global `EventSource`, which jsdom lacks, for
   one test, and records every stream the code opens; the test opens, refuses, breaks or sends events
   on them (`open`, `refuse`, `drop`, `emit`). Without it, `LiveUpdatesProvider` is `unavailable`
-  and the feeds poll, as in a browser without `EventSource`.
+  and the world chat polls, as in a browser without `EventSource`.
 
 `src/test/fixtures/canvasViewport.ts` (`stubCanvasViewport(size)`) gives elements a fixed size and
 installs a `ResizeObserver` the test can trigger, for camera and hit-testing tests.

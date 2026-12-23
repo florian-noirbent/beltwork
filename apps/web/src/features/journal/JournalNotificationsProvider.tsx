@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { fetchJournalEvents } from './api'
 import { JournalNotificationsContext } from './journalNotificationsContext'
-import { useLiveUpdateEvents } from '../liveUpdates/useLiveUpdates'
+import { useLiveUpdateEvent } from '../liveUpdates/useLiveUpdates'
 import { useStation } from '../station/useStation'
 import type { JournalBannerNotification, JournalEventRow, JournalFilters } from '../../types/app'
 
@@ -33,7 +33,7 @@ export function JournalNotificationsProvider({ children }: JournalNotificationsP
   const { snapshotRefreshRevision } = useStation()
   /** Counts the `journal` events of the live update stream. */
   const [journalEventRevision, setJournalEventRevision] = useState(0)
-  useLiveUpdateEvents(['journal'], () => setJournalEventRevision((revision) => revision + 1))
+  useLiveUpdateEvent('journal', () => setJournalEventRevision((revision) => revision + 1))
   const [notifications, setNotifications] = useState<JournalBannerNotification[]>([])
   const latestAnchorRef = useRef<JournalAnchor | null>(null)
   const shownNotificationIdsRef = useRef<Set<string>>(new Set())
