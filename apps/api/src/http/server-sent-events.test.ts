@@ -12,9 +12,16 @@ import {
 describe('server-sent event messages', () => {
   it('formats an event as its name and one line of JSON data, ended by a blank line', () => {
     expect(formatStreamEvent('journal', {})).toBe('event: journal\ndata: {}\n\n')
-    expect(formatStreamEvent('hub_prices', { hub_ids: ['line\nbreak'] })).toBe(
-      'event: hub_prices\ndata: {"hub_ids":["line\\nbreak"]}\n\n',
-    )
+    const message = {
+      id: 1,
+      author_name: 'Ada',
+      body: 'line\nbreak',
+      sent_at: '2026-03-11T18:00:00.000Z',
+      is_own: false,
+    }
+    const event = formatStreamEvent('chat', { message, previous_id: null })
+    expect(event).toContain('"body":"line\\nbreak"')
+    expect(event).toMatch(/^event: chat\ndata: [^\n]*\n\n$/)
   })
 
   it('formats a comment and the retry delay', () => {

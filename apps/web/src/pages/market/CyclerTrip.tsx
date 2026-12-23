@@ -123,6 +123,7 @@ export function CyclerTrip({ contractId, tradeDock, trips, onCommitted }: Cycler
           state={state}
           dispatch={dispatch}
           onCommitted={handleCommitted}
+          onNewTrip={feed.refresh}
         />
       </>
     )

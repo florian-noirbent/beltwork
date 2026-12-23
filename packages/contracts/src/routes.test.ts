@@ -254,14 +254,22 @@ describe('apiRoutes', () => {
     expect(routes.filter(({ route }) => route.rateLimit === 'stream')).toEqual(streams)
   })
 
-  it('parses the data of every stream event, and refuses an empty hub list', () => {
-    expect(STREAM_EVENT_NAMES).toEqual(['journal', 'hub_prices', 'chat'])
+  it('parses the data of every stream event, and refuses other data', () => {
+    expect(STREAM_EVENT_NAMES).toEqual(['journal', 'chat'])
     expect(streamEventSchemas.journal.parse({})).toEqual({})
-    expect(streamEventSchemas.chat.parse({})).toEqual({})
-    expect(streamEventSchemas.hub_prices.parse({ hub_ids: ['ceres_exchange'] })).toEqual({
-      hub_ids: ['ceres_exchange'],
-    })
-    expect(streamEventSchemas.hub_prices.safeParse({ hub_ids: [] }).success).toBe(false)
+    const posted = {
+      message: {
+        id: 2,
+        author_name: 'Ada',
+        body: 'hello',
+        sent_at: '2026-03-11T18:00:00.000Z',
+        is_own: false,
+      },
+      previous_id: 1,
+    }
+    expect(streamEventSchemas.chat.parse(posted)).toEqual(posted)
+    expect(streamEventSchemas.chat.parse({ ...posted, previous_id: null }).previous_id).toBeNull()
+    expect(streamEventSchemas.chat.safeParse({}).success).toBe(false)
     expect(streamEventSchemas.journal.safeParse({ entries: [] }).success).toBe(false)
   })
 

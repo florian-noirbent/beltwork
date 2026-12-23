@@ -7,7 +7,7 @@ import {
   liveUpdatesRetryDelayMs,
   liveUpdatesUrl,
 } from './liveUpdatesTransport'
-import { useLiveUpdateEvents, useLiveUpdates } from './useLiveUpdates'
+import { useLiveUpdateEvent, useLiveUpdates } from './useLiveUpdates'
 
 /** Sets what `document.visibilityState` answers, and tells the listeners. */
 function setVisibility(state: DocumentVisibilityState) {
@@ -15,14 +15,26 @@ function setVisibility(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
+const CHAT_EVENT = {
+  message: {
+    id: 2,
+    author_name: 'Ada',
+    body: 'hello',
+    sent_at: '2026-03-11T18:00:00.000Z',
+    is_own: false,
+  },
+  previous_id: 1,
+}
+
 /** Shows the stream's status, and records the events it hands on. */
-function Probe({ onEvent }: { onEvent: (name: string) => void }) {
+function Probe({ onEvent }: { onEvent: (name: string, data: unknown) => void }) {
   const { status } = useLiveUpdates()
-  useLiveUpdateEvents(['journal', 'hub_prices'], onEvent)
+  useLiveUpdateEvent('journal', (data) => onEvent('journal', data))
+  useLiveUpdateEvent('chat', (data) => onEvent('chat', data))
   return <p>status: {status}</p>
 }
 
-function renderProvider(onEvent: (name: string) => void = () => {}) {
+function renderProvider(onEvent: (name: string, data: unknown) => void = () => {}) {
   return render(
     <LiveUpdatesProvider>
       <Probe onEvent={onEvent} />
@@ -60,9 +72,12 @@ describe('LiveUpdatesProvider', () => {
 
     act(() => {
       source.emit('journal', {})
-      source.emit('hub_prices', { hub_ids: ['ares_depot'] })
+      source.emit('chat', CHAT_EVENT)
     })
-    expect(onEvent.mock.calls).toEqual([['journal'], ['hub_prices']])
+    expect(onEvent.mock.calls).toEqual([
+      ['journal', {}],
+      ['chat', CHAT_EVENT],
+    ])
   })
 
   it('drops an event whose data does not match its contract', () => {
@@ -73,7 +88,7 @@ describe('LiveUpdatesProvider', () => {
     act(() => sources.latest().open())
 
     act(() => {
-      sources.latest().emit('hub_prices', { hub_ids: [] })
+      sources.latest().emit('chat', {})
       sources.latest().emit('journal', 'not json')
     })
 

@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@beltwork/contracts'
+import type { ChatMessage, PostedChatMessage } from '@beltwork/contracts'
 import { fetchChatMessages } from './api'
 
 /** The part of the world chat that the browser holds: a run of messages without a gap. */
@@ -11,16 +11,27 @@ export type ChatLogSnapshot = {
   firstLoadedId: number
 }
 
-/** The messages of the world chat that the browser holds, and how to load more of them. */
+/** The messages of the world chat that the browser holds, and how it gets more of them. */
 export type ChatLog = {
+  /** What the log holds, `null` until the first load answered. A change replaces the object. */
+  getSnapshot: () => ChatLogSnapshot | null
+  /** Calls `listener` after each change of the snapshot. Returns the end of the subscription. */
+  subscribe: (listener: () => void) => () => void
   /**
    * Loads what was posted after the newest message held, or the newest page the first time. When
    * more than one page was posted meanwhile (the tab was hidden for long), the log starts over from
    * the newest page, so it never has a gap.
    */
-  loadNew: () => Promise<ChatLogSnapshot>
+  loadNew: () => Promise<void>
   /** Loads the page before the oldest message held. */
-  loadOlder: () => Promise<ChatLogSnapshot>
+  loadOlder: () => Promise<void>
+  /**
+   * Adds a message that was just posted, without a request.
+   *
+   * @returns `false` when the log does not hold the message before it, so adding it would leave a
+   *   gap: the caller loads the new messages instead.
+   */
+  receive: (posted: PostedChatMessage) => boolean
 }
 
 /**
@@ -49,27 +60,36 @@ function mergeMessages(
  */
 export function createChatLog(): ChatLog {
   let held: ChatLogSnapshot | null = null
+  const listeners = new Set<() => void>()
 
-  async function loadNew(): Promise<ChatLogSnapshot> {
+  function hold(next: ChatLogSnapshot): void {
+    held = next
+    for (const listener of listeners) {
+      listener()
+    }
+  }
+
+  async function loadNew(): Promise<void> {
     const newestId = held?.messages.at(-1)?.id
     if (newestId !== undefined) {
       const page = await fetchChatMessages({ after: newestId })
       if (!page.has_more && held !== null) {
-        held = { ...held, messages: mergeMessages(held.messages, page.messages) }
-        return held
+        if (page.messages.length > 0) {
+          hold({ ...held, messages: mergeMessages(held.messages, page.messages) })
+        }
+        return
       }
     }
 
     const newest = await fetchChatMessages(null)
-    held = {
+    hold({
       messages: newest.messages,
       hasOlder: newest.has_more,
       firstLoadedId: held?.firstLoadedId ?? newest.messages.at(-1)?.id ?? 0,
-    }
-    return held
+    })
   }
 
-  async function loadOlder(): Promise<ChatLogSnapshot> {
+  async function loadOlder(): Promise<void> {
     const oldestId = held?.messages[0]?.id
     if (held === null || oldestId === undefined) {
       return loadNew()
@@ -77,14 +97,40 @@ export function createChatLog(): ChatLog {
     const page = await fetchChatMessages({ before: oldestId })
     // The log may have started over from a newer page meanwhile: this page would leave a gap.
     if (held.messages[0]?.id === oldestId) {
-      held = {
+      hold({
         ...held,
         messages: mergeMessages(page.messages, held.messages),
         hasOlder: page.has_more,
-      }
+      })
     }
-    return held
   }
 
-  return { loadNew, loadOlder }
+  function receive({ message, previous_id: previousId }: PostedChatMessage): boolean {
+    if (held === null) {
+      return false
+    }
+    const newestId = held.messages.at(-1)?.id ?? null
+    if (newestId !== null && message.id <= newestId) {
+      // A load, the answer of the post or the stream already brought it.
+      return true
+    }
+    if (previousId !== newestId) {
+      return false
+    }
+    hold({ ...held, messages: [...held.messages, message] })
+    return true
+  }
+
+  return {
+    getSnapshot: () => held,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    loadNew,
+    loadOlder,
+    receive,
+  }
 }

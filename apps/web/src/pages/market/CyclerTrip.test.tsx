@@ -165,6 +165,11 @@ describe('MarketPage, trip to the Aldrin Cycler', () => {
       lines: [{ side: 'deliver', contract_id: MARS_CONTRACT_ID, quantity: 10 }],
     })
     expect(commit?.headers.get('idempotency-key')).toEqual(expect.any(String))
+
+    // The contracts load at the opening, after the player's delivery and when they start another.
+    await vi.waitFor(() => expect(api.requestsTo('listContracts')).toHaveLength(2))
+    fireEvent.click(screen.getByRole('button', { name: 'New trip' }))
+    await vi.waitFor(() => expect(api.requestsTo('listContracts')).toHaveLength(3))
   })
 
   it('offers the largest quantity that fits on contract_demand_limit', async () => {

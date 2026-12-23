@@ -85,14 +85,14 @@ describe('PgLiveUpdateListener', () => {
     const connection = connections[0]
 
     connection.notify(LIVE_UPDATE_CHANNEL, encodeLiveUpdate({ kind: 'journal', playerId: 'p1' }))
-    connection.notify(LIVE_UPDATE_CHANNEL, encodeLiveUpdate({ kind: 'hub_prices', hubId: 'h1' }))
+    connection.notify(LIVE_UPDATE_CHANNEL, encodeLiveUpdate({ kind: 'journal', playerId: 'p3' }))
     connection.notify('another_channel', encodeLiveUpdate({ kind: 'journal', playerId: 'p2' }))
     connection.notify(LIVE_UPDATE_CHANNEL, '{"kind":"journal"}')
     connection.notify(LIVE_UPDATE_CHANNEL, 'not json')
 
     expect(onUpdate.mock.calls).toEqual([
       [{ kind: 'journal', playerId: 'p1' }],
-      [{ kind: 'hub_prices', hubId: 'h1' }],
+      [{ kind: 'journal', playerId: 'p3' }],
     ])
     expect(logger.warn).toHaveBeenCalledTimes(2)
     expect(logger.warn).toHaveBeenCalledWith(
@@ -271,14 +271,14 @@ describe('PgLiveUpdateListener', () => {
         })
         .catch(() => {})
       await db.transaction(async (tx) => {
-        await tx.execute(notify({ kind: 'hub_prices', hubId: 'vesta_yard' }))
-        await tx.execute(notify({ kind: 'hub_prices', hubId: 'vesta_yard' }))
+        await tx.execute(notify({ kind: 'journal', playerId: 'twice' }))
+        await tx.execute(notify({ kind: 'journal', playerId: 'twice' }))
         await tx.execute(notify({ kind: 'journal', playerId: 'committed' }))
       })
 
       await vi.waitFor(() => expect(updates).toHaveLength(2))
       expect(updates).toEqual([
-        { kind: 'hub_prices', hubId: 'vesta_yard' },
+        { kind: 'journal', playerId: 'twice' },
         { kind: 'journal', playerId: 'committed' },
       ])
 

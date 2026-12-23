@@ -121,10 +121,21 @@ export const chatMessagePostRequestSchema = z.strictObject({
 
 export type ChatMessagePostRequest = z.output<typeof chatMessagePostRequestSchema>
 
-/** `POST /v1/chat/messages` answer: the message as stored. */
-export const chatMessagePostResponseSchema = z.strictObject({
+/**
+ * A message that was just posted, and the one it follows. A client that holds the chat up to
+ * `previous_id` appends `message` without a request; any other client missed something and reads
+ * the messages after the last one it has.
+ */
+export const postedChatMessageSchema = z.strictObject({
   message: chatMessageSchema,
+  /** The id of the message just before it, `null` when the chat was empty. */
+  previous_id: chatMessageIdSchema.nullable(),
 })
+
+export type PostedChatMessage = z.infer<typeof postedChatMessageSchema>
+
+/** `POST /v1/chat/messages` answer: the message as stored. */
+export const chatMessagePostResponseSchema = postedChatMessageSchema
 
 export type ChatMessagePostResponse = z.infer<typeof chatMessagePostResponseSchema>
 

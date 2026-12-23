@@ -244,18 +244,36 @@ describe.runIf(runDbTests)('chat routes', () => {
     ])
   })
 
-  it('announces a message on the live update stream of every player, without its text', async () => {
+  it('sends each message on the live update stream of every player, as the routes answer it', async () => {
     await startServer()
     const author = await join()
     const reader = await join()
     await app.listen({ port: 0, host: '127.0.0.1' })
     const { port } = app.server.address() as AddressInfo
-    const stream = await openTestEventStream(`http://127.0.0.1:${port}`, { cookie: reader.cookie })
+    const origin = `http://127.0.0.1:${port}`
+    const streams = {
+      author: await openTestEventStream(origin, { cookie: author.cookie }),
+      reader: await openTestEventStream(origin, { cookie: reader.cookie }),
+    }
 
-    await post(author, 'hello')
+    const first = chatMessagePostResponseSchema.parse((await send(author, 'hello')).json())
+    const second = chatMessagePostResponseSchema.parse((await send(author, 'anyone?')).json())
+    expect([first.previous_id, second.previous_id]).toEqual([null, first.message.id])
 
-    await vi.waitFor(() => expect(stream.events).toEqual([{ event: 'chat', data: {} }]))
-    stream.close()
+    const page = await read(reader)
+    await vi.waitFor(() => {
+      expect(streams.author.events).toEqual([
+        { event: 'chat', data: first },
+        { event: 'chat', data: second },
+      ])
+      expect(streams.reader.events).toEqual([
+        { event: 'chat', data: { message: page.messages[0], previous_id: null } },
+        { event: 'chat', data: { message: page.messages[1], previous_id: first.message.id } },
+      ])
+    })
+    expect(page.messages.map(({ is_own }) => is_own)).toEqual([false, false])
+    streams.author.close()
+    streams.reader.close()
   })
 
   it('deletes the messages older than the retention at the due time of the cleanup, and schedules the next run', async () => {

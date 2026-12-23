@@ -17,8 +17,6 @@ export type LiveUpdateStreamsSettings = {
   maxTotal: number
   /** Milliseconds between two heartbeats of a stream (`STREAM_HEARTBEAT_MS`). */
   heartbeatMs: number
-  /** The least time between two `hub_prices` events (`STREAM_HUB_PRICES_INTERVAL_MS`). */
-  hubPricesIntervalMs: number
 }
 
 /** Where a stream writes its messages: the body of the HTTP response. */
@@ -120,10 +118,8 @@ class OpenStream {
  *   comment and checks its session again (`isAuthorized`); a stream whose session ended is
  *   closed.
  * - A `journal` update is sent as the `journal` event to the streams of its player only.
- * - A `hub_prices` update is sent as one `hub_prices` event to every stream: the first at once,
- *   and those that come within `hubPricesIntervalMs` of the last event together when that time
- *   ends, with the ids of every hub that changed.
- * - A `chat` update is sent as the `chat` event to every stream.
+ * - A `chat` update is sent as the `chat` event, with the message, to every stream: `is_own` is true
+ *   on the streams of its author only.
  * - When the source loses its connection, every stream is closed. The notifications sent while no
  *   connection listened are lost, and closing tells each browser to open the stream again, which
  *   makes it load its data again.
@@ -136,8 +132,6 @@ class OpenStream {
 export class LiveUpdateStreams {
   private readonly streams = new Set<OpenStream>()
   private readonly source: LiveUpdateSource
-  private readonly pendingHubIds = new Set<string>()
-  private hubPricesWindow: ReturnType<typeof setTimeout> | null = null
 
   /**
    * @param settings Limits and timings.
@@ -192,11 +186,6 @@ export class LiveUpdateStreams {
 
   /** Ends every stream and stops the source. Called when the server closes. */
   async close(): Promise<void> {
-    if (this.hubPricesWindow !== null) {
-      clearTimeout(this.hubPricesWindow)
-      this.hubPricesWindow = null
-    }
-    this.pendingHubIds.clear()
     this.closeStreams()
     await this.source.close()
   }
@@ -225,38 +214,16 @@ export class LiveUpdateStreams {
       return
     }
 
-    if (update.kind === 'chat') {
-      const message = formatStreamEvent('chat', {})
-      for (const stream of this.streams) {
-        stream.send(message)
-      }
-      return
-    }
-
-    this.pendingHubIds.add(update.hubId)
-    if (this.hubPricesWindow === null) {
-      this.flushHubPrices()
-    }
-  }
-
-  /**
-   * Sends the pending hub ids as one `hub_prices` event, then holds the next one back for
-   * `hubPricesIntervalMs`. With nothing pending, the window closes.
-   */
-  private flushHubPrices(): void {
-    if (this.pendingHubIds.size === 0) {
-      this.hubPricesWindow = null
-      return
-    }
-    const message = formatStreamEvent('hub_prices', { hub_ids: [...this.pendingHubIds].sort() })
-    this.pendingHubIds.clear()
+    const eventFor = (isOwn: boolean) =>
+      formatStreamEvent('chat', {
+        message: { ...update.message, is_own: isOwn },
+        previous_id: update.previousId,
+      })
+    const eventOfAuthor = eventFor(true)
+    const eventOfOthers = eventFor(false)
     for (const stream of this.streams) {
-      stream.send(message)
+      stream.send(stream.playerId === update.authorId ? eventOfAuthor : eventOfOthers)
     }
-    this.hubPricesWindow = setTimeout(
-      () => this.flushHubPrices(),
-      this.settings.hubPricesIntervalMs,
-    )
   }
 
   private closeStreams(): void {

@@ -60,13 +60,7 @@ export function createStationPorts(
  * @returns The streams.
  */
 export function createLiveUpdateStreams(
-  env: Pick<
-    Env,
-    | 'STREAM_MAX_PER_PLAYER'
-    | 'STREAM_MAX_TOTAL'
-    | 'STREAM_HEARTBEAT_MS'
-    | 'STREAM_HUB_PRICES_INTERVAL_MS'
-  >,
+  env: Pick<Env, 'STREAM_MAX_PER_PLAYER' | 'STREAM_MAX_TOTAL' | 'STREAM_HEARTBEAT_MS'>,
   logger: AppLogger,
   connectionString: string = databaseUrl,
 ): LiveUpdateStreams {
@@ -75,7 +69,6 @@ export function createLiveUpdateStreams(
       maxPerPlayer: env.STREAM_MAX_PER_PLAYER,
       maxTotal: env.STREAM_MAX_TOTAL,
       heartbeatMs: env.STREAM_HEARTBEAT_MS,
-      hubPricesIntervalMs: env.STREAM_HUB_PRICES_INTERVAL_MS,
     },
     (handlers) =>
       new PgLiveUpdateListener({

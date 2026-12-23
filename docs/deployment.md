@@ -70,8 +70,8 @@ them. 1000 open streams are 1000 open connections of the proxy and the API, one 
 
 The streams drop whenever the `api` container stops: on a release, a rollback, a restore or a
 restart. The API ends them when it shuts down, and each browser opens its stream again after 5
-seconds, then 15, then a minute, then every 5 minutes while the API is away; the pages poll
-meanwhile, and load their data again once the stream is back, so no event is missed for long.
+seconds, then 15, then a minute, then every 5 minutes while the API is away; the world
+chat polls meanwhile, and loads again once the stream is back, so no message is missed.
 
 ### Bot players
 
@@ -185,8 +185,8 @@ the rate limits then count each player's address. Every other variable of the AP
 default (`apps/api/src/env-schema.ts`; README, "Docker", lists the local ones). Among them, the
 limits and timings of the live update stream (section above, and `docs/architecture.md`, section
 4.7): `STREAM_RATE_LIMIT_MAX` (30) per `STREAM_RATE_LIMIT_WINDOW_MS` (60000),
-`STREAM_MAX_PER_PLAYER` (4), `STREAM_MAX_TOTAL` (1000), `STREAM_HEARTBEAT_MS` (25000) and
-`STREAM_HUB_PRICES_INTERVAL_MS` (2000). The world chat has `CHAT_POST_MAX` (5) messages per player
+`STREAM_MAX_PER_PLAYER` (4), `STREAM_MAX_TOTAL` (1000) and `STREAM_HEARTBEAT_MS`
+(25000). The world chat has `CHAT_POST_MAX` (5) messages per player
 and `CHAT_POST_WINDOW_SECONDS` (30), and keeps messages for `CHAT_MESSAGE_RETENTION_DAYS` (30), which
 the worker reads. `.env` does not reach them: to change one, add it to the
 `environment` of the `api` service (of the `worker` service for the retention) in `compose.yml`.

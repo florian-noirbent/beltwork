@@ -1,7 +1,7 @@
 import type { ChatMessage, ChatMessagesResponse } from '@beltwork/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChatMessages, type ChatPagePosition } from './api'
-import { createChatLog } from './chatLog'
+import { createChatLog, type ChatLog } from './chatLog'
 
 vi.mock('./api', () => ({ fetchChatMessages: vi.fn() }))
 
@@ -32,7 +32,8 @@ function answer(position: ChatPagePosition): Promise<ChatMessagesResponse> {
   })
 }
 
-const idsOf = ({ messages }: { messages: readonly ChatMessage[] }) => messages.map(({ id }) => id)
+/** The ids of the messages a log holds. */
+const idsOf = (log: ChatLog) => log.getSnapshot()?.messages.map(({ id }) => id)
 
 describe('createChatLog', () => {
   beforeEach(() => {
@@ -43,34 +44,36 @@ describe('createChatLog', () => {
   it('loads the newest page, then only what was posted since', async () => {
     const log = createChatLog()
 
-    const first = await log.loadNew()
-    expect(idsOf(first)).toEqual([3, 4, 5])
-    expect(first).toMatchObject({ hasOlder: true, firstLoadedId: 5 })
+    await log.loadNew()
+    expect(idsOf(log)).toEqual([3, 4, 5])
+    expect(log.getSnapshot()).toMatchObject({ hasOlder: true, firstLoadedId: 5 })
 
     stored.push(6)
-    const second = await log.loadNew()
-    expect(idsOf(second)).toEqual([3, 4, 5, 6])
-    expect(second).toMatchObject({ hasOlder: true, firstLoadedId: 5 })
+    await log.loadNew()
+    expect(idsOf(log)).toEqual([3, 4, 5, 6])
+    expect(log.getSnapshot()).toMatchObject({ hasOlder: true, firstLoadedId: 5 })
     expect(fetchChatMessages).toHaveBeenLastCalledWith({ after: 5 })
   })
 
   it('counts every message as new after an empty chat', async () => {
     stored = []
     const log = createChatLog()
-    expect(await log.loadNew()).toEqual({ messages: [], hasOlder: false, firstLoadedId: 0 })
+    await log.loadNew()
+    expect(log.getSnapshot()).toEqual({ messages: [], hasOlder: false, firstLoadedId: 0 })
 
     stored = [1]
-    expect(await log.loadNew()).toMatchObject({ firstLoadedId: 0, messages: [{ id: 1 }] })
+    await log.loadNew()
+    expect(log.getSnapshot()).toMatchObject({ firstLoadedId: 0, messages: [{ id: 1 }] })
   })
 
   it('puts older pages before the ones it holds', async () => {
     const log = createChatLog()
     await log.loadNew()
 
-    const older = await log.loadOlder()
+    await log.loadOlder()
 
-    expect(idsOf(older)).toEqual([1, 2, 3, 4, 5])
-    expect(older.hasOlder).toBe(false)
+    expect(idsOf(log)).toEqual([1, 2, 3, 4, 5])
+    expect(log.getSnapshot()?.hasOlder).toBe(false)
   })
 
   it('starts over from the newest page when more than a page was posted meanwhile', async () => {
@@ -78,10 +81,10 @@ describe('createChatLog', () => {
     await log.loadNew()
     stored.push(6, 7, 8, 9)
 
-    const restarted = await log.loadNew()
+    await log.loadNew()
 
-    expect(idsOf(restarted)).toEqual([7, 8, 9])
-    expect(restarted).toMatchObject({ hasOlder: true, firstLoadedId: 5 })
+    expect(idsOf(log)).toEqual([7, 8, 9])
+    expect(log.getSnapshot()).toMatchObject({ hasOlder: true, firstLoadedId: 5 })
   })
 
   it('holds each message once when two loads overlap', async () => {
@@ -89,11 +92,59 @@ describe('createChatLog', () => {
     await log.loadNew()
     stored.push(6)
 
-    const snapshots = await Promise.all([log.loadNew(), log.loadNew()])
+    await Promise.all([log.loadNew(), log.loadNew()])
 
-    expect(snapshots.map(idsOf)).toEqual([
-      [3, 4, 5, 6],
-      [3, 4, 5, 6],
-    ])
+    expect(idsOf(log)).toEqual([3, 4, 5, 6])
+  })
+
+  it('adds a posted message without a request, once, and tells its subscribers', async () => {
+    const log = createChatLog()
+    await log.loadNew()
+    vi.mocked(fetchChatMessages).mockClear()
+    const listener = vi.fn()
+    const unsubscribe = log.subscribe(listener)
+
+    expect(log.receive({ message: message(6), previous_id: 5 })).toBe(true)
+    // The answer of the post and the stream both bring it.
+    expect(log.receive({ message: message(6), previous_id: 5 })).toBe(true)
+    expect(idsOf(log)).toEqual([3, 4, 5, 6])
+    expect(log.getSnapshot()?.firstLoadedId).toBe(5)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    unsubscribe()
+    // The ids may skip numbers: a post that failed used one up.
+    expect(log.receive({ message: message(9), previous_id: 6 })).toBe(true)
+    expect(idsOf(log)).toEqual([3, 4, 5, 6, 9])
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(fetchChatMessages).not.toHaveBeenCalled()
+  })
+
+  it('adds the first message of an empty chat', async () => {
+    stored = []
+    const log = createChatLog()
+    await log.loadNew()
+
+    expect(log.receive({ message: message(1), previous_id: null })).toBe(true)
+    expect(idsOf(log)).toEqual([1])
+  })
+
+  it('refuses a posted message before the first load, or after one it missed', async () => {
+    const log = createChatLog()
+    expect(log.receive({ message: message(6), previous_id: 5 })).toBe(false)
+    await log.loadNew()
+
+    expect(log.receive({ message: message(7), previous_id: 6 })).toBe(false)
+    expect(idsOf(log)).toEqual([3, 4, 5])
+  })
+
+  it('keeps a message received while a load is on its way', async () => {
+    const log = createChatLog()
+    await log.loadNew()
+
+    const loading = log.loadNew()
+    log.receive({ message: message(6), previous_id: 5 })
+    await loading
+
+    expect(idsOf(log)).toEqual([3, 4, 5, 6])
   })
 })

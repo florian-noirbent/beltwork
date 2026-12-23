@@ -171,7 +171,6 @@ describe('useMarketFeed with the live update stream', () => {
 
     act(() => sources.latest().open())
     await settle()
-    act(() => sources.latest().emit('hub_prices', { hub_ids: ['ares_depot'] }))
     act(() => sources.latest().emit('journal', {}))
     await settle()
     act(() => sources.latest().drop())

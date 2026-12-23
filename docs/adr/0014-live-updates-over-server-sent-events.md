@@ -8,6 +8,10 @@
 
 ## Context
 
+_Amended on 2026-12-23: the `chat` event carries its message (section 2),
+the `hub_prices` event is removed, since no page used it, and the contracts page no longer polls
+(section 6)._
+
 Decision D12 of the roadmap chose polling plus a due-time refresh for the MVP, behind one hook, so
 that the transport could change later, and named Server-Sent Events with PostgreSQL
 `LISTEN/NOTIFY` as the transport if push were added. The optional roadmap item `P8-10` adds that
@@ -41,18 +45,26 @@ web app opens it with the browser's `EventSource`, with credentials. The server 
 WebSocket would add a protocol, a proxy upgrade and a library without a benefit. One stream per
 visible tab carries every kind of update; the web app opens no other.
 
-### 2. The events say what changed, not the new state
+### 2. An event says what changed, except a chat message, which it carries
 
-An event names a change and carries no game state:
+- `journal` (data `{}`): rows were added to the journal of the stream's player. It carries no game
+  state.
+- `chat` (data `{ "message": {...}, "previous_id": ... }`): a message was posted to the world chat.
 
-- `journal` (data `{}`): rows were added to the journal of the stream's player.
-- `hub_prices` (data `{ "hub_ids": [...] }`): the prices of these hubs moved.
+Their schemas are `streamEventSchemas` of `@beltwork/contracts`.
 
-Their schemas are `streamEventSchemas` of `@beltwork/contracts`. On an event the web app loads
-its data again through the routes it already polls. The stream therefore never duplicates a read
-model, never needs an authorisation of its own per row, never sends a body larger than the 8000
-bytes `NOTIFY` allows, and a missed event costs only freshness: the next load reads the whole
-state. This is also what makes polling a complete fallback (section 6).
+On a `journal` event the web app loads the new entries through their route. The stream therefore
+never duplicates a read model, never needs an authorisation of its own per row, never sends a body
+larger than the 8000 bytes `NOTIFY` allows, and a missed event costs only freshness: the next load
+reads the whole state.
+
+A chat message has none of these costs: it is at most 280 characters, never changes and is the same
+for every player but for `is_own`, which each stream gets for its own player. Without it in the
+event, each message would make every open browser send a request at the same moment. `previous_id`
+is the id of the message just before it, read under the lock that orders the posts. A browser
+appends the message when it holds that one; otherwise it missed something, and loads what follows
+the last message it holds. Ids alone would not show a gap, since a post that rolled back uses one
+up.
 
 ### 3. Notifications in the transaction of the write
 
@@ -62,12 +74,12 @@ The adapters that write the data send a notification on the PostgreSQL channel
 
 - `DrizzleStationJournal.append` sends `{ "kind": "journal", "player_id": ... }` when it writes at
   least one row;
-- `DrizzleHubRepository.insertCommodity`, `updateParameters` and `updateStock` send
-  `{ "kind": "hub_prices", "hub_id": ... }`.
+- `postChatMessage` sends the kind `chat` with the `message`, its `previous_id` and the `author_id`,
+  which sets `is_own` and never reaches a browser.
 
 PostgreSQL delivers a notification only when its transaction commits, in commit order, and
 delivers the same payload sent twice in one transaction once. So a rolled-back write is never
-announced, a trip of several lines announces its hub once, and a browser that loads after an
+announced, and a browser that loads after an
 event reads the committed state. It does not matter which process wrote: the worker's writes are
 announced like the API's. The notification is sent from the adapters, not from a database
 trigger, so that it is visible in the code next to the write it announces and needs no migration.
@@ -80,10 +92,7 @@ connects when the first stream opens. `LiveUpdateStreams` (`http/live-update-str
 the open streams of the process and pushes to them:
 
 - a `journal` notification to the streams of its player only;
-- a `hub_prices` notification to every stream. The first change is sent at once; the changes that
-  come within `STREAM_HUB_PRICES_INTERVAL_MS` (default 2000) of the last event are sent together
-  when that time ends, with every hub that changed, so a burst of trades makes each browser load
-  the hubs once.
+- a `chat` notification to every stream, at once.
 
 When the listening connection is lost, the notifications sent meanwhile are lost too, so every
 open stream is closed. Each browser opens its stream again after the `retry:` delay and loads its
@@ -132,21 +141,25 @@ fails, or does not answer within the same time, loses the connection like an err
 
 `LiveUpdatesProvider` (`features/liveUpdates`) holds the stream in the authenticated shell and
 reports its status: `unavailable` (no `EventSource`), `closed`, `connecting` or `open`. The stream
-is open only while the page is visible, like the polls. A feed polls in every status but `open`:
+is open only while the page is visible, like the polls.
 
-- `useLiveFeed` is `usePollingFeed` with its interval stopped while the stream is open, and a load
-  at every event the feed names. When the stream opens, the feed loads once, since a change made
-  before the stream listened would otherwise be missed; when it closes or breaks, the feed loads at
-  once and polls again. No feed uses it today (see the next item).
+- `useLiveFeed` is `usePollingFeed` with its interval stopped while the stream is open. When the
+  stream opens, the feed loads once, since a change made before the stream listened would otherwise
+  be missed; when it closes or breaks, the feed loads at once and polls again. The world chat uses
+  it.
 - The market feed (`useMarketFeed`: the hubs, the trips and the wallet, which the market page, the
   map and the Trade Dock panel read) follows neither the stream nor a poll. It loads when its page
   opens, and the market page loads it again when the player presses `New trip` after a sent trip.
   Hub volumes are meant to be large enough that a price moves slowly, and the review of a trip
   prices it again on the server and refuses a line worse than its limit, so a table a few minutes
-  old costs no bad trade. A first version loaded the market at every `hub_prices` and `journal`
-  event, and while the stream was closed polled it every 10 seconds; on a busy server that reloaded
-  the page almost without pause, since every trade on any hub and every settle of the player's
-  station announced a change.
+  old costs no bad trade. A first version loaded the market at every `journal` event and at every
+  event of a hub price change (`hub_prices`, removed since), and while the stream was closed polled
+  it every 10 seconds; on a busy server that reloaded the page almost without pause, since every
+  trade on any hub and every settle of the player's station announced a change.
+- The contracts feed (`useContractsFeed`: the contracts page, the trip to the cycler and the
+  cycler's panel on the map) works the same way: it loads when its page or panel opens, after the
+  player's own delivery and at `New trip`. The deliveries of other players show at the next load,
+  and the review and the commit check the demand left of a contract on the server.
 - `JournalNotificationsProvider` loads the new entries at each `journal` event, besides the station
   refreshes it already followed.
 - A broken stream is opened again by the browser after the `retry:` delay (`STREAM_RETRY_MS`, 5
@@ -158,8 +171,7 @@ is open only while the page is visible, like the polls. A feed polls in every st
 
 - The market page and the trade panels show the prices of the moment they opened, or of the last
   `New trip`, and send no request while the player watches them. A price change made by another
-  player meanwhile shows only at the review of a trip. The `hub_prices` event therefore has no
-  consumer in the web app today; it is kept for a later feed that needs it. The journal banners
+  player meanwhile shows only at the review of a trip. The journal banners
   appear when the worker writes the entry, even before the browser's own refresh at the station's
   next change.
 - Every API process holds one more database connection while any stream is open, and one open
@@ -184,13 +196,13 @@ is open only while the page is visible, like the polls. A feed polls in every st
   heartbeat. The production stack of `P8-07` meets both: the web app and the API share one origin,
   so `connect-src 'self'` covers the stream, and its Caddy proxy flushes an event stream as it
   comes (`docs/deployment.md`).
-- The contracts page still polls: the progress of a contract moves with other players' deliveries,
-  and no event announces it yet. A `contracts` event written by the delivery commit would follow
-  the same pattern.
-- Rules for later changes: a new writer of `player_journal_entries` or of a hub's stock or
-  parameters must go through the adapters above (or send the same notification in its
+- The progress of a contract on an open page is that of its last load. A `contracts` event written
+  by the delivery commit could refresh it if that is ever wanted.
+- Rules for later changes: a new writer of `player_journal_entries` or `chat_messages` must go
+  through the code above (or send the same notification in its
   transaction); a new event is added to `streamEventSchemas` first; and a new feed that the stream
-  replaces uses `useLiveFeed`, so it keeps its polling fallback.
+  replaces uses `useLiveFeed`, so it keeps its polling fallback. An event carries its data only when
+  the data is small, does not change and is the same for every player who receives it.
 
 ## Alternatives considered
 
@@ -200,13 +212,13 @@ is open only while the page is visible, like the polls. A feed polls in every st
 - **WebSocket (D12, option c).** The browser sends nothing on this channel, so a two-way protocol
   adds an upgrade path through every proxy, a library and a message protocol of its own, for no
   benefit over a stream of text events with automatic reconnection.
-- **Events that carry the new state** (the journal rows, the new prices). They would duplicate the
-  read models of the journal and the hubs in a second format, need the authorisation of each row
-  in the stream, hit the 8000-byte limit of `NOTIFY` for a trip of many lines, and still need a
-  full load after every gap. A short event followed by the usual request has none of these costs.
+- **Events that carry the new game state** (the journal rows, the new prices). They would duplicate
+  the read models of the journal and the hubs in a second format, need the authorisation of each row
+  in the stream, hit the 8000-byte limit of `NOTIFY` for a trip of many lines, and still need a full
+  load after every gap. A short event followed by the usual request has none of these costs.
 - **A database trigger that sends the notifications.** It would catch every writer, including SQL
   run by hand, but it moves behaviour into a migration where a reader of the adapter does not see
-  it. Both tables have a single writer in the code, so the adapters send it.
+  it. Each table has a single writer in the code, which sends it.
 - **Polling the database from the API instead of `LISTEN`.** It would need a change feed (a
   sequence or a timestamp per row) and a poll per process, and would add the latency it is meant
   to remove.
