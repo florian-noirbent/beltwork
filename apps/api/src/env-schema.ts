@@ -103,7 +103,7 @@ function runsWorkerInProcess(values: {
 
 /**
  * Whether the messages players post to the world chat are checked: `CHAT_MODERATION_ENABLED` when
- * it is set, otherwise `true` in production only.
+ * it is set, otherwise `true` in every environment but `test`.
  *
  * @param values The raw flag (`undefined` when not set) and `NODE_ENV`.
  * @returns The resolved flag.
@@ -113,7 +113,7 @@ function moderatesChat(values: {
   NODE_ENV: 'development' | 'test' | 'production'
 }): boolean {
   return values.CHAT_MODERATION_ENABLED === undefined
-    ? values.NODE_ENV === 'production'
+    ? values.NODE_ENV !== 'test'
     : values.CHAT_MODERATION_ENABLED === 'true'
 }
 
@@ -124,9 +124,8 @@ function moderatesChat(values: {
  * Outside production every variable has a default that suits local development: the default
  * session secret, open metrics, and CORS that reflects any origin. In production the process
  * refuses to start with the default (or a short) session secret, without a `METRICS_TOKEN` of at
- * least 32 characters, without `WEB_APP_URL`, the only origin CORS then allows, with
- * `TEST_CLOCK_ENABLED`, or without a `TYPESAFE_API_KEY` unless `CHAT_MODERATION_ENABLED` is
- * `false`.
+ * least 32 characters, without `WEB_APP_URL`, the only origin CORS then allows, or with
+ * `TEST_CLOCK_ENABLED`.
  */
 const envSchema = z
   .object({
@@ -211,20 +210,21 @@ const envSchema = z
     CHAT_MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
     /**
      * Whether Jev, TypeSafe's decision model, checks the text of each message a player posts to the
-     * world chat before it is stored (`JevChatModerator`). Defaults to `true` in production and to
-     * `false` in development and test. When it is on, `TYPESAFE_API_KEY` is required. Resolved
-     * below, once `NODE_ENV` is known.
+     * world chat before it is stored (`JevChatModerator`). Defaults to `true`, in development too,
+     * and to `false` in test, where no request may leave the machine. When it is on without a
+     * `CHAT_MODERATION_API_KEY`, the game runs but no chat message can be posted. Resolved below,
+     * once `NODE_ENV` is known.
      */
     CHAT_MODERATION_ENABLED: booleanFlagSchema,
-    /** API key of TypeSafe, or of the gateway `TYPESAFE_BASE_URL` names. */
-    TYPESAFE_API_KEY: z.preprocess(emptyAsUnset, z.string().optional()),
-    /** Root of the API that serves Jev, without `/v1/systemone`: TypeSafe or a gateway to it. */
-    TYPESAFE_BASE_URL: z.preprocess(
+    /** API key of the service at `CHAT_MODERATION_BASE_URL`. */
+    CHAT_MODERATION_API_KEY: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** Root of the API that serves Jev, without `/v1/systemone`: Runware, or another provider. */
+    CHAT_MODERATION_BASE_URL: z.preprocess(
       emptyAsUnset,
-      z.url({ protocol: /^https?$/ }).default('https://api.typesafe.ai'),
+      z.url({ protocol: /^https?$/ }).default('https://api.runware.ai'),
     ),
-    /** The Jev model that checks the chat, as the API at `TYPESAFE_BASE_URL` names it. */
-    CHAT_MODERATION_MODEL: z.preprocess(emptyAsUnset, z.string().default('jev-latest')),
+    /** The Jev model that checks the chat, as the API at `CHAT_MODERATION_BASE_URL` names it. */
+    CHAT_MODERATION_MODEL: z.preprocess(emptyAsUnset, z.string().default('typesafe:jev@1.16')),
     /**
      * The probability, from 0 to 1, from which a problem Jev sees in a message refuses it. Lower
      * refuses more messages, harmless ones included.
@@ -353,15 +353,6 @@ const envSchema = z
         code: 'custom',
         path: ['BOTS_CONSOLE_TOKEN'],
         message: 'must be set when BOTS_CONSOLE_PORT is: the console names the bot accounts',
-      })
-    }
-
-    if (moderatesChat(values) && values.TYPESAFE_API_KEY === undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['TYPESAFE_API_KEY'],
-        message:
-          'must be set to check the world chat: set it, or CHAT_MODERATION_ENABLED=false to post messages unchecked',
       })
     }
 

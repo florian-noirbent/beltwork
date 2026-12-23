@@ -50,11 +50,11 @@ x-api-environment: &api-environment
   WEB_APP_URL: https://${BELTWORK_DOMAIN:?required, the domain players open, such as beltwork.example.com}
   # Google sign-in: the same client id the web image was built with (VITE_GOOGLE_CLIENT_ID).
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-  # The check of the messages players post to the world chat. While it is on, the API refuses to
-  # start without a key.
+  # The check of the messages players post to the world chat. While it is on, no
+  # message can be posted without a key.
   CHAT_MODERATION_ENABLED: ${CHAT_MODERATION_ENABLED:-true}
-  TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
-  TYPESAFE_BASE_URL: ${TYPESAFE_BASE_URL:-}
+  CHAT_MODERATION_API_KEY: ${CHAT_MODERATION_API_KEY:-}
+  CHAT_MODERATION_BASE_URL: ${CHAT_MODERATION_BASE_URL:-}
   CHAT_MODERATION_MODEL: ${CHAT_MODERATION_MODEL:-}
   CHAT_MODERATION_THRESHOLD: ${CHAT_MODERATION_THRESHOLD:-}
   # The proxy is the only way in, and it replaces any X-Forwarded-For a client sends with the
