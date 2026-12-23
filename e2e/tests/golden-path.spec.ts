@@ -47,7 +47,7 @@ const MINUTES: ClockStepping = { stepSeconds: 60, maxSteps: 30 }
 const HOUR: ClockStepping = { stepSeconds: 120, maxSteps: 30 }
 
 /** Rig trips the test allows before it decides the belt cannot pay for the first buildings. */
-const MAX_RIG_TRIPS = 6
+const MAX_RIG_TRIPS = 12
 
 /**
  * The golden path of the MVP (roadmap item `P8-04`): a new player starts, mines, refines, sends a

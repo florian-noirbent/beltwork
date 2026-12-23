@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest'
 import type { Point } from '../geometry/point.js'
 import { seededRandom01 } from '../random/seeded.js'
 import { findConstrainedPoint, findPointWithFallback, isFarEnoughFromPoints } from './placement.js'
-import { asteroidSpawnRules, stationSpawnRules, type SpawnDistances } from './spawn-rules.js'
+import {
+  asteroidSpawnRules,
+  stationSpawnBounds,
+  stationSpawnRules,
+  type SpawnDistances,
+} from './spawn-rules.js'
 
 const distances: SpawnDistances = {
   minHubDistance: 500,
@@ -27,6 +32,34 @@ describe('spawn rules', () => {
         { points: occupied.asteroids, minDistance: 250 },
       ],
     })
+  })
+
+  it('moves every side of the station area inwards by the border distance', () => {
+    const world = { minX: -100, maxX: 900, minY: 0, maxY: 2_000 }
+    expect(stationSpawnBounds(world, 150)).toEqual({ minX: 50, maxX: 750, minY: 150, maxY: 1_850 })
+    expect(stationSpawnBounds(world, 0)).toEqual(world)
+  })
+
+  it('keeps the border distance in the fallback, which drops the station and asteroid distances', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 500 }), seedArbitrary, (border, seed) => {
+        const { point, usedFallback } = findPointWithFallback({
+          worldBounds: stationSpawnBounds(worldBounds, border),
+          maxAttempts: MAX_ATTEMPTS,
+          // The asteroid at the centre keeps stations out of the whole world.
+          ...stationSpawnRules(
+            { ...distances, minHubDistance: 0, minStationToAsteroidDistance: WORLD_SIZE },
+            { hubs: [], stations: [], asteroids: [{ x: WORLD_SIZE / 2, y: WORLD_SIZE / 2 }] },
+          ),
+          random01: seededRandom01(seed),
+        })
+        expect(usedFallback).toBe(true)
+        for (const coordinate of [point.x, point.y]) {
+          expect(coordinate).toBeGreaterThanOrEqual(border)
+          expect(coordinate).toBeLessThanOrEqual(WORLD_SIZE - border)
+        }
+      }),
+    )
   })
 
   it('keeps an asteroid away from hubs, stations and other asteroids', () => {

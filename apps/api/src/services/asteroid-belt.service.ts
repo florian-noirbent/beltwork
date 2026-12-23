@@ -3,7 +3,8 @@ import type { GameCatalog } from '@beltwork/game-config'
 import { eq, sql } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.js'
-import { asteroid, domainEvents, stations } from '../db/schema.js'
+import { asteroid, domainEvents, players, stations } from '../db/schema.js'
+import { isActiveStation } from '../infra/station-activity.js'
 import { mapRules, spawnDistances } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { WORLD_EVENT_SCOPE } from './domain-events/event-scope.js'
@@ -14,7 +15,7 @@ import { WORLD_EVENT_SCOPE } from './domain-events/event-scope.js'
  * guarantee first when it is on, through `planAsteroidBeltTopUp` of `@beltwork/domain`. The world
  * bootstrap runs one, and the world-scoped event `world.asteroid_belt.top_up.v1` runs the others:
  * one row of it repeats every `top_up_interval_sec`, and a mining launch that depletes an asteroid,
- * or the creation of a station while the guarantee is on, inserts a row that runs once, at once.
+ * or the creation or the return of a station while the guarantee is on, inserts a row that runs once, at once.
  */
 
 /** Event type of the belt top-up, a world-scoped event. */
@@ -23,11 +24,16 @@ export const ASTEROID_BELT_TOP_UP_EVENT_TYPE = 'world.asteroid_belt.top_up.v1'
 /**
  * The triggers of a top-up event row that runs once, with the row they name: `depletion` after a
  * launch reserved the last units of an asteroid, `station_created` after a station was created
- * while the station scan guarantee is on. The one row that repeats has the trigger `schedule`.
+ * while the station scan guarantee is on, `station_returned` after the player of a hidden station
+ * came back while it is on. The one row that repeats has the trigger `schedule`.
  */
 export type AsteroidBeltTopUpRequest =
   | { readonly trigger: 'depletion'; readonly asteroidId: string; readonly at: Date }
-  | { readonly trigger: 'station_created'; readonly stationId: string; readonly at: Date }
+  | {
+      readonly trigger: 'station_created' | 'station_returned'
+      readonly stationId: string
+      readonly at: Date
+    }
 
 /** What `topUpAsteroidBelt` needs: the database and the catalog. */
 export type AsteroidBeltServices = Pick<AppServices, 'db' | 'catalog'>
@@ -64,7 +70,8 @@ export function asteroidBeltTopUpSeed(beltSeed: string, at: Date): string {
  * Tops the belt up inside the caller's transaction. It first takes the `asteroidBeltTopUp`
  * advisory lock (`db/advisory-locks.ts`), so concurrent top-ups are serialized: two cannot both
  * see the belt below target and overfill it, and the second sees the asteroids of the first. It
- * reads the stations and the asteroids without a lock and inserts the new asteroids, dated at
+ * reads the active stations (`isActiveStation`: a hidden one neither keeps asteroids away nor gets
+ * the guarantee) and the asteroids without a lock and inserts the new asteroids, dated at
  * `at`. It locks no station and no asteroid row (ADR-0003, section 5). When the guarantee is off
  * and the belt is at or above target, it reads only the count and inserts nothing, so running it
  * again changes nothing.
@@ -104,6 +111,8 @@ export async function topUpAsteroidBeltInTransaction(
   const stationRows = await tx
     .select({ id: stations.id, x: stations.x, y: stations.y })
     .from(stations)
+    .innerJoin(players, eq(players.id, stations.playerId))
+    .where(isActiveStation(at, mapConfig))
 
   const plan = planAsteroidBeltTopUp({
     seed: asteroidBeltTopUpSeed(seed, at),

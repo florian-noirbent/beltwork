@@ -3,10 +3,10 @@ import { loadApiGameConfig, type ApiGameConfig } from './game-config.js'
 import type { AppLogger } from './types/api.js'
 
 /**
- * The two long-running processes of the API workspace: the HTTP API (`index.ts`) and the worker
- * (`worker.ts`). The name starts their boot error message.
+ * The long-running processes of the API workspace: the HTTP API (`index.ts`), the worker
+ * (`worker.ts`) and the bots (`bots.ts`). The name starts their boot error message.
  */
-export type ProcessName = 'API' | 'Worker'
+export type ProcessName = 'API' | 'Worker' | 'Bots'
 
 /** Signals that start a graceful shutdown: `docker stop` sends SIGTERM, Ctrl+C sends SIGINT. */
 export const SHUTDOWN_SIGNALS = ['SIGTERM', 'SIGINT'] as const

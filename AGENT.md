@@ -40,14 +40,17 @@ documents that match the code matter as much as features.
   hub and asteroid, and the week's Aldrin Cycler on its path. A player can scan an asteroid within the range of the station's built scanner, which
   grows with the scanner's level (`409 scanner_required`, `409 out_of_range`, decision D18), send
   mining rigs to an asteroid they have scanned (`409 scan_required`) from the mining docks (the
-  docks level sets how many rigs can be out at once), and recall a rig. The map draws the scan
+  docks level sets how many rigs can be out at once and how much each carries: the first trips are
+  small and fast), and recall a rig. The map draws the scan
   range around the station and rings the asteroids inside it, and the asteroid panel previews the
   haul and the round trip of a rig sent now and says why a scan or a launch is disabled (`P5-06`).
   A rig flies out, mines at a rate scaled by the docks level and the asteroid's yield (`P5-02`),
   flies back, and its haul, fixed at launch ([ADR-0010](docs/adr/0010-mining-reservation.md)), is
   split into resources by the asteroid's composition. Asteroids deplete, and the
   belt replaces them: a world-scoped event tops it up to its target when a launch empties an
-  asteroid and every hour (`P5-04`).
+  asteroid and every hour (`P5-04`). A station whose player has not connected for 30 days is hidden
+  from the map and frees its place; when the player comes back, it stands at the closest valid
+  position to its old one.
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
   `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
@@ -61,6 +64,8 @@ documents that match the code matter as much as features.
   takes its volume ([ADR-0007](docs/adr/0007-station-constraints.md), section 8). While the
   inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the
   factory rules of the domain start no cycle, but nothing is lost: a rig's cargo arrives in full.
+  The player can discard goods for nothing to make room (`POST /v1/station/inventory/discard`, the
+  "Discard" button of the storage panel), so goods that no hub buys never block a station for good.
   A station without storage has no capacity; a new station has storage from the start. The web
   client's status bar shows the use against the capacity (`P4-06`), and its asteroid panel names
   the cause of a launch refused with `storage_full`.
@@ -166,10 +171,23 @@ documents that match the code matter as much as features.
 
 - **Net worth leaderboard.** The leaderboard page (`/leaderboard`, `GET /v1/leaderboard`) ranks
   every player by net worth: credits, goods and the paid building levels at their base value
-  ([ADR-0012](docs/adr/0012-net-worth-leaderboard.md), Proposed, `P7-08`). Each settle stores its
+  ([ADR-0012](docs/adr/0012-net-worth-leaderboard.md), `P7-08`). Each settle stores its
   station's net worth in `station_net_worth`, the world bootstrap counts every row again at the
   config's values, and the board reads the stored rows through an index on every request, with no
   cache.
+
+- **World chat.** Every page of the shell has a chat bar at the bottom, which opens one conversation
+  shared by all players (`GET` and `POST /v1/chat/messages`). A message is plain text of at most 280
+  characters under the author's display name, checked by the Jev decision model before it is posted. A player may post 5 per 30 seconds, and messages are
+  deleted after 30 days. New ones arrive through the live update stream.
+
+- **Bot players.** A separate process (`apps/api/src/bots.ts`, `npm run dev:bots`) plays bot players
+  while fewer than 50 real players are active a day
+  ([ADR-0015](docs/adr/0015-bot-players.md)). It creates and retires them, plans their sessions from
+  the profiles of `gameconfig/bots.json`, and plays each session (`packages/bots`) through the public
+  API, injected in process. `bot_players` is the only place that tells a bot from a player: never read
+  it in a route or show it to a player. Players get no notice that bots exist, and a bot tells the
+  truth about being driven by an AI when it is asked directly.
 
 The map draws the week's cycler on its path from side to side, moved in the browser with
 `cyclerPosition` of the domain and no request, and the freighters of delivery trips on their way to
@@ -204,8 +222,8 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
   lint rule forbids `Date.now()`, `new Date()` without arguments and the database clock.
 - The server never pushes state: updates reach the browser when a page loads, after a command,
   and when the web client refreshes at the station's next change (`next_change_at` of the
-  snapshot, `P3-08`). The live update stream (ADR-0014) only tells the browser that the journal or
-  a hub's prices changed, and the browser reads the new state through the usual routes; polling
+  snapshot, `P3-08`). The live update stream (ADR-0014) only tells the browser that the journal,
+  a hub's prices or the world chat changed, and the browser reads the new state through the usual routes; polling
   stays the fallback. There is no WebSocket.
 
 ## Stack
@@ -225,6 +243,8 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
   game outcomes.
 - `apps/api`: HTTP API and domain event processing. It owns the database schema and the
   migrations, and it is the only part that talks to the database.
+- `packages/bots`: the behaviour of a bot player, with no I/O of its own. The bots process of
+  `apps/api` implements its ports (`docs/architecture.md`, section 4.23).
 - `packages/game-config`: schemas, typed catalog and loader for `gameconfig/*.json`.
 - `packages/contracts`: Zod schemas and types for every HTTP request, response and error body.
 - `packages/domain`: pure game rules, with no I/O, clock or random source of their own. It holds

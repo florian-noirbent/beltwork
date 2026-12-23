@@ -3,6 +3,7 @@ WORKDIR /app
 
 FROM base AS deps
 COPY package*.json ./
+COPY packages/bots/package.json ./packages/bots/
 COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/domain/package.json ./packages/domain/
 COPY packages/game-config/package.json ./packages/game-config/
@@ -18,6 +19,7 @@ COPY . .
 RUN npm run build --workspace @beltwork/contracts \
   && npm run build --workspace @beltwork/game-config \
   && npm run build --workspace @beltwork/domain \
+  && npm run build --workspace @beltwork/bots \
   && npm run build --workspace @beltwork/api
 # db:reset wipes a database: it is a development command, so the image does not ship it.
 RUN rm apps/api/dist/scripts/dbReset.js* apps/api/dist/db/reset.js*
@@ -28,6 +30,7 @@ RUN rm apps/api/dist/scripts/dbReset.js* apps/api/dist/db/reset.js*
 # (husky) is a devDependency.
 FROM base AS prod-deps
 COPY package*.json ./
+COPY packages/bots/package.json ./packages/bots/
 COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/domain/package.json ./packages/domain/
 COPY packages/game-config/package.json ./packages/game-config/
@@ -36,6 +39,7 @@ COPY apps/web/package*.json ./apps/web/
 COPY e2e/package.json ./e2e/
 RUN npm ci --omit=dev --ignore-scripts \
   --workspace @beltwork/api \
+  --workspace @beltwork/bots \
   --workspace @beltwork/contracts \
   --workspace @beltwork/domain \
   --workspace @beltwork/game-config
@@ -46,12 +50,14 @@ ENV NODE_ENV=production
 # The API validates every file in this directory at boot and refuses to start on an error.
 ENV GAME_CONFIG_DIR=/app/gameconfig
 COPY package*.json ./
+COPY packages/bots/package.json ./packages/bots/
 COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/domain/package.json ./packages/domain/
 COPY packages/game-config/package.json ./packages/game-config/
 COPY apps/api/package*.json ./apps/api/
 # node_modules/@beltwork/<package> is a workspace symlink to packages/<package>.
 COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=build /app/packages/bots/dist ./packages/bots/dist
 COPY --from=build /app/packages/contracts/dist ./packages/contracts/dist
 COPY --from=build /app/packages/domain/dist ./packages/domain/dist
 COPY --from=build /app/packages/game-config/dist ./packages/game-config/dist

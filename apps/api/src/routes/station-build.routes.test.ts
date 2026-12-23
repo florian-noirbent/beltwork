@@ -21,7 +21,7 @@ const T0 = TEST_CLOCK_START.getTime()
  */
 const LIFE_SUPPORT_COST = { metals: 35, conductors: 20, water: 80 }
 const LIFE_SUPPORT_DURATION_MS = 140_000
-const STARTING_KIT = { carbon_materials: 15, conductors: 25, metals: 50, water: 200 }
+const STARTING_KIT = { carbon_materials: 15, conductors: 45, metals: 50, water: 200 }
 /**
  * How long built life support takes to burn the 120 water the build leaves, at 0.001 units per
  * second (`operational_rules.consumes_per_sec`, ADR-0007, section 6): 120 000 seconds.

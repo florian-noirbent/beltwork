@@ -19,6 +19,7 @@ import { scanAsteroid } from '../application/scan-asteroid.js'
 import { asteroid, players, scannedAsteroids, stationBuildings, stations } from '../db/schema.js'
 import { DrizzleAsteroidScans } from '../infra/asteroid-scans.js'
 import { isOnMap } from '../infra/map-asteroids.js'
+import { isActiveStation } from '../infra/station-activity.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { contractPorts } from './contract.service.js'
@@ -78,9 +79,10 @@ function inArea(position: { x: PgColumn; y: PgColumn }, area: MapBoundingBox | n
 /**
  * Reads the stations in the scope's area, each named after its owner and with its visual tier, in
  * one query that joins `players` and sums the built levels of the station's buildings in a
- * subquery (a building under construction is at level 0 and adds nothing).
+ * subquery (a building under construction is at level 0 and adds nothing). A station whose player
+ * has not connected for a month is left out (`isActiveStation`).
  */
-export const readMapStations: MapReader<MapStation[]> = async ({ db, catalog }, { area }) => {
+export const readMapStations: MapReader<MapStation[]> = async ({ db, catalog }, { area, at }) => {
   const rows = await db
     .select({
       id: stations.id,
@@ -91,7 +93,7 @@ export const readMapStations: MapReader<MapStation[]> = async ({ db, catalog }, 
     })
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
-    .where(inArea(stations, area))
+    .where(and(isActiveStation(new Date(at), mapRules(catalog)), inArea(stations, area)))
   const tiers = catalog.config.buildings.station_tiers
   return rows.map(({ totalLevels, ...station }) => ({
     ...station,

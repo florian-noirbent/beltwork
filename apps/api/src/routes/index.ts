@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type { AppServices } from '../types/api.js'
 import { registerAuthRoutes } from './auth.routes.js'
 import { registerCatalogRoutes } from './catalog.routes.js'
+import { registerChatRoutes } from './chat.routes.js'
 import { registerContractRoutes } from './contract.routes.js'
 import { registerHealthRoutes } from './health.routes.js'
 import { registerHubRoutes } from './hub.routes.js'
@@ -41,6 +42,7 @@ export function registerApiRoutes(app: FastifyInstance, services: AppServices): 
   registerContractRoutes(app, services)
   registerLeaderboardRoutes(app, services)
   registerObjectiveRoutes(app, services)
+  registerChatRoutes(app, services)
   registerStreamRoutes(app, services)
   if (services.testClock !== null) {
     registerTestClockRoutes(app, services.testClock)

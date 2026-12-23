@@ -527,7 +527,8 @@ day, in these words:
 The roadmap applies the answer as follows.
 
 1. **The target band is accepted (question 1, D27).** A contract filled in the last 15 percent of
-   the week counts as on target and is repeated unchanged (`target_fill_permille` 850).
+   the week counts as on target and is repeated unchanged (`target_fill_permille` 850). On 2026-12-22
+   the owner widened the band to the last 30 percent (700).
 2. **Prices move between 0.5 and 2 times the base value (question 2, D27).** `min_price_permille`
    becomes 500 and `max_price_permille` 2000, and the first contract of a template starts at the
    base value. The roadmap reads the range as a clamp, as the question did: at a limit of the range
@@ -2680,9 +2681,9 @@ multiplies its importance.
   requires one, or whether a player in that case is expected to upgrade the scanner. The item
   built the first option as a config rule, `asteroid_spawn_rules.station_scan_guarantee`
   (`enabled`, `min_asteroids`), and left it off (`false`, `1`), which keeps the behaviour of the
-  scope above: the top-up fills the belt to its target and promises nothing near a station. Turning
-  it on is a config change. Whether to turn it on, and with which count, is an open question for
-  the owner; the counts are content values for the balancing pass (`P7-12`).
+  scope above: the top-up fills the belt to its target and promises nothing near a station. The owner
+  turned it on with one asteroid on 2026-12-22, together with a smallest distance between a new
+  station and the borders of the map (`station_spawn_rules.min_border_distance`).
 - **As built:** `packages/domain/src/world/asteroid-generation.ts` holds the generator that
   `apps/api/src/map/asteroid-spawn.ts` held, which is deleted: `selectWeightedTemplate` and
   `planAsteroidBeltTopUp`, a pure function of a seed, the config values and the map (stations with
@@ -3252,7 +3253,8 @@ The **reference value** of a template is the `base_value_credits` of its resourc
 `rig_kits`). The price range in credits is `p_min = ceil(reference * min_price_permille / 1000)` and
 `p_max = floor(reference * max_price_permille / 1000)`: 1,500 to 6,000 credits for `station_parts`
 and 1,200 to 4,800 for `rig_kits`. The cycler has no speed and no path length in the config: both
-follow from the map and the week (point 2). The map itself stays in `map.json`.
+follow from the map and the week (point 2). The map itself stays in `map.json`. The owner later
+lowered `target_fill_permille` to 700 and removed `sink_faucet_target` (2026-12-22).
 
 **4. Size and reward: the weekly controller (D27).** The owner decided the rule on 2026-12-14: a
 contract is a large demand that takes most of the week to complete, and it is balanced automatically
@@ -5753,35 +5755,36 @@ The MVP is built with a recommended answer for each of these, so none of them bl
 are gathered here so that the owner can answer them in one place. Each names where its detail
 lives.
 
-### 16.1 Records that await acceptance
+### 16.1 Records that awaited acceptance
 
-1. **ADR-0012, net worth leaderboard (`P7-08`), status Proposed.** Accept it, and say whether a
-   net worth board belongs in the MVP at all: MVP criterion 21 names only the contract
-   leaderboards. Two consequences of the record need the owner's view. Net worth counts goods at
-   their base value, so buying below it raises a player's net worth (water at Tranquility Relay was
-   asked about 84 against a base value of 100 when the board was built). And the board counts each
-   station as it was last settled, so a station whose owner is away can show factory output up to
-   about twelve hours late; the alternative, simulating every station at each refresh, is rejected
-   in the record for its cost. On 2026-12-17 the owner approved storing the net worth of each
-   station, written by the settle, in place of the computation on read; the record was revised to
-   that design and stays Proposed.
+All three records are decided.
+
+1. **ADR-0012, net worth leaderboard (`P7-08`).** On 2026-12-17 the owner approved storing the net
+   worth of each station, written by the settle, in place of the computation on read, and on
+   2026-12-22 accepted the revised record, with the net worth board kept in the MVP.
 2. **ADR-0013, market abuse guards (`P7-07`).** Decided on 2026-12-17: the owner removed the caps
    per line and per player (`max_trade_ratio`, `max_player_buy_ratio`, `buy_window_hours`) and
    accepted the amended record. The limits of the market come from the price curve and the
    freighters' cargo, number and travel time.
-3. **ADR-0014, live updates over Server-Sent Events (`P8-10`), status Proposed.** Accept the stream
-   as the transport of D12, with polling kept as its fallback.
+3. **ADR-0014, live updates over Server-Sent Events (`P8-10`).** Accepted by the owner on
+   2026-12-22: the stream is the transport of D12, with polling kept as its fallback.
 
 ### 16.2 Balance
 
 1. **The ten questions of the balancing passes.** `gameconfig/README.md` lists them as Q1 to Q10
    ("Questions for the owner" of the review of `P7-12`, and "Findings that no value can fix" of
    `P8-08`): whether hub stock should return towards its target (D21), whether the station scan
-   guarantee should be on (`map.json`, `station_scan_guarantee`, off today), whether a session
+   guarantee should be on (`map.json`, `station_scan_guarantee`), whether a session
    should hold two rig trips, the ratio of sinks to faucets that stays at 0 against
    `sink_faucet_target`, the growth of the money supply, contractors that hold back as a group, a
    storage full of goods that no hub buys, a reward that does not settle in its price range, the
    corner stations' longer trips to the cycler, and the week it takes to reach the contract gate.
+   The owner decided on 2026-12-22: no return of hub stock (Q1), small and fast first trips with a
+   rig cargo that grows with the docks (Q3), no target for the sinks, since credits are only for hub
+   trading (Q4), holding back accepted (Q6), a fill target of 70 percent (Q8) and the gate as it is
+   (Q10). The growth of the money supply (Q5) stays open.
+   Q2 and Q9 were answered on 2026-12-22: the guarantee is on, and no new station starts near a
+   border or in a corner.
 2. **Contract budgets per template or together.** Each template has its own
    `base_budget_credits` (`contracts.json`), so the station parts and the rig kits are sized and
    paid apart; the two together pay 8,100,000 credits per daily active player and week. The
@@ -5796,21 +5799,14 @@ lives.
 
 1. **The slowdown of a running factory cycle.** The factory panel and the snapshot describe the
    station's efficiency now, which is the speed of the next cycle (`slowdown_reason`, ADR-0007,
-   section 7). A cycle that started at full speed keeps its duration, so the panel can say "not at
-   full speed" while the running cycle is at full speed. Showing the speed of the running cycle
+   section 7). A cycle that started at full speed keeps its duration, so while a cycle runs the
+   panel says that the reason counts from the next one. Showing the speed of the running cycle
    means storing its factor or reason with the cycle.
-2. **Smaller points raised in reviews.** Cancelling a construction or an upgrade asks for no
-   confirmation (the refund is full). The "Sell" shortcut of the storage panel picks the hub with
-   the highest bid and ignores the distance. The shell reloads the wallet at every reload of the
+2. **Smaller points raised in reviews.** The shell reloads the wallet at every reload of the
    station snapshot, one small request per factory cycle; carrying the balances in the snapshot
    would remove it. The contract leaderboard pages with an offset cursor, which can shift by a row
    while the contract is open. The delivery quote does not check the freighters, the cargo or the
-   inventory; the commit does (`docs/route.md`, "Delivery Quote"). On a short window (a phone in
-   landscape) the station and map canvases get only the height left under the credits and the
-   status bar, about 130 pixels; a minimum height would make the window scroll instead. The wheel
-   handler of the canvases calls `preventDefault()` on React's passive listener, which does
-   nothing and logs a console error, harmless while those pages cannot scroll. `main` is
-   `h-screen`, so a page taller than the window shows the page background below the first screen.
+   inventory; the commit does (`docs/route.md`, "Delivery Quote").
 
 ### 16.4 Engineering follow-ups
 

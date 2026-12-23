@@ -102,6 +102,22 @@ function runsWorkerInProcess(values: {
 }
 
 /**
+ * Whether the messages players post to the world chat are checked: `CHAT_MODERATION_ENABLED` when
+ * it is set, otherwise `true` in every environment but `test`.
+ *
+ * @param values The raw flag (`undefined` when not set) and `NODE_ENV`.
+ * @returns The resolved flag.
+ */
+function moderatesChat(values: {
+  CHAT_MODERATION_ENABLED?: 'true' | 'false'
+  NODE_ENV: 'development' | 'test' | 'production'
+}): boolean {
+  return values.CHAT_MODERATION_ENABLED === undefined
+    ? values.NODE_ENV !== 'test'
+    : values.CHAT_MODERATION_ENABLED === 'true'
+}
+
+/**
  * Environment schema for API process configuration, shared by the API, the worker
  * (`src/worker.ts`) and the command-line scripts.
  *
@@ -183,6 +199,40 @@ const envSchema = z
      * together when it ends, so a burst of trades makes each browser load the hubs once.
      */
     STREAM_HUB_PRICES_INTERVAL_MS: z.coerce.number().int().positive().default(2_000),
+    /** Messages one player may post to the world chat within `CHAT_POST_WINDOW_SECONDS`. */
+    CHAT_POST_MAX: z.coerce.number().int().positive().default(5),
+    /** Length of the sliding window of `CHAT_POST_MAX`, in seconds. */
+    CHAT_POST_WINDOW_SECONDS: z.coerce.number().int().positive().default(30),
+    /**
+     * How long a message of the world chat is kept, in days. The cleanup event
+     * `world.chat_messages.cleanup.v1` deletes older ones every hour.
+     */
+    CHAT_MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+    /**
+     * Whether Jev, TypeSafe's decision model, checks the text of each message a player posts to the
+     * world chat before it is stored (`JevChatModerator`). Defaults to `true`, in development too,
+     * and to `false` in test, where no request may leave the machine. When it is on without a
+     * `CHAT_MODERATION_API_KEY`, the game runs but no chat message can be posted. Resolved below,
+     * once `NODE_ENV` is known.
+     */
+    CHAT_MODERATION_ENABLED: booleanFlagSchema,
+    /** API key of the service at `CHAT_MODERATION_BASE_URL`. */
+    CHAT_MODERATION_API_KEY: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** Root of the API that serves Jev, without `/v1/systemone`: Runware, or another provider. */
+    CHAT_MODERATION_BASE_URL: z.preprocess(
+      emptyAsUnset,
+      z.url({ protocol: /^https?$/ }).default('https://api.runware.ai'),
+    ),
+    /** The Jev model that checks the chat, as the API at `CHAT_MODERATION_BASE_URL` names it. */
+    CHAT_MODERATION_MODEL: z.preprocess(emptyAsUnset, z.string().default('typesafe:jev@1.16')),
+    /**
+     * The probability, from 0 to 1, from which a problem Jev sees in a message refuses it. Lower
+     * refuses more messages, harmless ones included.
+     */
+    CHAT_MODERATION_THRESHOLD: z.preprocess(
+      emptyAsUnset,
+      z.coerce.number().gt(0).max(1).default(0.7),
+    ),
     /** Reverse proxies whose `X-Forwarded-For` is trusted (`trustProxySchema`). Default: none. */
     TRUST_PROXY: trustProxySchema,
     GOOGLE_CLIENT_ID: z.string().default(''),
@@ -242,6 +292,40 @@ const envSchema = z
       emptyAsUnset,
       z.coerce.number().int().min(1).max(65_535).optional(),
     ),
+    /**
+     * API that the bots' language model is called through (`src/bots.ts`): `anthropic`, the
+     * Messages API, or `openai_compatible`, the chat completions API that OpenAI, Ollama, vLLM and
+     * most local servers offer. Only the bots process reads the `BOTS_*` variables.
+     */
+    BOTS_LLM_PROVIDER: z.enum(['anthropic', 'openai_compatible']).default('anthropic'),
+    /**
+     * Model of the bots, such as `claude-haiku-5-5`. Unset, no model is called: the bots play the
+     * default strategy of their archetype and do not chat.
+     */
+    BOTS_LLM_MODEL: z.preprocess(emptyAsUnset, z.string().optional()),
+    /**
+     * Endpoint of the model, such as `http://localhost:11434/v1`. Unset, the provider's own.
+     * `openai_compatible` has none, and requires it as soon as a model is set.
+     */
+    BOTS_LLM_BASE_URL: z.preprocess(emptyAsUnset, z.url({ protocol: /^https?$/ }).optional()),
+    /** Key of the endpoint. A local server usually needs none. */
+    BOTS_LLM_API_KEY: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** How long one call to the model may take, in milliseconds. */
+    BOTS_LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+    /**
+     * Port of the operator console of the bots process, which shows every bot with its sessions,
+     * actions, prompts and answers, and serves its `/metrics`. Unset, there is none. Never publish
+     * it: it names the accounts that are bots.
+     */
+    BOTS_CONSOLE_PORT: z.preprocess(
+      emptyAsUnset,
+      z.coerce.number().int().min(1).max(65_535).optional(),
+    ),
+    /**
+     * Password of the console (HTTP Basic, any user name). The console does not start without it,
+     * in any environment.
+     */
+    BOTS_CONSOLE_TOKEN: z.preprocess(emptyAsUnset, z.string().min(16).optional()),
   })
   .superRefine((values, context) => {
     if (values.AWAY_SUMMARY_MIN_ABSENCE_SECONDS <= values.LAST_SEEN_THROTTLE_SECONDS) {
@@ -249,6 +333,26 @@ const envSchema = z
         code: 'custom',
         path: ['AWAY_SUMMARY_MIN_ABSENCE_SECONDS'],
         message: 'must be greater than LAST_SEEN_THROTTLE_SECONDS',
+      })
+    }
+
+    if (
+      values.BOTS_LLM_PROVIDER === 'openai_compatible' &&
+      values.BOTS_LLM_MODEL !== undefined &&
+      values.BOTS_LLM_BASE_URL === undefined
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['BOTS_LLM_BASE_URL'],
+        message: 'must be set when BOTS_LLM_PROVIDER is openai_compatible',
+      })
+    }
+
+    if (values.BOTS_CONSOLE_PORT !== undefined && values.BOTS_CONSOLE_TOKEN === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['BOTS_CONSOLE_TOKEN'],
+        message: 'must be set when BOTS_CONSOLE_PORT is: the console names the bot accounts',
       })
     }
 
@@ -309,14 +413,20 @@ const envSchema = z
       })
     }
   })
-  .transform(({ RUN_WORKER_IN_PROCESS, TEST_CLOCK_ENABLED, ...values }) => ({
-    ...values,
-    RUN_WORKER_IN_PROCESS: runsWorkerInProcess({
-      RUN_WORKER_IN_PROCESS,
-      NODE_ENV: values.NODE_ENV,
+  .transform(
+    ({ RUN_WORKER_IN_PROCESS, TEST_CLOCK_ENABLED, CHAT_MODERATION_ENABLED, ...values }) => ({
+      ...values,
+      CHAT_MODERATION_ENABLED: moderatesChat({
+        CHAT_MODERATION_ENABLED,
+        NODE_ENV: values.NODE_ENV,
+      }),
+      RUN_WORKER_IN_PROCESS: runsWorkerInProcess({
+        RUN_WORKER_IN_PROCESS,
+        NODE_ENV: values.NODE_ENV,
+      }),
+      TEST_CLOCK_ENABLED: TEST_CLOCK_ENABLED === 'true',
     }),
-    TEST_CLOCK_ENABLED: TEST_CLOCK_ENABLED === 'true',
-  }))
+  )
 
 /** Parsed and validated environment configuration. */
 export type Env = z.output<typeof envSchema>

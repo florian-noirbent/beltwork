@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import { asteroidsConfigSchema } from './schemas/asteroids.js'
 import { gameAssetsConfigSchema, pageAssetsConfigSchema } from './schemas/assets.js'
 import { blueprintsConfigSchema } from './schemas/blueprints.js'
+import { botsConfigSchema } from './schemas/bots.js'
 import { buildingsConfigSchema } from './schemas/buildings.js'
 import { contractsConfigSchema } from './schemas/contracts.js'
 import { hubsConfigSchema } from './schemas/hubs.js'
@@ -27,6 +28,7 @@ export const GAME_CONFIG_FILES = {
   contracts: { fileName: 'contracts.json', schema: contractsConfigSchema },
   newStation: { fileName: 'new-station.json', schema: newStationConfigSchema },
   objectives: { fileName: 'objectives.json', schema: objectivesConfigSchema },
+  bots: { fileName: 'bots.json', schema: botsConfigSchema },
   gameAssets: { fileName: 'game_assets.json', schema: gameAssetsConfigSchema },
   pageAssets: { fileName: 'page-assets.json', schema: pageAssetsConfigSchema },
 } as const satisfies Record<string, { fileName: string; schema: z.ZodType }>

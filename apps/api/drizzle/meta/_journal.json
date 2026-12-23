@@ -197,6 +197,20 @@
       "when": 1797506270944,
       "tag": "0027_station_net_worth",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797962437552,
+      "tag": "0028_chat_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797965140678,
+      "tag": "0029_bot_players",
+      "breakpoints": true
     }
   ]
 }

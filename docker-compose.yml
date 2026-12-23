@@ -28,6 +28,10 @@ x-api-environment: &api-environment
   # Bearer token of GET /metrics. Production requires one; this public fallback is acceptable for
   # the same reason as the session secret's. Set METRICS_TOKEN before exposing the stack.
   METRICS_TOKEN: ${METRICS_TOKEN:-compose-local-only-metrics-token-not-for-deployment}
+  # Jev checks the world chat, which needs an API key of Runware. Without it the game runs, but no
+  # chat message can be posted. CHAT_MODERATION_ENABLED=false posts messages unchecked.
+  CHAT_MODERATION_ENABLED: ${CHAT_MODERATION_ENABLED:-true}
+  CHAT_MODERATION_API_KEY: ${CHAT_MODERATION_API_KEY:-}
 
 services:
   postgres:
@@ -98,6 +102,31 @@ services:
     environment:
       <<: *api-environment
       WORKER_METRICS_PORT: 9464
+
+  # Optional: the bot players (ADR-0015), started with `docker compose --profile bots up`. A second
+  # instance would wait for the first one to end. The console shows which accounts are bots, so it is
+  # published on 127.0.0.1 only.
+  bots:
+    <<: *api-image
+    profiles: ['bots']
+    command: ['node', 'apps/api/dist/bots.js']
+    restart: unless-stopped
+    # Sessions in progress end first; one may be waiting for its language model.
+    stop_grace_period: 90s
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    environment:
+      <<: *api-environment
+      BOTS_LLM_PROVIDER: ${BOTS_LLM_PROVIDER:-anthropic}
+      BOTS_LLM_MODEL: ${BOTS_LLM_MODEL:-}
+      BOTS_LLM_BASE_URL: ${BOTS_LLM_BASE_URL:-}
+      BOTS_LLM_API_KEY: ${BOTS_LLM_API_KEY:-}
+      BOTS_CONSOLE_PORT: 9465
+      # A public fallback, acceptable for the same reason as the session secret's.
+      BOTS_CONSOLE_TOKEN: ${BOTS_CONSOLE_TOKEN:-compose-local-only-bots-console}
+    ports:
+      - '127.0.0.1:9465:9465'
 
   # Static build served by nginx. VITE_* values are compiled into the bundle, so changing them
   # needs `docker compose build web`.

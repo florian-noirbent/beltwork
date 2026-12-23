@@ -37,6 +37,7 @@ const FILE = {
   contracts: GAME_CONFIG_FILES.contracts.fileName,
   newStation: GAME_CONFIG_FILES.newStation.fileName,
   objectives: GAME_CONFIG_FILES.objectives.fileName,
+  bots: GAME_CONFIG_FILES.bots.fileName,
   gameAssets: GAME_CONFIG_FILES.gameAssets.fileName,
   pageAssets: GAME_CONFIG_FILES.pageAssets.fileName,
 } as const
@@ -409,6 +410,11 @@ export const statReferencesExist: ReferenceRule = {
         file: FILE.asteroids,
         path: ['mining_rules', 'mining_rate_stat'],
         stat: config.asteroids.mining_rules.mining_rate_stat,
+      },
+      {
+        file: FILE.asteroids,
+        path: ['mining_rules', 'rig_cargo_stat'],
+        stat: config.asteroids.mining_rules.rig_cargo_stat,
       },
       {
         file: FILE.asteroids,
@@ -1109,6 +1115,21 @@ export const MAX_HUB_EXCLUSION_SHARE = 0.5
  */
 const HALF_CELL_DIAGONAL = Math.SQRT1_2
 
+/**
+ * An upper bound of the positions that the disks of radius `min_hub_distance` around the hubs
+ * exclude. The sum is at least their number, whatever the overlaps and whatever part of a disk lies
+ * outside the area it is compared with, so the bound is safe without more geometry.
+ */
+function hubExcludedPositionsBound(config: GameConfig): number {
+  const radius = config.map.spawn_constraints.min_hub_distance
+  // A distance of zero excludes nothing, not even the position of the hub.
+  if (radius === 0) {
+    return 0
+  }
+  const widenedRadius = radius + HALF_CELL_DIAGONAL
+  return config.hubs.hubs.length * Math.PI * widenedRadius * widenedRadius
+}
+
 export const hubDistanceLeavesRoom: ReferenceRule = {
   name: 'hub-distance-leaves-room',
   description:
@@ -1116,16 +1137,9 @@ export const hubDistanceLeavesRoom: ReferenceRule = {
   check(config) {
     const { min_x, max_x, min_y, max_y } = config.map.world_bounds
     const radius = config.map.spawn_constraints.min_hub_distance
-    // A distance of zero excludes nothing, not even the position of the hub.
-    if (radius === 0) {
-      return []
-    }
     // The bounds are inclusive, so a side from 0 to 10 has 11 positions.
     const worldPositions = (max_x - min_x + 1) * (max_y - min_y + 1)
-    // The sum is at least the number of positions the disks exclude, whatever the overlaps and
-    // whatever part of a disk lies outside the world, so the bound is safe without more geometry.
-    const widenedRadius = radius + HALF_CELL_DIAGONAL
-    const excludedPositionsBound = config.hubs.hubs.length * Math.PI * widenedRadius * widenedRadius
+    const excludedPositionsBound = hubExcludedPositionsBound(config)
     if (excludedPositionsBound <= MAX_HUB_EXCLUSION_SHARE * worldPositions) {
       return []
     }
@@ -1134,6 +1148,33 @@ export const hubDistanceLeavesRoom: ReferenceRule = {
         file: FILE.map,
         path: ['spawn_constraints', 'min_hub_distance'],
         message: `the ${String(config.hubs.hubs.length)} hubs of ${FILE.hubs} exclude disks of radius ${String(radius)} that can hold up to ${excludedPositionsBound.toFixed(0)} positions, more than ${String(MAX_HUB_EXCLUSION_SHARE)} of the ${String(worldPositions)} positions of the world`,
+      },
+    ]
+  },
+}
+
+export const stationSpawnAreaHasRoom: ReferenceRule = {
+  name: 'station-spawn-area-has-room',
+  description:
+    'station_spawn_rules.min_border_distance of map.json leaves positions inside the world bounds for new stations, and the disks of radius min_hub_distance around the hubs, bounded as in hub-distance-leaves-room, hold at most half of them.',
+  check(config) {
+    const { min_x, max_x, min_y, max_y } = config.map.world_bounds
+    const border = config.map.station_spawn_rules.min_border_distance
+    const width = Math.max(max_x - min_x + 1 - 2 * border, 0)
+    const height = Math.max(max_y - min_y + 1 - 2 * border, 0)
+    const positions = width * height
+    const excluded = hubExcludedPositionsBound(config)
+    if (positions > 0 && excluded <= MAX_HUB_EXCLUSION_SHARE * positions) {
+      return []
+    }
+    return [
+      {
+        file: FILE.map,
+        path: ['station_spawn_rules', 'min_border_distance'],
+        message:
+          positions === 0
+            ? `a distance of ${String(border)} from every side of the world leaves no position for a station`
+            : `a distance of ${String(border)} from every side of the world leaves ${String(positions)} positions for stations, and the disks around the hubs can hold up to ${excluded.toFixed(0)} of them, more than ${String(MAX_HUB_EXCLUSION_SHARE)}`,
       },
     ]
   },
@@ -1587,6 +1628,56 @@ export const assetIdsUnique: ReferenceRule = {
   },
 }
 
+/** The lists of a bot strategy whose entries name a resource in `resource`. */
+const BOT_STRATEGY_RESOURCE_LINES = ['produce', 'sell', 'buy'] as const
+
+export const botStrategiesExist: ReferenceRule = {
+  name: 'bot-strategies-exist',
+  description:
+    'Every default strategy in bots.json names known buildings, at levels they can reach, known resources, and the resources of contracts to deliver.',
+  check(config) {
+    const resources = resourceIds(config)
+    const buildings = buildingIds(config)
+    const maxLevelById = new Map(config.buildings.buildings.map((b) => [b.id, b.max_level]))
+    const contractResources = new IdSet(
+      'contract resource',
+      FILE.contracts,
+      config.contracts.issuers.flatMap((issuer) =>
+        issuer.templates.map((template) => template.resource_id),
+      ),
+    )
+    return Object.entries(config.bots.default_strategies).flatMap(([archetype, strategy]) => {
+      const issue = (path: readonly PropertyKey[], message: string): GameConfigIssue => ({
+        file: FILE.bots,
+        path: ['default_strategies', archetype, ...path],
+        message,
+      })
+      const unknownIn = (ids: IdSet, list: string, entries: readonly string[]) =>
+        entries.flatMap((id, index) => (ids.has(id) ? [] : [issue([list, index], ids.unknown(id))]))
+      return [
+        ...strategy.build.flatMap(({ building, level }, index) => {
+          if (!buildings.has(building)) {
+            return [issue(['build', index, 'building'], buildings.unknown(building))]
+          }
+          const maxLevel = maxLevelById.get(building) ?? 0
+          return level > maxLevel
+            ? [issue(['build', index, 'level'], `level ${level} is above the maximum ${maxLevel}`)]
+            : []
+        }),
+        ...BOT_STRATEGY_RESOURCE_LINES.flatMap((list) =>
+          unknownIn(
+            resources,
+            list,
+            strategy[list].map((line) => line.resource),
+          ),
+        ),
+        ...unknownIn(resources, 'mine', strategy.mine),
+        ...unknownIn(contractResources, 'deliver', strategy.deliver),
+      ]
+    })
+  },
+}
+
 /** Every reference rule, in the order they run. */
 export const REFERENCE_RULES: readonly ReferenceRule[] = [
   startupResourcesExist,
@@ -1614,6 +1705,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   hubCommodityResourcesExist,
   hubPositionsInsideWorld,
   hubDistanceLeavesRoom,
+  stationSpawnAreaHasRoom,
   contractIssuersExist,
   contractResourcesExist,
   contractSeedPricesInRange,
@@ -1624,6 +1716,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   objectiveGoalsReachable,
   objectivesFollowPrerequisites,
   objectivesStayBelowContractGate,
+  botStrategiesExist,
   assetIdsUnique,
 ]
 

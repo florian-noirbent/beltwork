@@ -114,7 +114,8 @@ the hubs net, so that goods sold to a hub and bought back are not a faucet and a
 credits: its faucets are the starting grants, the contract rewards and the hubs' net payout when
 it is positive, and its sinks are the hubs' net intake when it is negative. The gross ratio counts
 every entry as the ledger tags it. Below the table: the range of `sink_faucet_target` and the weeks
-outside it, or a line that the config sets none. Neither the CI test nor the script fails because
+outside it, or a line that the config sets none, as today (credits are only for trading with the
+hubs, owner decision of 2026-12-22). Neither the CI test nor the script fails because
 of the ratio.
 
 ### Delivery trips

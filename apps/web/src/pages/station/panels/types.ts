@@ -54,6 +54,8 @@ export type StationPanelContext = {
   onUpgradeBuilding: (buildingId: string) => Promise<void>
   /** Cancels the running construction or upgrade of a building, with a full refund. */
   onCancelConstruction: (buildingId: string) => Promise<void>
+  /** Throws up to `amount` units of a resource of the inventory away, for nothing. */
+  onDiscardGoods: (resourceKey: string, amount: number) => Promise<void>
   onStartProduction: (buildingId: string, order: ProductionOrder) => Promise<void>
   onStopProduction: (buildingId: string) => Promise<void>
   onRecallMiningOperation: (operationId: string) => Promise<void>

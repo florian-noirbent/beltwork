@@ -101,10 +101,14 @@ function AppRoutes() {
   }
 
   return (
-    <main
-      className={`relative isolate h-screen min-h-0 flex flex-col bg-slate-950 bg-cover bg-center bg-no-repeat p-5 text-slate-100 max-[740px]:p-3 ${screen === 'login' ? 'bw-bg-login' : 'bw-bg-station'}`}
-    >
-      <AmbientBackdrop strength={screen === 'login' ? 1 : 0.45} />
+    <main className="relative isolate flex h-screen min-h-0 flex-col p-5 text-slate-100 max-[740px]:p-3">
+      {/* Fixed to the window, since a page taller than the window overflows `main`. */}
+      <div
+        aria-hidden="true"
+        className={`fixed inset-0 -z-10 bg-slate-950 bg-cover bg-center bg-no-repeat ${screen === 'login' ? 'bw-bg-login' : 'bw-bg-station'}`}
+      >
+        <AmbientBackdrop strength={screen === 'login' ? 1 : 0.45} />
+      </div>
       <div className="relative z-10 min-h-0 flex-1">
         <Routes>
           <Route path="/" element={<Navigate replace to={hasSession ? '/station' : '/login'} />} />

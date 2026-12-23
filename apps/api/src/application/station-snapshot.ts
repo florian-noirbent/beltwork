@@ -58,7 +58,7 @@ export type StationSnapshotContext = {
     | 'rigSlotScaling'
     | 'miningRateScaling'
     | 'miningSpeedUnitsPerMin'
-    | 'cargoUnits'
+    | 'rigCargoScaling'
     | 'moveSpeedUnitsPerMin'
   >
   /**
@@ -158,7 +158,7 @@ function toBuildableBuilding(
 
 /**
  * The level after a placed building's current one, with what reaching it takes
- * ({@link toConstructionLevel}), the constraint stats it changes (`buildingLevelEffects`) and, for
+ * ({@link toConstructionLevel}), the stats it changes (`buildingLevelEffects`) and, for
  * a factory whose next level is above the level that life support allows (`factoryLevelGate`),
  * that gate.
  *
@@ -362,7 +362,7 @@ export function toStationSnapshot(
       : null,
     mining_rig: miningDocks
       ? {
-          cargo_units: context.miningDockRig.cargoUnits,
+          cargo_units: miningDocks.cargoUnits,
           move_speed_units_per_min: context.miningDockRig.moveSpeedUnitsPerMin,
         }
       : null,

@@ -14,6 +14,7 @@ const asteroidBeltTopUpPayloadSchema = z.discriminatedUnion('trigger', [
   z.object({ trigger: z.literal('schedule') }),
   z.object({ trigger: z.literal('depletion'), asteroid_id: z.guid() }),
   z.object({ trigger: z.literal('station_created'), station_id: z.guid() }),
+  z.object({ trigger: z.literal('station_returned'), station_id: z.guid() }),
 ])
 
 /** Payload of `world.asteroid_belt.top_up.v1`. */
@@ -25,7 +26,7 @@ export type AsteroidBeltTopUpPayload = z.infer<typeof asteroidBeltTopUpPayloadSc
  * (`topUpAsteroidBeltInTransaction`), which seeds the placement and dates the new asteroids. Then
  * the repeating row (`schedule`) moves one `top_up_interval_sec` after its `due_at`, with its
  * processing columns put back to their initial values, and a row that runs once (`depletion`,
- * `station_created`) is deleted.
+ * `station_created`, `station_returned`) is deleted.
  *
  * It is idempotent: a top-up that finds the belt at its target, and every station at its
  * guarantee when that is on, creates nothing, so a second run at the same or a later instant

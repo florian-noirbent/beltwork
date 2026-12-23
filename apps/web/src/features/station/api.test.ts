@@ -22,6 +22,7 @@ import {
 import {
   cancelStationConstruction,
   createStationBuilding,
+  discardGoods,
   fetchMapSnapshot,
   fetchStationSnapshot,
   recallMiningOperation,
@@ -298,6 +299,7 @@ describe('station api', () => {
     await createStationBuilding('life_support', 3)
     await upgradeStationBuilding(fixtureId(201))
     await cancelStationConstruction(fixtureId(201))
+    await discardGoods('metals', 40)
     await startMiningOperation(fixtureId(401))
     await recallMiningOperation(fixtureId(301))
     await startProduction(fixtureId(202), {
@@ -328,6 +330,11 @@ describe('station api', () => {
         'PATCH',
         `http://localhost:3000/v1/station/buildings/${fixtureId(201)}`,
         '{"action":"cancel"}',
+      ],
+      [
+        'POST',
+        'http://localhost:3000/v1/station/inventory/discard',
+        '{"resource_key":"metals","amount":40}',
       ],
       ['POST', 'http://localhost:3000/v1/mining/operations', `{"asteroid_id":"${fixtureId(401)}"}`],
       [

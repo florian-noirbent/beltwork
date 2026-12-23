@@ -22,7 +22,8 @@ import { logSerializers } from './utils/log-serializers.js'
  * is counted in the HTTP metrics, also one Fastify refuses before routing
  * (`observedFrameworkErrors`). The API's metrics also read the domain event backlog
  * (`addDomainEventBacklogCollector`) and the ledger's money supply (`addLedgerCollector`) from the
- * database on each scrape; the worker's do not, so the shared world is reported once.
+ * database on each scrape; those of the worker and of the bots process, which builds a server that
+ * does not listen (`bots.ts`), do not, so the shared world is reported once.
  *
  * @param options The game config, and optional dependency overrides used by tests.
  * @returns Configured Fastify server instance and the services it uses.
@@ -36,8 +37,10 @@ export function buildServerWithServices(options: BuildServerOptions) {
     ...httpServerOptions(env),
   })
   const services = createAppServices(options, app.log)
-  addDomainEventBacklogCollector(services.metrics, () => readDomainEventBacklog(services))
-  addLedgerCollector(services.metrics, () => readMoneySupplyReport(services))
+  if (options.reportsWorldMetrics ?? true) {
+    addDomainEventBacklogCollector(services.metrics, () => readDomainEventBacklog(services))
+    addLedgerCollector(services.metrics, () => readMoneySupplyReport(services))
+  }
 
   registerErrorHandler(app)
   registerRequestObservability(app, services.metrics)

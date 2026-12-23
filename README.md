@@ -67,7 +67,8 @@ buttons to press. A first session goes like this:
 Beyond the first session, the assembler turns components into rig kits and station parts, which the
 higher building levels need. A Trade Dock at level 5 opens the weekly contracts of Mars and the
 Moon: every player delivers to the same contracts by meeting the Aldrin Cycler on its path across
-the map, and each contract has a leaderboard. A net worth leaderboard ranks all players.
+the map, and each contract has a leaderboard. A net worth leaderboard ranks all players, and a world chat lets them
+talk.
 
 ## Architecture
 
@@ -81,6 +82,7 @@ flowchart LR
         Static["nginx<br/>static web app"]
         API["API<br/>Fastify"]
         Worker["Worker<br/>domain event agent"]
+        Bots["Bots (optional)<br/>bot players"]
         DB[("PostgreSQL")]
     end
     subgraph Packages["Shared packages"]
@@ -96,6 +98,7 @@ flowchart LR
     API -- "Server-Sent Events" --> Web
     API -- "settle on request" --> DB
     Worker -- "due events" --> DB
+    Bots -- "API requests in process" --> DB
     DB -. "LISTEN/NOTIFY" .-> API
     Web --> Contracts
     Web --> Domain
@@ -217,7 +220,8 @@ request. The rest of this file is the reference for every command.
 ## Project structure
 
 - `apps/web`: React app
-- `apps/api`: Fastify API, and the worker process that runs deferred game events
+- `apps/api`: Fastify API, the worker process that runs deferred game events, and the bots process
+- `packages/bots`: how a bot player behaves
 - `packages/game-config`: schemas, typed catalog and loader for the game config
 - `packages/contracts`: Zod schemas and types for every API request, response and error
   (listed per route in `docs/route.md`)
@@ -283,6 +287,18 @@ The two modes:
 | -------------- | -------------------------------------------- | -------------- | ------------------------ |
 | In process     | `true` (the default in development)          | API            | The API                  |
 | Separate agent | `false` (the default in test and production) | API and worker | The worker (one or more) |
+
+Bot players keep a world with few players alive ([ADR-0015](docs/adr/0015-bot-players.md)). They are
+a third process, which nothing else needs:
+
+```bash
+npm run dev:bots
+```
+
+It creates bots over the next hours until 50 players are active a day (`gameconfig/bots.json`), in the
+database of `apps/api/.env`. Set `BOTS_LLM_MODEL` and its key there to let a language model choose
+their strategies and chat, and `BOTS_CONSOLE_PORT` with `BOTS_CONSOLE_TOKEN` for the console that
+shows what each bot does and why.
 
 Several agents may run at once (two workers, or a worker beside an API with its own agent): each
 event still runs once. The API and the worker stop gracefully on SIGTERM or Ctrl+C: they finish
@@ -352,6 +368,9 @@ Pre-commit hook:
 ```bash
 npm test
 ```
+
+The test that asks the real Jev about chat messages is skipped unless `RUN_LIVE_TESTS=1` and
+`CHAT_MODERATION_API_KEY` are set. CI does not run it.
 
 API tests that need PostgreSQL are skipped unless `RUN_DB_TESTS=1` is set. See
 [Test database](#test-database) to run them.
@@ -483,7 +502,7 @@ which pays each new player's starting credits, create the trading hubs of `gamec
 with their stocks, create the contract week of the current time with its Aldrin Cycler path and
 its delivery contracts and schedule the event that opens each next week, schedule the hourly
 event that deletes old idempotency keys, schedule the hourly event that deletes abandoned
-guests, and count the stored net worth of every station again at the config's values, for the
+guests, schedule the hourly event that deletes old chat messages, and count the stored net worth of every station again at the config's values, for the
 net worth leaderboard). Players cannot be created before it has run. Idempotent: it only
 creates what is missing, so it is safe to run again. It never changes a hub stock: after a change
 of `hubs.json` it stores the new values of a hub commodity and records the step in the hub's price
@@ -526,6 +545,8 @@ The worker has no HTTP server. Set `WORKER_METRICS_PORT` to have it serve its ow
 (`GET /metrics`, behind the same token) on that port. The event backlog is read from the database,
 so only the API reports it, once however many workers run.
 
+The bots process serves its metrics on its console, when `BOTS_CONSOLE_PORT` is set.
+
 Every request gets an id: the `X-Request-Id` header the client or a proxy sent, when it is 1 to
 128 letters, digits, `-`, `_`, `.` or `:`, or a new UUID otherwise. It is logged as `reqId` on every
 line of the request and sent back as `X-Request-Id`. Logs are JSON lines (pino), and the error
@@ -567,13 +588,15 @@ validates it at start. It holds the run-time dependencies only, and not `db:rese
 Configuration, read from the shell or a root `.env` file (see `.env.example`), all optional for
 local use:
 
-| Variable                | Used by                         | Default                 | Purpose                                                                                                                                     |
-| ----------------------- | ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SESSION_COOKIE_SECRET` | API, worker, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
-| `WEB_APP_URL`           | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
-| `METRICS_TOKEN`         | API, worker, migrate, bootstrap | public local-only value | Bearer token of `GET /metrics` on the API and the workers. At least 32 characters. Set it before exposing the stack.                        |
-| `VITE_API_URL`          | web image build                 | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
-| `VITE_GOOGLE_CLIENT_ID` | web image build                 | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
+| Variable                  | Used by                         | Default                 | Purpose                                                                                                                                     |
+| ------------------------- | ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_COOKIE_SECRET`   | API, worker, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
+| `WEB_APP_URL`             | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
+| `METRICS_TOKEN`           | API, worker, migrate, bootstrap | public local-only value | Bearer token of `GET /metrics` on the API and the workers. At least 32 characters. Set it before exposing the stack.                        |
+| `CHAT_MODERATION_ENABLED` | API, worker, migrate, bootstrap | `true`                  | Whether Jev checks the messages players post to the world chat.                                                                             |
+| `CHAT_MODERATION_API_KEY` | API, worker, migrate, bootstrap | empty                   | API key of Runware, which serves Jev. While the check is on, no chat message can be posted without it.                                      |
+| `VITE_API_URL`            | web image build                 | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
+| `VITE_GOOGLE_CLIENT_ID`   | web image build                 | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
 
 `worker`, `migrate` and `bootstrap` sign no cookie and answer no browser: they receive
 `SESSION_COOKIE_SECRET` and `WEB_APP_URL` only because they validate the same environment as the
@@ -586,6 +609,15 @@ only, and load Google Identity Services only when `VITE_GOOGLE_CLIENT_ID` is set
 `VITE_API_URL` makes the app call the API on its own origin, as the production stack does. The web server answers `index.html` for any path that is not a file
 (client-side routes), caches the hashed bundles for a year, and makes the browser revalidate
 `index.html` and the unhashed images.
+
+Bot players are left out unless you ask for them. Their console is then on
+[http://localhost:9465](http://localhost:9465), with any user name and the password
+`compose-local-only-bots-console` unless `BOTS_CONSOLE_TOKEN` is set. The `BOTS_LLM_*` variables of the
+root `.env` configure their model.
+
+```bash
+docker compose --profile bots up --build
+```
 
 Stop containers (add `-v` to delete the database volume):
 

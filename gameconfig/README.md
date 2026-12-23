@@ -59,7 +59,8 @@ Validation runs in two steps:
    - building prerequisites name another building, at a level it can reach, without cycles;
    - blueprints run in a building from `buildings.json`, at a level it can reach, and that
      building has the `global_rules.speed_scaling_stat` stat;
-   - stat names in `asteroids.json` (`rig_slot_stat`, `mining_rate_stat`, `scan_range_stat`),
+   - stat names in `asteroids.json` (`rig_slot_stat`, `mining_rate_stat`, `rig_cargo_stat`,
+     `scan_range_stat`),
      `blueprints.json`
      (`speed_scaling_stat`, `efficiency_scaling_stat`) and `buildings.json`
      (`station_constraints.storage_capacity_stat`, `power_generation_stat`,
@@ -111,6 +112,8 @@ Validation runs in two steps:
      whole-number positions of the world, so placement has room away from the hubs. The check
      bounds the positions in a disk by the area of the disk widened by half a grid cell diagonal
      (about 0.71), and adds the disks up without removing their overlaps;
+   - `station_spawn_rules.min_border_distance` (`map.json`) leaves positions for new stations inside
+     the world, and the same disks hold at most half of them;
    - the issuing hubs of `contracts.json` are hubs of `hubs.json`, and every template names a
      resource with the tag `advanced_component`;
    - every contract template has a price range that holds a whole number of credits, and its
@@ -272,7 +275,8 @@ processing what it sells.
   - `operational_rules`: optional `consumes_per_sec` (resources a built building burns per second,
     each a whole number of thousandths, used by the water burn of the domain), `dry_power_kw` (the
     generation of a generator while it has nothing to burn, the D17 baseline, used by the power
-    rules), `rig` (mining rig cargo and speeds, used by mining) and `freighter` (the Trade Dock's
+    rules), `rig` (the flight and mining speeds of a mining rig, used by mining; its
+    cargo is a stat of the docks, above) and `freighter` (the Trade Dock's
     freighter: `cargo_units`, a whole number of at least 1 that each leg of a trip carries at
     most, and `move_speed_units_per_min`, above zero; exactly one building has it, roadmap
     `P6-07`);
@@ -282,7 +286,9 @@ processing what it sells.
     or more and its `add_value` a whole number of one or more. Used by: mining rig slots (the
     stat named by `asteroids.json` `mining_rules.rig_slot_stat`, which must use the stepped form)
     and the mining rate of the docks (the stat named by `mining_rules.mining_rate_stat`,
-    `mining_rate_multiplier`, in any form), and the scan range (the stat named by
+    `mining_rate_multiplier`, in any form), the cargo of each rig (the stat named by
+    `mining_rules.rig_cargo_stat`, `rig_cargo_units`, in any form, rounded down to a whole unit and at
+    least 1 at every level), and the scan range (the stat named by
     `asteroids.json` `scan_rules.scan_range_stat`, `scan_range_units` of the Scanner and Survey,
     in map units).
     Also used by the factory rules of the domain: the stats named by `blueprints.json`
@@ -307,10 +313,11 @@ processing what it sells.
 Intent of the values (`P7-12`). The file keeps its nine buildings: each one is a decision of its
 own (what to build or upgrade next), and the pass gives every level of each a reason.
 
-- **Costs.** Level 1 of a building costs 55 to 165 units of raw resources, a quarter of a rig load
-  at most, so the first session is paced by the rig and the queue and not by a price. A level
+- **Costs.** Level 1 of a building costs 55 to 165 units of raw resources, about one load of the
+  first rig (150 units) at most, so the first session is paced by the rig and the queue and not by a
+  price. A level
   costs 1.5 to 1.62 times the level before, as before the pass, so level 10 costs 38 to 77 times
-  level 1: from 4 rig loads for the radiators to 21 for the assembler. The whole station costs about 171,000 units of raw resources, 971
+  level 1: from 4 loads of 600 units for the radiators to 21 for the assembler. The whole station costs about 171,000 units of raw resources, 971
   station parts and 120 rig kits. Costs never include credits (D8).
 - **Radiators** cost 15 carbon materials and 40 water at level 1 (55 metals and 40 water before),
   so the starting kit pays for life support and the radiators before the first rig is home, and
@@ -344,11 +351,15 @@ own (what to build or upgrade next), and the pass gives every level of each a re
   level 3, and the busiest station at the highest levels (22.2 heat units per second) needs level
   9 and is slowed to 90 percent at level 8.
 - **Water burn.** 0.002 water per second in the reactor and 0.001 in life support, 10.8 an hour
-  (0.005 and 0.003, 28.8 an hour, before): one rig load of the common asteroid lasts a night (see
+  (0.005 and 0.003, 28.8 an hour, before): the water left by the first session, and later one load of
+  grown docks at the common asteroid, lasts a night (see
   "Pacing targets of the station constraints").
-- **Mining docks, scanner, storage, life support.** Unchanged: one rig and one more every two
-  levels, a mining rate that grows by 1.09 per level, 600 units of cargo, 6 kW per rig away, a
-  scan range of 1,200 units plus 300 per level, 60 m3 plus 40 per level, and a factory gate of the
+- **Rig cargo** (`rig_cargo_units` of the mining docks, owner decision of 2026-12-22): 150 units at
+  level 1 and 100 more per level, so 650 at level 6 and 1,050 at level 10. Before, a rig carried 600
+  units at every level. The first trips are small and fast, and every level of the docks makes each
+  rig carry more (see "Owner decisions of 2026-12-22").
+- **Mining docks, scanner, storage, life support.** Otherwise unchanged by the pass: one rig and one
+  more every two levels, a mining rate that grows by 1.09 per level, 6 kW per rig away, a scan range of 1,200 units plus 300 per level, 60 m3 plus 40 per level, and a factory gate of the
   level of life support.
 - **Trade Dock.** One freighter of 500 units and one more every two levels, unchanged. The
   commission is 7.5 percent at level 1 and falls by half a point per level to 3 percent at level
@@ -395,8 +406,8 @@ materials have a use ("Review of the balancing pass", finding R1).
   360 seconds in the assembler. A refinery at level 1 used a rig load in 51 minutes, while a
   player who sends a rig twice in each of three sessions a day mines one load every four hours,
   so the factories stood idle and their levels bought nothing. Now one load of the common asteroid
-  keeps it working for 1.7 hours (`REFINERY_HOURS_PER_RIG_LOAD`), the two loads of a session for
-  3.4 hours, and storage at level 1 holds the inputs of about 18 hours. The factories still outrun one
+  keeps it working for 1.7 hours (`REFINERY_HOURS_PER_RIG_LOAD`, 1.8 hours for the 650 units of docks
+  at level 6), the two loads of a session for 3.4 hours, and storage at level 1 holds the inputs of about 18 hours. The factories still outrun one
   rig, on purpose: buying inputs at a hub is worth it for a station that has factory time to
   spare.
 - **Every cycle at the efficiency floor stays shorter than the condition hold.** The journal
@@ -421,10 +432,12 @@ materials have a use ("Review of the balancing pass", finding R1).
 
 ### `asteroids.json`: asteroid templates and mining balancing inputs
 
-- `mining_rules`: the two docks stats that mining reads by name, both used by mining and both
+- `mining_rules`: the three docks stats that mining reads by name, all used by mining and all
   required on the `mining_docks` building (the API refuses to start otherwise): `rig_slot_stat`
-  (the rigs a station can have out at once) and `mining_rate_stat` (the multiplier of the rig's
-  mining speed at the docks' level, which must be finite and above 0 at every level of the docks).
+  (the rigs a station can have out at once), `mining_rate_stat` (the multiplier of the rig's
+  mining speed at the docks' level, which must be finite and above 0 at every level of the docks)
+  and `rig_cargo_stat` (the units one rig carries home at most at the docks' level, rounded down,
+  which must be at least 1 at every level of the docks).
 - `asteroid_templates[]`: `id`, `name`, `icon`, `icon_visual_description`, `icon_variants`
   (optional: how many looks the template has, `<icon>_v1.png` to `<icon>_v<n>.png`, generated from
   the same description with different seeds; the map picks one per asteroid from a hash of its id,
@@ -438,12 +451,13 @@ materials have a use ("Review of the balancing pass", finding R1).
 - The mining rate (roadmap item `P5-02`): a rig launched at an asteroid mines
   `mining_speed_units_per_min` (the docks' `operational_rules.rig`) times the docks'
   `mining_rate_stat` at their level, rounded to the millionth, times the template's
-  `yield_multiplier` units per minute, rounded to the millionth again. The launch fixes the rate on the operation. It sets how long the rig
-  mines its haul, not the haul, which is `min(cargo_units, units left on the asteroid)`
+  `yield_multiplier` units per minute, rounded to the millionth again. The launch fixes the rate and the rig's cargo on the operation, so an upgrade of the docks
+  changes the next launch and not a rig that is out. The rate sets how long the rig mines its haul,
+  not the haul, which is `min(cargo at the docks' level, units left on the asteroid)`
   ([ADR-0010](../docs/adr/0010-mining-reservation.md)). With the values of this file and of
-  `buildings.json`, a 600 unit haul takes 10 minutes at a common chondrite from docks at level 1,
-  and 3 minutes 33 seconds at an icy rare body from docks at level 10 (169.407676 units per
-  minute).
+  `buildings.json`, docks at level 1 mine their 150 units in 2 minutes 30 seconds at a common
+  chondrite, and docks at level 10 their 1,050 units in 6 minutes 12 seconds at an icy rare body
+  (169.407676 units per minute).
 - `scan_rules`: `scan_range_stat`, the building stat that gives a station its scan range in map
   units (`scan_range_units`, scaled by the Scanner and Survey). Used by the scan
   (`POST /v1/asteroids/:id/scan`) and the map (`scan_area`, `in_scan_range`) through the scanner
@@ -454,13 +468,14 @@ materials have a use ("Review of the balancing pass", finding R1).
   level, to 3300 at level 8. With the 200 asteroids of `map.json` spread evenly over the world, a
   station away from the edge of the world has about 9 asteroids within 1200 units on average
   (200 times the share of the world's area that the disk covers, less the 250 units around the
-  station where no asteroid spawns). Nothing guarantees one while
-  `map.json` `asteroid_spawn_rules.station_scan_guarantee` is off.
+  station where no asteroid spawns), and the station scan guarantee (`map.json`
+  `asteroid_spawn_rules.station_scan_guarantee`) keeps at least one there.
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 Intent of the values (`P7-12`). The five templates stay, with their weights, compositions and
 yields: each has one resource it is the best source of, so which asteroid to mine is a decision
-that depends on what the station lacks.
+that depends on what the station lacks. The table shows a load of 600 units; the first rig carries a
+quarter of it, and docks at level 6 carry 650.
 
 | Template           | Weight | Best source of        | A load of 600 units brings                                |
 | ------------------ | ------ | --------------------- | --------------------------------------------------------- |
@@ -473,18 +488,19 @@ that depends on what the station lacks.
 An average haul holds 43 percent metals, 27 percent carbon materials, 19 percent water and 11
 percent conductors, while the advanced recipes take about a quarter of their raw inputs in
 conductors. Conductors are therefore the resource a station looks for: the common asteroid gives
-30 a load, and the first buildings and upgrades ask for 10 to 54 each. A new player meets that
+8 in a load of the first rig and 33 in one of docks at level 6, and the first buildings and upgrades
+ask for 10 to 54 each. A new player meets that
 limit in the first hours and has three answers: a better asteroid within the scan range (three in
 ten asteroids are `metal_rich` or `conductor_veined`, and a station away from the map's edge has
 about nine in range), a larger scan range, or the Tranquility Relay, which sells conductors.
 
-`depletion_units` are five times those of before the pass: 8,000 to 12,000 units, 13 to 20 rig
-loads. With 1,600 to 2,400 units, the nine asteroids within the first scan range held about 28
+`depletion_units` are five times those of before the pass: 8,000 to 12,000 units, 13 to 20
+loads of 600 units. With 1,600 to 2,400 units, the nine asteroids within the first scan range held about 28
 loads, which five rigs empty in three sessions, and the asteroid that replaces an emptied one appears
 anywhere on the map, 5 times in 100 within that range. Now the first scan range holds about 140
-loads and the largest about 1,000, against the 285 loads of raw resources that a whole station
+loads and the largest about 1,000, against the 285 loads of that size that a whole station
 costs. `yield_multiplier`
-shortens the mining of a load (10 minutes at a yield of 1 from docks at level 1), not the haul,
+shortens the mining of a load (2.5 minutes at a yield of 1 from docks at level 1), not the haul,
 and stays at 0.95 to 1.3.
 
 Asteroid config defines templates only. Runtime asteroid instances carry positions and depletion
@@ -499,14 +515,29 @@ state in the database.
   `min_hub_distance`, the smallest distance between a hub of `hubs.json` and any new station or
   asteroid, so that nothing is placed on top of a hub and no station starts next to one. Used by:
   placement. A new station that cannot meet every distance after its attempts falls back to a
-  position that still keeps `min_hub_distance` and ignores the others. The cross-file check of the
+  position that still keeps `min_hub_distance` and `min_border_distance` (below) and ignores the
+  others. The cross-file check of the
   hub disks (step 2 of the validation above) keeps at least half of the world's positions open to placement, so
   the fallback practically always finds a position. Two hubs may lie close together: a pair of close
   hubs leaves more room, not less, and their spacing is a balancing value. The distance applies to
   new positions only: stations and asteroids placed before it was added keep theirs until the
   development database is reset (`npm run db:reset`). The balancing pass (`P7-12`) kept 500: a
   freighter crosses it in 100 seconds, so no station has a trip to a hub that is close to free.
-- `station_spawn_rules`: `mode` (`random`), `avoid_overlap_radius`. Used by: station placement.
+- `station_spawn_rules`: `mode` (`random`), `avoid_overlap_radius`, and `min_border_distance`, the
+  smallest distance between a new station and every side of the world, a whole number of map units.
+  Used by: station placement, which never drops the border distance. With 1000, less than the first
+  scan range of 1200, at most 8 percent of a new station's scan range lies outside the world (at a
+  corner of the area it leaves, against 75 percent in a corner of the world), and new stations
+  start on 64 percent of the map. The owner asked for it on 2026-12-22 (questions Q2 and Q9 below).
+  It applies to a placement only: an existing station near a border stays where it is, unless it
+  is hidden for inactivity and comes back (below).
+- `inactive_stations.hide_after_days`: the days without a connection of its player after which a
+  station is hidden, a whole number above 0. A hidden station is not on the map, new stations and
+  asteroids may take its place, it is not covered by the station scan guarantee, and the
+  worker stops settling it: the absence is simulated in one go on return. When the player
+  connects again, it stands at the valid position closest to its old one, under the rules of a new
+  station. With 30, a station is hidden after a month, as the owner asked on 2026-12-22. Used by:
+  the map, station and asteroid placement, the station wake event and the authentication step.
 - `asteroid_spawn_rules` (roadmap item `P5-04`): the belt replenishment. A top-up brings the
   asteroids that are not depleted up to `target_non_depleted_asteroids`, placing new ones with
   full deposits at the spawn distances above. The world bootstrap runs one, and during play the
@@ -528,11 +559,8 @@ state in the database.
     not depleted within the level 1 scan range of the scanner (the smallest `scan_range_stat` at
     level 1 of the buildings that scale it, `asteroids.json`), and the creation of a station
     triggers a top-up. Those asteroids count towards the target, and the guarantee can leave the
-    belt above it. A station whose range has no room left is logged and stays short. It is off
-    today (`false`, `1`): the scan range alone decides what a new station can mine, and the
-    owner decides whether to turn it on (roadmap item `P5-04`, open question from `P5-03`). The
-    balancing pass recommends turning it on with `min_asteroids` 1 (see "Recommendations for the
-    owner" below).
+    belt above it. A station whose range has no room left is logged and stays short. It is on
+    with one asteroid (`true`, `1`) since the owner's answer to question Q2 on 2026-12-22.
 
 Intent of the values (`P7-12`). The map is unchanged: a square of 10,000 units, 200 asteroids that
 are not depleted, and the spawn distances. A rig flies 300 units a minute, so the nearest common
@@ -699,10 +727,10 @@ The controller values (ADR-0011, section 5), all whole numbers:
   `p_max = floor(reference * max_price_permille / 1000)` (`templatePriceRange`): 4,500 to 18,000
   for `station_parts` and 3,600 to 14,400 for `rig_kits`. Both above zero, and the minimum at most
   the maximum.
-- `target_fill_permille` (850): the part of the week after which a contract should be full. A
+- `target_fill_permille` (700, lowered from 850 by the owner on 2026-12-22): the part of the week after which a contract should be full. A
   contract filled earlier is followed by a larger one that pays less per unit, one not filled by a
-  smaller one that pays more, and one filled in the last 15 percent of the week is repeated
-  unchanged. From 500 to 900: 500 is the owner's "most of the week", and 900 keeps the target band
+  smaller one that pays more, and one filled in the last 30 percent of the week is
+  repeated unchanged. From 500 to 900: 500 is the owner's "most of the week", and 900 keeps the target band
   a tenth of the week wide, so that a whole reward lies on target (`P6-15` found that the reward
   swings around a much narrower band).
 - `max_step_permille` (1250): the largest factor, in thousandths, by which the reward may rise
@@ -731,8 +759,9 @@ with the minimum at most the maximum: a target range for the weekly ratio of the
 entries to its faucet entries, in thousandths. The owner made it a
 config value on 2026-12-15 ([ADR-0008](../docs/adr/0008-currency-and-ledger.md), amendment). No rule
 enforces it: the economy harness (`P7-06`) and the final balance pass (`P8-08`) measure the ratio
-against it. The balancing pass (`P7-12`) set it to 400 to 1000, sinks at 40 to 100 percent of
-faucets (the reason is under "Balancing pass: the first iteration").
+against it. The balancing pass (`P7-12`) set it to 400 to 1000, and the
+owner removed it on 2026-12-22: credits are only for trading with the hubs, so no sink has to match
+the faucets. The file sets none today, and the harness still reports the ratio.
 
 `issuers[]` lists each issuing hub once: `hub_id`, a hub of `hubs.json` whose contract account pays
 the rewards, and `templates[]`, at least one. A template opens one contract every week, so each
@@ -747,13 +776,14 @@ resource to request it. Each template has:
   "base value"). A contract's budget is `floor(base_budget_credits * active_player_days / 7)` and
   its demand is the budget divided by the reward, rounded down. The smallest budget,
   `base_budget_credits * min_daily_active_players`, must buy at least
-  `ceil(1000 / (1000 - target_fill_permille))` units at `p_max` (7 units with a target of 850), so
+  `ceil(1000 / (1000 - target_fill_permille))` units at `p_max` (4 units with a target of 700), so
   that the smallest contract has a whole demand in the target band (ADR-0011, section 5).
 
 Intent of the values (`P7-12`, with the budgets split again by `P8-08`). The Ares Freight Depot
 (Mars) requests `station_parts` and the Tranquility Relay (the Moon) `rig_kits`, each seeded at its
-reference value (9,000 and 7,200 credits). The controller values and the cycler are unchanged: the
-price range and the target band are the owner's (D27), and the step, the player floor and the edge
+reference value (9,000 and 7,200 credits). The controller values and the cycler are unchanged by the passes: the
+price range and the target band are the owner's (D27, with the band widened from the last 15 to the
+last 30 percent of the week on 2026-12-22), and the step, the player floor and the edge
 margin had no reason to move (the final balance pass measured the step and the margin in the
 harness and kept them, see "Final balance pass").
 
@@ -775,7 +805,8 @@ harness and kept them, see "Final balance pass").
   - The two contracts of a week can pay 8,100,000 credits per daily active player
     (`weeklyBudgetPerDailyActivePlayer`, checked by a test), 1.8 times the reference value of what
     one rig mines in a week of three sessions a day and two launches a session, 42 loads of
-    109,500 credits (`WEEKLY_BUDGET_IN_RIG_WEEKS`, one to three). The renewable income of a player
+    109,500 credits (`WEEKLY_BUDGET_IN_RIG_WEEKS`, one to three). With docks at level 6, whose load
+    of 650 units is worth 118,550 credits, it is 1.6 times. The renewable income of a player
     is thus of the size of what the player's station handles, not a multiple of it.
 - **The floor is no sure profit.** The components of one rig kit are worth 5,350 credits and
   those of one station part 6,400, between the lowest reward (3,600 and 4,500) and the seed. A
@@ -812,18 +843,19 @@ that the real freighter meets the fastest cycler.
   item `P2-07` get it (roadmap section 3.8).
 - `startup_resources[]`: `resource_key` (resource id) and whole `amount`. Used by: station
   creation. The kit pays for the two buildings that the refinery requires and the core lacks,
-  life support and the radiators: 35 of its 50 metals, 20 of its 25 conductors and its 15 carbon
-  materials. Its 200 water pay the 80 of life support and the 40 of the radiators, and the 80 left
+  life support and the radiators: 35 of its 50 metals, 20 of its 45 conductors and its 15 carbon
+  materials. The other 25 conductors go to the refinery, since a first load of 150 units brings only
+  8 (the kit held 25 conductors before 2026-12-22, when a load brought 30). Its 200 water pay the 80 of life support and the 40 of the radiators, and the 80 left
   keep the reactor and life support burning for more than seven hours, long after the first rig
-  comes home with 90 more. The balancing pass (`P7-12`) kept the kit and changed the cost of the
+  comes home with 22 more. The balancing pass (`P7-12`) kept the kit and changed the cost of the
   radiators to fit it.
 - `starting_credits`: the starting grant, a whole number of credits of at least zero (10 000 by
   default). The treasury pays it into the wallet of every new player, as one `starting_grant`
   ledger transaction (ADR-0008). Zero opens the wallet with nothing in it and posts nothing. Used
   by: station creation. At the base prices of `hubs.json` (80 to 390 credits for a unit of a raw
-  resource) the default buys a few dozen units, such as the 25 conductors of an early building, so
-  a new player can trade before their first sale. The balancing pass (`P7-12`) kept it: one rig
-  load is worth about 110,000 credits, so the grant is a first purchase and not an income.
+  resource) the default buys a few dozen units, such as the conductors of an early building, so
+  a new player can trade before their first sale. The balancing pass (`P7-12`) kept it: one load of the
+  first rig is worth about 27,000 credits, so the grant is a first purchase and not an income.
 
 Pacing targets of the starter station: a new player who mines and builds sensibly has a refinery
 within 20 minutes of the station's creation and a Trade Dock within 22, and builds life support
@@ -833,12 +865,14 @@ it builds what the refinery requires at once from the kit, keeps its rig mining 
 asteroid template at the expected distance to the nearest one (559 map units for the common
 chondrite of the current belt), and builds the refinery and then the Trade Dock as soon as it can
 pay for them. With the current values life support is built 2.3 minutes in and the radiators 4.5
-minutes in, the refinery is ordered when the first rig comes home, 13.7 minutes in, and built 17.1
-minutes in, and the Trade Dock follows at once and is built 19.6 minutes in: the first load pays
-for both. The station factor of `P4-04` does not change this: construction is not slowed. The
+minutes in, the refinery is ordered when the first rig comes home, 6.2 minutes in, and built 9.6
+minutes in, and the Trade Dock is ordered when the second comes home, 12.5 minutes in, and built 15.0
+minutes in. With the 600 units that a rig carried before 2026-12-22, the first trip took 13.7 minutes
+and the two buildings stood after 17.1 and 19.6. The station factor of `P4-04` does not change this: construction is not slowed. The
 scenario also checks that the station never runs dry of water during the first session.
-The targets are the constants `REFINERY_BUDGET_MS` and `TRADE_DOCK_BUDGET_MS` of that test and
-not values of these files, since nothing in the game reads them. The balancing pass (`P7-12`)
+The first trip takes at most 7.5 minutes, so that a session of 15 minutes holds two
+(`FIRST_TRIP_BUDGET_MS`). The targets are constants of that test (with `REFINERY_BUDGET_MS` and
+`TRADE_DOCK_BUDGET_MS`) and not values of these files, since nothing in the game reads them. The balancing pass (`P7-12`)
 owns them: it kept the 20 minutes, shortened the Trade Dock's 25 minutes to 22, and added the
 target on the kit. An item that changes these files keeps the scenario within the targets and does
 not move them: a change that breaks the scenario is fixed in the same pull request (roadmap
@@ -873,14 +907,53 @@ as the player's journal holds an entry that its goal names, whatever the order. 
 
 Intent of the values: the list follows the first session of the first-hour scenario
 (`FIRST_SESSION_TARGETS`, see `new-station.json` above) and leads to station upgrades, with the
-sale at a hub as the way to turn a surplus into credits. The rig goes first, because its trip is
-the longest step and pays for the refinery; its hint asks for life support and the radiators
+sale at a hub as the way to turn a surplus into credits. The rig goes first, because its load pays for the
+refinery; its hint asks for life support and the radiators
 while it flies, which the starting kit pays for. The radiators come right after life support and
 before the refinery, which requires them (`P4-08`, `P7-12`), so no refinery runs at the efficiency
 floor. Metal Plating is the first blueprint of the refinery and the plates sell at Ares Freight Depot. The
 first upgrade is any building to level 2, and the last objective any building to level 3: the
 first three levels fit in a session (`P7-12`). Neither reaches the contract gate (level 5 of the
 Trade Dock). The final balance pass (`P8-08`) left the list as it is.
+
+### `bots.json`: bot players
+
+The bot players that keep a young world alive ([ADR-0015](../docs/adr/0015-bot-players.md)). Used by:
+the bots process (`apps/api/src/bots.ts`), and by the sizing of the contracts for one flag. No route
+serves the file.
+
+`population` sets how many bots play and how they come and go:
+
+- `min_daily_active_players` (50): the floor. Bots fill the gap between it and the real players,
+  guests included, of the last 24 hours. The number of active bots is a little higher than the gap,
+  since bots skip days. At 0 every bot retires.
+- `max_new_bots_per_hour` (6): the most bots created in an hour. A new world reaches the floor within
+  ten hours.
+- `max_retired_per_hour` (3): the most bots that leave in an hour when real players join. It is lower
+  than the pace of creation, so a short rush of visitors empties no part of the map.
+- `surplus_tolerance` (2): bots above the need that are left alone, so that a count that moves by one
+  or two players every hour does not retire and create stations all day.
+- `daily_replacement_permille` (30): the share of the active bots replaced by new ones per day. With
+  56 bots it is one or two a day, so a bot plays for about a month.
+- `max_concurrent_sessions` (10): the most sessions at once. With the profiles below about two run on
+  average, and more in the evening.
+- `min_minutes_between_sessions` (90): the least time a bot stays away.
+- `default_name_permille` (200): the share of the bots that keep the default name of a new guest, as
+  many players do.
+- `count_in_contract_budgets` (true): whether bots count as daily active players when the contracts of
+  a week are sized (`contracts.json`). They deliver to the contracts, so a budget without them would
+  leave less to the players. A change applies to the next week.
+
+`ai` bounds the calls to the language model: `max_chat_calls_per_session` over every profile's own
+range, `max_calls_per_day` for all bots in one UTC day, the number of `journal_entries` and
+`chat_messages` in a prompt, the length of a bot's memory (`memory_max_chars`), and
+`log_retention_days`, after which the recorded sessions, actions and calls are deleted.
+
+`play` holds the numbers of the fixed rules that carry out a strategy, and `default_strategies` the
+strategy of each archetype for a session without a valid answer of the model.
+
+`profiles[]` are the kinds of bots, drawn for a new bot in proportion to `weight`. The schema
+(`packages/game-config/src/schemas/bots.ts`) describes every field.
 
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 
@@ -980,21 +1053,22 @@ The constraint pass (roadmap item `P4-08`) set the storage volumes, the water bu
 radiators' dissipation so that storage, power, heat and water pace the first days of play, and the
 balancing pass (`P7-12`), which owns these targets, kept the storage, power and heat targets and
 moved the two water targets (a twentieth instead of a tenth, a night of eight hours instead of
-three hours). Each target is a constant of a scenario test in `packages/domain/test/scenarios/`,
+three hours). The storage and water targets moved again on 2026-12-22, when the cargo of a rig began
+to grow with the docks. Each target is a constant of a scenario test in `packages/domain/test/scenarios/`,
 not a value of these files, since nothing in the game reads it, and each has a test that a config
 which misses it fails. The tools that compute the figures (`constraints.ts`) are pure functions of
 a config, so the review (`P7-13`) and the final balance pass (`P8-08`) can run them on the values
 they try, and may move a target together with the values in the same pull request.
 
-| Target                                                                                                                                                                                                                    | Figure with these files                                                                                                                                       | Scenario               |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Storage at level 1 holds between 8 and 15 full rig loads of the most frequent asteroid (`STORAGE_RIG_LOADS`).                                                                                                             | 10.8 loads: 60 m3 against 600 units of common chondrite of 9 250 cm3 on average (5.55 m3).                                                                    | `constraints.test.ts`  |
-| The station of the first session (the core, life support, radiators, a refinery and the Trade Dock at level 1) runs its refinery at full speed with a rig away, at level 1 or 2 and with any blueprint.                   | Heat of at most 7.19 hps (a refinery at level 2 filling coolant cells) against the 7.5 hps of the radiators at level 1. Power at most 62.2 kW against 120 kW. | `constraints.test.ts`  |
-| A second factory (the assembler at level 1, with the refinery and life support at level 2 that it requires) slows the station by heat with a rig away, and radiators at level 3 restore full speed. Power is never short. | Station factor from 807 to 900 with every pair of blueprints at radiators level 1, up to 1000 at level 2 for some pairs, and 1000 for all at level 3.         | `constraints.test.ts`  |
-| The reactor and life support burn at most a twentieth of the water that one rig brings home per hour of mining (`MAX_BURN_SHARE_OF_RIG_WATER`).                                                                           | 10.8 water an hour (0.002 and 0.001 per second) against about 393: a load of 90 water every 13.7 minutes.                                                     | `constraints.test.ts`  |
-| One full rig load keeps the reactor and life support supplied for a night, at least 8 hours (`MIN_HOURS_PER_RIG_LOAD`).                                                                                                   | 8.3 hours. The rates of the constraint pass gave 3.1 hours.                                                                                                   | `constraints.test.ts`  |
-| The first session never runs dry of water.                                                                                                                                                                                | The station holds 255 water when its last rig of the session is home. A kit of 80 water misses the target.                                                    | `first-hour.test.ts`   |
-| A station left alone for 7 days with a continuous job comes back with nothing lost and its reactor on its baseline, and one rig launch restores full power within one trip, for at least 8 hours.                         | The 80 kW baseline carries the launch, and the trip of 13.7 minutes brings 90 water, enough for 8.3 hours. With a baseline of 0 the launch is refused.        | `offline-week.test.ts` |
+| Target                                                                                                                                                                                                                    | Figure with these files                                                                                                                                                 | Scenario               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Storage holds between 30 and 60 full loads of the most frequent asteroid by a rig of docks at its own level (`STORAGE_RIG_LOADS`).                                                                                        | About 43 loads at every level. At level 1: 60 m3 against 150 units of common chondrite of 9 250 cm3 on average (1.39 m3).                                               | `constraints.test.ts`  |
+| The station of the first session (the core, life support, radiators, a refinery and the Trade Dock at level 1) runs its refinery at full speed with a rig away, at level 1 or 2 and with any blueprint.                   | Heat of at most 7.19 hps (a refinery at level 2 filling coolant cells) against the 7.5 hps of the radiators at level 1. Power at most 62.2 kW against 120 kW.           | `constraints.test.ts`  |
+| A second factory (the assembler at level 1, with the refinery and life support at level 2 that it requires) slows the station by heat with a rig away, and radiators at level 3 restore full speed. Power is never short. | Station factor from 807 to 900 with every pair of blueprints at radiators level 1, up to 1000 at level 2 for some pairs, and 1000 for all at level 3.                   | `constraints.test.ts`  |
+| The reactor and life support burn at most 6 percent of the water that the first rig brings home per hour of mining (`MAX_BURN_SHARE_OF_RIG_WATER`).                                                                       | 10.8 water an hour (0.002 and 0.001 per second) against about 212: a load of 22 water every 6.2 minutes.                                                                | `constraints.test.ts`  |
+| The water left by the first session, and later one load of docks at level 6, keeps the reactor and life support supplied for a night, at least 8 hours (`NIGHT_HOURS`).                                                   | 13.1 hours (142 water) and 9.0 hours (97 water). The rates of the constraint pass miss both.                                                                            | `constraints.test.ts`  |
+| The first session never runs dry of water.                                                                                                                                                                                | The station holds 142 water when its last rig of the session is home. A kit of 80 water misses the target.                                                              | `first-hour.test.ts`   |
+| A station left alone for 7 days with a continuous job comes back with nothing lost and its reactor on its baseline, and one rig launch restores full power within one trip, for at least 2 hours.                         | The 80 kW baseline carries the launch, and the trip of 6.2 minutes brings 22 water, enough for 2 hours and many more trips. With a baseline of 0 the launch is refused. | `offline-week.test.ts` |
 
 The values that serve these targets:
 
@@ -1030,29 +1104,30 @@ that a config which misses it fails, most of them with the values of before the 
 targets of the market guards, removed with the guards on 2026-12-17 (ADR-0013). Its one target that needs a run of the harness is not in this table:
 it is in `packages/domain/test/harness/tuning.test.ts` and under "Final balance pass".
 
-| Target                                                                                                                                                                         | Figure with these files                                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The outputs of one cycle of every blueprint are worth 1.3 to 2.2 times its inputs at reference values (`RECIPE_VALUE_RATIO`).                                                  | 1.35 (rig kits) to 2.1 (Emergency Coolant Pack). Before the pass rig kits and station parts were at 0.5 and 0.51.                                                     |
-| The share of every raw resource in an average haul is 0.4 to 1.5 times its share in the raw units that the contract resources take (`RAW_SUPPLY_TO_DEMAND`, added by `P7-13`). | Water 1.32, metals 1.07, conductors 0.47 and carbon materials 1.25. With the rig kit recipe of before the review, carbon materials were at 3.0.                       |
-| At its lowest reward a contract pays less than the inputs of a unit, and at its seed more. The seed is the reference value.                                                    | Rig kits: 3,600, 5,350 and 7,200 credits. Station parts: 4,500, 6,400 and 9,000. Before the pass the seeds (2,400 and 3,000) were below the inputs (4,800 and 5,900). |
-| One full freighter moves the spot price of any commodity at its target stock by at most a fifth (`MAX_PRICE_MOVE_PER_FREIGHTER`).                                              | 0.9 to 18.1 percent. Before the pass one freighter bought a hub's whole stock of an advanced component.                                                               |
-| Every base price of a hub is 0.8 to 1.4 times the reference value of its resource (`HUB_BASE_PRICE_RATIO`).                                                                    | 0.8 (the Moon's water) to 1.4 (Mars's water).                                                                                                                         |
-| At its seed stock no hub sells a contract resource below the seed reward of its contract.                                                                                      | The lowest ask is 7,202.5 credits for a rig kit at the Tranquility Relay, against 7,200.                                                                              |
-| The contracts of a week can pay, per daily active player, one to three times the reference value of what one rig mines in that week (`WEEKLY_BUDGET_IN_RIG_WEEKS`).            | 8,100,000 credits against 42 loads of 109,500: 1.76 times. Before the pass, 12 times.                                                                                 |
-| A first contract asks, per daily active player, for a tenth to a third of the week of one factory at level 1 (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`).                            | 430 rig kits, 10.7 percent, and 555 station parts, 16.5 percent (`P8-08`; 500 units of each before it). Before the balancing pass, 1.5 times that week for each.      |
-| Deliveries open at a Trade Dock level that costs an advanced component (D30).                                                                                                  | The gate is level 5, the first level that costs station parts. Before the pass it was level 3.                                                                        |
-| One rig load keeps a refinery at level 1 working for 1.5 to 3 hours (`REFINERY_HOURS_PER_RIG_LOAD`).                                                                           | 1.7 hours: 33 cycles of plates, 3 of wire and 15 of polymer parts. Before the pass, 51 minutes.                                                                       |
-| Levels 1 to 3 of every building take at most 15 minutes each (`IN_SESSION_LEVEL`, `IN_SESSION_MINUTES`).                                                                       | At most 12.5 minutes, level 3 of the assembler.                                                                                                                       |
-| No level takes longer than 12 hours (`LONGEST_LEVEL_HOURS`).                                                                                                                   | 11.4 hours, level 12 of storage. The longest level 10 is the assembler's, 8.6 hours.                                                                                  |
-| Every level of every building together keeps the construction queue busy for 80 to 160 hours (`TOTAL_QUEUE_HOURS`).                                                            | 132.6 hours. Before the pass, 33.7 hours.                                                                                                                             |
-| The busiest station at the highest levels runs at full speed, and is slowed with the reactor or the radiators two levels below their highest.                                  | Reactor at level 8: 87 percent. Radiators at level 8: 90 percent. Before the pass the reactor at level 5 carried everything.                                          |
+| Target                                                                                                                                                                                  | Figure with these files                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The outputs of one cycle of every blueprint are worth 1.3 to 2.2 times its inputs at reference values (`RECIPE_VALUE_RATIO`).                                                           | 1.35 (rig kits) to 2.1 (Emergency Coolant Pack). Before the pass rig kits and station parts were at 0.5 and 0.51.                                                     |
+| The share of every raw resource in an average haul is 0.4 to 1.5 times its share in the raw units that the contract resources take (`RAW_SUPPLY_TO_DEMAND`, added by `P7-13`).          | Water 1.32, metals 1.07, conductors 0.47 and carbon materials 1.25. With the rig kit recipe of before the review, carbon materials were at 3.0.                       |
+| At its lowest reward a contract pays less than the inputs of a unit, and at its seed more. The seed is the reference value.                                                             | Rig kits: 3,600, 5,350 and 7,200 credits. Station parts: 4,500, 6,400 and 9,000. Before the pass the seeds (2,400 and 3,000) were below the inputs (4,800 and 5,900). |
+| One full freighter moves the spot price of any commodity at its target stock by at most a fifth (`MAX_PRICE_MOVE_PER_FREIGHTER`).                                                       | 0.9 to 18.1 percent. Before the pass one freighter bought a hub's whole stock of an advanced component.                                                               |
+| Every base price of a hub is 0.8 to 1.4 times the reference value of its resource (`HUB_BASE_PRICE_RATIO`).                                                                             | 0.8 (the Moon's water) to 1.4 (Mars's water).                                                                                                                         |
+| At its seed stock no hub sells a contract resource below the seed reward of its contract.                                                                                               | The lowest ask is 7,202.5 credits for a rig kit at the Tranquility Relay, against 7,200.                                                                              |
+| The contracts of a week can pay, per daily active player, one to three times the reference value of what one rig of docks at level 6 mines in that week (`WEEKLY_BUDGET_IN_RIG_WEEKS`). | 8,100,000 credits against 42 loads of 118,550: 1.63 times. Before the pass, 12 times.                                                                                 |
+| A first contract asks, per daily active player, for a tenth to a third of the week of one factory at level 1 (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`).                                     | 430 rig kits, 10.7 percent, and 555 station parts, 16.5 percent (`P8-08`; 500 units of each before it). Before the balancing pass, 1.5 times that week for each.      |
+| Deliveries open at a Trade Dock level that costs an advanced component (D30).                                                                                                           | The gate is level 5, the first level that costs station parts. Before the pass it was level 3.                                                                        |
+| One load of docks at level 6 keeps a refinery at level 1 working for 1.5 to 3 hours (`REFINERY_HOURS_PER_RIG_LOAD`).                                                                    | 1.8 hours: 35 cycles of plates, 4 of wire and 16 of polymer parts. Before the pass, 51 minutes.                                                                       |
+| Levels 1 to 3 of every building take at most 15 minutes each (`IN_SESSION_LEVEL`, `IN_SESSION_MINUTES`).                                                                                | At most 12.5 minutes, level 3 of the assembler.                                                                                                                       |
+| No level takes longer than 12 hours (`LONGEST_LEVEL_HOURS`).                                                                                                                            | 11.4 hours, level 12 of storage. The longest level 10 is the assembler's, 8.6 hours.                                                                                  |
+| Every level of every building together keeps the construction queue busy for 80 to 160 hours (`TOTAL_QUEUE_HOURS`).                                                                     | 132.6 hours. Before the pass, 33.7 hours.                                                                                                                             |
+| The busiest station at the highest levels runs at full speed, and is slowed with the reactor or the radiators two levels below their highest.                                           | Reactor at level 8: 87 percent. Radiators at level 8: 90 percent. Before the pass the reactor at level 5 carried everything.                                          |
 
 ## Balancing pass: the first iteration
 
 Roadmap item `P7-12` (decision D33) decided every content value in one pass. Its brief is the
 owner's: an interesting game that is not too complex. This section states how the pass read that
-brief, what it decided where the owner left the choice to it, and what it recommends. The values
-themselves and the intent of each are in the section of each file above, and the list of every
+brief, what it decided where the owner left the choice to it, and what it recommends. The figures of this section and of the two after it are those of
+their date: the owner's decisions of 2026-12-22 changed some (see the last section before the notes).
+The values themselves and the intent of each are in the section of each file above, and the list of every
 changed value, old and new, is in the description of the pull request of `P7-12`.
 
 ### The design in short
@@ -1139,7 +1214,8 @@ These are questions the pass may not decide. Each states what the pass would do 
    asteroid there, because a new one appears only when another is emptied, anywhere on the map.
    The larger deposits of this pass delay that by weeks and do not prevent it. One guaranteed
    asteroid of a random template keeps every station playable and leaves the scanner its purpose,
-   which is choice. The value stays off in this pass because the question is the owner's.
+   which is choice. The value stays off in this pass because the question is the owner's. The owner turned
+   it on on 2026-12-22.
 3. **Contract budgets: keep one budget per template.** The two resources have different reference
    values and recipes, and the controller balances each contract from its own predecessor (D27).
    One shared budget for a week would need a rule that splits it, and the split would move one
@@ -1335,18 +1411,22 @@ Each would change a decision of the owner or of the GDD, so the review changed n
   full within the first weeks and stay full. Its option `--drift-half-life-days` plays the same
   run with a return to `target_stock`, which the game does not have, so the owner can compare:
   with a half-life of 3 days only metals is full for long, for 187 of the 1,344 hours, and polymer
-  parts for one.
+  parts for one. **Answered on 2026-12-22: no.** Hub stock keeps moving only with trades; the upgrades of the
+  players and the contracts of the cycler are what takes materials out of the world.
 - **Q2. Should the station scan guarantee be on (`map.json`, `station_scan_guarantee`)?** The
   review agrees with recommendation 2 of the pass: about one station in ten that starts in a corner
   has no asteroid in range and cannot pay for a larger scanner, which is the early choice that
   ruins later play of S3, made for the player by chance. One guaranteed asteroid removes it.
+  **Answered on 2026-12-22: yes.** The guarantee is on with one asteroid, and new stations no longer
+  start near a border (`station_spawn_rules.min_border_distance`).
 - **Q3. Should a session of 5 to 15 minutes hold two rig trips (GDD, section 11)?** A trip to the
   nearest common asteroid takes 13.7 minutes and one to the edge of the first scan range 18. The
   targets of the pass count two launches a session (`WEEKLY_LOADS_PER_RIG`), which only a session
   of the full 15 minutes gives. If the owner wants two trips in a session, the lever is the rig's
   `mining_speed_units_per_min`: 90 instead of 60 gives a trip of 10.4 minutes. If one trip a
   session is the intent, the targets should count one launch, and the contract budgets follow.
-  The review left the rig as the pass did.
+  The review left the rig as the pass did. **Answered on 2026-12-22: yes, for the first trips.** They are small
+  and fast, and the cargo of a rig grows with the docks (`rig_cargo_units`).
 
 ## Final balance pass
 
@@ -1497,7 +1577,8 @@ Q3 are the questions of the review above, and the figures here add to them.
   game: no bot buys inputs, although a full hub sells metals for a fifth of their reference value
   and the contractors' factories stand idle half of the time. A contractor bot that buys at a
   full hub would show how much of the ratio, and of Q1, rational buyers recover. That is a change
-  of the harness (`P7-06`), not of a value.
+  of the harness (`P7-06`), not of a value. **Answered on 2026-12-22: the target is dropped.** Credits
+  are only for trading with the hubs.
 - **Q5. The money supply grows by about 7.7 million credits per daily active player and week.**
   That is the contract budgets, of which the contracts issue 93 percent. The sum of the budgets
   cannot go down without a rule change: a reward is tied to the reference value by the owner's
@@ -1511,32 +1592,82 @@ Q3 are the questions of the review above, and the figures here add to them.
   the week after, and the budget buys fewer units at a higher reward. A smaller step only delays
   it (the reward reaches the top in the fifth week with 1250 and would in the ninth with 1100).
   It takes every deliverer acting together. Is that accepted, or should the rule change, for
-  example a budget that shrinks with a contract left unfilled?
+  example a budget that shrinks with a contract left unfilled? **Answered on 2026-12-22: accepted.** The rule
+  stays.
 - **Q7. A station whose storage is full of goods that no hub buys cannot empty it.** A launch is
   refused and a factory is blocked while the station is over capacity, a full hub refuses the
   sale, and the game has no way to discard goods. In the harness this stops the four selling bots
   for good (Q1). In the long runs the small contractor delivers for the last time between the
   10th and the 22nd week, depending on the seed, and the latecomer stops in the fifth week in one
-  run of four. Should a station be able to discard goods?
+  run of four. Should a station be able to discard goods? **Answered on 2026-12-22: yes.** The
+  storage panel discards goods for nothing (`POST /v1/station/inventory/discard`). The bots of the
+  harness do not discard yet, so the figures of this document are those without it.
 - **Q8. The reward does not settle inside its price range.** The supply of a week moves by more
   than the target band is wide: the cycler's path changes, and a contractor that waits for the
   closest approach delivers nothing in some weeks and two weeks of production in the next. The
   step is not the cause (the table above). The band is the owner's decision: with
   `target_fill_permille` 700 in place of 850, which the pass measured and did not set, a contract
-  is filled on target in 9.8 to 12 weeks of 26 instead of 6.5 to 6.8.
+  is filled on target in 9.8 to 12 weeks of 26 instead of 6.5 to 6.8. **Answered on 2026-12-22: 700.**
 - **Q9. A corner station's trip to the cycler takes 2.2 to 2.4 times as long as the centre's.**
   It is geometry: the centre is near every path between opposite sides and a corner is not, and
   the edge margin does not help (the table above). A faster freighter shortens both trips and
   keeps the ratio. The corner contractor is paid the same reward per unit and delivers 8 percent
   fewer units than its twin at the centre in the long runs. The owner accepted the difference in
   freighter time when the cycler was designed (roadmap section 4); is it still accepted at this
-  size?
+  size? **Answered on 2026-12-22: no station should start in a corner.** A new station now stands
+  at least 1000 units from every side (`station_spawn_rules.min_border_distance`). In a long run
+  with the corner contractor moved to that corner, (1000, 1000), its mean trip to the cycler takes
+  17.6 minutes against 9.0 at the centre, 1.9 times as long, where the corner of the map takes 20.1
+  against 9.3. The harness still plays its edge and corner contractors 150 units from the sides,
+  the worst case of a station placed before the change, because the contract budgets were tuned
+  with them there.
 - **Q10. Is a week to the gate late enough?** The latecomer delivers 7.3 days after it joins, with
   one rig, a refinery at level 2 and an assembler at level 2. The gate is level 5 because that is
   the first level of the Trade Dock that costs station parts. Levels 6 and 7 cost about 17 more
   station parts and about an hour and a half of building, so a higher gate adds little time. Making contracts
   later needs a steeper cost of the Trade Dock, which the pass did not judge without the owner's
-  view of how many weeks "late game" means.
+  view of how many weeks "late game" means. **Answered on 2026-12-22: yes, about a week is kept.**
+
+## Owner decisions of 2026-12-22
+
+The owner answered most of the questions above. Each answer is noted under its question. These are the
+ones that changed a value, and what the harness measures with them.
+
+- **The first trips are small and fast (Q3).** A rig carries `rig_cargo_units` of the mining docks:
+  150 units at level 1 and 100 more per level (600 at every level before). The first trip to the
+  nearest common asteroid takes 6.2 minutes (13.7 before), and one to the edge of the first scan range
+  about 10.5 (18 before). The refinery stands after 9.6 minutes (17.1) and the Trade Dock after 15.0
+  (19.6). A station with every building at its last level carries more per trip and flies longer:
+  11.4 to 16.5 minutes (8.3 to 14.1). The kit holds 45 conductors instead of 25, because the small
+  first load brings too few for the refinery. Steps of 75 and 100 units per level were compared in the
+  harness: 75 moved the contract rewards least, and 100 brings a new player to a first delivery
+  sooner.
+- **The target of a contract is 70 percent of the week (Q8)**, `target_fill_permille` 700 instead of 850.
+- **Credits are only for trading with the hubs (Q4).** `sink_faucet_target` is removed from the file,
+  because nothing has to drain the credits that contracts pay. The harness still reports the ratio of
+  sinks to faucets, and the schema still accepts a target.
+
+The long runs of the harness (26 weeks, four seeds, 10 players) with the old and the new files:
+
+| Figure                                                                   | Before            | After             |
+| ------------------------------------------------------------------------ | ----------------- | ----------------- |
+| Mean reward of `station_parts` and `rig_kits`, times the reference value | 0.91 and 0.92     | 0.88 and 0.85     |
+| The same with 14 daily active players                                    | 1.18 and 1.19     | 1.15 and 1.14     |
+| Weeks of 26 in which a contract is filled on target                      | 6.8 and 6.5       | 12.0 and 10.8     |
+| Weeks of 26 in which a contract is not filled                            | 9.5 and 9.5       | 6.5 and 7.5       |
+| Units delivered and credits per unit                                     | 270,463 at 7,297  | 292,546 at 6,938  |
+| Growth of the money supply per daily active player and week              | 7,677,225 credits | 7,886,632 credits |
+| Latecomer: days from joining to the contract gate (Trade Dock level 5)   | 3.5               | 5.3               |
+| Latecomer: days from joining to its first delivery                       | 7.0 to 7.3        | 11.0              |
+
+The last two rows are the price of small first loads for a player who acts only at the start and at
+the end of each session, as the bots do: a trip carries less, and such a player launches no more of
+them. A player who launches again as soon as a rig is home loses less. The first delivery now comes
+after about a week and a half, later than the week that Q10 kept. If that is too late, the lever is
+`base` or `per_level_add` of `rig_cargo_units`.
+
+The growth of the money supply (Q5) is not decided. The full storage (Q7), the stations near a border
+(Q2 and Q9) and their values are decided apart from these.
 
 ## Notes
 

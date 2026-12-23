@@ -15,6 +15,7 @@ import {
   launchMiningOperation,
   miningRateMultiplierForLevel,
   miningRigCapacityForLevel,
+  miningRigCargoForLevel,
   nextChangeAt,
   scannerRulesFromCatalog,
   scanRefusal,
@@ -138,43 +139,50 @@ export interface ScenarioOptions {
 /**
  * The rig of the building that has one (`operational_rules.rig`, the mining docks), with the
  * stepped scaling of its rig slot stat (`asteroids.json` `mining_rules.rig_slot_stat`) and the
- * scaling of its mining rate stat (`mining_rules.mining_rate_stat`).
+ * scalings of its mining rate stat (`mining_rules.mining_rate_stat`) and of its rig cargo stat
+ * (`mining_rules.rig_cargo_stat`).
  *
  * @param config The game config.
- * @returns The rig dock's id, its rig, its slot scaling and its rate scaling.
+ * @returns The rig dock's id, the speeds of its rig, and its slot, rate and cargo scalings.
  * @throws Error when no building has a rig, its slot stat is not stepped or it lacks the rate
- *   stat, which the API refuses at boot too.
+ *   or the cargo stat, which the API refuses at boot too.
  */
 export function scenarioRigDock(config: DeepReadonly<GameConfig>): {
   readonly buildingType: string
-  readonly rig: MiningRig
+  readonly rig: Omit<MiningRig, 'cargoUnits'>
   readonly slotScaling: DeepReadonly<SteppedLevelScaling>
   readonly rateScaling: DeepReadonly<LevelScaling>
+  readonly cargoScaling: DeepReadonly<LevelScaling>
 } {
   const docks = config.buildings.buildings.find((building) => building.operational_rules?.rig)
   const rig = docks?.operational_rules?.rig
   const slotStat = config.asteroids.mining_rules.rig_slot_stat
   const rateStat = config.asteroids.mining_rules.mining_rate_stat
+  const cargoStat = config.asteroids.mining_rules.rig_cargo_stat
   const slotScaling = docks?.level_scaling.find((scaling) => scaling.stat === slotStat)
   const rateScaling = docks?.level_scaling.find((scaling) => scaling.stat === rateStat)
+  const cargoScaling = docks?.level_scaling.find((scaling) => scaling.stat === cargoStat)
   if (
     !docks ||
     !rig ||
     !slotScaling ||
     !('per_level_add_every_n_levels' in slotScaling) ||
-    !rateScaling
+    !rateScaling ||
+    !cargoScaling
   ) {
-    throw new Error('the config has no rig dock with a stepped rig slot stat and a rate stat')
+    throw new Error(
+      'the config has no rig dock with a stepped rig slot stat, a rate stat and a cargo stat',
+    )
   }
   return {
     buildingType: docks.id,
     rig: {
-      cargoUnits: rig.cargo_units,
       moveSpeedUnitsPerMin: rig.move_speed_units_per_min,
       miningSpeedUnitsPerMin: rig.mining_speed_units_per_min,
     },
     slotScaling,
     rateScaling,
+    cargoScaling,
   }
 }
 
@@ -206,7 +214,7 @@ export function scenarioRules(config: DeepReadonly<GameConfig>): ScenarioRules {
 /**
  * Sends a rig of the station to an asteroid, as the mining command does: the station scans the
  * asteroid first, which succeeds only within the range of its scanner (decision D18), and the
- * launch reads the station's rig slots, the docks' rate at their level, its storage use and its
+ * launch reads the station's rig slots, the docks' rate and rig cargo at their level, its storage use and its
  * power (ADR-0007, sections 8 and 10).
  *
  * @param rules The scenario's rules.
@@ -227,7 +235,7 @@ export function launchRig(
   return launchMiningOperation({
     id,
     at,
-    rig: rules.docks.rig,
+    rig: { ...rules.docks.rig, cargoUnits: rigCargoUnits(station, rules.docks) },
     rigSlots: rigSlots(station, rules.docks),
     docksRateMultiplier: docksRateMultiplier(station, rules.docks),
     activeOperations: stationRigsAway(station),
@@ -520,6 +528,15 @@ function rigSlots(
 ): number {
   const built = findBuiltStationBuilding(station, docks.buildingType)
   return built ? miningRigCapacityForLevel(built.level, docks.slotScaling) : 0
+}
+
+/** The units a rig of the station's built rig dock carries home at most, 0 without one. */
+export function rigCargoUnits(
+  station: StationState,
+  docks: { readonly buildingType: string; readonly cargoScaling: DeepReadonly<LevelScaling> },
+): number {
+  const built = findBuiltStationBuilding(station, docks.buildingType)
+  return built ? miningRigCargoForLevel(built.level, docks.cargoScaling) : 0
 }
 
 /** The rate multiplier of the station's built rig dock at its level, 1 without one. */

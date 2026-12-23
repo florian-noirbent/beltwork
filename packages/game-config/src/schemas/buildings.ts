@@ -146,9 +146,11 @@ export const heatRulesSchema = z.strictObject({
   active_hps_scale_per_level: positiveNumberSchema.optional(),
 })
 
-/** Mining rig carried by a building (the mining docks). Used by the mining simulation. */
+/**
+ * Mining rig carried by a building (the mining docks). Used by the mining simulation. Its cargo is a
+ * level stat of the building, named by `mining_rules.rig_cargo_stat` of `asteroids.json`.
+ */
 export const rigRulesSchema = z.strictObject({
-  cargo_units: positiveIntSchema,
   move_speed_units_per_min: positiveNumberSchema,
   mining_speed_units_per_min: positiveNumberSchema,
 })

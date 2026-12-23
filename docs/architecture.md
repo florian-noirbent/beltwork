@@ -31,13 +31,16 @@ The reasons behind the main design choices are recorded as Architecture Decision
 ## 2. Runtime Components
 
 - `apps/web`: React + TypeScript SPA.
-- `apps/api`: Fastify + TypeScript API. Its workspace builds two long-running processes from the
+- `apps/api`: Fastify + TypeScript API. Its workspace builds three long-running processes from the
   same code and the same environment (section 4.7):
   - the API (`src/index.ts`, `npm run dev:api`, `node apps/api/dist/index.js`), which answers
     HTTP and pushes live updates to the browsers over Server-Sent Events (section 4.21);
   - the worker (`src/worker.ts`, `npm run dev:worker`, `node apps/api/dist/worker.js`), which runs
     the domain event agent alone (section 4.10) and opens no port, except its metrics server when
-    `WORKER_METRICS_PORT` is set (section 4.14).
+    `WORKER_METRICS_PORT` is set (section 4.14);
+  - the bots (`src/bots.ts`, `npm run dev:bots`, `node apps/api/dist/bots.js`), which play the bot
+    players through the API's own server without listening, and open no port except their operator
+    console when `BOTS_CONSOLE_PORT` is set (section 4.23). The game runs without this process.
 
   The agent runs in the worker, in the API, or in both. The API starts its own agent only when
   `RUN_WORKER_IN_PROCESS` is `true`, the default in development, so `npm run dev:api` alone still
@@ -47,22 +50,25 @@ The reasons behind the main design choices are recorded as Architecture Decision
   with its agent on one database, lets all three race for the same 40 events, and checks that each
   ran once.
 
-  Both processes boot the same way (`src/process-lifecycle.ts`): `loadGameConfigOrExit` validates
+  The processes boot the same way (`src/process-lifecycle.ts`): `loadGameConfigOrExit` validates
   the game config and exits with code 1 and every issue on standard error before the API listens
-  or the agent polls; `createAppServices` (`src/app-services.ts`) builds the same service container.
-  Both shut down gracefully on SIGTERM (`docker stop`) or SIGINT (Ctrl+C) through
+  the agent polls or a bot plays; `createAppServices` (`src/app-services.ts`) builds the same service container.
+  They shut down gracefully on SIGTERM (`docker stop`) or SIGINT (Ctrl+C) through
   `exitOnShutdownSignal`: the API ends its open live update streams, stops accepting connections
   and finishes the requests in progress (`server.close()`), the agent starts no new poll or event and finishes the event in
   progress, then the database pool closes and the process exits with code 0. A failure during the
   shutdown exits with code 1, and a second signal exits with code 1 at once. The log lines are
   `shutdown_started`, `shutdown_completed`, `shutdown_failed` and `shutdown_forced`. The worker logs
-  with pino and the same serializers as the API's Fastify logger. Both call `handlePoolErrors`
+  with pino and the same serializers as the API's Fastify logger. All call `handlePoolErrors`
   (`src/db/client.ts`) at start, so a database connection lost outside a query (a PostgreSQL
   restart) is logged and does not end the process (section 4.14).
 
 - `packages/game-config` (`@beltwork/game-config`): Zod schemas, the typed `GameCatalog`,
   cross-file reference checks and the loader for `gameconfig/*.json`. Used by the API. It may
   import only `zod` and Node built-ins (enforced by ESLint) and holds no game rules.
+- `packages/bots` (`@beltwork/bots`): how a bot player behaves: its prompts, its strategy and the
+  rules that play it. It has no I/O: the bots process gives it the game API, the language model, the
+  clock and the recorder through the ports of `src/ports.ts` (section 4.23).
 - `packages/contracts` (`@beltwork/contracts`): Zod schemas and inferred types for every HTTP
   request, response and error body, and one contract per route (`apiRoutes`). Used by the API, which
   validates requests and types responses with them, and by the web client, which parses every
@@ -75,7 +81,8 @@ The reasons behind the main design choices are recorded as Architecture Decision
 Docker Compose runs them as six services (section 4.9): `postgres`, the one-shot `migrate` and
 `bootstrap` commands of the API image, `api`, `worker` (the same image), and `web`, the static
 build served by nginx. The production stack (`deploy/compose.yml`, `docs/deployment.md`) adds a
-seventh, `proxy`, which terminates TLS and serves the web app and the API on one origin.
+seventh, `proxy`, which terminates TLS and serves the web app and the API on one origin. Both have
+an optional service more, `bots` (the API image again), behind the Compose profile of that name.
 
 ## 3. Frontend Architecture
 
@@ -158,7 +165,7 @@ Panel actions:
 - Mining docks panel lists the active mining operations, with their phase, live progress and
   cargo, when the current phase ends and when the rig is home, and a recall action, and shows the
   used, total and docked rigs.
-- Storage panel shows station inventory.
+- Storage panel shows station inventory, and discards goods from it.
 
 ### 3.3 Map Page
 
@@ -207,7 +214,7 @@ State is managed through `StationProvider` / `useStationState`:
   icons of resources, building types and blueprints. It is loaded once per authenticated shell;
   the browser revalidates it with its `ETag` (section 4.6).
 - Map snapshot (`/v1/map`) drives map entities and bounds.
-- Station mutations (build, upgrade, start and stop production, start mining, recall mining)
+- Station mutations (build, upgrade, discard, start and stop production, start mining, recall mining)
   replace the station state with the snapshot the API answers. A scan refreshes the map snapshot.
 - When a building construction or upgrade, a mining phase or a factory cycle reaches its finish
   time, the hook reloads the station and map snapshots, and keeps reloading while that finish time
@@ -245,6 +252,7 @@ Station:
 - `GET /v1/station`
 - `POST /v1/station/buildings`
 - `PATCH /v1/station/buildings/:buildingId`
+- `POST /v1/station/inventory/discard`
 
 Production:
 
@@ -304,6 +312,11 @@ First session objectives:
 Live updates:
 
 - `GET /v1/stream` (Server-Sent Events, section 4.21)
+
+World chat (section 4.22):
+
+- `GET /v1/chat/messages`
+- `POST /v1/chat/messages`
 
 Health:
 
@@ -442,7 +455,7 @@ may write:
 
 1. `settleStationOfPlayer` (`application/settle-station.ts`) finds the player's station, locks it,
    loads it, simulates it to the clock time and saves it, with the journal entries of what
-   happened in between and the station's wake row (section 6). A command (build, upgrade, cancel, start or
+   happened in between and the station's wake row (section 6). A command (build, upgrade, cancel, discard, start or
    stop production, mining launch or recall) answers with the same snapshot, built after its command in the same
    transaction.
 2. `readActiveMiningOperations` reads the station's mining operations that have not completed,
@@ -563,6 +576,16 @@ uses their inverse `refundCost` (`packages/domain/src/station/commands/cost.ts`)
 building's id is a UUID chosen by the service. The route handler of the `PATCH` picks the upgrade
 or the cancel service function from the body's `action`.
 
+Discard (`POST /v1/station/inventory/discard`, `services/inventory.service.ts`) throws goods of the
+inventory away for nothing:
+
+- the station discards the smaller of the amount asked for and what it holds, since it may have
+  burned or used some since the client read its snapshot; it is refused with
+  `409 insufficient_inventory` only when it holds none
+- the settle runs the factory start pass, which the freed storage may unblock
+- the same transaction writes the journal row `station.inventory.discarded.v1`
+  (`application/discard-journal.ts`), with the units that left
+
 Concurrency safety:
 
 - every request runs in one transaction that first takes the station lock (step 1 of the settle),
@@ -601,7 +624,8 @@ blocked job start. A start is never refused for missing inputs. Both routes take
 `GET /v1/map` returns:
 
 - `world_bounds { min_x, max_x, min_y, max_y }`, always the whole world
-- `stations[]`
+- `stations[]`: the active stations; one whose player has not connected for
+  `inactive_stations.hide_after_days` of `gameconfig/map.json` is left out
 - `hubs[]`: the trading hubs of `gameconfig/hubs.json`, each with `id`, `name`, `operator`, `x`
   and `y`; their prices are served by `GET /v1/hubs`
 - `asteroids[]`, each with `in_scan_range`
@@ -622,7 +646,8 @@ Read model (`services/map.service.ts`):
   writes nothing, except the creation of the current contract week when that week has no row
   (`readMapCycler` below).
 - Each part of the map comes from one reader, a `MapReader<Part>`: `readMapStations` joins
-  `stations` to `players` for the names, `readMapAsteroidRows` reads the asteroids of the map
+  `stations` to `players` for the names and leaves out the hidden stations (`isActiveStation` of
+  `infra/station-activity.ts`), `readMapAsteroidRows` reads the asteroids of the map
   (`isOnMap` of `infra/map-asteroids.ts`: not depleted, or depleted while an operation that has
   not completed targets it, roadmap item `P5-09`) with a left join to the reader's own row of
   `scanned_asteroids`, and `readMapScanArea` reads the reader's station with its built scanner
@@ -662,7 +687,7 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   missing: `assertStartupBuildingSlots` checks that every startup building of
   `new-station.json` stands in one of the `STATION_SLOT_COUNT` slots of the HTTP contract, and
   `miningDockRigConfig` (`mining-config.service.ts`) gives the `mining_docks` rig, its rig slot
-  scaling and its mining rate scaling. Last, `stationRulesFromCatalog` of `@beltwork/domain` builds the
+  scaling, its mining rate scaling and its rig cargo scaling. Last, `stationRulesFromCatalog` of `@beltwork/domain` builds the
   `StationRules` that the station simulation reads (section 4.12), and `netWorthValuationFromCatalog`
   the base values and building cost curves that the stored net worth is counted at (section 4.19).
 - Failure: any issue stops the process before it listens. Every issue is printed to standard
@@ -729,7 +754,17 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   unset by default) turns on the worker's metrics server (section 4.14).
   `STREAM_MAX_PER_PLAYER` (default 4), `STREAM_MAX_TOTAL` (default 1000), `STREAM_HEARTBEAT_MS`
   (default 25000) and `STREAM_HUB_PRICES_INTERVAL_MS` (default 2000), whole positive numbers, set
-  the limits and timings of the live update streams (section 4.21).
+  the limits and timings of the live update streams (section 4.21). `CHAT_POST_MAX` (default 5),
+  `CHAT_POST_WINDOW_SECONDS` (default 30) and `CHAT_MESSAGE_RETENTION_DAYS` (default 30) set the pace
+  limit and the retention of the world chat (section 4.22). `CHAT_MODERATION_ENABLED` (default
+  `true`, but `false` in test) turns on the check of its messages, which needs
+  `CHAT_MODERATION_API_KEY`; `CHAT_MODERATION_BASE_URL`, `CHAT_MODERATION_MODEL` and
+  `CHAT_MODERATION_THRESHOLD` (default `0.7`) set it.
+  The `BOTS_*` variables are read by the bots process only (section 4.23): `BOTS_LLM_PROVIDER`
+  (`anthropic` or `openai_compatible`), `BOTS_LLM_MODEL` (unset, no model is called),
+  `BOTS_LLM_BASE_URL`, `BOTS_LLM_API_KEY`, `BOTS_LLM_TIMEOUT_MS` (default 60000),
+  `BOTS_CONSOLE_PORT` (unset, no console) and `BOTS_CONSOLE_TOKEN` (required with a port, at least 16
+  characters).
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
   a secret shorter than 32 characters, a missing `METRICS_TOKEN` or one shorter than 32
   characters, and a missing `WEB_APP_URL`. Development and test keep the permissive defaults: the
@@ -813,7 +848,9 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   deletes old idempotency keys (section 4.17) when it is missing; its fixed `idempotency_key` keeps
   the world at one. The seventh, `ensureGuestCleanupScheduled`
   (`services/guest-cleanup.service.ts`), does the same for the event that deletes abandoned
-  guests (below). The eighth, `recountStationNetWorths`
+  guests (below). The eighth, `ensureChatCleanupScheduled` (`services/chat-cleanup.service.ts`), does
+  the same for the event that deletes old chat messages (section 4.22). The ninth,
+  `recountStationNetWorths`
   (`application/leaderboard/station-net-worth.ts`), counts the stored net worth of every station
   again from its stored rows at the catalog's values, in batches, settling none, and creates the
   rows that are missing (section 4.19). It is the one step that writes a table of the players'
@@ -848,7 +885,8 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   and rows that run once and are deleted after their run: `requestAsteroidBeltTopUp` inserts one
   due at the command's instant when a mining launch takes the last units of an asteroid
   (`depletesAsteroid` of the domain, trigger `depletion`), and one when a station is created while
-  the guarantee is on (trigger `station_created`). The handler logs `asteroid_belt_topped_up`, or
+  the guarantee is on (trigger `station_created`) or returns to the map (trigger
+  `station_returned`). Only the active stations count, for the guarantee and for the distances. The handler logs `asteroid_belt_topped_up`, or
   `asteroid_belt_short` when a station stays below the guarantee or an asteroid found no room.
 - Reset: `resetDatabaseSchema` (`db/reset.ts`) drops the `public` and `drizzle` schemas and
   applies every migration again. Its guard, `assertDatabaseResetAllowed`, always refuses
@@ -887,6 +925,9 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
    runs two. Each serves its metrics on port 9464 (`WORKER_METRICS_PORT`) inside the Compose
    network.
 5. `web` is independent: it only serves files.
+6. `bots` (API image, `node apps/api/dist/bots.js`) starts after `bootstrap` too, but only with the
+   Compose profile `bots` (`docker compose --profile bots up`). Its console is published on
+   `127.0.0.1:9465` by the local stack and on no port by the production stack.
 
 The production stack, `deploy/compose.yml` (roadmap item P8-07, `docs/deployment.md`), runs the
 same chain on the images of a release, without published ports except those of `proxy`: Caddy,
@@ -1011,9 +1052,10 @@ no station lock and must never take one (ADR-0003, section 5): `withStationLock`
 transaction that claimed a world-scoped event, and the throw counts as a failed attempt. Inserts
 take their scope columns from `stationEventScope(stationId)` or `WORLD_EVENT_SCOPE`
 (`services/domain-events/event-scope.ts`).
-Four world-scoped event types exist today: the cleanup of idempotency keys,
+Five world-scoped event types exist today: the cleanup of idempotency keys,
 `world.idempotency_keys.cleanup.v1` (section 4.17), the cleanup of abandoned guests,
-`world.guests.cleanup.v1` (section 4.8), the belt top-up,
+`world.guests.cleanup.v1` (section 4.8), the cleanup of chat messages,
+`world.chat_messages.cleanup.v1` (section 4.22), the belt top-up,
 `world.asteroid_belt.top_up.v1` (section 4.8), and the opening of a contract week,
 `contracts.week.open.v1` (section 4.18). Every other event type is station-scoped. A row whose
 handler has the other scope is
@@ -1215,11 +1257,12 @@ player's scan in the same transaction (`saveAsteroidUnitsChange`, `infra/mining-
    - An operation already `returning` answers `409 operation_not_recallable`. The station's wake
      row follows the new phase end, so no event is left pending.
 
-The rig speeds and cargo come from `operational_rules.rig` of the `mining_docks` entry of
+The rig speeds come from `operational_rules.rig` of the `mining_docks` entry of
 `gameconfig/buildings.json`, the rig count per level from its `level_scaling` entry for the stat that
-`mining_rules.rig_slot_stat` of `gameconfig/asteroids.json` names, and the docks' rate multiplier
-per level from its entry for the stat that `mining_rules.mining_rate_stat` names
-(`miningDockRigConfig`, `services/mining-config.service.ts`). `miningDocksCapacity` reads both at
+`mining_rules.rig_slot_stat` of `gameconfig/asteroids.json` names, the docks' rate multiplier
+per level from its entry for the stat that `mining_rules.mining_rate_stat` names, and the rig's cargo
+per level from its entry for the stat that `mining_rules.rig_cargo_stat` names
+(`miningDockRigConfig`, `services/mining-config.service.ts`). `miningDocksCapacity` reads all three at
 the docks' level for the launch and the snapshot, and `asteroidYieldMultiplierForTemplate` reads
 the template's `yield_multiplier` for the launch.
 
@@ -1243,11 +1286,12 @@ the market and contract rules; the table below lists every module.
 | `src/random/seeded.ts`               | `seededRandom01`: a seeded random source (FNV-1a of the seed, then Mulberry32), the same on every platform. The cycler's path and the belt top-up draw from it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/trip/lines.ts`                  | The lines of a freighter trip: `TradeLine` (`sale`, `purchase`), `DeliveryLine` (`deliver`), their union `TripLine`, `isDeliveryLine`, and `TRIP_LINE_SIDES`, every side a stored line may have.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/map/placement.ts`               | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint` (with `within`, only in a disk, measured with `distanceUnits` like the scan range), `findPointWithFallback` (its fallback keeps only the required rules), `isFarEnoughFromPoints`, `randomIntInRange`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `src/map/spawn-rules.ts`             | `stationSpawnRules` and `asteroidSpawnRules`: the distances a new station or asteroid keeps from hubs, stations and asteroids. A station's hub distance is required, so the fallback keeps it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `src/map/spawn-rules.ts`             | `stationSpawnRules` and `asteroidSpawnRules`: the distances a new station or asteroid keeps from hubs, stations and asteroids. A station's hub distance is required, so the fallback keeps it. `stationSpawnBounds`: the part of the world at least the border distance from every side, where new stations are placed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `src/world/asteroid-generation.ts`   | The belt top-up of `P5-04`: `planAsteroidBeltTopUp`, which plans the new asteroids from a seed (`seededRandom01`), the station scan guarantee first, then the target of asteroids that are not depleted, and reports what found no room; `selectWeightedTemplate`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/mining/durations.ts`            | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/mining/cargo.ts`                | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `src/mining/rig-capacity.ts`         | `miningRigCapacityForLevel`: rig slots of the mining docks at a level.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/mining/rig-cargo.ts`            | `miningRigCargoForLevel`: the units one rig carries home at most from mining docks at a level, rounded down.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/mining/rate.ts`                 | The mining rate (`P5-02`): `miningRateMultiplierForLevel`, the docks' rate multiplier at a level, and `miningRateUnitsPerMin`, the rig's speed times that multiplier (the docks' rate, to the millionth) times the asteroid's yield multiplier, to the millionth again, and `miningRateAtAsteroid`, that last product, which the web app applies to the docks' rate of the station snapshot (`P5-06`). The launch stores the rate on the operation. `rate.test.ts` holds the table of hauls by template and docks level.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `src/mining/haul.ts`                 | `miningHaulUnits`: the units a launch reserves (ADR-0010), the rig's cargo at most the units left. The launch and the trip preview read it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `src/mining/trip-preview.ts`         | `previewMiningTrip` (`P5-06`): what a launch now would reserve, its split into resources, the one-way flight, the mining and the round trip, from the same functions as the transitions, or `null` when the launch would reserve nothing. The web asteroid panel shows it; `trip-preview.test.ts` checks it against the transitions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -1277,7 +1321,7 @@ the market and contract rules; the table below lists every module.
 | `src/station/permille.ts`            | `PERMILLE` and `coveragePermille`: the whole thousandths in which the power, heat and station efficiency factors of ADR-0007 (sections 4, 5 and 7) are counted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/station/life-support.ts`        | Life support (`P4-05`, ADR-0007, sections 6 and 7): `LifeSupportRules` (the gate stat of each building type that scales it, which makes it life support), `isBuiltLifeSupport`, `isLifeSupportDry`, which holds the station factor at the floor, and `factoryLevelGate`, the gate of a building type on a station (the allowed level for a factory, nothing for another type), which the upgrade command and the station snapshot read.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `src/station/status.ts`              | `stationStatus` (`P4-06`): the constraint figures of a station at the instant of its state, which the station snapshot shows: the balances and factors of `stationEfficiency`, the slowdown reason, the storage use (capped at `Number.MAX_SAFE_INTEGER`) and capacity, the burned resources and the factory level that life support allows.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `src/station/level-effects.ts`       | `buildingLevelEffects` (`P4-06`): the constraint stats that a building type gives (`BUILDING_LEVEL_EFFECT_KINDS`: supplied generation, dissipation, storage capacity, factory level gate) at a current level and at the next one, computed by the same functions as the station rules, for the next level of the station snapshot.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `src/station/level-effects.ts`       | `buildingLevelEffects` (`P4-06`): the stats that a building type gives (`BUILDING_LEVEL_EFFECT_KINDS`: supplied generation, dissipation, storage capacity, factory level gate, rig cargo) at a current level and at the next one, computed by the same functions as the station rules, for the next level of the station snapshot.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/station/factory.ts`             | The factory job (`FactoryJob`: `pending`, `running` with its `FactoryCycle`, `blocked` with its reason, `completed`) and the rules of ADR-0006: `factoryCycleDurationMs`, `factoryOutputPermille`, `cycleOutput` (whole units and the remainder in thousandths), `factoryStartBlocker`, `assertFactoryJob` and `removeUnrunnableFactoryJobs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `src/station/production.ts`          | The production commands of ADR-0006, section 7: `startFactoryJob` (checks the building, the blueprint, the level and the batch size, replaces any job as if it were stopped, and places the new one as `pending`) and `stopFactoryJob` (removes the job and gives back the inputs of a running cycle). Each returns the new state or a refusal with the API error code.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `src/station/factory-floor.ts`       | `FactoryFloor`, the mutable working copy of a station's jobs and inventory, with its storage capacity, the storage use of its amounts and the burn of its consumed resources, on which both factory terms and the fast path run the steps of an instant, and which observes the constraint conditions of the fast path (`observeConditions`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -1288,6 +1332,7 @@ the market and contract rules; the table below lists every module.
 | `src/station/commands/upgrade.ts`    | `upgradeStationBuilding`, the upgrade command (ADR-0005): it starts the upgrade of a built building to its next level and takes the cost of that level, or returns the first refusal (`building_not_found`, `building_under_construction`, `building_already_upgrading`, `max_level_reached`, `prerequisite_not_met`, `life_support_level_too_low` for a factory, `construction_queue_full`, `insufficient_resources`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `src/station/commands/cancel.ts`     | `cancelStationConstruction`, the cancel command (ADR-0005): it stops the running construction (removing the building) or upgrade of a building and gives the cost of the level it would have reached back, or returns the refusal (`building_not_found`, `construction_not_running`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `src/station/commands/cost.ts`       | `resourceShortfall` (the units an inventory lacks to pay a cost) and `debitCost` (takes a cost it can pay), shared by the build and upgrade commands, and `refundCost` (gives a cost back), used by the cancel command.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `src/station/commands/discard.ts`    | `discardGoods`, the discard command: it takes up to an amount of a resource out of the inventory for nothing, or returns the refusal (`insufficient_inventory`) when the station holds none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/station/commands/trade-trip.ts` | `commitTradeTrip`, the station side of the trade trip commit (ADR-0009, section 8; `P6-05`): it checks the Trade Dock, a free freighter, the cargo of each leg, the goods sold and the storage left for the goods bought, then the credits (`insufficient_funds`), and adds the `outbound` trip launched at the settle instant, takes the goods sold and moves the credits of `tradeTripCommitCredits`. `tradeTripStationRefusal` gives the first station refusal without the price; `tradeTripLegMs` is the one-way flight time.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `src/construction/blockers.ts`       | `constructionBlockers`: every reason a level may not start (`max_level_reached`, `prerequisite_not_met`, `life_support_level_too_low` when the caller gives the factory gate, `construction_queue_full`). The build and upgrade commands call it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `src/construction/factory-gate.ts`   | `allowedFactoryLevel`, the life support gate (`P4-05`): the highest level a factory of a station may reach, the largest `buildingFactoryGate`, the stat that `station_constraints.factory_gate_stat` names at the level of a built building that scales it, rounded down. The upgrade command gives it to `constructionBlockers` for a factory, through `factoryLevelGate`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -1525,7 +1570,8 @@ the market and contract rules; the table below lists every module.
 - Config: rules take the config values they need as arguments, typed with the
   `@beltwork/game-config` types (a `LevelScaling` entry, for example). The API reads them from the
   catalog at boot (`miningDockRigConfig` keeps the docks' rig slot `level_scaling` entry for
-  `miningRigCapacityForLevel` and their mining rate entry for `miningRateMultiplierForLevel`). The station simulation takes its config as one value,
+  `miningRigCapacityForLevel` and their mining rate entry for `miningRateMultiplierForLevel`, and their rig cargo
+  entry for `miningRigCargoForLevel`). The station simulation takes its config as one value,
   `StationRules`, which `stationRulesFromCatalog(catalog)` builds from the catalog's
   `blueprints.json`, `buildings.json` and `resources.json` (the stats named by
   `global_rules.speed_scaling_stat`, `global_rules.efficiency_scaling_stat` and
@@ -1874,13 +1920,29 @@ are constants; `hub_id` is a configured hub and `side` a trade side. The number 
 | `beltwork_ledger_entry_kind_credits`            | gauge     | `kind`, `tag`                        | API             | Credits moved by each ledger entry kind since the first entry, with its tag (`faucet`, `sink`, `transfer`). The money supply equals the faucet series minus the sink series.                                                                                                                                                                                                                            |
 | `beltwork_trade_trips_committed_total`          | counter   | `hub_id`                             | API             | Trade trips committed (`POST /v1/trade/trips`), by hub.                                                                                                                                                                                                                                                                                                                                                 |
 | `beltwork_trade_units_total`                    | counter   | `hub_id`, `side`                     | API             | Units traded by the committed trips, by hub and side (`sale`, `purchase`). With the trips, it is the trade throughput.                                                                                                                                                                                                                                                                                  |
+| `beltwork_chat_checks_total`                    | counter   | `verdict`                            | API             | Chat messages checked by Jev, by verdict: `allowed`, `refused` or `unavailable` (the check failed, so the message was not posted).                                                                                                                                                                                                                                                                      |
 | `beltwork_metrics_collector_failures_total`     | counter   | `collector`                          | API, worker     | Scrapes in which a collector (`process`, `db_pool`, `domain_event_backlog`, `ledger`) failed; its gauges are absent from that scrape rather than stale.                                                                                                                                                                                                                                                 |
+| `beltwork_bots_active`                          | gauge     | `profile`                            | bots            | Active bot players of each profile, after each run of the population loop.                                                                                                                                                                                                                                                                                                                              |
+| `beltwork_bots_population`                      | gauge     | `kind`                               | bots            | What the population loop last read: `real_daily_active`, the real players of the last 24 hours, and `target_bots`, the active bots needed.                                                                                                                                                                                                                                                              |
+| `beltwork_bots_created_total`                   | counter   | `profile`                            | bots            | Bot players created.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `beltwork_bots_retired_total`                   | counter   | `reason`                             | bots            | Bot players retired: `real_players_joined` or `daily_replacement`.                                                                                                                                                                                                                                                                                                                                      |
+| `beltwork_bot_sessions_running`                 | gauge     | none                                 | bots            | Bot sessions in progress.                                                                                                                                                                                                                                                                                                                                                                               |
+| `beltwork_bot_sessions_finished_total`          | counter   | `status`                             | bots            | Bot sessions ended: `completed`, `interrupted` (the process stopped) or `failed`.                                                                                                                                                                                                                                                                                                                       |
+| `beltwork_bot_session_duration_seconds`         | histogram | `status`                             | bots            | Length of the bot sessions.                                                                                                                                                                                                                                                                                                                                                                             |
+| `beltwork_bot_actions_total`                    | counter   | `kind`, `outcome`                    | bots            | What the bots did or tried, by kind and by outcome: `ok`, `refused`, `skipped` or `error`.                                                                                                                                                                                                                                                                                                              |
+| `beltwork_bot_ai_calls_total`                   | counter   | `purpose`, `model`, `status`         | bots            | Calls to the language model. The status `budget` is a call that `ai.max_calls_per_day` prevented.                                                                                                                                                                                                                                                                                                       |
+| `beltwork_bot_ai_tokens_total`                  | counter   | `model`, `kind`                      | bots            | Tokens as the provider reports them: `input`, `cached_input` or `output`.                                                                                                                                                                                                                                                                                                                               |
+| `beltwork_bot_ai_call_duration_seconds`         | histogram | `purpose`, `model`                   | bots            | Time the language model took to answer.                                                                                                                                                                                                                                                                                                                                                                 |
 | `process_resident_memory_bytes`                 | gauge     | none                                 | API, worker     | Resident memory of the process.                                                                                                                                                                                                                                                                                                                                                                         |
 | `nodejs_heap_used_bytes`                        | gauge     | none                                 | API, worker     | V8 heap in use.                                                                                                                                                                                                                                                                                                                                                                                         |
 | `process_uptime_seconds`                        | gauge     | none                                 | API, worker     | Seconds since the process started.                                                                                                                                                                                                                                                                                                                                                                      |
 
+The bots process also reports the HTTP, settle and trade metrics of the requests that its bots make,
+as a target of its own; its console serves them all (section 4.23). The API has no metric about bots.
+
 The backlog and ledger gauges are read from shared tables, so only the API adds their collectors
-(`addDomainEventBacklogCollector` and `addLedgerCollector` in `buildServerWithServices`): a worker
+(`addDomainEventBacklogCollector` and `addLedgerCollector` in `buildServerWithServices`, unless
+`reportsWorldMetrics` is `false`, as in the bots process): another process
 would report the same values again. The ledger collector sums every ledger entry on each scrape;
 the entries are indexed by `effective_at`, and a long-running world may need a stored daily total
 instead. `kind` and `tag` come from the constants of the domain, so they add six series. Durations use `startStopwatch` (`clock.ts`), a monotonic timer that is never game
@@ -1892,7 +1954,7 @@ nothing. `hub_id` is a hub of `gameconfig/hubs.json` that the commit found, and 
 or `purchase`, so they add a few series per hub.
 
 **Lost database connections.** `handlePoolErrors(pool, logger, onError)` (`db/client.ts`), called
-once by `index.ts` and `worker.ts`, listens to the pool's `error` event, which `pg` emits when an
+once by `index.ts`, `worker.ts` and `bots.ts`, listens to the pool's `error` event, which `pg` emits when an
 idle connection fails (PostgreSQL restarts, a failover, a terminated backend). An `error` event
 without a listener would end the process. The listener logs `database_pool_client_error` and
 counts it; the pool has already dropped the connection and opens a new one on the next query. It
@@ -2201,13 +2263,31 @@ the stored value lies more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` before the re
 without a valid session, the worker's settle of a station, and the heartbeat of a live update
 stream (section 4.21), which only reads the session, write nothing.
 
+**Inactive stations.** A station is hidden once its player has not connected for
+`inactive_stations.hide_after_days` (30 days). Nothing is stored for it: `isActiveStation`
+(`infra/station-activity.ts`) compares `players.last_seen_at`, or `stations.spawned_at` for a player
+who never connected, with the instant of the read. The map leaves a hidden station out, and the
+placement of stations and asteroids ignores it. Its first wake event after that deletes itself without a
+settle (`station-wake.handler.ts`), so the worker does nothing more for the station, whose stored
+state and net worth stay as they were at its last settle; only the net worth recount of the world
+bootstrap, at a deployment, still reads its rows. Nothing is lost: the first settle after the return
+simulates the whole absence at once, with the same result as if the wakes had gone on. When the player comes back, `resolveAuth` calls `returnHiddenStation`
+(`services/station-placement.ts`) before it records the connection. In one transaction, under the
+station lock and then the `asteroidBeltTopUp` advisory lock, it checks again that the station is
+hidden, moves it to the valid position closest to its old one (`findNearestPointWithFallback` of
+`@beltwork/domain`, with the rules of a new station, so a valid old position is kept), writes a
+`station.relocated.v1` journal entry when it moved, asks for a belt top-up while the station scan
+guarantee is on, schedules the wake event again, due at once, and records the connection, which makes the station active. The request then goes
+on with the station in place.
+
 **Creation.** `ensureContractWeekInTransaction(tx, store, rules, week)` reads the week without a
 lock and returns it when it exists. Otherwise it reads the predecessor week, the latest that
 opened earlier, and takes its cycler lock; it creates nothing when a later week exists (a caller
 whose clock is behind another's); it inserts the week with `ON CONFLICT DO NOTHING` on `opens_at`,
 with the path that `cyclerPath` draws from `cycler.seed`, `cycler.edge_margin_permille`, the map
-bounds and `opens_at`; it counts the connection days of registered players over the seven UTC days
-before `opens_at` once; and for each template it reads the predecessor contract, the latest of the
+bounds and `opens_at`; it counts the connection days of registered players (bot players among them
+while `population.count_in_contract_budgets` of `gameconfig/bots.json` is on, section 4.23) over the
+seven UTC days before `opens_at` once; and for each template it reads the predecessor contract, the latest of the
 template in an earlier week, sizes the new contract with `sizeContract` and inserts it with the
 reward, the demand, the budget and the active player days. `ensureContractWeek` runs the same in a
 transaction of its own. Two callers for one week serialize on the predecessor's lock, or on the
@@ -2375,9 +2455,10 @@ contract.
 ### 4.21 Live Updates
 
 Roadmap item `P8-10`, decision D12, [ADR-0014](adr/0014-live-updates-over-server-sent-events.md).
-The API pushes two kinds of change to the browsers over one Server-Sent Events stream per visible
+The API pushes three kinds of change to the browsers over one Server-Sent Events stream per visible
 tab, `GET /v1/stream` (`docs/route.md`, section 1.15): `journal` (rows were added to the player's
-journal) and `hub_prices` (the prices of some hubs moved). An event names the change and carries
+journal), `hub_prices` (the prices of some hubs moved) and `chat` (a message was posted to the world
+chat, section 4.22). An event names the change and carries
 no game state; the browser loads the data through the routes it polls otherwise.
 
 | Layer     | Where                                          | What                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -2385,10 +2466,10 @@ no game state; the browser loads the data through the routes it polls otherwise.
 | Contracts | `packages/contracts/src/stream.ts`             | The route (`apiRoutes.stream.open`, a `stream` route on the `stream` budget), `streamEventSchemas` and `429 stream_limit_reached`.                                                                                                                                                                                                                                                                 |
 | Adapters  | `infra/live-update-channel.ts`                 | The channel `beltwork_live_updates`, its JSON payloads (`encodeLiveUpdate`, `decodeLiveUpdate`) and `notifyLiveUpdate`, a `pg_notify` in the caller's transaction. `DrizzleStationJournal.append` sends `journal` for the player; `DrizzleHubRepository.insertCommodity`, `updateParameters` and `updateStock` send `hub_prices` for the hub.                                                      |
 | Adapters  | `infra/live-update-listener.ts`                | `PgLiveUpdateListener`: a dedicated `pg.Client`, outside the pool, that runs `LISTEN` when the first stream opens, hands each decoded notification on, and reports a lost connection once (`live_update_listener_lost`); the next opening connects again. It probes the connection with `SELECT 1` every `LIVE_UPDATE_LISTENER_PROBE_MS` (30 seconds), and a probe that fails or is late loses it. |
-| HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, their limits, the heartbeat that checks each session again, `journal` to the player's streams, `hub_prices` to all, merged over `STREAM_HUB_PRICES_INTERVAL_MS`.                                                                                                            |
+| HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, their limits, the heartbeat that checks each session again, `journal` to the player's streams, `chat` to all, `hub_prices` to all, merged over `STREAM_HUB_PRICES_INTERVAL_MS`.                                                                                             |
 | HTTP      | `http/server-sent-events.ts`                   | The wire format (`formatStreamEvent`, `formatStreamComment`, `formatStreamRetry`) and `sendEventStream`, which answers with the event stream headers.                                                                                                                                                                                                                                              |
 | Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSession`, then `LiveUpdateStreams.open`, with `findRequestSession` on the same cookie as the heartbeat's check.                                                                                                                                                                                                                                                          |
-| Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` can replace the polls of a feed while the stream is open (no feed uses it today) (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                                                 |
+| Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` can replace the polls of a feed while the stream is open (the world chat uses it) (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                                                |
 
 **Delivery.** A notification is sent in the transaction of the write, so it is delivered when the
 transaction commits, never when it rolls back, and once per payload per transaction: a trip of
@@ -2417,6 +2498,82 @@ the closings; `http/server-sent-events.test.ts` the format; `http/security.test.
 the route over a listening server on Postgres (headers, the events of a trade commit for its player
 and for another, the limit, a logout, a replaced session, a lost listener and a stream opened again,
 the shutdown, no connection recorded at a heartbeat); `routes/contracts.test.ts` the `200`, the `429`s and the `401` against the contract.
+
+### 4.22 World Chat
+
+One conversation shared by every player (`docs/route.md`, section 1.16).
+
+| Layer      | Where                                                                                | What                                                                                                                                                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Contracts  | `packages/contracts/src/chat.ts`                                                     | The two routes, the message, the limits of a text and its normalization (`chatMessageBodySchema`), which the web client shares.                                                                                                                                                |
+| Route      | `routes/chat.routes.ts`                                                              | `GET` and `POST /v1/chat/messages`, for any session.                                                                                                                                                                                                                           |
+| Service    | `services/chat.service.ts`                                                           | `listChatMessages` pages by message id. `postChatMessage` checks the player's pace, stores the message under their current display name and sends the `chat` live update, in one transaction under the `chatPost` advisory lock (`docs/database.md`, section `chat_messages`). |
+| Moderation | `application/ports/chat-moderator.ts`, `infra/chat-moderator.ts`                     | `AppServices.chatModerator`, which `postChatMessage` asks about each text: `JevChatModerator`, or `allowAllChatModerator` when the check is off.                                                                                                                               |
+| Cleanup    | `services/chat-cleanup.service.ts`, `domain-events/handlers/chat-cleanup.handler.ts` | The bootstrap step that schedules `world.chat_messages.cleanup.v1`, and its handler, which deletes the messages older than `CHAT_MESSAGE_RETENTION_DAYS` every hour.                                                                                                           |
+| Web        | `features/chat`, `components/chat`                                                   | The chat bar and panel of the shell (`docs/web_architecture.md`, section 7.12).                                                                                                                                                                                                |
+
+**The check of a message.** `JevChatModerator` sends the text, and nothing about its author, to Jev,
+the decision model of TypeSafe, which Runware serves, with TypeSafe's SDK. Jev answers three yes or no questions with a
+probability each: is the message abusive, sexual, or advertising or a scam? The message is refused
+when one reaches `CHAT_MODERATION_THRESHOLD`. The check runs before the transaction, so a slow answer
+holds neither the `chatPost` lock nor a connection. A request may take 2.5 seconds and is sent once
+more after a failure. When both fail the verdict is `unavailable`, and the message is not posted:
+an unchecked message never appears. The same holds without an API key. A failure is logged as `chat_check_failed`, without the text.
+
+The check belongs to the server, not to the request. `buildServer` takes a `chatModerator` option,
+so a process that posts the game's own messages through a server of its own can pass
+`allowAllChatModerator`. The API process passes none, and gets the one its environment sets.
+
+**Tests.** `routes/chat.routes.test.ts` the routes on Postgres: paging, the pace limit under
+simultaneous posts, the verdicts of the check, a renamed and a deleted author, the event on another player's stream and the
+cleanup; `infra/chat-moderator.test.ts` the requests to Jev and its failures, against a local
+stand-in; `infra/chat-moderator.live.test.ts` the verdicts of the real Jev on sample messages, with
+`RUN_LIVE_TESTS=1` (not in CI); `packages/contracts/src/chat.test.ts` the normalization and the query.
+
+### 4.23 Bot Players
+
+[ADR-0015](adr/0015-bot-players.md) gives the reasons. The bots process (`src/bots.ts`) keeps the
+number of active players above a floor. `packages/bots` holds how a bot behaves; the files below, in
+`apps/api/src/bots/`, decide which bots exist, when each plays, and give it the live game.
+
+| File                                                  | What                                                                                                                                                                                   |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bots-server.ts`                                      | `buildBotsServer`: the API's server without the check of chat messages, which is for players only.                                                                                     |
+| `run-bots.ts`, `leader-lock.ts`                       | `runBots`: waits for the lead (a session-level advisory lock, `AdvisoryLockKey.botsLeader`), then steps the orchestrator every 10 seconds. A lost lock ends the sessions.              |
+| `orchestrator.ts`                                     | `BotOrchestrator.step`: the population loop every minute, the due sessions at every step, the deletion of old records every day. The first step takes over what a crashed leader left. |
+| `bot-population.ts`, `population-loop.ts`             | `planPopulation`, a pure function of what the database holds, and `reconcilePopulation`, which creates and retires.                                                                    |
+| `bot-schedule.ts`                                     | `planNextSession`: a pure function that draws the next session from the profile.                                                                                                       |
+| `bot-accounts.ts`, `bot-names.ts`                     | `createBot`, `signInBot` and the generator of pseudonyms.                                                                                                                              |
+| `play-session.ts`                                     | `playSession`: runs `runBotSession` of `@beltwork/bots` with the ports below and stores the outcome.                                                                                   |
+| `game-api.ts`                                         | `GameApi`: any route contract as a request injected into the server, with the bot's cookie, a fresh idempotency key and an address of its own.                                         |
+| `bot-recorder.ts`, `ai-budget.ts`, `session-timer.ts` | The recorder of actions and calls, the daily budget of calls, and the waits that end when the process stops.                                                                           |
+| `bot-store.ts`                                        | The SQL over the tables of the bots.                                                                                                                                                   |
+| `llm/`                                                | The language model behind the configured endpoint (`createLanguageModel`).                                                                                                             |
+| `console/`                                            | The operator console, which also serves `GET /metrics` of this process.                                                                                                                |
+
+**A session.** A bot whose `next_session_at` has passed plays when fewer than
+`max_concurrent_sessions` do. `claimSession` moves `next_session_at` to the session after this one
+and inserts the `bot_sessions` row in one transaction, so a crash loses no plan. A session that has
+waited for more than 30 minutes, or fell due while no process ran, is planned again from the bot's
+profile instead of being played late, so a restart brings no crowd online. The behaviour stores its
+memory and strategy whenever they change, and an error in it ends the session as `failed`.
+
+**Stopping.** On SIGTERM every wait of a session returns at once and tells the behaviour to end. The
+sessions are stored as `interrupted` and the lock is released. A request to the model that is in
+progress is waited for, up to `BOTS_LLM_TIMEOUT_MS`, which is why the Compose services allow 90
+seconds. A process that is killed leaves `running` rows, which the next leader marks as `interrupted`.
+
+**Log lines.** `bots_leading`, `bots_waiting_for_lead`, `bots_lead_ended`, `bots_lead_failed`,
+`bots_model_not_configured`, `bots_step_failed` (with `part`), `bot_created`, `bot_retired` (with
+`reason`), `bot_creation_completed`, `bot_profile_reassigned`, `bot_session_started`,
+`bot_session_finished` (with `status` and `durationSeconds`), `bot_session_error`,
+`bot_session_not_stored`, `bot_state_not_saved`, `bot_sessions_interrupted`, `bot_sessions_deleted`,
+`bot_ai_call_failed`, `bot_ai_budget_unavailable` and `bot_record_failed`. None holds a prompt, an
+answer or a chat message. The database holds those.
+
+**Tests.** Each file has its unit or database tests beside it. `play-session.test.ts` plays a session
+through the real server, `run-bots.test.ts` covers two processes and a lost lock, and
+`src/bots.test.ts` starts the process.
 
 ## 5. Persistence and Data Ownership
 

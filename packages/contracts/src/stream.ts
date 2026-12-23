@@ -34,10 +34,19 @@ export const hubPricesStreamEventSchema = z.strictObject({
 
 export type HubPricesStreamEvent = z.infer<typeof hubPricesStreamEventSchema>
 
+/**
+ * `chat`: a message was posted to the world chat. Every stream receives it. The data is an empty
+ * object: the client reads the messages after the last one it has.
+ */
+export const chatStreamEventSchema = z.strictObject({})
+
+export type ChatStreamEvent = z.infer<typeof chatStreamEventSchema>
+
 /** The schema of the data of each event of the stream, by event name. */
 export const streamEventSchemas = {
   journal: journalStreamEventSchema,
   hub_prices: hubPricesStreamEventSchema,
+  chat: chatStreamEventSchema,
 } as const
 
 /** The name of an event of the stream (the `event:` field). */
@@ -74,7 +83,7 @@ export const streamRoutes = {
     method: 'GET',
     path: '/v1/stream',
     summary:
-      'Open the live update stream of the session (Server-Sent Events): journal and hub price changes.',
+      'Open the live update stream of the session (Server-Sent Events): journal, hub price and chat changes.',
     stream: true,
     rateLimit: 'stream',
     responses: {

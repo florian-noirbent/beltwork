@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { MarketTrip } from '../features/market/marketModels'
 import { useMarketFeed } from '../features/market/useMarketFeed'
 import { findMapElement, placeCycler, withPlacedCycler } from '../features/station/mapElements'
@@ -21,6 +21,7 @@ import { drawFreighterTripOverlays, hasActiveFreighterTrip } from './map/render/
 import { clampMapCameraOffset, initialMapView, zoomMapViewAt } from './map/render/mapCamera'
 import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
+import { useCanvasWheel } from './render/useCanvasWheel'
 import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from './styles'
 import { MapAmbientCanvas } from './map/MapAmbientCanvas'
 import type { AmbientFocus } from './map/render/ambient'
@@ -320,18 +321,19 @@ export function MapPage() {
     setSelectedElementRef(hit)
   }
 
-  function handleWheel(event: WheelEvent<HTMLCanvasElement>) {
+  function handleWheel(event: WheelEvent) {
     if (!canvasSize) {
       return
     }
 
-    event.preventDefault()
     const pointer = toWorldCoordinates(event.clientX, event.clientY)
     // Zoom around the pointer: the world point under it stays under it. Without a pointer
     // position, around the world origin, so the offset stays as it is.
     const anchor = pointer ? { x: pointer.screenX, y: pointer.screenY } : offset
     setView(zoomMapViewAt({ scale, offset }, anchor, event.deltaY))
   }
+
+  useCanvasWheel(canvasRef, canvasSize !== null, handleWheel)
 
   const tooltipStyle =
     canvasSize && hoverPosition
@@ -437,7 +439,6 @@ export function MapPage() {
               setIsDragging(false)
               didDragRef.current = false
             }}
-            onWheel={handleWheel}
           />
         ) : (
           <div className="h-full w-full" />

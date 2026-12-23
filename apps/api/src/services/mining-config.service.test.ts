@@ -23,27 +23,32 @@ async function rawConfigWithBuildings(edit: (file: MutableBuildings) => void) {
 }
 
 describe('miningDockRigConfig', () => {
-  it('reads the mining docks rig, rig slot scaling and mining rate scaling from the catalog', () => {
+  it('reads the mining docks rig and its slot, rate and cargo scalings from the catalog', () => {
     const docks = testGameCatalog.buildingsById.get(MINING_DOCKS_BUILDING_ID)
-    const { rig_slot_stat: rigSlotStat, mining_rate_stat: miningRateStat } =
-      testGameCatalog.config.asteroids.mining_rules
+    const {
+      rig_slot_stat: rigSlotStat,
+      mining_rate_stat: miningRateStat,
+      rig_cargo_stat: rigCargoStat,
+    } = testGameCatalog.config.asteroids.mining_rules
     const slotScaling = docks?.level_scaling.find((scaling) => scaling.stat === rigSlotStat)
     const rateScaling = docks?.level_scaling.find((scaling) => scaling.stat === miningRateStat)
+    const cargoScaling = docks?.level_scaling.find((scaling) => scaling.stat === rigCargoStat)
     if (
       !docks?.operational_rules?.rig ||
       !slotScaling ||
       !('add_value' in slotScaling) ||
-      !rateScaling
+      !rateScaling ||
+      !cargoScaling
     ) {
-      throw new Error('the repository config must define the mining docks rig, slots and rate')
+      throw new Error('the repository config must define the mining docks rig and its stats')
     }
 
     expect(miningDockRigConfig(testGameCatalog)).toEqual({
-      cargoUnits: docks.operational_rules.rig.cargo_units,
       moveSpeedUnitsPerMin: docks.operational_rules.rig.move_speed_units_per_min,
       miningSpeedUnitsPerMin: docks.operational_rules.rig.mining_speed_units_per_min,
       rigSlotScaling: slotScaling,
       miningRateScaling: rateScaling,
+      rigCargoScaling: cargoScaling,
     })
   })
 
@@ -110,6 +115,49 @@ describe('miningDockRigConfig', () => {
       `buildings.json at buildings[${docksIndex}].level_scaling: building "${MINING_DOCKS_BUILDING_ID}" must scale "${miningRateStat}" to a finite value above 0 at every level, got 0 at level 3`,
     )
   })
+
+  it('fails with a config error when the docks do not scale the rig cargo stat', async () => {
+    const rigCargoStat = testGameCatalog.config.asteroids.mining_rules.rig_cargo_stat
+    let docksIndex = -1
+    const catalog = parseGameCatalog(
+      await rawConfigWithBuildings((file) => {
+        docksIndex = file.buildings.findIndex(
+          (building) => building.id === MINING_DOCKS_BUILDING_ID,
+        )
+        const docks = file.buildings[docksIndex]
+        const cargoScaling = docks.level_scaling.find((scaling) => scaling.stat === rigCargoStat)
+        docks.level_scaling = docks.level_scaling.filter((scaling) => scaling !== cargoScaling)
+        // Another building keeps the stat, so the config passes its own reference checks.
+        const radiators = file.buildings.find((building) => building.id === 'radiators')
+        radiators?.level_scaling.push(cargoScaling ?? {})
+      }),
+    )
+    expect(() => miningDockRigConfig(catalog)).toThrow(
+      `buildings.json at buildings[${docksIndex}].level_scaling: building "${MINING_DOCKS_BUILDING_ID}" must scale "${rigCargoStat}"`,
+    )
+  })
+
+  it('fails with a config error when a rig carries less than one unit at some level', async () => {
+    const rigCargoStat = testGameCatalog.config.asteroids.mining_rules.rig_cargo_stat
+    let docksIndex = -1
+    const catalog = parseGameCatalog(
+      await rawConfigWithBuildings((file) => {
+        docksIndex = file.buildings.findIndex(
+          (building) => building.id === MINING_DOCKS_BUILDING_ID,
+        )
+        // 1 unit at level 1, then half a unit: a rig that brings home nothing.
+        file.buildings[docksIndex].level_scaling = file.buildings[docksIndex].level_scaling.map(
+          (scaling) =>
+            scaling.stat === rigCargoStat
+              ? { stat: rigCargoStat, base: 1, per_level_add: -0.5 }
+              : scaling,
+        )
+      }),
+    )
+    expect(() => miningDockRigConfig(catalog)).toThrow(
+      `buildings.json at buildings[${docksIndex}].level_scaling: building "${MINING_DOCKS_BUILDING_ID}" must scale "${rigCargoStat}" to at least 1 unit at every level, got 0 at level 2`,
+    )
+  })
 })
 
 describe('miningDocksCapacity', () => {
@@ -140,10 +188,11 @@ describe('miningDocksCapacity', () => {
     job: null,
   })
 
-  it('gives the rig slots and rate multiplier of the built docks at their level', () => {
+  it('gives the rig slots, rate multiplier and rig cargo of the built docks at their level', () => {
     expect(miningDocksCapacity(station([docks(3)]), rigConfig)).toEqual({
       rigSlots: 2,
       rateMultiplier: 1.09 ** 2,
+      cargoUnits: 350,
     })
   })
 

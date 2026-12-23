@@ -72,6 +72,8 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0025_station_conditions.sql`           | Creates `station_condition_kind` and `station_conditions` (section `station_conditions`; roadmap item `P4-07`), and opens a record for every factory job already `blocked`, dated at the earlier of its `updated_at` and the station's `last_simulated_at`, so the job is not warned about twice. A station already throttled, over capacity or dry writes its warning at the next instant that its settle runs. No wipe is needed.                                                                                                                                                     |
 | `0026_away_summary.sql`                 | Adds `players.away_since`, the start of the absence whose "While you were away" summary waits (roadmap item `P8-02`). Existing players start with none: their next return after an absence sets it. No wipe is needed.                                                                                                                                                                                                                                                                                                                                                                  |
 | `0027_station_net_worth.sql`            | Creates `station_net_worth`, the stored net worth of each station that the net worth leaderboard ranks ([ADR-0012](adr/0012-net-worth-leaderboard.md), sections 4 to 6; section `station_net_worth`), with the board index `station_net_worth_board_idx`. It creates no row: the value needs the config, so the world bootstrap that runs after the migrations on every release counts a row for every existing station. The previous release does not read the table. No wipe is needed.                                                                                               |
+| `0028_chat_messages.sql`                | Creates `chat_messages`, the messages of the world chat (section `chat_messages`). No wipe is needed. The cleanup event is created by the next `npm run world:bootstrap`.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `0029_bot_players.sql`                  | Creates `bot_status`, `bot_session_status`, `bot_players`, `bot_sessions`, `bot_ai_calls` and `bot_actions` ([ADR-0015](adr/0015-bot-players.md); section `bot_players`). No existing table changes, and no existing player becomes a bot. No wipe is needed.                                                                                                                                                                                                                                                                                                                           |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -96,6 +98,8 @@ these:
   past week stays readable (ADR-0011, section 8).
 - `contract_contributions.player_id` is `ON DELETE SET NULL`: a deleted player's contributions stay,
   so the contributions of a contract still sum to its `committed_units`.
+- `chat_messages.player_id` is `ON DELETE SET NULL`: a deleted player's chat messages stay, under the
+  name stored with them, until the chat cleanup deletes them.
 - `accounts.player_id` is `ON DELETE SET NULL`: a deleted player's wallet and transit account stay,
   with their balance and entries, so every ledger transaction still sums to zero. Their balance is
   still part of the money supply, and the ledger refuses any movement on an account without an
@@ -103,7 +107,7 @@ these:
 
 Deleting a player therefore deletes their station, sessions, identities, scans, journal entries,
 idempotency keys and connection days, and everything that belongs to the station, and keeps their
-accounts and their contract contributions. Logout deletes a
+accounts, their contract contributions and their chat messages. Logout deletes a
 guest player that has no email, no password and no linked identity this way
 (`guestWithoutCredentialsCondition`, `apps/api/src/services/session.service.ts`), in a transaction
 that takes the station lock first (see "Row locks"). The world-scoped event
@@ -187,7 +191,9 @@ clause.
 - **Connection rows.** `players.last_seen_at`, `players.away_since` and `player_connection_days`
   are outside the lock order. The authentication step writes them for the player who makes the
   request, in one statement of its own, before the request's transaction starts and while no lock
-  is held. The count of a new contract reads the connection days without a lock, and
+  is held. The return of a hidden station (`returnHiddenStation`) is the one exception: it runs that
+  statement in its own transaction, after the station lock and the `asteroidBeltTopUp` advisory
+  lock. The count of a new contract reads the connection days without a lock, and
   `POST /v1/journal/away-summary/seen` clears `away_since` in a statement of its own.
 - **Ledger accounts.** `lockLedgerAccountRows` locks the accounts of a ledger transaction one
   row at a time in ascending id, and the ledger posts only after it. Two transactions that post to
@@ -221,7 +227,7 @@ clause.
 ### `auth_type`
 
 - `guest`: temporary account created with Start now
-- `local`: account with email/password
+- `local`: account with email/password; also every bot player, which has neither (`bot_players`)
 - `google`: account linked/authenticated through Google
 
 ### `account_kind`
@@ -347,6 +353,18 @@ The scope of a domain event, which decides the lock its processor takes (section
 - `world`: an event of the whole world (the belt top-up, the opening of a contract week, the
   cleanups); the processor claims the row directly (`docs/architecture.md`, "Claiming an event")
 
+### `bot_status`
+
+- `active`: the bot plays its sessions
+- `retired`: the bot never connects again; its station stays
+
+### `bot_session_status`
+
+- `running`: in progress, or left by a process that crashed, until the next one starts
+- `completed`: played to its end
+- `interrupted`: ended early because the process stopped or crashed
+- `failed`: ended by an error, kept in `error`
+
 ## Tables
 
 ### `players`
@@ -428,6 +446,12 @@ Key constraints:
 | `last_simulated_at` | `timestamptz` | Simulation cursor.     |
 | `created_at`        | `timestamptz` | Creation timestamp.    |
 | `updated_at`        | `timestamptz` | Last update timestamp. |
+
+`x` and `y` change only when a hidden station returns. A station whose player's
+`players.last_seen_at` (or its own `spawned_at`, for a player who never connected) is
+`inactive_stations.hide_after_days` of `gameconfig/map.json` old is hidden from the map, which no
+column stores. When the player connects again, it moves to the valid position closest to its old one
+(`docs/architecture.md`, "Inactive stations").
 
 `last_simulated_at` is the settle cursor: the instant up to which the station has been simulated
 (ADR-0003, section 2). A new station gets the clock time as both `spawned_at` and
@@ -797,6 +821,8 @@ Key constraints:
 
 Current runtime behavior:
 
+- A station hidden for inactivity has no wake row after its first wake while hidden; its player's
+  return inserts one, due at once.
 - Each station has at most one wake row (`station.wake.v1`), due at its wake instant
   (`nextWakeAt`, ADR-0003, section 3): the first instant at which the station changes without a
   command in a way that someone outside it may see, such as the finish of an upgrade, the end of a
@@ -822,13 +848,16 @@ Current runtime behavior:
   `station.mining.rig.returned.v1`, which the mining commands and handlers inserted before roadmap
   item `P5-09`, are still handled until none is left: their handler settles the station at their
   `due_at` and deletes them. Nothing inserts them any more. All of these are station-scoped.
-- The world-scoped rows are of four types. `world.idempotency_keys.cleanup.v1` has one row, whose
+- The world-scoped rows are of five types. `world.idempotency_keys.cleanup.v1` has one row, whose
   `idempotency_key` is its event type. The world bootstrap inserts it with `ON CONFLICT DO NOTHING`,
   due at once. Its handler deletes the old `idempotency_keys` and moves the row one hour after its
   `due_at` (section `idempotency_keys`). Its payload is `{}`.
 - `world.guests.cleanup.v1` has one row too, inserted the same way by the world bootstrap, with the
   payload `{}`. Its handler deletes up to 100 abandoned guests at the row's `due_at` (section
   `players`) and moves the row one hour after its `due_at`.
+- `world.chat_messages.cleanup.v1` has one row too, inserted the same way, with the payload `{}`. Its
+  handler deletes the old `chat_messages` (section `chat_messages`) and moves the row one hour after
+  its `due_at`.
 - `world.asteroid_belt.top_up.v1` tops the asteroid belt up at the row's `due_at` (section
   `asteroid`). Its repeating row, `idempotency_key` the event type and payload
   `{ "trigger": "schedule" }`, is inserted by the world bootstrap like the cleanup row, and its
@@ -836,7 +865,8 @@ Current runtime behavior:
   `due_at`. A mining launch that reserves the last units of an asteroid inserts a row that runs
   once, due at the launch's instant, with the payload `{ "trigger": "depletion", "asteroid_id" }`,
   and the creation of a station inserts one with `{ "trigger": "station_created", "station_id" }`
-  while the station scan guarantee of `map.json` is on. Both are inserted with
+  while the station scan guarantee of `map.json` is on. The return of a hidden station inserts one
+  with `{ "trigger": "station_returned", "station_id" }` under the same condition. They are inserted with
   `ON CONFLICT DO NOTHING` in the command's transaction, and the handler deletes them after the
   top-up. The new row waits for no lock, so the command's lock order is unchanged (ADR-0003,
   section 5).
@@ -1236,7 +1266,8 @@ Current runtime behavior:
 - The creation of a contract week counts the rows of the seven UTC days before its `opens_at` whose
   player is not a guest (`DrizzlePlayerActivity`, `apps/api/src/infra/player-connections.ts`). The
   count joins the player's current `auth_type`, so a guest who registers is counted with all their
-  earlier days.
+  earlier days. Bot players are counted while `population.count_in_contract_budgets` of
+  `gameconfig/bots.json` is on.
 
 ### `contract_weeks`
 
@@ -1425,3 +1456,142 @@ Current runtime behavior:
   a command only reads a key without a lock and inserts a key it found unused, so the delete waits
   for nobody, and a command that reads a key while it is deleted either replays it or finds it
   gone.
+
+### `chat_messages`
+
+Purpose: the messages of the world chat, one conversation of every player (`docs/route.md`, section
+1.16). A message is never changed. Added by migration `0028_chat_messages.sql`.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign key: `player_id -> players.id`, `ON DELETE SET NULL`
+- Index `chat_messages_player_sent_at_idx` on `player_id`, `sent_at`, for the pace limit of a player
+- Index `chat_messages_sent_at_idx` on `sent_at`, for the cleanup
+- Check `chat_messages_body_chk`: `body` has 1 to 280 characters
+
+| Column        | Type          | Description                                                  |
+| ------------- | ------------- | ------------------------------------------------------------ |
+| `id`          | `bigint`      | Identity, always generated. It is the cursor of the readers. |
+| `player_id`   | `uuid`        | The author, or `null` once the player is deleted.            |
+| `author_name` | `text`        | The author's display name when they posted.                  |
+| `body`        | `text`        | The normalized text, on one line.                            |
+| `sent_at`     | `timestamptz` | The clock time of the post, not the database's `now()`.      |
+
+Current runtime behavior:
+
+- A post (`postChatMessage`, `apps/api/src/services/chat.service.ts`) takes the `chatPost` advisory
+  lock, counts the player's messages within `CHAT_POST_WINDOW_SECONDS`, inserts the row and sends the
+  `chat` notification, in one transaction. Posts therefore run one at a time: ids become visible in
+  their order, so a reader of the messages after an id misses none, and a player cannot pass the
+  limit with simultaneous posts. It takes no station lock.
+- The world-scoped event `world.chat_messages.cleanup.v1` deletes the rows whose `sent_at` is more
+  than `CHAT_MESSAGE_RETENTION_DAYS` (30 by default) before its `due_at`.
+
+### `bot_players`
+
+Purpose: the players that the bots process plays ([ADR-0015](adr/0015-bot-players.md)). A bot is an
+ordinary player with a row here, and this table is the only place that tells the two apart. No route
+of the API reads it. Added by migration `0029_bot_players.sql`, like the three tables that follow.
+
+Key constraints:
+
+- Primary key: `player_id`
+- Foreign key: `player_id -> players.id` (`ON DELETE CASCADE`)
+- Index `bot_players_status_next_session_idx` on `(status, next_session_at)`, for the due sessions
+
+| Column                 | Type                  | Description                                               |
+| ---------------------- | --------------------- | --------------------------------------------------------- |
+| `player_id`            | `uuid`                | The player.                                               |
+| `profile_id`           | `text`                | Id of its profile in `gameconfig/bots.json`.              |
+| `status`               | `bot_status`          | `active` or `retired`.                                    |
+| `chats`                | `boolean`             | Whether it chats, drawn at its creation from its profile. |
+| `memory`               | `text`                | The text that its strategy and chat calls share.          |
+| `strategy`             | `jsonb \| null`       | Its last valid strategy; `null` before the first one.     |
+| `last_chat_message_id` | `bigint \| null`      | The last chat message it has read.                        |
+| `next_session_at`      | `timestamptz \| null` | Start of its next session; `null` once retired.           |
+| `next_session_minutes` | `integer \| null`     | Length of its next session.                               |
+| `created_at`           | `timestamptz`         | Creation, by the clock of the bots process.               |
+| `retired_at`           | `timestamptz \| null` | Retirement.                                               |
+| `retired_reason`       | `text \| null`        | `real_players_joined` or `daily_replacement`.             |
+
+Current runtime behavior:
+
+- The row is written in the transaction that inserts the player, so a bot is never counted as a
+  real player. The station follows in the transaction of its own service, and the population loop
+  completes a bot that a crash left without one.
+- The hourly limits of creation and retirement and the pace of the daily replacement are read from
+  `created_at`, `retired_at` and `retired_reason`. Rows of retired bots are therefore kept.
+- Retiring a bot revokes its rows in `sessions`.
+
+### `bot_sessions`
+
+Purpose: the play sessions of the bots, for the operator. The bots process deletes a session, with
+its actions and calls, `ai.log_retention_days` after it started.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign key: `player_id -> bot_players.player_id` (`ON DELETE CASCADE`)
+- Indexes: `bot_sessions_player_started_idx` on `(player_id, started_at)` and
+  `bot_sessions_started_idx` on `started_at`
+
+| Column           | Type                  | Description                                                                                                  |
+| ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `id`             | `uuid`                | Session id. Not a session of `sessions`: a sign-in lasts for many of these.                                  |
+| `player_id`      | `uuid`                | The bot.                                                                                                     |
+| `status`         | `bot_session_status`  | State of the session.                                                                                        |
+| `started_at`     | `timestamptz`         | Start.                                                                                                       |
+| `planned_end_at` | `timestamptz`         | When it ends unless it is interrupted.                                                                       |
+| `ended_at`       | `timestamptz \| null` | End. For a session that a crash cut short, the earlier of the planned end and the start of the next process. |
+| `error`          | `text \| null`        | Message of the error that ended a `failed` session.                                                          |
+
+### `bot_ai_calls`
+
+Purpose: every call to the language model with its full prompt and answer, in the order of `id`.
+Prompts of chat calls hold what players wrote in the chat. The calls of a UTC day, but those with the
+status `budget`, are counted against `ai.max_calls_per_day`.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign key: `session_id -> bot_sessions.id` (`ON DELETE CASCADE`)
+- Indexes: `bot_ai_calls_session_idx` on `(session_id, id)` and `bot_ai_calls_started_idx` on
+  `started_at`
+
+| Column                                                 | Type              | Description                                                                                     |
+| ------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------------------------------- |
+| `id`                                                   | `bigint`          | Call id.                                                                                        |
+| `session_id`                                           | `uuid`            | The session.                                                                                    |
+| `purpose`                                              | `text`            | `strategy` or `chat`.                                                                           |
+| `model`                                                | `text`            | Provider and model.                                                                             |
+| `status`                                               | `text`            | `ok`, `invalid_output`, `refused`, `truncated`, `timeout`, `rate_limited`, `error` or `budget`. |
+| `system_prompt`, `prompt`                              | `text`            | The stable and the changing part of the prompt.                                                 |
+| `response_text`                                        | `text \| null`    | The answer as received.                                                                         |
+| `parsed`                                               | `jsonb \| null`   | The validated answer.                                                                           |
+| `error`                                                | `text \| null`    | What went wrong.                                                                                |
+| `input_tokens`, `cached_input_tokens`, `output_tokens` | `integer \| null` | Token counts; `null` where the provider reports none.                                           |
+| `started_at`                                           | `timestamptz`     | Start of the call.                                                                              |
+| `latency_ms`                                           | `integer`         | Time to the answer.                                                                             |
+| `memory_before`, `memory_after`                        | `text`            | The bot's memory around the call.                                                               |
+
+### `bot_actions`
+
+Purpose: what the bots did or tried in the game, in the order of `id`.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign key: `session_id -> bot_sessions.id` (`ON DELETE CASCADE`)
+- Index `bot_actions_session_idx` on `(session_id, id)`
+
+| Column       | Type           | Description                                                  |
+| ------------ | -------------- | ------------------------------------------------------------ |
+| `id`         | `bigint`       | Action id.                                                   |
+| `session_id` | `uuid`         | The session.                                                 |
+| `at`         | `timestamptz`  | Time of the action.                                          |
+| `kind`       | `text`         | What it was, such as `launch_rig` or `trade`.                |
+| `outcome`    | `text`         | `ok`, `refused`, `skipped` (left out on purpose) or `error`. |
+| `code`       | `text \| null` | Error code of a refusal.                                     |
+| `reason`     | `text`         | The rule or part of the strategy behind it.                  |
+| `detail`     | `jsonb`        | What it acted on.                                            |

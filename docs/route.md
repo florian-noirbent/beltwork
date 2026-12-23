@@ -106,8 +106,8 @@ others, in the memory of the API process:
   `TRADE_RATE_LIMIT_MAX` requests (default 120) per `TRADE_RATE_LIMIT_WINDOW_MS` (default
   60 000 ms) ([ADR-0013](adr/0013-market-abuse-guards.md), section 5);
 - `write`: every other route that changes state: `logout` above, the station commands (section
-  1.3), the production commands (section 1.3a), the asteroid scan (section 1.4) and the mining
-  commands (section 1.5), `WRITE_RATE_LIMIT_MAX` requests (default 300) per
+  1.3), the production commands (section 1.3a), the asteroid scan (section 1.4), the mining
+  commands (section 1.5) and the posts to the world chat (section 1.16), `WRITE_RATE_LIMIT_MAX` requests (default 300) per
   `WRITE_RATE_LIMIT_WINDOW_MS` (default 60 000 ms);
 - `stream`: the opening of the live update stream (section 1.15), `STREAM_RATE_LIMIT_MAX` openings
   (default 30) per `STREAM_RATE_LIMIT_WINDOW_MS` (default 60 000 ms).
@@ -142,8 +142,8 @@ Session rotation: a session token is never carried across a sign-in or a change 
 ## 1.3 Station
 
 Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every route returns
-`401 unauthorized` without a session. Every `200` body is `stationSnapshotResponseSchema`. The two
-commands, `createBuilding` and `updateBuilding`, are idempotent: they take an optional
+`401 unauthorized` without a session. Every `200` body is `stationSnapshotResponseSchema`. The three
+commands, `createBuilding`, `updateBuilding` and `discardGoods`, are idempotent: they take an optional
 `Idempotency-Key` header and also return `422 idempotency_key_reused` (section 1.10).
 
 | Method  | Path                                | Contract         | Purpose                                                                              | Input schemas                                                                   | Errors                                                                                                                                                                                                                                                                                                                                              |
@@ -151,6 +151,7 @@ commands, `createBuilding` and `updateBuilding`, are idempotent: they take an op
 | `GET`   | `/v1/station`                       | `getStation`     | Settle the station and return its snapshot.                                          | none                                                                            | `404 station_not_found`                                                                                                                                                                                                                                                                                                                             |
 | `POST`  | `/v1/station/buildings`             | `createBuilding` | Start a construction in an empty slot.                                               | body `createStationBuildingRequestSchema`                                       | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused`, `429 rate_limited`                                                               |
 | `PATCH` | `/v1/station/buildings/:buildingId` | `updateBuilding` | Upgrade a building to its next level, or cancel its running construction or upgrade. | params `stationBuildingParamsSchema`, body `updateStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_under_construction \| building_already_upgrading \| max_level_reached \| prerequisite_not_met \| life_support_level_too_low \| construction_queue_full \| insufficient_resources \| construction_not_running`, `422 idempotency_key_reused`, `429 rate_limited` |
+| `POST`  | `/v1/station/inventory/discard`     | `discardGoods`   | Throw goods of the inventory away for nothing, which frees storage.                  | body `discardGoodsRequestSchema`                                                | `400 invalid_payload`, `404 station_not_found`, `409 insufficient_inventory`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                                                                                                                                                      |
 
 Every route of this section settles the station before it answers (ADR-0003): in one transaction
 it locks the station, brings it to the clock time, applies the command if there is one, saves the
@@ -281,6 +282,29 @@ cancelled. Two cancels of one station run one after the other under the station 
 first refunds: the second answers `404 building_not_found` for a cancelled construction and
 `409 construction_not_running` for a cancelled upgrade.
 
+### Discard Goods Request
+
+`POST /v1/station/inventory/discard` with the body `discardGoodsRequestSchema`, a resource and a
+whole number of units of at least 1:
+
+```json
+{
+  "resource_key": "metals",
+  "amount": 200
+}
+```
+
+The units leave the inventory for good and nothing is paid for them. It is the way out for a station
+over its storage capacity (ADR-0007, section 8) with goods that no hub buys. The command
+(`discardGoods` in `packages/domain/src/station/commands/discard.ts`) runs in the settle, at the
+clock time. `amount` is the most to discard: the station may have burned or used some units since the
+client read its snapshot, so it discards what it holds when that is less, and answers
+`409 insufficient_inventory` only when it holds none (or the resource does not exist).
+
+The settle then runs the factory start pass, so a job that waited for storage may start (ADR-0006,
+section 6), and the journal gets a `station.inventory.discarded.v1` entry (`info`, such as
+`Discarded Metals x200.`) with the units that left.
+
 ### Station Snapshot Response Shape
 
 `stationSnapshotResponseSchema`, used by:
@@ -288,6 +312,7 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
 - `GET /v1/station`
 - `POST /v1/station/buildings`
 - `PATCH /v1/station/buildings/:buildingId`
+- `POST /v1/station/inventory/discard`
 - `PUT /v1/station/buildings/:buildingId/production`
 - `DELETE /v1/station/buildings/:buildingId/production`
 - `POST /v1/mining/operations`
@@ -422,7 +447,7 @@ first refunds: the second answers `404 building_not_found` for a cancelled const
   ],
   "mining_rig_capacity": 1,
   "docks_mining_rate_units_per_min": 65.4,
-  "mining_rig": { "cargo_units": 600, "move_speed_units_per_min": 300 },
+  "mining_rig": { "cargo_units": 250, "move_speed_units_per_min": 300 },
   "active_mining_operations": [
     {
       "id": "operation-uuid",
@@ -485,14 +510,15 @@ Notes:
   is constructing or upgrading it is the level the running job reaches, whose cost was taken at
   the order; otherwise it is the level an upgrade would start. It is `null` when the building is at
   its `max_level` or when its type is no longer in `gameconfig/buildings.json`. It also carries:
-  - `effects`: each station constraint stat that the building gives
-    ([ADR-0007](adr/0007-station-constraints.md)), as `{ kind, current, next }`, at its current
+  - `effects`: each stat that the building gives its station, a station constraint
+    ([ADR-0007](adr/0007-station-constraints.md)) or the cargo of its mining rigs, as `{ kind, current, next }`, at its current
     level (0 while it is under construction) and at the next one, in this order of kinds:
     `power_generation_w` (a generator's generation while supplied with water, in whole watts),
     `heat_dissipation_mhps` (thousandths of a heat unit per second), `storage_capacity_cm3` (whole
-    cubic centimetres) and `factory_level_gate` (the highest factory level that life support
-    allows). Empty for a building that gives none, such as the docks or a factory. Today the
-    reactor, the radiators, storage and life support give one each.
+    cubic centimetres), `factory_level_gate` (the highest factory level that life support
+    allows) and `rig_cargo_units` (the units each mining rig carries home at most). Empty for a
+    building that gives none, such as a factory. Today the reactor, the radiators, storage, life
+    support and the mining docks give one each.
   - `life_support_gate`: `{ allowed_level }` when the building is a factory and the next level is
     above the level that life support allows (check 5 of the upgrade above, which answers
     `409 life_support_level_too_low`), and `null` otherwise. It is a field of the next level, like
@@ -527,9 +553,10 @@ Notes:
   mining docks or while they are under construction. A launch multiplies it by the asteroid's
   `yield_multiplier` of `GET /v1/map` and rounds the product to the millionth: that is the
   operation's `mining_rate_units_per_min`.
-- `mining_rig` is the rig the docks send out, from the docks' `operational_rules.rig` in
-  `gameconfig/buildings.json`: `cargo_units`, the units it carries at most, and
-  `move_speed_units_per_min`, its flight speed in map units per minute. `null` without mining
+- `mining_rig` is the rig the docks send out, from the docks in `gameconfig/buildings.json`:
+  `cargo_units`, the units it carries at most at the docks' level (their `rig_cargo_units` stat, `250`
+  at level 2), and `move_speed_units_per_min`, its flight speed in map units per minute, from
+  `operational_rules.rig`. `null` without mining
   docks or while they are under construction. With the rate above, the position of the station
   and an asteroid of `GET /v1/map`, a client previews a launch with `previewMiningTrip` of
   `@beltwork/domain`, which gives what the launch reserves and how long the trip takes (roadmap
@@ -661,9 +688,12 @@ coordinates separated by commas, in the order `min_x,min_y,max_x,max_y`, such as
 entries whose position lies inside the box, bounds included. Without it, they hold the whole world.
 `world_bounds` is always the whole world. The route answers `400 invalid_payload` when `bbox` does
 not have four values, when a value is not a 32-bit signed integer (the range of the `x` and `y`
-columns), when a minimum is above its maximum, or when the parameter is given more than once. The
-box filters every station alike: the reader's own station is in `stations` only when it lies
-inside the box. Its position is always in `GET /v1/station`.
+columns), when a minimum is above its maximum, or when the parameter is given more than once.
+`stations` leaves out the stations of players who have not connected for 30 days
+(`inactive_stations.hide_after_days` of `gameconfig/map.json`). The request of a player who comes
+back puts their own station on the map again, at the valid position closest to its old one, before
+the route does its work. The box filters every station alike: the reader's own station is in
+`stations` only when it lies inside the box. Its position is always in `GET /v1/station`.
 
 Each station carries its `tier`, the number of its visual tier as `GET /v1/station` gives it
 (section 1.3), which the map uses to pick the station's image. The read sums each station's built
@@ -850,9 +880,10 @@ Query parameters, all optional and each given at most once:
   `station.trade.trip.committed.v1`, `station.trade.trip.arrived.v1`,
   `station.trade.trip.returned.v1`, `station.contract.delivery.committed.v1`,
   `station.contract.reward.received.v1`, `station.contract.delivery.returned.v1`,
+  `station.inventory.discarded.v1`,
   `station.factory.batch.finished.v1`, `station.factory.blocked.v1`,
-  `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1` and
-  `station.constraint.supply.v1`. Any other value answers
+  `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1`,
+  `station.constraint.supply.v1` and `station.relocated.v1`. Any other value answers
   `400 invalid_payload`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
   `400 invalid_payload` with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid journal cursor" }`.
@@ -894,6 +925,10 @@ back within the 30 minutes writes no new warning.
 
 The `info` entries read, for example, `Factories are no longer slowed down. It slowed down 3 times
 since the first warning.`
+
+A station that was hidden for inactivity and could not keep its place when its player came back
+writes one `station.relocated.v1` entry (`warning`), such as `The station moved 120 units during your
+long absence: its old place was no longer available.`
 
 ### "While you were away" Summary
 
@@ -1258,7 +1293,7 @@ because each one takes a freighter of the Trade Dock.
 A command a client may need to send again, because it does not know whether the first request ran
 (the connection dropped, a proxy answered `504`), is marked `idempotent: true` in its contract.
 Today these are `POST /v1/station/buildings`, `PATCH /v1/station/buildings/:buildingId`,
-`PUT` and `DELETE /v1/station/buildings/:buildingId/production`, `POST /v1/mining/operations`,
+`POST /v1/station/inventory/discard`, `PUT` and `DELETE /v1/station/buildings/:buildingId/production`, `POST /v1/mining/operations`,
 `PATCH /v1/mining/operations/:operationId` and `POST /v1/trade/trips`. Each later command
 route is idempotent from its first version (roadmap, section 3.7).
 
@@ -1520,9 +1555,9 @@ a station shows the change on its next settle, such as the next `GET /v1/station
 
 Contracts: `apiRoutes.stream` (`packages/contracts/src/stream.ts`), [ADR-0014](adr/0014-live-updates-over-server-sent-events.md).
 
-| Method | Path         | Contract | Purpose                                                                     | Input schemas | 200 body                                           | Errors                                                                                      |
-| ------ | ------------ | -------- | --------------------------------------------------------------------------- | ------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/stream` | `open`   | Open the session's live update stream: journal and hub price changes (SSE). | none          | `streamResponseSchema` (text, `text/event-stream`) | `401 unauthorized`, `429 rate_limited \| stream_limit_reached` (`streamRefusedErrorSchema`) |
+| Method | Path         | Contract | Purpose                                                                           | Input schemas | 200 body                                           | Errors                                                                                      |
+| ------ | ------------ | -------- | --------------------------------------------------------------------------------- | ------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/stream` | `open`   | Open the session's live update stream: journal, hub price and chat changes (SSE). | none          | `streamResponseSchema` (text, `text/event-stream`) | `401 unauthorized`, `429 rate_limited \| stream_limit_reached` (`streamRefusedErrorSchema`) |
 
 The route answers a Server-Sent Events stream that stays open (roadmap item `P8-10`); its contract
 is the one `stream` route of `apiRoutes`. Before it opens, the origin check refuses an `Origin`
@@ -1544,15 +1579,51 @@ CORS headers of every response. The body is a sequence of messages, each ended b
   commit, or the world bootstrap's new parameters). Every stream receives it. The first change is
   sent at once and the changes within `STREAM_HUB_PRICES_INTERVAL_MS` (default 2000 ms) after an
   event are sent together when that time ends;
+- `event: chat` with `data: {}`: a message was posted to the world chat (section 1.16). Every stream
+  receives it;
 - `: heartbeat`, a comment, every `STREAM_HEARTBEAT_MS` (default 25 000 ms).
 
 The data of each event follows `streamEventSchemas`. Events carry no game state: the client reads
-the journal (section 1.6), the hubs (section 1.9), the trips and the wallet through their routes.
+the journal (section 1.6), the hubs (section 1.9), the trips, the wallet and the chat through their routes.
 An event is sent only for a committed write. At every heartbeat the stream checks its
 cookie again; it ends once the session is gone or another session replaced it. The check records
 no connection of the player: only the opening, like every authenticated request, does. It also ends when
 the API loses its `LISTEN` connection to the database, since changes may then have been missed,
 and when the API shuts down. A client that opens it again should load its data again.
+
+## 1.16 World Chat
+
+Contracts: `apiRoutes.chat` (`packages/contracts/src/chat.ts`). One conversation is shared by every
+player, guests included.
+
+| Method | Path                | Contract       | Purpose                                                                | Input schemas                       | 200 body                        | Errors                                                                                                                                                                  |
+| ------ | ------------------- | -------------- | ---------------------------------------------------------------------- | ----------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/chat/messages` | `listMessages` | A page of the chat: the newest messages, or those before or after one. | query `chatMessagesQuerySchema`     | `chatMessagesResponseSchema`    | `400 invalid_payload`, `401 unauthorized`                                                                                                                               |
+| `POST` | `/v1/chat/messages` | `postMessage`  | Post a message.                                                        | body `chatMessagePostRequestSchema` | `chatMessagePostResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 chat_message_refused`, `429 rate_limited \| chat_too_fast` (`chatPostRefusedErrorSchema`), `503 chat_check_unavailable` |
+
+A message (`chatMessageSchema`) has `id`, `author_name`, `body`, `sent_at` and `is_own`, which marks
+the caller's messages. `author_name` is the display name the author had when they posted; no player
+id is shown. The `id` is an integer that grows with each message, and messages become visible in the
+order of their ids.
+
+- `GET` answers `messages`, oldest first, and `has_more`. Without `before` or `after` it reads the
+  newest page. `before=<id>` reads the page that ends just before a message, and `after=<id>` the
+  page that starts just after one, so a client that keeps the last id it read misses no message.
+  The two exclude each other. `has_more` says whether more messages follow in that direction.
+  `limit` is 1 to 100 (default 50).
+- `POST` takes `{ "body": "..." }` and answers the stored `message`. The text is put on one line
+  (each run of white space and control characters becomes one space), trimmed, and stripped of
+  direction controls; it must then have 1 to 280 characters, one of them visible. A player may post
+  `CHAT_POST_MAX` messages (default 5) within `CHAT_POST_WINDOW_SECONDS` (default 30), from any
+  address; a further one answers `429 chat_too_fast`. It takes no `Idempotency-Key`: a post whose
+  answer was lost may be there twice when it is sent again.
+- Before a message is posted, its text is checked (`docs/architecture.md`, section 4.22). A text with
+  abuse, sexual content, advertising or a scam answers `409 chat_message_refused`. When the check
+  fails, the message is not posted either: `503 chat_check_unavailable`, and the client may send it
+  again later.
+
+Each post sends a `chat` event to every live update stream (section 1.15). Messages are deleted after
+`CHAT_MESSAGE_RETENTION_DAYS` (default 30).
 
 ## 2. Frontend Route Contract (Implemented)
 
@@ -1624,6 +1695,9 @@ table written out by hand, so moving a code to another status fails a test.
 | `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                                                 |
 | `invalid_google_token`               | `401`  | The Google ID token is rejected                                                                                   |
 | `google_email_not_verified`          | `401`  | The Google account's email is not verified                                                                        |
+| `chat_message_refused`               | `409`  | The check of a chat message found abuse, sexual content, advertising or a scam (section 1.16)                     |
+| `chat_check_unavailable`             | `503`  | A chat message could not be checked, so it was not posted (section 1.16)                                          |
+| `chat_too_fast`                      | `429`  | The player already posted `CHAT_POST_MAX` chat messages within `CHAT_POST_WINDOW_SECONDS` (section 1.16)          |
 | `origin_not_allowed`                 | `403`  | A state-changing request or a stream opening comes from a browser origin the API does not serve (section 3.2)     |
 | `player_not_found`                   | `404`  | The player of the request no longer exists                                                                        |
 | `station_not_found`                  | `404`  | The player has no station                                                                                         |

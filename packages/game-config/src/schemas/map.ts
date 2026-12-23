@@ -34,10 +34,25 @@ export const stationSpawnRulesSchema = z.strictObject({
   mode: z.literal('random'),
   /** Minimum distance between a new station and existing stations. */
   avoid_overlap_radius: nonNegativeNumberSchema,
+  /**
+   * Minimum distance between a new station and every side of the world, in whole world units, so
+   * that little of its scan range lies outside the world. A reference rule checks that the area it
+   * leaves has room for stations.
+   */
+  min_border_distance: z.number().int().nonnegative(),
 })
 
 /**
- * The station scan guarantee (roadmap item `P5-04`, an open question for the owner): when
+ * When a station counts as inactive: it leaves the map and frees its place until its player
+ * connects again.
+ */
+export const inactiveStationsSchema = z.strictObject({
+  /** Days without a connection of the player after which their station is hidden. */
+  hide_after_days: positiveIntSchema,
+})
+
+/**
+ * The station scan guarantee (roadmap item `P5-04`): when
  * `enabled`, every belt top-up first places new asteroids so that each station has at least
  * `min_asteroids` asteroids that are not depleted within the level 1 scan range of the scanner.
  */
@@ -68,12 +83,14 @@ export const mapConfigSchema = z.strictObject({
   world_bounds: worldBoundsSchema,
   spawn_constraints: spawnConstraintsSchema,
   station_spawn_rules: stationSpawnRulesSchema,
+  inactive_stations: inactiveStationsSchema,
   asteroid_spawn_rules: asteroidSpawnRulesSchema,
 })
 
 export type WorldBoundsConfig = z.infer<typeof worldBoundsSchema>
 export type SpawnConstraints = z.infer<typeof spawnConstraintsSchema>
 export type StationSpawnRules = z.infer<typeof stationSpawnRulesSchema>
+export type InactiveStations = z.infer<typeof inactiveStationsSchema>
 export type AsteroidSpawnRules = z.infer<typeof asteroidSpawnRulesSchema>
 export type StationScanGuarantee = z.infer<typeof stationScanGuaranteeSchema>
 export type MapConfig = z.infer<typeof mapConfigSchema>

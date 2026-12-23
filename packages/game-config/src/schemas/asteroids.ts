@@ -15,13 +15,16 @@ export const COMPOSITION_SUM_TOLERANCE = 1e-6
 /**
  * The building stats that mining reads by name. A rig mines at the rig's
  * `mining_speed_units_per_min` times the `mining_rate_stat` of the docks at their level times the
- * asteroid template's `yield_multiplier` (roadmap item `P5-02`).
+ * asteroid template's `yield_multiplier` (roadmap item `P5-02`). It carries the `rig_cargo_stat` of
+ * the docks at their level, rounded down to a whole unit.
  */
 export const miningRulesSchema = z.strictObject({
   /** Building `level_scaling` stat that gives the number of rigs a station can run. */
   rig_slot_stat: idSchema,
   /** Building `level_scaling` stat that multiplies the mining speed of the docks' rig. */
   mining_rate_stat: idSchema,
+  /** Building `level_scaling` stat that gives the units the docks' rig carries home at most. */
+  rig_cargo_stat: idSchema,
 })
 
 /** Fraction of each resource in an asteroid's haul. Fractions are in [0, 1] and sum to 1. */

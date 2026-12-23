@@ -181,6 +181,16 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('world chat', () => {
+    it('defaults to 5 messages per 30 seconds and player, kept for 30 days', () => {
+      const env = parseEnv({})
+      expect(env.CHAT_POST_MAX).toBe(5)
+      expect(env.CHAT_POST_WINDOW_SECONDS).toBe(30)
+      expect(env.CHAT_MESSAGE_RETENTION_DAYS).toBe(30)
+      expect(refusal({ CHAT_POST_MAX: '0' })).toMatch(/CHAT_POST_MAX/)
+    })
+  })
+
   describe('trade rate limit', () => {
     it('defaults to 120 requests per minute', () => {
       const env = parseEnv({})
@@ -192,6 +202,37 @@ describe('parseEnv', () => {
       expect(parseEnv({ TRADE_RATE_LIMIT_MAX: '7' }).TRADE_RATE_LIMIT_MAX).toBe(7)
       expect(refusal({ TRADE_RATE_LIMIT_MAX: '0' })).toMatch(/TRADE_RATE_LIMIT_MAX/)
       expect(refusal({ TRADE_RATE_LIMIT_WINDOW_MS: '-1' })).toMatch(/TRADE_RATE_LIMIT_WINDOW_MS/)
+    })
+  })
+
+  describe('world chat moderation', () => {
+    it('is on by default everywhere but in test, with Jev on Runware', () => {
+      expect(parseEnv({ NODE_ENV: 'test' }).CHAT_MODERATION_ENABLED).toBe(false)
+      for (const source of [{}, validProduction]) {
+        expect(parseEnv(source)).toMatchObject({
+          CHAT_MODERATION_ENABLED: true,
+          CHAT_MODERATION_BASE_URL: 'https://api.runware.ai',
+          CHAT_MODERATION_MODEL: 'typesafe:jev@1.16',
+          CHAT_MODERATION_THRESHOLD: 0.7,
+        })
+      }
+    })
+
+    it('reads an explicit true or false, and an empty key as no key', () => {
+      const env = parseEnv({ CHAT_MODERATION_ENABLED: 'false', CHAT_MODERATION_API_KEY: '' })
+      expect(env.CHAT_MODERATION_ENABLED).toBe(false)
+      expect(env.CHAT_MODERATION_API_KEY).toBeUndefined()
+      expect(
+        parseEnv({ NODE_ENV: 'test', CHAT_MODERATION_ENABLED: 'true' }).CHAT_MODERATION_ENABLED,
+      ).toBe(true)
+    })
+
+    it('refuses a threshold outside 0 to 1', () => {
+      for (const threshold of ['0', '1.1', 'high']) {
+        expect(refusal({ CHAT_MODERATION_THRESHOLD: threshold })).toMatch(
+          /CHAT_MODERATION_THRESHOLD/,
+        )
+      }
     })
   })
 

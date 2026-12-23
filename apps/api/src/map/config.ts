@@ -9,6 +9,7 @@ import {
 } from '@beltwork/domain'
 
 const MS_PER_SECOND = 1000
+const MS_PER_DAY = 24 * 60 * 60 * MS_PER_SECOND
 
 /**
  * World map settings from `gameconfig/map.json`, with the hub positions of `gameconfig/hubs.json`,
@@ -23,7 +24,14 @@ export type MapRules = {
   }
   stationSpawnRules: {
     avoidOverlapRadius: number
+    /** Smallest distance between a new station and every side of the world. */
+    minBorderDistance: number
   }
+  /**
+   * Time without a connection of its player after which a station is inactive, in milliseconds
+   * (`isActiveStation`).
+   */
+  hideStationAfterMs: number
   asteroidSpawnRules: {
     targetNonDepletedAsteroids: number
     /** Seeds the belt top-ups, with the instant of each (`asteroidBeltTopUpSeed`). */
@@ -62,7 +70,9 @@ export function mapRules(catalog: GameCatalog): MapRules {
     },
     stationSpawnRules: {
       avoidOverlapRadius: config.station_spawn_rules.avoid_overlap_radius,
+      minBorderDistance: config.station_spawn_rules.min_border_distance,
     },
+    hideStationAfterMs: config.inactive_stations.hide_after_days * MS_PER_DAY,
     asteroidSpawnRules: {
       targetNonDepletedAsteroids: config.asteroid_spawn_rules.target_non_depleted_asteroids,
       seed: config.asteroid_spawn_rules.seed,

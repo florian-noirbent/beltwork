@@ -246,7 +246,8 @@ describe.runIf(runDbTests)('stored net worth writers', () => {
     await expectStepCounts(miner.stationId, async () => {
       operationId = (await launchRig(world.services, miner, asteroidId)).operationId
     })
-    world.clock.advance(10 * 60_000)
+    // The rig arrives after 40 seconds and mines for two and a half minutes.
+    world.clock.advance(2 * 60_000)
     await expectStepCounts(miner.stationId, () =>
       recallMiningOperationForPlayer(world.services, miner.playerId, { operationId }),
     )

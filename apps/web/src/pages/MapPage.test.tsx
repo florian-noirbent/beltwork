@@ -346,6 +346,14 @@ describe('MapPage camera', () => {
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
   })
 
+  it('keeps the page from scrolling while the wheel zooms the canvas', () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    renderWithState(buildBaseState())
+
+    // `fireEvent` answers false when a listener prevented the default action.
+    expect(fireEvent.wheel(getMapCanvas(), { deltaY: 100, clientX: 400, clientY: 300 })).toBe(false)
+  })
+
   it('zooms in by 10% per wheel step', () => {
     stubCanvasViewport({ width: 800, height: 600 })
     renderWithState(buildBaseState())

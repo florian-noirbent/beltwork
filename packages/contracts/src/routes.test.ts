@@ -17,6 +17,7 @@ import { IDEMPOTENCY_KEY_MAX_LENGTH, idempotencyKeySchema } from './idempotency.
 import { notReadyReasonSchema, type NotReadyResponse } from './health.js'
 import { RATE_LIMIT_BUDGETS, type RouteContract } from './route.js'
 import { apiRoutes, listApiRoutes } from './routes.js'
+import { chatPostRefusedErrorSchema } from './chat.js'
 import { STREAM_EVENT_NAMES, streamEventSchemas, streamRefusedErrorSchema } from './stream.js'
 
 /** Union of the body types a route declares for its error statuses (400 and above). */
@@ -223,10 +224,15 @@ describe('apiRoutes', () => {
     const budgeted = routes.filter(({ route }) => route.rateLimit !== undefined)
     expect(rateLimited.map(({ name }) => name)).toEqual(budgeted.map(({ name }) => name))
     for (const { name, route } of rateLimited) {
-      // The stream route adds `stream_limit_reached` to the same status.
-      expect(declaredSchema(route, 429), name).toBe(
-        route.stream === true ? streamRefusedErrorSchema : rateLimitedErrorSchema,
-      )
+      // The stream route adds `stream_limit_reached` to the same status, and the chat route
+      // `chat_too_fast`.
+      const expected =
+        route.stream === true
+          ? streamRefusedErrorSchema
+          : name === 'chat.postMessage'
+            ? chatPostRefusedErrorSchema
+            : rateLimitedErrorSchema
+      expect(declaredSchema(route, 429), name).toBe(expected)
       expect(declaredSchema(route, 429)?.safeParse({ error: 'rate_limited' }).success, name).toBe(
         true,
       )
@@ -249,8 +255,9 @@ describe('apiRoutes', () => {
   })
 
   it('parses the data of every stream event, and refuses an empty hub list', () => {
-    expect(STREAM_EVENT_NAMES).toEqual(['journal', 'hub_prices'])
+    expect(STREAM_EVENT_NAMES).toEqual(['journal', 'hub_prices', 'chat'])
     expect(streamEventSchemas.journal.parse({})).toEqual({})
+    expect(streamEventSchemas.chat.parse({})).toEqual({})
     expect(streamEventSchemas.hub_prices.parse({ hub_ids: ['ceres_exchange'] })).toEqual({
       hub_ids: ['ceres_exchange'],
     })
@@ -285,12 +292,14 @@ describe('apiRoutes', () => {
       'auth.logout',
       'station.createBuilding',
       'station.updateBuilding',
+      'station.discardGoods',
       'production.startProduction',
       'production.stopProduction',
       'map.scanAsteroid',
       'mining.startOperation',
       'mining.recallOperation',
       'journal.awaySummarySeen',
+      'chat.postMessage',
     ])
     for (const { name, route } of routes) {
       if (route.method !== 'GET') {
@@ -304,6 +313,7 @@ describe('apiRoutes', () => {
     expect(idempotent.map(({ name }) => name)).toEqual([
       'station.createBuilding',
       'station.updateBuilding',
+      'station.discardGoods',
       'production.startProduction',
       'production.stopProduction',
       'mining.startOperation',

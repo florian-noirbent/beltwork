@@ -16,6 +16,7 @@ import { getStationIconPath } from '../../features/station/iconPaths'
 import { useNowMs } from '../../hooks/useNowMs'
 import { formatSince } from './formatSince'
 import { UiIcon, type UiIconName } from '../icons/UiIcon'
+import { WorldChat } from '../chat/WorldChat'
 import { FirstSessionObjectives } from './FirstSessionObjectives'
 import { StationStatusBar } from './StationStatusBar'
 import { WalletBalance } from './WalletBalance'
@@ -40,7 +41,7 @@ type StationLayoutProps = {
 
 /**
  * The authenticated shell around every page: the station menu, the completion banners, the
- * credits and the station status bar.
+ * credits, the station status bar and, at the bottom, the world chat (`WorldChat`).
  *
  * The menu is a fixed sidebar from the `lg` breakpoint up. Below it, the Menu button opens it as a
  * drawer over the page, which is modal for the keyboard (`useDialogFocus`, roadmap item `P8-03`):
@@ -287,6 +288,8 @@ export function StationLayout({ children }: StationLayoutProps) {
       >
         {children}
       </div>
+
+      <WorldChat />
     </section>
   )
 }

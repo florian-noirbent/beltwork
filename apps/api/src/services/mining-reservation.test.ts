@@ -18,7 +18,7 @@ import {
   selectAsteroidUnits,
 } from '../test/miningFixtures.js'
 import { asteroidCompositionForTemplate } from './mining-config.service.js'
-import { testGameCatalog } from '../test/testGameConfig.js'
+import { testGameCatalog, testRigCargoUnits } from '../test/testGameConfig.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
@@ -135,7 +135,7 @@ async function sharedAsteroidTrip(pace: WorkerPace) {
   const services = createTestServices({ clock })
   const near = await seedMiningStation(0, 0)
   const far = await seedMiningStation(400, 0)
-  const asteroidId = await insertMiningAsteroid(60, 0, services.miningDockRig.cargoUnits + 150)
+  const asteroidId = await insertMiningAsteroid(60, 0, testRigCargoUnits() + 150)
 
   await launchRig(services, near, asteroidId)
   await launchRig(services, far, asteroidId)
@@ -154,7 +154,7 @@ describe.runIf(runDbTests)('mining with the haul fixed at launch', () => {
     const lateReversed = await sharedAsteroidTrip('lateReversed')
 
     expect(lateReversed).toEqual(onTime)
-    const cargoUnits = createTestServices().miningDockRig.cargoUnits
+    const cargoUnits = testRigCargoUnits()
     const hauled = (outcome: typeof onTime.near) => outcome.operations[0]?.quantity
     expect([hauled(onTime.near), hauled(onTime.far)]).toEqual([cargoUnits, 150])
     const credited = (outcome: typeof onTime.near) => unitsWithoutWater(outcome.inventory)
@@ -187,7 +187,7 @@ describe.runIf(runDbTests)('mining with the haul fixed at launch', () => {
     })
     expect(launch.statusCode).toBe(200)
     const operation = launch.json<StationSnapshotResponse>().active_mining_operations[0]
-    const cargoUnits = services.miningDockRig.cargoUnits
+    const cargoUnits = testRigCargoUnits()
     expect(await selectAsteroidUnits(asteroidId)).toEqual({
       remainingUnits: 1_000 - cargoUnits,
       isDepleted: false,

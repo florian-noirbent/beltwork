@@ -248,6 +248,7 @@ export const DEFAULT_BOTS: readonly BotProfile[] = [
       ['radiators', 1],
       ['refinery', 1],
       ['trade_dock', 1],
+      ['mining_docks', 2],
       ['life_support', 2],
       ['refinery', 2],
       ['assembler', 1],

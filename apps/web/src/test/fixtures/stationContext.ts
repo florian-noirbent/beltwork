@@ -65,6 +65,7 @@ export function buildStationContextValue(
     buildBuildingInSlot: vi.fn(async () => {}),
     upgradeBuildingById: vi.fn(async () => {}),
     cancelConstructionById: vi.fn(async () => {}),
+    discardInventoryGoods: vi.fn(async () => {}),
     startProductionInBuilding: vi.fn(async () => {}),
     stopProductionInBuilding: vi.fn(async () => {}),
     deployMiningRigToAsteroid: vi.fn(async () => {}),

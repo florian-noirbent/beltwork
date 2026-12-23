@@ -10,6 +10,7 @@ import { formatIssuePath, GameConfigError, type GameConfigIssue } from './issues
 import { checkReferences, REFERENCE_RULES, type ReferenceRule } from './references.js'
 import type { AsteroidTemplate } from './schemas/asteroids.js'
 import type { BlueprintDefinition } from './schemas/blueprints.js'
+import type { botStrategySchema } from './schemas/bots.js'
 import type { BuildingDefinition } from './schemas/buildings.js'
 import type { HubDefinition } from './schemas/hubs.js'
 import type { ResourceDefinition } from './schemas/resources.js'
@@ -25,6 +26,9 @@ export type DeepReadonly<T> = T extends (...args: never[]) => unknown
     : T extends object
       ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
       : T
+
+/** What a bot wants in one session: a default of the config, or the answer of its model. */
+export type BotStrategy = DeepReadonly<z.infer<typeof botStrategySchema>>
 
 /**
  * The validated game config, as one immutable value.

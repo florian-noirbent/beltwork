@@ -1,0 +1,276 @@
+import type { BotProfileConfig, BotStrategy } from '@beltwork/game-config'
+import { loadGameCatalog } from '@beltwork/game-config/loader'
+import { describe, expect, it } from 'vitest'
+import { gameRules, type StationLack } from '../game/rules.js'
+import {
+  asteroid,
+  building,
+  commodity,
+  contract,
+  contractWeek,
+  hoursLater,
+  hub,
+  profileWith,
+  strategyWith,
+  viewWith,
+  type ViewOptions,
+} from '../test-support/fixtures.js'
+import { constantRandom, FakeGame, fakeTimer, memoryRecorder } from '../test-support/session.js'
+import { act, type PlayContext } from './act.js'
+import { Actions } from './actions.js'
+
+const catalog = await loadGameCatalog()
+const rules = gameRules(catalog)
+
+const LAUNCH = 'POST /v1/mining/operations'
+const SCAN = 'POST /v1/asteroids/:id/scan'
+const TRIP = 'POST /v1/trade/trips'
+const UPGRADE = 'PATCH /v1/station/buildings/:buildingId'
+const BUILD = 'POST /v1/station/buildings'
+const PRODUCE = 'PUT /v1/station/buildings/:buildingId/production'
+
+function setUp(
+  options: ViewOptions,
+  {
+    strategy = {},
+    profile = {},
+    random = 0.5,
+  }: {
+    strategy?: Partial<BotStrategy>
+    profile?: Partial<BotProfileConfig>
+    random?: number
+  } = {},
+) {
+  const game = new FakeGame(viewWith(options))
+  const recorder = memoryRecorder()
+  const timer = fakeTimer()
+  const source = constantRandom(random)
+  const bot = profileWith(catalog, profile)
+  const context: PlayContext = {
+    api: game,
+    rules,
+    profile: bot,
+    strategy: strategyWith(strategy),
+    fallback: strategyWith(),
+    actions: new Actions(recorder, timer, source, bot.mistake_permille),
+    timer,
+    random: source,
+    lacks: new Set<StationLack>(),
+  }
+  /** What was recorded: kind, outcome and code. */
+  const records = () => recorder.actions.map(({ kind, outcome, code }) => [kind, outcome, code])
+  return { game, recorder, context, records }
+}
+
+const metal = asteroid('metal', { metals: 1 })
+const mineMetals = { mine: ['metals'] }
+
+describe('act', () => {
+  it('scans what it does not know, then sends a rig there', async () => {
+    const { game, context, records } = setUp(
+      { asteroids: [{ id: 'new', x: 100, y: 0, is_scanned: false, in_scan_range: true }] },
+      { strategy: mineMetals },
+    )
+    await act(context)
+    expect(game.commands).toEqual([
+      { route: SCAN, params: { id: 'new' }, body: {} },
+      { route: LAUNCH, params: {}, body: { asteroid_id: 'new' } },
+    ])
+    expect(records()).toEqual([
+      ['scan', 'ok', null],
+      ['launch_rig', 'ok', null],
+    ])
+  })
+
+  it('scans an asteroid again before mining it on old knowledge', async () => {
+    const old = asteroid('metal', { metals: 1 }, { scanned_at: hoursLater(-48) })
+    const { game, context } = setUp({ asteroids: [old] }, { strategy: mineMetals })
+    await act(context)
+    expect(game.commands.map(({ route }) => route)).toEqual([SCAN, LAUNCH])
+  })
+
+  it('sends every free rig, and stops at the first refusal', async () => {
+    const options = { asteroids: [metal], rigs: 3 }
+    const free = setUp(options, { strategy: mineMetals })
+    await act(free.context)
+    expect(free.game.routes).toEqual([LAUNCH, LAUNCH, LAUNCH])
+
+    const refused = setUp(options, { strategy: mineMetals })
+    refused.game.overrides.set(LAUNCH, { status: 409, error: 'insufficient_power' })
+    await act(refused.context)
+    expect(refused.records()).toEqual([['launch_rig', 'refused', 'insufficient_power']])
+    // The next look builds what the refusal showed to be missing.
+    expect([...refused.context.lacks]).toEqual(['power'])
+  })
+
+  it('tries another asteroid when one is exhausted', async () => {
+    const { game, context } = setUp(
+      { asteroids: [metal, asteroid('other', { metals: 1 }, { x: 900 })] },
+      { strategy: mineMetals },
+    )
+    game.overrides.set(LAUNCH, { status: 409, error: 'asteroid_exhausted' })
+    await act(context)
+    expect(game.commands.map(({ body }) => body.asteroid_id)).toEqual(['metal', 'other'])
+  })
+
+  it('leaves the rigs in their dock while the storage is high, and says so once', async () => {
+    const { game, context, records } = setUp(
+      { asteroids: [metal], storageShare: 0.9 },
+      { strategy: mineMetals },
+    )
+    await act(context)
+    await act(context)
+    expect(game.commands).toEqual([])
+    // Nothing sells either, so the second look wants more room, for which it lacks the goods.
+    expect(records()).toEqual([
+      ['launch_rig', 'skipped', 'storage_high'],
+      ['upgrade', 'skipped', 'insufficient_resources'],
+    ])
+    expect([...context.lacks]).toEqual(['storage'])
+  })
+
+  it('starts the next level, and not a second one while it runs', async () => {
+    const strategy = {
+      build: [
+        { building: 'storage', level: 2 },
+        { building: 'trade_dock', level: 1 },
+      ],
+    }
+    const inventory = { metals: 1000, conductors: 1000, carbon_materials: 1000 }
+    const { game, context, recorder } = setUp({ inventory }, { strategy })
+    context.lacks.add('storage')
+    await act(context)
+    await act(context)
+    expect(game.commands).toEqual([
+      { route: UPGRADE, params: { buildingId: 'building-storage' }, body: { action: 'upgrade' } },
+    ])
+    expect(recorder.actions[0]).toMatchObject({
+      kind: 'upgrade',
+      reason: 'the station lacks storage',
+      detail: { building: 'storage', level: 2 },
+    })
+    expect(context.lacks.size).toBe(0)
+  })
+
+  it('places a new building in a free slot, picked at random', async () => {
+    const { game, context } = setUp(
+      { inventory: { metals: 100, conductors: 100, carbon_materials: 100 } },
+      { strategy: { build: [{ building: 'trade_dock', level: 1 }] }, random: 0.999 },
+    )
+    await act(context)
+    expect(game.commands).toEqual([
+      { route: BUILD, params: {}, body: { building_type: 'trade_dock', slot_index: 10 } },
+    ])
+  })
+
+  it('waits for the cost of the next level, and notes what is missing once', async () => {
+    const { game, context, recorder } = setUp(
+      { inventory: { metals: 70 } },
+      { strategy: { build: [{ building: 'trade_dock', level: 1 }] } },
+    )
+    await act(context)
+    await act(context)
+    expect(game.commands).toEqual([])
+    expect(recorder.actions.filter(({ kind }) => kind === 'build')).toMatchObject([
+      {
+        outcome: 'skipped',
+        code: 'insufficient_resources',
+        detail: { missing: { conductors: 10, carbon_materials: 30 } },
+      },
+    ])
+  })
+
+  it('gives a factory the job that the strategy asks for', async () => {
+    const { game, context } = setUp(
+      { levels: { refinery: 1, life_support: 1 }, inventory: { metals: 500 } },
+      { strategy: { produce: [{ resource: 'metal_plates', units: 60 }] } },
+    )
+    await act(context)
+    expect(game.commands).toEqual([
+      {
+        route: PRODUCE,
+        params: { buildingId: 'building-refinery' },
+        body: { blueprint_id: 'refine_metal_plates', mode: 'batch', batch_count: 10 },
+      },
+    ])
+  })
+
+  it('delivers before it trades, one freighter each', async () => {
+    const { game, context } = setUp(
+      {
+        inventory: { rig_kits: 100, metals: 400 },
+        hubs: [hub('ares_depot', [commodity('metals', 200)])],
+        freighters: 2,
+        contracts: contractWeek([contract('rig_kits')]),
+      },
+      { strategy: { deliver: ['rig_kits'], sell: [{ resource: 'metals', keep: 0 }] } },
+    )
+    await act(context)
+    expect(game.commands.map(({ body }) => body)).toMatchObject([
+      {
+        destination: 'cycler',
+        lines: [{ side: 'deliver', contract_id: 'contract-rig_kits', quantity: 100 }],
+      },
+      { hub_id: 'ares_depot', lines: [{ resource_id: 'metals', side: 'sale', quantity: 400 }] },
+    ])
+  })
+
+  it('hauls only when the strategy says so', async () => {
+    const hubs = [hub('cheap', [commodity('water', 100)]), hub('dear', [commodity('water', 200)])]
+    const home = setUp({ hubs })
+    await act(home.context)
+    expect(home.game.commands).toEqual([])
+    const hauler = setUp({ hubs }, { strategy: { haul: true } })
+    await act(hauler.context)
+    expect(hauler.game.commands).toMatchObject([
+      { route: TRIP, body: { hub_id: 'cheap', lines: [{ side: 'purchase', quantity: 500 }] } },
+    ])
+  })
+
+  it('forgets an action as often as its profile says, but never a scan', async () => {
+    const { game, context, records } = setUp(
+      { asteroids: [{ id: 'new', x: 100, y: 0, is_scanned: false, in_scan_range: true }] },
+      { strategy: mineMetals, profile: { mistake_permille: 501 } },
+    )
+    await act(context)
+    expect(game.commands.map(({ route }) => route)).toEqual([SCAN])
+    expect(records()).toEqual([
+      ['scan', 'ok', null],
+      ['launch_rig', 'skipped', 'mistake'],
+    ])
+  })
+
+  it.each([
+    ['a rate limit', { status: 429, error: 'rate_limited' }, 'refused', 'rate_limited'],
+    ['a lost request', new Error('socket hang up'), 'error', 'request_failed'],
+  ])('sends nothing more in this look after %s', async (_name, override, outcome, code) => {
+    const { game, context, records } = setUp(
+      {
+        buildings: [building('storage', 1), building('mining_docks', 1)],
+        inventory: { metals: 1000, carbon_materials: 1000 },
+        asteroids: [metal],
+      },
+      { strategy: { ...mineMetals, build: [{ building: 'storage', level: 2 }] } },
+    )
+    game.overrides.set(UPGRADE, override)
+    await act(context)
+    expect(records()).toEqual([['upgrade', outcome, code]])
+
+    game.overrides.clear()
+    await act(context)
+    expect(game.routes.slice(1)).toEqual([UPGRADE, LAUNCH])
+  })
+
+  it('records a read that fails and does nothing in this look', async () => {
+    const { game, context, records } = setUp({ asteroids: [metal] }, { strategy: mineMetals })
+    game.overrides.set('GET /v1/hubs', { status: 401, error: 'unauthorized' })
+    await act(context)
+    game.overrides.set('GET /v1/hubs', new Error('500'))
+    await act(context)
+    expect(game.commands).toEqual([])
+    expect(records()).toEqual([
+      ['read', 'refused', 'unauthorized'],
+      ['read', 'error', 'request_failed'],
+    ])
+  })
+})

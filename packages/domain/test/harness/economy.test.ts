@@ -666,25 +666,24 @@ describe('economy harness: the ledger', () => {
   })
 
   it('reports each week against sink_faucet_target when the config sets one, and the ratio alone otherwise, failing neither', () => {
-    const target = main.world.rules.contracts.sinkFaucetTarget
-    expect(target).not.toBeNull()
+    // The repository's config sets none: credits are only for trading with the hubs (2026-12-22).
+    expect(main.world.rules.contracts.sinkFaucetTarget).toBeNull()
     for (const week of mainReport.weeks) {
-      expect(week.targetCheck).not.toBeNull()
+      expect(week.targetCheck).toBeNull()
+      expect(week.ratioPermille).not.toBeUndefined()
     }
-    const outside = mainReport.weeks.filter((week) => week.targetCheck !== 'within')
-    const text = formatReport(main, mainReport)
-    expect(text).toContain(
-      `sink_faucet_target: ${String(target?.minPermille)} to ${String(target?.maxPermille)}.`,
-    )
-    expect(text).toContain(outside.length === 0 ? 'Weeks outside it: none.' : 'Weeks outside it: ')
+    expect(formatReport(main, mainReport)).toContain('The config sets no sink_faucet_target')
 
-    const untargeted = configCopy()
-    delete untargeted.contracts.sink_faucet_target
-    const run = runEconomy(untargeted, { weeks: 1, players: PLAYERS, policy: 'compete' })
+    const targeted = configCopy()
+    targeted.contracts.sink_faucet_target = { min_permille: 400, max_permille: 1000 }
+    const run = runEconomy(targeted, { weeks: 1, players: PLAYERS, policy: 'compete' })
     const report = economyReport(run)
-    expect(report.weeks[0]?.targetCheck).toBeNull()
-    expect(report.weeks[0]?.ratioPermille).not.toBeUndefined()
-    expect(formatReport(run, report)).toContain('The config sets no sink_faucet_target')
+    expect(report.weeks[0]?.targetCheck).not.toBeNull()
+    const text = formatReport(run, report)
+    expect(text).toContain('sink_faucet_target: 400 to 1000.')
+    expect(text).toContain(
+      report.weeks[0]?.targetCheck === 'within' ? 'Weeks outside it: none.' : 'Weeks outside it: ',
+    )
   }, 60_000)
 })
 

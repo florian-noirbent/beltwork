@@ -1,3 +1,4 @@
+import { miningRigCargoForLevel } from '@beltwork/domain'
 import {
   objectivesFollowPrerequisites,
   parseGameCatalog,
@@ -60,6 +61,16 @@ export const testGameConfig: ApiGameConfig = apiGameConfigFromCatalog(
 /** Shorthand for `testGameConfig.catalog`. */
 export const testGameCatalog: GameCatalog = testGameConfig.catalog
 
+/**
+ * The units a rig of the test config carries home at most.
+ *
+ * @param docksLevel The level of the mining docks it is launched from.
+ * @returns Whole units.
+ */
+export function testRigCargoUnits(docksLevel = 1): number {
+  return miningRigCargoForLevel(docksLevel, testGameConfig.miningDockRig.rigCargoScaling)
+}
+
 /** A building of the test catalog, as `buildings.json` defines it. */
 type TestBuildingDefinition = GameCatalog['config']['buildings']['buildings'][number]
 
@@ -92,13 +103,14 @@ export function testCatalogWithBuilding(
 }
 
 /**
- * The test catalog with the station scan guarantee of `map.json` turned on (roadmap item `P5-04`).
+ * The test catalog with the station scan guarantee of `map.json` set by the test (roadmap item
+ * `P5-04`).
  *
  * @param minAsteroids Asteroids that are not depleted that each station keeps within its level 1
- *   scan range.
+ *   scan range, or `null` to turn the guarantee off.
  * @returns A new catalog; `testGameCatalog` is not changed.
  */
-export function testCatalogWithStationScanGuarantee(minAsteroids: number): GameCatalog {
+export function testCatalogWithStationScanGuarantee(minAsteroids: number | null): GameCatalog {
   const map = testGameCatalog.config.map
   return {
     ...testGameCatalog,
@@ -108,7 +120,10 @@ export function testCatalogWithStationScanGuarantee(minAsteroids: number): GameC
         ...map,
         asteroid_spawn_rules: {
           ...map.asteroid_spawn_rules,
-          station_scan_guarantee: { enabled: true, min_asteroids: minAsteroids },
+          station_scan_guarantee: {
+            enabled: minAsteroids !== null,
+            min_asteroids: minAsteroids ?? 1,
+          },
         },
       },
     },

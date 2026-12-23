@@ -8,7 +8,8 @@ import { buildServerWithServices } from './server.js'
  * Boots the API server process: loads the game config, starts the domain event agent when
  * `RUN_WORKER_IN_PROCESS` is on, then listens on the configured port. With `TEST_CLOCK_ENABLED`
  * on it logs `test_clock_enabled` at boot, since `POST /v1/test/clock/advance` then moves its
- * clock.
+ * clock. With `CHAT_MODERATION_ENABLED` on but no API key it logs `chat_moderation_key_missing`: the
+ * game runs, but no message can be posted to the world chat.
  *
  * An invalid game config stops the process before it listens, with every issue printed to
  * standard error. A database connection lost outside a query is logged and counted, and does not
@@ -25,6 +26,9 @@ async function start() {
   handlePoolErrors(pool, server.log, () => services.metrics.dbPoolClientErrors.inc({}))
   if (services.testClock !== null) {
     server.log.warn('test_clock_enabled')
+  }
+  if (env.CHAT_MODERATION_ENABLED && env.CHAT_MODERATION_API_KEY === undefined) {
+    server.log.error('chat_moderation_key_missing')
   }
   if (env.RUN_WORKER_IN_PROCESS) {
     const stopDomainEventsAgent = startDomainEventsAgent(services)

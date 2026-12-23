@@ -1,7 +1,7 @@
-import { and, count, eq, gte, lt, ne, sql } from 'drizzle-orm'
+import { and, count, eq, gte, lt, ne, notExists, sql } from 'drizzle-orm'
 import type { PlayerActivity } from '../application/ports/player-activity.js'
 import type { Database, Tx } from '../db/client.js'
-import { playerConnectionDays, players } from '../db/schema.js'
+import { botPlayers, playerConnectionDays, players } from '../db/schema.js'
 
 /**
  * The record of player connections (ADR-0011, section 5, D32): `players.last_seen_at`, the last
@@ -25,7 +25,8 @@ export type PlayerConnection = {
 
 /**
  * Records a connection of a player, in one statement of its own that runs outside any transaction
- * of the request and holds no other lock (ADR-0011, section 10):
+ * of the request and holds no other lock (ADR-0011, section 10). The one caller that runs it in a
+ * transaction is the return of a hidden station (`returnHiddenStation`), under the station lock:
  *
  * - `last_seen_at` becomes `greatest(last_seen_at, at)` when it is unset, older than the throttle,
  *   or in an earlier UTC day than `at`. So it never moves back, and it is written at most once per
@@ -40,11 +41,11 @@ export type PlayerConnection = {
  * Guests are recorded like everyone else; the count leaves them out. An unknown player writes
  * nothing.
  *
- * @param db Database client: the statement runs on its own.
+ * @param db Database client, or the transaction that returns the player's hidden station.
  * @param connection The player, the time and the throttle.
  */
 export async function recordPlayerConnection(
-  db: Database,
+  db: Database | Tx,
   connection: PlayerConnection,
 ): Promise<void> {
   const at = connection.at
@@ -85,8 +86,16 @@ export async function recordPlayerConnection(
   `)
 }
 
-/** `PlayerActivity` over Drizzle: one count over `player_connection_days` and `players`. */
+/**
+ * `PlayerActivity` over Drizzle: one count over `player_connection_days` and `players`.
+ *
+ * Bot players are registered players (ADR-0015). Whether they count is
+ * `population.count_in_contract_budgets` of `gameconfig/bots.json`.
+ */
 export class DrizzlePlayerActivity implements PlayerActivity<Tx> {
+  /** @param options `countBots`: whether the days of bot players are counted. */
+  constructor(private readonly options: { readonly countBots: boolean }) {}
+
   async countRegisteredPlayerDays(
     tx: Tx,
     range: { readonly fromDay: number; readonly toDay: number },
@@ -98,6 +107,14 @@ export class DrizzlePlayerActivity implements PlayerActivity<Tx> {
       .where(
         and(
           ne(players.authType, 'guest'),
+          this.options.countBots
+            ? undefined
+            : notExists(
+                tx
+                  .select({ playerId: botPlayers.playerId })
+                  .from(botPlayers)
+                  .where(eq(botPlayers.playerId, players.id)),
+              ),
           gte(playerConnectionDays.day, utcDay(new Date(range.fromDay))),
           lt(playerConnectionDays.day, utcDay(new Date(range.toDay))),
         ),

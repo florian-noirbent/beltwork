@@ -3,6 +3,7 @@ import {
   allocateResourceBreakdown,
   assertStationState,
   burnRates,
+  miningRigCargoForLevel,
   nextChangeAt,
   runStartPass,
   simulateStation,
@@ -35,6 +36,13 @@ import {
  * tries.
  */
 
+/**
+ * The level of grown mining docks: the first level whose rig carries at least the 600 units for
+ * which the balancing pass (`P7-12`) tuned what one load does for a developed station. Rigs carried
+ * them at every level before their cargo grew with the docks (owner decision of 2026-12-22).
+ */
+export const GROWN_DOCKS_LEVEL = 6
+
 /** Milliseconds in one hour. */
 export const HOUR_MS = 3_600_000
 
@@ -45,18 +53,20 @@ const MILLIONTHS_PER_UNIT = 1_000_000
 const AMPLE_INPUT_UNITS = 1_000
 
 /**
- * A full load of the scenario's rig at the sensible asteroid (`sensibleAsteroid`): the rig's
- * `cargo_units`, split by the template's composition as a return splits a haul
+ * A full load of a rig at the sensible asteroid (`sensibleAsteroid`): the cargo of the rig at a
+ * docks level (`miningRigCargoForLevel`), split by the template's composition as a return splits a haul
  * (`allocateResourceBreakdown`).
  *
  * @param config The game config.
  * @param rules The scenario's rules.
+ * @param docksLevel The level of the mining docks.
  * @returns Whole units by resource key.
  * @throws Error when the config has no template of that id, which `sensibleAsteroid` rules out.
  */
 export function sensibleRigLoad(
   config: DeepReadonly<GameConfig>,
   rules: ScenarioRules,
+  docksLevel: number,
 ): Map<string, Quantity> {
   const { templateId } = sensibleAsteroid(config)
   const template = config.asteroids.asteroid_templates.find(
@@ -65,7 +75,10 @@ export function sensibleRigLoad(
   if (!template) {
     throw new Error(`the config has no asteroid template ${templateId}`)
   }
-  return allocateResourceBreakdown(rules.docks.rig.cargoUnits, template.composition)
+  return allocateResourceBreakdown(
+    miningRigCargoForLevel(docksLevel, rules.docks.cargoScaling),
+    template.composition,
+  )
 }
 
 /**
@@ -75,18 +88,20 @@ export function sensibleRigLoad(
  * number, so a test can bound it on both sides.
  *
  * @example
- * // Storage at level 1 holds 60 m3, and a load of 600 units of common chondrite takes 5.55 m3.
- * storageRigLoads(config, rules, 1) // 10.81...
+ * // Storage at level 1 holds 60 m3, and a load of 150 units of common chondrite takes 1.39 m3.
+ * storageRigLoads(config, rules, 1, 1) // 43.2...
  *
  * @param config The game config.
  * @param rules The scenario's rules.
  * @param level The level of the storage buildings.
+ * @param docksLevel The level of the mining docks, which sets the load.
  * @returns Loads that fit, 0 when nothing scales the capacity.
  */
 export function storageRigLoads(
   config: DeepReadonly<GameConfig>,
   rules: ScenarioRules,
   level: number,
+  docksLevel: number,
 ): number {
   const storage = rules.station.storage
   const buildings = [...storage.capacityScaling.keys()].map(
@@ -99,7 +114,7 @@ export function storageRigLoads(
       job: null,
     }),
   )
-  const loadCm3 = storageUseCm3(sensibleRigLoad(config, rules), storage)
+  const loadCm3 = storageUseCm3(sensibleRigLoad(config, rules, docksLevel), storage)
   return storageCapacityCm3(buildings, storage) / loadCm3
 }
 

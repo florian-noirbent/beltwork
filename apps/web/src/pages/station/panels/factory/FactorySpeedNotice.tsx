@@ -38,14 +38,17 @@ const slowdownReasonText: Record<StationFactorySlowdownReason, ReasonText> = {
 
 type FactorySpeedNoticeProps = {
   issues: readonly FactorySpeedIssue[]
+  /** Whether a cycle runs now. It keeps the speed it started at, so the issues are the next one's. */
+  isCycleRunning: boolean
 }
 
 /**
  * The one area of the factory panel that says why the factory is not at full speed: the reason
- * its job is blocked, with the inputs it lacks, and the reason the station slows its cycles. It
- * renders nothing when there is no reason.
+ * its job is blocked, with the inputs it lacks, and the reason the station slows its cycles.
+ * While a cycle runs it speaks of the next one: the running cycle keeps the speed it started at
+ * (ADR-0007, section 7). It renders nothing when there is no reason.
  */
-export function FactorySpeedNotice({ issues }: FactorySpeedNoticeProps) {
+export function FactorySpeedNotice({ issues, isCycleRunning }: FactorySpeedNoticeProps) {
   if (issues.length === 0) {
     return null
   }
@@ -55,7 +58,14 @@ export function FactorySpeedNotice({ issues }: FactorySpeedNoticeProps) {
       aria-label="Why this factory is not at full speed"
       className="grid gap-2 rounded-md border border-amber-300/40 bg-amber-950/30 p-3 text-sm text-amber-50"
     >
-      <p className="m-0 font-semibold text-amber-200">Not at full speed</p>
+      <p className="m-0 font-semibold text-amber-200">
+        {isCycleRunning ? 'Next cycle not at full speed' : 'Not at full speed'}
+      </p>
+      {isCycleRunning ? (
+        <p className="m-0 text-xs text-amber-100/90">
+          The running cycle keeps the speed it started at.
+        </p>
+      ) : null}
       <ul className="m-0 grid list-none gap-2 p-0">
         {issues.map((issue) => {
           const text =

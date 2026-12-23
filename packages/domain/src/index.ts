@@ -18,6 +18,12 @@ export {
 } from './quantity.js'
 export { distanceUnits, portableDistanceUnits, type Point } from './geometry/point.js'
 export {
+  findNearestPoint,
+  findNearestPointWithFallback,
+  type FallbackNearestPointOptions,
+  type NearestPointOptions,
+} from './map/nearest-point.js'
+export {
   findConstrainedPoint,
   findPointWithFallback,
   isFarEnoughFromPoints,
@@ -31,6 +37,7 @@ export {
 } from './map/placement.js'
 export {
   asteroidSpawnRules,
+  stationSpawnBounds,
   stationSpawnRules,
   type OccupiedMap,
   type SpawnDistances,
@@ -137,6 +144,11 @@ export {
   type CancelResult,
 } from './station/commands/cancel.js'
 export { debitCost, refundCost, resourceShortfall } from './station/commands/cost.js'
+export {
+  discardGoods,
+  type DiscardRefusal,
+  type DiscardResult,
+} from './station/commands/discard.js'
 export {
   commitTradeTrip,
   tradeTripLegMs,
@@ -270,6 +282,7 @@ export {
   type MiningRateFactors,
 } from './mining/rate.js'
 export { miningRigCapacityForLevel } from './mining/rig-capacity.js'
+export { miningRigCargoForLevel } from './mining/rig-cargo.js'
 export {
   assertMiningOperation,
   isMiningOperationActive,
