@@ -26,6 +26,12 @@ export type StationSlotEntity =
 export type BuildingPresentation = {
   name: string
   iconPath: string
+  /**
+   * How large the icon is drawn on its pad, as a fraction of a full-size building
+   * (`buildingIconScale`): early looks stand small in the middle of the pad, so every look keeps
+   * one scale. 1 when absent.
+   */
+  iconScale?: number
 }
 
 export type StationSlotEntityRef = {

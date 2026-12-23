@@ -46,6 +46,12 @@ export const asteroidTemplateSchema = z.strictObject({
   id: idSchema,
   name: textSchema,
   ...iconFieldsShape,
+  /**
+   * How many looks the template's scanned asteroids have (`<icon>_v1.png` to `<icon>_v<n>.png`,
+   * written by `scripts/generate-assets-openai.mjs`). The map picks one per asteroid from a hash of
+   * its id. Absent means the one image `<icon>.png`. The game rules do not read it.
+   */
+  icon_variants: positiveIntSchema.optional(),
   /** Relative weight in the weighted random choice at spawn time. */
   spawn_weight: positiveNumberSchema,
   /**

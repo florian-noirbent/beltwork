@@ -391,7 +391,7 @@ describe('AsteroidPanel', () => {
       overrides: Parameters<typeof buildStationContextValue>[0] = {},
     ) {
       const state = buildStationContextValue({
-        playerStation: { id: 'station-1', x: 0, y: 0 },
+        playerStation: { id: 'station-1', x: 0, y: 0, tier: { tier: 1, name: 'Outpost' } },
         miningRig: { cargoUnits: 120, moveSpeedUnitsPerMin: 300 },
         docksMiningRateUnitsPerMin: 60,
         ...overrides,

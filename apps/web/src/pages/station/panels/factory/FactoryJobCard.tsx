@@ -82,7 +82,7 @@ export function FactoryJobCard({ job, nowMs, isActionPending, onStop }: FactoryJ
       <button
         type="button"
         disabled={isActionPending}
-        className="rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+        className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
         onClick={onStop}
       >
         {job.status === 'completed' ? 'Clear job' : 'Stop production'}

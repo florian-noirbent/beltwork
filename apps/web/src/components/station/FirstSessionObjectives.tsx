@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { UiIcon } from '../icons/UiIcon'
 import { useObjectives } from '../../features/objectives/useObjectives'
 import { isObjectiveDone, type ObjectivesSummary } from '../../features/objectives/objectivesModel'
 
@@ -15,9 +16,12 @@ export function FirstSessionObjectivesView({ summary }: FirstSessionObjectivesVi
   const total = summary.objectives.length
 
   return (
-    <section aria-label="First session" className="mt-4 rounded-md border border-slate-300/20 p-3">
+    <section
+      aria-label="First session"
+      className="mt-5 rounded-2xl border border-slate-300/10 bg-slate-900/40 p-3"
+    >
       <details open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)}>
-        <summary className="cursor-pointer text-sm text-sky-100">
+        <summary className="cursor-pointer text-sm font-medium text-slate-100 marker:text-sky-300">
           First session: {summary.doneCount} of {total} done
         </summary>
         {summary.next === null ? (
@@ -25,7 +29,13 @@ export function FirstSessionObjectivesView({ summary }: FirstSessionObjectivesVi
             Every objective is done. Keep upgrading the station.
           </p>
         ) : null}
-        <ol className="mt-2 grid gap-1.5 text-sm">
+        <div aria-hidden="true" className="mt-2 h-1 overflow-hidden rounded-full bg-slate-800/80">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-300 transition-[width] duration-700 ease-out-soft"
+            style={{ width: `${total === 0 ? 0 : (summary.doneCount / total) * 100}%` }}
+          />
+        </div>
+        <ol className="mt-3 grid gap-1.5 text-sm">
           {summary.objectives.map((objective) => {
             const isDone = isObjectiveDone(objective)
             const isNext = objective.id === summary.next?.id
@@ -33,13 +43,20 @@ export function FirstSessionObjectivesView({ summary }: FirstSessionObjectivesVi
               <li
                 key={objective.id}
                 aria-current={isNext ? 'step' : undefined}
-                className={isDone ? 'text-slate-400' : isNext ? 'text-sky-100' : 'text-slate-200'}
+                className={`grid grid-cols-[auto_1fr] gap-x-2 ${isDone ? 'text-slate-400' : isNext ? 'text-sky-50' : 'text-slate-300'}`}
               >
-                <span aria-hidden="true">{isDone ? '[x] ' : '[ ] '}</span>
+                <span
+                  aria-hidden="true"
+                  className={`mt-0.5 grid size-4 place-items-center rounded-full border transition ${isDone ? 'border-emerald-400/50 bg-emerald-400/15 text-emerald-300' : isNext ? 'border-sky-300/70 shadow-[0_0_8px_rgb(91_224_230/0.5)]' : 'border-slate-500/50'}`}
+                >
+                  {isDone ? <UiIcon name="check" className="size-2.5" /> : null}
+                </span>
                 <span className={isDone ? 'line-through' : undefined}>{objective.title}</span>
                 <span className="sr-only">{isDone ? ' (done)' : ''}</span>
                 {isNext ? (
-                  <p className="mt-1 text-xs leading-5 text-slate-300">{objective.hint}</p>
+                  <p className="col-start-2 mt-1 rounded-lg bg-sky-400/6 px-2 py-1.5 text-xs leading-5 text-slate-300">
+                    {objective.hint}
+                  </p>
                 ) : null}
               </li>
             )

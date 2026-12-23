@@ -23,11 +23,10 @@ export function drawBackgroundAndWorldBorder(
   camera: CameraState,
   worldBounds: WorldBounds,
 ) {
+  // The ambient layer under this canvas (`ambient.ts`) paints the sky, so this one stays clear.
   context.clearRect(0, 0, width, height)
-  context.fillStyle = '#050915'
-  context.fillRect(0, 0, width, height)
 
-  context.strokeStyle = 'rgba(125, 149, 179, 0.16)'
+  context.strokeStyle = 'rgba(150, 180, 220, 0.14)'
   context.lineWidth = 1
   context.strokeRect(
     worldBounds.minX * camera.scale + camera.offsetX,
@@ -44,17 +43,37 @@ export function drawIconOrFallback(
   y: number,
   size: number,
   fallbackColor: string,
+  glow: string | null = null,
 ) {
+  context.save()
+  if (glow) {
+    context.shadowColor = glow
+    context.shadowBlur = size * 0.45
+  }
   if (image.complete && image.naturalWidth > 0) {
     context.drawImage(image, x - size / 2, y - size / 2, size, size)
+    context.restore()
     return
   }
 
-  context.fillStyle = fallbackColor
+  // A disk in the entity's colour, with a soft inner light, while its art loads or is missing.
+  if (typeof context.createRadialGradient === 'function') {
+    const gradient = context.createRadialGradient(x - size / 10, y - size / 10, 0, x, y, size / 3)
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 0.55)')
+    gradient.addColorStop(0.35, fallbackColor)
+    gradient.addColorStop(1, fallbackColor)
+    context.fillStyle = gradient
+  } else {
+    context.fillStyle = fallbackColor
+  }
   context.beginPath()
   context.arc(x, y, size / 3, 0, Math.PI * 2)
   context.fill()
+  context.restore()
 }
+
+/** How much larger an entity under the pointer is drawn. */
+export const HOVER_SCALE = 1.14
 
 export function drawEntity(
   context: CanvasRenderingContext2D,
@@ -64,9 +83,12 @@ export function drawEntity(
   imageCache: Map<string, HTMLImageElement>,
   onImageReady: () => void,
   selectedRef: MapElementRef | null,
+  hoveredRef: MapElementRef | null = null,
 ) {
   const isSelected =
     selectedRef !== null && selectedRef.type === element.type && selectedRef.id === element.data.id
+  const isHovered =
+    hoveredRef !== null && hoveredRef.type === element.type && hoveredRef.id === element.data.id
   const { coordinates, iconSize, iconPath, fallbackColor, selectionStyle } = withRenderer(
     element,
     (renderer, data) => ({
@@ -82,14 +104,31 @@ export function drawEntity(
 
   const x = coordinates.x * camera.scale + camera.offsetX
   const y = coordinates.y * camera.scale + camera.offsetY
-  drawIconOrFallback(context, icon, x, y, iconSize, fallbackColor)
+  drawIconOrFallback(
+    context,
+    icon,
+    x,
+    y,
+    isHovered ? iconSize * HOVER_SCALE : iconSize,
+    fallbackColor,
+    isHovered || isSelected ? 'rgba(91, 224, 230, 0.55)' : null,
+  )
 
   if (selectionStyle) {
+    const radius = iconSize * selectionStyle.radiusScale
+    context.save()
     context.strokeStyle = selectionStyle.strokeStyle
     context.lineWidth = selectionStyle.lineWidth
     context.beginPath()
-    context.arc(x, y, iconSize * selectionStyle.radiusScale, 0, Math.PI * 2)
+    context.arc(x, y, radius, 0, Math.PI * 2)
+    // Four short ticks outside the ring, like a targeting reticle, in the same stroke.
+    for (let quarter = 0; quarter < 4; quarter += 1) {
+      const angle = (quarter * Math.PI) / 2 - Math.PI / 4
+      context.moveTo(x + Math.cos(angle) * (radius + 4), y + Math.sin(angle) * (radius + 4))
+      context.lineTo(x + Math.cos(angle) * (radius + 9), y + Math.sin(angle) * (radius + 9))
+    }
     context.stroke()
+    context.restore()
   }
 }
 
@@ -116,7 +155,7 @@ export function drawMiningOperationOverlays(
     if (operation.status === 'mining') {
       context.save()
       context.setLineDash([4, 4])
-      context.strokeStyle = 'rgba(96, 165, 250, 0.9)'
+      context.strokeStyle = 'rgba(129, 231, 237, 0.85)'
       context.lineWidth = 2
       context.beginPath()
       context.arc(asteroidScreenX, asteroidScreenY, 24, 0, Math.PI * 2)
@@ -160,8 +199,8 @@ export type CraftColors = {
 
 /** The colours of a mining rig. */
 const RIG_COLORS: CraftColors = {
-  route: 'rgba(96, 165, 250, 0.82)',
-  craft: 'rgba(96, 165, 250, 0.95)',
+  route: 'rgba(110, 168, 255, 0.45)',
+  craft: 'rgba(129, 231, 237, 0.95)',
 }
 
 /**
@@ -191,10 +230,47 @@ export function drawCraftOnRoute(
   context.stroke()
   context.restore()
 
-  context.fillStyle = colors.craft
+  // A short fading trail behind the craft, along its heading, then the craft as a glowing dot.
+  const towardEnd = Math.hypot(routeEnd.x - craft.x, routeEnd.y - craft.y)
+  const towardStart = Math.hypot(routeStart.x - craft.x, routeStart.y - craft.y)
+  const from = towardEnd >= towardStart ? routeStart : routeEnd
+  const to = from === routeStart ? routeEnd : routeStart
+  const length = Math.hypot(to.x - from.x, to.y - from.y)
+  if (length > 0 && typeof context.createLinearGradient === 'function') {
+    const trail = Math.min(36, Math.hypot(craft.x - from.x, craft.y - from.y))
+    const tailX = craft.x - ((to.x - from.x) / length) * trail
+    const tailY = craft.y - ((to.y - from.y) / length) * trail
+    const gradient = context.createLinearGradient(tailX, tailY, craft.x, craft.y)
+    gradient.addColorStop(0, 'rgba(0, 0, 0, 0)')
+    gradient.addColorStop(1, colors.craft)
+    context.save()
+    context.strokeStyle = gradient
+    context.lineWidth = 3
+    context.lineCap = 'round'
+    context.beginPath()
+    context.moveTo(tailX, tailY)
+    context.lineTo(craft.x, craft.y)
+    context.stroke()
+    context.restore()
+  }
+
+  context.save()
+  context.shadowColor = colors.craft
+  context.shadowBlur = 10
+  if (typeof context.createRadialGradient === 'function') {
+    // A white-hot core in the craft's colour.
+    const core = context.createRadialGradient(craft.x, craft.y, 0, craft.x, craft.y, 4)
+    core.addColorStop(0, 'rgba(255, 255, 255, 0.95)')
+    core.addColorStop(0.45, colors.craft)
+    core.addColorStop(1, colors.craft)
+    context.fillStyle = core
+  } else {
+    context.fillStyle = colors.craft
+  }
   context.beginPath()
   context.arc(craft.x, craft.y, 4, 0, Math.PI * 2)
   context.fill()
+  context.restore()
 }
 
 function resolvePhaseProgress(

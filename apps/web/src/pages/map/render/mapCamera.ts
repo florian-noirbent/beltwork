@@ -77,23 +77,34 @@ export function clampMapCameraOffset(
   }
 }
 
+/** Share of the canvas's shorter side that the scan area spans in the first view. */
+const INITIAL_FRAME_SHARE = 0.86
+
 /**
- * The first view of the map: the player's station in the middle of the canvas at
- * `MAP_INITIAL_SCALE`, before clamping.
+ * The first view of the map, before clamping: the player's station in the middle of the canvas,
+ * zoomed so the whole scan area fits (the asteroids the player can reach first), at most at
+ * `MAP_INITIAL_SCALE`. Without a scan area, at `MAP_INITIAL_SCALE`.
  *
  * @param canvasSize Size of the canvas, in pixels.
  * @param anchor Position of the player's station, in world units.
+ * @param frameRadius Radius of the scan area in world units, or `null` without one.
  * @returns The view.
  */
 export function initialMapView(
   canvasSize: { width: number; height: number },
   anchor: MapPoint,
+  frameRadius: number | null = null,
 ): MapView {
+  const fitScale =
+    frameRadius !== null && frameRadius > 0
+      ? (Math.min(canvasSize.width, canvasSize.height) * INITIAL_FRAME_SHARE) / (frameRadius * 2)
+      : MAP_INITIAL_SCALE
+  const scale = Math.max(MAP_MIN_SCALE, Math.min(MAP_INITIAL_SCALE, fitScale))
   return {
-    scale: MAP_INITIAL_SCALE,
+    scale,
     offset: {
-      x: canvasSize.width / 2 - anchor.x * MAP_INITIAL_SCALE,
-      y: canvasSize.height / 2 - anchor.y * MAP_INITIAL_SCALE,
+      x: canvasSize.width / 2 - anchor.x * scale,
+      y: canvasSize.height / 2 - anchor.y * scale,
     },
   }
 }

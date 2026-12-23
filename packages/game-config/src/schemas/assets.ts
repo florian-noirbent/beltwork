@@ -23,6 +23,12 @@ export const generatedAssetSchema = z.strictObject({
   output_background: outputBackgroundSchema,
   master_prompt: textSchema,
   asset_visual_description: textSchema,
+  /**
+   * How many versions of the image to generate, with different seeds: `<id>_v1` to `<id>_v<n>`, at
+   * `output_path` with `_v<n>` before `.png`. The client picks one per entity from a hash of its
+   * id. Absent means one image, at `output_path`.
+   */
+  variants: z.int().positive().optional(),
 })
 
 /**

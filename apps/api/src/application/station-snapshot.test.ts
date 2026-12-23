@@ -118,6 +118,7 @@ const context: StationSnapshotContext = {
   stationRules,
   // The finish of the refinery's upgrade.
   nextChangeAt: Date.parse('2026-03-11T18:00:30.000Z'),
+  stationTiers: testGameConfig.catalog.config.buildings.station_tiers,
 }
 
 /** A built building of a test station, idle and without a job. */
@@ -221,6 +222,7 @@ describe('toStationSnapshot', () => {
       ],
       status: expect.any(Object) as unknown,
       next_change_at: '2026-03-11T18:00:30.000Z',
+      tier: { tier: 1, name: 'Outpost' },
     })
   })
 
@@ -349,7 +351,25 @@ describe('toStationSnapshot', () => {
       'buildable_buildings',
       'status',
       'next_change_at',
+      'tier',
     ])
+  })
+
+  it('gives the station the visual tier its built levels reach', () => {
+    const tierOf = (levels: readonly number[]) =>
+      toStationSnapshot(
+        {
+          ...station,
+          buildings: levels.map((level, index) =>
+            built(`building_${String(index)}`, index + 1, level),
+          ),
+        },
+        context,
+      ).tier
+    expect(tierOf([1, 1, 1, 1])).toEqual({ tier: 1, name: 'Outpost' })
+    expect(tierOf([6, 6])).toEqual({ tier: 2, name: 'Settlement' })
+    expect(tierOf([10, 10, 10, 0])).toEqual({ tier: 3, name: 'Colony' })
+    expect(tierOf([10, 10, 10, 10, 10, 5])).toEqual({ tier: 4, name: 'Citadel' })
   })
 
   it('gives no rig capacity to a station without mining docks', () => {

@@ -14,7 +14,7 @@ describe('mapCanvas hit testing', () => {
   it('picks nearest hit regardless of entity order', () => {
     const entities: MapElement[] = [
       { type: 'asteroid', data: { id: 'a-1', x: 10, y: 10, isScanned: false, inScanRange: true } },
-      { type: 'station', data: { id: 's-1', name: 'Base', x: 12, y: 10 } },
+      { type: 'station', data: { id: 's-1', name: 'Base', x: 12, y: 10, tier: 1 } },
     ]
 
     const hit = findNearestEntityHit(11.6, 10, entities, 1, withMapEntityRenderer)
@@ -26,7 +26,7 @@ describe('mapCanvas hit testing', () => {
 describe('mapCanvas entity drawing', () => {
   const station: MapElement = {
     type: 'station',
-    data: { id: 's-1', name: 'Base', x: 10, y: 20 },
+    data: { id: 's-1', name: 'Base', x: 10, y: 20, tier: 1 },
   }
 
   /**

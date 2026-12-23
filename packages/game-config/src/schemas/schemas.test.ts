@@ -386,6 +386,54 @@ describe('buildingsConfigSchema', () => {
     ])
   })
 
+  it('refuses icon level looks above max_level or out of order', () => {
+    const file = realFile('buildings')
+    expect(getAt(file, ['buildings', 0, 'max_level'])).toBe(10)
+    setAt(
+      file,
+      ['buildings', 0, 'icon_level_visuals'],
+      [
+        { from_level: 5, icon_visual_description: 'a bigger reactor' },
+        { from_level: 5, icon_visual_description: 'the same stage again' },
+        { from_level: 11, icon_visual_description: 'a reactor past its cap' },
+      ],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].icon_level_visuals[1].from_level: must be above 5: looks are listed by ascending from_level',
+      'buildings[0].icon_level_visuals[2].from_level: 11 is above max_level 10, so no level would show this look',
+    ])
+  })
+
+  it('refuses an icon level look from level 1, which is the base icon', () => {
+    const file = realFile('buildings')
+    setAt(
+      file,
+      ['buildings', 0, 'icon_level_visuals'],
+      [{ from_level: 1, icon_visual_description: 'the base look' }],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].icon_level_visuals[0].from_level: Too small: expected number to be >=2',
+    ])
+  })
+
+  it('refuses station tiers that are misnumbered, do not start at 0 or do not rise', () => {
+    const file = realFile('buildings')
+    setAt(
+      file,
+      ['station_tiers'],
+      [
+        { tier: 1, name: 'Outpost', min_total_levels: 2 },
+        { tier: 3, name: 'Colony', min_total_levels: 30 },
+        { tier: 3, name: 'Citadel', min_total_levels: 30 },
+      ],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'station_tiers[0].min_total_levels: must be 0, so every station has a tier',
+      'station_tiers[1].tier: must be 2: tiers are numbered from 1 in list order',
+      'station_tiers[2].min_total_levels: must be above 30, the threshold of the tier before',
+    ])
+  })
+
   it('refuses an extra cost whose from_level is above the max_level of its building', () => {
     const file = realFile('buildings')
     expect(getAt(file, ['buildings', 0, 'max_level'])).toBe(10)

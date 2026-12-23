@@ -40,15 +40,18 @@ export class MapScreen {
    * @param asteroid The asteroid, from `GET /v1/map`.
    * @param station Position of the player's station, where the page's first view is centred.
    * @param worldBounds `world_bounds` of `GET /v1/map`.
+   * @param scanArea `scan_area` of `GET /v1/map`, which the first view frames.
    * @returns The asteroid's panel.
    */
   async selectAsteroid(
     asteroid: MapPoint,
     station: MapPoint,
     worldBounds: MapSnapshotResponse['world_bounds'],
+    scanArea: MapSnapshotResponse['scan_area'],
   ): Promise<Locator> {
     await this.page.goto('/map')
-    const canvas = this.scene.locator('canvas')
+    // The main canvas; the ambient layer under it is hidden from assistive technology.
+    const canvas = this.scene.locator('canvas:not([aria-hidden="true"])')
     await expect(canvas).toBeVisible()
     // The first view needs the station snapshot, which fills the status bar, and the elements the
     // map snapshot, which fills the entity count.
@@ -87,7 +90,7 @@ export class MapScreen {
       point.y >= CANVAS_MARGIN_PX &&
       point.y <= box.height - CANVAS_MARGIN_PX
 
-    let view = clamped(initialMapView(box, station))
+    let view = clamped(initialMapView(box, station, scanArea?.range_units ?? null))
     const centre = { x: box.width / 2, y: box.height / 2 }
     await this.page.mouse.move(box.x + centre.x, box.y + centre.y)
     for (let step = 0; !isInside(onCanvas(view)); step += 1) {

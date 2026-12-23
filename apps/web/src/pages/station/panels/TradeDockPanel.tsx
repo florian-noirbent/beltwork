@@ -39,7 +39,7 @@ function TradeDockFigures() {
   const marketLink = (
     <Link
       to="/market"
-      className="justify-self-start rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80"
+      className="justify-self-start rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80"
     >
       Open the market
     </Link>

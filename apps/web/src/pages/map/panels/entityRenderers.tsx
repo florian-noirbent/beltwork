@@ -14,19 +14,27 @@ import { formatCoordinates } from './panelUtils'
 import { StationPanel } from './StationPanel'
 import type { MapEntityRendererRegistry, WithMapEntityRenderer } from './types'
 
+/**
+ * The size of a station's icon on the map, in screen pixels: a bigger visual tier draws a bigger
+ * platform, from 36 at the first tier to 48 at the fourth, still below a hub's 52.
+ */
+function stationIconSize(tier: number): number {
+  return 36 + 4 * (Math.min(4, Math.max(1, Math.floor(tier))) - 1)
+}
+
 const stationRenderer: MapEntityRendererRegistry['station'] = {
   type: 'station',
   getLabel: (data) => data.name,
   getCoordinates: (data) => ({ x: data.x, y: data.y }),
-  getIconPath: () => getStationIconPath(),
-  getIconSize: () => 44,
+  getIconPath: (data) => getStationIconPath(data.tier, data.id),
+  getIconSize: (data) => stationIconSize(data.tier),
   getFallbackColor: () => '#6ee7f9',
   getSelectionStyle: () => ({
     strokeStyle: '#38bdf8',
     lineWidth: 2,
     radiusScale: 0.72,
   }),
-  getHitRadius: (_data, scale) => (44 * 0.5) / scale,
+  getHitRadius: (data, scale) => (stationIconSize(data.tier) * 0.5) / scale,
   renderTooltip: (data) => (
     <>
       <p className="font-semibold text-sky-100">{data.name}</p>
@@ -74,7 +82,7 @@ const asteroidRenderer: MapEntityRendererRegistry['asteroid'] = {
   getCoordinates: (data) => ({ x: data.x, y: data.y }),
   getIconPath: (data) =>
     data.isScanned && data.templateId
-      ? getAsteroidIconPath(`ast_${data.templateId}`)
+      ? getAsteroidIconPath(`ast_${data.templateId}`, data.id)
       : getDefaultAsteroidIconPath(),
   getIconSize: () => 36,
   getFallbackColor: () => '#fbbf24',
@@ -105,7 +113,7 @@ const cyclerRenderer: MapEntityRendererRegistry['cycler'] = {
   type: 'cycler',
   getLabel: () => CYCLER_NAME,
   getCoordinates: (data) => ({ x: data.x, y: data.y }),
-  getIconPath: () => getCyclerIconPath(),
+  getIconPath: (data) => getCyclerIconPath(data.id),
   getIconSize: () => 48,
   getFallbackColor: () => CYCLER_COLOR,
   getSelectionStyle: () => ({

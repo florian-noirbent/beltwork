@@ -2,30 +2,21 @@
   min-height: 100vh;
 }
 
+/*
+ * The page backgrounds sit under a navy veil, so the art sets the mood without competing with
+ * the panels. The ambient shader (`AmbientBackdrop`) draws over them where WebGL is available.
+ */
 .bw-bg-login {
   background-image:
-    radial-gradient(circle at 20% 20%, rgba(75, 145, 196, 0.35), transparent 40%),
-    radial-gradient(circle at 80% 75%, rgba(128, 97, 174, 0.28), transparent 45%),
-    linear-gradient(165deg, rgba(7, 11, 24, 0.98), rgba(14, 30, 45, 0.7)),
-    url('/assets/page/bg_login.png');
+    radial-gradient(ellipse at 50% 120%, rgba(91, 224, 230, 0.16), transparent 55%),
+    linear-gradient(180deg, rgba(6, 10, 19, 0.35), rgba(6, 10, 19, 0.85)),
+    url('/img/page/bg_login.webp');
 }
 
 .bw-bg-station {
   background-image:
-    radial-gradient(circle at 10% 15%, rgba(66, 164, 138, 0.25), transparent 40%),
-    radial-gradient(circle at 88% 85%, rgba(97, 129, 199, 0.22), transparent 42%),
-    linear-gradient(170deg, rgba(4, 10, 19, 0.97), rgba(20, 39, 48, 0.7)),
-    url('/assets/page/bg_station.png');
-}
-
-@keyframes banner-pop-in {
-  from {
-    opacity: 0;
-    transform: translate3d(0, -10px, 0) scale(0.97);
-  }
-
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
+    radial-gradient(circle at 12% 0%, rgba(91, 224, 230, 0.1), transparent 45%),
+    radial-gradient(circle at 92% 100%, rgba(242, 182, 94, 0.07), transparent 40%),
+    linear-gradient(180deg, rgba(6, 10, 19, 0.9), rgba(6, 10, 19, 0.97)),
+    url('/img/page/bg_station.webp');
 }

@@ -85,6 +85,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
     })),
     status: toStationStatusRow(payload.status),
     nextChangeAt: payload.next_change_at,
+    tier: { tier: payload.tier.tier, name: payload.tier.name },
   }
 }
 
@@ -182,6 +183,7 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
       name: station.name,
       x: station.x,
       y: station.y,
+      tier: station.tier,
     })),
     hubs: payload.hubs.map((hub) => ({
       id: hub.id,

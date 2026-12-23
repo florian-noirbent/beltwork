@@ -326,6 +326,7 @@ export function viewWith(options: ViewOptions = {}): GameView {
         ...options.status,
       },
       next_change_at: null,
+      tier: { tier: 1, name: 'Outpost' },
     },
     map: {
       world_bounds: { min_x: -5000, max_x: 5000, min_y: -5000, max_y: 5000 },

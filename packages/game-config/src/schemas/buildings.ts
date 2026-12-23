@@ -261,6 +261,19 @@ export const levelScalingSchema = z.union([
   steppedLevelScalingSchema,
 ])
 
+/**
+ * A look of a building's icon from a level on (`scripts/generate-assets-openai.mjs` writes it as
+ * `<icon>_lv<from_level>.png`). The station page draws a built building with the look of the
+ * highest `from_level` at or below its level whose image exists, and the base icon below the first.
+ * The game rules do not read it.
+ */
+export const iconLevelVisualSchema = z.strictObject({
+  /** The first level that shows this look. At least 2: level 1 is the base icon. */
+  from_level: positiveIntSchema.min(2),
+  /** What the building looks like from this level on, for the image prompt. */
+  icon_visual_description: textSchema,
+})
+
 export const buildingDefinitionSchema = z.strictObject({
   id: idSchema,
   name: textSchema,
@@ -281,6 +294,8 @@ export const buildingDefinitionSchema = z.strictObject({
   heat_rules: heatRulesSchema,
   operational_rules: operationalRulesSchema.optional(),
   level_scaling: z.array(levelScalingSchema),
+  /** Looks of the icon at higher levels, by ascending `from_level`. Absent means one look. */
+  icon_level_visuals: z.array(iconLevelVisualSchema).optional(),
   /** Whether players may build it. */
   enabled: z.boolean(),
 })
@@ -344,15 +359,54 @@ export const stationConstraintsSchema = z.strictObject({
   factory_gate_stat: idSchema,
 })
 
+/**
+ * A visual tier of a station (`P8` art plan): a station whose built buildings add up to at least
+ * `min_total_levels` levels shows the station image of this tier on the map and in the menu. It is
+ * cosmetic: no rule reads it, and there is still no station level (decision D5, ADR-0005).
+ */
+export const stationTierSchema = z.strictObject({
+  /** 1 for the first tier, then 2, 3 and so on, in the order of the list. */
+  tier: positiveIntSchema,
+  /** Name shown to the player, such as `Outpost`. */
+  name: textSchema,
+  /** The least sum of built building levels that reaches the tier. 0 for the first tier. */
+  min_total_levels: nonNegativeIntSchema,
+})
+
 /** Schema of `gameconfig/buildings.json`: station building definitions and scaling. */
 export const buildingsConfigSchema = z
   .strictObject({
     defaults: buildingDefaultsSchema,
     station_constraints: stationConstraintsSchema,
     buildings: z.array(buildingDefinitionSchema).min(1, 'must define at least one building'),
+    station_tiers: z.array(stationTierSchema).min(1, 'must define at least one station tier'),
     ...iconFamilyShape,
   })
   .superRefine((config, ctx) => {
+    config.station_tiers.forEach((stationTier, tierIndex) => {
+      if (stationTier.tier !== tierIndex + 1) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['station_tiers', tierIndex, 'tier'],
+          message: `must be ${String(tierIndex + 1)}: tiers are numbered from 1 in list order`,
+        })
+      }
+      const previous = config.station_tiers[tierIndex - 1]
+      if (
+        previous === undefined
+          ? stationTier.min_total_levels !== 0
+          : stationTier.min_total_levels <= previous.min_total_levels
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['station_tiers', tierIndex, 'min_total_levels'],
+          message:
+            previous === undefined
+              ? 'must be 0, so every station has a tier'
+              : `must be above ${String(previous.min_total_levels)}, the threshold of the tier before`,
+        })
+      }
+    })
     reportDuplicates(
       ctx,
       config.buildings.map((building) => building.id),
@@ -375,6 +429,23 @@ export const buildingsConfigSchema = z
           })
         }
       })
+      building.icon_level_visuals?.forEach((visual, visualIndex) => {
+        const previous = building.icon_level_visuals?.[visualIndex - 1]
+        const path = ['buildings', buildingIndex, 'icon_level_visuals', visualIndex, 'from_level']
+        if (visual.from_level > building.max_level) {
+          ctx.addIssue({
+            code: 'custom',
+            path,
+            message: `${String(visual.from_level)} is above max_level ${String(building.max_level)}, so no level would show this look`,
+          })
+        } else if (previous !== undefined && visual.from_level <= previous.from_level) {
+          ctx.addIssue({
+            code: 'custom',
+            path,
+            message: `must be above ${String(previous.from_level)}: looks are listed by ascending from_level`,
+          })
+        }
+      })
       const scaledStats = new Set(building.level_scaling.map((scaling) => scaling.stat))
       building.stat_increase_costs?.forEach((increaseCost, increaseIndex) => {
         if (!scaledStats.has(increaseCost.stat)) {
@@ -388,6 +459,8 @@ export const buildingsConfigSchema = z
     })
   })
 
+export type IconLevelVisual = z.infer<typeof iconLevelVisualSchema>
+export type StationTier = z.infer<typeof stationTierSchema>
 export type BuildingUnlockPrereqs = z.infer<typeof buildingUnlockPrereqsSchema>
 export type UpgradeCurve = z.infer<typeof upgradeCurveSchema>
 export type LevelExtraCost = z.infer<typeof levelExtraCostSchema>

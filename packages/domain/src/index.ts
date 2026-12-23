@@ -333,6 +333,7 @@ export {
   type ScannerRulesCatalog,
   type ScanRefusal,
 } from './scanner/range.js'
+export { stationTier, type StationTierRule } from './station/tier.js'
 export {
   assertHubCommodityParameters,
   assertHubStock,

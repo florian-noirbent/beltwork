@@ -1,6 +1,7 @@
 import type { ReactNode, SubmitEvent } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
+import { AmbientBackdrop } from './components/canvas/AmbientBackdrop'
 import { AppErrorBoundary, RouteErrorBoundary } from './components/errors/RouteErrorBoundary'
 import { LoadingState } from './components/feedback/StateMessages'
 import { AwaySummaryDialog } from './components/station/AwaySummaryDialog'
@@ -105,8 +106,10 @@ function AppRoutes() {
       <div
         aria-hidden="true"
         className={`fixed inset-0 -z-10 bg-slate-950 bg-cover bg-center bg-no-repeat ${screen === 'login' ? 'bw-bg-login' : 'bw-bg-station'}`}
-      />
-      <div className="min-h-0 flex-1">
+      >
+        <AmbientBackdrop strength={screen === 'login' ? 1 : 0.45} />
+      </div>
+      <div className="relative z-10 min-h-0 flex-1">
         <Routes>
           <Route path="/" element={<Navigate replace to={hasSession ? '/station' : '/login'} />} />
           <Route

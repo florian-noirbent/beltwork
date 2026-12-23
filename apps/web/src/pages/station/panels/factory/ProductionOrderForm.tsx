@@ -85,7 +85,7 @@ export function ProductionOrderForm({
                   ? 'cursor-not-allowed border-slate-600/30 bg-slate-900/40 text-slate-400'
                   : blueprint.id === selectedBlueprintId
                     ? 'cursor-pointer border-teal-300/60 bg-teal-900/40'
-                    : 'cursor-pointer border-slate-300/35 bg-slate-800/75 hover:bg-slate-700/80'
+                    : 'cursor-pointer border-slate-300/20 bg-slate-800/75 hover:bg-slate-700/80'
               }`}
             >
               <span className="flex items-center gap-2">
@@ -172,7 +172,7 @@ export function ProductionOrderForm({
             />
             <p
               id={batchHintId}
-              className={`m-0 text-xs ${isBatchCountInvalid ? 'text-red-300' : 'text-slate-400'}`}
+              className={`m-0 text-xs ${isBatchCountInvalid ? 'text-rose-300' : 'text-slate-400'}`}
             >
               A whole number from 1 to {maxBatchCycles}.
             </p>

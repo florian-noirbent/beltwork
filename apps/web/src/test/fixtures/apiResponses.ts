@@ -190,6 +190,7 @@ export const buildStationSnapshotResponse = fixtureBuilder(stationSnapshotRespon
   active_mining_operations: [],
   status: buildStationStatus(),
   next_change_at: null,
+  tier: { tier: 1, name: 'Outpost' },
 })
 
 /** A station on the map. */
@@ -198,6 +199,7 @@ export const buildMapStation = fixtureBuilder(mapStationSchema, {
   x: 140,
   y: -25,
   name: 'Calm Prospector 0421',
+  tier: 1,
 })
 
 /** An asteroid the player has not scanned. */

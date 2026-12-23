@@ -18,7 +18,8 @@
         "water": 0.15,
         "conductors": 0.05
       },
-      "icon_visual_description": "medium rocky asteroid, neutral brown-gray, modest metallic flecks."
+      "icon_visual_description": "a medium rocky asteroid, lumpy and potato-shaped, in neutral brown-grey with a few small metallic flecks",
+      "icon_variants": 16
     },
     {
       "id": "carbonaceous",
@@ -33,7 +34,8 @@
         "metals": 0.1,
         "conductors": 0.05
       },
-      "icon_visual_description": "dark porous asteroid with carbon-rich matte surface and icy traces."
+      "icon_visual_description": "a dark porous asteroid with a matte charcoal-black surface, small pits and a few white icy patches",
+      "icon_variants": 8
     },
     {
       "id": "metal_rich",
@@ -48,7 +50,8 @@
         "carbon_materials": 0.1,
         "water": 0.05
       },
-      "icon_visual_description": "dense metallic asteroid with iron sheen and bright reflective seams."
+      "icon_visual_description": "a dense metallic asteroid in iron grey with bright silver seams running across it",
+      "icon_variants": 8
     },
     {
       "id": "conductor_veined",
@@ -63,7 +66,8 @@
         "carbon_materials": 0.1,
         "water": 0.1
       },
-      "icon_visual_description": "rock body with visible luminous conductor veins (gold-copper lines)."
+      "icon_visual_description": "a grey-brown rocky asteroid crossed by glowing gold-copper conductor veins",
+      "icon_variants": 4
     },
     {
       "id": "icy_rare",
@@ -78,12 +82,13 @@
         "metals": 0.1,
         "carbon_materials": 0.1
       },
-      "icon_visual_description": "crystalline icy asteroid with pale cyan highlights and frosted edges."
+      "icon_visual_description": "a crystalline icy asteroid with pale cyan ice facets and frosted white edges",
+      "icon_variants": 4
     }
   ],
   "scan_rules": {
     "scan_range_stat": "scan_range_units"
   },
-  "icon_master_prompt": "cozy hard sci-fi asteroid icon, stylized 2D digital painting, clean silhouette, centered composition, high readability at small size, deep black space background with sparse stars, calm and readable mining target mood",
-  "icon_output_background": "opaque"
+  "icon_master_prompt": "The image is a cartoon game asset illustration in a cheerful stylized mobile-game art style, showing {subject}, as a single asteroid floating on its own, centred and filling about 70 percent of the frame. It is drawn with bold, clean dark outlines around every shape, simplified chunky forms with slightly exaggerated proportions, and flat cel-shaded colours: each surface has one base colour, one shadow tone and one crisp highlight. There are no photographic textures, no scratches, no fine surface detail and no realistic reflections. The background is a plain flat light grey, with nothing else in it: no planet, no moon, no stars, no ground, no people, no text and no border. The look is friendly, bright and instantly readable as a small game icon.",
+  "icon_output_background": "transparent"
 }

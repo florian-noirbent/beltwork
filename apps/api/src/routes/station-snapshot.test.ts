@@ -25,7 +25,8 @@ import { buildTestServer } from '../test/testServer.js'
  * pass (roadmap item `P7-12`) changed four values of the body: the durations of the three next
  * levels (a time multiplier of 1.7 per level), the radiators among the unmet prerequisites of the
  * refinery, and the cost of the radiators (15 carbon materials instead of 55 metals). The rest of
- * the body is as recorded.
+ * the body is as recorded. The station's visual tier (`tier`, the art plan of December 2026) ends
+ * the body: the fixture's few levels keep it at the first tier.
  * `<station-id>` stands for the id of the station that the guest start creates.
  */
 const EXPECTED_BODY = [
@@ -59,7 +60,8 @@ const EXPECTED_BODY = [
   '"heat":{"production_mhps":2899,"dissipation_mhps":0,"factor_permille":0},',
   '"storage":{"used_cm3":9007199254740991,"capacity_cm3":60000000,"over_capacity":true},',
   '"burned_resources":[],"life_support_dry":false,"efficiency_permille":250,"slowdown_reason":"low_power","allowed_factory_level":0},',
-  '"next_change_at":"2026-03-11T18:00:30.000Z"}',
+  '"next_change_at":"2026-03-11T18:00:30.000Z",',
+  '"tier":{"tier":1,"name":"Outpost"}}',
 ].join('')
 
 /**

@@ -211,6 +211,10 @@ export function createComfyUIProvider(config) {
     config.workflow,
     config.styleReference,
   )
+  // One provider can serve a whole batch (generate-assets-openai.mjs makes one per run), so each
+  // call takes the next seed: images of the same prompt, such as the variants of an asteroid
+  // template, come out different. `spec.seed` overrides it.
+  let generateCount = 0
   const preset = COMFY_WORKFLOW_PRESETS[workflowName]
   const workflowTemplatePromise = loadWorkflowTemplate(preset)
   let styleReferencePromise = null
@@ -242,6 +246,8 @@ export function createComfyUIProvider(config) {
         )
       }
 
+      const callSeed = spec.seed ?? seed + generateCount
+      generateCount += 1
       const workflowTemplate = await workflowTemplatePromise
       let styleReferenceName = ''
       if (workflowName === 'krea2-style-reference') {
@@ -261,7 +267,7 @@ export function createComfyUIProvider(config) {
         __HEIGHT__: height,
         __RENDER_WIDTH__: width * (preset.renderScale ?? 1),
         __RENDER_HEIGHT__: height * (preset.renderScale ?? 1),
-        __SEED__: seed,
+        __SEED__: callSeed,
         __STEPS__: settings.steps,
         __CFG__: settings.cfg,
         __SAMPLER_NAME__: settings.samplerName,

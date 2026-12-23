@@ -100,9 +100,13 @@ export function dueEventReloadsMap(
 export function useStationState() {
   const [selectedElementRef, setSelectedElementRef] = useState<MapElementRef | null>(null)
   const [inventory, setInventory] = useState<InventoryRow[]>([])
-  const [playerStation, setPlayerStation] = useState<{ id: string; x: number; y: number } | null>(
-    null,
-  )
+  const [playerStation, setPlayerStation] = useState<{
+    id: string
+    x: number
+    y: number
+    /** The station's visual tier and its name. */
+    tier: { tier: number; name: string }
+  } | null>(null)
   const [buildings, setBuildings] = useState<BuildingRow[]>([])
   const [buildableBuildings, setBuildableBuildings] = useState<BuildableBuildingRow[]>([])
   const [miningRigCapacity, setMiningRigCapacity] = useState(0)
@@ -156,6 +160,7 @@ export function useStationState() {
         id: stationSnapshot.id,
         x: stationSnapshot.x,
         y: stationSnapshot.y,
+        tier: stationSnapshot.tier,
       })
       setBuildings(stationSnapshot.buildings)
       setBuildableBuildings(stationSnapshot.buildableBuildings)

@@ -14,7 +14,7 @@ export function EmptySlotPanel({ data, context }: StationPanelProps<EmptySlotPan
         <p className="m-0">Buildable buildings</p>
       </div>
 
-      {context.actionError ? <p className="text-sm text-red-300">{context.actionError}</p> : null}
+      {context.actionError ? <p className="text-sm text-rose-300">{context.actionError}</p> : null}
 
       {context.buildableBuildings.length > 0 ? (
         <ul aria-label="Buildable buildings" className="m-0 grid list-none gap-2 p-0">

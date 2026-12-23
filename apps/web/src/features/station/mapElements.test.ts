@@ -22,7 +22,7 @@ const cycler: MapCycler = {
 }
 
 const snapshot: Pick<MapSnapshot, 'stations' | 'hubs' | 'asteroids' | 'cycler'> = {
-  stations: [{ id: 'station-1', name: 'Commander Base', x: 140, y: -25 }],
+  stations: [{ id: 'station-1', name: 'Commander Base', x: 140, y: -25, tier: 1 }],
   hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1500, y: 0 }],
   asteroids: [{ id: 'asteroid-1', x: 300, y: 400, isScanned: false, inScanRange: true }],
   cycler,

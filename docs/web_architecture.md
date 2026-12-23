@@ -313,9 +313,20 @@ Files:
   asteroid, station, hub and cycler icons, which are not in the catalog. A hub's icon depends on
   its operator (`getHubIconPath(operator)`, `hubs/hub_mars.png` and `hubs/hub_moon.png`, entries of
   `gameconfig/game_assets.json`); while it is missing, the map draws the hub as a disk in its
-  operator's colour, and an `<img>` falls back to the station icon. The Aldrin Cycler has one icon
-  (`getCyclerIconPath()`, `cyclers/aldrin_cycler.png`, roadmap item `P7-11`), drawn as an amber
-  disk while it is missing
+  operator's colour, and an `<img>` falls back to the station icon. The week's cycler is drawn as
+  the ship of a faction that a hash of the week's id picks (`cyclerFaction`, `getCyclerIconPath`,
+  `cyclers/cycler_mars.png` or `cycler_moon.png`), as the Aldrin Cycler (`aldrin_cycler.png`, roadmap
+  item `P7-11`) while that ship is not generated, and as an amber disk while no image loads.
+  Several entities have more than one image, and the helpers pick among the images that exist,
+  from the list `build/optimizedImages.ts` serves as the module `virtual:beltwork-icons` (empty
+  under Vitest): a built building shows the look of the highest stage at or below its level
+  (`getBuildingIconPath`, `<icon>_lv<level>`, the `icon_level_visuals` of `buildings.json`), drawn
+  at a scale that grows with the level its look starts at (`buildingIconScale`, from 0.62 for the
+  base look to 1), over the empty pad, so every look keeps one scale on the station canvas, an
+  asteroid one of its template's variants (`getAsteroidIconPath`, `<icon>_v<n>`), and a station one
+  of the variants of its visual tier (`getStationIconPath(tier, id)`, `station_t<tier>_v<n>`),
+  else of the highest tier below that has some, else `default_station`. A variant is picked from
+  an FNV-1a hash of the entity's id (`hashId`), so an entity keeps its image
 - `mapElements.ts`: `toMapElements(snapshot)`, the selectable elements of a map snapshot that
   stand still, in drawing order (stations, hubs, asteroids); `placeCycler(cycler, nowMs)`, the
   week's cycler at an instant with `cyclerPosition` of `@beltwork/domain` (`null` before its week
@@ -1215,8 +1226,9 @@ the Menu button of the shell.
 **Contrast and focus.** Every text colour reaches WCAG AA (4.5:1) on `slate-800`, the lightest
 surface text sits on, and every text reaches it on the background set with it in the same class
 string (section 15.2 checks both). `slate-500` and darker are not used for text. The primary
-button (`stationButtonClassName` of `pages/styles.ts`) is a teal-700 to cyan-800 gradient under
-teal-50 text, about 5:1 at its lighter end. `index.css` draws a two pixel sky-300 outline around
+button (`stationButtonClassName` of `pages/styles.ts`) is a sky-700 to sky-900 gradient under
+sky-50 text, about 4.6:1 at its lighter end; it brightens on hover with a filter, not a lighter
+colour, so the ratio holds. `index.css` draws a two pixel sky-300 outline around
 the element that has the keyboard focus (`:focus-visible`), since the browser default is hard to
 see on the dark surfaces. The rule is in the base layer, so a utility can override it: the dialog
 elements carry `outline-none`, since they take the focus only for the next Tab to start inside
@@ -1473,19 +1485,29 @@ The camera itself is in `pages/map/render/mapCamera.ts`, a module with no import
 end-to-end tests (`e2e/support/mapScreen.ts`) click an element where the page draws it with the same
 functions:
 
-- `initialMapView(...)` centres the player's station at `MAP_INITIAL_SCALE`
+- `initialMapView(...)` centres the player's station, zoomed so the scan area fits the canvas
+  (at most `MAP_INITIAL_SCALE`); the page waits for the map snapshot to know the scan area
 - `zoomMapViewAt(...)` applies one wheel step around the pointer, within `MAP_MIN_SCALE` and
   `MAP_MAX_SCALE`
 - `clampMapCameraOffset(...)` enforces world-bound camera limits
 
 Drawing and hit-testing are defined in `pages/map/render/mapCanvas.ts`:
 
-- `drawBackgroundAndWorldBorder(...)` paints the world border rectangle
-- `drawEntity(...)` draws icon + selection ring
+- `drawBackgroundAndWorldBorder(...)` clears the canvas and paints the world border rectangle
+- `drawEntity(...)` draws the icon (larger and lit under the pointer) and the selection reticle
 - `drawScanArea(...)` and `drawScanRangeMarkers(...)` (`scanArea.ts`) draw the scan disk and the
   rings of the asteroids in range
 - `drawCyclerPath(...)` (`cyclerPath.ts`) draws the cycler's path split at its position
 - `findNearestEntityHit(...)` performs hit-test in world coordinates
+
+Under the map canvas, `MapAmbientCanvas` draws the ambient layer of `render/ambient.ts` on its own
+animation clock (`components/canvas/useAnimationLoop.ts`): the nebula, three layers of stars that
+move with the camera at different speeds, a faint grid, the scanner's sweep over the scan area and
+a glow under the hovered or selected entity. It is decoration only: the main canvas draws the same
+game state with or without it, so the main canvas still redraws only when the state or the view
+changes. The ambient canvas comes after the main one in the document (tests and the end-to-end
+helpers find the main canvas first, and skip `aria-hidden` canvases) and paints under it
+(`-z-10`).
 
 ## 13.3 Station Camera
 
@@ -1500,6 +1522,41 @@ Defined in `pages/station/render/stationScene.ts`:
 - `drawStationScene(...)` paints background and slot overlays
 - Slot visuals differentiate empty platform vs building sprite
 - `findNearestStationSlotHit(...)` performs slot hit-test
+- A building under the pointer is drawn a few pixels higher, lifted off its pad
+
+Over the scene, `StationFxCanvas` draws the light layer of `render/stationFx.ts` on its own clock:
+the empty pads breathe a faint cyan, and the pad under the pointer and the selected one get a ring
+that follows the pad's diamond. It lets the pointer through.
+
+## 13.4 Visual Design System
+
+The palette, type and motion are tokens in the `@theme` block of `src/index.css`:
+
+- The Tailwind scales `slate`, `sky`, `cyan`, `teal`, `amber`, `emerald` and `rose` are retuned to
+  the Beltwork palette (navy ink, a cyan signal colour for actions and selection, brass for credits
+  and construction, mint for success, coral for errors), so the utility classes across the app
+  take it without being rewritten. Semantic names (`ink-*`, `signal`, `brass`, `mint`, `coral`,
+  `mars`, `moon`) name the same colours for new code. The contrast test reads the retuned values
+  from `index.css` (section 15.2).
+- Inter (UI, tabular figures) and Space Grotesk (headings, wordmark) are bundled from
+  `@fontsource-variable`, so no font is loaded from another origin.
+- `.bw-glass` is the one card surface, `.bw-icon-tile` the one icon frame, and the animations
+  (`animate-rise-in`, `-fade-in`, `-panel-in`, `-banner-in`, `-value-flash-up|down`, `-breathe`)
+  share one easing. Everything that moves stops under `prefers-reduced-motion`, and the canvas
+  layers then hold still.
+- `components/canvas/AmbientBackdrop.tsx` draws a slow nebula with one WebGL fragment shader over
+  the page background art, at a third of the screen's resolution and at most 24 frames a second,
+  paused while the tab is hidden: at full strength on the login page and dimmed behind the shell.
+  Without WebGL the CSS background shows alone.
+- `components/icons/UiIcon.tsx` holds the line icons of the interface (navigation, gauges,
+  actions), all on one 24 pixel grid and stroke.
+
+The art is delivered as WebP copies: `build/optimizedImages.ts`, a Vite plugin, writes a copy of
+each source PNG of `public/assets` into `public/img` (git-ignored) before the dev server or a build
+starts, at the width each family is drawn (512 pixels for buildings, 256 for the other icons, 1920
+or 2048 for page art). The client loads only those copies (`features/station/iconPaths.ts`); the
+1024 pixel PNGs stay in Git LFS as the sources. A copy is written again only when its source is
+newer, and a source that is not a PNG (an LFS pointer) is skipped with a warning.
 
 ## 14. State and Ownership Boundaries
 
@@ -1589,8 +1646,9 @@ installs a `ResizeObserver` the test can trigger, for camera and hit-testing tes
   the error boundaries and the state messages have one too.
 - `src/test/colorContrast.test.ts` checks the contrast that axe cannot check here. It reads every
   non-test source file of `src/` as text (`import.meta.glob` with `?raw`), takes the Tailwind colour
-  classes of each string literal, reads their values from the `tailwindcss` package (OKLCH,
-  converted to sRGB by `src/test/colorContrast.ts`), and requires a WCAG ratio of at least 4.5 for
+  classes of each string literal, reads their values from the `@theme` block of `src/index.css`
+  where it retunes them and from the `tailwindcss` package otherwise (OKLCH, converted to sRGB by
+  `src/test/colorContrast.ts`), and requires a WCAG ratio of at least 4.5 for
   every text colour on `slate-800`, and for every text on each background or gradient end of the
   same string, composited over the page colour `slate-950`. A class with a `disabled:` variant is
   skipped: WCAG exempts inactive controls.
@@ -1631,7 +1689,7 @@ Typical tests include:
    type key.
 3. Ensure API returns matching `building_type` values.
 4. Add the building's icon under `public/assets/icons/buildings/`, named after the `icon` id the
-   building has in `gameconfig/buildings.json`. The panel gets its title and the canvas its
+   building has in `gameconfig/buildings.json` (the client loads its WebP copy, section 13.4). The panel gets its title and the canvas its
    image from the catalog.
 
 ## 16.3 Add a New Map Entity Type

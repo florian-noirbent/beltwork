@@ -17,7 +17,10 @@ describe('mapElementListItems', () => {
         type: 'hub',
         data: { id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1, y: 2 },
       },
-      { type: 'station', data: { id: 'station-1', name: 'Commander Base', x: 140, y: -25 } },
+      {
+        type: 'station',
+        data: { id: 'station-1', name: 'Commander Base', x: 140, y: -25, tier: 1 },
+      },
     ]
 
     expect(mapElementListItems(elements)).toEqual([

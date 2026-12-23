@@ -482,7 +482,8 @@ section 6), and the journal gets a `station.inventory.discarded.v1` entry (`info
     "slowdown_reason": "too_hot",
     "allowed_factory_level": 2
   },
-  "next_change_at": "2026-01-01T00:01:00.000Z"
+  "next_change_at": "2026-01-01T00:01:00.000Z",
+  "tier": { "tier": 1, "name": "Outpost" }
 }
 ```
 
@@ -615,6 +616,10 @@ Notes:
   also `null` when the next change is after the year 9999, which a timestamp cannot name: a
   station whose only next change is the dry instant of a hoard of billions of units, whose
   `dry_at` is `null` for the same reason.
+- `tier` is the station's visual tier and its name (`station_tiers` of `gameconfig/buildings.json`):
+  the highest tier whose `min_total_levels` the sum of the built levels of its buildings reaches
+  (`stationTier` of `@beltwork/domain`; a building under construction adds nothing). It picks the
+  station's image and is cosmetic: there is still no station level (ADR-0005).
 - Timestamps are UTC ISO 8601 strings as produced by `Date.prototype.toISOString()`.
 
 ## 1.3a Production
@@ -689,6 +694,10 @@ columns), when a minimum is above its maximum, or when the parameter is given mo
 back puts their own station on the map again, at the valid position closest to its old one, before
 the route does its work. The box filters every station alike: the reader's own station is in
 `stations` only when it lies inside the box. Its position is always in `GET /v1/station`.
+
+Each station carries its `tier`, the number of its visual tier as `GET /v1/station` gives it
+(section 1.3), which the map uses to pick the station's image. The read sums each station's built
+levels in a subquery of its one query.
 
 `asteroids` holds the asteroids that are not depleted, and a depleted one while a mining
 operation that has not completed targets it. A launch that reserves an asteroid's last units

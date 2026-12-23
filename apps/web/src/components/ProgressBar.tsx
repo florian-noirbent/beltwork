@@ -16,7 +16,7 @@ export function ProgressBar({ progress, colorClassName, label }: ProgressBarProp
 
   return (
     <div
-      className="h-2 w-full overflow-hidden rounded bg-slate-800"
+      className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/80 shadow-[inset_0_1px_2px_rgb(0_0_0/0.5)]"
       {...(label
         ? {
             role: 'progressbar',
@@ -27,7 +27,10 @@ export function ProgressBar({ progress, colorClassName, label }: ProgressBarProp
           }
         : {})}
     >
-      <div className={`h-full ${colorClassName}`} style={{ width: `${percent}%` }} />
+      <div
+        className={`h-full rounded-full transition-[width] duration-500 ease-out-soft ${colorClassName}`}
+        style={{ width: `${percent}%` }}
+      />
     </div>
   )
 }

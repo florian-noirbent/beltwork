@@ -255,6 +255,8 @@ export type MapStation = {
   name: string
   x: number
   y: number
+  /** The station's visual tier (`station_tiers` of `gameconfig/buildings.json`), cosmetic. */
+  tier: number
 }
 
 /**
@@ -362,6 +364,8 @@ export type StationSnapshot = {
    * snapshot shows goes stale, or `null` when nothing will change without a command.
    */
   nextChangeAt: string | null
+  /** The station's visual tier and its name, which pick its image (cosmetic, ADR-0005). */
+  tier: { tier: number; name: string }
 }
 
 export type MapElementType = 'station' | 'hub' | 'asteroid' | 'cycler'

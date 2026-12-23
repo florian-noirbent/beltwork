@@ -212,8 +212,22 @@ processing what it sells.
   no factory may be upgraded above that stat at the level of life support, rounded down (1 plus 1
   per level, so a factory may reach the level of life support). Used by the storage, power and
   heat rules of the domain and by the upgrade command.
+- `station_tiers[]`: the visual tiers of a station (art plan of December 2026): `tier` (1, 2, 3...
+  in list order), `name` and `min_total_levels`, the least sum of the built levels of the station's
+  buildings that reaches the tier (0 for the first, then strictly rising). Outpost from 0, Settlement
+  from 12, Colony from 30 and Citadel from 55: a new station has 4 levels and a station with every
+  building at its maximum has 90, so the tiers come at about a seventh, a third and three fifths of
+  the way. The tier is cosmetic, no rule reads it and there is still no station level (decision D5):
+  the API sends it as `tier` of the station snapshot and of each station of the map
+  (`stationTier` of `@beltwork/domain`), and the client shows the tier's name in the station menu
+  and one of the tier's images (`station_t<tier>_v<n>` of `game_assets.json`) on the map.
 - `buildings[]`:
-  - identity: `id`, `name`, `icon`, `icon_visual_description`, `description`, `enabled`;
+  - identity: `id`, `name`, `icon`, `icon_visual_description`, `icon_level_visuals` (optional:
+    looks of the icon at higher levels, each a `from_level` of at least 2 and at most `max_level`,
+    by ascending `from_level`, and its own `icon_visual_description`; the generator writes
+    `<icon>_lv<from_level>.png`, and the station canvas draws a building with the look of the
+    highest `from_level` at or below its level whose image exists, so every other level from 3
+    shows a new stage), `description`, `enabled`;
   - construction: `max_level`, `unlock_prereqs` (`buildings_required` as
     `"<building_id>:<level>"`; there is no station level, decision D5), `base_build_cost`
     (resource id to whole units; never credits), `base_build_time_sec`, `upgrade_curve`
@@ -424,7 +438,12 @@ materials have a use ("Review of the balancing pass", finding R1).
   mining speed at the docks' level, which must be finite and above 0 at every level of the docks)
   and `rig_cargo_stat` (the units one rig carries home at most at the docks' level, rounded down,
   which must be at least 1 at every level of the docks).
-- `asteroid_templates[]`: `id`, `name`, `icon`, `icon_visual_description`, `spawn_weight` and
+- `asteroid_templates[]`: `id`, `name`, `icon`, `icon_visual_description`, `icon_variants`
+  (optional: how many looks the template has, `<icon>_v1.png` to `<icon>_v<n>.png`, generated from
+  the same description with different seeds; the map picks one per asteroid from a hash of its id,
+  so an asteroid keeps its look, and uses `<icon>.png` while none exists; 16 for the common
+  chondrite, 8 for the carbonaceous and metal-rich bodies, 4 for the conductor-veined and icy
+  ones), `spawn_weight` and
   `depletion_units` (used by the belt top-up, `asteroid_spawn_rules` of `map.json`), `yield_multiplier`
   (multiplies the mining rate of a rig at an asteroid of the template, and is shown on scanned
   asteroids), `composition` (resource id to fraction, sums to 1, used to split a haul into
@@ -939,8 +958,10 @@ strategy of each archetype for a session without a valid answer of the model.
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 
 - `game_assets[]` / `page_assets[]`: `id`, `output_path` (repository-relative `.png`), `size`
-  (`<width>x<height>`), `output_background`, `master_prompt`, `asset_visual_description`. Used by:
-  `scripts/generate-assets.mjs` only. The game does not read these files.
+  (`<width>x<height>`), `output_background`, `master_prompt`, `asset_visual_description` and the
+  optional `variants` (`n` images `<id>_v1` to `<id>_v<n>`, written next to `output_path` with
+  `_v<n>` before `.png`, with different seeds). Used by: `scripts/generate-assets.mjs` only. The
+  game does not read these files.
 - `game_assets.json` holds the unscanned asteroid (`ast_default`), the station (`default_station`),
   one hub icon per operator (`hub_mars`, `hub_moon`, under `apps/web/public/assets/icons/hubs`,
   roadmap `P7-09`) and the icon of the Aldrin Cycler (`aldrin_cycler`, under
@@ -948,6 +969,18 @@ strategy of each archetype for a session without a valid answer of the model.
   hub's icon from its operator (`getHubIconPath` in `apps/web/src/features/station/iconPaths.ts`),
   so a new operator needs an entry here, and the path of the cycler's icon with
   `getCyclerIconPath` of the same file.
+- It also holds the four station tiers (`station_t1` to `station_t4`, 4 `variants` each): the
+  floating deck of the station page seen whole, from a small platform with two buildings to a
+  stacked citadel, so the map shows the same station as the station page; see `station_tiers` of `buildings.json`) and one
+  cycler per faction (`cycler_mars`, `cycler_moon`). One cycler serves both issuers each week
+  (ADR-0011), so the faction is cosmetic: a hash of the week's id picks it (`cyclerFaction` in
+  `iconPaths.ts`), every player sees the same ship that week, and `aldrin_cycler` stays the image
+  while a faction's ship is not generated.
+- How the client chooses among several images: `build/optimizedImages.ts` serves the list of
+  icons whose PNG exists as the module `virtual:beltwork-icons`, and `iconPaths.ts` picks only
+  among those (`getBuildingIconPath`, `getAsteroidIconPath`, `getStationIconPath`,
+  `getCyclerIconPath`), so art that is not generated yet falls back to the base image instead of a
+  broken one. A variant is picked from an FNV-1a hash of the entity's id.
 
 ## Power, heat, water and storage
 
@@ -1656,7 +1689,14 @@ Each asset family config also defines:
 - `icon_master_prompt`: family-level master prompt
 - `icon_output_background`: family-level output background mode (`transparent` or `opaque`)
 
-The batch generator reads these fields directly from each config file.
+The batch generator reads these fields directly from each config file. The master prompts (and
+the `master_prompt` of `game_assets.json`) are the cel-shaded paragraph template of "How to write
+prompts" below, with the family's angle, framing and background sentence filled in and a
+`{subject}` slot where the generator puts the entry's description (`icon_visual_description` or
+`asset_visual_description`). Write a description as a subject phrase that fits after "showing",
+such as `a stack of four thick steel plates, slightly fanned out`, with no style words: the
+template carries the style. A master prompt without `{subject}` gets the description appended
+after `Asset focus:` (the page backgrounds still work that way).
 
 ```bash
 npm run assets:generate -- --dry-run
