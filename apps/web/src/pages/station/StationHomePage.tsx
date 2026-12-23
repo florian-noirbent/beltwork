@@ -16,15 +16,13 @@ import {
 import { findRunningConstructionJob } from './panels/construction/constructionOrder'
 import type { StationSlotEntity } from './panels/types'
 import type { ProductionOrder } from '../../types/app'
-import { loadImage } from '../render/loadImage'
-import {
-  clampCameraOffset,
-  drawStationScene,
-  findNearestStationSlotHit,
-} from './render/stationScene'
+import { canvasPixelRatio } from '../../components/canvas/canvasPixelRatio'
+import { hasBuiltTradeDock } from '../../features/station/tradeDock'
+import { clampCameraOffset, drawStationScene, findStationSlotAt } from './render/stationScene'
 import {
   getCoverScale,
-  getCoveringView,
+  getFitScale,
+  getFittingView,
   stationImageSize,
   stationSlotLayout,
   type StationImageSize,
@@ -32,13 +30,15 @@ import {
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from '../render/useCanvasCamera'
 import { useCanvasWheel } from '../render/useCanvasWheel'
 import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from '../styles'
-import { StationFxCanvas } from './StationFxCanvas'
+import { StationFxLayer, StationSpaceLayer } from './StationLayers'
+import { useStationTrips } from './useStationTrips'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
-const MIN_SCALE_FACTOR = 0.7
-const MAX_SCALE_FACTOR = 3
-const STATION_BACKGROUND_PATH = '/img/page/station_map.webp'
+/** The farthest zoom, against the scale that fits the whole station in the canvas. */
+const MIN_SCALE_FACTOR = 0.8
+/** The closest zoom, against the scale at which the station covers the canvas. */
+const MAX_SCALE_FACTOR = 2.1
 const CONSTRUCTION_PROGRESS_TICK_MS = 250
 
 function clampToStationImage(
@@ -79,6 +79,7 @@ export function StationHomePage() {
     isStationActionPending,
   } = useStation()
   const catalog = useCatalog()
+  const trips = useStationTrips()
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
@@ -94,7 +95,7 @@ export function StationHomePage() {
     setView,
   } = useCanvasCamera({
     scene: stationImageSize,
-    getInitialView: getCoveringView,
+    getInitialView: getFittingView,
     clampOffset: clampToStationImage,
   })
   const [imageVersion, setImageVersion] = useState(0)
@@ -158,10 +159,15 @@ export function StationHomePage() {
     if (!canvasSize) {
       return 0.5
     }
-    return getCoverScale(canvasSize, stationImageSize) * MIN_SCALE_FACTOR
+    return getFitScale(canvasSize, stationImageSize) * MIN_SCALE_FACTOR
   }, [canvasSize])
 
-  const maximumScale = useMemo(() => minimumScale * MAX_SCALE_FACTOR, [minimumScale])
+  const maximumScale = useMemo(() => {
+    if (!canvasSize) {
+      return 2
+    }
+    return getCoverScale(canvasSize, stationImageSize) * MAX_SCALE_FACTOR
+  }, [canvasSize])
 
   useEffect(() => {
     if (!hasRunningConstructionJob) {
@@ -187,42 +193,34 @@ export function StationHomePage() {
       return
     }
 
-    canvas.width = canvasSize.width
-    canvas.height = canvasSize.height
+    const pixelRatio = canvasPixelRatio()
+    canvas.width = Math.round(canvasSize.width * pixelRatio)
+    canvas.height = Math.round(canvasSize.height * pixelRatio)
     const context = canvas.getContext('2d')
     if (!context) {
       return
     }
-
-    const background = loadImage(STATION_BACKGROUND_PATH, imageCacheRef.current, () => {
-      setImageVersion((previous) => previous + 1)
-    })
-
-    if (!background.complete || background.naturalWidth <= 0) {
-      context.clearRect(0, 0, canvasSize.width, canvasSize.height)
-      context.fillStyle = '#030712'
-      context.fillRect(0, 0, canvasSize.width, canvasSize.height)
-      return
+    if (pixelRatio !== 1) {
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
     }
 
     drawStationScene(
       context,
-      canvasSize.width,
-      canvasSize.height,
       {
-        scale,
-        offsetX: offset.x,
-        offsetY: offset.y,
+        width: canvasSize.width,
+        height: canvasSize.height,
+        camera: { scale, offsetX: offset.x, offsetY: offset.y },
+        entities: stationEntities,
+        selectedSlotIndex,
+        hoveredSlotIndex,
+        nowMs: Date.now(),
       },
-      background,
-      stationEntities,
-      selectedSlotIndex,
-      hoveredSlotIndex,
-      imageCacheRef.current,
-      () => {
-        setImageVersion((previous) => previous + 1)
+      {
+        cache: imageCacheRef.current,
+        onImageReady: () => {
+          setImageVersion((previous) => previous + 1)
+        },
       },
-      Date.now(),
     )
   }, [
     canvasSize,
@@ -252,10 +250,6 @@ export function StationHomePage() {
     }
   }
 
-  function findNearestHit(worldX: number, worldY: number) {
-    return findNearestStationSlotHit(worldX, worldY, stationEntities, scale)
-  }
-
   function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
     dragThresholdRef.current =
       event.pointerType === 'touch' ? DRAG_THRESHOLD_TOUCH_PX : DRAG_THRESHOLD_MOUSE_PX
@@ -273,7 +267,7 @@ export function StationHomePage() {
     const world = toWorldCoordinates(event.clientX, event.clientY)
     if (world) {
       setHoverPosition({ x: world.screenX, y: world.screenY })
-      setHoveredSlotIndex(findNearestHit(world.x, world.y))
+      setHoveredSlotIndex(findStationSlotAt(world.x, world.y, stationEntities))
     }
 
     if (!isDragging || !canvasSize) {
@@ -310,7 +304,7 @@ export function StationHomePage() {
       return
     }
 
-    const hit = findNearestHit(world.x, world.y)
+    const hit = findStationSlotAt(world.x, world.y, stationEntities)
     setSelectedSlotIndex(hit)
     setActionError(null)
   }
@@ -521,14 +515,24 @@ export function StationHomePage() {
         )}
 
         {canvasSize ? (
-          <StationFxCanvas
+          <StationSpaceLayer width={canvasSize.width} height={canvasSize.height} />
+        ) : null}
+
+        {canvasSize ? (
+          <StationFxLayer
+            width={canvasSize.width}
+            height={canvasSize.height}
             frame={{
-              width: canvasSize.width,
-              height: canvasSize.height,
               camera: { scale, offsetX: offset.x, offsetY: offset.y },
               entities: stationEntities,
               hoveredSlotIndex,
               selectedSlotIndex,
+            }}
+            traffic={{
+              miningOperations: activeMiningOperations,
+              miningRigCapacity,
+              trips,
+              hasTradeDock: hasBuiltTradeDock(buildings),
             }}
           />
         ) : null}

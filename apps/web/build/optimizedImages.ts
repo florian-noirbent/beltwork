@@ -29,7 +29,7 @@ export const OUTPUT_ROOT = 'img'
 /**
  * Width in pixels of the copy of each folder under `public/assets`. The widths cover the largest
  * size each family is drawn at on a 2x screen: buildings fill a slot of the station canvas, the
- * station art is panned and zoomed, and every other icon stays under 128 CSS pixels.
+ * station's own art is panned and zoomed, and every other icon stays under 128 CSS pixels.
  */
 export const OUTPUT_WIDTHS: Readonly<Record<string, number>> = {
   'icons/buildings': 512,
@@ -39,7 +39,8 @@ export const OUTPUT_WIDTHS: Readonly<Record<string, number>> = {
   'icons/ressources': 256,
   'icons/blueprints': 256,
   'icons/asteroids': 256,
-  'page/station_map': 2048,
+  station: 640,
+  'station/platform': 2048,
   page: 1920,
 }
 

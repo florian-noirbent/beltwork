@@ -1,0 +1,272 @@
+{
+  "bld_assembler": {
+    "left": 0.083,
+    "right": 0.902,
+    "bottom": 0.908,
+    "flatten": 1.031
+  },
+  "bld_assembler_lv3": {
+    "left": 0.08,
+    "right": 0.904,
+    "bottom": 0.936,
+    "flatten": 1.031
+  },
+  "bld_assembler_lv5": {
+    "left": 0.08,
+    "right": 0.925,
+    "bottom": 0.892,
+    "flatten": 0.915
+  },
+  "bld_assembler_lv7": {
+    "left": 0.052,
+    "right": 0.947,
+    "bottom": 0.913,
+    "flatten": 0.97
+  },
+  "bld_assembler_lv9": {
+    "left": 0.026,
+    "right": 0.975,
+    "bottom": 0.952,
+    "flatten": 0.933
+  },
+  "bld_fusion_reactor": {
+    "left": 0.088,
+    "right": 0.912,
+    "bottom": 0.905,
+    "flatten": 0.881
+  },
+  "bld_fusion_reactor_lv3": {
+    "left": 0.042,
+    "right": 0.961,
+    "bottom": 0.924,
+    "flatten": 0.98
+  },
+  "bld_fusion_reactor_lv5": {
+    "left": 0.046,
+    "right": 0.956,
+    "bottom": 0.929,
+    "flatten": 0.961
+  },
+  "bld_fusion_reactor_lv7": {
+    "left": 0.089,
+    "right": 0.912,
+    "bottom": 0.967,
+    "flatten": 0.889
+  },
+  "bld_fusion_reactor_lv9": {
+    "left": 0.015,
+    "right": 0.986,
+    "bottom": 0.985,
+    "flatten": 0.889
+  },
+  "bld_life_support": {
+    "left": 0.079,
+    "right": 0.933,
+    "bottom": 0.934,
+    "flatten": 0.848
+  },
+  "bld_life_support_lv3": {
+    "left": 0.072,
+    "right": 0.929,
+    "bottom": 0.922,
+    "flatten": 0.915
+  },
+  "bld_life_support_lv5": {
+    "left": 0.031,
+    "right": 0.98,
+    "bottom": 0.945,
+    "flatten": 0.906
+  },
+  "bld_life_support_lv7": {
+    "left": 0.01,
+    "right": 0.992,
+    "bottom": 0.926,
+    "flatten": 0.906
+  },
+  "bld_life_support_lv9": {
+    "left": 0.016,
+    "right": 0.989,
+    "bottom": 0.954,
+    "flatten": 0.961
+  },
+  "bld_mining_docks": {
+    "left": 0.075,
+    "right": 0.923,
+    "bottom": 0.926,
+    "flatten": 0.98
+  },
+  "bld_mining_docks_lv3": {
+    "left": 0.092,
+    "right": 0.908,
+    "bottom": 0.902,
+    "flatten": 0.924
+  },
+  "bld_mining_docks_lv5": {
+    "left": 0.052,
+    "right": 0.956,
+    "bottom": 0.885,
+    "flatten": 0.951
+  },
+  "bld_mining_docks_lv7": {
+    "left": 0.03,
+    "right": 0.971,
+    "bottom": 0.881,
+    "flatten": 0.84
+  },
+  "bld_mining_docks_lv9": {
+    "left": 0.036,
+    "right": 0.971,
+    "bottom": 0.942,
+    "flatten": 0.961
+  },
+  "bld_radiators": {
+    "left": 0.098,
+    "right": 0.902,
+    "bottom": 0.929,
+    "flatten": 1
+  },
+  "bld_radiators_lv3": {
+    "left": 0.068,
+    "right": 0.938,
+    "bottom": 0.952,
+    "flatten": 0.97
+  },
+  "bld_radiators_lv5": {
+    "left": 0.068,
+    "right": 0.937,
+    "bottom": 0.935,
+    "flatten": 0.99
+  },
+  "bld_radiators_lv7": {
+    "left": 0.041,
+    "right": 0.96,
+    "bottom": 0.908,
+    "flatten": 0.924
+  },
+  "bld_radiators_lv9": {
+    "left": 0.059,
+    "right": 0.943,
+    "bottom": 0.946,
+    "flatten": 0.933
+  },
+  "bld_refinery": {
+    "left": 0.089,
+    "right": 0.911,
+    "bottom": 0.962,
+    "flatten": 1
+  },
+  "bld_refinery_lv3": {
+    "left": 0.077,
+    "right": 0.922,
+    "bottom": 0.906,
+    "flatten": 0.924
+  },
+  "bld_refinery_lv5": {
+    "left": 0.066,
+    "right": 0.943,
+    "bottom": 0.926,
+    "flatten": 0.942
+  },
+  "bld_refinery_lv7": {
+    "left": 0.043,
+    "right": 0.959,
+    "bottom": 0.954,
+    "flatten": 0.872
+  },
+  "bld_refinery_lv9": {
+    "left": 0.038,
+    "right": 0.962,
+    "bottom": 0.95,
+    "flatten": 0.881
+  },
+  "bld_scanner_survey": {
+    "left": 0.148,
+    "right": 0.852,
+    "bottom": 0.939,
+    "flatten": 0.951
+  },
+  "bld_scanner_survey_lv3": {
+    "left": 0.135,
+    "right": 0.869,
+    "bottom": 0.919,
+    "flatten": 0.97
+  },
+  "bld_scanner_survey_lv5": {
+    "left": 0.099,
+    "right": 0.908,
+    "bottom": 0.93,
+    "flatten": 0.933
+  },
+  "bld_scanner_survey_lv7": {
+    "left": 0.069,
+    "right": 0.932,
+    "bottom": 0.966,
+    "flatten": 0.98
+  },
+  "bld_storage": {
+    "left": 0.05,
+    "right": 0.951,
+    "bottom": 0.946,
+    "flatten": 1
+  },
+  "bld_storage_lv11": {
+    "left": 0.046,
+    "right": 0.947,
+    "bottom": 0.966,
+    "flatten": 0.99
+  },
+  "bld_storage_lv3": {
+    "left": 0.079,
+    "right": 0.916,
+    "bottom": 0.902,
+    "flatten": 1.01
+  },
+  "bld_storage_lv5": {
+    "left": 0.043,
+    "right": 0.96,
+    "bottom": 0.922,
+    "flatten": 0.98
+  },
+  "bld_storage_lv7": {
+    "left": 0.027,
+    "right": 0.973,
+    "bottom": 0.921,
+    "flatten": 0.97
+  },
+  "bld_storage_lv9": {
+    "left": 0.021,
+    "right": 0.984,
+    "bottom": 0.969,
+    "flatten": 0.864
+  },
+  "bld_trade_dock": {
+    "left": 0.042,
+    "right": 0.965,
+    "bottom": 0.923,
+    "flatten": 0.98
+  },
+  "bld_trade_dock_lv3": {
+    "left": 0.07,
+    "right": 0.93,
+    "bottom": 0.908,
+    "flatten": 1.031
+  },
+  "bld_trade_dock_lv5": {
+    "left": 0.016,
+    "right": 0.982,
+    "bottom": 0.905,
+    "flatten": 0.889
+  },
+  "bld_trade_dock_lv7": {
+    "left": 0.046,
+    "right": 0.956,
+    "bottom": 0.913,
+    "flatten": 0.924
+  },
+  "bld_trade_dock_lv9": {
+    "left": 0.03,
+    "right": 0.975,
+    "bottom": 0.918,
+    "flatten": 0.832
+  }
+}

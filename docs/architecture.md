@@ -124,17 +124,23 @@ Additional behavior:
 The station home is a canvas scene that fills the shell below the credits and the station status
 bar:
 
-- Background image: `public/assets/page/station_map.png`, served as its WebP copy
-  `/img/page/station_map.webp` (`docs/web_architecture.md`, section 13.4)
-- Fixed slot layout: 10 slots
-- Camera interactions: pan/zoom with clamped boundaries to image extents
+- One isometric grid (`pages/station/slotLayout.ts`, a true 30 degree grid like the building art)
+  places everything: the platform, the slots, the elements of the outer ring and the ships
+- Composed of separate images (`pages/station/stationArt.ts`, sources in `public/assets/station`):
+  the platform, with its pads, pipes, containers and berths; each large element of the outer ring
+  (control tower, radar dish, solar panels, crane, tanks, antenna); the ships
+- Fixed slot layout: 10 slots, on the pads painted on the platform
+- Camera interactions: pan/zoom with clamped boundaries to the scene; the first view shows the
+  whole station
 - Slot interactions:
-  - hover/select by slot hit detection
+  - hover/select by the pad's diamond, or by the building that stands in front of it
   - selected slot opens right-side panel
 - Rendering model:
-  - occupied slots render building sprite
-  - empty slots render `empty_platform.png`
-  - hover highlights the sprite/platform, not borders
+  - a building stands on the middle of its pad and grows with its level, from half of the pad to
+    all of it
+  - space behind (stars, drifting asteroids), and the ships and lights in front, are layers that
+    animate on their own; the mining rigs and freighters move at the times of the player's own
+    trips (`docs/web_architecture.md`, section 13.3)
 
 Panel system is generic:
 

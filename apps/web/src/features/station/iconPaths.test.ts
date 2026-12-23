@@ -119,7 +119,7 @@ describe('buildingIconScale', () => {
   it('draws the base look small and the look of the last levels at nearly full size', () => {
     expect(buildingIconScale(1, 10)).toBe(BUILDING_BASE_SCALE)
     expect(buildingIconScale(5, 10)).toBeGreaterThan(buildingIconScale(3, 10))
-    expect(buildingIconScale(9, 10)).toBeGreaterThan(0.95)
+    expect(buildingIconScale(9, 10)).toBeGreaterThan(0.9)
     expect(buildingIconScale(10, 10)).toBe(1)
     expect(buildingIconScale(1, 1)).toBe(1)
   })
