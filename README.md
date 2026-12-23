@@ -67,7 +67,8 @@ buttons to press. A first session goes like this:
 Beyond the first session, the assembler turns components into rig kits and station parts, which the
 higher building levels need. A Trade Dock at level 5 opens the weekly contracts of Mars and the
 Moon: every player delivers to the same contracts by meeting the Aldrin Cycler on its path across
-the map, and each contract has a leaderboard. A net worth leaderboard ranks all players.
+the map, and each contract has a leaderboard. A net worth leaderboard ranks all players, and a world chat lets them
+talk.
 
 ## Architecture
 
@@ -353,6 +354,9 @@ Pre-commit hook:
 npm test
 ```
 
+The test that asks the real Jev about chat messages is skipped unless `RUN_LIVE_TESTS=1` and
+`CHAT_MODERATION_API_KEY` are set. CI does not run it.
+
 API tests that need PostgreSQL are skipped unless `RUN_DB_TESTS=1` is set. See
 [Test database](#test-database) to run them.
 
@@ -483,7 +487,7 @@ which pays each new player's starting credits, create the trading hubs of `gamec
 with their stocks, create the contract week of the current time with its Aldrin Cycler path and
 its delivery contracts and schedule the event that opens each next week, schedule the hourly
 event that deletes old idempotency keys, schedule the hourly event that deletes abandoned
-guests, and count the stored net worth of every station again at the config's values, for the
+guests, schedule the hourly event that deletes old chat messages, and count the stored net worth of every station again at the config's values, for the
 net worth leaderboard). Players cannot be created before it has run. Idempotent: it only
 creates what is missing, so it is safe to run again. It never changes a hub stock: after a change
 of `hubs.json` it stores the new values of a hub commodity and records the step in the hub's price
@@ -567,13 +571,15 @@ validates it at start. It holds the run-time dependencies only, and not `db:rese
 Configuration, read from the shell or a root `.env` file (see `.env.example`), all optional for
 local use:
 
-| Variable                | Used by                         | Default                 | Purpose                                                                                                                                     |
-| ----------------------- | ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SESSION_COOKIE_SECRET` | API, worker, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
-| `WEB_APP_URL`           | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
-| `METRICS_TOKEN`         | API, worker, migrate, bootstrap | public local-only value | Bearer token of `GET /metrics` on the API and the workers. At least 32 characters. Set it before exposing the stack.                        |
-| `VITE_API_URL`          | web image build                 | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
-| `VITE_GOOGLE_CLIENT_ID` | web image build                 | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
+| Variable                  | Used by                         | Default                 | Purpose                                                                                                                                     |
+| ------------------------- | ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_COOKIE_SECRET`   | API, worker, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
+| `WEB_APP_URL`             | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
+| `METRICS_TOKEN`           | API, worker, migrate, bootstrap | public local-only value | Bearer token of `GET /metrics` on the API and the workers. At least 32 characters. Set it before exposing the stack.                        |
+| `CHAT_MODERATION_ENABLED` | API, worker, migrate, bootstrap | `true`                  | Whether Jev checks the messages players post to the world chat.                                                                             |
+| `CHAT_MODERATION_API_KEY` | API, worker, migrate, bootstrap | empty                   | API key of Runware, which serves Jev. While the check is on, no chat message can be posted without it.                                      |
+| `VITE_API_URL`            | web image build                 | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
+| `VITE_GOOGLE_CLIENT_ID`   | web image build                 | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
 
 `worker`, `migrate` and `bootstrap` sign no cookie and answer no browser: they receive
 `SESSION_COOKIE_SECRET` and `WEB_APP_URL` only because they validate the same environment as the

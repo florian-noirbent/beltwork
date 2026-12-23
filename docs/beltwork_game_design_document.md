@@ -22,7 +22,7 @@ Every item of the roadmap is merged (2026-12-16). The MVP is defined in section 
 | 6 Station                        | Built: the nine buildings of section 6.2, production, and the four limits of section 6.4. Crew mood is not in the MVP.                                                                                                                       |
 | 7.1 to 7.5 Market and economy    | Built: hubs with stock-driven prices, freighter trips priced at commit, the ledger with its faucets and sinks, and the weekly contracts with the Aldrin Cycler and their leaderboards. There are no goods that only hubs sell (section 7.3). |
 | 7.6 Long-term purpose            | Not in the MVP.                                                                                                                                                                                                                              |
-| 8 Multiplayer design             | Built: no PvP, the contract leaderboards and the net worth leaderboard.                                                                                                                                                                      |
+| 8 Multiplayer design             | Built: no PvP, the contract leaderboards, the net worth leaderboard and the world chat.                                                                                                                                                      |
 | 9.1 Parallel tracks              | Station capability only. Automation sophistication and reputation wait (roadmap section 15).                                                                                                                                                 |
 | 9.2 The first session            | Built: the objective list of the station's sidebar.                                                                                                                                                                                          |
 | 10 Tone and visual style         | Partly: a calm, readable interface with generated icons and backgrounds, and canvas scenes for the station and the map, on which rigs, freighters and the cycler move along their paths.                                                     |
@@ -338,7 +338,9 @@ Players never trade with each other. They interact through:
 - the participation leaderboard of each contract;
 - the net worth leaderboard of all players, which counts credits, goods and buildings at fixed base
   values, never at hub prices, so that no player can move a rank by moving a price;
-- competing supply chains and the shared asteroid belt.
+- competing supply chains and the shared asteroid belt;
+- the world chat, one conversation that every player, a guest too, can read and write in from any
+  page.
 
 ---
 

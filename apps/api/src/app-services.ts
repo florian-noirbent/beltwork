@@ -4,6 +4,7 @@ import { databaseUrl, db, pool, type Database } from './db/client.js'
 import { createDatabaseReadinessCheck } from './db/readiness.js'
 import type { Env } from './env-schema.js'
 import { LiveUpdateStreams } from './http/live-update-streams.js'
+import { createChatModerator } from './infra/chat-moderator.js'
 import { DrizzleIdempotencyKeys } from './infra/idempotency-keys.js'
 import { PgLiveUpdateListener, pgNotificationConnection } from './infra/live-update-listener.js'
 import { DrizzleLedger } from './infra/ledger.js'
@@ -122,6 +123,11 @@ export function selectClock(
  * @returns Service container.
  */
 export function createAppServices(options: BuildServerOptions, logger: AppLogger): AppServices {
+  const metrics = createAppMetrics({
+    pool,
+    onCollectorError: (collector, error) =>
+      logger.error({ err: error, collector }, 'metrics_collector_failed'),
+  })
   return {
     db,
     logger,
@@ -131,11 +137,8 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     idempotencyKeys: new DrizzleIdempotencyKeys(),
     liveUpdateStreams: options.liveUpdateStreams ?? createLiveUpdateStreams(env, logger),
     checkReadiness: options.checkReadiness ?? createDatabaseReadinessCheck(pool),
-    metrics: createAppMetrics({
-      pool,
-      onCollectorError: (collector, error) =>
-        logger.error({ err: error, collector }, 'metrics_collector_failed'),
-    }),
+    metrics,
+    chatModerator: options.chatModerator ?? createChatModerator(env, logger, metrics),
     verifyGoogleIdToken: options.verifyGoogleIdToken ?? createDefaultVerifyGoogleIdToken(env),
     catalog: options.catalog,
     miningDockRig: options.miningDockRig,

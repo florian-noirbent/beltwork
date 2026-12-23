@@ -123,6 +123,7 @@ class OpenStream {
  * - A `hub_prices` update is sent as one `hub_prices` event to every stream: the first at once,
  *   and those that come within `hubPricesIntervalMs` of the last event together when that time
  *   ends, with the ids of every hub that changed.
+ * - A `chat` update is sent as the `chat` event to every stream.
  * - When the source loses its connection, every stream is closed. The notifications sent while no
  *   connection listened are lost, and closing tells each browser to open the stream again, which
  *   makes it load its data again.
@@ -220,6 +221,14 @@ export class LiveUpdateStreams {
         if (stream.playerId === update.playerId) {
           stream.send(message)
         }
+      }
+      return
+    }
+
+    if (update.kind === 'chat') {
+      const message = formatStreamEvent('chat', {})
+      for (const stream of this.streams) {
+        stream.send(message)
       }
       return
     }

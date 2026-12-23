@@ -19,6 +19,12 @@ export const AdvisoryLockKey = {
    * a top-up nor another return takes the position it chooses.
    */
   asteroidBeltTopUp: 1,
+  /**
+   * Serializes the posts to the world chat, so message ids become visible in their order (a reader
+   * of the messages after an id misses none) and two posts of a player cannot both take the last
+   * place of their pace limit.
+   */
+  chatPost: 2,
 } as const
 
 export type AdvisoryLockKey = (typeof AdvisoryLockKey)[keyof typeof AdvisoryLockKey]

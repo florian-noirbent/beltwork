@@ -91,9 +91,12 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['contract_closed', 409],
   ['contract_demand_limit', 409],
   ['cycler_out_of_reach', 409],
+  ['chat_message_refused', 409],
+  ['chat_check_unavailable', 503],
   ['idempotency_key_reused', 422],
   ['payload_too_large', 413],
   ['unsupported_media_type', 415],
+  ['chat_too_fast', 429],
   ['stream_limit_reached', 429],
   ['rate_limited', 429],
   ['request_header_too_large', 431],
@@ -241,12 +244,15 @@ describe('toErrorResponse', () => {
       Object.values(requestErrorResponses).some((schema) => accepts(schema, code)),
     )
     // Sent by the rate-limit hook, on the routes whose contract declares a 429. The stream route
-    // also declares `stream_limit_reached` there, which its handler throws.
+    // also declares `stream_limit_reached` there and the chat route `chat_too_fast`, which their
+    // handlers throw.
     const tooManyCodes = API_ERROR_CODES.filter((code) =>
       listApiRoutes().some(({ route }) => accepts(route.responses[429], code)),
     )
-    expect(tooManyCodes).toEqual(['stream_limit_reached', 'rate_limited'])
-    const rateLimitCodes = tooManyCodes.filter((code) => code !== 'stream_limit_reached')
+    expect(tooManyCodes).toEqual(['chat_too_fast', 'stream_limit_reached', 'rate_limited'])
+    const rateLimitCodes = tooManyCodes.filter(
+      (code) => code !== 'stream_limit_reached' && code !== 'chat_too_fast',
+    )
     expect([...RESERVED_ERROR_CODES].sort()).toEqual([...requestCodes, ...rateLimitCodes].sort())
   })
 

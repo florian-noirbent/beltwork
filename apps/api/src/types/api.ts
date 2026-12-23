@@ -5,6 +5,7 @@
  * `@beltwork/contracts`.
  */
 import type { FastifyBaseLogger } from 'fastify'
+import type { ChatModerator } from '../application/ports/chat-moderator.js'
 import type { IdempotencyKeys } from '../application/ports/idempotency-keys.js'
 import type { Ledger, LedgerQueries } from '../application/ports/ledger.js'
 import type { StationJournal } from '../application/ports/station-journal.js'
@@ -40,6 +41,11 @@ export type BuildServerOptions = ApiGameConfig & {
   clock?: Clock
   /** The live update streams. Defaults to `createLiveUpdateStreams` with the environment's limits. */
   liveUpdateStreams?: LiveUpdateStreams
+  /**
+   * Checks every message posted through this server. Defaults to `createChatModerator`, which the
+   * environment sets: Jev everywhere but in test, unless `CHAT_MODERATION_ENABLED` is `false`.
+   */
+  chatModerator?: ChatModerator
 }
 
 export type ResolvedAuthSession = {
@@ -91,6 +97,8 @@ export type AppServices = ApiGameConfig & {
    * the worker, which builds the same container, never does.
    */
   liveUpdateStreams: LiveUpdateStreams
+  /** Checks the text of a player's chat message before `postChatMessage` stores it. */
+  chatModerator: ChatModerator
   /**
    * Resolves when the process may receive traffic. Throws `NotReadyError` with the reason
    * `GET /ready` reports, or any other error for `check_failed`.

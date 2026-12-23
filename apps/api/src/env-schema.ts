@@ -102,6 +102,22 @@ function runsWorkerInProcess(values: {
 }
 
 /**
+ * Whether the messages players post to the world chat are checked: `CHAT_MODERATION_ENABLED` when
+ * it is set, otherwise `true` in every environment but `test`.
+ *
+ * @param values The raw flag (`undefined` when not set) and `NODE_ENV`.
+ * @returns The resolved flag.
+ */
+function moderatesChat(values: {
+  CHAT_MODERATION_ENABLED?: 'true' | 'false'
+  NODE_ENV: 'development' | 'test' | 'production'
+}): boolean {
+  return values.CHAT_MODERATION_ENABLED === undefined
+    ? values.NODE_ENV !== 'test'
+    : values.CHAT_MODERATION_ENABLED === 'true'
+}
+
+/**
  * Environment schema for API process configuration, shared by the API, the worker
  * (`src/worker.ts`) and the command-line scripts.
  *
@@ -183,6 +199,40 @@ const envSchema = z
      * together when it ends, so a burst of trades makes each browser load the hubs once.
      */
     STREAM_HUB_PRICES_INTERVAL_MS: z.coerce.number().int().positive().default(2_000),
+    /** Messages one player may post to the world chat within `CHAT_POST_WINDOW_SECONDS`. */
+    CHAT_POST_MAX: z.coerce.number().int().positive().default(5),
+    /** Length of the sliding window of `CHAT_POST_MAX`, in seconds. */
+    CHAT_POST_WINDOW_SECONDS: z.coerce.number().int().positive().default(30),
+    /**
+     * How long a message of the world chat is kept, in days. The cleanup event
+     * `world.chat_messages.cleanup.v1` deletes older ones every hour.
+     */
+    CHAT_MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+    /**
+     * Whether Jev, TypeSafe's decision model, checks the text of each message a player posts to the
+     * world chat before it is stored (`JevChatModerator`). Defaults to `true`, in development too,
+     * and to `false` in test, where no request may leave the machine. When it is on without a
+     * `CHAT_MODERATION_API_KEY`, the game runs but no chat message can be posted. Resolved below,
+     * once `NODE_ENV` is known.
+     */
+    CHAT_MODERATION_ENABLED: booleanFlagSchema,
+    /** API key of the service at `CHAT_MODERATION_BASE_URL`. */
+    CHAT_MODERATION_API_KEY: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** Root of the API that serves Jev, without `/v1/systemone`: Runware, or another provider. */
+    CHAT_MODERATION_BASE_URL: z.preprocess(
+      emptyAsUnset,
+      z.url({ protocol: /^https?$/ }).default('https://api.runware.ai'),
+    ),
+    /** The Jev model that checks the chat, as the API at `CHAT_MODERATION_BASE_URL` names it. */
+    CHAT_MODERATION_MODEL: z.preprocess(emptyAsUnset, z.string().default('typesafe:jev@1.16')),
+    /**
+     * The probability, from 0 to 1, from which a problem Jev sees in a message refuses it. Lower
+     * refuses more messages, harmless ones included.
+     */
+    CHAT_MODERATION_THRESHOLD: z.preprocess(
+      emptyAsUnset,
+      z.coerce.number().gt(0).max(1).default(0.7),
+    ),
     /** Reverse proxies whose `X-Forwarded-For` is trusted (`trustProxySchema`). Default: none. */
     TRUST_PROXY: trustProxySchema,
     GOOGLE_CLIENT_ID: z.string().default(''),
@@ -309,14 +359,20 @@ const envSchema = z
       })
     }
   })
-  .transform(({ RUN_WORKER_IN_PROCESS, TEST_CLOCK_ENABLED, ...values }) => ({
-    ...values,
-    RUN_WORKER_IN_PROCESS: runsWorkerInProcess({
-      RUN_WORKER_IN_PROCESS,
-      NODE_ENV: values.NODE_ENV,
+  .transform(
+    ({ RUN_WORKER_IN_PROCESS, TEST_CLOCK_ENABLED, CHAT_MODERATION_ENABLED, ...values }) => ({
+      ...values,
+      CHAT_MODERATION_ENABLED: moderatesChat({
+        CHAT_MODERATION_ENABLED,
+        NODE_ENV: values.NODE_ENV,
+      }),
+      RUN_WORKER_IN_PROCESS: runsWorkerInProcess({
+        RUN_WORKER_IN_PROCESS,
+        NODE_ENV: values.NODE_ENV,
+      }),
+      TEST_CLOCK_ENABLED: TEST_CLOCK_ENABLED === 'true',
     }),
-    TEST_CLOCK_ENABLED: TEST_CLOCK_ENABLED === 'true',
-  }))
+  )
 
 /** Parsed and validated environment configuration. */
 export type Env = z.output<typeof envSchema>
