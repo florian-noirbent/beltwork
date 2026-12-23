@@ -611,7 +611,8 @@ blocked job start. A start is never refused for missing inputs. Both routes take
 `GET /v1/map` returns:
 
 - `world_bounds { min_x, max_x, min_y, max_y }`, always the whole world
-- `stations[]`
+- `stations[]`: the active stations; one whose player has not connected for
+  `inactive_stations.hide_after_days` of `gameconfig/map.json` is left out
 - `hubs[]`: the trading hubs of `gameconfig/hubs.json`, each with `id`, `name`, `operator`, `x`
   and `y`; their prices are served by `GET /v1/hubs`
 - `asteroids[]`, each with `in_scan_range`
@@ -632,7 +633,8 @@ Read model (`services/map.service.ts`):
   writes nothing, except the creation of the current contract week when that week has no row
   (`readMapCycler` below).
 - Each part of the map comes from one reader, a `MapReader<Part>`: `readMapStations` joins
-  `stations` to `players` for the names, `readMapAsteroidRows` reads the asteroids of the map
+  `stations` to `players` for the names and leaves out the hidden stations (`isActiveStation` of
+  `infra/station-activity.ts`), `readMapAsteroidRows` reads the asteroids of the map
   (`isOnMap` of `infra/map-asteroids.ts`: not depleted, or depleted while an operation that has
   not completed targets it, roadmap item `P5-09`) with a left join to the reader's own row of
   `scanned_asteroids`, and `readMapScanArea` reads the reader's station with its built scanner
@@ -858,7 +860,8 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   and rows that run once and are deleted after their run: `requestAsteroidBeltTopUp` inserts one
   due at the command's instant when a mining launch takes the last units of an asteroid
   (`depletesAsteroid` of the domain, trigger `depletion`), and one when a station is created while
-  the guarantee is on (trigger `station_created`). The handler logs `asteroid_belt_topped_up`, or
+  the guarantee is on (trigger `station_created`) or returns to the map (trigger
+  `station_returned`). Only the active stations count, for the guarantee and for the distances. The handler logs `asteroid_belt_topped_up`, or
   `asteroid_belt_short` when a station stays below the guarantee or an asteroid found no room.
 - Reset: `resetDatabaseSchema` (`db/reset.ts`) drops the `public` and `drizzle` schemas and
   applies every migration again. Its guard, `assertDatabaseResetAllowed`, always refuses
@@ -2214,6 +2217,23 @@ the stored value lies more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` before the re
 `players.away_since` to the stored value, unless a summary already waits (section 4.1). A request
 without a valid session, the worker's settle of a station, and the heartbeat of a live update
 stream (section 4.21), which only reads the session, write nothing.
+
+**Inactive stations.** A station is hidden once its player has not connected for
+`inactive_stations.hide_after_days` (30 days). Nothing is stored for it: `isActiveStation`
+(`infra/station-activity.ts`) compares `players.last_seen_at`, or `stations.spawned_at` for a player
+who never connected, with the instant of the read. The map leaves a hidden station out, and the
+placement of stations and asteroids ignores it. Its first wake event after that deletes itself without a
+settle (`station-wake.handler.ts`), so the worker does nothing more for the station, whose stored
+state and net worth stay as they were at its last settle; only the net worth recount of the world
+bootstrap, at a deployment, still reads its rows. Nothing is lost: the first settle after the return
+simulates the whole absence at once, with the same result as if the wakes had gone on. When the player comes back, `resolveAuth` calls `returnHiddenStation`
+(`services/station-placement.ts`) before it records the connection. In one transaction, under the
+station lock and then the `asteroidBeltTopUp` advisory lock, it checks again that the station is
+hidden, moves it to the valid position closest to its old one (`findNearestPointWithFallback` of
+`@beltwork/domain`, with the rules of a new station, so a valid old position is kept), writes a
+`station.relocated.v1` journal entry when it moved, asks for a belt top-up while the station scan
+guarantee is on, schedules the wake event again, due at once, and records the connection, which makes the station active. The request then goes
+on with the station in place.
 
 **Creation.** `ensureContractWeekInTransaction(tx, store, rules, week)` reads the week without a
 lock and returns it when it exists. Otherwise it reads the predecessor week, the latest that

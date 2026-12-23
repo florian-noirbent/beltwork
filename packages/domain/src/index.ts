@@ -18,6 +18,12 @@ export {
 } from './quantity.js'
 export { distanceUnits, portableDistanceUnits, type Point } from './geometry/point.js'
 export {
+  findNearestPoint,
+  findNearestPointWithFallback,
+  type FallbackNearestPointOptions,
+  type NearestPointOptions,
+} from './map/nearest-point.js'
+export {
   findConstrainedPoint,
   findPointWithFallback,
   isFarEnoughFromPoints,

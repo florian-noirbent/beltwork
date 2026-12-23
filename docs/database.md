@@ -187,7 +187,9 @@ clause.
 - **Connection rows.** `players.last_seen_at`, `players.away_since` and `player_connection_days`
   are outside the lock order. The authentication step writes them for the player who makes the
   request, in one statement of its own, before the request's transaction starts and while no lock
-  is held. The count of a new contract reads the connection days without a lock, and
+  is held. The return of a hidden station (`returnHiddenStation`) is the one exception: it runs that
+  statement in its own transaction, after the station lock and the `asteroidBeltTopUp` advisory
+  lock. The count of a new contract reads the connection days without a lock, and
   `POST /v1/journal/away-summary/seen` clears `away_since` in a statement of its own.
 - **Ledger accounts.** `lockLedgerAccountRows` locks the accounts of a ledger transaction one
   row at a time in ascending id, and the ledger posts only after it. Two transactions that post to
@@ -428,6 +430,12 @@ Key constraints:
 | `last_simulated_at` | `timestamptz` | Simulation cursor.     |
 | `created_at`        | `timestamptz` | Creation timestamp.    |
 | `updated_at`        | `timestamptz` | Last update timestamp. |
+
+`x` and `y` change only when a hidden station returns. A station whose player's
+`players.last_seen_at` (or its own `spawned_at`, for a player who never connected) is
+`inactive_stations.hide_after_days` of `gameconfig/map.json` old is hidden from the map, which no
+column stores. When the player connects again, it moves to the valid position closest to its old one
+(`docs/architecture.md`, "Inactive stations").
 
 `last_simulated_at` is the settle cursor: the instant up to which the station has been simulated
 (ADR-0003, section 2). A new station gets the clock time as both `spawned_at` and
@@ -797,6 +805,8 @@ Key constraints:
 
 Current runtime behavior:
 
+- A station hidden for inactivity has no wake row after its first wake while hidden; its player's
+  return inserts one, due at once.
 - Each station has at most one wake row (`station.wake.v1`), due at its wake instant
   (`nextWakeAt`, ADR-0003, section 3): the first instant at which the station changes without a
   command in a way that someone outside it may see, such as the finish of an upgrade, the end of a
@@ -836,7 +846,8 @@ Current runtime behavior:
   `due_at`. A mining launch that reserves the last units of an asteroid inserts a row that runs
   once, due at the launch's instant, with the payload `{ "trigger": "depletion", "asteroid_id" }`,
   and the creation of a station inserts one with `{ "trigger": "station_created", "station_id" }`
-  while the station scan guarantee of `map.json` is on. Both are inserted with
+  while the station scan guarantee of `map.json` is on. The return of a hidden station inserts one
+  with `{ "trigger": "station_returned", "station_id" }` under the same condition. They are inserted with
   `ON CONFLICT DO NOTHING` in the command's transaction, and the handler deletes them after the
   top-up. The new row waits for no lock, so the command's lock order is unchanged (ADR-0003,
   section 5).

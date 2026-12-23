@@ -48,7 +48,9 @@ documents that match the code matter as much as features.
   flies back, and its haul, fixed at launch ([ADR-0010](docs/adr/0010-mining-reservation.md)), is
   split into resources by the asteroid's composition. Asteroids deplete, and the
   belt replaces them: a world-scoped event tops it up to its target when a launch empties an
-  asteroid and every hour (`P5-04`).
+  asteroid and every hour (`P5-04`). A station whose player has not connected for 30 days is hidden
+  from the map and frees its place; when the player comes back, it stands at the closest valid
+  position to its old one.
 - **Inventory and journal.** The station keeps an inventory, seeded from the starting kit in
   `gameconfig/new-station.json`. Every amount is a whole number of units (D3,
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's

@@ -510,7 +510,15 @@ state in the database.
   scan range of 1200, at most 8 percent of a new station's scan range lies outside the world (at a
   corner of the area it leaves, against 75 percent in a corner of the world), and new stations
   start on 64 percent of the map. The owner asked for it on 2026-12-22 (questions Q2 and Q9 below).
-  It applies to new stations only: an existing station near a border stays where it is.
+  It applies to a placement only: an existing station near a border stays where it is, unless it
+  is hidden for inactivity and comes back (below).
+- `inactive_stations.hide_after_days`: the days without a connection of its player after which a
+  station is hidden, a whole number above 0. A hidden station is not on the map, new stations and
+  asteroids may take its place, it is not covered by the station scan guarantee, and the
+  worker stops settling it: the absence is simulated in one go on return. When the player
+  connects again, it stands at the valid position closest to its old one, under the rules of a new
+  station. With 30, a station is hidden after a month, as the owner asked on 2026-12-22. Used by:
+  the map, station and asteroid placement, the station wake event and the authentication step.
 - `asteroid_spawn_rules` (roadmap item `P5-04`): the belt replenishment. A top-up brings the
   asteroids that are not depleted up to `target_non_depleted_asteroids`, placing new ones with
   full deposits at the spawn distances above. The world bootstrap runs one, and during play the

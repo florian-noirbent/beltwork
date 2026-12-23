@@ -7,6 +7,7 @@ import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
 import { isUniqueViolation, throwOnUniqueViolation } from '../utils/postgres-errors.js'
 import { findActiveSessionByToken, touchSessionLastSeen } from './session.service.js'
+import { returnHiddenStation } from './station-placement.js'
 
 const GOOGLE_PROVIDER = 'google'
 
@@ -80,7 +81,9 @@ export async function findRequestSession(
  *   once per `LAST_SEEN_THROTTLE_SECONDS` unless the UTC day changed, and the connection-day row of
  *   the day when the day is new. Guests are recorded too. A request that comes more than
  *   `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` after the stored `last_seen_at` is a return after an
- *   absence, and sets `players.away_since` for the "While you were away" summary.
+ *   absence, and sets `players.away_since` for the "While you were away" summary. When the absence
+ *   was long enough to hide the player's station, the station returns to the map in the same
+ *   transaction (`returnHiddenStation`), so the request already sees it there.
  *
  * A request without a valid session writes nothing.
  *
@@ -98,12 +101,15 @@ export async function resolveAuth(
   }
 
   await touchSessionLastSeen(services, sessionRow.sessionId)
-  await recordPlayerConnection(services.db, {
+  const connection = {
     playerId: sessionRow.playerId,
     at: services.clock.now(),
     throttleSeconds: services.env.LAST_SEEN_THROTTLE_SECONDS,
     minAbsenceSeconds: services.env.AWAY_SUMMARY_MIN_ABSENCE_SECONDS,
-  })
+  }
+  if (!(await returnHiddenStation(services, connection))) {
+    await recordPlayerConnection(services.db, connection)
+  }
   return sessionRow
 }
 

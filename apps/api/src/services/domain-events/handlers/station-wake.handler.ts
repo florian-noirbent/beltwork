@@ -1,5 +1,8 @@
 import { z } from 'zod'
+import { isStationHidden } from '../../../infra/station-activity.js'
+import { mapRules } from '../../../map/config.js'
 import type { AppServices } from '../../../types/api.js'
+import { deleteDomainEvent } from '../game-domain-event-utils.js'
 import { settleEventStation } from '../settle-before-handling.js'
 import type { DomainEventHandlerDefinition } from '../types.js'
 
@@ -15,6 +18,11 @@ export type StationWakePayload = Record<string, never>
  * upgrade reach the journal on time while the owner is away. It does not delete its row: step 5 of
  * the settle has already moved it to the station's next wake instant (`nextWakeAt`), which is
  * later than `due_at`, or deleted it when there is none. A late, repeated or outdated wake settles to the same state.
+ *
+ * The first wake of a hidden station (`isStationHidden`: its player has not connected for a month)
+ * deletes its row and settles nothing, so from then on the worker does no work for the station.
+ * The settle after the player's return catches up on the whole absence in one simulation, with the
+ * same result as if the wakes had gone on, and `returnHiddenStation` schedules the wake again.
  */
 export const stationWakeEventHandler: DomainEventHandlerDefinition<
   StationWakePayload,
@@ -22,5 +30,12 @@ export const stationWakeEventHandler: DomainEventHandlerDefinition<
 > = {
   parsePayload: (payloadJson) =>
     stationWakePayloadSchema.safeParse(payloadJson).success ? {} : null,
-  handle: settleEventStation,
+  async handle(input) {
+    const { tx, services, eventId, stationId, effectiveAt } = input
+    if (await isStationHidden(tx, stationId, effectiveAt, mapRules(services.catalog))) {
+      await deleteDomainEvent(tx, eventId)
+      return
+    }
+    await settleEventStation(input)
+  },
 }

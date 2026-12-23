@@ -30,6 +30,11 @@ describe('mapRules', () => {
     })
   })
 
+  it('reads the time after which a station is hidden, in milliseconds', () => {
+    expect(map.inactive_stations.hide_after_days).toBe(30)
+    expect(mapRules(testGameCatalog).hideStationAfterMs).toBe(30 * 24 * 60 * 60 * 1000)
+  })
+
   it('has the guarantee on in map.json, with one asteroid', () => {
     expect(mapRules(testGameCatalog).asteroidSpawnRules.stationScanGuarantee).toMatchObject({
       minAsteroids: 1,

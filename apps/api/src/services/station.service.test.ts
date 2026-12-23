@@ -59,7 +59,10 @@ function createFakeDb(options: FakeDbOptions) {
       return {
         from(table: unknown) {
           if (table === stations && 'x' in selection && 'y' in selection) {
-            return Promise.resolve(options.stationPoints)
+            // The stations are read with their players, to leave out the inactive ones.
+            return {
+              innerJoin: () => ({ where: () => Promise.resolve(options.stationPoints) }),
+            }
           }
 
           if (table === asteroid && 'x' in selection && 'y' in selection) {
