@@ -1005,8 +1005,9 @@ describe('mapConfigSchema', () => {
     const file = realFile('map')
     setAt(file, ['coordinate_system'], 'polar')
     setAt(file, ['station_spawn_rules', 'mode'], 'grid')
+    setAt(file, ['station_spawn_rules', 'min_border_distance'], -1)
     setAt(file, ['spawn_constraints', 'min_asteroid_separation'], -1)
-    expect(issuesOf(mapConfigSchema, file)).toHaveLength(3)
+    expect(issuesOf(mapConfigSchema, file)).toHaveLength(4)
   })
 
   it('requires a hub distance of at least zero', () => {

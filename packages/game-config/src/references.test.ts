@@ -41,6 +41,7 @@ import {
   startupBuildingPrerequisitesMet,
   startupBuildingsExist,
   stationScanGuaranteeFits,
+  stationSpawnAreaHasRoom,
   startupResourcesExist,
   statReferencesExist,
   tradeDockDefined,
@@ -827,9 +828,12 @@ describe(stationScanGuaranteeFits.name, () => {
   })
 
   it('checks nothing while the guarantee is off', () => {
-    expect(issuesAfter(stationScanGuaranteeFits, (config) => setAt(config, keepOut, 5000))).toEqual(
-      [],
-    )
+    expect(
+      issuesAfter(stationScanGuaranteeFits, (config) => {
+        setAt(config, guarantee, false)
+        setAt(config, keepOut, 5000)
+      }),
+    ).toEqual([])
   })
 })
 
@@ -1071,6 +1075,40 @@ describe(hubDistanceLeavesRoom.name, () => {
       }),
     ).toEqual([
       'map.json at spawn_constraints.min_hub_distance: the 2 hubs of hubs.json exclude disks of radius 2000 that can hold up to 25150516 positions, more than 0.5 of the 50015001 positions of the world',
+    ])
+  })
+})
+
+describe(stationSpawnAreaHasRoom.name, () => {
+  const border = ['map', 'station_spawn_rules', 'min_border_distance']
+
+  it('accepts a border distance of zero', () => {
+    expect(issuesAfter(stationSpawnAreaHasRoom, (config) => setAt(config, border, 0))).toEqual([])
+  })
+
+  it('accepts a border distance that leaves one position when the hubs exclude nothing', () => {
+    expect(
+      issuesAfter(stationSpawnAreaHasRoom, (config) => {
+        setAt(config, ['map', 'spawn_constraints', 'min_hub_distance'], 0)
+        setAt(config, border, 5_000)
+      }),
+    ).toEqual([])
+  })
+
+  it('reports a border distance that leaves no position', () => {
+    // Beyond the middle of the world both sides are negative, and their product must not pass.
+    for (const distance of [5_001, 9_000]) {
+      expect(
+        issuesAfter(stationSpawnAreaHasRoom, (config) => setAt(config, border, distance)),
+      ).toEqual([
+        `map.json at station_spawn_rules.min_border_distance: a distance of ${String(distance)} from every side of the world leaves no position for a station`,
+      ])
+    }
+  })
+
+  it('reports a border distance whose area the hub disks can fill by more than half', () => {
+    expect(issuesAfter(stationSpawnAreaHasRoom, (config) => setAt(config, border, 4_500))).toEqual([
+      'map.json at station_spawn_rules.min_border_distance: a distance of 4500 from every side of the world leaves 1002001 positions for stations, and the disks around the hubs can hold up to 1575242 of them, more than 0.5',
     ])
   })
 })

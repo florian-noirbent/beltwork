@@ -23,6 +23,8 @@ export type MapRules = {
   }
   stationSpawnRules: {
     avoidOverlapRadius: number
+    /** Smallest distance between a new station and every side of the world. */
+    minBorderDistance: number
   }
   asteroidSpawnRules: {
     targetNonDepletedAsteroids: number
@@ -62,6 +64,7 @@ export function mapRules(catalog: GameCatalog): MapRules {
     },
     stationSpawnRules: {
       avoidOverlapRadius: config.station_spawn_rules.avoid_overlap_radius,
+      minBorderDistance: config.station_spawn_rules.min_border_distance,
     },
     asteroidSpawnRules: {
       targetNonDepletedAsteroids: config.asteroid_spawn_rules.target_non_depleted_asteroids,
