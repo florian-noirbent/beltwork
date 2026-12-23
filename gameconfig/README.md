@@ -896,8 +896,9 @@ Trade Dock). The final balance pass (`P8-08`) left the list as it is.
   hub's icon from its operator (`getHubIconPath` in `apps/web/src/features/station/iconPaths.ts`),
   so a new operator needs an entry here, and the path of the cycler's icon with
   `getCyclerIconPath` of the same file.
-- It also holds the four station tiers (`station_t1` to `station_t4`, 4 `variants` each, from a
-  small outpost to a citadel of stacked rings; see `station_tiers` of `buildings.json`) and one
+- It also holds the four station tiers (`station_t1` to `station_t4`, 4 `variants` each): the
+  floating deck of the station page seen whole, from a small platform with two buildings to a
+  stacked citadel, so the map shows the same station as the station page; see `station_tiers` of `buildings.json`) and one
   cycler per faction (`cycler_mars`, `cycler_moon`). One cycler serves both issuers each week
   (ADR-0011), so the faction is cosmetic: a hash of the week's id picks it (`cyclerFaction` in
   `iconPaths.ts`), every player sees the same ship that week, and `aldrin_cycler` stays the image
