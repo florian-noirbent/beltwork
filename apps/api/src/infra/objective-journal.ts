@@ -1,10 +1,13 @@
-import { eq, sql, type SQL } from 'drizzle-orm'
+import { eq, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import type {
   JournalEntryMatch,
   ObjectiveJournalReader,
 } from '../application/ports/objective-journal.js'
 import type { Database } from '../db/client.js'
 import { playerJournalEntries, players } from '../db/schema.js'
+
+/** The columns of `player_journal_entries` that a match reads, under the name of the caller's row. */
+type JournalRowColumns = Readonly<Record<'eventType' | 'metadata', SQLWrapper>>
 
 /**
  * The journal row of the subqueries, by an alias of its own. Inside a select list Drizzle writes a
@@ -25,13 +28,13 @@ const entry = {
  * `metadataAtLeast`. The `case` reads the number only when the value is one, so a row that holds
  * text there does not match instead of failing the cast.
  */
-function matchCondition(match: JournalEntryMatch): SQL {
+export function journalMatchCondition(row: JournalRowColumns, match: JournalEntryMatch): SQL {
   const conditions = [
-    sql`${entry.eventType} = ${match.eventType}`,
-    sql`${entry.metadata} @> ${JSON.stringify(match.metadataEquals)}::jsonb`,
+    sql`${row.eventType} = ${match.eventType}`,
+    sql`${row.metadata} @> ${JSON.stringify(match.metadataEquals)}::jsonb`,
     ...Object.entries(match.metadataAtLeast).map(
       ([key, bound]) =>
-        sql`(case when jsonb_typeof(${entry.metadata} -> ${key}::text) = 'number' then (${entry.metadata} ->> ${key}::text)::numeric end) >= ${bound}`,
+        sql`(case when jsonb_typeof(${row.metadata} -> ${key}::text) = 'number' then (${row.metadata} ->> ${key}::text)::numeric end) >= ${bound}`,
     ),
   ]
   return sql.join(conditions, sql` and `)
@@ -41,7 +44,7 @@ function matchCondition(match: JournalEntryMatch): SQL {
  * `ObjectiveJournalReader` over `player_journal_entries`, in one statement whatever the number of
  * matches: the player's row of `players` with one scalar subquery per match, the `min` of the
  * `occurred_at` of the player's entries that match (read with the index
- * `player_journal_entries_player_occurred_idx`). A player that does not exist matches nothing.
+ * `player_journal_entries_player_type_occurred_idx`). A player that does not exist matches nothing.
  *
  * It holds the client it reads with, and no state of its own.
  */
@@ -62,7 +65,7 @@ export class DrizzleObjectiveJournal implements ObjectiveJournalReader {
     const fields = Object.fromEntries(
       matches.map((match, index) => [
         `match${String(index)}`,
-        sql`(select min(${entry.occurredAt}) from ${entry.table} where ${entry.playerId} = ${players}.${sql.identifier(players.id.name)} and ${matchCondition(match)})`.mapWith(
+        sql`(select min(${entry.occurredAt}) from ${entry.table} where ${entry.playerId} = ${players}.${sql.identifier(players.id.name)} and ${journalMatchCondition(entry, match)})`.mapWith(
           playerJournalEntries.occurredAt,
         ),
       ]),

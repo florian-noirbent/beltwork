@@ -393,6 +393,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0028_chat_messages.sql`                | Creates `chat_messages`, the messages of the world chat (section `chat_messages`). No wipe is needed. The cleanup event is created by the next `npm run world:bootstrap`.                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `0029_bot_players.sql`                  | Creates `bot_status`, `bot_session_status`, `bot_players`, `bot_sessions`, `bot_ai_calls` and `bot_actions` ([ADR-0015](adr/0015-bot-players.md); section `bot_players`). No existing table changes, and no existing player becomes a bot. No wipe is needed.                                                                                                                                                                                                                                                                                                                           |
 | `0030_bot_characters.sql`               | Adds `bot_players.character`, empty for the bots that exist: the model writes it at the start of their next session. No wipe is needed.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `0031_retention_indexes.sql`            | Adds the indexes of the hourly cleanup of old rows (`asteroid_depleted_updated_idx`, `mining_operations_asteroid_idx`, `player_journal_entries_occurred_idx`, `sessions_revoked_idx`) and `player_journal_entries_player_type_occurred_idx` for the objectives. Changes no row.                                                                                                                                                                                                                                                                                                         |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -876,7 +877,8 @@ that has not completed targets it, so the asteroid stays on the map for the trip
 Key constraints:
 
 - Primary key: `id`
-- Indexes: `(is_depleted, template_id)`, `(x, y)`
+- Indexes: `(is_depleted, template_id)`, `(x, y)`, and `(updated_at)` where `is_depleted`
+  (`asteroid_depleted_updated_idx`), for the cleanup
 - Non-negative units check: `remaining_units >= 0`
 
 | Column            | Type          | Description                                                           |
@@ -945,7 +947,9 @@ Key constraints:
 - Primary key: `id`
 - Foreign keys: `station_id -> stations.id` (cascade), `asteroid_id -> asteroid.id` (no action)
 - Indexes: `(station_id, completed_at)`, `(completed_at)`, `(due_at)`, `(status, completed_at)`,
-  and `(asteroid_id)` where `completed_at is null` (`mining_operations_active_asteroid_idx`)
+  `(asteroid_id)` where `completed_at is null` (`mining_operations_active_asteroid_idx`), and
+  `(asteroid_id)` over every row (`mining_operations_asteroid_idx`), for the deletion of an asteroid
+  and the check of the foreign key
 - Several rigs may work one asteroid at once; an asteroid accepts launches until its
   `remaining_units` reach zero ([ADR-0010](adr/0010-mining-reservation.md)).
 - Checks: `cargo_capacity >= 0`, `travel_ms >= 0`, `mining_operations_mining_rate_positive_chk`
@@ -1225,7 +1229,9 @@ Key constraints:
 
 - Primary key: `id`
 - Foreign keys: `player_id -> players.id`, `station_id -> stations.id`
-- Indexes: `(player_id, occurred_at)`, `(station_id, occurred_at)`, `event_type`
+- Indexes: `(player_id, occurred_at)`, `(station_id, occurred_at)`, `event_type`,
+  `(player_id, event_type, occurred_at)` (`player_journal_entries_player_type_occurred_idx`), for the
+  objectives, and `occurred_at` (`player_journal_entries_occurred_idx`), for the cleanup
 
 | Column          | Type                 | Description                                          |
 | --------------- | -------------------- | ---------------------------------------------------- |
@@ -1726,7 +1732,8 @@ Key constraints:
 - Primary key: `id`
 - Foreign key: `player_id -> players.id`
 - Unique `session_token`
-- Indexes: `player_id`, `(expires_at, revoked_at)`
+- Indexes: `player_id`, `(expires_at, revoked_at)`, and `(revoked_at)` where it is not null
+  (`sessions_revoked_idx`), both for the cleanup
 
 | Column          | Type                  | Description                                                                                                                                                 |
 | --------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
