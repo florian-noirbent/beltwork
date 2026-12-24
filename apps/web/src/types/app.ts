@@ -156,6 +156,7 @@ export type Profile = {
   email: string
   googleLinked: boolean
   googleLinkedEmail: string
+  selectedProfileImageId: string
 }
 
 /**
@@ -165,4 +166,5 @@ export type SettingsForm = {
   displayName: string
   email: string
   password: string
+  selectedProfileImageId: string
 }

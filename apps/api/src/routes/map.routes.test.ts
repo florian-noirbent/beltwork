@@ -61,6 +61,7 @@ describe('map routes', () => {
         .values({
           displayName: 'Other Player',
           authType: 'guest',
+          selectedProfileImageId: 'player_commander_01',
         })
         .returning({ id: players.id })
 

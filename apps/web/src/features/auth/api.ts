@@ -7,6 +7,7 @@ export type AuthProfile = {
   email: string
   google_linked: boolean
   google_linked_email: string
+  selected_profile_image_id: string
 }
 
 type AuthenticatedResponse = {
@@ -73,6 +74,7 @@ export async function saveAccountSettings(payload: {
   display_name: string
   email?: string
   password?: string
+  selected_profile_image_id: string
 }): Promise<AuthenticatedResponse> {
   const response = await apiFetch('/v1/settings/account', {
     method: 'POST',

@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { players } from '../db/schema.js'
+import { isBuiltinProfileImageId } from '../profile/profileOptions.js'
 import {
   createGuestPlayer,
   findPlayerByEmail,
@@ -221,6 +222,11 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
         display_name: z.string().trim().min(1).max(100).optional(),
         email: z.string().trim().email().optional(),
         password: z.string().min(1).optional(),
+        selected_profile_image_id: z
+          .string()
+          .trim()
+          .refine((value) => isBuiltinProfileImageId(value), 'invalid_profile_image_id')
+          .optional(),
       })
       .safeParse(request.body)
 
@@ -231,7 +237,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       })
     }
 
-    const { display_name, email, password } = body.data
+    const { display_name, email, password, selected_profile_image_id } = body.data
     if ((email && !password) || (!email && password)) {
       return reply.code(400).send({
         error: 'invalid_payload',
@@ -245,6 +251,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       email?: string
       passwordHash?: string
       authType?: 'guest' | 'local' | 'google'
+      selectedProfileImageId?: string
     } = {
       updatedAt: new Date(),
     }
@@ -257,6 +264,10 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       nextValues.email = normalizeEmail(email)
       nextValues.passwordHash = await hashPassword(password)
       nextValues.authType = 'local'
+    }
+
+    if (selected_profile_image_id) {
+      nextValues.selectedProfileImageId = selected_profile_image_id
     }
 
     try {

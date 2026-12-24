@@ -28,10 +28,11 @@ function buildTestServices(
 }
 
 async function seedStation(stationId: string, playerId: string) {
-  await pool.query(`insert into players (id, display_name, auth_type) values ($1, $2, 'guest')`, [
-    playerId,
-    'Test Agent',
-  ])
+  await pool.query(
+    `insert into players (id, display_name, auth_type, selected_profile_image_id)
+     values ($1, $2, 'guest', $3)`,
+    [playerId, 'Test Agent', 'player_commander_01'],
+  )
   await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, 0, 0)`, [
     stationId,
     playerId,

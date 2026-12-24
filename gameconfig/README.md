@@ -21,6 +21,7 @@ Files:
 - `blueprints.json`: production graph definitions
 - `asteroids.json`: asteroid template catalog and mining balancing inputs
 - `map.json`: shared world map bounds and spawn constraints
+- `icon_assets.json`: commander profile icon manifest for player portraits
 
 Notes:
 - There is no market simulation yet; `base_value_credits` is reference-only.
@@ -43,7 +44,7 @@ npm run assets:generate -- -- --dry-run
 
 Default provider: `comfyui`.
 
-Generate all icon PNGs (30 files) with ComfyUI:
+Generate all icon PNGs (46 files) with ComfyUI:
 
 ```powershell
 $env:COMFYUI_CHECKPOINT="your_checkpoint.safetensors"
@@ -59,7 +60,7 @@ npm run assets:generate -- -- --provider openai
 
 Defaults:
 - output folder: `apps/web/public/assets/icons`
-- category folders: `ressources`, `buildings`, `blueprints`, `asteroids`
+- category folders: `ressources`, `buildings`, `blueprints`, `asteroids`, `players`
 - size: `1024x1024`
 - provider: `comfyui`
 - ComfyUI URL: `http://127.0.0.1:8188`
@@ -68,6 +69,7 @@ Useful options:
 
 ```bash
 npm run assets:generate -- -- --only res_water,bld_refinery
+npm run assets:generate -- -- --only player_commander_01,player_commander_02
 npm run assets:generate -- -- --limit 5
 npm run assets:generate -- -- --size 1536x1536
 npm run assets:generate -- -- --out-dir gameconfig/generated/icons

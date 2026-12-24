@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { playerIdentities, players } from '../db/schema.js'
+import { buildGuestDisplayName, getRandomProfileImageId } from '../profile/profileOptions.js'
 import type {
   AppServices,
   AuthProfile,
@@ -13,11 +14,6 @@ const GOOGLE_PROVIDER = 'google'
 
 export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase()
-}
-
-export function buildGuestDisplayName(): string {
-  const suffix = Math.floor(Math.random() * 9000) + 1000
-  return `Calm Prospector ${suffix}`
 }
 
 export async function resolveAuth(
@@ -53,6 +49,7 @@ export async function loadAuthProfile(
       display_name: players.displayName,
       auth_type: players.authType,
       email: players.email,
+      selected_profile_image_id: players.selectedProfileImageId,
     })
     .from(players)
     .where(eq(players.id, playerId))
@@ -87,12 +84,14 @@ export async function createGuestPlayer(services: AppServices) {
     .values({
       displayName: buildGuestDisplayName(),
       authType: 'guest',
+      selectedProfileImageId: getRandomProfileImageId(),
     })
     .returning({
       id: players.id,
       display_name: players.displayName,
       auth_type: players.authType,
       email: players.email,
+      selected_profile_image_id: players.selectedProfileImageId,
     })
 
   return player
@@ -106,6 +105,7 @@ export async function findPlayerByEmail(services: AppServices, email: string) {
       auth_type: players.authType,
       email: players.email,
       password_hash: players.passwordHash,
+      selected_profile_image_id: players.selectedProfileImageId,
     })
     .from(players)
     .where(eq(players.email, email))
@@ -152,6 +152,7 @@ export async function resolvePlayerForGoogleSignIn(
           displayName: claims.name,
           email: claims.email,
           authType: 'google',
+          selectedProfileImageId: getRandomProfileImageId(),
         })
         .returning({
           id: players.id,

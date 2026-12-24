@@ -15,6 +15,7 @@ const CONFIG_FILES = [
   ['gameconfig/buildings.json', 'buildings', 'buildings'],
   ['gameconfig/blueprints.json', 'blueprints', 'blueprints'],
   ['gameconfig/asteroids.json', 'asteroid_templates', 'asteroids'],
+  ['gameconfig/icon_assets.json', 'icon_assets', 'players'],
 ]
 
 function parseArgs(argv) {

@@ -1,13 +1,12 @@
 import { type ReactNode, useState } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { useAuthSession } from '../../features/auth/useAuthSession'
+import { commanderIconFallbackPath, getCommanderIconPath } from '../../features/auth/profileOptions'
 import {
   journalBannerTheme,
   journalNotificationCategoryLabel,
   useJournalNotifications,
 } from '../../features/journal/JournalNotificationsProvider'
-import { useStation } from '../../features/station/useStation'
-import { stationSectionTitleClassName, stationButtonClassName } from '../../pages/styles'
 
 type StationLayoutProps = {
   children: ReactNode
@@ -15,28 +14,12 @@ type StationLayoutProps = {
 
 export function StationLayout({ children }: StationLayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-  const navigate = useNavigate()
-  const { disconnect, lastUpdatedAt, profile, refreshLastUpdatedAt } = useAuthSession()
-  const { isShellRefreshPending, refreshShellData } = useStation()
+  const { profile } = useAuthSession()
   const { notifications, dismissNotification } = useJournalNotifications()
 
   const navLinkClassName =
     'rounded-md border border-slate-300/20 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-700/35 hover:text-sky-100'
   const activeNavLinkClassName = 'border-sky-300/40 bg-sky-500/20 text-sky-100'
-
-  async function handleDisconnect() {
-    const didDisconnect = await disconnect()
-    if (didDisconnect) {
-      navigate('/login')
-    }
-  }
-
-  async function handleRefreshStation() {
-    const didRefresh = await refreshShellData()
-    if (didRefresh) {
-      refreshLastUpdatedAt()
-    }
-  }
 
   return (
     <section
@@ -55,17 +38,7 @@ export function StationLayout({ children }: StationLayoutProps) {
       <aside
         className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-slate-300/20 bg-slate-950/90 p-4 shadow-2xl backdrop-blur-md transition-transform lg:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <div className="pt-4">
-          <section aria-label="Station status" className={`grid gap-2 p-4`}>
-            <h1 className={stationSectionTitleClassName}>Station</h1>
-            <div className="grid gap-1 text-sm text-slate-300">
-              <p>Commander: {profile.displayName}</p>
-              <p>Account: {profile.authType === 'guest' ? 'guest' : 'activated'}</p>
-              <p>Last updated at: {lastUpdatedAt.toISOString()}</p>
-            </div>
-          </section>
-        </div>
-        <nav aria-label="Station navigation" className="grid gap-2 mt-4">
+        <nav aria-label="Station navigation" className="grid gap-2 pt-4">
           <NavLink
             to="/station"
             end
@@ -94,30 +67,36 @@ export function StationLayout({ children }: StationLayoutProps) {
           >
             Map
           </NavLink>
-          <NavLink
-            to="/account"
-            className={({ isActive }) =>
-              `${navLinkClassName} ${isActive ? activeNavLinkClassName : ''}`
-            }
-            onClick={() => setIsSidebarOpen(false)}
-          >
-            Account settings
-          </NavLink>
         </nav>
 
-        <div className="mt-auto flex gap-2">
-          <button
-            type="button"
-            onClick={handleRefreshStation}
-            disabled={isShellRefreshPending}
-            className={`${stationButtonClassName} disabled:cursor-not-allowed disabled:opacity-60`}
-          >
-            {isShellRefreshPending ? 'Refreshing...' : 'Refresh station'}
-          </button>
-          <button type="button" onClick={handleDisconnect} className={stationButtonClassName}>
-            Disconnect
-          </button>
-        </div>
+        <NavLink
+          to="/account"
+          aria-label="Open commander settings"
+          className={({ isActive }) =>
+            `mt-auto flex items-center gap-3 rounded-2xl border px-3 py-3 text-left transition ${
+              isActive
+                ? 'border-sky-300/40 bg-sky-500/15 shadow-[0_18px_34px_rgba(14,116,144,0.2)]'
+                : 'border-slate-300/15 bg-slate-900/75 hover:border-slate-200/25 hover:bg-slate-900'
+            }`
+          }
+          onClick={() => setIsSidebarOpen(false)}
+        >
+          <img
+            src={getCommanderIconPath(profile.selectedProfileImageId)}
+            alt=""
+            className="h-12 w-12 rounded-2xl border border-slate-200/15 bg-slate-950/80 object-cover"
+            onError={(event) => {
+              event.currentTarget.onerror = null
+              event.currentTarget.src = commanderIconFallbackPath
+            }}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-100">{profile.displayName}</p>
+            <p className="truncate text-xs text-slate-400">
+              {profile.authType === 'guest' ? 'Guest account' : 'Account settings'}
+            </p>
+          </div>
+        </NavLink>
       </aside>
 
       <div className="relative z-20 mb-4 lg:hidden">

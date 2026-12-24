@@ -269,8 +269,9 @@ describe('mining routes', () => {
       expect(startOperationResponse.statusCode).toBe(200)
 
       await pool.query(
-        `insert into players (id, display_name, auth_type) values ($1, $2, 'guest')`,
-        ['00000000-0000-0000-0000-000000009001', 'Occupying Player'],
+        `insert into players (id, display_name, auth_type, selected_profile_image_id)
+         values ($1, $2, 'guest', $3)`,
+        ['00000000-0000-0000-0000-000000009001', 'Occupying Player', 'player_commander_01'],
       )
       await pool.query(`insert into stations (id, player_id, x, y) values ($1, $2, $3, $4)`, [
         '00000000-0000-0000-0000-000000009101',

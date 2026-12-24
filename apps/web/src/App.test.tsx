@@ -43,10 +43,11 @@ describe('Login page', () => {
               profile: {
                 id: 'p-1',
                 auth_type: 'guest',
-                display_name: 'Calm Prospector 0421',
+                display_name: 'Steady Navigator 5311',
                 email: '',
                 google_linked: false,
                 google_linked_email: '',
+                selected_profile_image_id: 'player_commander_01',
               },
             }),
           } as Response
@@ -67,10 +68,11 @@ describe('Login page', () => {
             profile: {
               id: 'p-guest',
               auth_type: 'guest',
-              display_name: 'Calm Prospector 0421',
+              display_name: 'Bright Surveyor 4820',
               email: '',
               google_linked: false,
               google_linked_email: '',
+              selected_profile_image_id: 'player_commander_02',
             },
           }),
         } as Response
@@ -97,6 +99,7 @@ describe('Login page', () => {
               email: 'pilot@example.com',
               google_linked: false,
               google_linked_email: '',
+              selected_profile_image_id: 'player_commander_03',
             },
           }),
         } as Response
@@ -166,7 +169,7 @@ describe('Login page', () => {
           ok: true,
           json: async () => ({
             world_bounds: { min_x: 0, max_x: 10000, min_y: 0, max_y: 10000 },
-            stations: [{ id: 'st-1', name: 'Calm Prospector 0421', x: 140, y: -25 }],
+            stations: [{ id: 'st-1', name: 'Steady Navigator 5311', x: 140, y: -25 }],
             asteroids: [],
           }),
         } as Response
@@ -230,7 +233,7 @@ describe('Login page', () => {
     renderAppAt('/')
 
     await waitFor(() => expect(window.location.pathname).toBe('/station'))
-    expect(screen.getByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
+    expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument()
   })
 
   it('redirects login to station when a session exists', async () => {
@@ -238,7 +241,7 @@ describe('Login page', () => {
     renderAppAt('/login')
 
     await waitFor(() => expect(window.location.pathname).toBe('/station'))
-    expect(screen.getByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
+    expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument()
   })
 
   it('opens station draft after start now', async () => {
@@ -248,12 +251,14 @@ describe('Login page', () => {
     fireEvent.click(screen.getByRole('button', { name: /start now/i }))
 
     await waitFor(() => expect(window.location.pathname).toBe('/station'))
-    expect(screen.getByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
     expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^station$/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /journal/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /map/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /account settings/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /open commander settings/i })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /account settings/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/commander:/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /refresh station/i })).not.toBeInTheDocument()
   })
 
   it('shows station not found for removed station sections', async () => {
@@ -300,6 +305,17 @@ describe('Login page', () => {
     expect(screen.getByRole('heading', { name: /account settings/i })).toBeInTheDocument()
   })
 
+  it('opens account settings from the commander footer', async () => {
+    sessionExists = true
+    renderAppAt('/station')
+
+    await waitFor(() => expect(window.location.pathname).toBe('/station'))
+    fireEvent.click(screen.getByRole('link', { name: /open commander settings/i }))
+
+    await waitFor(() => expect(window.location.pathname).toBe('/account'))
+    expect(screen.getByRole('heading', { name: /account settings/i })).toBeInTheDocument()
+  })
+
   it('redirects map to login without session', async () => {
     renderAppAt('/map')
 
@@ -318,9 +334,9 @@ describe('Login page', () => {
     sessionExists = true
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
 
-    renderAppAt('/station')
+    renderAppAt('/account')
 
-    await waitFor(() => expect(window.location.pathname).toBe('/station'))
+    await waitFor(() => expect(window.location.pathname).toBe('/account'))
     fireEvent.click(screen.getByRole('button', { name: /disconnect/i }))
 
     await waitFor(() => expect(window.location.pathname).toBe('/login'))
@@ -330,25 +346,5 @@ describe('Login page', () => {
     )
 
     confirmSpy.mockRestore()
-  })
-
-  it('refreshes the shell, shows a completion banner, and keeps it visible across authenticated pages', async () => {
-    sessionExists = true
-    renderAppAt('/account')
-
-    await waitFor(() => expect(window.location.pathname).toBe('/account'))
-    expect(screen.getByRole('heading', { name: /account settings/i })).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: /refresh station/i }))
-
-    expect(await screen.findByText(/storage upgraded to level 3!/i)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('link', { name: /journal/i }))
-
-    await waitFor(() => expect(window.location.pathname).toBe('/journal'))
-    expect(screen.getAllByText(/storage upgraded to level 3!/i).length).toBeGreaterThan(0)
-    fireEvent.click(
-      screen.getByRole('button', { name: /dismiss notification: storage upgraded to level 3!/i }),
-    )
-    expect(screen.queryByLabelText(/completion banner/i)).not.toBeInTheDocument()
   })
 })

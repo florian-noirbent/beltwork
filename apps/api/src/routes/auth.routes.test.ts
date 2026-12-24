@@ -154,6 +154,9 @@ describe('auth routes', () => {
 
       expect(startNowResponse.statusCode).toBe(200)
       expect(startNowResponse.json().authenticated).toBe(true)
+      expect(startNowResponse.json().profile.selected_profile_image_id).toMatch(
+        /^player_commander_\d{2}$/i,
+      )
 
       const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
       const bootstrapResponse = await app.inject({
@@ -167,6 +170,41 @@ describe('auth routes', () => {
       expect(bootstrapResponse.statusCode).toBe(200)
       expect(bootstrapResponse.json().authenticated).toBe(true)
       expect(bootstrapResponse.json().profile.auth_type).toBe('guest')
+      expect(bootstrapResponse.json().profile.selected_profile_image_id).toMatch(
+        /^player_commander_\d{2}$/i,
+      )
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'rejects invalid selected profile image ids when saving settings',
+    async () => {
+      await clearTestDatabase()
+
+      const app = buildServer({
+        checkReadiness: async () => {},
+      })
+
+      const startNowResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/session/start-now',
+      })
+
+      const cookiePair = getSessionCookiePair(startNowResponse.headers['set-cookie'])
+      const saveSettingsResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/settings/account',
+        headers: {
+          cookie: cookiePair,
+        },
+        payload: {
+          display_name: 'Pilot',
+          selected_profile_image_id: 'invalid_profile_icon',
+        },
+      })
+
+      expect(saveSettingsResponse.statusCode).toBe(400)
+      expect(saveSettingsResponse.json().error).toBe('invalid_payload')
     },
   )
 })

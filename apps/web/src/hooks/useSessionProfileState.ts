@@ -9,16 +9,23 @@ import {
   startNowAsGuest as startNowAsGuestApi,
   type AuthProfile,
 } from '../features/auth/api'
+import {
+  buildRandomGuestIdentity,
+  commanderIconFallbackId,
+  normalizeCommanderIconId,
+} from '../features/auth/profileOptions'
 import type { Profile, SettingsForm } from '../types/app'
 
 function getDefaultGuestProfile(): Profile {
+  const guestIdentity = buildRandomGuestIdentity()
   return {
     id: '',
     authType: 'guest',
-    displayName: 'Calm Prospector 0421',
+    displayName: guestIdentity.displayName,
     email: '',
     googleLinked: false,
     googleLinkedEmail: '',
+    selectedProfileImageId: guestIdentity.selectedProfileImageId,
   }
 }
 
@@ -30,6 +37,7 @@ function toProfile(authProfile: AuthProfile): Profile {
     email: authProfile.email,
     googleLinked: authProfile.google_linked,
     googleLinkedEmail: authProfile.google_linked_email,
+    selectedProfileImageId: normalizeCommanderIconId(authProfile.selected_profile_image_id),
   }
 }
 
@@ -41,8 +49,8 @@ export function useSessionProfileState() {
     displayName: '',
     email: '',
     password: '',
+    selectedProfileImageId: commanderIconFallbackId,
   })
-  const [lastUpdatedAt, setLastUpdatedAt] = useState(() => new Date())
 
   useEffect(() => {
     let isMounted = true
@@ -55,12 +63,14 @@ export function useSessionProfileState() {
         }
 
         if (!response.authenticated) {
+          const guestProfile = getDefaultGuestProfile()
           setHasSession(false)
-          setProfile(getDefaultGuestProfile())
+          setProfile(guestProfile)
           setSettingsForm({
             displayName: '',
             email: '',
             password: '',
+            selectedProfileImageId: guestProfile.selectedProfileImageId,
           })
           return
         }
@@ -72,6 +82,7 @@ export function useSessionProfileState() {
           displayName: nextProfile.displayName,
           email: nextProfile.email,
           password: '',
+          selectedProfileImageId: nextProfile.selectedProfileImageId,
         })
       } finally {
         if (isMounted) {
@@ -97,8 +108,8 @@ export function useSessionProfileState() {
       displayName: nextProfile.displayName,
       email: nextProfile.email,
       password: '',
+      selectedProfileImageId: nextProfile.selectedProfileImageId,
     })
-    setLastUpdatedAt(new Date())
 
     return true
   }
@@ -123,8 +134,8 @@ export function useSessionProfileState() {
       displayName: nextProfile.displayName,
       email: nextProfile.email,
       password: '',
+      selectedProfileImageId: nextProfile.selectedProfileImageId,
     })
-    setLastUpdatedAt(new Date())
 
     return true
   }
@@ -139,8 +150,8 @@ export function useSessionProfileState() {
       displayName: nextProfile.displayName,
       email: nextProfile.email,
       password: '',
+      selectedProfileImageId: nextProfile.selectedProfileImageId,
     })
-    setLastUpdatedAt(new Date())
 
     return true
   }
@@ -154,6 +165,10 @@ export function useSessionProfileState() {
 
     const response = await saveAccountSettings({
       display_name: normalizedDisplayName.length > 0 ? normalizedDisplayName : profile.displayName,
+      selected_profile_image_id:
+        settingsForm.selectedProfileImageId.length > 0
+          ? settingsForm.selectedProfileImageId
+          : profile.selectedProfileImageId,
       ...(normalizedEmail.length > 0 && normalizedPassword.length > 0
         ? {
             email: normalizedEmail,
@@ -168,8 +183,8 @@ export function useSessionProfileState() {
       displayName: nextProfile.displayName,
       email: nextProfile.email,
       password: '',
+      selectedProfileImageId: nextProfile.selectedProfileImageId,
     })
-    setLastUpdatedAt(new Date())
 
     return true
   }
@@ -186,12 +201,14 @@ export function useSessionProfileState() {
 
     await logoutSession()
 
+    const guestProfile = getDefaultGuestProfile()
     setHasSession(false)
-    setProfile(getDefaultGuestProfile())
+    setProfile(guestProfile)
     setSettingsForm({
       displayName: '',
       email: '',
       password: '',
+      selectedProfileImageId: guestProfile.selectedProfileImageId,
     })
 
     return true
@@ -205,13 +222,9 @@ export function useSessionProfileState() {
       displayName: nextProfile.displayName,
       email: nextProfile.email,
       password: '',
+      selectedProfileImageId: nextProfile.selectedProfileImageId,
     })
-    setLastUpdatedAt(new Date())
     return true
-  }
-
-  function refreshLastUpdatedAt() {
-    setLastUpdatedAt(new Date())
   }
 
   return {
@@ -219,7 +232,6 @@ export function useSessionProfileState() {
     isBootstrapping,
     profile,
     settingsForm,
-    lastUpdatedAt,
     setSettingsForm,
     startNowAsGuest,
     signIn,
@@ -227,6 +239,5 @@ export function useSessionProfileState() {
     saveSettings,
     disconnect,
     linkCurrentAccountWithGoogle,
-    refreshLastUpdatedAt,
   }
 }

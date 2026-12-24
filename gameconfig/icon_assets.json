@@ -1,0 +1,70 @@
+{
+  "icon_assets": [
+    {
+      "icon": "player_commander_01",
+      "icon_visual_description": "stylized male commander bust portrait, slate utility jacket, calm expression, short dark hair, cool cyan rim light, cockpit background blur."
+    },
+    {
+      "icon": "player_commander_02",
+      "icon_visual_description": "stylized female commander bust portrait, amber flight vest, close shaved haircut, focused expression, warm industrial panel glow, dusty steel backdrop."
+    },
+    {
+      "icon": "player_commander_03",
+      "icon_visual_description": "stylized female commander bust portrait, white survey coat, braided hair silhouette, analytical gaze, holographic teal map reflections, soft station interior blur."
+    },
+    {
+      "icon": "player_commander_04",
+      "icon_visual_description": "stylized male commander bust portrait, rugged mechanic overalls, weathered cap, friendly smirk, orange worklight accents, maintenance bay backdrop."
+    },
+    {
+      "icon": "player_commander_05",
+      "icon_visual_description": "stylized male commander bust portrait, deep blue command uniform, silver collar trim, composed stare, starfield window glow, high-contrast silhouette."
+    },
+    {
+      "icon": "player_commander_06",
+      "icon_visual_description": "stylized female commander bust portrait, olive utility poncho, curly hair silhouette, soft determined expression, green console lights, compact bridge backdrop."
+    },
+    {
+      "icon": "player_commander_07",
+      "icon_visual_description": "stylized female commander bust portrait, maroon pressure suit collar, shaved-side haircut, confident grin, violet instrument glow, softly blurred control room."
+    },
+    {
+      "icon": "player_commander_08",
+      "icon_visual_description": "stylized male commander bust portrait, cream navigator jacket, round visor pushed up, thoughtful expression, cool white chart lights, quiet observatory backdrop."
+    },
+    {
+      "icon": "player_commander_09",
+      "icon_visual_description": "stylized female commander bust portrait, charcoal armor vest, braided crown hairstyle, stern gaze, red warning panel accents, moody hangar blur."
+    },
+    {
+      "icon": "player_commander_10",
+      "icon_visual_description": "stylized male commander bust portrait, pale gray station hoodie, tousled hair, relaxed smile, turquoise interface reflections, lived-in cabin backdrop."
+    },
+    {
+      "icon": "player_commander_11",
+      "icon_visual_description": "stylized male commander bust portrait, copper-trim engineer coat, bald silhouette, attentive expression, warm workshop lights, scaffolded station backdrop."
+    },
+    {
+      "icon": "player_commander_12",
+      "icon_visual_description": "stylized female commander bust portrait, midnight-blue exploration cloak, long tied-back hair, observant look, icy cyan lighting, exterior lock window behind."
+    },
+    {
+      "icon": "player_commander_13",
+      "icon_visual_description": "stylized male commander bust portrait, practical tan cargo jacket, compact headset, upbeat expression, yellow utility lights, cargo corridor blur."
+    },
+    {
+      "icon": "player_commander_14",
+      "icon_visual_description": "stylized female commander bust portrait, dark teal research uniform, short silver hair, intense focus, green data glow, laboratory station backdrop."
+    },
+    {
+      "icon": "player_commander_15",
+      "icon_visual_description": "stylized male commander bust portrait, rust-red miner coat, thick scarf collar, resilient expression, furnace-orange highlights, refinery catwalk background."
+    },
+    {
+      "icon": "player_commander_16",
+      "icon_visual_description": "stylized female commander bust portrait, black command jacket with cyan piping, asymmetric haircut, poised expression, crisp bridge lighting, polished station backdrop."
+    }
+  ],
+  "icon_master_prompt": "cozy hard sci-fi commander portrait icon, stylized 2D digital painting, chest-up bust portrait only, clean silhouette, readable at small size, painterly details, expressive face, practical orbital worker fashion, soft atmospheric lighting, compact futuristic background blur, premium game profile portrait",
+  "icon_output_background": "opaque"
+}

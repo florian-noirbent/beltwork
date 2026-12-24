@@ -31,6 +31,7 @@ export const players = pgTable(
     email: text('email'),
     passwordHash: text('password_hash'),
     authType: authTypeEnum('auth_type').default('guest').notNull(),
+    selectedProfileImageId: text('selected_profile_image_id').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

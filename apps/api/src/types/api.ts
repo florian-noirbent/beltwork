@@ -27,6 +27,7 @@ export type AuthProfile = {
   email: string
   google_linked: boolean
   google_linked_email: string
+  selected_profile_image_id: string
 }
 
 export type StationSnapshotResponse = {

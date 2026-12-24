@@ -57,6 +57,13 @@
       "when": 1773323784070,
       "tag": "0007_naive_ma_gnuci",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1773328993861,
+      "tag": "0008_commander_profile_icons",
+      "breakpoints": true
     }
   ]
 }

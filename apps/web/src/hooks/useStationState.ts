@@ -53,7 +53,6 @@ export function useStationState() {
   const [mapError, setMapError] = useState<string | null>(null)
   const [isMapLoading, setIsMapLoading] = useState(true)
   const [isStationActionPending, setIsStationActionPending] = useState(false)
-  const [isShellRefreshPending, setIsShellRefreshPending] = useState(false)
   const [snapshotRefreshRevision, setSnapshotRefreshRevision] = useState(0)
 
   const mapEntities = useMemo<MapElement[]>(
@@ -124,19 +123,6 @@ export function useStationState() {
     const stationSnapshot = await fetchStationSnapshot()
     applyStationSnapshot(stationSnapshot)
   }, [applyStationSnapshot])
-
-  const refreshShellData = useCallback(async () => {
-    setIsShellRefreshPending(true)
-    try {
-      await Promise.all([refreshStationSnapshot(), refreshMapSnapshot()])
-      markSnapshotsRefreshed()
-      return true
-    } catch {
-      return false
-    } finally {
-      setIsShellRefreshPending(false)
-    }
-  }, [markSnapshotsRefreshed, refreshMapSnapshot, refreshStationSnapshot])
 
   const buildBuildingInSlot = useCallback(
     async (slotIndex: number, buildingType: string) => {
@@ -374,7 +360,6 @@ export function useStationState() {
     uiNowMs,
     isStationActionPending,
     isBuildingPending: isStationActionPending,
-    isShellRefreshPending,
     snapshotRefreshRevision,
     selectedElement,
     selectedElementRef,
@@ -382,7 +367,6 @@ export function useStationState() {
     clearSelectedElement,
     refreshMapSnapshot,
     refreshStationSnapshot,
-    refreshShellData,
     buildBuildingInSlot,
     upgradeBuildingById,
     deployMiningRigToAsteroid,

@@ -23,3 +23,6 @@
 *.webm filter=lfs diff=lfs merge=lfs -text
 *.blend filter=lfs diff=lfs merge=lfs -text
 *.png filter=lfs diff=lfs merge=lfs -text
+
+# Temporary: plain Git blobs on this branch. Move them to LFS before merging.
+apps/web/public/assets/icons/players/*.png -filter -diff -merge -text
