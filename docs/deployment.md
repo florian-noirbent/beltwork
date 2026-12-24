@@ -104,14 +104,15 @@ many calls to the model they may make a day is in `gameconfig/bots.json`, which 
 
 - **Stopping the bots.** `docker compose stop bots` ends their sessions within 90 seconds and keeps
   their accounts and plans. To let them leave the world as players do, release a config with
-  `min_daily_active_players` set to 0 and leave the service running: they retire a few an hour.
+  `min_daily_active_players` set to 0 and leave the service running: they retire at its next daily
+  run, or when it restarts.
 - **Several instances.** A second one waits until the first ends. It is a spare and adds no speed.
 
 ## Requirements
 
-- A Linux host with Docker Engine and the Compose plugin (`docker compose`), with ports 80 and
-  443 (TCP, and UDP 443 for HTTP/3) open to the internet. Nothing else of the repository is
-  needed on it.
+- A Linux host with Docker Engine 25 or newer (the health checks use `start_interval`) and the
+  Compose plugin (`docker compose`), with ports 80 and 443 (TCP, and UDP 443 for HTTP/3) open to
+  the internet. Nothing else of the repository is needed on it.
 - A DNS `A` record (and `AAAA` for IPv6) of the domain pointing at the host, before the first
   start: Caddy asks Let's Encrypt for the certificate then.
 - Access to the images. The release workflow publishes them to the GitHub Container Registry
@@ -190,7 +191,9 @@ limits and timings of the live update stream (section above, and `docs/architect
 4.7): `STREAM_RATE_LIMIT_MAX` (30) per `STREAM_RATE_LIMIT_WINDOW_MS` (60000),
 `STREAM_MAX_PER_PLAYER` (4), `STREAM_MAX_TOTAL` (1000) and `STREAM_HEARTBEAT_MS`
 (25000). The world chat has `CHAT_POST_MAX` (5) messages per player
-and `CHAT_POST_WINDOW_SECONDS` (30), and keeps messages for `CHAT_MESSAGE_RETENTION_DAYS` (30), which
+and `CHAT_POST_WINDOW_SECONDS` (30), bans the author of a refused message for
+`CHAT_BAN_BASE_SECONDS` (60), doubled each time up to `CHAT_BAN_MAX_SECONDS` (86400) and forgotten
+after `CHAT_BAN_FORGET_DAYS` (7), and keeps messages for `CHAT_MESSAGE_RETENTION_DAYS` (30), which
 the worker reads. `.env` does not reach them: to change one, add it to the
 `environment` of the `api` service (of the `worker` service for the retention) in `compose.yml`.
 

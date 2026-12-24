@@ -1296,13 +1296,33 @@ export const chatMessages = pgTable(
     sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
   },
   (table) => [
-    // The pace limit counts a player's recent messages, and the deletion of a player finds theirs.
+    // The deletion of a player finds their messages.
     index('chat_messages_player_sent_at_idx').on(table.playerId, table.sentAt),
     // The cleanup deletes the oldest messages.
     index('chat_messages_sent_at_idx').on(table.sentAt),
     check('chat_messages_body_chk', sql`char_length(${table.body}) between 1 and 280`),
   ],
 )
+
+/**
+ * Where each player who ever sent a chat message stands with the pace limit and the bans of the
+ * world chat (`services/chat-standing.service.ts`). The row is locked while it changes, so
+ * simultaneous posts of a player count one after the other.
+ */
+export const chatStandings = pgTable('chat_standings', {
+  playerId: uuid('player_id')
+    .references(() => players.id, { onDelete: 'cascade' })
+    .primaryKey(),
+  /** When the player's latest messages were sent, posted or not: `CHAT_POST_MAX` at most. */
+  recentAttempts: timestamp('recent_attempts', { withTimezone: true })
+    .array()
+    .default(sql`'{}'::timestamptz[]`)
+    .notNull(),
+  /** Bans in a row, which set the length of the next one. */
+  banCount: integer('ban_count').default(0).notNull(),
+  /** End of the last ban, `null` for a player who never had one. */
+  bannedUntil: timestamp('banned_until', { withTimezone: true }),
+})
 
 /**
  * The players that the bots process plays. A bot is an ordinary row of `players` with its own row

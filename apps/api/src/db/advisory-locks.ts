@@ -21,8 +21,7 @@ export const AdvisoryLockKey = {
   asteroidBeltTopUp: 1,
   /**
    * Serializes the posts to the world chat, so message ids become visible in their order (a reader
-   * of the messages after an id misses none) and two posts of a player cannot both take the last
-   * place of their pace limit.
+   * of the messages after an id misses none).
    */
   chatPost: 2,
   /**

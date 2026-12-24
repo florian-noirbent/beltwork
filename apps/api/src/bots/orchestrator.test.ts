@@ -1,6 +1,6 @@
 import type { BotSessionInput, BotSessionResult } from '@beltwork/bots'
 import { asc, eq } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { db } from '../db/client.js'
 import { botActions, botPlayers, botSessions } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
@@ -15,25 +15,23 @@ import {
 import { createDeferred } from '../test/rowLocks.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-import { BotOrchestrator } from './orchestrator.js'
+import { BotOrchestrator, POPULATION_INTERVAL_MS } from './orchestrator.js'
 import type { BotsDeps } from './play-session.js'
+
+// The population is left alone: the tests insert their own bots.
+const reconcilePopulation = vi.hoisted(() => vi.fn(() => Promise.resolve()))
+vi.mock('./population-loop.js', () => ({ reconcilePopulation }))
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 
-/** A world whose population is left alone, and a function that starts the bots process on it. */
+/** A world and a function that starts the bots process on it. */
 async function world(population: Parameters<typeof testBotsConfig>[0] = {}) {
   await clearTestDatabase()
   const clock = createTestClock()
   const services = createTestServices({ clock })
-  // More bots than any test inserts, and none created: the loop neither creates nor retires.
-  const config = testBotsConfig({
-    min_daily_active_players: 1000,
-    max_concurrent_sessions: 3,
-    ...population,
-  })
-  config.population.max_new_bots_per_hour = 0
+  const config = testBotsConfig({ max_concurrent_sessions: 3, ...population })
   return {
     clock,
     services,
@@ -259,6 +257,56 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('BotOrchestrator', () => {
     expect(sessions).toHaveLength(1)
     expect(sessions[0]).toMatchObject({ status: 'interrupted', endedAt: clock.now() })
     expect((await readBot(playerId)).memory).toBe('saved')
+  })
+
+  it('frees a bot whose session ended without being stored', async () => {
+    const { clock, ago, boot } = await world()
+    const { orchestrator } = boot()
+    await orchestrator.step()
+    const playerId = await insertBot({ createdAt: ago(DAY_MS), nextSessionAt: ago(0) })
+    await db
+      .insert(botSessions)
+      .values({ playerId, startedAt: ago(HOUR_MS), plannedEndAt: ago(MINUTE_MS) })
+
+    clock.advance(MINUTE_MS)
+    await orchestrator.step()
+    await orchestrator.drain()
+
+    expect((await readSessions()).map((session) => session.status)).toEqual([
+      'interrupted',
+      'completed',
+    ])
+  })
+
+  it('runs the population loop at its first step, and then once a day', async () => {
+    const { clock, boot } = await world()
+    const { orchestrator } = boot()
+    reconcilePopulation.mockClear()
+
+    await orchestrator.step()
+    clock.advance(POPULATION_INTERVAL_MS - 1)
+    await orchestrator.step()
+    expect(reconcilePopulation).toHaveBeenCalledTimes(1)
+
+    clock.advance(1)
+    await orchestrator.step()
+    expect(reconcilePopulation).toHaveBeenCalledTimes(2)
+  })
+
+  it('tries a failed run of the population loop again after a minute', async () => {
+    const { clock, boot } = await world()
+    const { orchestrator } = boot()
+    reconcilePopulation.mockClear()
+    reconcilePopulation.mockRejectedValueOnce(new Error('no database'))
+
+    await orchestrator.step()
+    clock.advance(MINUTE_MS - 1)
+    await orchestrator.step()
+    expect(reconcilePopulation).toHaveBeenCalledTimes(1)
+
+    clock.advance(1)
+    await orchestrator.step()
+    expect(reconcilePopulation).toHaveBeenCalledTimes(2)
   })
 
   it('deletes the records older than the retention, with their actions, once a day', async () => {

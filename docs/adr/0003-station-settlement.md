@@ -499,7 +499,7 @@ is what allows a settle to hold one station lock and nothing else.
   `simulateStation` and `nextChangeAt`, and a new term says whether its changes are quiet
   (section 3). `station.wake.v1` replaces
   `station.building.upgrade.finalize.v1` in `P1-07b` and the three mining event types in `P5-09`.
-  The handlers of the old types are gone since migration `0031`.
+  The handlers of the old types are gone since migration `0032`.
 - **The worker is no longer needed for correctness** of anything inside `simulateStation`. With
   the worker stopped, the first request after a change is due applies it at its due time.
 - **D15 follows from the station-local rule.** Mining breaks the rule today, as described in the

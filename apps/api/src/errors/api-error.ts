@@ -48,7 +48,7 @@ export type PlainErrorCode = Exclude<ThrowableErrorCode, DetailedErrorCode>
 
 /**
  * Arguments that follow the code: `details` is required for a code of `DETAILED_ERROR_CODES`
- * (`invalid_payload` and the trade refusals that say what would be accepted), whose contract
+ * (`invalid_payload`, the trade refusals that say what would be accepted and the chat bans), whose contract
  * schemas require it, and not accepted for any other code, whose contract schemas have none. A
  * code type that mixes both (`'invalid_payload' | 'station_not_found'`) accepts no arguments at
  * all, so the constructor cannot be called with it. The shape of the details of each code is the

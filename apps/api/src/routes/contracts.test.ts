@@ -1810,22 +1810,21 @@ describe('route contracts', () => {
       const app = buildContractTestServer(undefined, { chatModerator: { review } })
       const { listMessages, postMessage } = apiRoutes.chat
       const cookie = await startGuestSession(app)
-      const post = (body: string) =>
+      const post = (body: string, sender = cookie) =>
         app.inject({
           method: 'POST',
           url: postMessage.path,
-          headers: { cookie },
+          headers: { cookie: sender },
           payload: { body },
         })
       const list = (query: string) =>
         app.inject({ method: 'GET', url: `${listMessages.path}${query}`, headers: { cookie } })
 
       expectContractResponse(postMessage, 400, await post(''))
-      review.mockResolvedValueOnce('refused')
-      expectContractResponse(postMessage, 409, await post('refused'))
       review.mockResolvedValueOnce('unavailable')
       expectContractResponse(postMessage, 503, await post('unchecked'))
-      for (let i = 0; i < env.CHAT_POST_MAX; i += 1) {
+      const posted = env.CHAT_POST_MAX - 1
+      for (let i = 0; i < posted; i += 1) {
         expectContractResponse(postMessage, 200, await post(`message ${i}`))
       }
       expect(expectContractResponse(postMessage, 429, await post('one more'))).toEqual({
@@ -1833,8 +1832,15 @@ describe('route contracts', () => {
       })
 
       const page = expectContractResponse(listMessages, 200, await list(''))
-      expect(page.messages).toHaveLength(env.CHAT_POST_MAX)
+      expect(page.messages).toHaveLength(posted)
       expectContractResponse(listMessages, 400, await list('?before=1&after=1'))
+
+      const rudeCookie = await startGuestSession(app)
+      review.mockResolvedValueOnce('refused')
+      for (const error of ['chat_message_refused', 'chat_banned']) {
+        const refused = await post('rude', rudeCookie)
+        expect(expectContractResponse(postMessage, 409, refused).error).toBe(error)
+      }
     })
 
     it('stream routes', async () => {
