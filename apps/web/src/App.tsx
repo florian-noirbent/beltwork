@@ -140,7 +140,14 @@ function AppRoutes() {
                         <StationLayout>
                           <CatalogProvider>
                             <AwaySummaryDialog />
-                            <Outlet />
+                            {/* Keyed by the page (the first segment of the path), so a new page
+                                fades in while moves inside one page keep it mounted. */}
+                            <div
+                              key={location.pathname.split('/')[1]}
+                              className="min-w-0 min-h-0 flex-1 flex flex-col animate-fade-in"
+                            >
+                              <Outlet />
+                            </div>
                           </CatalogProvider>
                         </StationLayout>
                       </JournalNotificationsProvider>

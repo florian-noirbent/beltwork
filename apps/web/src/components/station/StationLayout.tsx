@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuthSession } from '../../features/auth/useAuthSession'
 import { CONTRACTS_PATH } from '../../features/contracts/contractLinks'
 import { useContractsUnlocked } from '../../features/contracts/useContractsUnlocked'
@@ -58,7 +58,6 @@ export function StationLayout({ children }: StationLayoutProps) {
   const showsContracts = useContractsUnlocked()
   const closeSidebar = () => setIsSidebarOpen(false)
   const nowMs = useNowMs(true, 30_000)
-  const pageKey = useLocation().pathname.split('/')[1] ?? ''
   // Below the `lg` breakpoint the menu is a drawer over the page, modal for the keyboard while it
   // is open. From `lg` up it is always shown, and the Menu button that opens the drawer is hidden.
   const drawerFocusProps = useDialogFocus<HTMLElement>({
@@ -280,14 +279,7 @@ export function StationLayout({ children }: StationLayoutProps) {
       <WalletBalance />
       <StationStatusBar status={stationStatus} />
 
-      {/* Keyed by the page (the first segment of the path), so a new page fades in while moves
-          inside one page, such as between station slots, keep it mounted. */}
-      <div
-        key={pageKey}
-        className="min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden animate-fade-in"
-      >
-        {children}
-      </div>
+      <div className="min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden">{children}</div>
 
       <WorldChat />
     </section>

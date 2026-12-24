@@ -392,6 +392,20 @@ describe('Login page', () => {
     expect(screen.queryByText('The game catalog could not be loaded.')).not.toBeInTheDocument()
   })
 
+  it('loads the catalog and the away summary once, not on every page', async () => {
+    sessionExists = true
+    renderAppAt('/account')
+    expect(await screen.findByRole('heading', { name: /account settings/i })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('link', { name: /journal/i }))
+    expect(await screen.findByRole('heading', { name: /journal/i })).toBeInTheDocument()
+
+    const requestsTo = (path: string) =>
+      vi.mocked(window.fetch).mock.calls.filter(([input]) => String(input).endsWith(path))
+    expect(requestsTo('/v1/catalog')).toHaveLength(1)
+    expect(requestsTo('/v1/journal/away-summary')).toHaveLength(1)
+  })
+
   it('renders account at /account when authenticated', async () => {
     sessionExists = true
     renderAppAt('/account')
