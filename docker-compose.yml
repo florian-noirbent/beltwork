@@ -48,9 +48,11 @@ services:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U postgres -d beltwork']
-      interval: 10s
+      interval: 60s
       timeout: 5s
-      retries: 5
+      retries: 3
+      start_period: 60s
+      start_interval: 5s
 
   # One-shot: applies pending migrations, then exits.
   migrate:

@@ -7,6 +7,7 @@ import {
   insertRealPlayer,
   readBot,
   seededRandom,
+  testBotProfile,
   testBotsConfig,
   testBotsDeps,
 } from '../test/botFixtures.js'
@@ -81,8 +82,12 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('bot accounts', () => {
     expect(await db.select().from(botPlayers)).toHaveLength(1)
     expect(await db.select().from(stations)).toHaveLength(0)
 
-    const config = testBotsConfig({ min_daily_active_players: 1 })
-    await reconcilePopulation(testBotsDeps({ services, config }), 60_000)
+    // One bot is needed, and it exists: the run only completes it.
+    const config = {
+      ...testBotsConfig({ min_daily_active_players: 1 }),
+      profiles: [testBotProfile({ skip_day_permille: 0 })],
+    }
+    await reconcilePopulation(testBotsDeps({ services, config }), new AbortController().signal)
 
     expect(await db.select().from(stations)).toHaveLength(1)
   })

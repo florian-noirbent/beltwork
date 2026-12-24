@@ -92,6 +92,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['contract_demand_limit', 409],
   ['cycler_out_of_reach', 409],
   ['chat_message_refused', 409],
+  ['chat_banned', 409],
   ['chat_check_unavailable', 503],
   ['idempotency_key_reused', 422],
   ['payload_too_large', 413],

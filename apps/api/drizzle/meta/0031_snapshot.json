@@ -1,5 +1,5 @@
 {
-  "id": "844a8c5a-fceb-435b-a4fa-a2432295f31f",
+  "id": "632e4a3d-ab26-4061-9151-cae1183a245b",
   "prevId": "04559aca-01d9-482a-bd9c-1566c6042535",
   "version": "7",
   "dialect": "postgresql",
@@ -920,6 +920,59 @@
           "value": "char_length(\"chat_messages\".\"body\") between 1 and 280"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.chat_standings": {
+      "name": "chat_standings",
+      "schema": "",
+      "columns": {
+        "player_id": {
+          "name": "player_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "recent_attempts": {
+          "name": "recent_attempts",
+          "type": "timestamp with time zone[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::timestamptz[]"
+        },
+        "ban_count": {
+          "name": "ban_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "banned_until": {
+          "name": "banned_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "chat_standings_player_id_players_id_fk": {
+          "name": "chat_standings_player_id_players_id_fk",
+          "tableFrom": "chat_standings",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.contract_contributions": {
@@ -2927,12 +2980,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "portrait": {
-          "name": "portrait",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2970,12 +3017,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "players_portrait_range_chk": {
-          "name": "players_portrait_range_chk",
-          "value": "\"players\".\"portrait\" is null or \"players\".\"portrait\" between 1 and 16"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.scanned_asteroids": {

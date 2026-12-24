@@ -222,8 +222,15 @@
     {
       "idx": 31,
       "version": "7",
-      "when": 1798151923632,
-      "tag": "0031_commander_portraits",
+      "when": 1798149674408,
+      "tag": "0031_chat_standings",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798152671782,
+      "tag": "0032_commander_portraits",
       "breakpoints": true
     }
   ]
