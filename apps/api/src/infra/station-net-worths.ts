@@ -35,6 +35,11 @@ export class DrizzleStationNetWorths implements StationNetWorths<Tx> {
           buildingsCredits: sql`excluded.buildings_credits`,
           updatedAt: sql`excluded.updated_at`,
         },
+        // The total is the sum of the parts, so it changes only with one of them.
+        setWhere: sql`(${stationNetWorth.credits}, ${stationNetWorth.inventoryCredits},
+          ${stationNetWorth.freighterCargoCredits}, ${stationNetWorth.buildingsCredits})
+          is distinct from (excluded.credits, excluded.inventory_credits,
+          excluded.freighter_cargo_credits, excluded.buildings_credits)`,
       })
   }
 }

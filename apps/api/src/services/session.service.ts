@@ -27,13 +27,16 @@ function isActiveSession(services: Pick<AppServices, 'clock'>): SQL | undefined 
   return and(isNull(sessions.revokedAt), gt(sessions.expiresAt, services.clock.now()))
 }
 
+/** Finds an active session by its token, with its player's last connection. */
 export async function findActiveSessionByToken(services: AppServices, sessionToken: string) {
   const [sessionRow] = await services.db
     .select({
       sessionId: sessions.id,
       playerId: sessions.playerId,
+      playerLastSeenAt: players.lastSeenAt,
     })
     .from(sessions)
+    .innerJoin(players, eq(players.id, sessions.playerId))
     .where(and(eq(sessions.sessionToken, sessionToken), isActiveSession(services)))
     .limit(1)
 

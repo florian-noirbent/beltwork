@@ -143,6 +143,19 @@ describe.runIf(runDbTests)('stored net worth writers', () => {
     expect(row.inventoryCredits).toBeGreaterThan(0)
   })
 
+  it('leaves the row as it is when a settle changes none of its values', async () => {
+    await clearTestDatabase()
+    const world = startWorld()
+    const trader = await joinTrader(world.app)
+    await readStation(world, trader)
+    const before = await storedNetWorth(trader.stationId)
+
+    world.clock.advance(1)
+    expectStatus(await readStation(world, trader), 200)
+
+    expect(await storedNetWorth(trader.stationId)).toEqual(before)
+  })
+
   it('counts the station again at every settle: a read, and the wake that finishes a construction', async () => {
     await clearTestDatabase()
     const world = startWorld()

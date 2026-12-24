@@ -695,7 +695,7 @@ export async function netWorthViolations(valuation: NetWorthValuation): Promise<
     if (row.playerId !== station.playerId) {
       violations.push(`the net worth of station ${station.stationId} names another player`)
     }
-    if (row.updatedAt.getTime() !== station.lastSimulatedAt) {
+    if (row.updatedAt.getTime() > station.lastSimulatedAt) {
       violations.push(
         `the net worth of station ${station.stationId} is dated ${row.updatedAt.toISOString()}, the station ${new Date(station.lastSimulatedAt).toISOString()}`,
       )

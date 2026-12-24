@@ -467,10 +467,9 @@ may write:
    happened in between and the station's wake row (section 6). A command (build, upgrade, cancel, discard, start or
    stop production, mining launch or recall) answers with the same snapshot, built after its command in the same
    transaction.
-2. `readActiveMiningOperations` reads the station's mining operations that have not completed,
-   oldest first, with the asteroid positions for the progress of a return and the player's latest
-   scan of each asteroid. Since roadmap item `P5-09` the operations are also part of the aggregate,
-   which step 1 settles, so this read sees each operation in the phase it has at the clock time.
+2. `readActiveMiningOperations` takes the operations that have not completed from the settled
+   aggregate, oldest first, and reads the asteroid positions, for the progress of a return, and the
+   player's latest scan of each asteroid in one query.
 3. `toStationSnapshot` (`application/station-snapshot.ts`) maps the settled aggregate to the contract:
    inventory lines sorted by resource key in code unit order, buildings in slot order with
    `status` (`constructing` at level 0, `upgrading` or `idle`), `upgrade_started_at` and
@@ -2275,8 +2274,9 @@ instant of Sunday that commits after a creation at the boundary).
 | HTTP        | `routes/contract.routes.ts`, `routes/trade.routes.ts`                                                                       | `GET /v1/contracts`, `GET /v1/contracts/:contractId/leaderboard`, `POST /v1/contracts/quotes`, and `POST /v1/trade/trips` with the destination `cycler`.                                                                                                                                                                                                                                                    |
 
 **Connections (D32).** A connection is a request with a valid session, a read as much as a
-command. `resolveAuth` runs before the route's own work and, after it has found the session, calls
-`recordPlayerConnection` with the clock's time: one statement of its own, outside any transaction
+command. `resolveAuth` runs before the route's own work. Its session query also reads
+`players.last_seen_at`, so a request within the throttle below runs nothing else
+(`isConnectionRecorded`). Any other request calls `recordPlayerConnection` with the clock's time: one statement of its own, outside any transaction
 of the request and while no lock is held. It sets `players.last_seen_at` to
 `greatest(last_seen_at, now)` when the stored value is unset, older than
 `LAST_SEEN_THROTTLE_SECONDS` or in an earlier UTC day, and in the same statement inserts the
