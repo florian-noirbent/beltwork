@@ -1,21 +1,30 @@
+/** How many opening braces are tried, so that a long broken answer costs little time. */
+const MAX_STARTS = 5
+
 /**
  * Reads the JSON object of a model's answer. It accepts what small models get wrong around and
  * inside it: a code fence, a sentence before or after, a comma before a closing bracket, and an
- * answer that stops in the middle, of which it keeps the fields that are complete.
+ * answer that stops in the middle, of which it keeps the fields that are complete. Text in braces that
+ * is no JSON is skipped.
  *
  * @returns The object, or `null` when the text holds none.
  */
 export function readJsonObject(text: string): Readonly<Record<string, unknown>> | null {
-  const start = text.indexOf('{')
-  const json = start === -1 ? null : objectText(text.slice(start))
-  if (json === null) {
-    return null
+  let start = text.indexOf('{')
+  for (let tries = 0; start !== -1 && tries < MAX_STARTS; tries += 1) {
+    const value = parseObject(objectText(text.slice(start)))
+    if (value !== null) {
+      return value
+    }
+    start = text.indexOf('{', start + 1)
   }
+  return null
+}
+
+function parseObject(json: string | null): Readonly<Record<string, unknown>> | null {
   try {
-    const value: unknown = JSON.parse(json)
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? (value as Readonly<Record<string, unknown>>)
-      : null
+    // The text starts with a brace, so what parses is an object.
+    return json === null ? null : (JSON.parse(json) as Readonly<Record<string, unknown>>)
   } catch {
     return null
   }

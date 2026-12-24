@@ -94,6 +94,10 @@ describe('parseStrategyAnswer', () => {
     })
   })
 
+  it('skips text in braces before the answer', () => {
+    expect(parse('I use {building, level}. {"plan": "x"}')?.strategy.plan).toBe('x')
+  })
+
   it('reads an answer with commas too many, and the complete fields of one that stops', () => {
     expect(parse('{"plan": "a, }", "mine": ["water",], }')?.strategy).toEqual({
       ...current,
