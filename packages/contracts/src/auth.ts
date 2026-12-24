@@ -15,8 +15,15 @@ export const authTypeSchema = z.enum(['guest', 'local', 'google'])
 
 export type AuthType = z.infer<typeof authTypeSchema>
 
+/** How many commander portraits a player can pick from, numbered from 1. */
+export const COMMANDER_PORTRAIT_COUNT = 16
+
+/** A commander portrait: its number, from 1 to `COMMANDER_PORTRAIT_COUNT`. */
+export const commanderPortraitSchema = z.int().min(1).max(COMMANDER_PORTRAIT_COUNT)
+
 /**
- * The signed-in player. `email` and `google_linked_email` are empty strings, not `null`, when the
+ * The signed-in player. `portrait` is the commander portrait they picked, or the one that a hash
+ * of their id gives until they pick one. `email` and `google_linked_email` are empty strings, not `null`, when the
  * player has no email or no linked Google identity.
  */
 export const authProfileSchema = z.strictObject({
@@ -26,6 +33,7 @@ export const authProfileSchema = z.strictObject({
   email: z.string(),
   google_linked: z.boolean(),
   google_linked_email: z.string(),
+  portrait: commanderPortraitSchema,
 })
 
 export type AuthProfile = z.infer<typeof authProfileSchema>
@@ -87,7 +95,7 @@ export const googleIdTokenRequestSchema = z.object({
 export type GoogleIdTokenRequest = z.infer<typeof googleIdTokenRequestSchema>
 
 /**
- * `POST /v1/settings/account` body. Every field is optional. `password` follows the rules of
+ * `POST /v1/settings/account` body. Every field is optional. `portrait` picks a commander portrait. `password` follows the rules of
  * `newPasswordSchema`. `email` and `password` must be sent together; the route checks that rule after this schema and answers `400 invalid_payload` with
  * one detail, `{ "message": "email and password must be provided together" }`.
  */
@@ -95,6 +103,7 @@ export const accountSettingsRequestSchema = z.object({
   display_name: z.string().trim().min(1).max(100).optional(),
   email: z.string().trim().email().optional(),
   password: newPasswordSchema.optional(),
+  portrait: commanderPortraitSchema.optional(),
 })
 
 export type AccountSettingsRequest = z.infer<typeof accountSettingsRequestSchema>

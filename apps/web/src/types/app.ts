@@ -419,6 +419,8 @@ export type Profile = {
   email: string
   googleLinked: boolean
   googleLinkedEmail: string
+  /** Commander portrait, from 1 to `COMMANDER_PORTRAIT_COUNT`. */
+  portrait: number
 }
 
 /**
@@ -428,4 +430,6 @@ export type SettingsForm = {
   displayName: string
   email: string
   password: string
+  /** The commander portrait picked on the account page. */
+  portrait: number
 }

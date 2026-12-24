@@ -197,7 +197,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     typeof routes.accountSettings,
     ResolvedAuthSession
   > = async (_request, reply, { auth, body }) => {
-    const { display_name, email, password } = body
+    const { display_name, email, password, portrait } = body
     if ((email && !password) || (!email && password)) {
       throw new ApiError('invalid_payload', [
         { message: 'email and password must be provided together' },
@@ -210,12 +210,17 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       email?: string
       passwordHash?: string
       authType?: 'guest' | 'local' | 'google'
+      portrait?: number
     } = {
       updatedAt: services.clock.now(),
     }
 
     if (display_name) {
       nextValues.displayName = display_name
+    }
+
+    if (portrait !== undefined) {
+      nextValues.portrait = portrait
     }
 
     if (email && password) {

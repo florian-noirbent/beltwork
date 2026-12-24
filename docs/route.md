@@ -82,16 +82,16 @@ Contracts: `apiRoutes.auth` (`packages/contracts/src/auth.ts`). Every `200` body
 `authenticatedSessionResponseSchema` (`{ "authenticated": true, "profile": AuthProfile }`),
 except the two routes that say otherwise.
 
-| Method | Path                               | Contract           | Purpose                                           | Body schema                    | Errors                                                                                                                                                                                         |
-| ------ | ---------------------------------- | ------------------ | ------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/session/bootstrap`            | `sessionBootstrap` | Resolve auth state from the session cookie.       | none                           | none. `200` body: `sessionBootstrapResponseSchema` (`{ "authenticated": false }` or the authenticated body)                                                                                    |
-| `POST` | `/v1/session/start-now`            | `startNow`         | Create guest player, station and session.         | none                           | `404 player_not_found`, `429 rate_limited`                                                                                                                                                     |
-| `POST` | `/v1/auth/login`                   | `login`            | Email and password login.                         | `loginRequestSchema`           | `400 invalid_payload`, `401 invalid_credentials`, `404 player_not_found`, `429 rate_limited`                                                                                                   |
-| `POST` | `/auth/login`                      | `loginAlias`       | Alias for `/v1/auth/login`.                       | `loginRequestSchema`           | same as `/v1/auth/login`                                                                                                                                                                       |
-| `POST` | `/v1/auth/google`                  | `googleSignIn`     | Google sign-in, creating the player if needed.    | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `429 rate_limited`                                                                     |
-| `POST` | `/v1/settings/account`             | `accountSettings`  | Rename, or save email and password.               | `accountSettingsRequestSchema` | `400 invalid_payload`, `401 unauthorized`, `404 player_not_found`, `409 email_already_used`, `429 rate_limited`                                                                                |
-| `POST` | `/v1/settings/account/google-link` | `googleLink`       | Link a Google identity to the current account.    | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `409 google_identity_in_use \| email_already_used`, `429 rate_limited` |
-| `POST` | `/v1/session/logout`               | `logout`           | Revoke the session, if any, and clear the cookie. | none                           | `429 rate_limited`. `200` body: `logoutResponseSchema` (`{ "ok": true }`)                                                                                                                      |
+| Method | Path                               | Contract           | Purpose                                              | Body schema                    | Errors                                                                                                                                                                                         |
+| ------ | ---------------------------------- | ------------------ | ---------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/session/bootstrap`            | `sessionBootstrap` | Resolve auth state from the session cookie.          | none                           | none. `200` body: `sessionBootstrapResponseSchema` (`{ "authenticated": false }` or the authenticated body)                                                                                    |
+| `POST` | `/v1/session/start-now`            | `startNow`         | Create guest player, station and session.            | none                           | `404 player_not_found`, `429 rate_limited`                                                                                                                                                     |
+| `POST` | `/v1/auth/login`                   | `login`            | Email and password login.                            | `loginRequestSchema`           | `400 invalid_payload`, `401 invalid_credentials`, `404 player_not_found`, `429 rate_limited`                                                                                                   |
+| `POST` | `/auth/login`                      | `loginAlias`       | Alias for `/v1/auth/login`.                          | `loginRequestSchema`           | same as `/v1/auth/login`                                                                                                                                                                       |
+| `POST` | `/v1/auth/google`                  | `googleSignIn`     | Google sign-in, creating the player if needed.       | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `429 rate_limited`                                                                     |
+| `POST` | `/v1/settings/account`             | `accountSettings`  | Rename, pick a portrait, or save email and password. | `accountSettingsRequestSchema` | `400 invalid_payload`, `401 unauthorized`, `404 player_not_found`, `409 email_already_used`, `429 rate_limited`                                                                                |
+| `POST` | `/v1/settings/account/google-link` | `googleLink`       | Link a Google identity to the current account.       | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `409 google_identity_in_use \| email_already_used`, `429 rate_limited` |
+| `POST` | `/v1/session/logout`               | `logout`           | Revoke the session, if any, and clear the cookie.    | none                           | `429 rate_limited`. `200` body: `logoutResponseSchema` (`{ "ok": true }`)                                                                                                                      |
 
 Rate limit: a route contract that names a rate-limit budget (`rateLimit`, `RATE_LIMIT_BUDGETS`)
 declares `429 rate_limited` (`rateLimitedErrorSchema`), and the API limits exactly those routes
@@ -117,10 +117,13 @@ Every request counts, invalid and unauthenticated ones included. Responses of th
 carries `retry-after`, in seconds.
 
 `AuthProfile` (`authProfileSchema`): `id`, `display_name`, `auth_type` (`guest`, `local` or
-`google`), `email`, `google_linked`, `google_linked_email`. `email` and `google_linked_email` are
-empty strings when the player has none.
+`google`), `email`, `google_linked`, `google_linked_email`, `portrait`. `email` and
+`google_linked_email` are empty strings when the player has none. `portrait` is the commander
+portrait, from 1 to `COMMANDER_PORTRAIT_COUNT` (16): the one the player picked (`players.portrait`),
+or, until they pick one, the one a hash of their id gives, so every player, a bot included, has one.
 
-`POST /v1/settings/account` takes `display_name`, `email` and `password`, all optional. `email`
+`POST /v1/settings/account` takes `display_name`, `email`, `password` and `portrait`, all optional.
+A `portrait` outside 1 to `COMMANDER_PORTRAIT_COUNT` answers `400 invalid_payload`. `email`
 and `password` must be sent together; otherwise the route answers `400 invalid_payload` with the
 single detail `{ "message": "email and password must be provided together" }`. A saved password
 has `PASSWORD_MIN_LENGTH` (8) to `PASSWORD_MAX_LENGTH` (128) characters of any kind, kept as typed

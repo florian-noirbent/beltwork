@@ -69,6 +69,7 @@ export const buildAuthProfile = fixtureBuilder(authProfileSchema, {
   email: '',
   google_linked: false,
   google_linked_email: '',
+  portrait: 1,
 })
 
 /**

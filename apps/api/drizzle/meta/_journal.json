@@ -218,6 +218,13 @@
       "when": 1798057683787,
       "tag": "0030_bot_characters",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798151923632,
+      "tag": "0031_commander_portraits",
+      "breakpoints": true
     }
   ]
 }

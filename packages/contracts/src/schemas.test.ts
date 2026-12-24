@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   accountSettingsRequestSchema,
+  COMMANDER_PORTRAIT_COUNT,
   loginRequestSchema,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -726,6 +727,7 @@ describe('response schemas', () => {
         email: '',
         google_linked: false,
         google_linked_email: '',
+        portrait: 3,
       },
     }
     expect(sessionBootstrapResponseSchema.parse(authenticated)).toEqual(authenticated)
@@ -735,6 +737,16 @@ describe('response schemas', () => {
     expect(
       sessionBootstrapResponseSchema.safeParse({ authenticated: false, profile: {} }).success,
     ).toBe(false)
+  })
+
+  it('accepts a commander portrait from 1 to COMMANDER_PORTRAIT_COUNT only', () => {
+    expect(accountSettingsRequestSchema.safeParse({ portrait: 1 }).success).toBe(true)
+    expect(
+      accountSettingsRequestSchema.safeParse({ portrait: COMMANDER_PORTRAIT_COUNT }).success,
+    ).toBe(true)
+    for (const portrait of [0, COMMANDER_PORTRAIT_COUNT + 1, 1.5, '2']) {
+      expect(accountSettingsRequestSchema.safeParse({ portrait }).success).toBe(false)
+    }
   })
 
   it('accepts a journal page with any event type string', () => {

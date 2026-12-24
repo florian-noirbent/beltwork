@@ -975,12 +975,18 @@ part of every chat prompt of the bot. A change applies to bots created later.
   so a new operator needs an entry here, and the path of the cycler's icon with
   `getCyclerIconPath` of the same file.
 - It also holds the four station tiers (`station_t1` to `station_t4`, 4 `variants` each): the
-  floating deck of the station page seen whole, from a small platform with two buildings to a
-  stacked citadel, so the map shows the same station as the station page; see `station_tiers` of `buildings.json`) and one
+  floating deck of the station page seen whole, from a small platform with a few small buildings
+  to a full citadel, so the map shows the same station as the station page (see `station_tiers`
+  of `buildings.json`). The images in the repository are not generated from these entries: they
+  are composed from the station page's own art (`apps/web/public/assets/station/`) and the
+  building icons, so regenerating them would replace that match. It also holds one
   cycler per faction (`cycler_mars`, `cycler_moon`). One cycler serves both issuers each week
   (ADR-0011), so the faction is cosmetic: a hash of the week's id picks it (`cyclerFaction` in
   `iconPaths.ts`), every player sees the same ship that week, and `aldrin_cycler` stays the image
   while a faction's ship is not generated.
+- The 16 commander portraits (`player_commander_v1` to `player_commander_v16`, under
+  `apps/web/public/assets/icons/players`), one entry each since each is a different person. A
+  player picks one on the account page; the profile's `portrait` is its number.
 - How the client chooses among several images: `build/optimizedImages.ts` serves the list of
   icons whose PNG exists as the module `virtual:beltwork-icons`, and `iconPaths.ts` picks only
   among those (`getBuildingIconPath`, `getAsteroidIconPath`, `getStationIconPath`,

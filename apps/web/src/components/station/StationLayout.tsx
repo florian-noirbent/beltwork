@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuthSession } from '../../features/auth/useAuthSession'
 import { CONTRACTS_PATH } from '../../features/contracts/contractLinks'
 import { useContractsUnlocked } from '../../features/contracts/useContractsUnlocked'
@@ -13,8 +13,7 @@ import { useStation } from '../../features/station/useStation'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { stationSecondaryButtonClassName } from '../../pages/styles'
 import { getStationIconPath } from '../../features/station/iconPaths'
-import { useNowMs } from '../../hooks/useNowMs'
-import { formatSince } from './formatSince'
+import { CommanderPortrait } from './CommanderPortrait'
 import { UiIcon, type UiIconName } from '../icons/UiIcon'
 import { WorldChat } from '../chat/WorldChat'
 import { FirstSessionObjectives } from './FirstSessionObjectives'
@@ -51,13 +50,11 @@ type StationLayoutProps = {
  */
 export function StationLayout({ children }: StationLayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-  const navigate = useNavigate()
-  const { disconnect, lastUpdatedAt, profile, refreshLastUpdatedAt } = useAuthSession()
-  const { isShellRefreshPending, playerStation, refreshShellData, stationStatus } = useStation()
+  const { profile } = useAuthSession()
+  const { playerStation, stationStatus } = useStation()
   const { notifications, dismissNotification } = useJournalNotifications()
   const showsContracts = useContractsUnlocked()
   const closeSidebar = () => setIsSidebarOpen(false)
-  const nowMs = useNowMs(true, 30_000)
   const pageKey = useLocation().pathname.split('/')[1] ?? ''
   // Below the `lg` breakpoint the menu is a drawer over the page, modal for the keyboard while it
   // is open. From `lg` up it is always shown, and the Menu button that opens the drawer is hidden.
@@ -65,20 +62,6 @@ export function StationLayout({ children }: StationLayoutProps) {
     isOpen: isSidebarOpen,
     onClose: closeSidebar,
   })
-
-  async function handleDisconnect() {
-    const didDisconnect = await disconnect()
-    if (didDisconnect) {
-      navigate('/login')
-    }
-  }
-
-  async function handleRefreshStation() {
-    const didRefresh = await refreshShellData()
-    if (didRefresh) {
-      refreshLastUpdatedAt()
-    }
-  }
 
   return (
     <section
@@ -127,37 +110,15 @@ export function StationLayout({ children }: StationLayoutProps) {
             className="size-12 rounded-xl bg-slate-950/80 object-contain p-1 ring-1 ring-sky-300/20"
           />
           <div className="min-w-0">
-            <div className="flex items-baseline gap-2">
-              <h1 className="m-0 text-[11px] font-medium tracking-[0.2em] text-sky-200/80 uppercase">
-                Station
-              </h1>
-              {playerStation ? (
-                <p
-                  className="m-0 text-[10px] tracking-wide text-amber-200/90 uppercase"
-                  title="Your station grows a tier as its buildings gain levels"
-                >
-                  <span className="sr-only">Tier: </span>
-                  {playerStation.tier.name}
-                </p>
-              ) : null}
-            </div>
+            <h1 className="m-0 text-[11px] font-medium tracking-[0.2em] text-sky-200/80 uppercase">
+              Station
+            </h1>
             <p
               className="m-0 truncate font-display text-[15px] text-slate-50"
-              title={profile.displayName}
+              title="Your station grows a tier as its buildings gain levels"
             >
-              <span className="sr-only">Commander: </span>
-              {profile.displayName}
-            </p>
-            <p className="m-0 flex items-center gap-1.5 text-xs text-slate-400">
-              <span
-                className={`rounded-full px-1.5 py-px text-[10px] tracking-wide uppercase ${profile.authType === 'guest' ? 'bg-amber-400/12 text-amber-200' : 'bg-emerald-400/12 text-emerald-200'}`}
-              >
-                <span className="sr-only">Account: </span>
-                {profile.authType === 'guest' ? 'guest' : 'activated'}
-              </span>
-              <time dateTime={lastUpdatedAt.toISOString()} title={lastUpdatedAt.toLocaleString()}>
-                updated {formatSince(lastUpdatedAt, nowMs)}
-              </time>
+              <span className="sr-only">Tier: </span>
+              {playerStation?.tier.name ?? 'Outpost'}
             </p>
           </div>
         </section>
@@ -194,27 +155,31 @@ export function StationLayout({ children }: StationLayoutProps) {
 
         <FirstSessionObjectives />
 
-        <div className="mt-auto flex gap-2 pt-4">
-          <button
-            type="button"
-            onClick={handleRefreshStation}
-            disabled={isShellRefreshPending}
-            className={`${stationSecondaryButtonClassName} flex flex-1 items-center justify-center gap-2`}
+        <div className="mt-auto pt-4">
+          <Link
+            to="/account"
+            onClick={closeSidebar}
+            aria-label={`Commander profile: ${profile.displayName}`}
+            className="group flex items-center gap-3 rounded-2xl border border-slate-300/10 bg-slate-900/50 p-2.5 transition duration-200 ease-out hover:border-sky-300/25 hover:bg-slate-800/60"
           >
-            <UiIcon
-              name="refresh"
-              className={`size-4 ${isShellRefreshPending ? 'animate-spin' : ''}`}
+            <CommanderPortrait
+              portrait={profile.portrait}
+              className="size-12 shrink-0 rounded-xl ring-1 ring-sky-300/20 transition duration-300 ease-out-soft group-hover:ring-sky-300/50"
             />
-            {isShellRefreshPending ? 'Refreshing...' : 'Refresh station'}
-          </button>
-          <button
-            type="button"
-            onClick={handleDisconnect}
-            className={`${stationSecondaryButtonClassName} flex items-center gap-2 hover:border-rose-300/40 hover:text-rose-200`}
-          >
-            <UiIcon name="power" />
-            Disconnect
-          </button>
+            <span className="grid min-w-0">
+              <span className="text-[11px] font-medium tracking-[0.2em] text-sky-200/80 uppercase">
+                Commander
+              </span>
+              <span className="truncate font-display text-[15px] text-slate-50">
+                {profile.displayName}
+              </span>
+              <span
+                className={`w-fit rounded-full px-1.5 py-px text-[10px] tracking-wide uppercase ${profile.authType === 'guest' ? 'bg-amber-400/12 text-amber-200' : 'bg-emerald-400/12 text-emerald-200'}`}
+              >
+                {profile.authType === 'guest' ? 'guest' : 'activated'}
+              </span>
+            </span>
+          </Link>
         </div>
       </aside>
 

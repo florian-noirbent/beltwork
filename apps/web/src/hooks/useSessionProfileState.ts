@@ -19,6 +19,7 @@ function getDefaultGuestProfile(): Profile {
     email: '',
     googleLinked: false,
     googleLinkedEmail: '',
+    portrait: 1,
   }
 }
 
@@ -30,19 +31,27 @@ function toProfile(authProfile: AuthProfile): Profile {
     email: authProfile.email,
     googleLinked: authProfile.google_linked,
     googleLinkedEmail: authProfile.google_linked_email,
+    portrait: authProfile.portrait,
   }
 }
+
+/** The settings form of a profile: its name, email and portrait, with an empty password. */
+function settingsFormOf(profile: Profile): SettingsForm {
+  return {
+    displayName: profile.displayName,
+    email: profile.email,
+    password: '',
+    portrait: profile.portrait,
+  }
+}
+
+const emptySettingsForm: SettingsForm = { displayName: '', email: '', password: '', portrait: 1 }
 
 export function useSessionProfileState() {
   const [hasSession, setHasSession] = useState(false)
   const [isBootstrapping, setIsBootstrapping] = useState(true)
   const [profile, setProfile] = useState<Profile>(getDefaultGuestProfile)
-  const [settingsForm, setSettingsForm] = useState<SettingsForm>({
-    displayName: '',
-    email: '',
-    password: '',
-  })
-  const [lastUpdatedAt, setLastUpdatedAt] = useState(() => new Date())
+  const [settingsForm, setSettingsForm] = useState<SettingsForm>(emptySettingsForm)
 
   useEffect(() => {
     let isMounted = true
@@ -50,11 +59,7 @@ export function useSessionProfileState() {
     function showSignedOut() {
       setHasSession(false)
       setProfile(getDefaultGuestProfile())
-      setSettingsForm({
-        displayName: '',
-        email: '',
-        password: '',
-      })
+      setSettingsForm(emptySettingsForm)
     }
 
     async function loadSession() {
@@ -72,11 +77,7 @@ export function useSessionProfileState() {
         const nextProfile = toProfile(response.profile)
         setHasSession(true)
         setProfile(nextProfile)
-        setSettingsForm({
-          displayName: nextProfile.displayName,
-          email: nextProfile.email,
-          password: '',
-        })
+        setSettingsForm(settingsFormOf(nextProfile))
       } catch {
         // The session could not be resolved (network failure, or a body that breaks the
         // contract): show the sign-in page, from which the player can start again.
@@ -103,12 +104,7 @@ export function useSessionProfileState() {
 
     setHasSession(true)
     setProfile(nextProfile)
-    setSettingsForm({
-      displayName: nextProfile.displayName,
-      email: nextProfile.email,
-      password: '',
-    })
-    setLastUpdatedAt(new Date())
+    setSettingsForm(settingsFormOf(nextProfile))
 
     return true
   }
@@ -129,12 +125,7 @@ export function useSessionProfileState() {
 
     setHasSession(true)
     setProfile(nextProfile)
-    setSettingsForm({
-      displayName: nextProfile.displayName,
-      email: nextProfile.email,
-      password: '',
-    })
-    setLastUpdatedAt(new Date())
+    setSettingsForm(settingsFormOf(nextProfile))
 
     return true
   }
@@ -145,12 +136,7 @@ export function useSessionProfileState() {
 
     setHasSession(true)
     setProfile(nextProfile)
-    setSettingsForm({
-      displayName: nextProfile.displayName,
-      email: nextProfile.email,
-      password: '',
-    })
-    setLastUpdatedAt(new Date())
+    setSettingsForm(settingsFormOf(nextProfile))
 
     return true
   }
@@ -164,6 +150,7 @@ export function useSessionProfileState() {
 
     const response = await saveAccountSettings({
       display_name: normalizedDisplayName.length > 0 ? normalizedDisplayName : profile.displayName,
+      portrait: settingsForm.portrait,
       ...(normalizedEmail.length > 0 && normalizedPassword.length > 0
         ? {
             email: normalizedEmail,
@@ -174,12 +161,7 @@ export function useSessionProfileState() {
 
     const nextProfile = toProfile(response.profile)
     setProfile(nextProfile)
-    setSettingsForm({
-      displayName: nextProfile.displayName,
-      email: nextProfile.email,
-      password: '',
-    })
-    setLastUpdatedAt(new Date())
+    setSettingsForm(settingsFormOf(nextProfile))
 
     return true
   }
@@ -198,11 +180,7 @@ export function useSessionProfileState() {
 
     setHasSession(false)
     setProfile(getDefaultGuestProfile())
-    setSettingsForm({
-      displayName: '',
-      email: '',
-      password: '',
-    })
+    setSettingsForm(emptySettingsForm)
 
     return true
   }
@@ -211,17 +189,8 @@ export function useSessionProfileState() {
     const response = await linkGoogleAccount(idToken)
     const nextProfile = toProfile(response.profile)
     setProfile(nextProfile)
-    setSettingsForm({
-      displayName: nextProfile.displayName,
-      email: nextProfile.email,
-      password: '',
-    })
-    setLastUpdatedAt(new Date())
+    setSettingsForm(settingsFormOf(nextProfile))
     return true
-  }
-
-  function refreshLastUpdatedAt() {
-    setLastUpdatedAt(new Date())
   }
 
   return {
@@ -229,7 +198,6 @@ export function useSessionProfileState() {
     isBootstrapping,
     profile,
     settingsForm,
-    lastUpdatedAt,
     setSettingsForm,
     startNowAsGuest,
     signIn,
@@ -237,6 +205,5 @@ export function useSessionProfileState() {
     saveSettings,
     disconnect,
     linkCurrentAccountWithGoogle,
-    refreshLastUpdatedAt,
   }
 }
