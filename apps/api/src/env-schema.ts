@@ -203,6 +203,11 @@ const envSchema = z
      */
     CHAT_MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
     /**
+     * How long a journal entry is kept, in days. The cleanup event `world.old_rows.cleanup.v1`
+     * deletes older ones every hour, except those that complete an objective.
+     */
+    JOURNAL_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
+    /**
      * Whether Jev, TypeSafe's decision model, checks the text of each message a player posts to the
      * world chat before it is stored (`JevChatModerator`). Defaults to `true`, in development too,
      * and to `false` in test, where no request may leave the machine. When it is on without a

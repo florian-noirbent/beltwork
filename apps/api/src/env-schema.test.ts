@@ -189,6 +189,13 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('journal retention', () => {
+    it('defaults to 90 days and refuses zero', () => {
+      expect(parseEnv({}).JOURNAL_RETENTION_DAYS).toBe(90)
+      expect(refusal({ JOURNAL_RETENTION_DAYS: '0' })).toMatch(/JOURNAL_RETENTION_DAYS/)
+    })
+  })
+
   describe('trade rate limit', () => {
     it('defaults to 120 requests per minute', () => {
       const env = parseEnv({})

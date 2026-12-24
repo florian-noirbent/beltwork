@@ -333,8 +333,8 @@ erDiagram
   `target_stock`), creates the `contract` row of `accounts` of each issuing hub of
   `gameconfig/contracts.json`, the contract week of the current time with its contracts, and the
   row of the world-scoped event that opens the next week, creates the row of the world-scoped
-  event that deletes old `idempotency_keys`, and creates the row of the world-scoped event that
-  deletes abandoned guests. Last, it counts the row of `station_net_worth` of every station again
+  event that deletes old `idempotency_keys`, and creates the rows of the world-scoped events that
+  delete abandoned guests, old chat messages and old rows (`world.old_rows.cleanup.v1`). Last, it counts the row of `station_net_worth` of every station again
   from the station's stored rows at the config's values, creating the rows that are missing
   (section `station_net_worth`). It only adds what is missing, so it is safe to run
   again; each run replaces the asteroids depleted since the last top-up. It never changes a hub
@@ -465,7 +465,9 @@ clause.
   the creation of a station, which inserts its starting rows and opens its player's accounts
   without the lock, the deletion of a player, which removes everything by cascade, and the cleanup
   of old idempotency keys, a world-scoped event that deletes keys no command writes any more
-  (section `idempotency_keys`), and the net worth recount of the world bootstrap (below). The
+  (section `idempotency_keys`), the cleanup of old rows, which deletes old journal entries and
+  finished operations with `deleteUnlockedRows` (`FOR UPDATE SKIP LOCKED`, so it waits for no one),
+  and the net worth recount of the world bootstrap (below). The
   database does not enforce the rule for inserts; the code and
   the concurrency tests do.
 - **Lock order.** A transaction takes its locks in this order and never goes back up the list:
@@ -873,6 +875,9 @@ reserves and sets `is_depleted` when it reaches zero; a recall adds back the uni
 mine and clears `is_depleted` when units are left ([ADR-0010](adr/0010-mining-reservation.md)).
 `GET /v1/map` lists the asteroids that are not depleted, and a depleted one while an operation
 that has not completed targets it, so the asteroid stays on the map for the trip that emptied it.
+The world-scoped event `world.old_rows.cleanup.v1` deletes a depleted asteroid that no active
+operation targets once its `updated_at` is 7 days old, with its scans and its finished
+`mining_operations`.
 
 Key constraints:
 
@@ -1171,7 +1176,7 @@ Current runtime behavior:
   `station.mining.rig.returned.v1`, which the mining commands and handlers inserted before roadmap
   item `P5-09`, are still handled until none is left: their handler settles the station at their
   `due_at` and deletes them. Nothing inserts them any more. All of these are station-scoped.
-- The world-scoped rows are of five types. `world.idempotency_keys.cleanup.v1` has one row, whose
+- The world-scoped rows are of six types. `world.idempotency_keys.cleanup.v1` has one row, whose
   `idempotency_key` is its event type. The world bootstrap inserts it with `ON CONFLICT DO NOTHING`,
   due at once. Its handler deletes the old `idempotency_keys` and moves the row one hour after its
   `due_at` (section `idempotency_keys`). Its payload is `{}`.
@@ -1181,6 +1186,10 @@ Current runtime behavior:
 - `world.chat_messages.cleanup.v1` has one row too, inserted the same way, with the payload `{}`. Its
   handler deletes the old `chat_messages` (section `chat_messages`) and moves the row one hour after
   its `due_at`.
+- `world.old_rows.cleanup.v1` has one row too, inserted the same way, with the payload `{}`. Its
+  handler deletes a batch of ended `sessions`, old `player_journal_entries` and old depleted
+  `asteroid` rows with their finished `mining_operations`, and moves the row one hour after its
+  `due_at` (`docs/architecture.md`, section 4.8).
 - `world.asteroid_belt.top_up.v1` tops the asteroid belt up at the row's `due_at` (section
   `asteroid`). Its repeating row, `idempotency_key` the event type and payload
   `{ "trigger": "schedule" }`, is inserted by the world bootstrap like the cleanup row, and its
@@ -1223,7 +1232,9 @@ Current runtime behavior:
 
 ### `player_journal_entries`
 
-Purpose: retained player-facing history of completed gameplay events.
+Purpose: player-facing history of completed gameplay events. The world-scoped event
+`world.old_rows.cleanup.v1` deletes the entries older than `JOURNAL_RETENTION_DAYS` (90 by default)
+before its `due_at`, except the first entry of each player that completes each objective.
 
 Key constraints:
 
@@ -1725,7 +1736,8 @@ Current runtime behavior:
 
 ### `sessions`
 
-Purpose: server-side auth sessions.
+Purpose: server-side auth sessions. The world-scoped event `world.old_rows.cleanup.v1` deletes a
+session one day after it expired or was revoked.
 
 Key constraints:
 

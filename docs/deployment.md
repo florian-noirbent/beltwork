@@ -191,8 +191,9 @@ limits and timings of the live update stream (section above, and `docs/architect
 `STREAM_MAX_PER_PLAYER` (4), `STREAM_MAX_TOTAL` (1000) and `STREAM_HEARTBEAT_MS`
 (25000). The world chat has `CHAT_POST_MAX` (5) messages per player
 and `CHAT_POST_WINDOW_SECONDS` (30), and keeps messages for `CHAT_MESSAGE_RETENTION_DAYS` (30), which
-the worker reads. `.env` does not reach them: to change one, add it to the
-`environment` of the `api` service (of the `worker` service for the retention) in `compose.yml`.
+the worker reads. The worker also reads `JOURNAL_RETENTION_DAYS` (90), how long journal entries are
+kept. `.env` does not reach them: to change one, add it to the
+`environment` of the `api` service (of the `worker` service for the two retentions) in `compose.yml`.
 
 The web image reads no variable at run time. Its `VITE_*` values are compiled in by the release
 workflow: an empty `VITE_API_URL`, and the repository variable `VITE_GOOGLE_CLIENT_ID` (Settings,

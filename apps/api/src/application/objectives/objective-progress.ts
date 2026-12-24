@@ -73,7 +73,8 @@ export interface ObjectiveProgressDeps {
 /**
  * `GET /v1/objectives` for one player: every objective of the config, in its order, with the
  * instant of the earliest journal entry that completes it. An objective is done whatever the order
- * in which the player did them, and stays done: the journal is never rewritten.
+ * in which the player did them, and stays done: the cleanup of old entries keeps
+ * the first one of each match (`deleteOldJournalEntries`).
  *
  * @param deps The journal read model and the objectives.
  * @param playerId The caller.

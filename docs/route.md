@@ -889,7 +889,8 @@ Query parameters, all optional and each given at most once:
   `400 invalid_payload` with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid journal cursor" }`.
 
 The response holds up to 20 `events` (`id`, `event_type`, `importance`, `description`,
-`occurred_at`) and `next_cursor`, which is `null` on the last page.
+`occurred_at`) and `next_cursor`, which is `null` on the last page. Entries are deleted after
+`JOURNAL_RETENTION_DAYS` (default 90), except the first one that completes each objective.
 
 `GET /v1/journal/events` reads the stored entries and settles nothing. An entry of a change that is due
 but not yet settled appears once the station is settled: by its wake event, or by the next read
@@ -947,7 +948,8 @@ settles the player's station up to the clock's time, as `GET /v1/station` does, 
 changes that came due during the absence are written, and answers `{ "summary": { ... } }` with:
 
 - `since`: the last connection before the absence; `until`: the clock's time of the read. The
-  journal entries counted are those dated after `since` and at or before `until`.
+  journal entries counted are those dated after `since` and at or before `until`, so an absence longer
+  than `JOURNAL_RETENTION_DAYS` counts only the entries that are left.
 - `entry_count`: the number of those entries, of every type.
 - `resources_mined`: `{ resource_key, amount }` per resource, the cargo of the mining rigs that came
   home (`station.mining.rig.returned.v1`).
