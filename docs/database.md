@@ -809,7 +809,8 @@ at its level with both instants cleared. No column stores the cost a job took: t
 computed from `gameconfig/buildings.json` ([ADR-0005](adr/0005-construction-rules.md)).
 Every read settles first, so no response shows such a row as `constructing` or `upgrading`. The
 station repository writes `status` from the aggregate (`stationBuildingStatus` of
-`@beltwork/domain`) and refuses to load a row whose `status` does not match its level and timer.
+`@beltwork/domain`) and refuses to load a row whose `status` does not match its level and timer
+(`apps/api/src/infra/station-building-rows.ts`).
 
 Key constraints:
 
@@ -1469,7 +1470,7 @@ priced at commit, or the Aldrin Cycler of a contract week
 The rows are station-owned: the station lock covers them. The trip commit of roadmap item `P6-05`
 inserts the trips to hubs, and the delivery commit of `P6-18` inserts the trips to the cycler.
 Everything but `phase` is fixed at commit. The station repository
-(`apps/api/src/infra/station.repository.ts`) loads every trip of the station that is not
+(`apps/api/src/infra/station-trade-trips.ts` holds its trip queries) loads every trip of the station that is not
 `completed`, with its lines, into the station aggregate, and its save writes `phase` when the
 settle moves it: to `returning` at `arrive_at`, when it posts the `transit_release` of what the
 trip left in transit (net sale proceeds or the delivery reward), dated `arrive_at`, and to
