@@ -18,8 +18,8 @@ the same run.
   no target for the ratio of sinks to faucets, for the growth of the money supply or for what
   hauling earns: those are measured, not asserted.
 - The same command runs `tuning.test.ts`, the figures of the contract budgets that only a run can
-  measure. It plays twelve weeks with 10 and with 14 daily active players and asserts that no
-  reward is at a limit of its price range and that more players raise every reward. It also states
+  measure. It plays twelve weeks with 10 and with 14 daily active players and asserts that more
+  players raise every reward, and which rewards stay inside their price range. It also states
   that the target of the final balance pass (`P8-08`), the same multiple of the reference value for
   every template within a factor of 1.1, is missed since the live bots play: the budgets were
   tuned for other bots and have not been tuned again (the numbers are at the top of the file).

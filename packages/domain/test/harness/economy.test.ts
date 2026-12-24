@@ -107,7 +107,7 @@ describe('economy harness: hub stocks and goods', () => {
 
   it('creates and removes no unit with a hub trade: goods change only by mining, production, construction and deliveries', () => {
     // The world checks every trip commit and every delivery as it happens, and throws when one
-    // changes the goods otherwise; the run getting here is that check. The identity of the whole
+    // changes the goods otherwise, which ends the run; the run getting here is that check. The identity of the whole
     // run is checked here, resource by resource.
     for (const line of mainReport.goods) {
       expect(line.drift).toBe(0)

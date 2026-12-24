@@ -64,6 +64,7 @@ export function harnessApi(
   world: EconomyWorld,
   botId: string,
   now: () => number,
+  onFailure: (error: Error) => void,
 ): BotSessionInput['api'] {
   const answer = (contract: RouteContract, inputs: Inputs): Answer => {
     const at = now()
@@ -141,8 +142,11 @@ export function harnessApi(
     request: (route, inputs) => {
       try {
         return Promise.resolve(answer(route, inputs as Inputs) as never)
-      } catch (error) {
-        return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+      } catch (thrown) {
+        // A bot takes a failed request for a lost connection and plays on, so the run is told.
+        const error = thrown instanceof Error ? thrown : new Error(String(thrown))
+        onFailure(error)
+        return Promise.reject(error)
       }
     },
   }

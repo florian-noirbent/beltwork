@@ -82,7 +82,6 @@ function driftOption(): RunOptions['drift'] {
 const options: RunOptions = {
   weeks: wholeNumber('weeks', values.weeks, DEFAULT_WEEKS, 1),
   players: playersOption(),
-
   drift: driftOption(),
   ...(values.seed === undefined ? {} : { cyclerSeed: values.seed }),
 }

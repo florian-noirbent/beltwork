@@ -126,14 +126,10 @@ const SMALL_STATION = {
 }
 
 /**
- * The bots of a default run: the miner, the refiner, the hauler, the dumper, four contractors and
- * the latecomer of the roadmap item. The contractors stand at the centre, at the middle of an edge
- * and in a corner; the two medium ones differ only in position and wait for the cycler's closest
- * approach; the large one and the small one deliver as soon as they have a full freighter. The large
- * one has every building at its last level: it delivers the most units over a run and leads most
- * boards, though not every one, since a medium contractor delivers a whole week of its production
- * at once at the closest approach. The latecomer joins in the third week with a new station and
- * builds up to the Trade Dock level of the gate before it delivers.
+ * The stations of a default run, named by the roles of the roadmap item. The contractors stand at
+ * the centre, at the middle of an edge and in a corner; the two medium ones differ only in
+ * position, and the large one has every building at its last level. The latecomer joins in the
+ * third week with a new station. Who plays each is in `LIVE_PROFILE_OF`.
  */
 export const DEFAULT_BOTS: readonly BotProfile[] = [
   {
@@ -242,16 +238,6 @@ export function isDeliveringBot(profile: BotProfile): boolean {
   return profile.role === 'contractor' || profile.role === 'latecomer'
 }
 
-/**
- * A run of the economy harness played by the bots of the live game (`runBotSession`, with no
- * language model, so every bot plays the default strategy of its profile's archetype). Each bot
- * acts through `harnessApi`, at session times drawn from its profile in `bots.json`.
- *
- * The run is a discrete event simulation on one clock: a session runs until it waits
- * (`SessionTimer.sleepUntil`), then the earliest waiting event goes on. It uses no timer, and the
- * same config, options and seed always give the same run.
- */
-
 /** The profile of `bots.json` that plays each role of the harness's stations. */
 export const LIVE_PROFILE_OF: Readonly<Record<BotRole, string>> = {
   miner: 'casual_miner',
@@ -274,7 +260,13 @@ interface Waiter {
 }
 
 /**
- * Plays the economy with the live bots.
+ * Plays the economy with the bots of the live game (`runBotSession`, with no language model, so
+ * every bot plays the default strategy of its profile's archetype). Each bot acts through
+ * `harnessApi`, at session times drawn from its profile in `bots.json`.
+ *
+ * The run is a discrete event simulation on one clock: a session runs until it waits
+ * (`SessionTimer.sleepUntil`), then the earliest waiting event goes on. It uses no timer, and the
+ * same config, options and seed always give the same run.
  *
  * @param config The game config.
  * @param options The weeks, the players counted for the contracts and the stations.
@@ -305,6 +297,7 @@ export async function runEconomy(config: HarnessConfig, options: RunOptions): Pr
   const busy = new Set<string>()
 
   let now = RUN_START_MS
+  const failures: Error[] = []
   let order = 0
   const queue: Waiter[] = []
   const schedule = (at: number, resume: Waiter['resume']) => {
@@ -329,7 +322,14 @@ export async function runEconomy(config: HarnessConfig, options: RunOptions): Pr
       state: states.get(botId) ?? EMPTY_STATE,
       chats: false,
       endsAt,
-      api: harnessApi(world, botId, () => now),
+      api: harnessApi(
+        world,
+        botId,
+        () => now,
+        (error) => {
+          failures.push(error)
+        },
+      ),
       model: null,
       takeAiCall: () => Promise.resolve(false),
       recorder: {
@@ -345,7 +345,7 @@ export async function runEconomy(config: HarnessConfig, options: RunOptions): Pr
           new Promise<boolean>((wake) => {
             schedule(at, () => {
               const next = untilParked()
-              wake(at <= endAt)
+              wake(true)
               return Promise.race([next, done])
             })
             parked()
@@ -410,6 +410,10 @@ export async function runEconomy(config: HarnessConfig, options: RunOptions): Pr
     }
     now = next.at
     await next.resume()
+    const [failure] = failures
+    if (failure !== undefined) {
+      throw failure
+    }
   }
   for (const botId of world.botIds()) {
     world.settle(botId, endAt)
@@ -452,7 +456,9 @@ function liveProfileOf(config: HarnessConfig, profile: BotProfile): BotProfileCo
 /**
  * The sessions of a bot from an instant to the end of the run, drawn from its profile: on each day
  * it does not skip, a number of sessions in different active hours, each of a drawn length. The
- * live game plans them one after the other (`planNextSession` of the API) with the same numbers.
+ * live game plans them one after the other (`planNextSession` of the API) from the same numbers,
+ * and keeps `min_minutes_between_sessions` between two, which this draw does not: a session that
+ * would start during another is left out.
  */
 function sessionTimes(
   live: BotProfileConfig,

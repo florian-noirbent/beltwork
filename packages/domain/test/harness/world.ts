@@ -366,10 +366,9 @@ export class EconomyWorld {
     if (!launch.ok) {
       return this.refuse({ at, botId, action: 'launch', code: launch.refusal.code })
     }
-    this.replaceAsteroid(botId, {
-      ...asteroid,
-      remainingUnits: launch.transition.asteroidChange?.remainingUnits ?? 0,
-    })
+    // A launch refreshes the bot's scan, as the API does.
+    const remainingUnits = launch.transition.asteroidChange?.remainingUnits ?? 0
+    this.replaceAsteroid(botId, { ...asteroid, remainingUnits, scan: { remainingUnits, at } })
     const counts = this.launches.get(botId) ?? new Map<string, number>()
     counts.set(asteroid.templateId, (counts.get(asteroid.templateId) ?? 0) + 1)
     this.launches.set(botId, counts)
