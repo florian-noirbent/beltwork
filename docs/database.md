@@ -27,6 +27,141 @@ Current source of truth: slot position is persisted on each building row via
 - `important`: positive or notable player-facing event
 - `warning`: blocked or problematic player-facing event
 
+## MCD Diagram
+
+This Mermaid ER diagram summarizes the conceptual data model and primary relationships.
+Use the table reference below for full column-level detail and constraints.
+
+```mermaid
+erDiagram
+    PLAYERS {
+        uuid id PK
+        text display_name
+        text email UK
+        auth_type auth_type
+        text selected_profile_image_id
+        timestamptz created_at
+    }
+
+    PLAYER_IDENTITIES {
+        uuid id PK
+        uuid player_id FK
+        text provider
+        text provider_user_id
+        text email
+        timestamptz created_at
+    }
+
+    STATIONS {
+        uuid id PK
+        uuid player_id FK, UK
+        integer x
+        integer y
+        timestamptz spawned_at
+        timestamptz last_simulated_at
+    }
+
+    STATION_BUILDINGS {
+        uuid id PK
+        uuid station_id FK
+        integer slot_index
+        text building_type
+        integer level
+        timestamptz upgrade_started_at
+    }
+
+    STATION_INVENTORY {
+        uuid id PK
+        uuid station_id FK
+        text resource_key
+        numeric amount
+        timestamptz updated_at
+    }
+
+    ASTEROID {
+        uuid id PK
+        text template_id
+        integer x
+        integer y
+        integer remaining_units
+        boolean is_depleted
+    }
+
+    SCANNED_ASTEROIDS {
+        uuid id PK
+        uuid player_id FK
+        uuid asteroid_id FK
+        integer remaining_units
+        timestamptz scanned_at
+    }
+
+    MINING_OPERATIONS {
+        uuid id PK
+        uuid station_id FK
+        uuid asteroid_id FK
+        timestamptz due_at
+        timestamptz completed_at
+        text idempotency_key UK
+    }
+
+    FACTORY_JOBS {
+        uuid id PK
+        uuid station_id FK
+        uuid factory_building_id FK
+        timestamptz due_at
+        timestamptz completed_at
+        text idempotency_key UK
+    }
+
+    DOMAIN_EVENTS {
+        uuid id PK
+        uuid station_id FK
+        timestamptz due_at
+        timestamptz processed_at
+        text idempotency_key UK
+    }
+
+    PLAYER_JOURNAL_ENTRIES {
+        uuid id PK
+        uuid player_id FK
+        uuid station_id FK
+        text event_type
+        journal_importance importance
+        timestamptz occurred_at
+    }
+
+    SIMULATION_LOCKS {
+        uuid station_id PK, FK
+    }
+
+    SESSIONS {
+        uuid id PK
+        uuid player_id FK
+        text session_token UK
+        timestamptz expires_at
+        timestamptz revoked_at
+    }
+
+    PLAYERS ||--o{ PLAYER_IDENTITIES : has
+    PLAYERS ||--o| STATIONS : owns
+    PLAYERS ||--o{ SCANNED_ASTEROIDS : records
+    PLAYERS ||--o{ PLAYER_JOURNAL_ENTRIES : receives
+    PLAYERS ||--o{ SESSIONS : authenticates
+
+    STATIONS ||--o{ STATION_BUILDINGS : contains
+    STATIONS ||--o{ STATION_INVENTORY : stores
+    STATIONS ||--o{ MINING_OPERATIONS : runs
+    STATIONS ||--o{ FACTORY_JOBS : schedules
+    STATIONS ||--o{ DOMAIN_EVENTS : queues
+    STATIONS o|--o{ PLAYER_JOURNAL_ENTRIES : contextualizes
+    STATIONS ||--o| SIMULATION_LOCKS : locks
+
+    STATION_BUILDINGS ||--o{ FACTORY_JOBS : executes
+
+    ASTEROID ||--o{ SCANNED_ASTEROIDS : is_scanned_in
+    ASTEROID ||--o{ MINING_OPERATIONS : is_mined_by
+```
+
 ## Tables
 
 ### `players`
@@ -38,15 +173,16 @@ Key constraints:
 - Primary key: `id`
 - Unique email when present (`email IS NOT NULL`)
 
-| Column          | Type           | Description                      |
-| --------------- | -------------- | -------------------------------- |
-| `id`            | `uuid`         | Player id.                       |
-| `display_name`  | `text`         | Display name.                    |
-| `email`         | `text \| null` | Email for local/google accounts. |
-| `password_hash` | `text \| null` | Password hash for local auth.    |
-| `auth_type`     | `auth_type`    | `guest`, `local`, or `google`.   |
-| `created_at`    | `timestamptz`  | Creation timestamp.              |
-| `updated_at`    | `timestamptz`  | Last update timestamp.           |
+| Column                      | Type           | Description                                                      |
+| --------------------------- | -------------- | ---------------------------------------------------------------- |
+| `id`                        | `uuid`         | Player id.                                                       |
+| `display_name`              | `text`         | Display name.                                                    |
+| `email`                     | `text \| null` | Email for local/google accounts.                                 |
+| `password_hash`             | `text \| null` | Password hash for local auth.                                    |
+| `auth_type`                 | `auth_type`    | `guest`, `local`, or `google`.                                   |
+| `selected_profile_image_id` | `text`         | Builtin commander portrait id currently selected for the player. |
+| `created_at`                | `timestamptz`  | Creation timestamp.                                              |
+| `updated_at`                | `timestamptz`  | Last update timestamp.                                           |
 
 ### `player_identities`
 
