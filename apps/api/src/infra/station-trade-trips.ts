@@ -74,7 +74,8 @@ async function saveTripPhases(
 ): Promise<void> {
   const loadedPhases = new Map(loaded.tradeTrips.map((trip) => [trip.id, trip.phase]))
   for (const trip of next.tradeTrips) {
-    if (loadedPhases.get(trip.id) !== trip.phase) {
+    const loadedPhase = loadedPhases.get(trip.id)
+    if (loadedPhase !== undefined && loadedPhase !== trip.phase) {
       await tx
         .update(tradeTrips)
         .set({ phase: trip.phase, updatedAt: writtenAt })

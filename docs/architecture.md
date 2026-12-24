@@ -2275,8 +2275,9 @@ instant of Sunday that commits after a creation at the boundary).
 | HTTP        | `routes/contract.routes.ts`, `routes/trade.routes.ts`                                                                       | `GET /v1/contracts`, `GET /v1/contracts/:contractId/leaderboard`, `POST /v1/contracts/quotes`, and `POST /v1/trade/trips` with the destination `cycler`.                                                                                                                                                                                                                                                    |
 
 **Connections (D32).** A connection is a request with a valid session, a read as much as a
-command. `resolveAuth` runs before the route's own work and, after it has found the session, calls
-`recordPlayerConnection` with the clock's time: one statement of its own, outside any transaction
+command. `resolveAuth` runs before the route's own work. Its session query also reads
+`players.last_seen_at`, so a request within the throttle below runs nothing else
+(`isConnectionRecorded`). Any other request calls `recordPlayerConnection` with the clock's time: one statement of its own, outside any transaction
 of the request and while no lock is held. It sets `players.last_seen_at` to
 `greatest(last_seen_at, now)` when the stored value is unset, older than
 `LAST_SEEN_THROTTLE_SECONDS` or in an earlier UTC day, and in the same statement inserts the
