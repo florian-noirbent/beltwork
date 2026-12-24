@@ -444,6 +444,27 @@ export default defineConfig([
   },
 
   {
+    // The economy harness plays the bots of the live game through an API of its own, so it alone
+    // may import their behaviour and the shapes of the API's answers.
+    name: 'beltwork/domain-harness-bots',
+    files: ['packages/domain/test/harness/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!@beltwork/(game-config(/loader)?|bots|contracts)$|vitest$|\\.{1,2}/)',
+              message:
+                'The economy harness may import the rules through ../../src, @beltwork/game-config with its loader, @beltwork/bots, @beltwork/contracts and vitest.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  {
     // The command line of the economy harness (`npm run economy:simulate`, roadmap item P7-06)
     // reads its options and prints the report, so it alone may use `process` and Node built-ins.
     // The harness it runs stays pure: the same config and options always give the same report.
