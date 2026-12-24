@@ -25,7 +25,11 @@ export function allocateResourceBreakdown(
     return new Map()
   }
 
-  const entries = Object.entries(composition).filter(([, ratio]) => ratio > 0)
+  // Sorted by UTF-16 code unit, not with localeCompare: the order must not depend on the locale of
+  // the machine. It comes before the sum, whose rounding depends on the order of its terms.
+  const entries = Object.entries(composition)
+    .filter(([, ratio]) => ratio > 0)
+    .sort(([left], [right]) => (left < right ? -1 : 1))
   if (entries.length === 0) {
     return new Map()
   }
@@ -46,14 +50,8 @@ export function allocateResourceBreakdown(
   })
 
   let unallocated = quantity - allocations.reduce((sum, item) => sum + item.base, 0)
-  allocations.sort((left, right) => {
-    if (right.remainder !== left.remainder) {
-      return right.remainder - left.remainder
-    }
-    // Compared by UTF-16 code unit, not with localeCompare: the order must not depend on the
-    // locale of the machine. The keys of one composition are distinct, so they are never equal.
-    return left.resourceKey < right.resourceKey ? -1 : 1
-  })
+  // The sort is stable, so ties stay in the order of the keys.
+  allocations.sort((left, right) => right.remainder - left.remainder)
 
   for (const item of allocations) {
     if (unallocated <= 0) {

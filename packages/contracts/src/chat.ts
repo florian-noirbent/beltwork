@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { isoDateTimeSchema, singleQueryValueSchema } from './common.js'
 import {
   apiErrorSchema,
+  apiErrorWithDetailsSchema,
+  CHAT_BANNED_ERROR_CODE,
   CHAT_CHECK_UNAVAILABLE_ERROR_CODE,
   CHAT_MESSAGE_REFUSED_ERROR_CODE,
   CHAT_TOO_FAST_ERROR_CODE,
@@ -141,16 +143,43 @@ export type ChatMessagePostResponse = z.infer<typeof chatMessagePostResponseSche
 
 /**
  * `POST /v1/chat/messages` body with status 429: the client used up its `write` rate-limit budget
- * (`rate_limited`, with a `retry-after` header), or the player already posted `CHAT_POST_MAX`
- * messages within `CHAT_POST_WINDOW_SECONDS` (`chat_too_fast`).
+ * (`rate_limited`, with a `retry-after` header), or the player already sent `CHAT_POST_MAX`
+ * messages within `CHAT_POST_WINDOW_SECONDS`, posted or not (`chat_too_fast`).
  */
 export const chatPostRefusedErrorSchema = apiErrorSchema([
   RATE_LIMITED_ERROR_CODE,
   CHAT_TOO_FAST_ERROR_CODE,
 ])
 
-/** `409 chat_message_refused`: the text was checked and does not belong in the chat. */
-export const chatMessageRefusedErrorSchema = apiErrorSchema([CHAT_MESSAGE_REFUSED_ERROR_CODE])
+/** The one entry of `details` of a refusal that comes with a ban from posting. */
+export const chatBanDetailSchema = z.strictObject({
+  message: z.string(),
+  /** Whole seconds until the player may post again, rounded up. */
+  retry_after_seconds: z.int().positive(),
+})
+
+export type ChatBanDetail = z.infer<typeof chatBanDetailSchema>
+
+/**
+ * `409 chat_message_refused`: the text was checked and does not belong in the chat. The player is
+ * now banned from posting, for the time in `details`.
+ */
+export const chatMessageRefusedErrorSchema = apiErrorWithDetailsSchema(
+  CHAT_MESSAGE_REFUSED_ERROR_CODE,
+  chatBanDetailSchema,
+)
+
+/** `409 chat_banned`: the player is banned from posting, and the text was not checked. */
+export const chatBannedErrorSchema = apiErrorWithDetailsSchema(
+  CHAT_BANNED_ERROR_CODE,
+  chatBanDetailSchema,
+)
+
+/** `POST /v1/chat/messages` body with status 409. */
+export const chatPostConflictErrorSchema = z.union([
+  chatMessageRefusedErrorSchema,
+  chatBannedErrorSchema,
+])
 
 /** `503 chat_check_unavailable`: the text could not be checked, so it was not posted. */
 export const chatCheckUnavailableErrorSchema = apiErrorSchema([CHAT_CHECK_UNAVAILABLE_ERROR_CODE])
@@ -177,7 +206,7 @@ export const chatRoutes = {
       200: chatMessagePostResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
-      409: chatMessageRefusedErrorSchema,
+      409: chatPostConflictErrorSchema,
       429: chatPostRefusedErrorSchema,
       503: chatCheckUnavailableErrorSchema,
     },

@@ -17,10 +17,10 @@ const MINUTE_MS = 60 * 1000
 const DAY_MS = 24 * 60 * MINUTE_MS
 
 /** Time between two steps of the orchestrator: how late a session may start, at most. */
-export const STEP_INTERVAL_MS = 10 * 1000
+export const STEP_INTERVAL_MS = MINUTE_MS
 
-/** Time between two runs of the population loop. */
-export const POPULATION_INTERVAL_MS = MINUTE_MS
+/** Time between two runs of the population loop. Its first run is at the first step. */
+export const POPULATION_INTERVAL_MS = DAY_MS
 
 /** Time between two deletions of old records. */
 const CLEANUP_INTERVAL_MS = DAY_MS
@@ -74,14 +74,15 @@ export class BotOrchestrator {
       }
     }
     if (now >= this.nextPopulationAt && !this.stop.aborted) {
-      this.nextPopulationAt = now + POPULATION_INTERVAL_MS
-      await this.attempt('population', async () => {
-        await this.interruptAbandoned()
-        await reconcilePopulation(this.deps, POPULATION_INTERVAL_MS)
-      })
+      const isDone = await this.attempt('population', () =>
+        reconcilePopulation(this.deps, this.stop),
+      )
+      this.nextPopulationAt = now + (isDone ? POPULATION_INTERVAL_MS : STEP_INTERVAL_MS)
     }
     if (!this.stop.aborted) {
       await this.attempt('sessions', async () => {
+        // A session whose end could not be stored would keep its bot from playing.
+        await this.interruptAbandoned()
         await this.replanOverdue(now - MAX_SESSION_DELAY_MS)
         await this.startDueSessions()
       })

@@ -92,6 +92,8 @@ describe('allocateResourceBreakdown', () => {
           )
         },
       ),
+      // The sum of these ratios is rounded differently in each order.
+      { examples: [[1617, { a: 9.999999999999975, b: 9.999999999999977, c: 7.99192214711794 }]] },
     )
   })
 })
