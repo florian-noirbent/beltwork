@@ -29,7 +29,6 @@ export function MiningDocksPanel({ data, context }: BuildingPanelProps) {
               <MiningOperationCard
                 key={operation.id}
                 operation={operation}
-                uiNowMs={context.uiNowMs}
                 isActionPending={context.isActionPending}
                 onRecall={(operationId) => {
                   void context.onRecallMiningOperation(operationId)

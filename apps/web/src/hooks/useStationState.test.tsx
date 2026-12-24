@@ -19,7 +19,8 @@ import {
   buildStationBuilding,
   buildStationSnapshotResponse,
 } from '../test/fixtures/apiResponses'
-import { dueEventRefreshDelayMs, dueEventReloadsMap, useStationState } from './useStationState'
+import { dueEventRefreshDelayMs, dueEventReloadsMap } from './useDueEventRefresh'
+import { useStationState } from './useStationState'
 
 vi.mock('../features/station/api', () => ({
   cancelStationConstruction: vi.fn(),
@@ -115,6 +116,20 @@ describe('useStationState', () => {
     vi.useFakeTimers()
     vi.mocked(fetchStationSnapshot).mockReset()
     vi.mocked(fetchMapSnapshot).mockReset()
+  })
+
+  it('reports a first load that fails, for the station and for the map', async () => {
+    vi.mocked(fetchStationSnapshot).mockRejectedValue(new Error('down'))
+    vi.mocked(fetchMapSnapshot).mockRejectedValue(new Error('down'))
+
+    const { result } = renderHook(() => useStationState())
+    expect(result.current.isMapLoading).toBe(true)
+    await flushLoads()
+
+    expect(result.current.inventoryError).toBe('unavailable')
+    expect(result.current.playerStation).toBeNull()
+    expect(result.current.mapError).toBe('unavailable')
+    expect(result.current.isMapLoading).toBe(false)
   })
 
   it('refreshes station snapshot at upgrade finish time', async () => {
@@ -571,39 +586,6 @@ describe('useStationState', () => {
       expect(vi.getTimerCount()).toBe(1)
       unmount()
       expect(vi.getTimerCount()).toBe(0)
-    })
-
-    it('advances the live clock while a factory job runs, and not while it is blocked', async () => {
-      vi.mocked(fetchStationSnapshot).mockResolvedValue(stationWithRefinery(runningCycle))
-      const running = renderHook(() => useStationState())
-      await flushLoads()
-      const firstNow = running.result.current.uiNowMs
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
-      })
-      expect(running.result.current.uiNowMs).toBeGreaterThanOrEqual(firstNow + 1_000)
-      running.unmount()
-
-      vi.mocked(fetchStationSnapshot).mockResolvedValue(
-        stationWithRefinery({
-          status: 'blocked',
-          blocked_reason: 'missing_inputs',
-          cycle_started_at: null,
-          cycle_finish_at: null,
-        }),
-      )
-      const blocked = renderHook(() => useStationState())
-      await flushLoads()
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0)
-      })
-      const blockedNow = blocked.result.current.uiNowMs
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
-      })
-      expect(blocked.result.current.uiNowMs).toBe(blockedNow)
     })
 
     it('starts and stops production with the station snapshot each command answers', async () => {
