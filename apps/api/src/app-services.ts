@@ -15,6 +15,7 @@ import { DrizzleStationWakeSchedule } from './infra/station-wake-schedule.js'
 import { DrizzleStationRepository } from './infra/station.repository.js'
 import { createAppMetrics } from './observability/app-metrics.js'
 import { buildGameDomainEventHandlerRegistry } from './services/domain-events/game-domain-event-registry.js'
+import { findActiveSessionIds } from './services/session.service.js'
 import type { AppLogger, AppServices, BuildServerOptions } from './types/api.js'
 import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
 
@@ -55,13 +56,13 @@ export function createStationPorts(
  * tests) never opens that connection.
  *
  * @param env Parsed environment, for the `STREAM_*` settings.
- * @param logger Logger of the process.
+ * @param services The logger, and the database and the clock that check the sessions.
  * @param connectionString Database to listen on. Defaults to the database of the process.
  * @returns The streams.
  */
 export function createLiveUpdateStreams(
   env: Pick<Env, 'STREAM_MAX_PER_PLAYER' | 'STREAM_MAX_TOTAL' | 'STREAM_HEARTBEAT_MS'>,
-  logger: AppLogger,
+  services: Pick<AppServices, 'db' | 'clock' | 'logger'>,
   connectionString: string = databaseUrl,
 ): LiveUpdateStreams {
   return new LiveUpdateStreams(
@@ -74,9 +75,10 @@ export function createLiveUpdateStreams(
       new PgLiveUpdateListener({
         ...handlers,
         createConnection: pgNotificationConnection(connectionString),
-        logger,
+        logger: services.logger,
       }),
-    logger,
+    (sessionIds) => findActiveSessionIds(services, sessionIds),
+    services.logger,
   )
 }
 
@@ -121,14 +123,17 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     onCollectorError: (collector, error) =>
       logger.error({ err: error, collector }, 'metrics_collector_failed'),
   })
+  const { clock, testClock } = selectClock(env.TEST_CLOCK_ENABLED, options.clock)
   return {
     db,
     logger,
-    ...selectClock(env.TEST_CLOCK_ENABLED, options.clock),
+    clock,
+    testClock,
     env,
     ...createStationPorts(db),
     idempotencyKeys: new DrizzleIdempotencyKeys(),
-    liveUpdateStreams: options.liveUpdateStreams ?? createLiveUpdateStreams(env, logger),
+    liveUpdateStreams:
+      options.liveUpdateStreams ?? createLiveUpdateStreams(env, { db, clock, logger }),
     checkReadiness: options.checkReadiness ?? createDatabaseReadinessCheck(pool),
     metrics,
     chatModerator: options.chatModerator ?? createChatModerator(env, logger, metrics),

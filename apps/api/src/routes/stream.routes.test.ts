@@ -58,7 +58,7 @@ async function startWorld(clock: TestClock = createTestClock()): Promise<World> 
         STREAM_HEARTBEAT_MS: 50,
         STREAM_MAX_PER_PLAYER: 2,
       },
-      createTestLogger(),
+      { db, clock, logger: createTestLogger() },
     ),
   })
   await app.listen({ port: 0, host: '127.0.0.1' })

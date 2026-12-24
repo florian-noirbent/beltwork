@@ -15,7 +15,7 @@ export type LiveUpdateStreamsSettings = {
   maxPerPlayer: number
   /** Open streams this process holds at once, over all players (`STREAM_MAX_TOTAL`). */
   maxTotal: number
-  /** Milliseconds between two heartbeats of a stream (`STREAM_HEARTBEAT_MS`). */
+  /** Milliseconds between two heartbeats (`STREAM_HEARTBEAT_MS`). */
   heartbeatMs: number
 }
 
@@ -30,12 +30,9 @@ export type StreamSink = {
 export type OpenStreamRequest = {
   /** The player of the session, whose `journal` updates the stream receives. */
   playerId: string
+  /** The session that opened the stream, which is checked again at every heartbeat. */
+  sessionId: string
   sink: StreamSink
-  /**
-   * Checks the stream's session again, at every heartbeat. `false`, or a failure, closes
-   * the stream: a session that ended (logout, expiry, a new sign-in) keeps no stream open.
-   */
-  isAuthorized: () => Promise<boolean>
 }
 
 /** The outcome of `LiveUpdateStreams.open`. */
@@ -50,115 +47,53 @@ export type OpenStreamResult =
       opened: false
     }
 
-/** One open stream. */
-class OpenStream {
-  private closed = false
-  private checking = false
-  private readonly heartbeat: ReturnType<typeof setInterval>
-
-  constructor(
-    readonly playerId: string,
-    private readonly sink: StreamSink,
-    private readonly isAuthorized: () => Promise<boolean>,
-    heartbeatMs: number,
-    private readonly onClose: (stream: OpenStream) => void,
-    private readonly logger: AppLogger,
-  ) {
-    this.sink.write(formatStreamRetry(STREAM_RETRY_MS))
-    this.heartbeat = setInterval(() => {
-      void this.beat()
-    }, heartbeatMs)
-  }
-
-  send(message: string): void {
-    if (!this.closed) {
-      this.sink.write(message)
-    }
-  }
-
-  close(): void {
-    if (this.closed) {
-      return
-    }
-    this.closed = true
-    clearInterval(this.heartbeat)
-    this.onClose(this)
-    this.sink.end()
-  }
-
-  /** Sends a heartbeat comment, then checks the session again. */
-  private async beat(): Promise<void> {
-    this.send(formatStreamComment('heartbeat'))
-    // A check still running from the last heartbeat (a slow database) is not doubled.
-    if (this.checking || this.closed) {
-      return
-    }
-    this.checking = true
-    let authorized: boolean
-    try {
-      authorized = await this.isAuthorized()
-    } catch (error) {
-      this.logger.warn({ err: error }, 'live_update_stream_auth_failed')
-      authorized = false
-    } finally {
-      this.checking = false
-    }
-    if (!authorized) {
-      this.close()
-    }
-  }
-}
+/** Returns those of the given sessions that are still active. */
+export type FindActiveSessions = (sessionIds: string[]) => Promise<ReadonlySet<string>>
 
 /**
- * The live update streams of one API process (ADR-0014): it opens and closes the Server-Sent Events
- * streams of the sessions, and pushes to them what the `LiveUpdateSource` (the `LISTEN` connection,
- * `PgLiveUpdateListener`) announces.
+ * The live update streams of one API process (ADR-0014). It pushes what the `LiveUpdateSource`
+ * announces: a `journal` update to the streams of its player, a `chat` update to every stream.
  *
- * - A stream starts with the `retry:` field (`STREAM_RETRY_MS`). Every `heartbeatMs` it sends a
- *   comment and checks its session again (`isAuthorized`); a stream whose session ended is
- *   closed.
- * - A `journal` update is sent as the `journal` event to the streams of its player only.
- * - A `chat` update is sent as the `chat` event, with the message, to every stream: `is_own` is true
- *   on the streams of its author only.
- * - When the source loses its connection, every stream is closed. The notifications sent while no
- *   connection listened are lost, and closing tells each browser to open the stream again, which
- *   makes it load its data again.
- * - A player holds at most `maxPerPlayer` streams and the process `maxTotal`; `open` refuses a
- *   further one.
- *
- * The source connects on the first `open`, and `close` (when the server closes) ends every stream
- * and the source, so that open streams do not hold the server's shutdown.
+ * One timer, which runs only while a stream is open, sends the heartbeats and checks the sessions
+ * of all streams with one query. A stream closes when its session ended or the check failed, and
+ * every stream closes when the source loses its connection, since updates may have been missed.
  */
 export class LiveUpdateStreams {
-  private readonly streams = new Set<OpenStream>()
+  /** The open streams by player. A player without one has no entry. */
+  private readonly streamsByPlayer = new Map<string, Set<OpenStreamRequest>>()
+  private openCount = 0
+  private heartbeat: ReturnType<typeof setInterval> | null = null
+  private checking = false
   private readonly source: LiveUpdateSource
 
   /**
    * @param settings Limits and timings.
    * @param createSource Builds the source of updates with the handlers it must call.
+   * @param findActiveSessions Checks the sessions of the open streams at each heartbeat.
    * @param logger Logger of the process.
    */
   constructor(
     private readonly settings: LiveUpdateStreamsSettings,
     createSource: (handlers: LiveUpdateHandlers) => LiveUpdateSource,
+    private readonly findActiveSessions: FindActiveSessions,
     private readonly logger: AppLogger,
   ) {
     this.source = createSource({
       onUpdate: (update) => this.dispatch(update),
-      onLost: () => this.closeStreams(),
+      onLost: () => this.closeStreams(this.openStreams()),
     })
   }
 
   /** The number of open streams. */
   get size(): number {
-    return this.streams.size
+    return this.openCount
   }
 
   /**
    * Opens a stream for a session, once the source listens: an update committed after the stream
    * opened is pushed to it.
    *
-   * @param request The player, the response to write to and the session check.
+   * @param request The player, the session and the response to write to.
    * @returns The stream's `close`, or `opened: false` when a limit is reached.
    * @throws The error of the source when it cannot listen.
    */
@@ -172,44 +107,39 @@ export class LiveUpdateStreams {
       return { opened: false }
     }
 
-    const stream = new OpenStream(
-      request.playerId,
-      request.sink,
-      request.isAuthorized,
-      this.settings.heartbeatMs,
-      (closed) => this.streams.delete(closed),
-      this.logger,
-    )
-    this.streams.add(stream)
-    return { opened: true, close: () => stream.close() }
+    const stream = { ...request }
+    const ofPlayer = this.streamsByPlayer.get(stream.playerId)
+    if (ofPlayer) {
+      ofPlayer.add(stream)
+    } else {
+      this.streamsByPlayer.set(stream.playerId, new Set([stream]))
+    }
+    this.openCount += 1
+    this.heartbeat ??= setInterval(() => void this.beat(), this.settings.heartbeatMs)
+    stream.sink.write(formatStreamRetry(STREAM_RETRY_MS))
+    return { opened: true, close: () => this.closeStream(stream) }
   }
 
   /** Ends every stream and stops the source. Called when the server closes. */
   async close(): Promise<void> {
-    this.closeStreams()
+    this.closeStreams(this.openStreams())
     await this.source.close()
   }
 
   private hasRoomFor(playerId: string): boolean {
-    if (this.streams.size >= this.settings.maxTotal) {
-      return false
-    }
-    let ofPlayer = 0
-    for (const stream of this.streams) {
-      if (stream.playerId === playerId) {
-        ofPlayer += 1
-      }
-    }
-    return ofPlayer < this.settings.maxPerPlayer
+    const ofPlayer = this.streamsByPlayer.get(playerId)?.size ?? 0
+    return this.openCount < this.settings.maxTotal && ofPlayer < this.settings.maxPerPlayer
+  }
+
+  private openStreams(): OpenStreamRequest[] {
+    return [...this.streamsByPlayer.values()].flatMap((ofPlayer) => [...ofPlayer])
   }
 
   private dispatch(update: LiveUpdate): void {
     if (update.kind === 'journal') {
       const message = formatStreamEvent('journal', {})
-      for (const stream of this.streams) {
-        if (stream.playerId === update.playerId) {
-          stream.send(message)
-        }
+      for (const stream of this.streamsByPlayer.get(update.playerId) ?? []) {
+        stream.sink.write(message)
       }
       return
     }
@@ -221,14 +151,58 @@ export class LiveUpdateStreams {
       })
     const eventOfAuthor = eventFor(true)
     const eventOfOthers = eventFor(false)
-    for (const stream of this.streams) {
-      stream.send(stream.playerId === update.authorId ? eventOfAuthor : eventOfOthers)
+    for (const [playerId, ofPlayer] of this.streamsByPlayer) {
+      const event = playerId === update.authorId ? eventOfAuthor : eventOfOthers
+      for (const stream of ofPlayer) {
+        stream.sink.write(event)
+      }
     }
   }
 
-  private closeStreams(): void {
-    for (const stream of [...this.streams]) {
-      stream.close()
+  /** Sends a heartbeat to every stream, then closes those whose session is no longer active. */
+  private async beat(): Promise<void> {
+    const streams = this.openStreams()
+    const comment = formatStreamComment('heartbeat')
+    for (const stream of streams) {
+      stream.sink.write(comment)
     }
+    // A check still running from an earlier heartbeat (a slow database) is not doubled.
+    if (this.checking) {
+      return
+    }
+    this.checking = true
+    let active: ReadonlySet<string>
+    try {
+      active = await this.findActiveSessions([...new Set(streams.map((s) => s.sessionId))])
+    } catch (error) {
+      this.logger.warn({ err: error }, 'live_update_stream_auth_failed')
+      active = new Set()
+    } finally {
+      this.checking = false
+    }
+    // Only the streams that were checked: one opened meanwhile waits for the next heartbeat.
+    this.closeStreams(streams.filter((stream) => !active.has(stream.sessionId)))
+  }
+
+  private closeStreams(streams: readonly OpenStreamRequest[]): void {
+    for (const stream of streams) {
+      this.closeStream(stream)
+    }
+  }
+
+  private closeStream(stream: OpenStreamRequest): void {
+    const ofPlayer = this.streamsByPlayer.get(stream.playerId)
+    if (!ofPlayer?.delete(stream)) {
+      return
+    }
+    if (ofPlayer.size === 0) {
+      this.streamsByPlayer.delete(stream.playerId)
+    }
+    this.openCount -= 1
+    if (this.openCount === 0 && this.heartbeat !== null) {
+      clearInterval(this.heartbeat)
+      this.heartbeat = null
+    }
+    stream.sink.end()
   }
 }

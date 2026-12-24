@@ -1583,8 +1583,8 @@ CORS headers of every response. The body is a sequence of messages, each ended b
 
 The data of each event follows `streamEventSchemas`. A `journal` event carries no game state:
 the client reads the journal through its route (section 1.6).
-An event is sent only for a committed write. At every heartbeat the stream checks its
-cookie again; it ends once the session is gone or another session replaced it. The check records
+An event is sent only for a committed write. At every heartbeat the API checks the
+session of the stream again; it ends once the session is gone or another session replaced it. The check records
 no connection of the player: only the opening, like every authenticated request, does. It also ends when
 the API loses its `LISTEN` connection to the database, since changes may then have been missed,
 and when the API shuts down. A client that opens it again should load its data again.
