@@ -22,14 +22,17 @@ export const SLOWDOWN_REASONS = ['low_power', 'too_hot', 'no_water'] as const
 
 export type SlowdownReason = (typeof SLOWDOWN_REASONS)[number]
 
-export interface StationEfficiency {
-  readonly power: PowerBalance
-  readonly heat: HeatBalance
+export interface StationFactors {
   readonly powerPermille: number
   readonly heatPermille: number
   /** Holds the station factor at the floor. */
   readonly lifeSupportDry: boolean
   readonly stationPermille: number
+}
+
+export interface StationEfficiency extends StationFactors {
+  readonly power: PowerBalance
+  readonly heat: HeatBalance
 }
 
 /**
@@ -50,39 +53,40 @@ export function stationFactorPermille(
   return lifeSupportDry ? floorPermille : Math.max(floorPermille, Math.min(power, heat))
 }
 
+export function stationFactors(
+  power: PowerBalance,
+  heat: HeatBalance,
+  lifeSupportDry: boolean,
+  floorPermille: number,
+): StationFactors {
+  const powerFactor = powerPermille(power)
+  const heatFactor = heatPermille(heat)
+  return {
+    powerPermille: powerFactor,
+    heatPermille: heatFactor,
+    lifeSupportDry,
+    stationPermille: stationFactorPermille(powerFactor, heatFactor, floorPermille, lifeSupportDry),
+  }
+}
+
 export function stationEfficiency(station: StationState, rules: StationRules): StationEfficiency {
   const power = stationPowerBalance(station, rules)
   const heat = stationHeatBalance(station, rules)
-  const powerFactor = powerPermille(power)
-  const heatFactor = heatPermille(heat)
   const lifeSupportDry = isLifeSupportDry(station, rules)
   return {
     power,
     heat,
-    powerPermille: powerFactor,
-    heatPermille: heatFactor,
-    lifeSupportDry,
-    stationPermille: stationFactorPermille(
-      powerFactor,
-      heatFactor,
-      rules.efficiencyFloorPermille,
-      lifeSupportDry,
-    ),
+    ...stationFactors(power, heat, lifeSupportDry, rules.efficiencyFloorPermille),
   }
 }
 
 /** `null` at full speed. A dry station with a floor of 1000 runs at full speed too. */
-export function stationSlowdownReason(
-  efficiency: Pick<
-    StationEfficiency,
-    'powerPermille' | 'heatPermille' | 'lifeSupportDry' | 'stationPermille'
-  >,
-): SlowdownReason | null {
-  if (efficiency.stationPermille >= PERMILLE) {
+export function stationSlowdownReason(factors: StationFactors): SlowdownReason | null {
+  if (factors.stationPermille >= PERMILLE) {
     return null
   }
-  if (efficiency.lifeSupportDry) {
+  if (factors.lifeSupportDry) {
     return 'no_water'
   }
-  return efficiency.powerPermille <= efficiency.heatPermille ? 'low_power' : 'too_hot'
+  return factors.powerPermille <= factors.heatPermille ? 'low_power' : 'too_hot'
 }

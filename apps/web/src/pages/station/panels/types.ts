@@ -38,7 +38,6 @@ export type StationPanelContext = {
   activeMiningOperations: ActiveMiningOperationRow[]
   /** `null` before the first snapshot. */
   stationStatus: StationStatusRow | null
-  uiNowMs: number
   isActionPending: boolean
   actionError: string | null
   onBuildBuilding: (slotIndex: number, buildingType: string) => Promise<void>

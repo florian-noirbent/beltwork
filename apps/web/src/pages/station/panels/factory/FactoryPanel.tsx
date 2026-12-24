@@ -22,7 +22,6 @@ export function FactoryPanel({ data, context }: BuildingPanelProps) {
     <BuildingPanelShell data={data} context={context}>
       <FactoryJobCard
         job={job}
-        nowMs={context.uiNowMs}
         isActionPending={context.isActionPending}
         onStop={() => {
           void context.onStopProduction(data.buildingId)

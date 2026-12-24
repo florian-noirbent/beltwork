@@ -193,7 +193,7 @@ export function observeStationConditions(
   return conditions
 }
 
-function isUnfinishedJob(job: { readonly status: string } | null): boolean {
+export function isUnfinishedJob(job: { readonly status: string } | null): boolean {
   return job !== null && job.status !== 'completed'
 }
 
@@ -343,7 +343,11 @@ function closeOrder(record: WatchedRecord): number {
   return record.clearedAt ?? 0
 }
 
-function compareKeys(left: { readonly key: string }, right: { readonly key: string }): number {
+/** Orders conditions by ascending key. */
+export function compareKeys(
+  left: { readonly key: string },
+  right: { readonly key: string },
+): number {
   return left.key < right.key ? -1 : left.key > right.key ? 1 : 0
 }
 

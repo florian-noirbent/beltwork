@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 
+/** The tick of what moves between two snapshots: mining and factory progress, craft on the map. */
+export const LIVE_PROGRESS_TICK_MS = 250
+
 /**
  * Re-read every `tickMs` while `isActive`. While inactive it keeps the last value and runs no
  * timer.

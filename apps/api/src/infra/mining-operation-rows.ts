@@ -9,7 +9,7 @@ import type { miningOperations } from '../db/schema.js'
 type MiningOperationRow = typeof miningOperations.$inferSelect
 
 /** With the template of the operation's asteroid, joined from `asteroid`. */
-type StoredMiningOperation = Pick<
+export type StoredMiningOperation = Pick<
   MiningOperationRow,
   | 'id'
   | 'asteroidId'

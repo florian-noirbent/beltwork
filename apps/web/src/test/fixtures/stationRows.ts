@@ -45,7 +45,6 @@ export function buildStationPanelContext(
     miningRigCapacity: 1,
     activeMiningOperations: [],
     stationStatus: buildStationStatusRow(),
-    uiNowMs: Date.now(),
     isActionPending: false,
     actionError: null,
     onBuildBuilding: vi.fn(async () => {}),

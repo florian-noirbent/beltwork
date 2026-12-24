@@ -3,7 +3,7 @@ import type { MarketTrip } from '../features/market/marketModels'
 import { useMarketFeed } from '../features/market/useMarketFeed'
 import { findMapElement, placeCycler, withPlacedCycler } from '../features/station/mapElements'
 import { useStation } from '../features/station/useStation'
-import { useNowMs } from '../hooks/useNowMs'
+import { LIVE_PROGRESS_TICK_MS, useNowMs } from '../hooks/useNowMs'
 import type { MapElement, MapElementRef, MapWorldBounds } from '../types/app'
 import { CanvasElementList } from '../components/CanvasElementList'
 import { mapElementKey, mapElementListItems, mapElementRef } from './map/mapElementList'
@@ -29,7 +29,6 @@ import type { AmbientFocus } from './map/render/ambient'
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
 const NO_TRIPS: readonly MarketTrip[] = []
-const FREIGHTER_TICK_MS = 250
 
 function clampToWorld(
   offset: CameraOffset,
@@ -54,8 +53,7 @@ export function MapPage() {
     activeMiningOperations,
     mapError,
     isMapLoading,
-    playerAnchor,
-    uiNowMs,
+    playerStation,
     selectedElementRef,
     setSelectedElementRef,
     clearSelectedElement,
@@ -82,8 +80,8 @@ export function MapPage() {
   } = useCanvasCamera({
     scene: mapSnapshot.worldBounds,
     getInitialView: (size) =>
-      playerAnchor && !isMapLoading
-        ? initialMapView(size, playerAnchor, mapSnapshot.scanArea?.rangeUnits ?? null)
+      playerStation && !isMapLoading
+        ? initialMapView(size, playerStation, mapSnapshot.scanArea?.rangeUnits ?? null)
         : null,
     clampOffset: clampToWorld,
   })
@@ -138,7 +136,11 @@ export function MapPage() {
     () => new Map(mapSnapshot.hubs.map((hub) => [hub.id, { x: hub.x, y: hub.y }])),
     [mapSnapshot.hubs],
   )
-  const freighterNowMs = useNowMs(hasActiveFreighterTrip(trips), FREIGHTER_TICK_MS)
+  // The clock of the rigs and the freighters, which stops while none is out.
+  const craftNowMs = useNowMs(
+    activeMiningOperations.length > 0 || hasActiveFreighterTrip(trips),
+    LIVE_PROGRESS_TICK_MS,
+  )
 
   const asteroidById = useMemo(
     () =>
@@ -200,24 +202,24 @@ export function MapPage() {
     }
 
     drawMiningOperationOverlays(context, camera, {
-      playerStation: playerAnchor,
+      playerStation,
       operations: activeMiningOperations,
       asteroidById,
-      nowMs: uiNowMs,
+      nowMs: craftNowMs,
     })
 
     drawFreighterTripOverlays(context, camera, {
-      playerStation: playerAnchor,
+      playerStation,
       trips,
       hubById,
-      nowMs: freighterNowMs,
+      nowMs: craftNowMs,
     })
   }, [
     activeMiningOperations,
     asteroidById,
     canvasSize,
+    craftNowMs,
     elements,
-    freighterNowMs,
     hubById,
     hoveredElementRef,
     imageVersion,
@@ -226,11 +228,10 @@ export function MapPage() {
     mapSnapshot.worldBounds,
     offset,
     placedCycler,
-    playerAnchor,
+    playerStation,
     scale,
     selectedElementRef,
     trips,
-    uiNowMs,
   ])
 
   function toWorldCoordinates(clientX: number, clientY: number) {

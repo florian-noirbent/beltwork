@@ -63,6 +63,10 @@ export function fuelMillionths(station: FuelHolder, resourceKey: string): bigint
   )
 }
 
+export function isDry(amount: number, remainderMillionths: number): boolean {
+  return amount === 0 && remainderMillionths === 0
+}
+
 /** None of the resources it consumes is dry (ADR-0007, section 6). */
 export function isBuildingSupplied(
   station: FuelHolder,
@@ -70,7 +74,11 @@ export function isBuildingSupplied(
   consumption: ConsumptionRules,
 ): boolean {
   return (consumption.get(buildingType) ?? []).every(
-    (rate) => fuelMillionths(station, rate.resourceKey) > 0n,
+    ({ resourceKey }) =>
+      !isDry(
+        station.inventory.get(resourceKey) ?? 0,
+        station.consumptionRemainders.get(resourceKey) ?? 0,
+      ),
   )
 }
 
@@ -91,7 +99,7 @@ export function burnFor(
   for (const [resourceKey, rate] of burnRates(station.buildings, rules.consumption)) {
     const amount = station.inventory.get(resourceKey) ?? ZERO_QUANTITY
     const remainderMillionths = station.consumptionRemainders.get(resourceKey) ?? 0
-    if (amount === 0 && remainderMillionths === 0) {
+    if (isDry(amount, remainderMillionths)) {
       continue
     }
     const after = consumeContinuously({ amount, remainderMillionths }, rate, elapsedMs)

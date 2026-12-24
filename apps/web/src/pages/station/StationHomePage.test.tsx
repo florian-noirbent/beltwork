@@ -52,7 +52,6 @@ beforeEach(() => {
 function buildBaseState(overrides: Partial<StationContextValue> = {}) {
   return buildStationContextValue({
     playerStation: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
-    playerAnchor: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
     buildableBuildings: [
       buildBuildableBuildingRow({ id: 'fusion_reactor', name: 'Fusion Reactor', cost: [] }),
       buildBuildableBuildingRow({ id: 'life_support', name: 'Life Support', cost: [] }),

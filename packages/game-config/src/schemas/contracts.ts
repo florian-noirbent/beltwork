@@ -72,7 +72,7 @@ const sinkFaucetTargetSchema = z
     }
   })
 
-/** Cross-file rules live in `references.ts`. */
+/** Cross-file rules live in `rules/contracts.ts`. */
 export const contractsConfigSchema = z
   .strictObject({
     /** In thousandths of the reference value. */
