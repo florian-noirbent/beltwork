@@ -9,18 +9,18 @@ import type {
   summariseAiCalls,
 } from './console-queries.js'
 
-/** The pages of the operator console, as HTML without scripts. */
+/** HTML without scripts. */
 
 type Rows<Query extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<Query>>
 type SessionDetail = NonNullable<Rows<typeof readSession>>
 type AiCallRow = SessionDetail['calls'][number]
 type ActionRow = SessionDetail['actions'][number]
 
-/** Outcomes and statuses that need no attention. */
+/** They need no attention. */
 const GOOD = new Set(['ok', 'completed', 'active'])
 const QUIET = new Set(['skipped', 'running', 'interrupted', 'retired', 'budget'])
 
-/** The style sheet of every page, served at `/style.css`. */
+/** Served at `/style.css`. */
 export const CONSOLE_STYLE = `
 :root{color-scheme:light dark;--line:#8884;--dim:#888;--bad:#d33;--good:#2a8a4a}
 body{font:14px/1.5 system-ui,sans-serif;margin:0 auto;max-width:1200px;padding:1rem}
@@ -33,7 +33,6 @@ article{border-left:3px solid #58a;margin:1rem 0;padding:.2rem 0 .2rem .9rem}
 dl{display:grid;gap:.2rem 1rem;grid-template-columns:max-content 1fr}dd{margin:0}
 `
 
-/** Wraps the content of a page. */
 export function page(title: string, content: Html): string {
   return `<!doctype html>\n${
     html`<html lang="en">
@@ -55,7 +54,6 @@ export function page(title: string, content: Html): string {
   }`
 }
 
-/** The overview: how the last 24 hours went, then every bot. */
 export function overviewPage(data: {
   readonly bots: Rows<typeof listBots>
   readonly calls: Rows<typeof summariseAiCalls>
@@ -99,7 +97,6 @@ export function overviewPage(data: {
   )
 }
 
-/** The latest model calls of all bots, with what each answered. */
 export function callsPage(calls: Rows<typeof listAiCalls>): string {
   return page(
     'Model calls',
@@ -123,7 +120,6 @@ export function callsPage(calls: Rows<typeof listAiCalls>): string {
   )
 }
 
-/** One bot: what it remembers, what it plans, and its sessions. */
 export function botPage(
   { bot, name, lastSeenAt }: NonNullable<Rows<typeof readBot>>,
   sessions: Rows<typeof listSessionsOfBot>,
@@ -168,7 +164,7 @@ export function botPage(
   )
 }
 
-/** One session as a timeline of model calls and actions, in the order they happened. */
+/** Model calls and actions in the order they happened. */
 export function sessionPage({ session, name, profileId, actions, calls }: SessionDetail): string {
   const entries = [
     ...calls.map((call) => ({ at: call.startedAt.getTime(), content: aiCallEntry(call) })),

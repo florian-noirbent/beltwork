@@ -34,9 +34,6 @@ export type OldRowsCleanupScheduleReport = {
 /**
  * Creates the row of the cleanup event if it is missing, due at once (the database time). A step
  * of the world bootstrap. It never moves an existing row, so running it again changes nothing.
- *
- * @param services Database.
- * @returns What it created.
  */
 export async function ensureOldRowsCleanupScheduled(
   services: Pick<AppServices, 'db'>,
@@ -56,9 +53,6 @@ export async function ensureOldRowsCleanupScheduled(
 
 /**
  * One-line summary of the step, for command-line output.
- *
- * @param report Outcome of `ensureOldRowsCleanupScheduled`.
- * @returns For example `Old rows: scheduled the cleanup event.`
  */
 export function describeOldRowsCleanupScheduleReport(report: OldRowsCleanupScheduleReport): string {
   return report.cleanupEvent === 'created'

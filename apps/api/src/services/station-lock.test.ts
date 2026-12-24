@@ -46,13 +46,12 @@ import { getStationSnapshotForPlayer, upgradeStationBuildingForPlayer } from './
 import { testRigCargoUnits } from '../test/testGameConfig.js'
 
 /**
- * Concurrency acceptance tests of the station lock (roadmap item P1-05, ADR-0003 sections 4 and
- * 5): commands and event handlers of one station run strictly one after the other, those of
- * different stations run in parallel, and the lock order leaves no room for a deadlock.
+ * Commands and event handlers of one station run strictly one after the other, those of different
+ * stations in parallel, and the lock order leaves no room for a deadlock (ADR-0003, sections 4 and
+ * 5).
  *
- * A test pauses a transaction at a chosen point (a handler wrapped to wait for a signal, or a
- * held row lock) and then reads PostgreSQL's lock wait graph to prove that the other transaction
- * waits for it. Nothing sleeps for a fixed time.
+ * A test pauses a transaction at a chosen point and reads PostgreSQL's lock wait graph to prove
+ * that the other one waits for it. Nothing sleeps for a fixed time.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -63,9 +62,8 @@ type TestStation = TestMiningStation
 const SCANNER_SLOT = 3
 
 /**
- * The game's handler registry, with the handler of `eventType` wrapped so that `beforeHandle` runs
- * first, inside the handler's transaction, after the processor took the station lock and claimed
- * the row.
+ * `beforeHandle` runs first in the handler's transaction, after the processor took the station lock
+ * and claimed the row.
  */
 function registryWithHook(
   eventType: string,
@@ -95,27 +93,20 @@ function registryWithHook(
   }
 }
 
-/**
- * `registryWithHook` for the wake handler, which brings a rig to its asteroid: since roadmap item
- * `P5-09` the station simulation ends the phases of an operation, at the station's wake.
- */
+/** For the wake handler, which brings a rig to its asteroid. */
 function registryWithArrivalHook(
   beforeHandle: (context: StationDomainEventContext<AppServices>) => Promise<void>,
 ): DomainEventHandlerRegistry<AppServices> {
   return registryWithHook(STATION_WAKE_EVENT_TYPE, beforeHandle)
 }
 
-/**
- * Gives a station seeded by `seedMiningStation` what an upgrade of its docks needs: the scanner
- * that the docks require (`scanner_survey:1` in `buildings.json`) and the resources of the cost
- * ({@link TEST_UPGRADE_FUNDS}). The seeded station holds neither.
- */
+/** The scanner that the docks require and the resources of the cost. */
 async function prepareDocksUpgrade(station: TestStation): Promise<void> {
   await insertBuilding(station.stationId, 'scanner_survey', SCANNER_SLOT)
   await setStationInventory(station.stationId, TEST_UPGRADE_FUNDS)
 }
 
-/** Starts an upgrade of the station's docks at the clock time and returns its wake row. */
+/** Returns the station's wake row. */
 async function upgradeDocks(services: AppServices, station: TestStation) {
   await prepareDocksUpgrade(station)
   await upgradeStationBuildingForPlayer(services, station.playerId, {
@@ -191,7 +182,6 @@ async function selectArrivalOutcomes(stationId: string) {
   return rows.map((row) => (row.metadataJson as { outcome?: string }).outcome)
 }
 
-/** Records when a promise settles, so a test can check that work has not finished yet. */
 function track<T>(promise: Promise<T>) {
   const state = { settled: false }
   const tracked = promise.finally(() => {
@@ -240,9 +230,8 @@ describe('station lock', () => {
       expect(await processing).toBe('processed')
       await recall?.promise
 
-      // The handler ran first: the rig started mining at the arrival time. The recall came after
-      // it and turned the mining rig around at the same instant. The station's one wake row is
-      // due at the rig's return.
+      // The handler ran first and the rig started mining at the arrival time. The recall then
+      // turned it around at the same instant.
       expect(await selectArrivalOutcomes(station.stationId)).toEqual(['started_mining'])
       expect(await selectOperation(operationId)).toMatchObject({
         status: 'returning',
@@ -263,9 +252,9 @@ describe('station lock', () => {
       const services = createTestServices({ clock: requestClock })
       const { operationId, arrival } = await launchRig(services, station, asteroidId)
 
-      // The recall comes 5 seconds after the launch, inside the window in which the rig is called
-      // back at once, so the station has nothing left to wake for and its wake row is deleted. The
-      // worker reaches the wake at its due time, on a clock of its own.
+      // The recall comes inside the window in which the rig is called back at once, so the station
+      // has nothing left to wake for and its wake row is deleted. The worker reaches the wake at
+      // its due time, on a clock of its own.
       requestClock.advance(5_000)
       expect(arrival.dueAt.getTime()).toBeGreaterThan(requestClock.now().getTime())
       const workerServices = createTestServices({ clock: createTestClock(arrival.dueAt) })
@@ -375,9 +364,8 @@ describe('station lock', () => {
         await waitUntilBlockedBy(settle.pid)
         expect(logout.state.settled).toBe(false)
 
-        // The journal row references the player, so its insert needs the player's row. Had the
-        // deletion locked that row before the station, this insert would wait for the deletion
-        // while the deletion waits for the station: a deadlock, which PostgreSQL would abort.
+        // The insert needs the player's row. Had the deletion locked that row before the station,
+        // the two would wait for each other.
         await settle.query(
           `insert into player_journal_entries
              (player_id, station_id, event_type, importance, description, occurred_at)
@@ -629,9 +617,8 @@ describe('station lock', () => {
       clock.set(wake.dueAt)
       const workerServices = createTestServices({ clock })
 
-      // Pause the read in step 5, before it writes the wake row: it holds the station lock and
-      // has not locked the wake row yet, so the row is free for a worker that would claim it
-      // before the station lock.
+      // Pause the read before it writes the wake row: it holds the station lock and not the wake
+      // row, which is free for a worker that would claim it before the station lock.
       const readAtWakeWrite = createDeferred<number>()
       const readMayGo = createDeferred()
       const readServices = createTestServices({
@@ -649,9 +636,8 @@ describe('station lock', () => {
       let processing: Promise<string> | undefined
       try {
         const readPid = await readAtWakeWrite.promise
-        // The worker asks for the station lock first and waits there, holding nothing. Had it
-        // claimed the wake row first, the read's write of that row would now wait for the worker
-        // while the worker waits for the read: a deadlock.
+        // The worker waits for the station lock holding nothing. Had it claimed the wake row first,
+        // the read and the worker would wait for each other.
         processing = processDueDomainEventById(workerServices, wake.id)
         await waitUntilBlockedBy(readPid)
       } finally {

@@ -2,13 +2,9 @@ import { useEffect, useRef } from 'react'
 import { useAnimationLoop } from './useAnimationLoop'
 
 /**
- * The ambient light of the app: a slow nebula drawn by one WebGL fragment shader over the page
- * background art. It is drawn at a third of the screen's resolution (the nebula is soft, so the
- * upscale costs nothing visible), at most 24 times a second, and not at all while the tab is
- * hidden. Under `prefers-reduced-motion` it holds still. Without WebGL nothing is drawn and the
- * CSS background shows alone.
- *
- * It is decoration: it lets the pointer through and is hidden from assistive technology.
+ * The ambient light of the app: a slow nebula drawn by one WebGL fragment shader at a third of the
+ * screen's resolution, at most 24 times a second, and not at all while the tab is hidden. Without
+ * WebGL the CSS background shows alone.
  */
 
 const VERTEX_SHADER = `
@@ -76,11 +72,9 @@ void main() {
 }
 `
 
-/** Share of the screen's resolution the shader runs at. */
 const RESOLUTION_SCALE = 0.33
 
 type AmbientBackdropProps = {
-  /** How strongly the nebula shows, from 0 to 1. */
   strength: number
 }
 

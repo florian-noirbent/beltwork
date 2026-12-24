@@ -8,9 +8,8 @@ type CatalogProviderProps = {
 }
 
 /**
- * Loads the game catalog once, and renders its children only when it is ready, so every page
- * below it can read names and icons with `useCatalog`. While the catalog loads it shows a status
- * line; when the request fails it shows the failure with a retry button.
+ * Renders its children only when the catalog is ready, so every page below it can read it with
+ * `useCatalog`.
  */
 export function CatalogProvider({ children }: CatalogProviderProps) {
   const [state, setState] = useState<CatalogState>({ status: 'loading' })

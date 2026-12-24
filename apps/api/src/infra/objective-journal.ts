@@ -49,9 +49,6 @@ export function journalMatchCondition(row: JournalRowColumns, match: JournalEntr
  * It holds the client it reads with, and no state of its own.
  */
 export class DrizzleObjectiveJournal implements ObjectiveJournalReader {
-  /**
-   * @param db Client the statement runs on, outside any transaction of the caller.
-   */
   constructor(private readonly db: Database) {}
 
   async firstMatchedAt(

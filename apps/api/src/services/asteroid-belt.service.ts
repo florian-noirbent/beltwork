@@ -58,29 +58,16 @@ export type AsteroidBeltReport = {
 /**
  * The seed of a top-up: the belt seed of the config and the top-up's instant, so a top-up that is
  * retried at the same `due_at` draws the same numbers.
- *
- * @param beltSeed `asteroid_spawn_rules.seed` of `gameconfig/map.json`.
- * @param at Instant of the top-up.
- * @returns `<belt seed>:<instant in milliseconds since the epoch>`.
  */
 export function asteroidBeltTopUpSeed(beltSeed: string, at: Date): string {
   return `${beltSeed}:${String(at.getTime())}`
 }
 
 /**
- * Tops the belt up inside the caller's transaction. It first takes the `asteroidBeltTopUp`
- * advisory lock (`db/advisory-locks.ts`), so concurrent top-ups are serialized: two cannot both
- * see the belt below target and overfill it, and the second sees the asteroids of the first. It
- * reads the active stations (`isActiveStation`: a hidden one neither keeps asteroids away nor gets
- * the guarantee) and the asteroids of the map (`isOnMap`: a depleted one keeps its place only while
- * a rig is out for it) without a lock and inserts the new asteroids, dated at `at`. It locks no station and no asteroid row (ADR-0003, section 5). When the guarantee is off
- * and the belt is at or above target, it reads only the count and inserts nothing, so running it
- * again changes nothing.
- *
- * @param tx Transaction of the caller.
- * @param catalog Validated game catalog.
- * @param at Instant of the top-up: it seeds the placement and dates the new asteroids.
- * @returns What the top-up did.
+ * The advisory lock serializes concurrent top-ups, so two cannot both see the belt below target and
+ * overfill it. It locks no station and no asteroid row (ADR-0003, section 5). Only the asteroids of
+ * the map count (`isOnMap`): a depleted one keeps its place only while a rig is out for it. A hidden
+ * station neither keeps asteroids away nor gets the guarantee.
  */
 export async function topUpAsteroidBeltInTransaction(
   tx: Tx,
@@ -157,10 +144,6 @@ export async function topUpAsteroidBeltInTransaction(
 /**
  * Tops the belt up in a transaction of its own (`topUpAsteroidBeltInTransaction`). The world
  * bootstrap and `npm run asteroids:generate` call it.
- *
- * @param services Database and catalog.
- * @param at Instant of the top-up: it seeds the placement and dates the new asteroids.
- * @returns What the top-up did.
  */
 export function topUpAsteroidBelt(
   services: AsteroidBeltServices,
@@ -171,10 +154,6 @@ export function topUpAsteroidBelt(
 
 /**
  * One-line summary of a top-up, for command-line output.
- *
- * @param report Outcome of a top-up.
- * @returns For example `Asteroid belt: generated 12, non-depleted 200/200.`, with what the
- *   guarantee placed and what found no room when there is any.
  */
 export function describeAsteroidBeltReport(report: AsteroidBeltReport): string {
   const after = report.before + report.generated
@@ -206,9 +185,6 @@ export type AsteroidBeltScheduleReport = {
  * with the payload `{ "trigger": "schedule" }`. A step of the world bootstrap. Its
  * `idempotency_key` is the event type, so the unique index keeps the world at one such row when
  * two runs overlap, and it never moves an existing row.
- *
- * @param services Database.
- * @returns What it created.
  */
 export async function ensureAsteroidBeltTopUpScheduled(
   services: AsteroidBeltScheduleServices,
@@ -228,9 +204,6 @@ export async function ensureAsteroidBeltTopUpScheduled(
 
 /**
  * One-line summary of the schedule step, for command-line output.
- *
- * @param report Outcome of `ensureAsteroidBeltTopUpScheduled`.
- * @returns For example `Asteroid belt: scheduled the top-up event.`
  */
 export function describeAsteroidBeltScheduleReport(report: AsteroidBeltScheduleReport): string {
   return report.topUpEvent === 'created'
@@ -244,9 +217,6 @@ export function describeAsteroidBeltScheduleReport(report: AsteroidBeltScheduleR
  * command that is retried asks once. The row is new, so the insert waits for no lock, and the
  * caller may hold a station lock and an asteroid lock (ADR-0003, section 5); the top-up itself runs
  * later, in the worker, without them.
- *
- * @param tx Transaction of the command that triggers the top-up.
- * @param request The trigger, the asteroid or station, and the instant of the command.
  */
 export async function requestAsteroidBeltTopUp(
   tx: Tx,

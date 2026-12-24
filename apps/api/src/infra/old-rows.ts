@@ -13,11 +13,6 @@ import { journalMatchCondition } from './objective-journal.js'
 
 /**
  * Deletes sessions that expired or were revoked before an instant.
- *
- * @param tx Transaction of the caller.
- * @param endedBefore Sessions that ended before it are deleted.
- * @param limit Most sessions to delete.
- * @returns How many were deleted.
  */
 export function deleteEndedSessions(tx: Tx, endedBefore: Date, limit: number): Promise<number> {
   return deleteUnlockedRows(tx, sessions, {
@@ -30,10 +25,6 @@ export function deleteEndedSessions(tx: Tx, endedBefore: Date, limit: number): P
  * Deletes the oldest journal entries dated before an instant. Of each player, it keeps the first
  * entry of every match of `keepFirstOf`: an objective is done from that entry, at its date
  * (`DrizzleObjectiveJournal`), so it must never go.
- *
- * @param tx Transaction of the caller.
- * @param options The instant, the matches whose first entry is kept, and the most entries to delete.
- * @returns How many were deleted.
  */
 export async function deleteOldJournalEntries(
   tx: Tx,
@@ -80,11 +71,6 @@ export async function deleteOldJournalEntries(
  * only the active operations are ever read. The children go first, in statements that skip locked
  * rows: the cascade of the foreign key would wait for the deletion of a player. An asteroid that
  * keeps a child stays for the next run.
- *
- * @param tx Transaction of the caller.
- * @param depletedBefore Asteroids whose units last changed before it are deleted.
- * @param limit Most asteroids to delete.
- * @returns How many asteroids and operations were deleted.
  */
 export async function deleteDepletedAsteroids(
   tx: Tx,

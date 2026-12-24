@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { nonNegativeNumberSchema, positiveIntSchema, textSchema } from './common.js'
 
-/** Rectangle that holds every station, hub and asteroid, in world units. */
 const worldBoundsSchema = z
   .strictObject({
     min_x: z.number().int(),
@@ -19,65 +18,50 @@ const worldBoundsSchema = z
   })
 
 const spawnConstraintsSchema = z.strictObject({
-  /** Minimum distance between a new asteroid and any station. */
+  /** Between a new asteroid and any station. */
   min_station_to_asteroid_distance: nonNegativeNumberSchema,
-  /** Minimum distance between two asteroids. */
   min_asteroid_separation: nonNegativeNumberSchema,
-  /**
-   * Minimum distance between a hub of `hubs.json` and any new station or asteroid. A reference
-   * rule checks that the hubs leave room for placement with it.
-   */
+  /** Between a hub and any new station or asteroid. */
   min_hub_distance: nonNegativeNumberSchema,
 })
 
 const stationSpawnRulesSchema = z.strictObject({
   mode: z.literal('random'),
-  /** Minimum distance between a new station and existing stations. */
+  /** Between a new station and existing stations. */
   avoid_overlap_radius: nonNegativeNumberSchema,
   /**
-   * Minimum distance between a new station and every side of the world, in whole world units, so
-   * that little of its scan range lies outside the world. A reference rule checks that the area it
-   * leaves has room for stations.
+   * Between a new station and every side of the world, so that little of its scan range lies
+   * outside.
    */
   min_border_distance: z.number().int().nonnegative(),
 })
 
-/**
- * When a station counts as inactive: it leaves the map and frees its place until its player
- * connects again.
- */
+/** An inactive station leaves the map until its player connects again. */
 const inactiveStationsSchema = z.strictObject({
-  /** Days without a connection of the player after which their station is hidden. */
+  /** Days without a connection. */
   hide_after_days: positiveIntSchema,
 })
 
 /**
- * The station scan guarantee (roadmap item `P5-04`): when
- * `enabled`, every belt top-up first places new asteroids so that each station has at least
- * `min_asteroids` asteroids that are not depleted within the level 1 scan range of the scanner.
+ * Every belt top-up first gives each station `min_asteroids` asteroids within the level 1 scan
+ * range.
  */
 const stationScanGuaranteeSchema = z.strictObject({
-  /** Whether the top-up keeps the guarantee. */
   enabled: z.boolean(),
-  /** Asteroids that are not depleted that each station keeps within its level 1 scan range. */
   min_asteroids: positiveIntSchema,
 })
 
 const asteroidSpawnRulesSchema = z.strictObject({
   template_selection: z.literal('weighted_random'),
-  /**
-   * Number of asteroids that are not depleted that every belt top-up (the world bootstrap and the
-   * world-scoped event `world.asteroid_belt.top_up.v1`) brings the belt up to.
-   */
+  /** What every belt top-up brings the belt up to. */
   target_non_depleted_asteroids: positiveIntSchema,
-  /** With the instant of a top-up, it seeds the random source that places its new asteroids. */
+  /** With the instant of a top-up, it seeds the placement of the new asteroids. */
   seed: textSchema,
-  /** Time between two scheduled top-ups, in seconds. A depletion also triggers one at once. */
+  /** A depletion also triggers a top-up at once. */
   top_up_interval_sec: positiveIntSchema,
   station_scan_guarantee: stationScanGuaranteeSchema,
 })
 
-/** Schema of `gameconfig/map.json`: shared world bounds and spawn constraints. */
 export const mapConfigSchema = z.strictObject({
   coordinate_system: z.literal('cartesian_2d'),
   world_bounds: worldBoundsSchema,

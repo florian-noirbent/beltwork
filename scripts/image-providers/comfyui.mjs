@@ -21,8 +21,8 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const WORKFLOW_DIR = path.join(__dirname, 'comfyui-workflows')
 
-// One preset per model family. `checkpoint` is the classic all-in-one checkpoint graph
-// (SDXL, SD3.5). The others load a diffusion model, text encoder and VAE separately.
+// One per model family. `checkpoint` is the all-in-one checkpoint graph (SDXL, SD3.5); the others
+// load a diffusion model, text encoder and VAE separately.
 const COMFY_WORKFLOW_PRESETS = {
   checkpoint: {
     template: 'checkpoint.json',
@@ -44,7 +44,7 @@ const COMFY_WORKFLOW_PRESETS = {
   'flux3-klein': {
     template: 'flux3-klein.json',
     defaults: { steps: 15, cfg: 1, samplerName: 'er_sde', scheduler: 'simple' },
-    // Same Qwen3-VL 4B text encoder as Krea 2; the VAE is ae.safetensors of the BFL repo.
+    // The same Qwen3-VL 4B text encoder as Krea 2; the VAE is ae.safetensors of the BFL repo.
     clip: 'qwen3vl_4b_fp8_scaled.safetensors',
     vae: 'flux3-klein-ae.safetensors',
   },
@@ -99,8 +99,8 @@ export function resolveComfyWorkflow(checkpoint, workflow, styleReference) {
   return 'checkpoint'
 }
 
-// Adds a background removal pass in front of the SaveImage node: the model returns the subject
-// mask, and JoinImageWithAlpha takes the transparent part, hence the InvertMask.
+// In front of the SaveImage node. The model returns the subject mask, and JoinImageWithAlpha takes
+// the transparent part, hence the InvertMask.
 function addBackgroundRemoval(promptGraph, modelName) {
   const saveEntry = Object.entries(promptGraph).find(([, node]) => node.class_type === 'SaveImage')
   if (!saveEntry) {
@@ -211,9 +211,8 @@ export function createComfyUIProvider(config) {
     config.workflow,
     config.styleReference,
   )
-  // One provider can serve a whole batch (generate-assets-openai.mjs makes one per run), so each
-  // call takes the next seed: images of the same prompt, such as the variants of an asteroid
-  // template, come out different. `spec.seed` overrides it.
+  // Each call takes the next seed, so images of the same prompt, such as the variants of an
+  // asteroid template, come out different. `spec.seed` overrides it.
   let generateCount = 0
   const preset = COMFY_WORKFLOW_PRESETS[workflowName]
   const workflowTemplatePromise = loadWorkflowTemplate(preset)

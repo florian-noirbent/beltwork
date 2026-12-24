@@ -3,17 +3,14 @@ import { IDEMPOTENCY_KEY_HEADER, type RouteContract } from '@beltwork/contracts'
 import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 
-/** How the requests of one bot are sent. */
 type InjectedGameApiOptions = {
-  /** The API's server, which need not listen. */
+  /** It need not listen. */
   readonly app: Pick<FastifyInstance, 'inject'>
-  /** The `Cookie` header of the bot's session. */
   readonly cookie: string
-  /** The client address the rate limits count the bot under. */
+  /** The address the rate limits count the bot under. */
   readonly remoteAddress: string
 }
 
-/** The inputs of a request as this adapter reads them, whatever the route. */
 type AnyInputs = {
   readonly params?: Readonly<Record<string, unknown>>
   readonly query?: Readonly<Record<string, unknown>>
@@ -21,14 +18,8 @@ type AnyInputs = {
 }
 
 /**
- * The game API over requests injected into the process's own Fastify instance (`app.inject`):
- * the same routes, validation, locks and rate limits as a browser's request, without a socket.
- *
- * It knows no route: the method, the path, the inputs and the answers all come from the contract,
- * so a route added later works as it is.
- *
- * @param options The server, the session cookie and the client address.
- * @returns The game API of one bot.
+ * Injects requests into the process's own Fastify instance: the same routes, validation, locks and
+ * rate limits as a browser's request, without a socket.
  */
 export function createInjectedGameApi(options: InjectedGameApiOptions): GameApi {
   return {
@@ -66,7 +57,6 @@ export function createInjectedGameApi(options: InjectedGameApiOptions): GameApi 
   }
 }
 
-/** Fills the `:name` segments of a path pattern. */
 function buildPath(pattern: string, params: AnyInputs['params'] = {}): string {
   return pattern.replace(/:([A-Za-z]\w*)/g, (_segment, name: string) => {
     const value = params[name]
@@ -77,7 +67,7 @@ function buildPath(pattern: string, params: AnyInputs['params'] = {}): string {
   })
 }
 
-/** The text of a path or query value. An object has none that a route could read. */
+/** Throws for an object, which no route could read. */
 function scalarText(name: string, value: unknown): string {
   if (typeof value === 'string') {
     return value
@@ -88,7 +78,7 @@ function scalarText(name: string, value: unknown): string {
   throw new Error(`the parameter ${name} is not a text, a number or a boolean`)
 }
 
-/** Writes a query string, with one pair per item of a list and none for an `undefined` value. */
+/** One pair per item of a list, none for `undefined`. */
 function buildQuery(query: AnyInputs['query'] = {}): string {
   const search = new URLSearchParams()
   for (const [name, value] of Object.entries(query)) {
@@ -103,12 +93,8 @@ function buildQuery(query: AnyInputs['query'] = {}): string {
 }
 
 /**
- * The client address of a bot, so that each bot has rate-limit budgets of its own like each
- * player's home. The limiter counts an IPv6 client by its first 64 bits, so the address is a
- * unique local one (`fd00::/8`, never routed) whose first 64 bits come from the player id.
- *
- * @param playerId The bot's player id, a UUID.
- * @returns The address.
+ * Gives each bot rate-limit budgets of its own. The limiter counts an IPv6 client by its first 64
+ * bits, so these come from the player id, in the unique local range `fd00::/8`.
  */
 export function botRemoteAddress(playerId: string): string {
   const hex = `fd${playerId.replaceAll('-', '').slice(0, 14)}`

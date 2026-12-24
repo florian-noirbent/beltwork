@@ -4,25 +4,22 @@ import type { AppLogger } from '../types/api.js'
 import { isAuthorizedScrape } from './metrics-auth.js'
 import { PROMETHEUS_CONTENT_TYPE, type MetricsRegistry } from './metrics-registry.js'
 
-/** Path at which a metrics server answers, the same as the API's `GET /metrics`. */
+/** The same as the API's. */
 export const METRICS_PATH = '/metrics'
 
 type MetricsServerOptions = {
   registry: Pick<MetricsRegistry, 'render'>
-  /** Port to listen on. `0` picks a free port (tests). */
+  /** `0` picks a free port. */
   port: number
-  /** Address to listen on. Defaults to every interface. */
+  /** Every interface by default. */
   host?: string
-  /** `METRICS_TOKEN`: when set, a scrape must send it as a bearer token. */
+  /** When set, a scrape must send it as a bearer token. */
   token: string | undefined
   logger: AppLogger
 }
 
-/** A running metrics server. */
 export type MetricsServer = {
-  /** The port it listens on. */
   port: number
-  /** Stops listening and closes its connections. */
   close: () => Promise<void>
 }
 
@@ -32,19 +29,9 @@ function sendJson(response: ServerResponse, status: number, body: object): void 
 }
 
 /**
- * Starts a plain HTTP server that answers `GET /metrics` with the registry's metrics, for a
- * process that has no HTTP server of its own: the worker. It answers like the API's route: `401
- * {"error":"unauthorized"}` without the token, `404 {"error":"not_found"}` on any other method or
- * path. A failed render answers `500 {"error":"internal_error"}` and is logged.
- *
- * It uses `node:http` rather than Fastify, since it serves one route with no input. Nothing a
- * request sends can end the process: the path is compared as text (a request target such as `//`
- * is not a URL that `new URL` parses), any error of `answer` is logged and answered `500`, and an
- * error of the listening server (no file descriptor left for a connection, for example) is
- * logged as `metrics_server_error`.
- *
- * @param options Registry, port, host, token and logger.
- * @returns The server, once it listens.
+ * Serves `GET /metrics` for a process without an HTTP server of its own. Nothing a request sends
+ * can end the process: the path is compared as text, since `new URL` throws for a target such as
+ * `//`.
  */
 export async function startMetricsServer(options: MetricsServerOptions): Promise<MetricsServer> {
   const { registry, token, logger } = options

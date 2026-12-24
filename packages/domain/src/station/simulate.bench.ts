@@ -10,22 +10,10 @@ import type { StationState } from './state.js'
 import { nextWakeAt, STATION_WAKE_WINDOW_MS } from './wake.js'
 
 /**
- * Settles 30 simulated days of a station whose refinery makes polymer parts and whose assembler
- * turns them into coolant packs, both continuously and with inputs for the whole time (ADR-0006,
- * Consequences: cost grows with cycles). Run it with `npm run bench -w @beltwork/domain`. The
- * roadmap item `P3-02` asks for well under 50 ms per settle. It also times the wake look-ahead
- * that every settle of such a station runs (`nextWakeAt`, roadmap item `P3-08`).
- *
- * The inputs of 30 days take far more room than a storage of the config holds, so the bench
- * gives its storage building a capacity of 10 000 m3: every start checks the capacity (ADR-0007,
- * section 8), and the check never blocks. A reactor and life support burn water the whole time
- * (ADR-0007, section 6), and the assembler takes water as an input, so the fast path burns between
- * every two cycle ends and looks for the dry instant after each of them. Every start reads the
- * station efficiency factor (ADR-0007, section 7). Radiators at level 10 dissipate the heat of both
- * factories at level 10 and the reactor covers their draw, so the factor stays at full speed and
- * the bench runs the most cycles that the factories can run. With radiators at level 7 the factor
- * of the factories at level 10 is 937: the fast path then computes the factor at every start, for
- * nearly as many cycles, which is its most expensive case.
+ * Settles 30 simulated days of a station with two chained continuous factories (`npm run bench -w
+ * @beltwork/domain`). Storage is oversized so that no start is blocked. With radiators at level 10
+ * the factor stays at full speed, which gives the most cycles. At level 7 it is 937, so the fast
+ * path computes the factor at every start, its most expensive case.
  */
 const START = Date.UTC(2027, 0, 1)
 const THIRTY_DAYS_MS = 30 * 24 * 3_600_000
@@ -50,10 +38,6 @@ function pending(blueprintId: string): FactoryJob {
   }
 }
 
-/**
- * The chained station at a level of both factories and a level of its radiators, after the start
- * pass of its two new jobs.
- */
 function chainedStation(level: number, radiatorsLevel: number): StationState {
   const placed: StationState = {
     id: 'station-1',
@@ -162,10 +146,8 @@ describe.each([
       expect(result.get('simulateStation (fast path)').latency.mean).toBeLessThan(50)
     })
 
-    // The settle use case calls `nextWakeAt` after every settle, reads included (roadmap item
-    // `P3-08`). Neither job of this station ever blocks, so the look-ahead runs to its end, which
-    // from `START`, the start of a wake window, is two whole windows away: its longest case,
-    // and the cost of a settle over that span.
+    // Neither job ever blocks, so the look-ahead runs to its end, two windows away: its longest
+    // case.
     test('finds the wake, two windows ahead, in well under 5 ms', async ({ bench }) => {
       const wake = nextWakeAt(station, rules)
       expect(wake).toBeGreaterThanOrEqual(START + 2 * STATION_WAKE_WINDOW_MS)

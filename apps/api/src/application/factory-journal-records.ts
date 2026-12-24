@@ -4,26 +4,7 @@ import { resolveBlueprintDisplayName, resolveBuildingDisplayName } from './catal
 import { BLOCKED_REASON_TEXT } from './condition-journal-records.js'
 import type { StationJournalRecord } from './ports/station-journal.js'
 
-/**
- * Turns a journal entry of a factory change into the row the player reads: its journal event
- * type, importance, text in the catalog's names, and metadata. A batch that finishes is
- * `important`, like a completed upgrade; a job that becomes blocked is a `warning`, since the
- * factory waits for the player. It is the warning of the job's `factory_blocked` condition; the
- * summary of a job that blocked again and again is `toConditionClearedJournalRecord`'s. A building type or a blueprint that left the config is named by
- * its id.
- *
- * @example
- * // A refinery whose job of Metal Plating ran out of metals at 18:01.
- * toFactoryJournalRecord(entry, catalog)
- * // { eventType: 'station.factory.blocked.v1', importance: 'warning',
- * //   description: 'Refinery stopped Metal Plating: missing inputs.', occurredAt: entry.occurredAt,
- * //   metadata: { building_id: 'b-1', building_type: 'refinery',
- * //               blueprint_id: 'refine_metal_plates', reason: 'missing_inputs' } }
- *
- * @param entry What the simulation recorded.
- * @param catalog Game catalog, for display names.
- * @returns The journal row, dated at the entry's own instant.
- */
+/** A building type or a blueprint that left the config is named by its id. */
 export function toFactoryJournalRecord(
   entry: FactoryBatchFinishedEntry | FactoryBlockedEntry,
   catalog: GameCatalog,

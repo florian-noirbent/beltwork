@@ -3,21 +3,7 @@ import type { GameCatalog } from '@beltwork/game-config'
 import { formatJournalResourceList } from '../catalog-names.js'
 import type { StationJournalRecord } from '../ports/station-journal.js'
 
-/**
- * The journal row of a delivery commit, `station.contract.delivery.committed.v1` (`info`), dated at
- * the commit: the goods delivered, the reward, the meeting with the cycler and the instant the
- * freighter is home (ADR-0011, section 7). The meeting and the return write their own rows
- * (`toStationJournalRecord`). The delivery commit of roadmap item `P6-18` writes it.
- *
- * @example
- * // ADR-0011, section 14.
- * deliveryTripCommittedJournalRecord(trip, catalog).description
- * // 'Freighter left for the Aldrin Cycler: delivering Rig Kits x5, Station Parts x10 for 42000 credits.'
- *
- * @param trip The delivery trip, as committed.
- * @param catalog Game catalog, for display names.
- * @returns The journal row.
- */
+/** Dated at the commit. The meeting and the return write their own rows. */
 export function deliveryTripCommittedJournalRecord(
   trip: DeliveryTrip,
   catalog: GameCatalog,

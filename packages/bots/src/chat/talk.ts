@@ -11,13 +11,12 @@ import { providerJsonSchema } from '../strategy/schema.js'
 import type { ChatClient } from './client.js'
 import { guardMessage } from './guard.js'
 
-/** What one look at the chat changes in the state of the bot. */
+/** What changes in the state of the bot. */
 interface ChatOutcome {
   readonly memory: string
   readonly lastChatMessageId: number | null
 }
 
-/** What one look at the chat reads. */
 interface TalkInput {
   readonly chat: ChatClient
   readonly ask: AskModel
@@ -28,20 +27,17 @@ interface TalkInput {
   readonly character: BotCharacter | null
   readonly memory: string
   readonly lastChatMessageId: number | null
-  /** Reads the station, or answers `null` when it cannot. */
   readonly look: () => Promise<GameView | null>
 }
 
-/** The validated answer of the chat model. */
 interface ChatAnswer {
   readonly message: string | null
   readonly memory_note: string | null
 }
 
 /**
- * One look of a bot at the world chat: it reads the latest messages, asks the chat model, sends the
- * message that passes the guard and keeps the note. It does not ask the model when nobody wrote
- * since its own last message, so that a bot never talks to itself.
+ * One look at the world chat. The model is not asked when nobody wrote since the bot's own last
+ * message, so that a bot never talks to itself.
  */
 export async function talk(input: TalkInput): Promise<ChatOutcome> {
   const {
@@ -107,7 +103,7 @@ export async function talk(input: TalkInput): Promise<ChatOutcome> {
   if (answer === null) {
     return read
   }
-  // A question can wait through several looks, so all since its own last message count.
+  // A question can wait through several looks.
   const answered = messages
     .slice(messages.map(({ is_own }) => is_own).lastIndexOf(true) + 1)
     .map(({ body }) => body)
@@ -120,7 +116,6 @@ function lastIdOf(messages: readonly ChatMessage[], before: number | null): numb
   return last === null || (before !== null && before > last) ? before : last
 }
 
-/** Sends the message of the model when it has one and the guard lets it pass. */
 async function send(
   { chat, actions }: TalkInput,
   message: string | null,
@@ -156,10 +151,7 @@ async function send(
   }
 }
 
-/**
- * Reads the answer of the chat model, or `null` when it holds no JSON object or neither field. A
- * field of the wrong type counts as `null`.
- */
+/** A field of the wrong type counts as `null`. */
 function parseChatAnswer(text: string): ChatAnswer | null {
   const value = readJsonObject(text)
   if (value === null || !('message' in value || 'memory_note' in value)) {

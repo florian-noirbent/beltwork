@@ -1,12 +1,11 @@
 import type { PanelFigure } from './stationPanelFigures'
 
 type PanelFigureListProps = {
-  /** The heading of the figures, such as `Power`; also the list's accessible name. */
+  /** Also the list's accessible name. */
   title: string
   figures: PanelFigure[]
 }
 
-/** A titled list of the figures of a building panel, a warning figure in amber. */
 export function PanelFigureList({ title, figures }: PanelFigureListProps) {
   return (
     <section

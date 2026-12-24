@@ -13,10 +13,8 @@ import { processDueDomainEventsOnce } from './domain-events.service.js'
 import { buildLaunchSupport, placeBuilding } from '../test/stationFixtures.js'
 
 /**
- * The times the mining commands write (roadmap items `P5-01` and `P5-08`): a launch dates its
- * operation and its reservation on the asteroid at the launch instant, and a recall never moves
- * the times of the shared asteroid row or of the player's scan back. `routes/mining.routes.test.ts`
- * covers the outcomes of the commands.
+ * A launch dates its operation and its reservation at the launch instant, and a recall never moves
+ * the times of the shared asteroid row or of the player's scan back.
  */
 describe('mining command times', () => {
   it.runIf(process.env.RUN_DB_TESTS === '1')(

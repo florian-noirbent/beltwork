@@ -13,10 +13,7 @@ import { buildTestServer } from '../test/testServer.js'
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const T0 = TEST_CLOCK_START.getTime()
 
-/**
- * Level 1 of life support in gameconfig/buildings.json: 35 metals, 20 conductors and 80 water, and
- * 140 seconds.
- */
+/** In `gameconfig/buildings.json`. */
 const LIFE_SUPPORT_LEVEL_1 = {
   cost: { metals: 35, conductors: 20, water: 80 },
   durationMs: 140_000,
@@ -26,7 +23,7 @@ const LIFE_SUPPORT_LEVEL_1 = {
  * and 120 * 1.7 = 204 seconds.
  */
 const STORAGE_LEVEL_2 = { cost: { metals: 78, carbon_materials: 39 }, durationMs: 204_000 }
-/** What every test station holds: enough for any job of these tests, and no more. */
+/** Enough for any job of these tests, and no more. */
 const HELD = { carbon_materials: 100, conductors: 100, metals: 200, water: 200 }
 
 type Pilot = {
@@ -91,12 +88,10 @@ async function snapshot(pilot: Pilot): Promise<StationSnapshotResponse> {
   return response.json<StationSnapshotResponse>()
 }
 
-/** The inventory of a snapshot as one record, by resource key. */
 function inventoryOf(station: StationSnapshotResponse): Record<string, number> {
   return Object.fromEntries(station.inventory.map((line) => [line.resource_key, line.amount]))
 }
 
-/** Every amount of `held` less the cost. */
 function minus(held: Record<string, number>, cost: Record<string, number>): Record<string, number> {
   return Object.fromEntries(
     Object.entries(held).map(([key, amount]) => [key, amount - (cost[key] ?? 0)]),
@@ -163,9 +158,8 @@ describe('PATCH /v1/station/buildings/:buildingId with { "action": "cancel" }', 
       const storageId = await placeBuilding(pilot.app, pilot.cookie, 'storage', 2)
       const idle = await snapshot(pilot)
       const before = inventoryOf(idle)
-      // The reactor burns water, so the station changes next when it runs dry. The burn is quiet
-      // (roadmap item P3-08), but running dry writes the warning of the dry water (P4-07), so the
-      // wake row waits for it.
+      // The next change is the instant the reactor runs dry, which writes a warning, so the wake
+      // row waits for it.
       const dryAt = idle.next_change_at
       if (dryAt === null) {
         throw new Error('expected the dry instant of the reactor as the next change')

@@ -22,7 +22,6 @@ type TradeTripEntry =
   | DeliveryTripArrivedEntry
   | DeliveryTripReturnedEntry
 
-/** The earliest instant at which a trade trip of the station changes, or `null`. */
 function earliestTripChange(state: StationState): number | null {
   let earliest: number | null = null
   for (const trip of state.tradeTrips) {
@@ -34,7 +33,6 @@ function earliestTripChange(state: StationState): number | null {
   return earliest
 }
 
-/** Journal entries in time order, and by trip id at one instant, whatever the order of the trips. */
 function byInstantThenTrip(left: TradeTripEntry, right: TradeTripEntry): number {
   if (left.occurredAt !== right.occurredAt) {
     return left.occurredAt - right.occurredAt
@@ -42,10 +40,6 @@ function byInstantThenTrip(left: TradeTripEntry, right: TradeTripEntry): number 
   return left.tripId < right.tripId ? -1 : left.tripId > right.tripId ? 1 : 0
 }
 
-/**
- * Applies the steps of the trips that are due at or before `at` to a working copy of the
- * balances and the inventory.
- */
 class TripSteps {
   walletCredits: number
   transitCredits: number
@@ -58,14 +52,10 @@ class TripSteps {
     this.inventory = new Map(state.inventory)
   }
 
-  /**
-   * The arrival at the hub or at the cycler: what the trip left in transit, net proceeds or the
-   * delivery reward, moves to the wallet.
-   */
   arrive(trip: TradeTrip): TradeTrip {
     const released = tradeTripTransitCredits(trip.lines)
     if (released > this.transitCredits) {
-      // assertStationState keeps the transit balance above what the outbound trips release.
+      // `assertStationState` keeps the transit balance above what the outbound trips release.
       throw new DomainError(
         'invalid_station_state',
         `trade trip ${trip.id} releases ${released} credits, but transit holds ${this.transitCredits}`,
@@ -93,10 +83,7 @@ class TripSteps {
     return { ...trip, phase: 'returning' }
   }
 
-  /**
-   * The return home: the goods bought enter the inventory, whatever the storage capacity. A
-   * delivery trip brings nothing home.
-   */
+  /** The goods enter the inventory whatever the storage capacity. */
   returnHome(trip: TradeTrip): TradeTrip {
     if (isDeliveryTrip(trip)) {
       this.journal.push({
@@ -124,19 +111,10 @@ class TripSteps {
 }
 
 /**
- * Freighter trips, step `arrivals` (ADR-0009, section 5, and ADR-0011, section 7). At a trip's
- * `arriveAt` what it left in transit (`tradeTripTransitCredits`: the net proceeds of a trip to a
- * hub, the reward of a delivery trip) moves to the wallet and the trip is `returning`; at its
- * `returnAt` the goods of its purchase lines enter the inventory, above the storage capacity too
- * (D7), and the trip is `completed`, its freighter free. A delivery trip comes home empty. Each
- * step writes a journal entry dated at its own instant, however late the station is settled, and
- * runs once: the phase records that it ran.
- *
- * The term reads only the trips, the two balances and the inventory: the price or reward of every
- * line and the times of every trip were fixed at commit, so the settle never reads or locks the
- * hub, the contract or the contract week, and never computes where the cycler is. The credits move
- * inside the state; the station repository posts the matching `transit_release` to the ledger,
- * dated `arriveAt`.
+ * Freighter trips (ADR-0009, section 5, and ADR-0011, section 7). At `arriveAt` the credits in
+ * transit move to the wallet, and at `returnAt` the goods bought enter the inventory. Everything
+ * was fixed at the commit, so the settle never reads the hub, the contract or the cycler. The
+ * station repository posts the `transit_release` to the ledger.
  */
 export const tradeTripTerm: StationTerm = {
   name: 'trade_trip',

@@ -8,7 +8,6 @@ import type { stationConditions } from '../db/schema.js'
 
 type StationConditionRow = typeof stationConditions.$inferSelect
 
-/** The columns of a `station_conditions` row that store a record, without its keys. */
 type StationConditionColumns = Pick<
   StationConditionRow,
   | 'kind'
@@ -25,10 +24,7 @@ function invalidRow(message: string): DomainError<'invalid_station_state'> {
   return new DomainError('invalid_station_state', `a stored station condition ${message}`)
 }
 
-/**
- * The condition of a row. The checks of the table make the branches that throw unreachable; they
- * are kept so that the types need no assertion.
- */
+/** The checks of the table make the branches that throw unreachable. */
 function conditionFromRow(
   row: StationConditionColumns,
   buildingType: string | null,
@@ -61,14 +57,6 @@ function conditionFromRow(
   }
 }
 
-/**
- * Turns `station_conditions` rows into the condition records of the station aggregate (roadmap
- * item `P4-07`).
- *
- * @param rows Stored records, each with the type of the building it names, if any.
- * @returns The records in ascending key order, the order of `StationState.conditions`.
- * @throws DomainError `invalid_station_state` when a row lacks the subject of its kind.
- */
 export function stationConditionsFromRows(
   rows: readonly (StationConditionColumns & { readonly buildingType: string | null })[],
 ): StationConditionRecord[] {
@@ -84,13 +72,7 @@ export function stationConditionsFromRows(
     .map(({ record }) => record)
 }
 
-/**
- * The columns of the row of a condition record. The building type of a blocked job is not stored:
- * the row names the building, whose type never changes.
- *
- * @param record A record of the station aggregate.
- * @returns The columns, with `null` in the subject columns that its kind does not use.
- */
+/** The building type of a blocked job is not stored: the row names the building. */
 export function stationConditionToColumns(record: StationConditionRecord): StationConditionColumns {
   const { condition } = record
   return {
@@ -105,13 +87,6 @@ export function stationConditionToColumns(record: StationConditionRecord): Stati
   }
 }
 
-/**
- * Whether two record lists of the aggregate are equal.
- *
- * @param left Records in key order.
- * @param right Records in key order.
- * @returns `true` when they hold the same conditions with the same instants and occurrences.
- */
 export function stationConditionsEqual(
   left: readonly StationConditionRecord[],
   right: readonly StationConditionRecord[],

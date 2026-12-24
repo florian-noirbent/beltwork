@@ -6,10 +6,6 @@ import type {
 import type { Tx } from '../db/client.js'
 import { stationNetWorth } from '../db/schema.js'
 
-/**
- * `StationNetWorths` over Drizzle: one `INSERT ... ON CONFLICT (station_id) DO UPDATE` of
- * `station_net_worth` for all the rows. It is stateless, so one instance serves every request.
- */
 export class DrizzleStationNetWorths implements StationNetWorths<Tx> {
   async save(tx: Tx, rows: readonly StationNetWorthRow[]): Promise<void> {
     if (rows.length === 0) {

@@ -4,15 +4,15 @@ import type { Env } from '../env-schema.js'
 import type { AppMetrics } from '../observability/app-metrics.js'
 import type { AppLogger } from '../types/api.js'
 
-/** Milliseconds one request to Jev may take. The player waits for it. */
+/** The player waits for it. */
 const REQUEST_TIMEOUT_MS = 2_500
 
-/** A failed request is sent once more, after at most this many milliseconds. */
+/** A failed request is sent once more. */
 const RETRY = { maxRetries: 1, backoffInitialMs: 250, maxRetryAfterMs: 1_000 }
 
 /**
- * What Jev is asked about the `message` of the request. Each question is one reason to refuse it,
- * and its criteria say what is fine, so that trading and rough talk about the game pass.
+ * Each question is one reason to refuse the message, and its criteria say what is fine, so that
+ * trading and rough talk about the game pass.
  */
 const QUESTIONS = {
   abuse: noul(
@@ -41,29 +41,28 @@ const QUESTIONS = {
   ),
 }
 
-/** Posts every message unchecked: for the bots, whose text is the game's own, and for tests. */
+/** For the bots, whose text is the game's own, and for tests. */
 export const allowAllChatModerator: ChatModerator = {
   review: () => Promise.resolve('allowed'),
 }
 
-/** The probability, from 0 to 1, that a message has each problem of `QUESTIONS`. */
+/** From 0 to 1, for each of `QUESTIONS`. */
 type ChatAssessment = Record<keyof typeof QUESTIONS, number>
 
 type JevChatModeratorOptions = {
   apiKey: string
-  /** Root of the API that serves Jev, without `/v1/systemone`. */
+  /** Without `/v1/systemone`. */
   baseUrl: string
   model: string
-  /** Probability from which one answer refuses the message. */
+  /** The probability from which one answer refuses the message. */
   threshold: number
   logger: AppLogger
   metrics: Pick<AppMetrics, 'chatChecks'>
 }
 
 /**
- * Checks messages with Jev, TypeSafe's decision model, which answers each of `QUESTIONS` with a
- * probability. Only the text of the message is sent, never its author. Neither the text nor the
- * verdict on it is logged.
+ * Checks messages with Jev, TypeSafe's decision model. Only the text is sent, never its author.
+ * Neither the text nor the verdict is logged.
  */
 export class JevChatModerator implements ChatModerator {
   private readonly client: TypeSafeClient
@@ -77,7 +76,7 @@ export class JevChatModerator implements ChatModerator {
       retry: RETRY,
       // Gateways may not accept a compressed body.
       compression: false,
-      // The client can log message texts; failures are logged here instead.
+      // The client can log message texts. Failures are logged here instead.
       logLevel: 'off',
     })
   }
@@ -88,13 +87,6 @@ export class JevChatModerator implements ChatModerator {
     return verdict
   }
 
-  /**
-   * Asks Jev about one message.
-   *
-   * @param text The normalized text of the message.
-   * @returns The probability of each problem.
-   * @throws Any error of the request, or a `TypeError` for an answer without the probabilities.
-   */
   async assess(text: string): Promise<ChatAssessment> {
     const { answers } = await this.client.systemOne({
       state: { message: text },
@@ -124,14 +116,8 @@ export class JevChatModerator implements ChatModerator {
 }
 
 /**
- * Builds the chat moderator of the process: Jev when `CHAT_MODERATION_ENABLED` is on, otherwise
- * `allowAllChatModerator`. On but without an API key, every check is `unavailable`, so that a missing
- * key never lets messages through unchecked.
- *
- * @param env Parsed environment, for the `CHAT_MODERATION_*` settings.
- * @param logger Logger of the process.
- * @param metrics Metrics of the process.
- * @returns The moderator.
+ * On but without an API key, every check is `unavailable`, so that a missing key never lets
+ * messages through unchecked.
  */
 export function createChatModerator(
   env: Pick<

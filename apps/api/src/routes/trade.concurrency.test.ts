@@ -63,22 +63,13 @@ import { joinTrader, type TestTrader } from '../test/tradeTripFixtures.js'
 import type { AppServices } from '../types/api.js'
 
 /**
- * The concurrency and invariant suite of roadmap item P6-09: trade trips to the hubs and delivery
- * trips to the Aldrin Cycler, committed by parallel clients through the routes against real
- * Postgres, with the injected clock. After each run it checks the invariants of roadmap section
- * 3.2 from the stored rows (`test/invariants.ts`): the ledger, the hub stocks replayed from their
- * history, the contracts, the delivery trips, the domain events and the conservation of goods.
+ * Trade and delivery trips committed by parallel clients through the routes. After each run,
+ * `test/invariants.ts` checks the stored rows: the ledger, the hub stocks, the contracts, the
+ * trips, the domain events and the conservation of goods.
  *
- * The random run draws every operation from a seeded source. The seed is in the message of any
- * failure; `BELTWORK_INVARIANT_SEED=<seed>` draws the same operations again. The order in which
- * Postgres grants the locks between parallel requests is not part of the seed, so a rerun repeats
- * the operations and not always their interleaving.
- *
- * The other concurrency tests stay beside the feature they test: the idempotency key and the
- * freighter of one station (`trade.routes.test.ts`), deliveries that both fit and the lock order
- * of a delivery (`contract.routes.test.ts`), the week creation behind a held delivery
- * (`services/contract-week-open.test.ts`), and the lock order of the ledger
- * (`infra/ledger.test.ts`).
+ * The seed of the random run is in the message of any failure, and `BELTWORK_INVARIANT_SEED=<seed>`
+ * draws the same operations again. The order in which Postgres grants the locks is not part of the
+ * seed.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -90,7 +81,7 @@ const FREIGHTER_SPEED = testGameConfig.tradeDock.freighter.moveSpeedUnitsPerMin
 const MARS = templateOf('ares_depot')
 const MOON = templateOf('tranquility_relay')
 
-/** The first week of every world here, and the week its contracts are followed by. */
+/** The first week of every world here. */
 const WEEK = DELIVERY_TEST_WEEK
 const NEXT_WEEK = weekAfter(WEEK, 1)
 
@@ -100,7 +91,7 @@ type World = {
   readonly clock: TestClock
 }
 
-/** The ids of the contracts of {@link WEEK} and the terms they were created with. */
+/** With the terms they were created with. */
 type FirstWeek = {
   readonly contractWeekId: string
   readonly marsContractId: string
@@ -108,12 +99,6 @@ type FirstWeek = {
   readonly terms: ReadonlyMap<string, ExpectedContractTerms>
 }
 
-/**
- * A server whose agent does not run, with the hubs bootstrapped and its clock at `at`.
- *
- * @param at The clock's start.
- * @returns The world.
- */
 async function startWorld(at: number): Promise<World> {
   await clearTestDatabase()
   await bootstrapTestHubs()
@@ -126,13 +111,8 @@ async function startWorld(at: number): Promise<World> {
 }
 
 /**
- * Creates {@link WEEK} on the config's path with one contract per issuer at its template's seed
- * price, each for `demandUnits`, then the rest of the contract step of the world bootstrap: the
- * contract accounts and the event that opens the next week at `closes_at`.
- *
- * @param world The world.
- * @param demandUnits The demand of each contract.
- * @returns The week and the terms of its contracts.
+ * {@link WEEK} with one contract per issuer at its template's seed price, then the rest of the
+ * contract step of the world bootstrap.
  */
 async function openFirstWeek(world: World, demandUnits: number): Promise<FirstWeek> {
   const rewards = {
@@ -160,7 +140,7 @@ async function openFirstWeek(world: World, demandUnits: number): Promise<FirstWe
   }
 }
 
-/** Goods that every hub buys from at least one trader, and that the contracts ask for. */
+/** Every hub buys them from at least one trader, and the contracts ask for them. */
 const TRADER_INVENTORY: Readonly<Record<string, number>> = {
   water: 3_000,
   metals: 3_000,
@@ -174,14 +154,12 @@ const TRADER_INVENTORY: Readonly<Record<string, number>> = {
   station_parts: 600,
 }
 
-/** A trader of the random run, which sends its requests from an address of its own. */
+/** It sends its requests from an address of its own. */
 type ClientTrader = TestTrader & { readonly remoteAddress: string }
 
 /**
- * A guest whose station has a Trade Dock at the delivery gate and {@link TRADER_INVENTORY}. It
- * reads the station once after `joinTrader`: the fixture writes
- * the buildings and the goods as rows, and that settle counts them in the stored net worth, which
- * `netWorthViolations` checks.
+ * The fixture writes the buildings and the goods as rows, so the station is read once more: that
+ * settle counts them in the stored net worth, which `netWorthViolations` checks.
  */
 async function joinFullTrader(world: World): Promise<TestTrader> {
   const trader = await joinTrader(world.app, { tradeDockLevel: GATE, inventory: TRADER_INVENTORY })
@@ -189,7 +167,7 @@ async function joinFullTrader(world: World): Promise<TestTrader> {
   return trader
 }
 
-/** The terms the controller gives the next contract of a template, from its predecessor as stored. */
+/** From its predecessor as stored. */
 async function controllerTerms(
   predecessorWeekId: string,
   template: ContractTemplateRules,
@@ -211,7 +189,6 @@ async function controllerTerms(
   })
 }
 
-/** Every invariant of `test/invariants.ts`, and the units that the trades and deliveries track. */
 async function expectInvariants(
   expectedTerms: ReadonlyMap<string, ExpectedContractTerms>,
   unitsBefore: Readonly<Record<string, number>>,
@@ -227,7 +204,7 @@ async function expectInvariants(
   expect(await trackedUnits()).toEqual(unitsBefore)
 }
 
-/** Reads the station of every trader, which settles it to the clock time. */
+/** The read settles it to the clock time. */
 async function readStations(world: World, traders: readonly TestTrader[]): Promise<void> {
   for (const trader of traders) {
     expectStatus(
@@ -241,7 +218,7 @@ async function readStations(world: World, traders: readonly TestTrader[]): Promi
   }
 }
 
-/** The contracts of the current week that a trader reads, with the units each still takes. */
+/** With the units each still takes. */
 async function currentContracts(
   world: World,
   trader: TestTrader,
@@ -258,7 +235,7 @@ async function currentContracts(
   }))
 }
 
-/** Adds the seed to the message of a failure, so that the run can be drawn again. */
+/** So that the run can be drawn again. */
 function withSeed(error: unknown, seed: string): unknown {
   if (error instanceof Error) {
     error.message = `${error.message}\n(random run seed ${seed}: rerun with BELTWORK_INVARIANT_SEED=${seed})`
@@ -266,7 +243,6 @@ function withSeed(error: unknown, seed: string): unknown {
   return error
 }
 
-/** A seeded source with the draws the random run needs. */
 function drawsOf(random: Random01) {
   const int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1))
   const pick = <T>(items: readonly T[]): T => {
@@ -287,7 +263,6 @@ function drawsOf(random: Random01) {
   return { int, pick, some, chance: (permille: number) => random() * 1000 < permille }
 }
 
-/** The outcome of one operation of the random run: the route it called and its status. */
 type Outcome = { readonly operation: string; readonly status: number }
 
 describe.runIf(runDbTests)('trade and delivery concurrency', () => {
@@ -298,7 +273,7 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
     const ROUNDS = 30
     const OPERATIONS_PER_ROUND = 12
     const FIRST_WEEK_DEMAND = 150
-    /** Registered players connected on each day before `NEXT_WEEK`, which its budgets count. */
+    /** Registered players who count in the budgets of `NEXT_WEEK`. */
     const DAILY_PLAYERS = 2
 
     async function randomRun(seed: string): Promise<void> {
@@ -306,9 +281,8 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
       const world = await startWorld(START)
       const firstWeek = await openFirstWeek(world, FIRST_WEEK_DEMAND)
       await insertDailyPlayers(NEXT_WEEK, DAILY_PLAYERS)
-      // Each trader sends from its own address, as real players do: the trade routes are
-      // rate-limited per address (the `trade` budget of P7-07), and one shared address would spend
-      // the budget of all eight.
+      // The trade routes are rate-limited per address, and one shared address would spend the
+      // budget of all eight.
       const traders: ClientTrader[] = []
       for (let index = 0; index < TRADERS; index += 1) {
         traders.push({ ...(await joinFullTrader(world)), remoteAddress: `10.0.0.${index + 1}` })
@@ -343,8 +317,8 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
           },
           delivery: async (trader) => {
             // Draw before the read, so the draws do not depend on the order the reads end in. A
-            // line either takes what its contract still needs, up to 120 units, so that contracts
-            // fill and parallel clients race for the last units, or a random quantity.
+            // line either takes what its contract still needs, so that parallel clients race for
+            // the last units, or a random quantity.
             const picked = draw.some(
               testContractRules.templates.map((_, index) => index),
               2,
@@ -413,8 +387,7 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
           work.push(runDueEvents(world.services))
         }
         if (round === ROUNDS / 2) {
-          // The world bootstrap retunes one commodity under the hub lock while trades go on: the
-          // first of the first hub, with a wider spread.
+          // The world bootstrap retunes one commodity under the hub lock while trades go on.
           const [hub] = testHubsConfig.hubs
           const [commodity] = hub?.commodities ?? []
           if (hub === undefined || commodity === undefined) {
@@ -428,16 +401,16 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
             ),
           )
         }
-        // Wait for every request of the round, also after a failure, so that none still runs
-        // when the next test empties the database.
+        // Wait for every request of the round, also after a failure, so that none still runs when
+        // the next test empties the database.
         const failure = (await Promise.allSettled(work)).find(
           (result) => result.status === 'rejected',
         )
         if (failure !== undefined) {
           throw failure.reason
         }
-        // The invariants hold between any two rounds, with freighters on their way and credits
-        // in transit, and not only once everything is home.
+        // The invariants hold between any two rounds, with freighters on their way and credits in
+        // transit.
         await expectInvariants(firstWeek.terms, unitsBefore)
         world.clock.advance(draw.int(20, 50) * MINUTE_MS)
       }
@@ -560,8 +533,7 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
         traders.push(await joinFullTrader(world))
       }
       // The last instant at which every trader still meets this week's cycler: the requests read
-      // the clock before the boundary, and the creation runs at it, as a worker whose clock is at
-      // `closes_at` does.
+      // the clock before the boundary, and the creation runs at it.
       const lastInstant = Math.min(
         ...traders.map(
           (trader) =>
@@ -624,7 +596,6 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
       return state
     }
 
-    /** The journal rows of a station, by id. */
     async function journalOf(stationId: string) {
       const result = await pool.query<{
         id: string
@@ -649,9 +620,8 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
     }
 
     /**
-     * A station that, at `T0`, commits a trade trip, a delivery, a mining launch and an upgrade
-     * through the routes, so that their arrivals, returns, the rig's phases and the upgrade's end
-     * fall in the same interval. The starting goods pay for the upgrade of the docks to level 2.
+     * At `T0` it commits a trade trip, a delivery, a mining launch and an upgrade, so that all
+     * their ends fall in the same interval.
      */
     async function busyStation(world: World): Promise<TestTrader> {
       const week = await openFirstWeek(world, 500)
@@ -719,8 +689,8 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
           expect(once.state.miningOperations.map((operation) => operation.completedAt)).toEqual([
             expect.any(Number),
           ])
-          // `load` reads the trips that are not completed and the operations without
-          // `completed_at`: the stored rows of the others are written, and not loaded again.
+          // `load` reads only the trips and operations that are under way: the others are written,
+          // and not loaded again.
           const after = await loadStation(trader.stationId)
           expect(after).toEqual({
             ...once.state,

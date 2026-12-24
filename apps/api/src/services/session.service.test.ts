@@ -12,7 +12,6 @@ import {
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** Tells whether the player's row still exists. */
 async function playerExists(playerId: string): Promise<boolean> {
   const rows = await db.select({ id: players.id }).from(players).where(eq(players.id, playerId))
   return rows.length > 0

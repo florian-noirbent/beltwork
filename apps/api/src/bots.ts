@@ -12,18 +12,11 @@ import { createBotMetrics } from './observability/bot-metrics.js'
 import { exitOnShutdownSignal, loadGameConfigOrExit } from './process-lifecycle.js'
 
 /**
- * Boots the bots process (ADR-0015): loads the game config, builds the API's server without
- * listening, and plays the bot players through requests injected into it, so the bots keep to the
- * rules, locks and limits of every player. Its rate-limit counters are its own, and it runs no
- * domain event agent.
+ * Boots the bots process (ADR-0015). It builds the API's server without listening and injects the
+ * bots' requests, so the bots keep to the rules, locks and limits of every player. Several
+ * processes may run: one plays and the others wait (`runBots`).
  *
- * Several may run: one plays, and the others wait for it to end (`runBots`). Like the worker, it
- * refuses to start with `TEST_CLOCK_ENABLED`, whose offset only the API process sees, and stops on
- * an invalid game config. Without `BOTS_LLM_MODEL` it logs `bots_model_not_configured` and plays
- * without AI. With `BOTS_CONSOLE_PORT` it serves the operator console and the metrics there.
- *
- * On SIGTERM or SIGINT the sessions in progress end as interrupted with their state saved, then
- * the console, the server and the database pool close before the process exits.
+ * It refuses `TEST_CLOCK_ENABLED`, whose offset only the API process sees.
  */
 async function start() {
   if (env.TEST_CLOCK_ENABLED) {
@@ -42,7 +35,7 @@ async function start() {
   if (model === null) {
     services.logger.warn('bots_model_not_configured')
   }
-  // A copy that may change, which is what the types of the behaviour ask for.
+  // The types of the behaviour ask for a mutable config.
   const config = structuredClone(services.catalog.config.bots) as BotsConfig
   const stopBots = runBots(
     {
@@ -75,7 +68,4 @@ async function start() {
   })
 }
 
-/**
- * Starts the bots on module load.
- */
 void start()

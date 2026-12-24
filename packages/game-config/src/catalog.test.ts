@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseGameCatalog, safeParseGameCatalog } from './catalog.js'
 import { GAME_CONFIG_FILES, GAME_CONFIG_KEYS } from './files.js'
 import { formatIssue, GameConfigError } from './issues.js'
-import { startupResourcesExist } from './references.js'
+import { startupResourcesExist } from './rules/new-station.js'
 import { deleteAt, readRealRawConfig, setAt } from './test-support/fixtures.js'
 
 describe('parseGameCatalog', () => {

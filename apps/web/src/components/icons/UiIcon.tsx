@@ -1,6 +1,5 @@
 /**
- * The line icons of the interface: one stroke weight, one 24 px grid, `currentColor`, so an icon
- * takes the colour and hover state of the text beside it. They are decorative: the text or the
+ * One stroke weight, one 24 px grid, `currentColor`. They are decorative: the text or the
  * `aria-label` next to them names the action.
  */
 
@@ -86,12 +85,11 @@ const paths = {
   check: <path d="M5 12.5l4.2 4.2L19 7" />,
 } as const
 
-/** The name of an interface icon. */
 export type UiIconName = keyof typeof paths
 
 type UiIconProps = {
   name: UiIconName
-  /** Size class, `size-4` by default. */
+  /** `size-4` by default. */
   className?: string
 }
 

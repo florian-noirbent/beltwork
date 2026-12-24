@@ -20,14 +20,13 @@ import {
 } from './settle-station.js'
 
 /**
- * Unit tests of the settle use case against in-memory ports. The Postgres adapters and the routes
- * are covered by `services/settle-station.test.ts`.
+ * Against in-memory ports. `services/settle-station.test.ts` covers the Postgres adapters and the
+ * routes.
  */
 
 const T0 = Date.parse('2026-03-11T18:00:00.000Z')
 const UPGRADE_MS = 60_000
 
-/** What the in-memory ports store: one station, its journal, its wake row and its net worth. */
 type Store = {
   station: StationState | null
   journal: StationJournalRecord[]
@@ -35,7 +34,6 @@ type Store = {
   netWorth?: StationNetWorthRow
 }
 
-/** The transaction handle of the in-memory ports: it records the port calls in order. */
 type FakeTx = { calls: string[] }
 
 function storageStation(overrides: Partial<StationState> = {}): StationState {
@@ -66,8 +64,8 @@ function storageStation(overrides: Partial<StationState> = {}): StationState {
 }
 
 /**
- * In-memory ports over a store. `run` keeps a copy of the store and puts it back when the work
- * throws, as a rollback does. `failOn` makes one port method throw.
+ * `run` puts the store back when the work throws, as a rollback does. `failOn` makes one port
+ * method throw.
  */
 function inMemoryDeps(store: Store, options: { failOn?: string } = {}) {
   const observations: SettleObservation[] = []
@@ -374,15 +372,12 @@ describe('settleStation', () => {
     }
     const DURATION_MS = blueprint.baseDurationSec * 1000
     /**
-     * A cycle that starts on these stations, which have no reactor and no radiators, runs at the
-     * efficiency floor of 0.25 (ADR-0007, section 7, row e of example 1): four times as long.
+     * These stations have no reactor and no radiators, so a cycle runs at the efficiency floor of
+     * 0.25 (ADR-0007, section 7).
      */
     const FLOOR_DURATION_MS = 4 * DURATION_MS
 
-    /**
-     * A station whose refinery in slot 3 has a job running a cycle from `T0`, with an idle storage
-     * in slot 1 so that the station has the capacity for the cycle's output (ADR-0007, section 8).
-     */
+    /** The idle storage gives the capacity for the cycle's output (ADR-0007, section 8). */
     function refineryStation(blueprintId: string, buildingType = 'refinery'): StationState {
       return storageStation({
         buildings: [
@@ -411,7 +406,7 @@ describe('settleStation', () => {
           },
         ],
         inventory: new Map(),
-        // Stored at the floor, the station holds the record of its slowdown (roadmap item P4-07).
+        // Stored at the floor, the station holds the record of its slowdown.
         conditions: [
           {
             condition: { kind: 'station_throttled' },
@@ -514,16 +509,14 @@ describe('settleStation', () => {
       })
       expect(settled?.state.inventory.get(input.resourceKey)).toBe(0)
       expect(store.station).toBe(settled?.state)
-      // The batch of one cycle finishes at its end, a change the wake is due at.
       expect(settled?.nextChangeAt).toBe(T0 + 1_000 + FLOOR_DURATION_MS)
       expect(settled?.wakeAt).toBe(T0 + 1_000 + FLOOR_DURATION_MS)
       expect(store.wakeAt).toBe(T0 + 1_000 + FLOOR_DURATION_MS)
     })
 
     it('starts a blocked job at the instant a returning rig brings its inputs home', async () => {
-      // Since roadmap item `P5-09` the rig's return is a term of the simulation: the cargo is
-      // credited before the start pass of the same instant, so the event settles that bring the
-      // rig home start the job with no settle of their own after them.
+      // The rig's return is a term of the simulation: its cargo is credited before the start pass
+      // of the same instant, so the settle that brings the rig home starts the job.
       const blocked = refineryStation(blueprint.id)
       const idle: StationState = {
         ...blocked,
@@ -576,7 +569,6 @@ describe('settleStation', () => {
       const { deps } = inMemoryDeps(store)
 
       // The wake events of the arrival, the end of mining and the return, each at its due time.
-      // The job waits until the settle that brings the rig home, and that settle starts it.
       let dueAt: number | null = T0
       let settles = 0
       while (dueAt !== null && store.station?.miningOperations[0]?.completedAt === null) {
@@ -616,8 +608,6 @@ describe('settleStation', () => {
           trigger: 'read',
         })
 
-        // The in-memory `save` checks that it received the state as loaded, so the repository
-        // sees the job go and deletes its row.
         expect(tx.calls).toEqual(['lock', 'load', 'save', 'journal', 'wake', 'net worth'])
         expect(settled?.state.buildings[1]?.job).toBeNull()
         expect(settled?.state.inventory).toEqual(new Map())

@@ -5,7 +5,6 @@ import { defaultGameConfigDir } from '@beltwork/game-config/loader'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startEntryPoint, type ProcessResult } from './test/entryPointProcess.js'
 
-/** Runs the API entry point and collects its output once it exits. */
 function runApi(env: NodeJS.ProcessEnv): Promise<ProcessResult> {
   return startEntryPoint('src/index.ts', env).exited
 }
@@ -42,8 +41,8 @@ describe('API boot', () => {
   it('refuses to start in production with the default session secret and no web app origin', async () => {
     const result = await runApi({
       NODE_ENV: 'production',
-      // Both set explicitly, so a local .env file cannot supply other values (dotenv never
-      // overrides a variable that is set). An empty WEB_APP_URL counts as not set.
+      // Set explicitly, so a local `.env` cannot supply other values (dotenv never overrides a
+      // variable that is set).
       SESSION_COOKIE_SECRET: 'dev-change-me-session-secret',
       WEB_APP_URL: '',
       PORT: '0',
@@ -79,8 +78,8 @@ describe('API boot', () => {
   }, 30_000)
 
   /**
-   * The API listens without reaching the database (readiness reports it), so these run without
-   * one. `NODE_ENV` is set, so a local `.env` cannot change the default being tested.
+   * The API listens without reaching the database, so these run without one. `NODE_ENV` is set, so
+   * a local `.env` cannot change the default being tested.
    */
   it('does not run the domain event agent when RUN_WORKER_IN_PROCESS is false, and stops on SIGTERM', async () => {
     const api = startEntryPoint('src/index.ts', {

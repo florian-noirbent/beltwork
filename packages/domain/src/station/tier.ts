@@ -1,23 +1,14 @@
 /**
- * The visual tier of a station (`gameconfig/buildings.json`, `station_tiers`): a station whose
- * built buildings add up to at least a tier's `min_total_levels` levels shows that tier's image.
- * The tier is cosmetic. No rule reads it, and there is still no station level (decision D5,
- * ADR-0005).
+ * The visual tier of a station (`station_tiers` in `gameconfig/buildings.json`). It is cosmetic: no
+ * rule reads it.
  */
 
-/** A tier as the config defines it. */
 type StationTierRule = {
   tier: number
   min_total_levels: number
 }
 
-/**
- * @param buildings The station's buildings with their built level: 0 while a building is under
- *   construction, which adds nothing.
- * @param tiers The tiers of the config, by ascending `min_total_levels`, the first at 0.
- * @returns The highest tier whose threshold the sum of the levels reaches, or 1 when the list is
- *   empty.
- */
+/** The highest tier whose threshold the sum of the levels reaches, or 1. */
 export function stationTier(
   buildings: readonly { level: number }[],
   tiers: readonly StationTierRule[],

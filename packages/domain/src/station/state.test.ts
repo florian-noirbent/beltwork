@@ -67,28 +67,23 @@ const station: StationState = {
   conditions: [],
 }
 
-/** The fixture with some fields replaced. */
 function withState(changes: Partial<StationState>): StationState {
   return { ...station, ...changes }
 }
 
-/**
- * The fixture holding one amount of metals that the type would refuse, as a bad row or a broken
- * rule could produce it.
- */
+/** An amount that the type would refuse, as a bad row or a broken rule could produce it. */
 function withInventoryAmount(amount: number): StationState {
   return withState({ inventory: new Map([['metals', amount as Quantity]]) })
 }
 
-/** The fixture with its refinery replaced. */
 function withRefinery(changes: Partial<StationBuildingState>): StationState {
   return withState({ buildings: [docks, { ...refinery, ...changes }] })
 }
 
-/** An outbound trip of the fixture, launched before its `lastSimulatedAt` and arriving after it. */
+/** Launched before the fixture's `lastSimulatedAt` and arriving after it. */
 const outbound: HubTradeTrip = tradeTrip({ id: 'trip-1', launchedAt: 100, legMs: 900 })
 
-/** The fixture with one trip and transit credits that cover its release. */
+/** With transit credits that cover the trip's release. */
 function withTrip(changes: Partial<HubTradeTrip>): StationState {
   return withState({
     tradeTrips: [{ ...outbound, ...changes }],
@@ -96,13 +91,12 @@ function withTrip(changes: Partial<HubTradeTrip>): StationState {
   })
 }
 
-/** The fixture's trip with its first line replaced. */
 function withTripLine(changes: Partial<HubTradeTripLine>): StationState {
   const [first, ...others] = EXAMPLE_TRIP_LINES as [HubTradeTripLine, ...HubTradeTripLine[]]
   return withTrip({ lines: [{ ...first, ...changes }, ...others] })
 }
 
-/** An outbound delivery trip of the fixture, whose return leg is shorter than its outbound leg. */
+/** Its return leg is shorter than its outbound leg. */
 const delivery: DeliveryTrip = deliveryTrip({
   id: 'trip-2',
   launchedAt: 100,
@@ -110,7 +104,7 @@ const delivery: DeliveryTrip = deliveryTrip({
   backMs: 300,
 })
 
-/** The fixture with one delivery trip and transit credits that cover its reward. */
+/** With transit credits that cover the reward. */
 function withDelivery(changes: Partial<DeliveryTrip>): StationState {
   return withState({
     tradeTrips: [{ ...delivery, ...changes }],
@@ -118,13 +112,12 @@ function withDelivery(changes: Partial<DeliveryTrip>): StationState {
   })
 }
 
-/** The fixture's delivery trip with its first line replaced. */
 function withDeliveryLine(changes: Partial<DeliveryTripLine>): StationState {
   const [first, ...others] = EXAMPLE_DELIVERY_LINES as [DeliveryTripLine, ...DeliveryTripLine[]]
   return withDelivery({ lines: [{ ...first, ...changes }, ...others] })
 }
 
-/** The refinery of the fixture under construction: level 0 with its timer running. */
+/** Level 0 with its timer running. */
 const constructingRefinery: StationBuildingState = { ...refinery, level: 0 }
 
 describe('stationBuildingStatus', () => {

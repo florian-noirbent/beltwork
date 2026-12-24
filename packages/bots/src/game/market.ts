@@ -11,12 +11,10 @@ import type { GameRules } from './rules.js'
 import { permille } from './units.js'
 import type { GameView } from './view.js'
 
-/** The commodity a hub trades of a resource, or `undefined`. */
 export function commodityOf(hub: Hub, resource: string): HubCommodity | undefined {
   return hub.commodities.find((commodity) => commodity.resource_id === resource)
 }
 
-/** The pricing parameters of a commodity, as the hub pricing of the domain reads them. */
 function pricingOf(commodity: HubCommodity): HubCommodityParameters {
   return {
     targetStock: commodity.target_stock_units,
@@ -28,7 +26,7 @@ function pricingOf(commodity: HubCommodity): HubCommodityParameters {
   }
 }
 
-/** The hub that pays the most now for a resource, among those with room for `units` more. */
+/** Among the hubs with room for `units` more. */
 export function bestBid(
   view: GameView,
   resource: string,
@@ -48,7 +46,7 @@ export function bestBid(
   return best
 }
 
-/** The hub that sells a resource for the least now, among those with a unit in stock. */
+/** Among the hubs with a unit in stock. */
 export function bestAsk(
   view: GameView,
   resource: string,
@@ -66,13 +64,13 @@ export function bestAsk(
   return best
 }
 
-/** The cost of a purchase at a hub, or `Infinity` when its stock is smaller. */
+/** `Infinity` when the stock is smaller. */
 export function purchaseCost(commodity: HubCommodity, units: number): number {
   const quote = quotePurchase(pricingOf(commodity), commodity.stock_units, units)
   return quote.ok ? quote.totalCredits : Infinity
 }
 
-/** Prices the lines of a trip as the commit does, or `null` when the hub would refuse them. */
+/** `null` when the hub would refuse the lines. */
 export function priceTrip(view: GameView, hub: Hub, lines: readonly TradeLine[]): TripQuote | null {
   if (lines.length === 0) {
     return null
@@ -87,7 +85,7 @@ export function priceTrip(view: GameView, hub: Hub, lines: readonly TradeLine[])
   return result.ok ? result.quote : null
 }
 
-/** The limits of the lines of a trip: the quote, worse by the default price tolerance. */
+/** The quote, worse by the default price tolerance. */
 export function tripLines(rules: GameRules, quote: TripQuote) {
   const tolerance = permille(rules.catalog.config.hubs.default_price_tolerance_permille)
   return quote.lines.map((line) => ({

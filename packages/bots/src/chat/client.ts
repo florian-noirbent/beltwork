@@ -2,19 +2,16 @@ import { apiRoutes, CHAT_PAGE_MAX_SIZE, type ChatMessage } from '@beltwork/contr
 import { errorCodeOf } from '../game/view.js'
 import type { GameApi } from '../ports.js'
 
-/** The answer of the chat: what was asked for, or why not. */
 type ChatReply<Value> =
   | { readonly kind: 'ok'; readonly value: Value }
   | { readonly kind: 'refused'; readonly code: string }
 
-/** The world chat. */
 export interface ChatClient {
-  /** The newest messages, oldest first. */
+  /** Oldest first. */
   latest(limit: number): Promise<ChatReply<readonly ChatMessage[]>>
   send(body: string): Promise<ChatReply<ChatMessage>>
 }
 
-/** The world chat through the game API. */
 export function apiChatClient(api: GameApi): ChatClient {
   return {
     async latest(limit) {

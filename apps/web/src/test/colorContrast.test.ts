@@ -8,18 +8,14 @@ import {
 } from './colorContrast'
 
 /**
- * The palette test of roadmap item `P8-03`. jsdom computes no style, so axe cannot check contrast
- * in the component tests (`axe.ts`). This test reads the colour classes of the web sources
- * instead and checks them against WCAG 2 level AA for normal text: a ratio of at least 4.5.
+ * jsdom computes no style, so axe cannot check contrast. This test checks the colour classes of the
+ * web sources against WCAG 2 level AA for normal text:
  *
- * - Every text colour must reach it on `slate-800`, the lightest surface text sits on in the app
- *   (the secondary buttons and the building cards, `bg-slate-800/75`). Every other surface is
- *   darker, and every text is light on dark, so a text colour that passes here passes on them.
- * - A class string that sets a background and a text colour together (a primary button, a red
- *   status chip) must reach it between the two, the background composited over `slate-950`, the
- *   page colour. A gradient must reach it at both ends.
+ * - every text colour on `slate-800`, the lightest surface text sits on in the app;
+ * - a background and a text colour of one class string, with the background composited over
+ *   `slate-950`, the page colour, and a gradient at both ends.
  *
- * Classes with a `disabled:` variant are left out: WCAG exempts inactive controls.
+ * `disabled:` classes are left out: WCAG exempts inactive controls.
  */
 
 const MIN_RATIO = 4.5
@@ -31,18 +27,15 @@ const SOURCES = import.meta.glob<string>(
   { query: '?raw', import: 'default', eager: true },
 )
 
-/** A colour class of a string literal: its utility without the variant, such as `text-rose-200`. */
+/** `utility` has no variant, such as `text-rose-200`. */
 type ColorClass = { utility: string; color: TailwindColor }
 
-/** The string literals of a source file, where class names live. */
+/** Where class names live. */
 function stringLiterals(source: string): string[] {
   return source.match(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g) ?? []
 }
 
-/**
- * The colour classes of one literal with the given prefixes, with no variant other than `hover:`
- * or `focus:` (a `disabled:` class is skipped, see above).
- */
+/** With no variant other than `hover:` or `focus:`. */
 function colorClasses(literal: string, prefixes: readonly string[]): ColorClass[] {
   return literal.split(/[^\w:/.[\]-]+/).flatMap((token) => {
     const utility = token.replace(/^(?:hover|focus|focus-visible):/, '')

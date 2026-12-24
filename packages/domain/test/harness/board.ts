@@ -12,77 +12,56 @@ import {
 import type { HarnessContractTemplate, HarnessRules } from './rules.js'
 
 /**
- * The contract weeks of the economy harness (roadmap item `P7-06`), as `ensureContractWeek` of the
- * API creates them (ADR-0011, section 6): each week draws its cycler path with `cyclerPath` from the
- * seed of the run and its `opensAt`, and sizes one contract per template with `sizeContract` from the
- * template's contract of the week before and the connection days of the run. A delivery writes the
- * progress, `filled_at` and the contribution, as the commit does under the cycler lock.
+ * The contract weeks of the economy harness, created as `ensureContractWeek` of the API does
+ * (ADR-0011, section 6).
  */
 
-/** The number of daily active players of a run, which changes once (D32). */
+/** It changes once. */
 export interface DailyActivePlayers {
-  /** Players connected on each day before the change, a whole number of at least zero. */
   readonly initial: number
   /**
-   * The index of the first week whose budget counts `changed` (its seven days before are counted
-   * with the new number), or `null` for a number that never changes.
+   * Index of the first week whose budget counts `changed`, or `null` for a number that never
+   * changes.
    */
   readonly changesAtWeek: number | null
-  /** Players connected on each day from the change on. */
   readonly changed: number
 }
 
-/** One contract of a week, with its progress. */
 export interface HarnessContract {
   /** `<week index>:<resource id>`. */
   readonly id: string
   readonly template: HarnessContractTemplate
-  /** The terms it was created with: they never change (ADR-0011, section 1). */
+  /** They never change (ADR-0011, section 1). */
   readonly terms: ContractTerms
   committedUnits: number
-  /** The commit instant of the line that filled it, or `null` while it is not full. */
+  /** `null` while it is not full. */
   filledAt: number | null
-  /** The units each bot committed, by bot id. */
+  /** By bot id. */
   readonly contributions: Map<string, number>
-  /** The credits its deliveries paid: `committedUnits * rewardPerUnit`. */
   paidCredits: number
 }
 
-/** One contract week of the run. */
 export interface HarnessWeek extends ContractWeek {
-  /** 0 for the first week of the run. */
   readonly index: number
   readonly id: string
   readonly path: DrawnCyclerPath
-  /** The connection days counted for its budgets: the seven days before it. */
+  /** Of the seven days before the week. */
   readonly countedPlayerDays: number
   readonly contracts: readonly HarnessContract[]
-  /** Whether the next week has been created, after which this one takes no delivery. */
+  /** This week then takes no delivery. */
   hasSuccessor: boolean
 }
 
-/** The weeks of a run, oldest first. */
 export class ContractBoard {
   private readonly allWeeks: HarnessWeek[] = []
 
-  /**
-   * @param rules The harness rules.
-   * @param seed The seed the cycler paths are drawn from (`cycler.seed` by default).
-   * @param players The daily active players of the run.
-   */
   constructor(
     private readonly rules: HarnessRules,
     private readonly seed: string,
     private readonly players: DailyActivePlayers,
   ) {}
 
-  /**
-   * Creates the next week of the run, which must open where the last one closes.
-   *
-   * @param week The week to create.
-   * @returns The new week.
-   * @throws Error when the week does not follow the last one.
-   */
+  /** It must open where the last week closes. */
   open(week: ContractWeek): HarnessWeek {
     const previous = this.allWeeks.at(-1)
     if (previous !== undefined && previous.closesAt !== week.opensAt) {
@@ -127,27 +106,21 @@ export class ContractBoard {
     return created
   }
 
-  /** The players connected on each day of the week before week `index`. */
+  /** On each day of the week before week `index`. */
   dailyActivePlayers(index: number): number {
     const { changesAtWeek, initial, changed } = this.players
     return changesAtWeek !== null && index >= changesAtWeek ? changed : initial
   }
 
-  /** Every week created so far, oldest first. */
   weeks(): readonly HarnessWeek[] {
     return this.allWeeks
   }
 
-  /**
-   * The week open at an instant.
-   *
-   * @returns The week, or `null` when none of the weeks created holds the instant.
-   */
   weekAt(at: number): HarnessWeek | null {
     return this.allWeeks.find((week) => week.opensAt <= at && at < week.closesAt) ?? null
   }
 
-  /** A week as `quoteDeliveryTrip` reads it. */
+  /** As `quoteDeliveryTrip` reads it. */
   deliveryWeek(week: HarnessWeek): DeliveryWeek {
     return {
       opensAt: week.opensAt,
@@ -157,7 +130,7 @@ export class ContractBoard {
     }
   }
 
-  /** The contracts of a week as `quoteDeliveryTrip` reads them, by id. */
+  /** As `quoteDeliveryTrip` reads them, by id. */
   contractStates(week: HarnessWeek): Map<string, ContractState> {
     return new Map(
       week.contracts.map((contract) => [
@@ -173,16 +146,6 @@ export class ContractBoard {
     )
   }
 
-  /**
-   * Writes a committed delivery: the progress of every contract it names, `filled_at` for a line
-   * that fills its contract, the bot's contribution and the credits paid.
-   *
-   * @param week The week delivered to.
-   * @param quote The quote the trip was committed with.
-   * @param botId The bot that delivered.
-   * @param at The commit instant.
-   * @throws Error when the quote does not match the progress, which a stale quote would cause.
-   */
   applyDelivery(week: HarnessWeek, quote: DeliveryTripQuote, botId: string, at: number): void {
     for (const line of quote.lines) {
       const contract = week.contracts.find((candidate) => candidate.id === line.contractId)
@@ -199,7 +162,7 @@ export class ContractBoard {
   }
 }
 
-/** What `sizeContract` reads of a template's contract of a finished week. */
+/** What `sizeContract` reads of a finished week. */
 function predecessorOf(week: HarnessWeek, template: HarnessContractTemplate): PredecessorContract {
   const contract = week.contracts.find(
     (candidate) =>

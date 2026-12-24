@@ -26,9 +26,6 @@ import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
 
 /**
  * The part of the world where a station may be placed: away from its borders.
- *
- * @param rules Map settings from `mapRules`.
- * @returns The bounds of the area.
  */
 export function stationArea(rules: MapRules): WorldBounds {
   return stationSpawnBounds(rules.worldBounds, rules.stationSpawnRules.minBorderDistance)
@@ -38,11 +35,6 @@ export function stationArea(rules: MapRules): WorldBounds {
  * Reads what is on the map at an instant and gives the distances a station placed then must keep
  * (`stationSpawnRules`): from the hubs, the active stations and the asteroids of the map
  * (`isOnMap`). A hidden station keeps no place, so a returning station's own row does not count either.
- *
- * @param db Database client or transaction.
- * @param rules Map settings from `mapRules`.
- * @param at Instant of the placement, which decides the active stations.
- * @returns The required rules and the rules a fallback may drop.
  */
 export async function readStationPlacementRules(
   db: Database | Tx,
@@ -87,11 +79,6 @@ type ReturnStationServices = Pick<
  *
  * Rigs and freighters store the times of their trips, so a trip that is somehow still under way
  * after a month ends when it would have.
- *
- * @param services Application services.
- * @param connection The connection of the player, as the authentication step records it.
- * @returns `true` when the station was hidden: it is back and the connection is recorded. `false`
- *   when there was nothing to do, and the connection is still to be recorded.
  */
 export async function returnHiddenStation(
   services: ReturnStationServices,

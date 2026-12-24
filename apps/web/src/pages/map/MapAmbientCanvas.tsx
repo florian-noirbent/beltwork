@@ -8,14 +8,12 @@ import {
 } from './render/ambient'
 
 type MapAmbientCanvasProps = {
-  /** The latest frame to draw: the view, the scan area and the entities to glow under. */
   frame: Omit<AmbientFrame, 'timeMs'>
 }
 
 /**
- * The ambient layer under the map canvas (`render/ambient.ts`): it animates on its own clock, so
- * the main canvas redraws only when the game state or the view changes. It is decorative and
- * hidden from assistive technology.
+ * The ambient layer under the map canvas. It animates on its own clock, so the main canvas redraws
+ * only when the game state or the view changes.
  */
 export function MapAmbientCanvas({ frame }: MapAmbientCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)

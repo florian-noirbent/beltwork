@@ -13,13 +13,6 @@ const productionEnv = parseEnv({
   WEB_APP_URL: webAppUrl,
 })
 
-/**
- * Sends a CORS preflight for `GET /probe` from an origin.
- *
- * @param env Environment the server is built with.
- * @param origin Value of the `Origin` header.
- * @returns The `access-control-allow-origin` header of the answer, if any.
- */
 async function preflightAllowOrigin(env: ReturnType<typeof parseEnv>, origin: string) {
   const app = Fastify()
   registerHttpPlugins(app, env)
@@ -65,10 +58,6 @@ describe('registerHttpPlugins', () => {
 describe('httpServerOptions', () => {
   const loginUrl = apiRoutes.auth.login.path
 
-  /**
-   * Fastify instance built like `buildServerWithServices`, with a rate limit of one request per
-   * client on the login route.
-   */
   function buildApp(trustProxy: string | undefined) {
     const env = parseEnv({ TRUST_PROXY: trustProxy, AUTH_RATE_LIMIT_MAX: '1' })
     const app = Fastify(httpServerOptions(env))
@@ -77,7 +66,7 @@ describe('httpServerOptions', () => {
     return app
   }
 
-  /** Sends a login request from `remoteAddress` that claims to forward `forwardedFor`. */
+  /** `forwardedFor` is the claimed client address. */
   function login(app: ReturnType<typeof buildApp>, remoteAddress: string, forwardedFor: string) {
     return app.inject({
       method: 'POST',

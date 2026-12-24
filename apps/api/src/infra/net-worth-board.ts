@@ -10,7 +10,6 @@ import { players, stationNetWorth } from '../db/schema.js'
 /** The alias of `station_net_worth` in the count of the rows with a larger net worth. */
 const LARGER = 'larger_net_worth'
 
-/** The columns of one standing: the player, their name and the stored net worth with its parts. */
 const standingColumns = {
   playerId: stationNetWorth.playerId,
   displayName: players.displayName,
@@ -22,21 +21,11 @@ const standingColumns = {
 }
 
 /**
- * `NetWorthBoardReader` over Drizzle: three statements on `station_net_worth` joined to `players`
- * for the display name, in one read-only `REPEATABLE READ` transaction:
- *
- * - the top, through the index `station_net_worth_board_idx` (`net_worth DESC, player_id`);
- * - the caller's row, through `station_net_worth_player_id_unique_idx`, with the count of the rows
- *   whose net worth is larger: a range of the same board index for a row near the top, a scan of
- *   the narrow table for a row far down;
- * - the number of rows.
- *
- * It holds the client whose transaction it opens, and no state of its own.
+ * Three statements in one `REPEATABLE READ` transaction. The count of the larger net worths reads a
+ * range of `station_net_worth_board_idx` for a row near the top, and scans the narrow table for a
+ * row far down.
  */
 export class DrizzleNetWorthBoard implements NetWorthBoardReader {
-  /**
-   * @param db Client whose transaction `read` opens.
-   */
   constructor(private readonly db: Database) {}
 
   read(playerId: string, topSize: number): Promise<StoredNetWorthBoard> {

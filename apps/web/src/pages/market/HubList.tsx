@@ -10,10 +10,6 @@ type HubListProps = {
   onSelect: (hubId: string) => void
 }
 
-/**
- * The hubs of the market, each with its operator, its distance from the station and the time of
- * one leg of a trip there. The selected hub is pressed.
- */
 export function HubList({ hubs, selectedHubId, onSelect }: HubListProps) {
   return (
     <section aria-label="Hubs" className={stationSectionWrapperClassName}>

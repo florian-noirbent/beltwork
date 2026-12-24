@@ -32,7 +32,7 @@ const release = buildWalletEntry({
   effective_at: '2026-12-16T12:05:00.000Z',
 })
 
-/** Stubs `GET /v1/wallet/entries` with answers given in order; the last one repeats. */
+/** Given in order; the last one repeats. */
 function stubEntries(...answers: (() => Response)[]) {
   let calls = 0
   return vi.spyOn(window, 'fetch').mockImplementation(async () => {

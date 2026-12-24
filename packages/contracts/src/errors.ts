@@ -1,10 +1,6 @@
 import { z } from 'zod'
 
-/**
- * One entry of `details` in an error response. Validation errors carry the Zod issues of the
- * rejected input, which always have a `message` and usually a `code` and a `path`. Other keys
- * that Zod adds for some issue kinds (such as `expected`, `values` or `format`) are kept.
- */
+/** Usually a Zod issue. Its other keys, such as `expected`, are kept. */
 const apiErrorDetailSchema = z.looseObject({
   message: z.string(),
   code: z.string().optional(),
@@ -14,17 +10,8 @@ const apiErrorDetailSchema = z.looseObject({
 export type ApiErrorDetail = z.infer<typeof apiErrorDetailSchema>
 
 /**
- * Every error code the API sends in the envelope. Route contracts pick the codes of each status
- * from this list (`apiErrorSchema`), so a new code is added here first, with its status in
- * `API_ERROR_STATUS`.
- *
- * The last seven codes belong to no route contract: the API sends them for errors raised outside
- * a handler (`origin_not_allowed` for a state-changing request from a browser origin the API does
- * not serve, `not_found`, `unsupported_media_type`, `payload_too_large`, and `request_timeout`
- * and `request_header_too_large` for a request the HTTP server cannot read) and for unexpected
- * failures (`internal_error`). See `requestErrorResponses`. `rate_limited`, before them, is
- * declared by the contracts of the rate-limited routes, but no handler sends it: the API's
- * rate-limit hook does, before the handler runs. See `rateLimitedErrorSchema`.
+ * Every error code the API sends. The codes after `rate_limited` belong to no route contract: they
+ * are sent outside a handler (`requestErrorResponses`).
  */
 export const API_ERROR_CODES = [
   'invalid_payload',
@@ -98,20 +85,14 @@ export const API_ERROR_CODES = [
   'internal_error',
 ] as const
 
-/** A machine-readable error code of the API, from `API_ERROR_CODES`. */
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
-/** HTTP status of an error response. */
 export type ApiErrorStatus =
   400 | 401 | 403 | 404 | 408 | 409 | 413 | 415 | 422 | 429 | 431 | 500 | 503
 
 /**
- * The HTTP status of each error code. A code always answers with the same status, whatever the
- * route, and route contracts declare each code under this status (checked by `routes.test.ts`).
- * The API's error handler reads the status from here.
- *
- * The `satisfies` clause makes the table exhaustive: a code added to `API_ERROR_CODES` without a
- * status here, or a status here for a code that does not exist, fails to compile.
+ * A code always answers with the same status, whatever the route. The API's error handler reads the
+ * status from here.
  */
 export const API_ERROR_STATUS = {
   invalid_payload: 400,
@@ -187,14 +168,6 @@ export const API_ERROR_STATUS = {
 
 const apiErrorCodeSchema = z.enum(API_ERROR_CODES)
 
-/**
- * The error envelope that every route uses for its own errors: a stable, machine-readable code
- * in `error` and, for validation errors, the rejected issues in `details`.
- *
- * This is the general shape. Each route contract narrows `error` to the codes it can return for
- * a given status, with `apiErrorSchema` and `invalidPayloadErrorSchema`; every such body is also
- * an `ApiErrorResponse`.
- */
 export const apiErrorResponseSchema = z.strictObject({
   error: apiErrorCodeSchema,
   details: z.array(apiErrorDetailSchema).optional(),
@@ -202,17 +175,11 @@ export const apiErrorResponseSchema = z.strictObject({
 
 export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>
 
-/** Error code returned with status 400 when a body, path parameter or query fails validation. */
 export const INVALID_PAYLOAD_ERROR_CODE = 'invalid_payload' satisfies ApiErrorCode
 
 /**
- * The codes whose envelope always carries `details`: `invalid_payload`, with the issues of the
- * rejected input, and the trade and delivery refusals that tell the client what would be accepted
- * instead: `hub_stock_limit` (the largest quantity of each refused line), `zero_proceeds` (the sale lines that would pay nothing), `price_moved` (the
- * fresh price of every line), `contract_demand_limit` (the largest quantity each refused line's contract
- * can still take) and `cycler_out_of_reach` (the station's last instant for a delivery). The chat
- * refusals `chat_message_refused` and `chat_banned` carry the time left of the player's ban. Every
- * other code is sent without `details`.
+ * The codes that carry `details`: the issues of the input, what the API would accept instead, or the
+ * time left of a chat ban. Every other code is sent without.
  */
 export const DETAILED_ERROR_CODES = [
   INVALID_PAYLOAD_ERROR_CODE,
@@ -225,70 +192,27 @@ export const DETAILED_ERROR_CODES = [
   'chat_banned',
 ] as const satisfies readonly ApiErrorCode[]
 
-/** A code from `DETAILED_ERROR_CODES`. */
 export type DetailedErrorCode = (typeof DETAILED_ERROR_CODES)[number]
 
-/** Error code returned with status 401 when a route that needs a session gets none. */
 export const UNAUTHORIZED_ERROR_CODE = 'unauthorized' satisfies ApiErrorCode
 
-/**
- * Error code returned with status 429 when a client sent too many requests to the routes of one
- * rate-limit budget in the current time window.
- */
 export const RATE_LIMITED_ERROR_CODE = 'rate_limited' satisfies ApiErrorCode
 
-/**
- * Error code returned with status 409 by `POST /v1/chat/messages` when the check of the text finds
- * that it does not belong in the chat (abuse, sexual content, advertising or a scam). The refusal
- * also bans the player from posting for a while. See `chatMessageRefusedErrorSchema`.
- */
 export const CHAT_MESSAGE_REFUSED_ERROR_CODE = 'chat_message_refused' satisfies ApiErrorCode
 
-/**
- * Error code returned with status 409 by `POST /v1/chat/messages` while the player is banned from
- * posting, for a message that was refused before. See `chatBannedErrorSchema`.
- */
 export const CHAT_BANNED_ERROR_CODE = 'chat_banned' satisfies ApiErrorCode
 
-/**
- * Error code returned with status 503 by `POST /v1/chat/messages` when the text could not be
- * checked. The message was not posted, and sending it again later may work.
- */
 export const CHAT_CHECK_UNAVAILABLE_ERROR_CODE = 'chat_check_unavailable' satisfies ApiErrorCode
 
-/**
- * Error code returned with status 429 by `POST /v1/chat/messages` when the player already sent
- * `CHAT_POST_MAX` messages within the last `CHAT_POST_WINDOW_SECONDS`, posted or not. See
- * `chatPostRefusedErrorSchema`.
- */
 export const CHAT_TOO_FAST_ERROR_CODE = 'chat_too_fast' satisfies ApiErrorCode
 
-/**
- * Error code returned with status 429 by `GET /v1/stream` when the player already has
- * `STREAM_MAX_PER_PLAYER` open streams, or the API process `STREAM_MAX_TOTAL`. See
- * `streamRefusedErrorSchema`.
- */
 export const STREAM_LIMIT_REACHED_ERROR_CODE = 'stream_limit_reached' satisfies ApiErrorCode
 
-/**
- * Error code returned with status 403 when a state-changing request (`POST`, `PUT`, `PATCH`,
- * `DELETE`) carries an `Origin` header that is not an origin of the web app. The API's origin
- * check sends it before the route runs. See `requestErrorResponses`.
- */
 export const ORIGIN_NOT_ALLOWED_ERROR_CODE = 'origin_not_allowed' satisfies ApiErrorCode
 
-/**
- * Error code returned with status 422 when a command reuses an idempotency key that the player
- * already sent with a different request. See `idempotencyKeyReusedErrorSchema`.
- */
 const IDEMPOTENCY_KEY_REUSED_ERROR_CODE = 'idempotency_key_reused' satisfies ApiErrorCode
 
-/**
- * Error envelope narrowed to a fixed list of codes, for errors that carry no `details`.
- *
- * @param codes Every code the route can return with one status, each one of `API_ERROR_CODES`.
- * @returns Strict object schema `{ error: <one of codes> }`.
- */
+/** For errors that carry no `details`. */
 export function apiErrorSchema<const Codes extends readonly [ApiErrorCode, ...ApiErrorCode[]]>(
   codes: Codes,
 ) {
@@ -298,15 +222,8 @@ export function apiErrorSchema<const Codes extends readonly [ApiErrorCode, ...Ap
 }
 
 /**
- * Error envelope of one code whose `details` have a shape of their own, for the codes of
- * `DETAILED_ERROR_CODES` other than `invalid_payload`. The detail schema must accept only objects
- * that are also an `ApiErrorDetail` (a `message`, and a `path` when there is one), so that the body
- * is still an `ApiErrorResponse`.
- *
- * @param code The code.
- * @param detail Schema of one entry of `details`.
- * @returns Strict object schema `{ error: code, details: [detail, ...] }`. The API always sends at
- *   least one entry; like `invalidPayloadErrorSchema`, the schema does not require one.
+ * For the codes of `DETAILED_ERROR_CODES` other than `invalid_payload`. The detail must also be a
+ * valid `ApiErrorDetail`.
  */
 export function apiErrorWithDetailsSchema<
   const Code extends DetailedErrorCode,
@@ -318,52 +235,35 @@ export function apiErrorWithDetailsSchema<
   })
 }
 
-/** `400 invalid_payload`: the input failed validation, and `details` lists every issue found. */
+/** `details` lists every issue found. */
 export const invalidPayloadErrorSchema = z.strictObject({
   error: z.literal(INVALID_PAYLOAD_ERROR_CODE),
   details: z.array(apiErrorDetailSchema),
 })
 
-/** `401 unauthorized`: the request has no valid session cookie. */
 export const unauthorizedErrorSchema = apiErrorSchema([UNAUTHORIZED_ERROR_CODE])
 
 /**
- * `429 rate_limited`: the client used up the request budget that the route draws on (its
- * `rateLimit`, `RATE_LIMIT_BUDGETS`). The `retry-after` header gives the seconds until the budget
- * resets. The API rate-limits exactly the routes whose contract declares this response, and each
- * of them names its budget.
+ * `retry-after` gives the seconds until the budget resets. The API rate-limits exactly the routes
+ * whose contract declares this response.
  */
 export const rateLimitedErrorSchema = apiErrorSchema([RATE_LIMITED_ERROR_CODE])
 
 /**
- * `422 idempotency_key_reused`: the `Idempotency-Key` of the request was already used by the same
- * player for another request (another route, other path parameters or another body). The API
- * declares this response on exactly the routes whose contract is `idempotent` (see
- * `RouteContract`).
+ * The player already used the key for another request. Declared on exactly the `idempotent` routes.
  */
 export const idempotencyKeyReusedErrorSchema = apiErrorSchema([IDEMPOTENCY_KEY_REUSED_ERROR_CODE])
 
 /**
- * Error responses that any request can get, outside its route contract, because they are raised
- * before a route handler runs or by a failure no route declares:
+ * Error responses that any request can get outside its route contract, raised before a handler runs
+ * or by an unexpected failure.
  *
- * - `400 invalid_payload` when Fastify cannot read the body (malformed JSON, an empty body sent
- *   with `content-type: application/json`, a body that does not match its `content-length`) or
- *   the URL (an invalid percent-encoding). `details` holds one entry whose `code` is the Fastify
- *   error code, such as `FST_ERR_CTP_INVALID_JSON_BODY`.
- * - `403 origin_not_allowed` when a `POST`, `PUT`, `PATCH` or `DELETE` request carries an `Origin`
- *   header that is not an origin the API serves (in production, only `WEB_APP_URL`). A request
- *   without the header is not refused for it: browsers send it with every such request, so a
- *   request without it does not come from a page in a browser, which is what the check guards.
- * - `404 not_found` when no route matches the method and path.
- * - `400 invalid_payload` too when the HTTP server cannot parse the request at all (malformed
- *   HTTP); the `code` of its one detail is the parser's, such as `HPE_INVALID_METHOD`.
- * - `408 request_timeout` when the client does not send the request in time, and
- *   `431 request_header_too_large` when its headers exceed the HTTP server's limit. The
- *   connection is closed after these and after malformed HTTP.
- * - `413 payload_too_large` and `415 unsupported_media_type` when the body is too large or its
- *   content type has no parser.
- * - `500 internal_error` for any unexpected failure. The body never carries the error message.
+ * - `400 invalid_payload`: Fastify cannot read the body or the URL, or the request is malformed
+ *   HTTP.
+ * - `403 origin_not_allowed`: a state-changing request carries an `Origin` that is not the web
+ *   app's. A request without the header passes, since browsers always send it.
+ * - `408` and `431`: the connection is closed after these.
+ * - `500 internal_error`: the body never carries the error message.
  */
 export const requestErrorResponses = {
   400: invalidPayloadErrorSchema,

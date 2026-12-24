@@ -13,20 +13,13 @@ import { EmptyState } from '../../../components/feedback/StateMessages'
 
 const resourceAmountFormat = new Intl.NumberFormat('en-US')
 
-/** Formats a whole number of units with thousands separators, such as `12,500`. */
 function formatResourceAmount(amount: number) {
   return resourceAmountFormat.format(amount)
 }
 
 /**
- * Storage: the station's use against its capacity (ADR-0007, section 8), and its inventory. The
- * next level shows the capacity it adds. With a built Trade Dock (decision D22), each resource has
- * a "Sell" shortcut that opens the market with a sale of it (`marketSellPath`); without one, the
- * panel says that selling needs a Trade Dock.
- *
- * Each resource the station holds also has a "Discard" button, the way out of a storage full of
- * goods that no hub buys. It opens a form under the resource that asks how much and confirms
- * (`DiscardGoodsForm`), one resource at a time.
+ * The station's use against its capacity (ADR-0007, section 8), and its inventory. Selling needs a
+ * built Trade Dock. Discarding is the way out of a storage full of goods that no hub buys.
  */
 export function StoragePanel({ data, context }: BuildingPanelProps) {
   const { resources } = useCatalog()
@@ -36,7 +29,7 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
   const [discardingKey, setDiscardingKey] = useState<string | null>(null)
   const openDiscardButtonRef = useRef<HTMLButtonElement | null>(null)
 
-  /** Closes the discard form and gives the focus back to the button that opened it. */
+  /** Gives the focus back to the button that opened the form. */
   function closeDiscardForm() {
     openDiscardButtonRef.current?.focus()
     setDiscardingKey(null)

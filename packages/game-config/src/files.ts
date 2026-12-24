@@ -12,11 +12,8 @@ import { objectivesConfigSchema } from './schemas/objectives.js'
 import { resourcesConfigSchema } from './schemas/resources.js'
 
 /**
- * The registry of game config files: one entry per file in `gameconfig/`, with its schema.
- *
- * This is the single list that the loader, `npm run config:validate` and the catalog types are
- * built from. A JSON file in `gameconfig/` that is not listed here fails validation, so every
- * config file has a schema.
+ * The config files with their schemas. A JSON file in `gameconfig/` that is not listed here fails
+ * validation.
  */
 export const GAME_CONFIG_FILES = {
   resources: { fileName: 'resources.json', schema: resourcesConfigSchema },
@@ -33,16 +30,12 @@ export const GAME_CONFIG_FILES = {
   pageAssets: { fileName: 'page-assets.json', schema: pageAssetsConfigSchema },
 } as const satisfies Record<string, { fileName: string; schema: z.ZodType }>
 
-/** Key of one config file in {@link GAME_CONFIG_FILES}, such as `buildings` or `newStation`. */
 export type GameConfigKey = keyof typeof GAME_CONFIG_FILES
 
-/** Keys of {@link GAME_CONFIG_FILES}, in registry order. */
 export const GAME_CONFIG_KEYS = Object.keys(GAME_CONFIG_FILES) as GameConfigKey[]
 
-/** Every config file after schema validation, keyed by {@link GameConfigKey}. */
 export type GameConfig = {
   [K in GameConfigKey]: z.output<(typeof GAME_CONFIG_FILES)[K]['schema']>
 }
 
-/** Every config file as parsed JSON, before validation. */
 export type RawGameConfig = Record<GameConfigKey, unknown>

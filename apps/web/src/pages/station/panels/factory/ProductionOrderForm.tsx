@@ -8,12 +8,11 @@ import { stationButtonClassName } from '../../../styles'
 
 type ProductionOrderFormProps = {
   options: readonly BlueprintOption[]
-  /** The blueprint selected first (`defaultBlueprintId`). */
   initialBlueprintId: string | null
-  /** The catalog's largest batch, which bounds the batch count input. */
+  /** Bounds the batch count input. */
   maxBatchCycles: number
   inventory: readonly InventoryRow[]
-  /** `true` when the building has a job that a start would replace (running or blocked). */
+  /** Whether the building has a running or blocked job that a start would replace. */
   replacesJob: boolean
   isActionPending: boolean
   onStart: (order: ProductionOrder) => void
@@ -22,11 +21,7 @@ type ProductionOrderFormProps = {
 const optionClassName =
   'flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm transition'
 
-/**
- * The order of a new job: the blueprint picker (locked blueprints are listed but cannot be
- * picked), the recipe of the selected blueprint with the units the station holds, the mode
- * (continuous or a batch of 1 to `maxBatchCycles` cycles) and the start button.
- */
+/** Locked blueprints are listed but cannot be picked. */
 export function ProductionOrderForm({
   options,
   initialBlueprintId,

@@ -47,7 +47,6 @@ async function startPlayer() {
   const startNow = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
   const cookie = getSessionCookiePair(startNow.headers['set-cookie'])
   const playerId = startNow.json<AuthenticatedSessionResponse>().profile.id
-  // The first authenticated request records the last connection before the absence.
   const station = await app.inject({ method: 'GET', url: '/v1/station', headers: { cookie } })
   const stationId = station.json<StationSnapshotResponse>().id
   return { app, clock, cookie, playerId, stationId }
@@ -102,9 +101,8 @@ const resources = (entries: Record<string, number>) =>
   Object.entries(entries).map(([resource_key, amount]) => ({ resource_key, amount }))
 
 /**
- * The fixed journal of the absence: every type the summary adds up, entries on both edges of the
- * period, a warning list longer than the limit, and a delivery committed before the absence that
- * meets the cycler during it.
+ * Every type the summary adds up, entries on both edges of the period, more warnings than the
+ * limit, and a delivery committed before the absence that meets the cycler during it.
  */
 function fixedJournal(): JournalRow[] {
   return [

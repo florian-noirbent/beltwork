@@ -17,11 +17,6 @@ import type { Tx } from '../db/client.js'
 import { withCyclerLock } from '../db/row-locks.js'
 import { accounts, contractContributions, contracts, contractWeeks, players } from '../db/schema.js'
 
-/**
- * `ContractRepository` over Drizzle: the tables `contract_weeks`, `contracts` and
- * `contract_contributions`, and the `contract` rows of `accounts`. It is stateless, so one instance
- * serves every transaction.
- */
 export class DrizzleContractRepository implements ContractRepository<Tx> {
   async ensureContractAccount(tx: Tx, hubId: string): Promise<boolean> {
     // `accounts_hub_kind_unique_idx` keeps one contract account per hub.
@@ -204,9 +199,8 @@ export class DrizzleContractRepository implements ContractRepository<Tx> {
     if (!mine) {
       return null
     }
-    // The rows before the player's in the order of `readLeaderboard`: more units, or as many units
-    // reached earlier, or both equal and a lower player id. A deleted player's row (null id) is
-    // never before another with the same units and instant, as on the board.
+    // The rows before the player's in the order of `readLeaderboard`. A deleted player's row (null
+    // id) is never before another with the same units and instant.
     const [ahead] = await tx
       .select({ count: count() })
       .from(contractContributions)
@@ -287,8 +281,7 @@ export class DrizzleContractRepository implements ContractRepository<Tx> {
       .leftJoin(players, eq(players.id, contractContributions.playerId))
       .where(eq(contractContributions.contractId, contractId))
       // The order of `rankContributions`, spelled as `contract_contributions_leaderboard_idx`
-      // stores it (`units DESC NULLS LAST`): a plain `DESC` sorts nulls first, which the index
-      // cannot serve, and every page would then sort the whole board.
+      // stores it: a plain `DESC` sorts nulls first, which the index cannot serve.
       .orderBy(
         sql`${contractContributions.units} desc nulls last`,
         asc(contractContributions.reachedAt),

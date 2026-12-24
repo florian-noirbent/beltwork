@@ -7,13 +7,6 @@ import {
   GOOGLE_IDENTITY_SOURCES,
 } from './contentSecurityPolicy'
 
-/**
- * Reads one directive of a policy.
- *
- * @param policy The policy, directives separated by `; `.
- * @param name The directive name, such as `connect-src`.
- * @returns The directive's sources, or `undefined` when the policy does not have it.
- */
 function directive(policy: string, name: string): string[] | undefined {
   const found = policy
     .split('; ')
@@ -94,12 +87,7 @@ describe('contentSecurityPolicy', () => {
 })
 
 describe('contentSecurityPolicyPlugin', () => {
-  /**
-   * Runs the plugin's hooks as a build does, with the given `VITE_*` values.
-   *
-   * @param env The resolved environment of the build.
-   * @returns The tags the plugin adds to `index.html`.
-   */
+  /** With the given `VITE_*` values. */
   function tagsFor(env: Record<string, string>): HtmlTagDescriptor[] {
     const plugin = contentSecurityPolicyPlugin()
     const configResolved = plugin.configResolved as (config: ResolvedConfig) => void

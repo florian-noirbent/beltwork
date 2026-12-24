@@ -5,16 +5,8 @@ import { db } from '../db/client.js'
 import { hubPorts } from '../services/hub.service.js'
 import { testGameCatalog } from './testGameConfig.js'
 
-/** `hubs.json` of the repository. */
 export const testHubsConfig: HubsConfig = testGameCatalog.config.hubs
 
-/**
- * Runs the hub step of the world bootstrap on the test database.
- *
- * @param hubs The config to apply. Defaults to the repository's.
- * @param effectiveAt Effective time of the run.
- * @returns The report of the run.
- */
 export function bootstrapTestHubs(
   hubs: HubsConfig = testHubsConfig,
   effectiveAt = new Date('2026-12-15T10:00:00.000Z'),
@@ -22,14 +14,7 @@ export function bootstrapTestHubs(
   return bootstrapHubs(hubPorts({ db }), { hubs, effectiveAt })
 }
 
-/**
- * A copy of `hubs.json` in which one commodity of one hub has other values.
- *
- * @param hubId Hub of the commodity.
- * @param resourceId Commodity to change.
- * @param change The values to replace.
- * @returns The changed config; the repository's config is not touched.
- */
+/** One commodity of one hub has other values. */
 export function hubsConfigWith(
   hubId: string,
   resourceId: string,
@@ -51,17 +36,8 @@ export function hubsConfigWith(
 }
 
 /**
- * Commits trade lines at a hub the way the trip commit of roadmap item `P6-05` moves the hub
- * state: under the hub lock it prices the lines with `quoteTrip` on the stored stocks, stores the new
- * stocks and appends one `hub_trades` row per line. It stands in for that commit in tests; it moves
- * no goods and no credits.
- *
- * @param hubId Hub to trade with.
- * @param lines The lines, each commodity at most once.
- * @param occurredAt Effective time of the commit.
- * @param hubs The config that lists the hub's commodities. Defaults to the repository's.
- * @returns The priced lines.
- * @throws Error when `quoteTrip` refuses the lines.
+ * Moves the hub state as the trip commit does, under the hub lock. It moves no goods and no
+ * credits.
  */
 export function commitTestHubTrade(
   hubId: string,

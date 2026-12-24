@@ -46,16 +46,8 @@ export const EXAMPLE_CYCLER_PATH: CyclerPath = {
 const EXAMPLE_CONTRACT_REWARDS = { mars: 3_000, moon: 2_400 } as const
 
 /**
- * Creates the hub rows and the contract accounts of the issuing hubs, where they are missing, the
- * row of a contract week and the two contracts of ADR-0011, section 14, with a demand of 800 units
- * each and nothing delivered. Each contract's budget is its reward times its demand, and it counts
- * 7 active player days.
- *
- * @param week The week. Defaults to {@link DELIVERY_TEST_WEEK}.
- * @param options The cycler's path (by default the config's for the week), the demand of each
- *   contract (by default 800 units) and the rewards per unit (by default
- *   {@link EXAMPLE_CONTRACT_REWARDS}).
- * @returns The ids of the week and of the two contracts.
+ * The two contracts of ADR-0011, section 14, with a demand of 800 units each, nothing delivered,
+ * and the hub rows and contract accounts they need.
  */
 export async function insertDeliveryContracts(
   week: ContractWeek = DELIVERY_TEST_WEEK,
@@ -89,11 +81,8 @@ export async function insertDeliveryContracts(
 }
 
 /**
- * The lines of ADR-0011, section 14: 10 station parts for the Mars contract (30 000 credits) and
- * 5 rig kits for the Moon contract (12 000 credits).
- *
- * @param contracts The contracts of {@link insertDeliveryContracts}.
- * @returns The two lines, a reward of 42 000 credits in all.
+ * The lines of ADR-0011, section 14: 10 station parts for the Mars contract (30 000 credits) and 5
+ * rig kits for the Moon contract (12 000 credits).
  */
 export function exampleDeliveryLines(contracts: TestDeliveryContracts): DeliveryTripLine[] {
   return [
@@ -116,38 +105,25 @@ export function exampleDeliveryLines(contracts: TestDeliveryContracts): Delivery
   ]
 }
 
-/** A delivery trip to insert, as the delivery commit of roadmap item `P6-18` writes it. */
 type TestDeliveryTrip = {
   readonly stationId: string
-  /** Owner of the station, whose transit account the commit's rewards reach. */
   readonly playerId: string
   readonly contractWeekId: string
-  /** Commit instant, in whole milliseconds since the epoch. */
   readonly launchedAt: number
   /** The outbound leg: the meeting with the cycler is at `launchedAt + outMs`. */
   readonly outMs: number
-  /** The return leg from the meeting point, which may differ from the outbound leg. */
+  /** May differ from the outbound leg. */
   readonly backMs: number
   readonly meetingPoint: Point
   readonly lines: readonly DeliveryTripLine[]
-  /**
-   * Defaults to `outbound`. A trip in a later phase has had its release posted as well, as the
-   * settle at its meeting would have.
-   */
+  /** `outbound` by default. A trip in a later phase has had its release posted as well. */
   readonly phase?: TradeTripPhase
 }
 
 /**
- * Inserts a committed delivery trip and posts its commit's `contract_reward` transaction, under
- * the station lock, in the way the delivery commit of roadmap item `P6-18` does: it stands in for
- * that commit in tests that need a delivery trip without the commit route. A trip that is past
- * `outbound` also gets the `transit_release` of its meeting. It moves no goods, changes no
- * contract and no contribution, and does not move the station's wake row, so the station sees the
- * trip from its next settle on.
- *
- * @param trip The trip.
- * @returns The trip id.
- * @throws Error when the player has no accounts or a contract has no paying account.
+ * Stands in for the delivery commit, with its `contract_reward` transaction. It moves no goods,
+ * changes no contract and does not move the station's wake row, so the station sees the trip from
+ * its next settle on.
  */
 export async function insertCommittedDeliveryTrip(trip: TestDeliveryTrip): Promise<string> {
   return db.transaction(async (tx) => {

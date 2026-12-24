@@ -14,8 +14,8 @@ import {
 } from './trade-dock.js'
 
 /**
- * Fixed Trade Dock rules, so that these tests do not change with `gameconfig/`. The repository's
- * values are checked by `apps/api/src/game-config-trade-dock.test.ts`.
+ * Fixed, so that these tests do not change with `gameconfig/`.
+ * `apps/api/src/game-config-trade-dock.test.ts` checks the repository's values.
  */
 const RULES: TradeDockRules = {
   buildingType: 'trade_dock',
@@ -32,7 +32,7 @@ const RULES: TradeDockRules = {
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
-/** A Trade Dock definition of `buildings.json`, with the stats of {@link RULES}. */
+/** With the stats of {@link RULES}. */
 function tradeDockDefinition(levelScaling: LevelScaling[]): BuildingDefinition {
   return {
     id: 'trade_dock',
@@ -53,7 +53,6 @@ function tradeDockDefinition(levelScaling: LevelScaling[]): BuildingDefinition {
   }
 }
 
-/** A catalog with one storage building and the given Trade Dock, and a commission floor. */
 function catalogWith(
   dock: BuildingDefinition | null,
   minCommissionRate = 0.02,

@@ -52,14 +52,7 @@ const buildingSlotRenderer: StationEntityRenderer<BuildingSlotRendererData> = {
     }),
 }
 
-/**
- * Resolves the renderer for a station slot and passes it, with the renderer data derived from the
- * slot, to `visit`. Pairing them here keeps renderer and data types matched for every slot kind.
- *
- * @param entity Station slot to render.
- * @param visit Callback that uses the renderer with its data.
- * @returns Whatever `visit` returns.
- */
+/** Pairing the renderer and the data here keeps their types matched for every slot kind. */
 export const withStationEntityRenderer: WithStationEntityRenderer = (entity, visit) => {
   if (entity.kind === 'empty_slot') {
     return visit(emptySlotRenderer, toEmptySlotRendererData(entity))

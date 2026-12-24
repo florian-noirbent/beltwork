@@ -4,7 +4,6 @@ import { anthropicModel } from './anthropic.js'
 import { openAiCompatibleModel } from './openai-compatible.js'
 import type { LanguageModelOptions } from './options.js'
 
-/** The variables that configure the model of the bots. */
 export type LanguageModelEnv = Pick<
   Env,
   | 'BOTS_LLM_PROVIDER'
@@ -15,13 +14,6 @@ export type LanguageModelEnv = Pick<
   | 'BOTS_LLM_TIMEOUT_MS'
 >
 
-/**
- * Builds the language model of the bots from the environment.
- *
- * @param env The parsed environment.
- * @param fetch Replaces the global `fetch`, in tests.
- * @returns The model, or `null` when `BOTS_LLM_MODEL` is unset: the bots then play without one.
- */
 export function createLanguageModel(
   env: LanguageModelEnv,
   fetch?: LanguageModelOptions['fetch'],

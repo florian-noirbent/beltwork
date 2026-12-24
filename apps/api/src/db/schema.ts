@@ -32,23 +32,18 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 
-/**
- * Authentication mode enum used by player records.
- */
 export const authTypeEnum = pgEnum('auth_type', ['guest', 'local', 'google'])
 export const journalImportanceEnum = pgEnum('journal_importance', ['info', 'important', 'warning'])
 
 /**
- * What a domain event applies to, and so which lock the event processor takes before it claims the
- * row (ADR-0003, section 5). A `station` event belongs to one station; a `world` event belongs to
- * none.
+ * A `station` event belongs to one station, a `world` event to none. It decides which lock the
+ * event processor takes first (ADR-0003, section 5).
  */
 export const domainEventScopeTypeEnum = pgEnum('domain_event_scope_type', ['station', 'world'])
 
 /**
- * Kind of a ledger account (ADR-0008, section 2): the values of `ACCOUNT_KINDS` of
- * `@beltwork/domain`, in its order. They are written out because Drizzle Kit loads this file
- * without the workspace packages; `ledger.test.ts` checks that the lists are equal.
+ * The values of `ACCOUNT_KINDS` of `@beltwork/domain`, written out because Drizzle Kit loads this
+ * file without the workspace packages. `ledger.test.ts` checks that the lists are equal.
  */
 export const accountKindEnum = pgEnum('account_kind', [
   'wallet',
@@ -58,11 +53,7 @@ export const accountKindEnum = pgEnum('account_kind', [
   'treasury',
 ] as const satisfies readonly AccountKind[])
 
-/**
- * Kind of a ledger entry (ADR-0008, section 4): the values of `LEDGER_ENTRY_KINDS` of
- * `@beltwork/domain`, written out like `account_kind`. Its tag (faucet, sink or transfer) is a
- * constant of the domain and is not stored.
- */
+/** The values of `LEDGER_ENTRY_KINDS` of `@beltwork/domain`, written out like `account_kind`. */
 export const ledgerEntryKindEnum = pgEnum('ledger_entry_kind', [
   'starting_grant',
   'hub_sale',
@@ -73,9 +64,8 @@ export const ledgerEntryKindEnum = pgEnum('ledger_entry_kind', [
 ] as const satisfies readonly LedgerEntryKind[])
 
 /**
- * Kind of a `hub_trades` row: a player's `sale` to the hub or `purchase` from it (the `TradeSide` of
- * `@beltwork/domain`, seen from the player), or a `retune`, a change of the commodity's parameters
- * by the world bootstrap (ADR-0009, section 4).
+ * `sale` and `purchase` are seen from the player. `retune` is a change of parameters by the world
+ * bootstrap (ADR-0009, section 4).
  */
 export const hubTradeKindEnum = pgEnum('hub_trade_kind', [
   'sale',
@@ -84,9 +74,8 @@ export const hubTradeKindEnum = pgEnum('hub_trade_kind', [
 ] as const satisfies readonly (TradeSide | 'retune')[])
 
 /**
- * Where a trade trip is (ADR-0009, section 5): the values of `TRADE_TRIP_PHASES` of
- * `@beltwork/domain`, in its order, written out like `account_kind`;
- * `station.repository.trips.test.ts` checks that the lists are equal.
+ * The values of `TRADE_TRIP_PHASES` of `@beltwork/domain`, written out like `account_kind`.
+ * `station.repository.trips.test.ts` checks them.
  */
 export const tradeTripPhaseEnum = pgEnum('trade_trip_phase', [
   'outbound',
@@ -95,10 +84,8 @@ export const tradeTripPhaseEnum = pgEnum('trade_trip_phase', [
 ] as const satisfies readonly TradeTripPhase[])
 
 /**
- * Side of a trip line, seen from the player: the values of `TRIP_LINE_SIDES` of
- * `@beltwork/domain`, in its order. `sale` and `purchase` are the lines of a trip to a hub,
- * `deliver` those of a trip to the cycler (ADR-0011, section 7); migration `0023_delivery_trips`
- * added `deliver`. `station.repository.trips.test.ts` checks that the lists are equal.
+ * The values of `TRIP_LINE_SIDES` of `@beltwork/domain`, written out like `account_kind`.
+ * `station.repository.trips.test.ts` checks them.
  */
 export const tradeSideEnum = pgEnum('trade_side', [
   'sale',
@@ -107,9 +94,8 @@ export const tradeSideEnum = pgEnum('trade_side', [
 ] as const satisfies readonly TripLineSide[])
 
 /**
- * What a station building is doing: the values of `BUILDING_STATUSES` of `@beltwork/domain`, in
- * its order, written out like `account_kind`; `station.repository.test.ts` checks that the lists
- * are equal.
+ * The values of `BUILDING_STATUSES` of `@beltwork/domain`, written out like `account_kind`.
+ * `station.repository.test.ts` checks them.
  */
 export const buildingStatusEnum = pgEnum('building_status', [
   'constructing',
@@ -117,10 +103,8 @@ export const buildingStatusEnum = pgEnum('building_status', [
   'upgrading',
 ] as const satisfies readonly BuildingStatus[])
 
-/** Whether a bot still plays (`active`) or has stopped connecting for good (`retired`). */
 export const botStatusEnum = pgEnum('bot_status', ['active', 'retired'])
 
-/** How a play session of a bot stands: `running` until it ends in one of the other ways. */
 export const botSessionStatusEnum = pgEnum('bot_session_status', [
   'running',
   'completed',
@@ -128,9 +112,6 @@ export const botSessionStatusEnum = pgEnum('bot_session_status', [
   'failed',
 ])
 
-/**
- * Player accounts and profile credentials.
- */
 export const players = pgTable(
   'players',
   {
@@ -140,17 +121,13 @@ export const players = pgTable(
     passwordHash: text('password_hash'),
     authType: authTypeEnum('auth_type').default('guest').notNull(),
     /**
-     * The player's last connection (ADR-0011, section 5): the injected clock's time of an
-     * authenticated request, written by the authentication step at most once per
-     * `LAST_SEEN_THROTTLE_SECONDS` unless the UTC day changed, and never moved back. `null` until
-     * the first authenticated request after roadmap item `P6-16`.
+     * The time of an authenticated request, written at most once per `LAST_SEEN_THROTTLE_SECONDS`
+     * unless the UTC day changed (ADR-0011, section 5).
      */
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     /**
-     * Start of the absence whose "While you were away" summary the player has not seen yet
-     * (roadmap item `P8-02`): the `last_seen_at` that a connection found older than
-     * `AWAY_SUMMARY_MIN_ABSENCE_SECONDS`. The authentication step sets it, and keeps the earlier
-     * value when a summary is already waiting; acknowledging the summary sets it back to `null`.
+     * Start of the absence whose summary the player has not seen yet. The authentication step sets
+     * it and keeps an earlier value. `null` once the summary is acknowledged.
      */
     awaySince: timestamp('away_since', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -163,9 +140,6 @@ export const players = pgTable(
   ],
 )
 
-/**
- * Player-owned station root entity and coordinates.
- */
 export const stations = pgTable(
   'stations',
   {
@@ -186,9 +160,6 @@ export const stations = pgTable(
   ],
 )
 
-/**
- * Constructed buildings attached to a station.
- */
 export const stationBuildings = pgTable(
   'station_buildings',
   {
@@ -198,12 +169,12 @@ export const stationBuildings = pgTable(
       .notNull(),
     slotIndex: integer('slot_index').notNull(),
     buildingType: text('building_type').notNull(),
-    /** Built level: 0 while the building is under construction, at least 1 once it is built. */
+    /** 0 while the building is under construction. */
     level: integer('level').default(1).notNull(),
     status: buildingStatusEnum('status').default('idle').notNull(),
-    /** Instant the running construction or upgrade was ordered, `null` while `idle`. */
+    /** `null` while `idle`. */
     upgradeStartedAt: timestamp('upgrade_started_at', { withTimezone: true }),
-    /** Instant the running construction or upgrade reaches the next level, `null` while `idle`. */
+    /** `null` while `idle`. */
     finishAt: timestamp('finish_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -229,15 +200,9 @@ export const stationBuildings = pgTable(
   ],
 )
 
-/**
- * Largest amount an inventory row may hold: `Number.MAX_SAFE_INTEGER`, so that the API reads every
- * `bigint` amount as an exact JavaScript number (ADR-0004).
- */
+/** Lets the API read every `bigint` amount as an exact JavaScript number (ADR-0004). */
 export const MAX_INVENTORY_AMOUNT = Number.MAX_SAFE_INTEGER
 
-/**
- * Material inventory balances stored per station, in whole units (D3, ADR-0004).
- */
 export const stationInventory = pgTable(
   'station_inventory',
   {
@@ -248,9 +213,8 @@ export const stationInventory = pgTable(
     resourceKey: text('resource_key').notNull(),
     amount: bigint('amount', { mode: 'number' }).default(0).notNull(),
     /**
-     * Part of a unit that has already left `amount` and is not consumed yet, in millionths of a
-     * unit, from 0 to 999 999 (ADR-0007, section 6). The station repository writes it with the
-     * amount of a resource that the station burns, such as water.
+     * Part of a unit that has left `amount` and is not consumed yet, in millionths (ADR-0007,
+     * section 6).
      */
     consumptionRemainder: integer('consumption_remainder').default(0).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -273,9 +237,6 @@ export const stationInventory = pgTable(
   ],
 )
 
-/**
- * Persistent asteroid entities available for mining.
- */
 export const asteroid = pgTable(
   'asteroid',
   {
@@ -298,9 +259,6 @@ export const asteroid = pgTable(
   ],
 )
 
-/**
- * Per-player scanned asteroid snapshots used for fog-of-war map details.
- */
 export const scannedAsteroids = pgTable(
   'scanned_asteroids',
   {
@@ -326,9 +284,6 @@ export const scannedAsteroids = pgTable(
   ],
 )
 
-/**
- * Active or completed mining operations from stations to asteroids.
- */
 export const miningOperations = pgTable(
   'mining_operations',
   {
@@ -381,9 +336,8 @@ export const miningOperations = pgTable(
 )
 
 /**
- * Status of a stored factory job (ADR-0006, section 5): the `FactoryJobStatus` values of
- * `@beltwork/domain` without `pending`, which lives only inside one instant of the simulation and
- * is never stored. Written out like `account_kind`; `station.repository.test.ts` checks the list.
+ * `FactoryJobStatus` of `@beltwork/domain` without `pending`, which is never stored.
+ * `station.repository.test.ts` checks them.
  */
 export const factoryJobStatusEnum = pgEnum('factory_job_status', [
   'running',
@@ -392,18 +346,14 @@ export const factoryJobStatusEnum = pgEnum('factory_job_status', [
 ] as const satisfies readonly Exclude<FactoryJobStatus, 'pending'>[])
 
 /**
- * Why a factory job cannot start its next cycle (ADR-0006, section 5): the values of
- * `FACTORY_BLOCKED_REASONS` of `@beltwork/domain`, in its order, written out like `account_kind`.
+ * The values of `FACTORY_BLOCKED_REASONS` of `@beltwork/domain`, written out like `account_kind`.
  */
 export const factoryBlockedReasonEnum = pgEnum('factory_blocked_reason', [
   'storage_full',
   'missing_inputs',
 ] as const satisfies readonly FactoryBlockedReason[])
 
-/**
- * The factory job of a station building (ADR-0006): at most one per building. The station
- * repository stores the `job` of each building of the station aggregate here.
- */
+/** At most one per building (ADR-0006). */
 export const factoryJobs = pgTable(
   'factory_jobs',
   {
@@ -423,9 +373,8 @@ export const factoryJobs = pgTable(
     cyclesCompleted: integer('cycles_completed').default(0).notNull(),
     targetCycles: integer('target_cycles'),
     /**
-     * The remainder of each output line in thousandths of a unit (ADR-0006, section 3): a JSON
-     * object from resource key to a whole number from 0 to 999, the `outputRemainders` of the
-     * domain. A line without a key has a remainder of 0.
+     * A JSON object from resource key to thousandths of a unit, 0 to 999 (ADR-0006, section 3). A
+     * line without a key has a remainder of 0.
      */
     outputRemainder: jsonb('output_remainder')
       .$type<Record<string, number>>()
@@ -471,7 +420,6 @@ export const factoryJobs = pgTable(
   ],
 )
 
-/** The kind of a watched condition (`STATION_CONDITION_KINDS` of the domain, roadmap item `P4-07`). */
 export const stationConditionKindEnum = pgEnum('station_condition_kind', [
   'station_throttled',
   'storage_over_capacity',
@@ -480,11 +428,8 @@ export const stationConditionKindEnum = pgEnum('station_condition_kind', [
 ] as const satisfies readonly StationConditionKind[])
 
 /**
- * The condition records of a station (roadmap item `P4-07`, `conditions.ts` of the domain): one row
- * per throttle, storage over capacity, dry resource or blocked factory job that holds, or that
- * cleared less than the hold ago. The station repository stores the `conditions` of the station
- * aggregate here. The subject columns that a kind uses are set and the others are `null`: a dry
- * resource names its `resource_key`, a blocked job its building, blueprint and reason.
+ * The condition records of a station (`conditions.ts` of the domain). Only the subject columns that
+ * a kind uses are set.
  */
 export const stationConditions = pgTable(
   'station_conditions',
@@ -500,11 +445,10 @@ export const stationConditions = pgTable(
     blueprintKey: text('blueprint_key'),
     blockedReason: factoryBlockedReasonEnum('blocked_reason'),
     resourceKey: text('resource_key'),
-    /** Instant the condition began and its warning was written. */
+    /** When the warning was written. */
     openedAt: timestamp('opened_at', { withTimezone: true }).notNull(),
-    /** Instant the condition last cleared, or `null` while it holds. */
     clearedAt: timestamp('cleared_at', { withTimezone: true }),
-    /** How many times the condition began since `opened_at`. */
+    /** Times the condition began since `opened_at`. */
     occurrences: integer('occurrences').notNull(),
   },
   (table) => [
@@ -543,32 +487,28 @@ export const stationConditions = pgTable(
   ],
 )
 
-/**
- * Outbox-style domain events for deferred processing.
- */
 export const domainEvents = pgTable(
   'domain_events',
   {
     id: uuid('id').defaultRandom().primaryKey(),
     /**
-     * The station of a station-scoped event, and `null` for a world-scoped one. It repeats
-     * `scope_id` for the station scope, so that deleting a station deletes its events.
+     * `null` for a world-scoped event. It repeats `scope_id`, so that deleting a station deletes
+     * its events.
      */
     stationId: uuid('station_id').references(() => stations.id, { onDelete: 'cascade' }),
     scopeType: domainEventScopeTypeEnum('scope_type').notNull(),
-    /** Id of the row the scope names: the station id, or `null` for the world scope. */
+    /** The station id, or `null` for the world scope. */
     scopeId: uuid('scope_id'),
     eventType: text('event_type').notNull(),
     payloadJson: jsonb('payload_json').default({}).notNull(),
     idempotencyKey: text('idempotency_key').notNull(),
     dueAt: timestamp('due_at', { withTimezone: true }).defaultNow().notNull(),
-    /** Failed runs of the handler so far. */
+    /** Failed runs of the handler. */
     attempts: integer('attempts').default(0).notNull(),
-    /** Message of the last failure, or `null` before the first one. */
     lastError: text('last_error'),
-    /** When a failed event runs again; `null` means at `due_at`. */
+    /** `null` means at `due_at`. */
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
-    /** When the event was parked after its last allowed attempt failed. */
+    /** When the last allowed attempt failed. */
     failedAt: timestamp('failed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -586,9 +526,6 @@ export const domainEvents = pgTable(
   ],
 )
 
-/**
- * Player-facing journal history for completed game events.
- */
 export const playerJournalEntries = pgTable(
   'player_journal_entries',
   {
@@ -616,9 +553,6 @@ export const playerJournalEntries = pgTable(
   ],
 )
 
-/**
- * Login sessions and lifecycle metadata for authenticated players.
- */
 export const sessions = pgTable(
   'sessions',
   {
@@ -642,18 +576,14 @@ export const sessions = pgTable(
 )
 
 /**
- * Longest idempotency key, in characters: `IDEMPOTENCY_KEY_MAX_LENGTH` of `@beltwork/contracts`,
- * written out because Drizzle Kit loads this file without the workspace packages;
- * `idempotency-keys.test.ts` checks that the two are equal.
+ * `IDEMPOTENCY_KEY_MAX_LENGTH` of `@beltwork/contracts`, written out like `account_kind`.
+ * `idempotency-keys.test.ts` checks it.
  */
 export const MAX_IDEMPOTENCY_KEY_LENGTH = 255
 
 /**
- * The response of each idempotent command a player ran with an `Idempotency-Key` (roadmap item
- * `P1-10`, `docs/route.md`). The row is written in the transaction of the command, under the
- * station lock, so it exists exactly when the command committed; a refused command rolls it back
- * with everything else. A row older than `IDEMPOTENCY_KEY_RETENTION_HOURS` is deleted by the
- * world-scoped event `world.idempotency_keys.cleanup.v1`, which `created_at_idx` serves.
+ * The response of each idempotent command (`docs/route.md`), written in the transaction of the
+ * command. `world.idempotency_keys.cleanup.v1` deletes old rows.
  */
 export const idempotencyKeys = pgTable(
   'idempotency_keys',
@@ -661,18 +591,15 @@ export const idempotencyKeys = pgTable(
     playerId: uuid('player_id')
       .references(() => players.id, { onDelete: 'cascade' })
       .notNull(),
-    /** The key the client sent, unique per player. */
+    /** Unique per player. */
     key: text('key').notNull(),
-    /** The route of the command, as `"<METHOD> <path pattern>"`, for diagnostics. */
+    /** `"<METHOD> <path pattern>"`, for diagnostics. */
     route: text('route').notNull(),
-    /** SHA-256 (hex) of the route and the parsed inputs of the request; see `http/idempotency.ts`. */
+    /** SHA-256 (hex) of the route and the parsed inputs. */
     requestHash: text('request_hash').notNull(),
-    /**
-     * The `200` body sent for the command. `json`, not `jsonb`, so that the text is kept as
-     * written and a replay sends its keys in the same order.
-     */
+    /** `json`, not `jsonb`, so that a replay sends its keys in the same order. */
     responseBody: json('response_body').notNull(),
-    /** `effectiveAt` of the command (ADR-0003, section 2): the clock time of the request. */
+    /** The `effectiveAt` of the command. */
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -685,9 +612,6 @@ export const idempotencyKeys = pgTable(
   ],
 )
 
-/**
- * External identity provider mappings linked to players.
- */
 export const playerIdentities = pgTable(
   'player_identities',
   {
@@ -710,20 +634,15 @@ export const playerIdentities = pgTable(
   ],
 )
 
-/**
- * Largest absolute balance or entry amount, in credits: `Number.MAX_SAFE_INTEGER`, so that the API
- * reads every `bigint` amount of the ledger as an exact JavaScript number (ADR-0004, ADR-0008).
- */
+/** Lets the API read every `bigint` amount of the ledger as an exact JavaScript number (ADR-0004). */
 export const MAX_CREDIT_AMOUNT = Number.MAX_SAFE_INTEGER
 
 const maxCreditAmount = sql.raw(String(MAX_CREDIT_AMOUNT))
 
 /**
- * Ledger accounts (ADR-0008, section 2): one row per balance. A player has a `wallet` and a
- * `transit` account, created with their station. The world bootstrap creates the `treasury` and one
- * `hub` account per hub (`hub_id`) and one `contract` account per issuing hub of
- * `gameconfig/contracts.json` (`hub_id`, ADR-0011, section 10). The balance is the sum of the account's `ledger_entries`, updated in the transaction
- * that posts them (`infra/ledger.ts`).
+ * Ledger accounts (ADR-0008, section 2). A player has a `wallet` and a `transit` account. The world
+ * bootstrap creates the `treasury`, one `hub` account per hub and one `contract` account per
+ * issuing hub. The balance is the sum of the account's `ledger_entries`.
  */
 export const accounts = pgTable(
   'accounts',
@@ -731,17 +650,13 @@ export const accounts = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     kind: accountKindEnum('kind').notNull(),
     /**
-     * Owner of a `wallet` or `transit` account; `null` for a system account. Deleting the player
-     * sets it to `null` and keeps the account, its balance and its entries, so the ledger stays
-     * whole.
+     * `null` for a system account. Deleting the player sets it to `null` and keeps the account, so
+     * the ledger stays whole.
      */
     playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
-    /**
-     * The hub of a `hub` account, or of a `contract` account; `null` for every other kind.
-     * A hub has at most one account of each kind.
-     */
+    /** Set for `hub` and `contract` accounts only. */
     hubId: text('hub_id').references(() => hubs.id),
-    /** Credits, a whole number. Only a system account may go below zero. */
+    /** Whole credits. Only a system account may go below zero. */
     balance: bigint('balance', { mode: 'number' }).default(0).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -775,30 +690,22 @@ export const accounts = pgTable(
 )
 
 /**
- * The double-entry ledger (ADR-0008, section 3): one row per posting, append-only. Every movement of
- * credits is two rows of one kind, a negative one on the account the credits leave and a positive
- * one on the account they reach, and the rows of one `transaction_id` sum to zero. Two triggers of
- * migration `0011_wallet_ledger` enforce both rules: `ledger_entries_append_only` refuses any
- * `UPDATE` or `DELETE`, and the deferred constraint trigger `ledger_entries_balanced_transaction`
- * refuses, at commit, a transaction whose rows do not sum to zero.
+ * One row per posting, append-only (ADR-0008, section 3). The triggers of migration
+ * `0011_wallet_ledger` refuse an `UPDATE` or `DELETE`, and a transaction whose rows do not sum to
+ * zero.
  */
 export const ledgerEntries = pgTable(
   'ledger_entries',
   {
-    /** Order of insertion; the id of an entry in the wallet routes. */
     id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
-    /** The ledger transaction: every row written for one cause. */
     transactionId: uuid('transaction_id').notNull(),
     accountId: uuid('account_id')
       .references(() => accounts.id)
       .notNull(),
     kind: ledgerEntryKindEnum('kind').notNull(),
-    /** Signed credits, never zero. */
+    /** Never zero. */
     amount: bigint('amount', { mode: 'number' }).notNull(),
-    /**
-     * `effectiveAt` of the command that wrote the entry (ADR-0003, section 2), or the instant of the
-     * change a settle applied: the trip's `arrive_at` for a `transit_release`.
-     */
+    /** The `effectiveAt` of the command, or the instant of the change that a settle applied. */
     effectiveAt: timestamp('effective_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -813,19 +720,14 @@ export const ledgerEntries = pgTable(
   ],
 )
 
-/**
- * Largest hub stock: `Number.MAX_SAFE_INTEGER`, so that the API reads every `bigint` stock as an
- * exact JavaScript number (ADR-0004).
- */
+/** Lets the API read every `bigint` stock as an exact JavaScript number (ADR-0004). */
 export const MAX_HUB_STOCK = Number.MAX_SAFE_INTEGER
 
 const maxHubStock = sql.raw(String(MAX_HUB_STOCK))
 
 /**
- * Trading hubs (ADR-0009, section 1): one row per hub of `gameconfig/hubs.json`, created by the
- * world bootstrap and never deleted. The id is the config id. The name, the operator and the
- * position stay in the config. The row is what the hub lock locks (`withHubLock`, step 5 of the
- * lock order of ADR-0003) and what the hub's other rows reference.
+ * One row per hub of `gameconfig/hubs.json`, never deleted. The name, the operator and the position
+ * stay in the config. The hub lock locks this row (`withHubLock`).
  */
 export const hubs = pgTable('hubs', {
   id: text('id').primaryKey(),
@@ -833,11 +735,8 @@ export const hubs = pgTable('hubs', {
 })
 
 /**
- * The state of one commodity at one hub (ADR-0009, sections 1 and 4): the stock, a whole number of
- * units that only a committed trade changes (D21), and the parameters last applied, which the world
- * bootstrap copies from the config. The hub lock covers these rows. A row whose commodity has left
- * the config is kept with its stock and is not traded. When and why a row changed is in
- * `hub_trades`.
+ * The stock and the parameters last applied of each hub commodity (ADR-0009, sections 1 and 4). The
+ * hub lock covers these rows. A row whose commodity left the config is kept and not traded.
  */
 export const hubCommodities = pgTable(
   'hub_commodities',
@@ -846,7 +745,7 @@ export const hubCommodities = pgTable(
       .references(() => hubs.id)
       .notNull(),
     resourceId: text('resource_id').notNull(),
-    /** Whole units. Seeded at `target_stock`; it may lie above `max_stock` after a retune. */
+    /** It may lie above `max_stock` after a retune. */
     stock: bigint('stock', { mode: 'number' }).notNull(),
     targetStock: bigint('target_stock', { mode: 'number' }).notNull(),
     maxStock: bigint('max_stock', { mode: 'number' }).notNull(),
@@ -870,47 +769,36 @@ export const hubCommodities = pgTable(
 )
 
 /**
- * What happened to a hub stock, in commit order (`id`): one row per trade line (`sale` or
- * `purchase`, written by the trip commit of roadmap item `P6-05`) and one `retune` row per change of
- * a commodity's parameters (ADR-0009, section 4). The spot price after the row is stored, never
- * derived later, so a change of parameters does not rewrite the past, and a `retune` row keeps the
- * parameters it replaced, so the rows can be priced again in commit order (`P6-09`). No column names a player or
- * a station.
+ * What happened to a hub stock, in commit order: one row per trade line and one `retune` row per
+ * change of parameters (ADR-0009, section 4). The spot price is stored, so a change of parameters
+ * does not rewrite the past. No column names a player or a station.
  */
 export const hubTrades = pgTable(
   'hub_trades',
   {
-    /** Order of insertion, which is the order of the commits that moved the stock. */
+    /** The order of the commits that moved the stock. */
     id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     hubId: text('hub_id').notNull(),
     resourceId: text('resource_id').notNull(),
     kind: hubTradeKindEnum('kind').notNull(),
-    /** Units traded; zero for a `retune`. */
+    /** Zero for a `retune`. */
     quantity: bigint('quantity', { mode: 'number' }).notNull(),
-    /** Proceeds of a sale or cost of a purchase, in whole credits, before commission; zero for a `retune`. */
+    /** Before commission. Zero for a `retune`. */
     totalCredits: bigint('total_credits', { mode: 'number' }).notNull(),
-    /** The stock after the row: after the trade, or the unchanged stock of a `retune`. */
+    /** Unchanged by a `retune`. */
     stockAfter: bigint('stock_after', { mode: 'number' }).notNull(),
-    /** Spot price before a `retune`, under the old parameters; `null` for a trade. */
+    /** Under the old parameters. `null` for a trade. */
     spotPriceBefore: doublePrecision('spot_price_before'),
-    /** Spot price at `stock_after`, under the parameters in force after the row. */
+    /** Under the parameters in force after the row. */
     spotPriceAfter: doublePrecision('spot_price_after').notNull(),
-    /**
-     * The parameters a `retune` replaced, those in force until the row; `null` for a trade. The
-     * parameters in force after the last `retune` are in `hub_commodities`, so the history gives the
-     * parameters of every period, and the first `previous_target_stock` is the seed.
-     */
+    /** The parameters that a `retune` replaced. `null` for a trade. */
     previousTargetStock: bigint('previous_target_stock', { mode: 'number' }),
     previousMaxStock: bigint('previous_max_stock', { mode: 'number' }),
     previousBasePrice: bigint('previous_base_price', { mode: 'number' }),
     previousElasticity: doublePrecision('previous_elasticity'),
     previousSpread: doublePrecision('previous_spread'),
     previousHubBuys: boolean('previous_hub_buys'),
-    /**
-     * Effective time of the commit or of the bootstrap run that wrote the row, or the time of the
-     * commodity's last row when that is later, so the rows of a commodity are in time order in
-     * commit order.
-     */
+    /** Never before the time of the commodity's previous row, so time order is commit order. */
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -919,17 +807,14 @@ export const hubTrades = pgTable(
       columns: [table.hubId, table.resourceId],
       foreignColumns: [hubCommodities.hubId, hubCommodities.resourceId],
     }),
-    /** The history of a commodity in time order: the price history of roadmap item `P6-08`. */
+    /** For the price history. */
     index('hub_trades_hub_resource_occurred_idx').on(
       table.hubId,
       table.resourceId,
       table.occurredAt,
       table.id,
     ),
-    /**
-     * The `retune` rows of a commodity in time order, so that finding its first `retune` (whose
-     * `previous_base_price` gives the seed price) reads one entry, however many trades it has.
-     */
+    /** Finds the first `retune` of a commodity, which gives the seed price, with one entry. */
     index('hub_trades_hub_resource_retune_idx')
       .on(table.hubId, table.resourceId, table.occurredAt, table.id)
       .where(sql`${table.kind} = 'retune'`),
@@ -949,18 +834,9 @@ export const hubTrades = pgTable(
 )
 
 /**
- * Freighter trips (ADR-0009, section 5, and ADR-0011, section 7): one freighter from a station to
- * one destination and back, committed by the trip commit of roadmap item `P6-05` for a hub and by
- * the delivery commit of `P6-18` for the cycler. The destination is a hub (`hub_id`) or the cycler
- * of a contract week (`contract_week_id`), exactly one of the two (`trade_trips_destination_chk`),
- * and a trip to the cycler stores where it meets it (`meet_x`, `meet_y`). The rows are
- * station-owned: the station lock covers them, and the station repository loads every trip that is
- * not `completed` into the station aggregate. Everything but the phase is fixed at commit. The
- * settle moves the phase to `returning` at `arrive_at`, when it releases what the trip left in
- * transit (net sale proceeds or the delivery reward), and to `completed` at `return_at`, when the
- * goods bought enter the inventory and the freighter is free. It reads the stored times and never
- * reads the hub, the contract or the contract week. A trip is never deleted while its station
- * exists (no recall, D20).
+ * Freighter trips to a hub (ADR-0009, section 5) or to the cycler of a contract week (ADR-0011,
+ * section 7), exactly one of the two. The station lock covers the rows. Everything but the phase is
+ * fixed at the commit.
  */
 export const tradeTrips = pgTable(
   'trade_trips',
@@ -969,25 +845,19 @@ export const tradeTrips = pgTable(
     stationId: uuid('station_id')
       .references(() => stations.id, { onDelete: 'cascade' })
       .notNull(),
-    /** The hub of a trip to a hub; `null` for a trip to the cycler. */
+    /** `null` for a trip to the cycler. */
     hubId: text('hub_id').references(() => hubs.id),
-    /** The contract week whose cycler a delivery trip meets; `null` for a trip to a hub. */
+    /** `null` for a trip to a hub. */
     contractWeekId: uuid('contract_week_id').references(() => contractWeeks.id),
-    /** Where a delivery trip meets the cycler, at `arrive_at`; `null` for a trip to a hub. */
+    /** Where a delivery trip meets the cycler. `null` for a trip to a hub. */
     meetX: doublePrecision('meet_x'),
     meetY: doublePrecision('meet_y'),
     phase: tradeTripPhaseEnum('phase').notNull(),
     /** The commit's effective time. */
     launchedAt: timestamp('launched_at', { withTimezone: true }).notNull(),
-    /**
-     * The freighter reaches its destination: `launched_at` plus one leg for a hub, the meeting
-     * time of `meetCycler` for the cycler.
-     */
+    /** The freighter reaches the hub or meets the cycler. */
     arriveAt: timestamp('arrive_at', { withTimezone: true }).notNull(),
-    /**
-     * The freighter is home: `arrive_at` plus one leg of the same duration for a hub, plus the
-     * flight from the meeting point for the cycler.
-     */
+    /** The freighter is home. */
     returnAt: timestamp('return_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -996,9 +866,9 @@ export const tradeTrips = pgTable(
     index('trade_trips_station_active_idx')
       .on(table.stationId)
       .where(sql`${table.phase} <> 'completed'`),
-    // The latest trips of a station, for `GET /v1/trade/trips` (roadmap item P6-05).
+    // For `GET /v1/trade/trips`.
     index('trade_trips_station_launched_idx').on(table.stationId, table.launchedAt, table.id),
-    // The target of `trade_trip_lines_trip_week_fk`, which ties a delivery line to its trip's week.
+    // The target of `trade_trip_lines_trip_week_fk`.
     uniqueIndex('trade_trips_id_contract_week_unique_idx').on(table.id, table.contractWeekId),
     check(
       'trade_trips_destination_chk',
@@ -1008,8 +878,8 @@ export const tradeTrips = pgTable(
       'trade_trips_meeting_point_chk',
       sql`(${table.meetX} is null) = (${table.contractWeekId} is null) and (${table.meetY} is null) = (${table.contractWeekId} is null)`,
     ),
-    // The legs to a hub last as long as each other; the return leg from the cycler starts at the
-    // meeting point and may differ from the outbound leg, which met a moving cycler.
+    // The return leg from the cycler starts at the meeting point, so it may differ from the
+    // outbound leg.
     check(
       'trade_trips_legs_chk',
       sql`${table.arriveAt} >= ${table.launchedAt} and ${table.returnAt} >= ${table.arriveAt} and (${table.hubId} is null or ${table.returnAt} - ${table.arriveAt} = ${table.arriveAt} - ${table.launchedAt})`,
@@ -1018,11 +888,8 @@ export const tradeTrips = pgTable(
 )
 
 /**
- * The lines of a trip, one per resource, with the amount that the commit fixed (D19): the final
- * total and the commission of a sale or a purchase at a hub, or the reward of a delivery
- * (`deliver`, with the `contract_id` it was delivered to and no commission). The release at
- * `arrive_at` is computed from them alone (ADR-0009, section 6, and ADR-0011, section 7). The
- * domain keeps sale and purchase lines on trips to a hub and delivery lines on trips to the cycler.
+ * One line per resource, with the amount that the commit fixed. The release at `arrive_at` is
+ * computed from the lines alone.
  */
 export const tradeTripLines = pgTable(
   'trade_trip_lines',
@@ -1032,21 +899,14 @@ export const tradeTripLines = pgTable(
       .notNull(),
     resourceId: text('resource_id').notNull(),
     side: tradeSideEnum('side').notNull(),
-    /** The contract a `deliver` line delivered to; `null` for a sale or a purchase. */
+    /** `null` for a sale or a purchase. */
     contractId: uuid('contract_id'),
-    /**
-     * The week of that contract, which is the week of the line's trip; `null` for a sale or a
-     * purchase. It exists for the two composite foreign keys that tie the contract to the trip's week.
-     */
+    /** It exists for the two composite foreign keys that tie the contract to the trip's week. */
     contractWeekId: uuid('contract_week_id'),
-    /** Whole units, at least 1. */
     quantity: bigint('quantity', { mode: 'number' }).notNull(),
-    /**
-     * Proceeds of a sale or cost of a purchase, before commission, or the reward of a delivery
-     * (`quantity * reward_per_unit`), in whole credits.
-     */
+    /** Before commission, or the reward of a delivery. */
     totalCredits: bigint('total_credits', { mode: 'number' }).notNull(),
-    /** Commission of a sale in whole credits; zero for a purchase and a delivery. */
+    /** Zero for a purchase and a delivery. */
     commissionCredits: bigint('commission_credits', { mode: 'number' }).notNull(),
   },
   (table) => [
@@ -1059,8 +919,8 @@ export const tradeTripLines = pgTable(
       'trade_trip_lines_purchase_commission_chk',
       sql`${table.side} = 'sale' or ${table.commissionCredits} = 0`,
     ),
-    // Written with the two older values: the migration that adds `deliver` runs in one
-    // transaction, in which PostgreSQL refuses a literal of an enum value added in it.
+    // Written with the two older values: the migration that adds `deliver` runs in one transaction,
+    // in which PostgreSQL refuses a literal of an enum value added in it.
     check(
       'trade_trip_lines_contract_chk',
       sql`(${table.side} in ('sale', 'purchase')) = (${table.contractId} is null)`,
@@ -1069,8 +929,7 @@ export const tradeTripLines = pgTable(
       'trade_trip_lines_contract_week_chk',
       sql`(${table.contractId} is null) = (${table.contractWeekId} is null)`,
     ),
-    // A delivery line names the week of its trip: a trip to a hub has no week, so it can carry no
-    // delivery line, and a delivery trip carries no line for another week.
+    // A trip to a hub has no week, so it can carry no delivery line.
     foreignKey({
       name: 'trade_trip_lines_trip_week_fk',
       columns: [table.tripId, table.contractWeekId],
@@ -1086,11 +945,8 @@ export const tradeTripLines = pgTable(
 )
 
 /**
- * One row per player and UTC day on which the player connected (ADR-0011, section 5, D32). The
- * authentication step inserts the row of the request's day when the player's `last_seen_at` lay in
- * an earlier day, or was unset, in the statement that moves `last_seen_at`. Rows are never changed
- * and are deleted only with their player. The count of the rows of registered players over the seven
- * UTC days before a contract week sizes that week's contracts.
+ * One row per player and UTC day with a connection (ADR-0011, section 5), written by the
+ * authentication step. The rows of the seven days before a contract week size its contracts.
  */
 export const playerConnectionDays = pgTable(
   'player_connection_days',
@@ -1098,7 +954,6 @@ export const playerConnectionDays = pgTable(
     playerId: uuid('player_id')
       .references(() => players.id, { onDelete: 'cascade' })
       .notNull(),
-    /** The UTC day of the connection. */
     day: date('day', { mode: 'string' }).notNull(),
   },
   (table) => [
@@ -1109,25 +964,18 @@ export const playerConnectionDays = pgTable(
 )
 
 /**
- * Contract weeks (ADR-0011, section 2): one row per ISO week in UTC that has contracts, created by
- * `ensureContractWeek` and never changed or deleted. `closes_at` is `opens_at` plus seven days. The
- * entry and exit points are the path of the week's Aldrin Cycler, drawn from the config when the row
- * was created, so a later change of the seed, the margin or the map moves no cycler. The row is what
- * the cycler lock locks (`withCyclerLock`, step 5 of the lock order of ADR-0003), and it covers the
- * week's contracts and their contributions.
+ * One row per ISO week in UTC that has contracts (ADR-0011, section 2), never changed or deleted.
+ * The path of the cycler is stored, so a later change of the config moves no cycler. The cycler
+ * lock locks this row (`withCyclerLock`).
  */
 export const contractWeeks = pgTable(
   'contract_weeks',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    /** Monday at 00:00 UTC. */
     opensAt: timestamp('opens_at', { withTimezone: true }).notNull(),
-    /** `opens_at` plus seven days, the next week's `opens_at`. */
     closesAt: timestamp('closes_at', { withTimezone: true }).notNull(),
-    /** Where the cycler is at `opens_at`, on one side of the map. */
     entryX: doublePrecision('entry_x').notNull(),
     entryY: doublePrecision('entry_y').notNull(),
-    /** Where the cycler is at `closes_at`, on the opposite side. */
     exitX: doublePrecision('exit_x').notNull(),
     exitY: doublePrecision('exit_y').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -1142,11 +990,8 @@ export const contractWeeks = pgTable(
 )
 
 /**
- * Delivery contracts (ADR-0011, section 1): one row per template (issuing hub and resource) and
- * contract week, created with its week by `ensureContractWeek` and never deleted. The reward, the
- * demand, the budget and the active player days it was sized from are fixed at creation. Only a
- * delivery commit (roadmap item `P6-18`) changes `committed_units` and `filled_at`, under the cycler
- * lock of the contract's week. `filled_at` is set exactly when the demand is reached.
+ * One row per template and contract week (ADR-0011, section 1), never deleted. Only a delivery
+ * commit changes `committed_units` and `filled_at`, under the cycler lock.
  */
 export const contracts = pgTable(
   'contracts',
@@ -1155,22 +1000,20 @@ export const contracts = pgTable(
     contractWeekId: uuid('contract_week_id')
       .references(() => contractWeeks.id)
       .notNull(),
-    /** The issuing hub, whose `contract` account pays the reward. */
+    /** The issuing hub. */
     hubId: text('hub_id')
       .references(() => hubs.id)
       .notNull(),
     resourceId: text('resource_id').notNull(),
-    /** Whole credits paid per unit delivered, in the price range of the template. */
     rewardPerUnit: bigint('reward_per_unit', { mode: 'number' }).notNull(),
-    /** Whole units the contract asks for: `floor(budget_credits / reward_per_unit)`. */
+    /** `floor(budget_credits / reward_per_unit)` */
     demandUnits: bigint('demand_units', { mode: 'number' }).notNull(),
-    /** Whole credits: `floor(base_budget_credits * active_player_days / 7)`. */
+    /** `floor(base_budget_credits * active_player_days / 7)` */
     budgetCredits: bigint('budget_credits', { mode: 'number' }).notNull(),
-    /** Connection days of registered players over the seven UTC days before the week, at least the floor. */
+    /** Over the seven UTC days before the week, at least the floor of the config. */
     activePlayerDays: integer('active_player_days').notNull(),
-    /** Whole units delivered so far, the sum of the contributions. */
     committedUnits: bigint('committed_units', { mode: 'number' }).default(0).notNull(),
-    /** Commit time of the delivery that reached the demand; `null` while the contract is not full. */
+    /** `null` while the contract is not full. */
     filledAt: timestamp('filled_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -1180,10 +1023,9 @@ export const contracts = pgTable(
       table.hubId,
       table.resourceId,
     ),
-    // The predecessor of a template: its latest contract in an earlier week.
+    // For the predecessor of a template.
     index('contracts_hub_resource_idx').on(table.hubId, table.resourceId),
-    // The target of `trade_trip_lines_contract_week_fk`, which ties a delivery line's contract to
-    // the week of its trip.
+    // The target of `trade_trip_lines_contract_week_fk`.
     uniqueIndex('contracts_id_contract_week_unique_idx').on(table.id, table.contractWeekId),
     check(
       'contracts_terms_chk',
@@ -1201,10 +1043,8 @@ export const contracts = pgTable(
 )
 
 /**
- * What one player has delivered to one contract (ADR-0011, section 8): the leaderboard rows. A row
- * is written only by its own player's delivery commit (roadmap item `P6-18`), under the cycler lock
- * of the contract's week, and never deleted. Deleting the player sets `player_id` to `null` and
- * keeps the row, so the contributions of a contract still sum to its `committed_units`.
+ * The leaderboard rows of a contract (ADR-0011, section 8). Deleting the player keeps the row, so
+ * the contributions still sum to `committed_units`.
  */
 export const contractContributions = pgTable(
   'contract_contributions',
@@ -1213,9 +1053,8 @@ export const contractContributions = pgTable(
       .references(() => contracts.id)
       .notNull(),
     playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
-    /** Whole units this player has delivered to the contract, at least 1. */
     units: bigint('units', { mode: 'number' }).notNull(),
-    /** Commit time of this player's latest delivery to the contract. */
+    /** This player's latest delivery. */
     reachedAt: timestamp('reached_at', { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -1223,7 +1062,7 @@ export const contractContributions = pgTable(
       table.contractId,
       table.playerId,
     ),
-    // The leaderboard order: more units first, then the earlier `reached_at`, then the player id.
+    // The leaderboard order.
     index('contract_contributions_leaderboard_idx').on(
       table.contractId,
       table.units.desc(),
@@ -1235,14 +1074,9 @@ export const contractContributions = pgTable(
 )
 
 /**
- * The net worth of every station and its four parts (ADR-0012), in whole credits: the read model of
- * the net worth leaderboard (`GET /v1/leaderboard`). One row per station, a row of the station that
- * its lock covers. The settle sequence writes it at the end of step 5 from the state it saves, so
- * every settle and every command of the station keeps it current, and the creation of a station
- * writes its first row. The world bootstrap counts every row again from the stored rows of its
- * station, since a change of `base_value_credits` or of a building cost changes every value, and
- * creates the rows that are missing. Each part is at most `Number.MAX_SAFE_INTEGER`, where
- * `netWorthCalculator` saturates.
+ * The read model of the net worth leaderboard (ADR-0012), covered by the station lock. Every settle
+ * writes it from the state it saves, and the world bootstrap counts every row again, since a change
+ * of the config changes every value.
  */
 export const stationNetWorth = pgTable(
   'station_net_worth',
@@ -1250,31 +1084,22 @@ export const stationNetWorth = pgTable(
     stationId: uuid('station_id')
       .primaryKey()
       .references(() => stations.id, { onDelete: 'cascade' }),
-    /** The station's player, as in `stations.player_id`: the board ranks players. */
     playerId: uuid('player_id')
       .references(() => players.id, { onDelete: 'cascade' })
       .notNull(),
-    /** The sum of the four parts, saturating at `Number.MAX_SAFE_INTEGER`. */
+    /** The sum of the four parts, at most `Number.MAX_SAFE_INTEGER`. */
     netWorth: bigint('net_worth', { mode: 'number' }).notNull(),
-    /** The wallet and the transit account. */
     credits: bigint('credits', { mode: 'number' }).notNull(),
-    /** The inventory at the base values. */
     inventoryCredits: bigint('inventory_credits', { mode: 'number' }).notNull(),
-    /** The goods bought at a hub that are on a freighter, at the base values. */
     freighterCargoCredits: bigint('freighter_cargo_credits', { mode: 'number' }).notNull(),
-    /** Every paid level of every building, at the base values of its construction cost. */
     buildingsCredits: bigint('buildings_credits', { mode: 'number' }).notNull(),
-    /**
-     * The instant of the station state the row counts: the settle instant, which is the station's
-     * `last_simulated_at` when the row is written, or that column as the bootstrap read it.
-     */
+    /** The `last_simulated_at` of the state the row counts. */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
   },
   (table) => [
     uniqueIndex('station_net_worth_player_id_unique_idx').on(table.playerId),
-    // The board order: the larger net worth first, then the player id (ADR-0012, section 3).
-    // `NULLS FIRST` is what `ORDER BY net_worth DESC` means, so the planner reads the top from
-    // this index; with `NULLS LAST` it would sort the whole table, although no value is null.
+    // `NULLS FIRST` is what `ORDER BY net_worth DESC` means. With `NULLS LAST` the planner would
+    // sort the whole table.
     index('station_net_worth_board_idx').on(table.netWorth.desc().nullsFirst(), table.playerId),
     check(
       'station_net_worth_parts_chk',
@@ -1289,44 +1114,41 @@ export const stationNetWorth = pgTable(
 )
 
 /**
- * The messages of the world chat, one conversation of every player. A message is never changed, and
- * `world.chat_messages.cleanup.v1` deletes it after `CHAT_MESSAGE_RETENTION_DAYS`.
- *
- * Posts run one at a time (`AdvisoryLockKey.chatPost`), so `id` grows in the order in which the
- * messages become visible and works as the cursor of a reader.
+ * The world chat. A message is never changed. Posts run one at a time (`AdvisoryLockKey.chatPost`),
+ * so `id` grows in the order in which the messages become visible and works as the cursor of a
+ * reader.
  */
 export const chatMessages = pgTable(
   'chat_messages',
   {
     id: bigint('id', { mode: 'number' }).generatedAlwaysAsIdentity().primaryKey(),
-    /** The author, or `null` once the player is deleted: the conversation keeps its messages. */
+    /** `null` once the player is deleted. */
     playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
-    /** The author's display name when they posted, so a rename leaves the conversation readable. */
+    /** The name when they posted, so a rename leaves the conversation readable. */
     authorName: text('author_name').notNull(),
-    /** Plain text on one line, 1 to 280 characters. */
+    /** Plain text on one line. */
     body: text('body').notNull(),
-    /** The injected clock's time of the post, not the database's `now()`. */
+    /** The injected clock's time, not the database's `now`. */
     sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
   },
   (table) => [
-    // The deletion of a player finds their messages.
+    // For the deletion of a player.
     index('chat_messages_player_sent_at_idx').on(table.playerId, table.sentAt),
-    // The cleanup deletes the oldest messages.
+    // For the cleanup.
     index('chat_messages_sent_at_idx').on(table.sentAt),
     check('chat_messages_body_chk', sql`char_length(${table.body}) between 1 and 280`),
   ],
 )
 
 /**
- * Where each player who ever sent a chat message stands with the pace limit and the bans of the
- * world chat (`services/chat-standing.service.ts`). The row is locked while it changes, so
- * simultaneous posts of a player count one after the other.
+ * Where each player who ever sent a chat message stands with the pace limit and the bans. The row
+ * is locked while it changes, so simultaneous posts of a player count one after the other.
  */
 export const chatStandings = pgTable('chat_standings', {
   playerId: uuid('player_id')
     .references(() => players.id, { onDelete: 'cascade' })
     .primaryKey(),
-  /** When the player's latest messages were sent, posted or not: `CHAT_POST_MAX` at most. */
+  /** The player's latest messages, posted or not: `CHAT_POST_MAX` at most. */
   recentAttempts: timestamp('recent_attempts', { withTimezone: true })
     .array()
     .default(sql`'{}'::timestamptz[]`)
@@ -1338,8 +1160,8 @@ export const chatStandings = pgTable('chat_standings', {
 })
 
 /**
- * The players that the bots process plays. A bot is an ordinary row of `players` with its own row
- * here, and this table is the only place that tells the two apart: no public route reads it.
+ * The players that the bots process plays. This table is the only place that tells a bot from a
+ * player: no public route reads it.
  */
 export const botPlayers = pgTable(
   'bot_players',
@@ -1347,31 +1169,28 @@ export const botPlayers = pgTable(
     playerId: uuid('player_id')
       .references(() => players.id, { onDelete: 'cascade' })
       .primaryKey(),
-    /** Id of its profile in `gameconfig/bots.json`. */
     profileId: text('profile_id').notNull(),
     status: botStatusEnum('status').default('active').notNull(),
-    /** Whether it chats, drawn at its creation from its profile. */
+    /** Drawn at its creation from its profile. */
     chats: boolean('chats').notNull(),
-    /** Its personality and backstory (`BotCharacter`), or `null` before the model wrote them. */
+    /** `null` before the model wrote it. */
     character: jsonb('character').$type<BotCharacter>(),
-    /** The memory text that its strategy and chat calls share. */
     memory: text('memory').default('').notNull(),
-    /** Its last valid strategy, or `null` before the first one. */
+    /** The last valid strategy, or `null` before the first one. */
     strategy: jsonb('strategy'),
     lastChatMessageId: bigint('last_chat_message_id', { mode: 'number' }),
-    /** When its next session starts; `null` once it is retired. */
+    /** `null` once it is retired. */
     nextSessionAt: timestamp('next_session_at', { withTimezone: true }),
-    /** Length of its next session, in minutes. */
     nextSessionMinutes: integer('next_session_minutes'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     retiredAt: timestamp('retired_at', { withTimezone: true }),
-    /** Why it retired: `real_players_joined` or `daily_replacement`. */
+    /** `real_players_joined` or `daily_replacement`. */
     retiredReason: text('retired_reason'),
   },
   (table) => [index('bot_players_status_next_session_idx').on(table.status, table.nextSessionAt)],
 )
 
-/** Play sessions of the bots, for the operator. Deleted after `ai.log_retention_days`. */
+/** For the operator. Deleted after `ai.log_retention_days`. */
 export const botSessions = pgTable(
   'bot_sessions',
   {
@@ -1383,7 +1202,7 @@ export const botSessions = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     plannedEndAt: timestamp('planned_end_at', { withTimezone: true }).notNull(),
     endedAt: timestamp('ended_at', { withTimezone: true }),
-    /** The message of the error that ended a `failed` session. */
+    /** Of a `failed` session. */
     error: text('error'),
   },
   (table) => [
@@ -1392,7 +1211,6 @@ export const botSessions = pgTable(
   ],
 )
 
-/** Every call to the language model, with its full prompt and answer (`AiCallRecord`). */
 export const botAiCalls = pgTable(
   'bot_ai_calls',
   {
@@ -1422,7 +1240,6 @@ export const botAiCalls = pgTable(
   ],
 )
 
-/** What the bots did in the game, in order (`BotActionRecord`). */
 export const botActions = pgTable(
   'bot_actions',
   {

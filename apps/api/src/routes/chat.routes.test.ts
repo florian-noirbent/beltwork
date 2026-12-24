@@ -31,7 +31,6 @@ const runDbTests = process.env.RUN_DB_TESTS === '1'
 const path = apiRoutes.chat.listMessages.path
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** A player signed in as a guest. */
 type Chatter = { cookie: string; id: string; name: string }
 
 let app: FastifyInstance
@@ -66,7 +65,6 @@ function send(chatter: Chatter, body: unknown) {
   })
 }
 
-/** Posts a message that must be accepted. */
 async function post(chatter: Chatter, body: string): Promise<ChatMessage> {
   const response = await send(chatter, body)
   expect(response.statusCode).toBe(200)

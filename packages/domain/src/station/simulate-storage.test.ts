@@ -16,15 +16,15 @@ import type { StationBuildingState, StationState } from './state.js'
 import { isStationOverCapacity } from './storage.js'
 
 /**
- * The storage rules of ADR-0007, section 8, in the simulation: a factory cycle does not start while
- * the station is over capacity, and nothing that arrives is reduced. Storage at level 1 holds
- * 60 000 000 cm3; a metal takes 800 cm3 and a metal plate 1 000 cm3 (`testStationRules`).
+ * A factory cycle does not start while the station is over capacity, and nothing that arrives is
+ * reduced (ADR-0007, section 8). Storage at level 1 holds 60 000 000 cm3; a metal takes 800 cm3 and
+ * a metal plate 1 000 cm3.
  */
 
 const START = Date.UTC(2027, 0, 4, 10)
-/** A cycle of Metal Plating at refinery level 1. */
+/** At refinery level 1. */
 const CYCLE_MS = 60_000
-/** Metals that fill storage at level 1 exactly: 75 000 * 800 cm3 = 60 000 000 cm3. */
+/** Fills storage at level 1 exactly: 75 000 * 800 cm3 = 60 000 000 cm3. */
 const FULL_OF_METALS = 75_000
 
 function station(
@@ -60,7 +60,7 @@ function settle(state: StationState, to: number) {
   return simulateStation(state, state.lastSimulatedAt, to, rules)
 }
 
-/** A command that sets amounts at the station's `lastSimulatedAt`, then runs the start pass. */
+/** Sets amounts at the station's `lastSimulatedAt`, then runs the start pass. */
 function command(state: StationState, amounts: Record<string, number>): StationState {
   const inventory = quantityMap([...state.inventory, ...Object.entries(amounts)])
   return runStartPass({ ...state, inventory }, rules).state

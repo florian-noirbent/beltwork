@@ -12,27 +12,19 @@ import { ErrorState, LoadingState } from '../../components/feedback/StateMessage
 type PriceChartProps = {
   hubId: string
   resourceId: string
-  /**
-   * Changes when the market feed shows a new spot price for the commodity, so that the chart loads
-   * its history again: a price moves only at a trade.
-   */
+  /** A new spot price loads the history again: a price moves only at a trade. */
   spotPriceCredits: number
 }
 
-/** Size of the canvas, in canvas pixels; CSS scales it to the width of the page. */
+/** In canvas pixels; CSS scales it to the width of the page. */
 const CHART_SIZE: ChartSize = { width: 640, height: 200 }
 
-/** What the chart shows: a history being loaded, the one loaded, or a failure. */
 type ChartState =
   | { status: 'loading' }
   | { status: 'ready'; history: HubPriceHistoryResponse }
   | { status: 'error' }
 
-/**
- * The spot price of one hub commodity over 24 hours, 7 days or 30 days, drawn on a canvas from
- * `GET /v1/hubs/:hubId/commodities/:resource/history`. The canvas is an image whose accessible name
- * says the same in words (`chartSummary`).
- */
+/** The canvas is an image whose accessible name says the same in words (`chartSummary`). */
 export function PriceChart({ hubId, resourceId, spotPriceCredits }: PriceChartProps) {
   const { resources } = useCatalog()
   const [range, setRange] = useState<HubPriceHistoryRange>('24h')

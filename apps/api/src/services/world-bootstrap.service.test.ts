@@ -26,22 +26,21 @@ const services = { db, catalog: testGameCatalog, clock: createTestClock() }
 const mapConfig = mapRules(testGameCatalog)
 const target = mapConfig.asteroidSpawnRules.targetNonDepletedAsteroids
 
-/** The report of a belt top-up in which the guarantee and the placement left nothing short. */
+/** The guarantee and the placement left nothing short. */
 function beltReport(before: number, generated: number) {
   return { target, before, generated, guaranteed: 0, stationsShort: 0, unplaced: 0 }
 }
 
-/** Every asteroid row, in a stable order, to compare two states of the world. */
+/** In a stable order. */
 function snapshotAsteroids() {
   return db.select().from(asteroid).orderBy(asc(asteroid.id))
 }
 
-/** Every account row, in a stable order. */
 function snapshotAccounts() {
   return db.select().from(accounts).orderBy(asc(accounts.id))
 }
 
-/** The rows of the world events the bootstrap schedules, with their scope. */
+/** With their scope. */
 function snapshotWorldEvents(eventType: string) {
   return db
     .select({
@@ -55,7 +54,7 @@ function snapshotWorldEvents(eventType: string) {
     .where(eq(domainEvents.eventType, eventType))
 }
 
-/** Every contract week, contract and row of the week opening event, in a stable order. */
+/** With the row of the week opening event, in a stable order. */
 async function snapshotContractState() {
   return {
     weeks: await db.select().from(contractWeeks).orderBy(asc(contractWeeks.opensAt)),
@@ -67,13 +66,11 @@ async function snapshotContractState() {
   }
 }
 
-/** The rows of the idempotency key cleanup event. */
 const snapshotCleanupEvents = () => snapshotWorldEvents(IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE)
 
-/** The rows of the belt top-up event. */
 const snapshotBeltEvents = () => snapshotWorldEvents(ASTEROID_BELT_TOP_UP_EVENT_TYPE)
 
-/** Every hub commodity and hub history row, in a stable order. */
+/** In a stable order. */
 async function snapshotHubState() {
   return {
     commodities: await db
@@ -299,8 +296,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
 
   it('does not overfill the belt nor create two treasuries, two hubs, two contract weeks, two belt events or two cleanup events when two runs overlap', async () => {
     await clearToEmptyDatabase()
-    // Open a second idle connection first, so both runs start at once instead of the second
-    // waiting for a new connection while the first finishes.
+    // Open a second idle connection first, so both runs start at once.
     const clients = await Promise.all([pool.connect(), pool.connect()])
     clients.forEach((client) => client.release())
 

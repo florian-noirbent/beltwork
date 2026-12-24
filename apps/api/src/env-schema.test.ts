@@ -9,7 +9,7 @@ import {
 
 const productionSecret = 'x'.repeat(MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH)
 
-/** A production environment that passes every check, to break one variable at a time. */
+/** Passes every check, to break one variable at a time. */
 const validProduction = {
   NODE_ENV: 'production',
   SESSION_COOKIE_SECRET: productionSecret,
@@ -17,12 +17,6 @@ const validProduction = {
   WEB_APP_URL: 'https://beltwork.example',
 }
 
-/**
- * Message of the error `parseEnv` throws for an environment.
- *
- * @param source Variables to parse.
- * @returns The `EnvConfigError` message.
- */
 function refusal(source: Record<string, string | undefined>): string {
   try {
     parseEnv(source)

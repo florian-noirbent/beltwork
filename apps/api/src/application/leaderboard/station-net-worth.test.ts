@@ -25,7 +25,7 @@ const valuation = {
   buildingCurves: new Map(),
 }
 
-/** A store that keeps the rows by station, and the batches it was given. */
+/** With the batches it was given. */
 function inMemoryStore(): StationNetWorths<string> & {
   rows: Map<string, StationNetWorthRow>
   saves: Array<{ tx: string; stationIds: string[] }>

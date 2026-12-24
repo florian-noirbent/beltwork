@@ -12,7 +12,6 @@ import {
 import type { PlayerAccounts } from '../application/ports/ledger.js'
 import { tradeTripLines, tradeTrips } from '../db/schema.js'
 
-/** The columns of a `trade_trips` row that the station aggregate holds. */
 export type StoredTradeTrip = Pick<
   typeof tradeTrips.$inferSelect,
   | 'id'
@@ -26,13 +25,11 @@ export type StoredTradeTrip = Pick<
   | 'returnAt'
 >
 
-/** The columns of a `trade_trip_lines` row that the station aggregate holds. */
 export type StoredTradeTripLine = Pick<
   typeof tradeTripLines.$inferSelect,
   'resourceId' | 'side' | 'contractId' | 'quantity' | 'totalCredits' | 'commissionCredits'
 >
 
-/** The columns of `trade_trips` that {@link StoredTradeTrip} holds, for a `select`. */
 export const STORED_TRIP_COLUMNS = {
   id: tradeTrips.id,
   hubId: tradeTrips.hubId,
@@ -45,7 +42,6 @@ export const STORED_TRIP_COLUMNS = {
   returnAt: tradeTrips.returnAt,
 }
 
-/** The columns of `trade_trip_lines` that {@link StoredTradeTripLine} holds, for a `select`. */
 export const STORED_TRIP_LINE_COLUMNS = {
   resourceId: tradeTripLines.resourceId,
   side: tradeTripLines.side,
@@ -55,17 +51,7 @@ export const STORED_TRIP_LINE_COLUMNS = {
   commissionCredits: tradeTripLines.commissionCredits,
 }
 
-/**
- * Turns a `trade_trips` row and its lines into a trip of the station aggregate: a trip to a hub
- * when the row names a hub, a delivery trip when it names a contract week. The check constraints
- * of the table keep exactly one of the two, and a meeting point with every contract week.
- *
- * @param row Stored trip.
- * @param lines Its stored lines.
- * @returns The trip, its instants in whole milliseconds.
- * @throws Error when the row names no destination, a delivery trip has no meeting point, or a line
- *   does not belong to a trip of its destination; `assertStationState` checks the rest.
- */
+/** The checks of the table keep exactly one of a hub and a contract week. */
 export function tradeTripFromRows(
   row: StoredTradeTrip,
   lines: readonly StoredTradeTripLine[],
@@ -128,12 +114,6 @@ function deliveryTripLineFromRow(tripId: string, line: StoredTradeTripLine): Del
   }
 }
 
-/**
- * The columns of the `trade_trips` row of a committed trip, beside its station and timestamps.
- *
- * @param trip The trip.
- * @returns Its destination, meeting point, phase and instants.
- */
 export function tradeTripRowValues(trip: TradeTrip) {
   return {
     id: trip.id,
@@ -148,13 +128,6 @@ export function tradeTripRowValues(trip: TradeTrip) {
   }
 }
 
-/**
- * The `trade_trip_lines` rows of a committed trip.
- *
- * @param trip The trip.
- * @returns One row per line, with the contract of a delivery line and the trip's contract week,
- *   which the composite foreign keys of the table check against the trip and the contract.
- */
 export function tradeTripLineRowValues(trip: TradeTrip) {
   const contractWeekId = isDeliveryTrip(trip) ? trip.contractWeekId : null
   return trip.lines.map((line) => ({
@@ -169,14 +142,7 @@ export function tradeTripLineRowValues(trip: TradeTrip) {
   }))
 }
 
-/**
- * Whether two trips with the same id store the same values apart from their phase: the values
- * fixed at commit. The lines are compared by resource, whatever their order.
- *
- * @param before Trip as loaded.
- * @param after Trip to store.
- * @returns `true` when the destination, the meeting point, the instants and every line are equal.
- */
+/** Compares the values fixed at the commit, with the lines by resource, whatever their order. */
 export function tradeTripCommitEqual(before: TradeTrip, after: TradeTrip): boolean {
   if (
     tradeTripDestinationKey(before) !== tradeTripDestinationKey(after) ||
@@ -203,30 +169,23 @@ export function tradeTripCommitEqual(before: TradeTrip, after: TradeTrip): boole
   })
 }
 
-/** The destination of a trip and its meeting point, as one comparable string. */
+/** As one comparable string. */
 function tradeTripDestinationKey(trip: TradeTrip): string {
   return isDeliveryTrip(trip)
     ? `cycler:${trip.contractWeekId}:${trip.meetingPoint.x}:${trip.meetingPoint.y}`
     : `hub:${trip.hubId}`
 }
 
-/** One `transit_release` that a save posts: the trip, its amount and the instant it is dated at. */
 export interface TransitRelease {
   readonly tripId: string
-  /** Whole credits, at least 1. */
+  /** At least 1. */
   readonly credits: number
-  /** The trip's `arriveAt`, in whole milliseconds since the epoch. */
   readonly effectiveAt: number
 }
 
 /**
- * The releases that the simulation applied between two states of one station: one for each trip
- * that was `outbound` when loaded and is no longer, with what it left in transit, in the order of
- * their instants and then of their ids. A trip that left nothing in transit releases nothing.
- *
- * @param loaded The state as loaded.
- * @param next The state to store; every trip of `loaded` is in it.
- * @returns The releases to post, each with an amount of at least 1.
+ * One release for each trip that was `outbound` when loaded and is no longer, in the order of their
+ * instants and then of their ids.
  */
 export function transitReleases(
   loaded: readonly TradeTrip[],
@@ -247,14 +206,6 @@ export function transitReleases(
     )
 }
 
-/**
- * The movement of one release: `transit_release` from the player's transit account to their
- * wallet (ADR-0009, section 6).
- *
- * @param release The release.
- * @param accounts The player's accounts.
- * @returns The movement to post.
- */
 export function transitReleaseMovement(
   release: TransitRelease,
   accounts: PlayerAccounts,
@@ -267,28 +218,15 @@ export function transitReleaseMovement(
   }
 }
 
-/** The accounts that the ledger transaction of a trip commit moves credits between. */
 interface TradeTripCommitAccounts {
-  /** The `hub` account of the trip's hub. */
   readonly hub: string
   readonly wallet: string
   readonly transit: string
 }
 
 /**
- * The movements of the ledger transaction of a trip commit (ADR-0009, section 6), from the trip's
- * lines alone (`tradeTripCommitCredits`), in this order and only those of at least one credit:
- * `hub_sale` of the gross proceeds from the hub to transit, `commission` from transit to the hub,
- * then `hub_purchase` of the purchase cost, from transit as far as the net proceeds cover it and
- * from the wallet for the rest.
- *
- * @example
- * // ADR-0009, section 10: hub_sale 46 332, commission 2 317, hub_purchase 21 106 from transit.
- * tradeTripCommitMovements(trip.lines, { hub, wallet, transit })
- *
- * @param lines The trip's lines.
- * @param ids The hub account and the player's two accounts.
- * @returns The movements, each of at least one credit; empty when every amount is zero.
+ * The movements of a trip commit, from its lines alone (ADR-0009, section 6). A movement of zero
+ * credits is left out.
  */
 export function tradeTripCommitMovements(
   lines: readonly HubTradeTripLine[],
@@ -325,22 +263,8 @@ export function tradeTripCommitMovements(
 }
 
 /**
- * The movements of the ledger transaction of a delivery commit (ADR-0011, sections 7 and 10): one
- * `contract_reward` per line of at least one credit, of the line's reward, from the contract
- * account of the hub that issued its contract to the player's transit account, in the order of
- * the lines. A trip with deliveries for both issuers posts from two contract accounts in one
- * transaction.
- *
- * @example
- * // ADR-0011, section 14: 30 000 from the Mars contract account, 12 000 from the Moon one.
- * deliveryTripCommitMovements(trip, contractAccounts, transit)
- *
- * @param trip The delivery trip.
- * @param contractAccounts The paying account of each contract of the trip, by contract id
- *   (`Ledger.findContractAccountIds`).
- * @param transitAccountId The player's transit account.
- * @returns The movements, each of at least one credit.
- * @throws Error when a contract of the trip has no paying account.
+ * One `contract_reward` per line, from the account of the hub that issued its contract (ADR-0011,
+ * section 10).
  */
 export function deliveryTripCommitMovements(
   trip: DeliveryTrip,

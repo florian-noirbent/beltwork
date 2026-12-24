@@ -7,42 +7,31 @@ import type {
 } from '@beltwork/contracts'
 import type { CyclerPath, DeliveryWeek, Point } from '@beltwork/domain'
 
-/**
- * The view models of the contracts page (`/contracts`) and of the trip to the Aldrin Cycler, and
- * their mapping from `GET /v1/contracts`, `GET /v1/contracts/:contractId/leaderboard` and
- * `GET /v1/hubs` (ADR-0011). Instants are epoch milliseconds.
- */
-
-/** A contract week and the path of its cycler. */
 export type ContractWeekView = {
   id: string
-  /** Monday at 00:00 UTC. */
   opensAtMs: number
-  /** `opensAtMs` plus seven days. Deliveries are counted before it. */
+  /** Deliveries are counted before it. */
   closesAtMs: number
-  /** Whether this is the week of the current time, the only one that takes deliveries. */
+  /** The only week that takes deliveries. */
   current: boolean
   path: CyclerPath
 }
 
-/** The player's station and freighter, for a delivery in the current week. */
 export type ContractStationView = {
   position: Point
   freighterSpeedUnitsPerMin: number
-  /** The latest commit instant that still meets the cycler, as the API computed it. */
+  /** The latest commit instant that still meets the cycler. */
   lastDeliveryAtMs: number | null
-  /** When the cycler passes nearest to the station, as the API computed it. */
+  /** When the cycler passes nearest to the station. */
   closestApproachAtMs: number
 }
 
-/** The Trade Dock gate of contracts (decision D30), as the API reports it. */
 export type DeliveryGateView = {
   minTradeDockLevel: number
-  /** The stored Trade Dock level, zero without one. */
+  /** Zero without one. */
   tradeDockLevel: number
 }
 
-/** One row of a contract's participation leaderboard (ADR-0011, section 9). */
 export type LeaderboardRow = {
   rank: number
   /** `null` for a deleted player. */
@@ -50,65 +39,52 @@ export type LeaderboardRow = {
   units: number
   /** Commit time of the player's latest delivery to the contract. */
   reachedAtMs: number
-  /** Whether the row is the player's own, as the API marks it. */
   isOwn: boolean
 }
 
-/** One contract of a week. */
 export type ContractView = {
   id: string
-  /** The issuing hub. */
   hubId: string
   resourceId: string
   rewardPerUnitCredits: number
   demandUnits: number
-  /** Units delivered by every player, counted at commit. */
+  /** By every player, counted at commit. */
   committedUnits: number
-  /** When the demand was reached, or `null`. */
+  /** `null` until the demand is reached. */
   filledAtMs: number | null
-  /** The player's contribution, or `null` when they delivered nothing to it. */
+  /** `null` when the player delivered nothing. */
   contribution: { rank: number; units: number; reachedAtMs: number } | null
   totalContributors: number
-  /** The first rows of the leaderboard, in its order. */
   leaderboardTop: LeaderboardRow[]
   /**
-   * The reward and demand of the same template's contract the week before, which this one was
-   * sized from; `null` for a past week and for a template's first contract.
+   * The same template's contract the week before. `null` for a past week and for a template's first
+   * contract.
    */
   previous: { rewardPerUnitCredits: number; demandUnits: number } | null
 }
 
-/** An issuer of contracts: a hub, with the name and operator the market shows. */
 type ContractIssuer = {
   hubId: string
   name: string
   operator: 'mars' | 'moon'
 }
 
-/** What the contracts feed loads: a week with its contracts and their issuers. */
 export type ContractsSnapshot = {
   week: ContractWeekView
   /** `null` for a past week and for a player without a station. */
   station: ContractStationView | null
   gate: DeliveryGateView
   contracts: ContractView[]
-  /** The hubs that may issue contracts, in the market's order. */
+  /** In the market's order. */
   issuers: ContractIssuer[]
 }
 
-/** One page of a full leaderboard. */
 export type LeaderboardPage = {
   totalContributors: number
   rows: LeaderboardRow[]
   nextCursor: string | null
 }
 
-/**
- * Maps one leaderboard row.
- *
- * @param entry The parsed row.
- * @returns The view model.
- */
 function toLeaderboardRow(entry: LeaderboardEntry): LeaderboardRow {
   return {
     rank: entry.rank,
@@ -119,12 +95,6 @@ function toLeaderboardRow(entry: LeaderboardEntry): LeaderboardRow {
   }
 }
 
-/**
- * Maps one contract of `GET /v1/contracts`.
- *
- * @param contract The parsed contract.
- * @returns The view model.
- */
 function toContractView(contract: ContractResponse): ContractView {
   return {
     id: contract.id,
@@ -154,13 +124,6 @@ function toContractView(contract: ContractResponse): ContractView {
   }
 }
 
-/**
- * Maps `GET /v1/contracts` and the hubs of `GET /v1/hubs`.
- *
- * @param response The parsed contracts body.
- * @param hubs The parsed hubs body, for the names of the issuers.
- * @returns The snapshot.
- */
 export function toContractsSnapshot(
   response: ContractsResponse,
   hubs: HubsResponse,
@@ -190,12 +153,6 @@ export function toContractsSnapshot(
   }
 }
 
-/**
- * Maps one page of `GET /v1/contracts/:contractId/leaderboard`.
- *
- * @param response The parsed body.
- * @returns The page.
- */
 export function toLeaderboardPage(response: ContractLeaderboardResponse): LeaderboardPage {
   return {
     totalContributors: response.total_contributors,
@@ -205,11 +162,8 @@ export function toLeaderboardPage(response: ContractLeaderboardResponse): Leader
 }
 
 /**
- * The week as the delivery pricing of `@beltwork/domain` reads it. The browser does not know
- * whether the next week was created; for the current week it is not, until its `closesAt`.
- *
- * @param week The week.
- * @returns The domain's week.
+ * The browser does not know whether the next week was created: it assumes that it was not, until
+ * `closesAt`.
  */
 export function deliveryWeekOf(week: ContractWeekView): DeliveryWeek {
   return {

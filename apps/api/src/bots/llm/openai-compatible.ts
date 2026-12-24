@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { failure } from './failure.js'
 import type { LanguageModelOptions } from './options.js'
 
-/** The part of a chat completion that the bots read. Local servers leave some fields out. */
+/** Local servers leave some fields out. */
 const completionSchema = z.object({
   choices: z
     .array(
@@ -23,15 +23,14 @@ const completionSchema = z.object({
 })
 
 /**
- * A model behind a chat completions endpoint: OpenAI, or a local server such as Ollama or vLLM.
- *
- * It sends no output limit, because servers disagree on the field's name: the timeout bounds an
- * answer that does not end. It does not retry: a bot that gets no answer plays its last strategy.
+ * A chat completions endpoint: OpenAI, or a local server such as Ollama or vLLM. It sends no output
+ * limit, because servers disagree on the field's name. It does not retry: a bot that gets no answer
+ * plays its last strategy.
  */
 export function openAiCompatibleModel(
   options: LanguageModelOptions & {
     readonly baseUrl: string
-    /** Sent as `reasoning_effort`, or left out when `undefined`. */
+    /** Sent as `reasoning_effort`. */
     readonly reasoningEffort: string | undefined
   },
 ): LanguageModel {

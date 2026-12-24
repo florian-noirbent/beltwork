@@ -10,7 +10,7 @@ const runDbTests = process.env.RUN_DB_TESTS === '1'
 const ledger = new DrizzleLedger()
 const START_MS = Date.parse('2026-12-15T00:00:00.000Z')
 
-/** The accounts of one run: two players, two hubs, two contract accounts and the treasury. */
+/** Two players, two hubs, two contract accounts and the treasury. */
 type World = {
   players: Array<{ wallet: string; transit: string }>
   hubs: string[]
@@ -18,11 +18,6 @@ type World = {
   treasury: string
 }
 
-/**
- * One random post: a kind, the player whose accounts it touches, which system account it uses, how
- * many credits and when. A movement that would take more than an account holds is posted anyway:
- * the database refuses it and the transaction leaves no trace.
- */
 type Step = {
   kind:
     | 'starting_grant'
@@ -35,7 +30,7 @@ type Step = {
   player: number
   system: number
   amount: number
-  /** Seconds after the start; out of order on purpose, as a release is dated at its arrival. */
+  /** Out of order on purpose, as a release is dated at its arrival. */
   atSeconds: number
 }
 
@@ -122,7 +117,6 @@ describe.runIf(runDbTests)('ledger (property, real database)', () => {
         async (transactions) => {
           const world = await createWorld()
           for (const steps of transactions) {
-            // All the movements of one transaction share its player and its effective time.
             const [first] = steps
             const shared = steps.map((step) => ({ ...step, player: first.player }))
             try {
