@@ -1840,8 +1840,8 @@ Current runtime behavior:
 - The row is written in the transaction that inserts the player, so a bot is never counted as a
   real player. The station follows in the transaction of its own service, and the population loop
   completes a bot that a crash left without one.
-- The hourly limits of creation and retirement and the pace of the daily replacement are read from
-  `created_at`, `retired_at` and `retired_reason`. Rows of retired bots are therefore kept.
+- The time of the last daily replacement is read from `retired_at` and `retired_reason`. Rows of
+  retired bots are therefore kept.
 - Retiring a bot revokes its rows in `sessions`.
 
 ### `bot_sessions`
