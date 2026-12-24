@@ -1,6 +1,6 @@
 import { GAME_CONFIG_FILES, type GameConfig } from '../files.js'
 import type { GameConfigIssue } from '../issues.js'
-import type { BuildingDefinition, FreighterRules, LevelScaling } from '../schemas/buildings.js'
+import type { BuildingDefinition, LevelScaling } from '../schemas/buildings.js'
 
 /**
  * A cross-file (or cross-section) consistency check on a schema-valid config.
@@ -89,9 +89,7 @@ export function factoryIds(config: GameConfig): Set<string> {
 }
 
 /** The buildings with `operational_rules.freighter`. A valid config has one, the Trade Dock. */
-export function freighterBuildings(
-  config: GameConfig,
-): { building: BuildingDefinition; index: number; freighter: FreighterRules }[] {
+export function freighterBuildings(config: GameConfig) {
   return config.buildings.buildings.flatMap((building, index) => {
     const freighter = building.operational_rules?.freighter
     return freighter === undefined ? [] : [{ building, index, freighter }]
