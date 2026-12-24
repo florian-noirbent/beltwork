@@ -17,4 +17,8 @@ export default defineConfig({
       conditions,
     },
   },
+  test: {
+    // Every test file truncates the same database, so two files never run at the same time.
+    maxWorkers: 1,
+  },
 })
