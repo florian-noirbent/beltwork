@@ -29,7 +29,7 @@ const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 const BOT_PATH = new RegExp(`^/bots/(${UUID})$`)
 const SESSION_PATH = new RegExp(`^/sessions/(${UUID})$`)
 
-export type BotsConsoleOptions = {
+type BotsConsoleOptions = {
   services: AppServices
   /** Port to listen on. `0` picks a free port (tests). */
   port: number

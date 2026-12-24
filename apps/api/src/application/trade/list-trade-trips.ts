@@ -8,10 +8,10 @@ import { toFreighterTripResponse } from './trade-responses.js'
  * How many completed trips `GET /v1/trade/trips` adds to the active ones: the latest launched. It
  * bounds the response; older trips stay in the database and in the journal.
  */
-export const RECENT_COMPLETED_TRADE_TRIPS = 20
+const RECENT_COMPLETED_TRADE_TRIPS = 20
 
 /** What `listTradeTripsForPlayer` needs: the settle ports and the trip reads. */
-export type ListTradeTripsDeps<TTx> = SettleStationDeps<TTx> & {
+type ListTradeTripsDeps<TTx> = SettleStationDeps<TTx> & {
   readonly tradeTrips: TradeTripQueries<TTx>
 }
 

@@ -23,7 +23,7 @@ export type StationSlotEntity =
     }
 
 /** How a building type is shown, from the catalog: its display name and its icon. */
-export type BuildingPresentation = {
+type BuildingPresentation = {
   name: string
   iconPath: string
   /**
@@ -32,10 +32,6 @@ export type BuildingPresentation = {
    * one scale. 1 when absent.
    */
   iconScale?: number
-}
-
-export type StationSlotEntityRef = {
-  slotIndex: number
 }
 
 export type StationPanelContext = {
@@ -47,7 +43,6 @@ export type StationPanelContext = {
   activeMiningOperations: ActiveMiningOperationRow[]
   /** The station's constraint figures of the last snapshot, or `null` before the first one. */
   stationStatus: StationStatusRow | null
-  uiNowMs: number
   isActionPending: boolean
   actionError: string | null
   onBuildBuilding: (slotIndex: number, buildingType: string) => Promise<void>
@@ -98,7 +93,7 @@ export type StationEntityRenderer<TData> = {
  * Receives a renderer together with the data it was resolved for. It is generic in `TData`, so
  * the renderer can only ever be called with its own data.
  */
-export type StationEntityRendererVisitor<TResult> = <TData>(
+type StationEntityRendererVisitor<TResult> = <TData>(
   renderer: StationEntityRenderer<TData>,
   data: TData,
 ) => TResult

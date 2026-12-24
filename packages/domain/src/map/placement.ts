@@ -23,12 +23,12 @@ export type DistanceRule = {
 export type Random01 = () => number
 
 /** A disk of the map, its edge included. */
-export type Disk = {
+type Disk = {
   center: Point
   radius: number
 }
 
-export type PlacementOptions = {
+type PlacementOptions = {
   worldBounds: WorldBounds
   /** Random points tried before `findConstrainedPoint` gives up. */
   maxAttempts: number
@@ -147,7 +147,7 @@ function isWithinDisk(x: number, y: number, disk: Disk): boolean {
 }
 
 /** Options of `findPointWithFallback`: those of `findConstrainedPoint`, and the rules it keeps. */
-export type FallbackPlacementOptions = PlacementOptions & {
+type FallbackPlacementOptions = PlacementOptions & {
   /**
    * Rules that every returned point meets, the fallback included. The keep-out distance around the
    * hubs is one: no station may start next to a hub, however crowded the map is.

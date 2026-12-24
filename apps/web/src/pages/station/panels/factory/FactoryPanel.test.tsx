@@ -1,5 +1,5 @@
 import type { StationBuilding } from '@beltwork/contracts'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildBuildingNextLevel,
@@ -125,8 +125,9 @@ describe('FactoryPanel', () => {
     }
 
     it('draws the cycle progress for the live clock, from cycle_started_at to cycle_finish_at', () => {
-      const data = panelData(running)
-      const view = renderPanel(data, buildStationPanelContext({ uiNowMs: CYCLE_START_MS + 15_000 }))
+      vi.useFakeTimers()
+      vi.setSystemTime(CYCLE_START_MS + 15_000)
+      renderPanel(panelData(running), buildStationPanelContext())
 
       const job = screen.getByRole('region', { name: 'Current job' })
       expect(within(job).getByText('Metal Plating')).toBeInTheDocument()
@@ -138,22 +139,39 @@ describe('FactoryPanel', () => {
       )
       expect(within(job).getByText('Cycle time: 1 min, ends in 45 s')).toBeInTheDocument()
 
-      view.rerender(
-        <CatalogTestProvider>
-          {renderBuildingPanel({
-            data,
-            context: buildStationPanelContext({ uiNowMs: CYCLE_START_MS + 45_000 }),
-          })}
-        </CatalogTestProvider>,
-      )
+      act(() => {
+        vi.advanceTimersByTime(30_000)
+      })
       expect(screen.getByRole('progressbar', { name: 'Cycle progress' })).toHaveAttribute(
         'aria-valuenow',
         '75',
       )
     })
 
+    it('runs the live clock while the job runs, and not once it is blocked', () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(CYCLE_START_MS)
+      const view = renderPanel(panelData(running), buildStationPanelContext())
+      expect(vi.getTimerCount()).toBeGreaterThan(0)
+
+      const data = panelData({
+        factory_job: buildFactoryJob({
+          status: 'blocked',
+          blocked_reason: 'missing_inputs',
+          cycle_started_at: null,
+          cycle_finish_at: null,
+        }),
+      })
+      view.rerender(
+        <CatalogTestProvider>
+          {renderBuildingPanel({ data, context: buildStationPanelContext() })}
+        </CatalogTestProvider>,
+      )
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
     it('stops the job, and offers to replace it with a new order', () => {
-      const context = buildStationPanelContext({ uiNowMs: CYCLE_START_MS })
+      const context = buildStationPanelContext()
       renderPanel(panelData(running), context)
 
       expect(screen.getByText('Stopping returns the inputs of the running cycle.')).toBeVisible()
@@ -262,7 +280,7 @@ describe('FactoryPanel', () => {
     ] as const)('names the slowdown reason %s of the snapshot', (reason, title) => {
       renderPanel(
         panelData({ factory_job: buildFactoryJob({ slowdown_reason: reason }) }),
-        buildStationPanelContext({ uiNowMs: CYCLE_START_MS }),
+        buildStationPanelContext(),
       )
 
       const notice = screen.getByRole('region', { name: 'Why this factory is not at full speed' })

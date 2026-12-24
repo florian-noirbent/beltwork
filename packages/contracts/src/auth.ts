@@ -11,7 +11,7 @@ import {
 import type { RouteContract } from './route.js'
 
 /** How the player signs in. A guest has no credentials until they save an email or link Google. */
-export const authTypeSchema = z.enum(['guest', 'local', 'google'])
+const authTypeSchema = z.enum(['guest', 'local', 'google'])
 
 export type AuthType = z.infer<typeof authTypeSchema>
 
@@ -55,11 +55,9 @@ export const sessionBootstrapResponseSchema = z.discriminatedUnion('authenticate
 export type SessionBootstrapResponse = z.infer<typeof sessionBootstrapResponseSchema>
 
 /** `POST /v1/session/logout` body. Logout always succeeds, with or without a session. */
-export const logoutResponseSchema = z.strictObject({
+const logoutResponseSchema = z.strictObject({
   ok: z.literal(true),
 })
-
-export type LogoutResponse = z.infer<typeof logoutResponseSchema>
 
 /** Shortest password the API accepts when a player saves one. */
 export const PASSWORD_MIN_LENGTH = 8
@@ -77,7 +75,7 @@ export const PASSWORD_MAX_LENGTH = 128
  * that a password is sent (`loginRequestSchema`), so a password saved before these rules still
  * signs in.
  */
-export const newPasswordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH)
+const newPasswordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH)
 
 /** `POST /v1/auth/login` body. The email is trimmed before it is checked. */
 export const loginRequestSchema = z.object({
@@ -85,14 +83,10 @@ export const loginRequestSchema = z.object({
   password: z.string().min(1),
 })
 
-export type LoginRequest = z.infer<typeof loginRequestSchema>
-
 /** Body of `POST /v1/auth/google` and `POST /v1/settings/account/google-link`. */
-export const googleIdTokenRequestSchema = z.object({
+const googleIdTokenRequestSchema = z.object({
   id_token: z.string().min(1),
 })
-
-export type GoogleIdTokenRequest = z.infer<typeof googleIdTokenRequestSchema>
 
 /**
  * `POST /v1/settings/account` body. Every field is optional. `portrait` picks a commander portrait. `password` follows the rules of
@@ -109,7 +103,7 @@ export const accountSettingsRequestSchema = z.object({
 export type AccountSettingsRequest = z.infer<typeof accountSettingsRequestSchema>
 
 /** Codes returned with status 401 when the Google ID token is rejected. */
-export const GOOGLE_TOKEN_ERROR_CODES = [
+const GOOGLE_TOKEN_ERROR_CODES = [
   'invalid_google_token',
   'google_email_not_verified',
 ] as const satisfies readonly ApiErrorCode[]
@@ -117,7 +111,7 @@ export const GOOGLE_TOKEN_ERROR_CODES = [
 export type GoogleTokenErrorCode = (typeof GOOGLE_TOKEN_ERROR_CODES)[number]
 
 /** `404 player_not_found`: the session's player no longer exists. */
-export const playerNotFoundErrorSchema = apiErrorSchema(['player_not_found'])
+const playerNotFoundErrorSchema = apiErrorSchema(['player_not_found'])
 
 /** Input and responses shared by `POST /v1/auth/login` and its alias `POST /auth/login`. */
 const loginExchange = {

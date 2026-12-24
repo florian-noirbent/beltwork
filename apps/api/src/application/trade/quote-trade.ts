@@ -9,7 +9,7 @@ import { hubRefusalError, TradeError } from './trade-errors.js'
 import { toTradeQuoteResponse } from './trade-responses.js'
 
 /** What `quoteTrade` needs: a transaction runner, the hub state, the station reads and the config. */
-export type QuoteTradeDeps<TTx> = {
+type QuoteTradeDeps<TTx> = {
   readonly transactions: Transactions<TTx>
   readonly hubRepository: HubRepository<TTx>
   readonly tradeTrips: TradeTripQueries<TTx>
@@ -17,7 +17,7 @@ export type QuoteTradeDeps<TTx> = {
 }
 
 /** A quote request: the player, the hub and the lines, without limits (a quote binds nobody). */
-export type QuoteTradeInput = {
+type QuoteTradeInput = {
   readonly playerId: string
   readonly hubId: string
   readonly lines: readonly TradeLine[]

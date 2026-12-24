@@ -1481,6 +1481,13 @@ budgets of before the pass miss it (a factor of 1.17 and 1.22), that no reward i
 its range in those runs, and that the rewards settle below the seeds with 10 players and above
 them with 14.
 
+Since 2026-12-24 the harness plays the bots of the live game, which deliver fewer units than the
+bots the pass was measured with. With them the target is missed: over twelve weeks station parts
+pay 1.62 times their reference value with 10 players and 1.81 with 14, where their reward stays
+at the top of its range for 8 weeks, and rig kits 1.02 and 1.57.
+The budgets were not changed. `tuning.test.ts` states the miss, and the figures of this section
+are those of the pass, not of the harness as it is now.
+
 ### What the pass measured and kept
 
 | Value                                                         | What the harness shows                                                                                                                                                                                                                                                            | Decision                                                                                                                      |
@@ -1592,7 +1599,8 @@ Q3 are the questions of the review above, and the figures here add to them.
   range, so budgets 30 percent lower put the rewards at 0.63 times the reference value and at the
   bottom of the range in 3 to 10 weeks of 26, below the inputs of a unit. Is this growth accepted,
   given that prices follow stocks and not the money supply?
-- **Q6. Contractors that hold back as a group are paid more per unit.** In the main run the group
+- **Q6. Contractors that hold back as a group are paid more per unit.** (Measured with the
+  harness's former bots; the live bots it plays since 2026-12-24 have no such policy.) In the main run the group
   gets 14,004 credits per unit against 8,345 when the bots compete, for 41 percent fewer units and
   about the same credits. Over the 26 weeks of the default seed it is 15,492 against 7,045, with
   both rewards at the top of their range in 22 weeks. The rule itself does this: a contract that is not filled pays more
@@ -1686,7 +1694,9 @@ The growth of the money supply (Q5) is not decided. The full storage (Q7), the s
   when the next world bootstrap stores it (a `retune`), not when the API restarts.
 - Adding a field: add it to the file's schema in `packages/game-config/src/schemas/`, describe it
   here, and run `npm run config:validate`. Adding a file: also register it in
-  `packages/game-config/src/files.ts`.
+  `packages/game-config/src/files.ts`. Adding a reference rule, a check across files or sections:
+  write it in the module of `packages/game-config/src/rules/` for its subject, and add it to
+  `REFERENCE_RULES` in `packages/game-config/src/references.ts`.
 
 ## Icon generation
 

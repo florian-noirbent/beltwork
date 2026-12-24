@@ -349,7 +349,7 @@ Run all checks:
 npm run check
 ```
 
-Simulate the economy: scripted bot players play the domain rules on the game config for 26 weeks
+Simulate the economy: the bot players of the live game play the domain rules on the game config for 26 weeks
 by default, and the command prints a report of prices, contracts, faucets and sinks and the bots'
 incomes. Its options and the report format are in
 [`packages/domain/test/harness/README.md`](packages/domain/test/harness/README.md).
@@ -374,6 +374,20 @@ The test that asks the real Jev about chat messages is skipped unless `RUN_LIVE_
 
 API tests that need PostgreSQL are skipped unless `RUN_DB_TESTS=1` is set. See
 [Test database](#test-database) to run them.
+
+### Test coverage
+
+```bash
+NODE_ENV=test RUN_DB_TESTS=1 npm run coverage
+```
+
+It runs the tests of every workspace once, prints the totals and writes a report per file to
+`coverage/index.html`. It needs the [test database](#test-database): without `RUN_DB_TESTS=1` the
+API tests that use PostgreSQL are skipped and the numbers are far too low. A package's code counts
+as covered when any workspace's tests run it. The entry points of the API (`index.ts`, `worker.ts`,
+`bots.ts`) show 0%, because their tests start them in a process of their own, which is not measured.
+
+For one workspace, add `-- --project @beltwork/web`. No minimum is enforced.
 
 ### End-to-end tests
 

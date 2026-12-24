@@ -229,8 +229,15 @@
     {
       "idx": 32,
       "version": "7",
-      "when": 1798152671782,
-      "tag": "0032_commander_portraits",
+      "when": 1798152329856,
+      "tag": "0032_drop_unused_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798154914059,
+      "tag": "0033_commander_portraits",
       "breakpoints": true
     }
   ]

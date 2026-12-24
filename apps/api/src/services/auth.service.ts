@@ -7,7 +7,7 @@ import { commanderPortrait } from '../profile/portrait.js'
 import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
 import { isUniqueViolation, throwOnUniqueViolation } from '../utils/postgres-errors.js'
-import { findActiveSessionByToken, touchSessionLastSeen } from './session.service.js'
+import { findActiveSessionByToken } from './session.service.js'
 import { returnHiddenStation } from './station-placement.js'
 
 const GOOGLE_PROVIDER = 'google'
@@ -72,7 +72,7 @@ export function buildGuestDisplayName(random: () => number = Math.random): strin
  * Request fields needed to resolve the session. Kept structural so services do not depend on
  * Fastify types.
  */
-export type AuthRequest = {
+type AuthRequest = {
   headers: {
     cookie?: string
   }
@@ -124,7 +124,6 @@ export async function findRequestSession(
  * in statements of their own, before the request's transaction, while no lock is held (ADR-0011,
  * section 10):
  *
- * - the session's `last_seen_at` becomes the clock's time;
  * - the player's connection is recorded (`recordPlayerConnection`): `players.last_seen_at`, at most
  *   once per `LAST_SEEN_THROTTLE_SECONDS` unless the UTC day changed, and the connection-day row of
  *   the day when the day is new. Guests are recorded too. A request that comes more than
@@ -148,7 +147,6 @@ export async function resolveAuth(
     return null
   }
 
-  await touchSessionLastSeen(services, sessionRow.sessionId)
   const connection = {
     playerId: sessionRow.playerId,
     at: services.clock.now(),

@@ -31,7 +31,7 @@ export type BotsDeps = {
 }
 
 /** A session that has its row in `bot_sessions`. */
-export type StartedSession = {
+type StartedSession = {
   readonly id: string
   readonly bot: DueBot
   readonly profile: BotProfileConfig

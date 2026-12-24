@@ -47,14 +47,14 @@ export interface BuildOrder {
  * - `insufficient_resources`: the station holds less than the cost of level 1, with the units
  *   missing of each resource it lacks.
  */
-export type BuildRefusal =
+type BuildRefusal =
   | { readonly code: 'building_type_already_exists' }
   | { readonly code: 'slot_occupied' }
   | Extract<ConstructionBlocker, { code: 'prerequisite_not_met' | 'construction_queue_full' }>
   | { readonly code: 'insufficient_resources'; readonly missing: ResourceQuantities }
 
 /** A build, or why it is refused. */
-export type BuildResult =
+type BuildResult =
   | {
       readonly ok: true
       /** The station with the new building and the cost taken from its inventory. */

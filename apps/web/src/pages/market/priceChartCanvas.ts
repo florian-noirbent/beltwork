@@ -17,7 +17,7 @@ export type ChartSize = {
 export const CHART_PADDING = { left: 72, right: 12, top: 12, bottom: 12 } as const
 
 /** A point of the history, with its time in epoch milliseconds. */
-export type ChartPoint = {
+type ChartPoint = {
   atMs: number
   price: number
 }

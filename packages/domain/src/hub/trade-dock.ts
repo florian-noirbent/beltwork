@@ -34,7 +34,7 @@ export interface TradeDockRules {
 }
 
 /** What a Trade Dock gives at one level. */
-export interface TradeDockLevelStats {
+interface TradeDockLevelStats {
   /** Freighters the station can have in flight at once, a whole number of at least 1. */
   readonly maxActiveFreighters: number
   /** The freighter of the dock. */

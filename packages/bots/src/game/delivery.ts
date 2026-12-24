@@ -4,7 +4,7 @@ import { inventoryOf, freeFreighters } from './view.js'
 import type { TradeInput } from './trade.js'
 
 /** One freighter of goods for the cycler. */
-export interface DeliveryPlan {
+interface DeliveryPlan {
   readonly lines: readonly {
     readonly contractId: string
     readonly resource: string

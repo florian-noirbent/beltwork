@@ -10,7 +10,7 @@ import type {
 import { messageOf } from './actions.js'
 
 /** One question to the model, with how to read its answer. */
-export interface ModelQuestion<Parsed> {
+interface ModelQuestion<Parsed> {
   readonly purpose: AiCallPurpose
   readonly system: string
   readonly prompt: string
@@ -26,7 +26,7 @@ export interface ModelQuestion<Parsed> {
 }
 
 /** A valid answer, and the memory after it. */
-export interface ModelAnswer<Parsed> {
+interface ModelAnswer<Parsed> {
   readonly parsed: Parsed
   readonly memory: string
 }

@@ -13,7 +13,7 @@ import type { AppServices } from '../types/api.js'
 import { settleAndSnapshot } from './station.service.js'
 
 /** Failure of a production command, answered by the error handler with its code. */
-export class ProductionCommandError extends ApiError<
+class ProductionCommandError extends ApiError<
   'station_not_found' | FactoryJobStartRefusal['code'] | FactoryJobStopRefusal['code']
 > {}
 

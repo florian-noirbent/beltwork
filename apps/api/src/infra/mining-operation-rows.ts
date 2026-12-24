@@ -1,6 +1,5 @@
 import {
   assertMiningOperation,
-  isMiningOperationActive,
   type MiningOperation,
   type MiningPhase,
   type MiningReturnReason,
@@ -63,8 +62,7 @@ export function miningOperationFromRow(row: StoredMiningOperation): MiningOperat
 }
 
 /**
- * The columns of an operation that a phase end or a recall may change. `due_at` is the end of the
- * phase while the operation is active, and `null` once it is complete.
+ * The columns of an operation that a phase end or a recall may change.
  *
  * @param operation An operation of the domain.
  * @returns The values of those columns.
@@ -75,10 +73,6 @@ export function miningOperationChangingColumns(operation: MiningOperation) {
     phaseStartedAt: new Date(operation.phaseStartedAt),
     phaseFinishAt: operation.phaseFinishAt === null ? null : new Date(operation.phaseFinishAt),
     completedAt: operation.completedAt === null ? null : new Date(operation.completedAt),
-    dueAt:
-      isMiningOperationActive(operation) && operation.phaseFinishAt !== null
-        ? new Date(operation.phaseFinishAt)
-        : null,
     quantity: operation.quantity,
     quantityTarget: operation.quantityTarget,
     returnReason: operation.returnReason,

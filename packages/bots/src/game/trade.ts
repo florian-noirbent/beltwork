@@ -30,7 +30,7 @@ export interface TripPlan {
 }
 
 /** A resource to buy, and the rule that wants it. */
-export interface PurchaseNeed {
+interface PurchaseNeed {
   readonly resource: string
   readonly units: number
   readonly reason: string

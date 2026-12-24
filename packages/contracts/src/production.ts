@@ -27,8 +27,6 @@ export const startProductionRequestSchema = z.discriminatedUnion('mode', [
   }),
 ])
 
-export type StartProductionRequest = z.infer<typeof startProductionRequestSchema>
-
 export const productionRoutes = {
   startProduction: {
     method: 'PUT',

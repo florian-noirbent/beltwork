@@ -21,7 +21,7 @@ import { limitTotalCredits } from './tripEstimate'
  */
 
 /** One line the player fills in. A quantity of zero is a line not filled in yet. */
-export type DraftLine = MarketTradeLine & {
+type DraftLine = MarketTradeLine & {
   /** Stable key of the line in the list. */
   key: number
 }
@@ -43,7 +43,7 @@ export type ConfirmedQuote = {
 }
 
 /** A step of the trip builder. */
-export type TripBuilderStep =
+type TripBuilderStep =
   | { kind: 'editing' }
   | { kind: 'quoting' }
   | {

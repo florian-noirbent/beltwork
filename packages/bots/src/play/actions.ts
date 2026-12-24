@@ -4,14 +4,14 @@ import { permille } from '../game/units.js'
 import type { BotSessionRecorder, Random01, SessionTimer } from '../ports.js'
 
 /** What an action is and why the bot does it, for the records. */
-export interface ActionNote {
+interface ActionNote {
   readonly kind: string
   readonly reason: string
   readonly detail: Readonly<Record<string, unknown>>
 }
 
 /** The error code of an answer of the API that no contract declares, or of a lost connection. */
-export const REQUEST_FAILED = 'request_failed'
+const REQUEST_FAILED = 'request_failed'
 
 /** A short text of anything thrown. */
 export function messageOf(error: unknown): string {

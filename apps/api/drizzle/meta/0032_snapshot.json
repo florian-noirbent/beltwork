@@ -1,5 +1,5 @@
 {
-  "id": "67ed4357-57c6-4657-8b66-886d9ca1d18a",
+  "id": "450e46fe-153a-418b-ae68-042bcf083796",
   "prevId": "632e4a3d-ab26-4061-9151-cae1183a245b",
   "version": "7",
   "dialect": "postgresql",
@@ -196,19 +196,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
-        },
-        "seed": {
-          "name": "seed",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "spawned_at": {
-          "name": "spawned_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
         },
         "is_depleted": {
           "name": "is_depleted",
@@ -1431,12 +1418,6 @@
           "notNull": true,
           "default": "now()"
         },
-        "processed_at": {
-          "name": "processed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "attempts": {
           "name": "attempts",
           "type": "integer",
@@ -1482,7 +1463,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"domain_events\".\"processed_at\" is null and \"domain_events\".\"failed_at\" is null",
+          "where": "\"domain_events\".\"failed_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2377,12 +2358,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "due_at": {
-          "name": "due_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "cargo_capacity": {
           "name": "cargo_capacity",
           "type": "integer",
@@ -2456,57 +2431,6 @@
           "columns": [
             {
               "expression": "station_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "completed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "mining_operations_completed_at_idx": {
-          "name": "mining_operations_completed_at_idx",
-          "columns": [
-            {
-              "expression": "completed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "mining_operations_due_at_idx": {
-          "name": "mining_operations_due_at_idx",
-          "columns": [
-            {
-              "expression": "due_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "mining_operations_status_completed_idx": {
-          "name": "mining_operations_status_completed_idx",
-          "columns": [
-            {
-              "expression": "status",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -2880,21 +2804,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "player_journal_entries_event_type_idx": {
-          "name": "player_journal_entries_event_type_idx",
-          "columns": [
-            {
-              "expression": "event_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -2980,12 +2889,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "portrait": {
-          "name": "portrait",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3023,12 +2926,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "players_portrait_range_chk": {
-          "name": "players_portrait_range_chk",
-          "value": "\"players\".\"portrait\" is null or \"players\".\"portrait\" between 1 and 16"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.scanned_asteroids": {
@@ -3100,21 +2998,6 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "scanned_asteroids_player_id_idx": {
-          "name": "scanned_asteroids_player_id_idx",
-          "columns": [
-            {
-              "expression": "player_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3212,12 +3095,6 @@
         },
         "revoked_at": {
           "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_seen_at": {
-          "name": "last_seen_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

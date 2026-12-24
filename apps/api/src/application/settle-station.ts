@@ -54,14 +54,14 @@ export type StationCommandPreparation<TTx> = (
  * `GET /v1/station` and `GET /v1/wallet`, `command` for a station, mining or scan command, `event` for
  * an event handler.
  */
-export type SettleTrigger = 'read' | 'command' | 'event'
+type SettleTrigger = 'read' | 'command' | 'event'
 
 /**
  * How a settle ended, a label of `beltwork_station_settle_duration_seconds`: `settled` when it
  * saved, `rejected` when its command threw, `missing` when the station does not exist, and
  * `failed` when anything else threw (the load, the simulation or a write).
  */
-export type SettleResult = 'settled' | 'rejected' | 'missing' | 'failed'
+type SettleResult = 'settled' | 'rejected' | 'missing' | 'failed'
 
 /** One settle, for the metrics. */
 export type SettleObservation = {

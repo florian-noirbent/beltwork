@@ -18,7 +18,7 @@ import { drawSample, drawWeighted } from './random.js'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** What the population loop needs of the bots process. */
-export type PopulationDeps = Pick<BotsDeps, 'services' | 'config' | 'metrics' | 'random'>
+type PopulationDeps = Pick<BotsDeps, 'services' | 'config' | 'metrics' | 'random'>
 
 /**
  * One run of the population loop: brings the active bots towards the number the world needs

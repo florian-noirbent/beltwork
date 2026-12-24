@@ -9,7 +9,7 @@ import { sql, type SQL } from 'drizzle-orm'
  * tool on the same database, and the second names the lock (`AdvisoryLockKey`). Add a new key
  * with the next unused number; never reuse or renumber one.
  */
-export const BELTWORK_ADVISORY_LOCK_NAMESPACE = 0x42_57_4b_00 // "BWK\0"
+const BELTWORK_ADVISORY_LOCK_NAMESPACE = 0x42_57_4b_00 // "BWK\0"
 
 /** Second integer of each advisory lock. */
 export const AdvisoryLockKey = {

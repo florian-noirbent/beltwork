@@ -100,7 +100,7 @@ export function limitTotalCredits(
 }
 
 /** The units each leg of a trip carries: the goods sold out, the goods bought back. */
-export type CargoLoad = {
+type CargoLoad = {
   outboundUnits: number
   returnUnits: number
 }

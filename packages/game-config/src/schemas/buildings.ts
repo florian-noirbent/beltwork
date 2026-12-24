@@ -16,7 +16,7 @@ import {
  * A building prerequisite written as `<building_id>:<level>`, such as `life_support:2`.
  * {@link parseBuildingRequirement} turns it into a structured value.
  */
-export const buildingRequirementSchema = z
+const buildingRequirementSchema = z
   .string()
   .regex(
     /^[a-z][a-z0-9_]*:[1-9][0-9]*$/,
@@ -46,7 +46,7 @@ export function parseBuildingRequirement(requirement: string): BuildingRequireme
  * What a station needs before it may construct the building. There is no station level (decision
  * D5, ADR-0005): a building is gated only by the levels of the buildings it requires.
  */
-export const buildingUnlockPrereqsSchema = z.strictObject({
+const buildingUnlockPrereqsSchema = z.strictObject({
   buildings_required: z.array(buildingRequirementSchema),
 })
 
@@ -54,7 +54,7 @@ export const buildingUnlockPrereqsSchema = z.strictObject({
  * Factor by which a level's cost or duration exceeds the previous level's. At least 1, so a level
  * never costs less or builds faster than the one below it.
  */
-export const levelMultiplierSchema = z.number().min(1)
+const levelMultiplierSchema = z.number().min(1)
 
 /**
  * How cost and duration grow with level: level `n` costs `base_build_cost * multiplier^(n - 1)`
@@ -63,7 +63,7 @@ export const levelMultiplierSchema = z.number().min(1)
  * A building's `level_extra_costs` add to that cost from their own level on, and its
  * `stat_increase_costs` at the levels where a stat rises.
  */
-export const upgradeCurveSchema = z.strictObject({
+const upgradeCurveSchema = z.strictObject({
   cost_multiplier_per_level: levelMultiplierSchema,
   time_multiplier_per_level: levelMultiplierSchema,
 })
@@ -77,7 +77,7 @@ export const upgradeCurveSchema = z.strictObject({
  * `base_build_cost` alone, and at most the building's `max_level`, which the buildings schema
  * checks.
  */
-export const levelExtraCostSchema = z.strictObject({
+const levelExtraCostSchema = z.strictObject({
   from_level: z.number().int().min(2),
   cost: resourceQuantityMapSchema.refine(
     (cost) => Object.keys(cost).length > 0,
@@ -96,7 +96,7 @@ export const levelExtraCostSchema = z.strictObject({
  * not paid by every level above the first one that pays it, so a level may cost less of its
  * resources than the level below (ADR-0005, section 3).
  */
-export const statIncreaseCostSchema = z.strictObject({
+const statIncreaseCostSchema = z.strictObject({
   stat: idSchema,
   cost: resourceQuantityMapSchema.refine(
     (cost) => Object.keys(cost).length > 0,
@@ -118,7 +118,7 @@ export const statIncreaseCostSchema = z.strictObject({
  *   `(active_kw + n * active_kw_per_rig) * active_kw_scale_per_level ^ (level - 1)`;
  * - a generator and every other building have none of them.
  */
-export const powerRulesSchema = z.strictObject({
+const powerRulesSchema = z.strictObject({
   idle_kw: nonNegativeNumberSchema,
   active_kw: nonNegativeNumberSchema.optional(),
   /** The draw that each rig away adds to the active draw of a rig dock, in kW at level 1. */
@@ -140,7 +140,7 @@ export const powerRulesSchema = z.strictObject({
  *   while it is supplied with what it consumes;
  * - every other building has neither.
  */
-export const heatRulesSchema = z.strictObject({
+const heatRulesSchema = z.strictObject({
   idle_hps: nonNegativeNumberSchema,
   active_hps: nonNegativeNumberSchema.optional(),
   active_hps_scale_per_level: positiveNumberSchema.optional(),
@@ -150,7 +150,7 @@ export const heatRulesSchema = z.strictObject({
  * Mining rig carried by a building (the mining docks). Used by the mining simulation. Its cargo is a
  * level stat of the building, named by `mining_rules.rig_cargo_stat` of `asteroids.json`.
  */
-export const rigRulesSchema = z.strictObject({
+const rigRulesSchema = z.strictObject({
   move_speed_units_per_min: positiveNumberSchema,
   mining_speed_units_per_min: positiveNumberSchema,
 })
@@ -161,13 +161,13 @@ export const rigRulesSchema = z.strictObject({
  * many freighters a station has and the commission on its sales are level stats of the building,
  * named by `freighter_slot_stat` and `commission_rate_stat` of `hubs.json`.
  */
-export const freighterRulesSchema = z.strictObject({
+const freighterRulesSchema = z.strictObject({
   cargo_units: positiveIntSchema,
   move_speed_units_per_min: positiveNumberSchema,
 })
 
 /** Thousandths of a unit in one unit: a consumption rate is a whole number of them per second. */
-export const THOUSANDTHS_PER_UNIT = 1000
+const THOUSANDTHS_PER_UNIT = 1000
 
 /**
  * How far a rate in thousandths may lie from a whole number and still count as that whole number.
@@ -193,7 +193,7 @@ export function isWholeThousandths(ratePerSec: number): boolean {
  * Continuous upkeep: resource id to units burned per second, each a positive whole number of
  * thousandths of a unit.
  */
-export const consumptionRateMapSchema = z.record(
+const consumptionRateMapSchema = z.record(
   idSchema,
   positiveNumberSchema.refine(
     isWholeThousandths,
@@ -201,7 +201,7 @@ export const consumptionRateMapSchema = z.record(
   ),
 )
 
-export const operationalRulesSchema = z.strictObject({
+const operationalRulesSchema = z.strictObject({
   /**
    * Continuous upkeep (ADR-0007, section 6): every built building burns these resources at a
    * constant rate, whatever its load, until one runs out. Read by the station simulation.
@@ -228,13 +228,13 @@ const levelScalingBaseShape = {
 } as const
 
 /** A stat that grows by a factor of `per_level_multiplier` per level. */
-export const multiplicativeLevelScalingSchema = z.strictObject({
+const multiplicativeLevelScalingSchema = z.strictObject({
   ...levelScalingBaseShape,
   per_level_multiplier: positiveNumberSchema,
 })
 
 /** A stat that grows by `per_level_add` per level. */
-export const additiveLevelScalingSchema = z.strictObject({
+const additiveLevelScalingSchema = z.strictObject({
   ...levelScalingBaseShape,
   per_level_add: z.number(),
 })
@@ -267,14 +267,14 @@ export const levelScalingSchema = z.union([
  * highest `from_level` at or below its level whose image exists, and the base icon below the first.
  * The game rules do not read it.
  */
-export const iconLevelVisualSchema = z.strictObject({
+const iconLevelVisualSchema = z.strictObject({
   /** The first level that shows this look. At least 2: level 1 is the base icon. */
   from_level: positiveIntSchema.min(2),
   /** What the building looks like from this level on, for the image prompt. */
   icon_visual_description: textSchema,
 })
 
-export const buildingDefinitionSchema = z.strictObject({
+const buildingDefinitionSchema = z.strictObject({
   id: idSchema,
   name: textSchema,
   ...iconFieldsShape,
@@ -301,7 +301,7 @@ export const buildingDefinitionSchema = z.strictObject({
 })
 
 /** Values a building inherits when it does not set its own. Descriptive only for now. */
-export const buildingDefaultsSchema = z.strictObject({
+const buildingDefaultsSchema = z.strictObject({
   max_level: positiveIntSchema,
   upgrade_cost_multiplier_per_level: levelMultiplierSchema,
   upgrade_time_multiplier_per_level: levelMultiplierSchema,
@@ -312,7 +312,7 @@ export const buildingDefaultsSchema = z.strictObject({
  * `level_scaling` stat, the way `asteroids.json` names `rig_slot_stat`, so no building id is written
  * in code.
  */
-export const stationConstraintsSchema = z.strictObject({
+const stationConstraintsSchema = z.strictObject({
   /**
    * The stat that gives a station its storage capacity, in m3 (ADR-0007, section 8). The capacity
    * is the sum of this stat over the station's buildings at their level, so a station without a
@@ -364,7 +364,7 @@ export const stationConstraintsSchema = z.strictObject({
  * `min_total_levels` levels shows the station image of this tier on the map and in the menu. It is
  * cosmetic: no rule reads it, and there is still no station level (decision D5, ADR-0005).
  */
-export const stationTierSchema = z.strictObject({
+const stationTierSchema = z.strictObject({
   /** 1 for the first tier, then 2, 3 and so on, in the order of the list. */
   tier: positiveIntSchema,
   /** Name shown to the player, such as `Outpost`. */
@@ -458,23 +458,7 @@ export const buildingsConfigSchema = z
       })
     })
   })
-
-export type IconLevelVisual = z.infer<typeof iconLevelVisualSchema>
-export type StationTier = z.infer<typeof stationTierSchema>
-export type BuildingUnlockPrereqs = z.infer<typeof buildingUnlockPrereqsSchema>
-export type UpgradeCurve = z.infer<typeof upgradeCurveSchema>
-export type LevelExtraCost = z.infer<typeof levelExtraCostSchema>
 export type StatIncreaseCost = z.infer<typeof statIncreaseCostSchema>
-export type PowerRules = z.infer<typeof powerRulesSchema>
-export type HeatRules = z.infer<typeof heatRulesSchema>
-export type RigRules = z.infer<typeof rigRulesSchema>
-export type FreighterRules = z.infer<typeof freighterRulesSchema>
-export type OperationalRules = z.infer<typeof operationalRulesSchema>
-export type MultiplicativeLevelScaling = z.infer<typeof multiplicativeLevelScalingSchema>
-export type AdditiveLevelScaling = z.infer<typeof additiveLevelScalingSchema>
 export type SteppedLevelScaling = z.infer<typeof steppedLevelScalingSchema>
 export type LevelScaling = z.infer<typeof levelScalingSchema>
 export type BuildingDefinition = z.infer<typeof buildingDefinitionSchema>
-export type BuildingDefaults = z.infer<typeof buildingDefaultsSchema>
-export type StationConstraints = z.infer<typeof stationConstraintsSchema>
-export type BuildingsConfig = z.infer<typeof buildingsConfigSchema>

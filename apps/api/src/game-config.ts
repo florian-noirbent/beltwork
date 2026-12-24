@@ -43,7 +43,7 @@ export type ApiGameConfig = {
  * @param catalog Validated game catalog.
  * @throws GameConfigError listing every startup building whose slot is above the slot count.
  */
-export function assertStartupBuildingSlots(catalog: GameCatalog): void {
+function assertStartupBuildingSlots(catalog: GameCatalog): void {
   const issues = catalog.config.newStation.startup_buildings.flatMap((building, index) =>
     building.slot_index > STATION_SLOT_COUNT
       ? [

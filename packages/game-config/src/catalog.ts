@@ -7,7 +7,8 @@ import {
 } from './files.js'
 import type { z } from 'zod'
 import { formatIssuePath, GameConfigError, type GameConfigIssue } from './issues.js'
-import { checkReferences, REFERENCE_RULES, type ReferenceRule } from './references.js'
+import { checkReferences, REFERENCE_RULES } from './references.js'
+import type { ReferenceRule } from './rules/shared.js'
 import type { AsteroidTemplate } from './schemas/asteroids.js'
 import type { BlueprintDefinition } from './schemas/blueprints.js'
 import type { botStrategySchema } from './schemas/bots.js'
@@ -48,7 +49,7 @@ export type GameCatalog = {
   readonly hubsById: ReadonlyMap<string, DeepReadonly<HubDefinition>>
 }
 
-export type GameCatalogResult =
+type GameCatalogResult =
   { success: true; catalog: GameCatalog } | { success: false; issues: GameConfigIssue[] }
 
 export type ParseGameCatalogOptions = {

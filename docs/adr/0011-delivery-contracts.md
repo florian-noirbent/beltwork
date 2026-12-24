@@ -286,7 +286,7 @@ Two things record it (`P6-16`):
   exists exactly when the player's last connection date lay in that day at some moment.
 
 Both writes are one statement of their own, before the request's transaction starts, and for guests
-too. They replace nothing of the session's own `last_seen_at`, which stays per session.
+too.
 
 **Why one timestamp is not enough.** The last connection date is one instant per player, and each
 connection overwrites it. On the Monday on which a contract is sized, a player who connected on every

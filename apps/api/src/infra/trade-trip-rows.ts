@@ -268,7 +268,7 @@ export function transitReleaseMovement(
 }
 
 /** The accounts that the ledger transaction of a trip commit moves credits between. */
-export interface TradeTripCommitAccounts {
+interface TradeTripCommitAccounts {
   /** The `hub` account of the trip's hub. */
   readonly hub: string
   readonly wallet: string

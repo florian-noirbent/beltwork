@@ -12,7 +12,7 @@ import type {
 export const WALLET_ENTRIES_PAGE_SIZE = 50
 
 /** What a new player's wallet starts with. */
-export type OpenPlayerWalletInput = {
+type OpenPlayerWalletInput = {
   playerId: string
   /** `starting_credits` of `gameconfig/new-station.json`, a whole number of at least zero. */
   startingCredits: number

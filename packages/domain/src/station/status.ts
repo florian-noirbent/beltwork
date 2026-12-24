@@ -18,7 +18,7 @@ import { burnedResources, type BurnedResource } from './water.js'
  */
 
 /** Storage use against capacity (ADR-0007, section 8). */
-export interface StorageStatus {
+interface StorageStatus {
   /**
    * The use of the inventory in whole cm3 (`storageUseCm3`), at most `Number.MAX_SAFE_INTEGER`: a
    * larger use, which a sum of numbers would not give exactly, is that bound. `overCapacity` is

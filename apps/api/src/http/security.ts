@@ -6,7 +6,7 @@ import { sendErrorCode } from './error-handler.js'
 import { requestRouteKey, streamRouteKeys } from './route-keys.js'
 
 /** The settings of `securityPlugin`. */
-export type SecuritySettings = {
+type SecuritySettings = {
   /** Selects the headers of `securityHeaders`. */
   nodeEnv: Env['NODE_ENV']
   /**
@@ -23,12 +23,7 @@ export type SecuritySettings = {
 }
 
 /** HTTP methods that change state. Only these are subject to the origin check. */
-export const STATE_CHANGING_METHODS: ReadonlySet<string> = new Set([
-  'POST',
-  'PUT',
-  'PATCH',
-  'DELETE',
-])
+const STATE_CHANGING_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 /** `Strict-Transport-Security` of production: one year, for the API's own host only. */
 export const STRICT_TRANSPORT_SECURITY = 'max-age=31536000'

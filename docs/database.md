@@ -400,6 +400,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0029_bot_players.sql`                  | Creates `bot_status`, `bot_session_status`, `bot_players`, `bot_sessions`, `bot_ai_calls` and `bot_actions` ([ADR-0015](adr/0015-bot-players.md); section `bot_players`). No existing table changes, and no existing player becomes a bot. No wipe is needed.                                                                                                                                                                                                                                                                                                                           |
 | `0030_bot_characters.sql`               | Adds `bot_players.character`, empty for the bots that exist: the model writes it at the start of their next session. No wipe is needed.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `0031_chat_standings.sql`               | Creates `chat_standings`, the pace limit and the bans of each player in the world chat (section `chat_standings`). It creates no row: a player gets one with their next message, and nobody starts banned. The previous release does not read the table. No wipe is needed.                                                                                                                                                                                                                                                                                                             |
+| `0032_drop_unused_columns.sql`          | Drops what no code reads: `asteroid.seed` and `asteroid.spawned_at`, `domain_events.processed_at`, `mining_operations.due_at`, `sessions.last_seen_at`, and five unused indexes of `mining_operations`, `player_journal_entries` and `scanned_asteroids`. No row changes otherwise. The previous release cannot run on this schema, which is accepted because no server is deployed yet.                                                                                                                                                                                                |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -816,7 +817,8 @@ at its level with both instants cleared. No column stores the cost a job took: t
 computed from `gameconfig/buildings.json` ([ADR-0005](adr/0005-construction-rules.md)).
 Every read settles first, so no response shows such a row as `constructing` or `upgrading`. The
 station repository writes `status` from the aggregate (`stationBuildingStatus` of
-`@beltwork/domain`) and refuses to load a row whose `status` does not match its level and timer.
+`@beltwork/domain`) and refuses to load a row whose `status` does not match its level and timer
+(`apps/api/src/infra/station-building-rows.ts`).
 
 Key constraints:
 
@@ -873,7 +875,7 @@ Purpose: runtime asteroid entities in world space. Created by the belt top-up (r
 `P5-04`), never by a route: the world bootstrap and `npm run asteroids:generate` run one at the
 clock time, and the world-scoped event `world.asteroid_belt.top_up.v1` runs one at its `due_at`
 (section `domain_events`). A top-up inserts rows that are not depleted, with the template's
-`depletion_units`, `seed` `<belt seed>:<instant>:<index>` and `spawned_at` at its instant, and
+`depletion_units` and its instant as `created_at` and `updated_at`, and
 never changes or deletes an existing row. A mining launch lowers `remaining_units` by the haul it
 reserves and sets `is_depleted` when it reaches zero; a recall adds back the units its rig did not
 mine and clears `is_depleted` when units are left ([ADR-0010](adr/0010-mining-reservation.md)).
@@ -886,18 +888,16 @@ Key constraints:
 - Indexes: `(is_depleted, template_id)`, `(x, y)`
 - Non-negative units check: `remaining_units >= 0`
 
-| Column            | Type          | Description                                                           |
-| ----------------- | ------------- | --------------------------------------------------------------------- |
-| `id`              | `uuid`        | Asteroid id.                                                          |
-| `template_id`     | `text`        | Template key from config.                                             |
-| `x`               | `integer`     | World X coordinate.                                                   |
-| `y`               | `integer`     | World Y coordinate.                                                   |
-| `remaining_units` | `integer`     | Units no rig has reserved.                                            |
-| `seed`            | `text`        | Seed of the top-up and index of the asteroid in it. No code reads it. |
-| `spawned_at`      | `timestamptz` | Instant of the top-up that created it.                                |
-| `is_depleted`     | `boolean`     | Depletion flag.                                                       |
-| `created_at`      | `timestamptz` | Creation timestamp.                                                   |
-| `updated_at`      | `timestamptz` | Last update timestamp.                                                |
+| Column            | Type          | Description                |
+| ----------------- | ------------- | -------------------------- |
+| `id`              | `uuid`        | Asteroid id.               |
+| `template_id`     | `text`        | Template key from config.  |
+| `x`               | `integer`     | World X coordinate.        |
+| `y`               | `integer`     | World Y coordinate.        |
+| `remaining_units` | `integer`     | Units no rig has reserved. |
+| `is_depleted`     | `boolean`     | Depletion flag.            |
+| `created_at`      | `timestamptz` | Creation timestamp.        |
+| `updated_at`      | `timestamptz` | Last update timestamp.     |
 
 ### `scanned_asteroids`
 
@@ -913,7 +913,7 @@ Key constraints:
 - Primary key: `id`
 - Foreign keys: `player_id -> players.id`, `asteroid_id -> asteroid.id`
 - Unique latest snapshot key: `(player_id, asteroid_id)`
-- Indexes: `player_id`, `asteroid_id`
+- Index: `asteroid_id`
 - Non-negative units check: `remaining_units >= 0`
 
 | Column            | Type          | Description                   |
@@ -951,8 +951,7 @@ Key constraints:
 
 - Primary key: `id`
 - Foreign keys: `station_id -> stations.id` (cascade), `asteroid_id -> asteroid.id` (no action)
-- Indexes: `(station_id, completed_at)`, `(completed_at)`, `(due_at)`, `(status, completed_at)`,
-  and `(asteroid_id)` where `completed_at is null` (`mining_operations_active_asteroid_idx`)
+- Indexes: `(station_id, completed_at)`, and `(asteroid_id)` where `completed_at is null` (`mining_operations_active_asteroid_idx`)
 - Several rigs may work one asteroid at once; an asteroid accepts launches until its
   `remaining_units` reach zero ([ADR-0010](adr/0010-mining-reservation.md)).
 - Checks: `cargo_capacity >= 0`, `travel_ms >= 0`, `mining_operations_mining_rate_positive_chk`
@@ -968,10 +967,9 @@ Key constraints:
 | `asteroid_id`                        | `uuid`                | Target asteroid.                                                                                                                                                                                                                                                                                                                                                                                 |
 | `status`                             | `text`                | `flying_to_destination` (default), `mining` or `returning`. Not constrained by the database.                                                                                                                                                                                                                                                                                                     |
 | `started_at`                         | `timestamptz`         | Launch time.                                                                                                                                                                                                                                                                                                                                                                                     |
-| `phase_started_at`                   | `timestamptz`         | Start of the current phase. Also part of the payload and idempotency key of the phase's event.                                                                                                                                                                                                                                                                                                   |
+| `phase_started_at`                   | `timestamptz`         | Start of the current phase.                                                                                                                                                                                                                                                                                                                                                                      |
 | `phase_finish_at`                    | `timestamptz \| null` | Planned end of the current phase; the completion time once complete. Every phase the API starts sets it.                                                                                                                                                                                                                                                                                         |
 | `completed_at`                       | `timestamptz \| null` | Time the operation completed; `null` while it is active.                                                                                                                                                                                                                                                                                                                                         |
-| `due_at`                             | `timestamptz \| null` | End of the current phase, the same as `phase_finish_at`, while active; `null` once complete.                                                                                                                                                                                                                                                                                                     |
 | `cargo_capacity`                     | `integer`             | Rig cargo in units, copied from the `mining_docks` rig config at launch. Default `0`.                                                                                                                                                                                                                                                                                                            |
 | `travel_ms`                          | `integer`             | One-way flight time in milliseconds, fixed at launch. Default `0`, kept by rows that were flying home or complete when migration `0014` ran.                                                                                                                                                                                                                                                     |
 | `mining_rate_units_per_min`          | `double precision`    | Units the rig mines in one minute, fixed at launch: the rig's `mining_speed_units_per_min` times the docks' rate multiplier at their level, to the millionth, times the asteroid template's `yield_multiplier`, to the millionth again (roadmap item `P5-02`; `miningRateUnitsPerMin`). It times the mining phase and the units a recall counts. `60` for rows launched before migration `0019`. |
@@ -1122,7 +1120,7 @@ Key constraints:
 - Primary key: `id`
 - Foreign key: `station_id -> stations.id` (nullable)
 - Indexes: `station_id`, and `domain_events_pending_attempt_idx` on
-  `coalesce(next_attempt_at, due_at)` for rows where `processed_at` and `failed_at` are `null`
+  `coalesce(next_attempt_at, due_at)` for rows where `failed_at` is `null`
 - Unique `idempotency_key`
 - Check `domain_events_scope_chk`: a `station` row has a `station_id` and the same value in
   `scope_id`; a `world` row has neither
@@ -1134,11 +1132,10 @@ Key constraints:
 | `station_id`      | `uuid \| null`            | Station of a station-scoped event, `null` for a world-scoped one. Deletes the event with its station.                                                                                                                                                                                                                                                                                                                                                                            |
 | `scope_type`      | `domain_event_scope_type` | `station` or `world`: which lock the processor takes before it claims the row.                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `scope_id`        | `uuid \| null`            | Id of the row the scope names: the station id, or `null` for the world scope.                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `event_type`      | `text`                    | Versioned event type, such as `station.mining.rig.arrived.v1`.                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `event_type`      | `text`                    | Versioned event type, such as `station.wake.v1`.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `payload_json`    | `jsonb`                   | Event payload. Default `{}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `idempotency_key` | `text`                    | Unique key: `station.wake.v1:<station id>` for a wake row, the event type for the one row of `world.idempotency_keys.cleanup.v1` and of `world.guests.cleanup.v1`, for the repeating row of `world.asteroid_belt.top_up.v1` and for the one row of `contracts.week.open.v1`, `world.asteroid_belt.top_up.v1:<trigger>:<asteroid or station id>:<instant in ms>` for a top-up that runs once, otherwise built from the change, the target row id and the start time of its phase. |
 | `due_at`          | `timestamptz`             | Time at which the event applies. Every attempt runs with it as its effective time.                                                                                                                                                                                                                                                                                                                                                                                               |
-| `processed_at`    | `timestamptz \| null`     | Never set yet. The processor only runs rows where it is `null`, and the wake upsert resets it.                                                                                                                                                                                                                                                                                                                                                                                   |
 | `attempts`        | `integer`                 | Failed attempts so far. Default `0`.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `last_error`      | `text \| null`            | Message of the last failure, cut to 2000 characters.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `next_attempt_at` | `timestamptz \| null`     | Time of the next attempt after a failure. `null` means at `due_at`.                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -1162,18 +1159,13 @@ Current runtime behavior:
   the first change after it. Every
   settle writes it in step 5 (`DrizzleStationWakeSchedule`, `apps/api/src/infra/station-wake-schedule.ts`):
   `INSERT ... ON CONFLICT (idempotency_key) DO UPDATE` with the fixed key
-  `station.wake.v1:<station id>`, which sets `due_at` and puts `processed_at`, `attempts`,
+  `station.wake.v1:<station id>`, which sets `due_at` and puts `attempts`,
   `last_error`, `next_attempt_at` and `failed_at` back to their defaults, so a wake parked after
   repeated failures is pending again. The update's `WHERE` skips a row that is already pending at
   that `due_at` with no failure, so a settle that does not move the wake writes nothing. When the
   station has no next change, the settle deletes the row. The existing unique index on
   `idempotency_key` is what keeps a station to one wake row; no other index exists for it. The
   payload is `{}`.
-- Rows of `station.building.upgrade.finalize.v1`, which the upgrade command inserted before the
-  wake row existed, and of `station.mining.rig.arrived.v1`, `station.mining.completed.v1` and
-  `station.mining.rig.returned.v1`, which the mining commands and handlers inserted before roadmap
-  item `P5-09`, are still handled until none is left: their handler settles the station at their
-  `due_at` and deletes them. Nothing inserts them any more. All of these are station-scoped.
 - The world-scoped rows are of five types. `world.idempotency_keys.cleanup.v1` has one row, whose
   `idempotency_key` is its event type. The world bootstrap inserts it with `ON CONFLICT DO NOTHING`,
   due at once. Its handler deletes the old `idempotency_keys` and moves the row one hour after its
@@ -1200,7 +1192,7 @@ Current runtime behavior:
   The world bootstrap inserts it with `ON CONFLICT DO NOTHING`, due at the `closes_at` of the
   contract week of the bootstrap's time. Its handler ensures the contract week of the clock's
   current time and moves the row to that week's `closes_at` (section `contract_weeks`).
-- A row is pending while `processed_at` and `failed_at` are both `null`. A pending row is
+- A row is pending while `failed_at` is `null`. A pending row is
   processed once its next attempt (`next_attempt_at`, or `due_at` before any failure) is at or
   before the clock time.
 - A handler runs with the row's `due_at` as its effective time, not the time it is processed, and
@@ -1222,7 +1214,6 @@ Current runtime behavior:
   between the two transactions, nothing is recorded.
 - The agent only selects rows whose `event_type` has a registered handler. A row of any other type
   is never processed and stays in the table.
-- A recall within 10 seconds of launch deletes the pending arrival row.
 
 ### `player_journal_entries`
 
@@ -1232,7 +1223,7 @@ Key constraints:
 
 - Primary key: `id`
 - Foreign keys: `player_id -> players.id`, `station_id -> stations.id`
-- Indexes: `(player_id, occurred_at)`, `(station_id, occurred_at)`, `event_type`
+- Indexes: `(player_id, occurred_at)`, `(station_id, occurred_at)`
 
 | Column          | Type                 | Description                                          |
 | --------------- | -------------------- | ---------------------------------------------------- |
@@ -1476,7 +1467,7 @@ priced at commit, or the Aldrin Cycler of a contract week
 The rows are station-owned: the station lock covers them. The trip commit of roadmap item `P6-05`
 inserts the trips to hubs, and the delivery commit of `P6-18` inserts the trips to the cycler.
 Everything but `phase` is fixed at commit. The station repository
-(`apps/api/src/infra/station.repository.ts`) loads every trip of the station that is not
+(`apps/api/src/infra/station-trade-trips.ts` holds its trip queries) loads every trip of the station that is not
 `completed`, with its lines, into the station aggregate, and its save writes `phase` when the
 settle moves it: to `returning` at `arrive_at`, when it posts the `transit_release` of what the
 trip left in transit (net sale proceeds or the delivery reward), dated `arrive_at`, and to
@@ -1743,7 +1734,6 @@ Key constraints:
 | `created_at`    | `timestamptz`         | Creation timestamp.                                                                                                                                         |
 | `expires_at`    | `timestamptz`         | Creation time plus 30 days. An expired session is not accepted.                                                                                             |
 | `revoked_at`    | `timestamptz \| null` | Revocation time: logout, a later sign-in in the same browser, or a change of credentials (`docs/route.md`, section 1.2). A revoked session is not accepted. |
-| `last_seen_at`  | `timestamptz \| null` | Time of the last request that resolved this session.                                                                                                        |
 
 ### `idempotency_keys`
 

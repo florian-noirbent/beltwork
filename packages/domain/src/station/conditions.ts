@@ -138,7 +138,7 @@ export function stationConditionKey(condition: StationCondition): string {
  * @param clearedAt The instant the condition cleared.
  * @returns `clearedAt + STATION_CONDITION_HOLD_MS`.
  */
-export function stationConditionCloseAt(clearedAt: number): number {
+function stationConditionCloseAt(clearedAt: number): number {
   return clearedAt + STATION_CONDITION_HOLD_MS
 }
 
@@ -183,7 +183,7 @@ export type StationConditionWarningEntry =
 type WithoutInstant<Entry> = Entry extends unknown ? Omit<Entry, 'occurredAt'> : never
 
 /** A warning entry without its instant: what an observation knows of a condition that holds. */
-export type StationConditionWarning = WithoutInstant<StationConditionWarningEntry>
+type StationConditionWarning = WithoutInstant<StationConditionWarningEntry>
 
 /** A condition that holds at an instant, with its key and the warning it writes if it begins. */
 export interface ObservedStationCondition {
@@ -280,7 +280,7 @@ export function observeStationConditions(
 }
 
 /** Whether a job can still run cycles: it exists and is not `completed`. */
-function isUnfinishedJob(job: { readonly status: string } | null): boolean {
+export function isUnfinishedJob(job: { readonly status: string } | null): boolean {
   return job !== null && job.status !== 'completed'
 }
 
@@ -490,7 +490,11 @@ function closeOrder(record: WatchedRecord): number {
   return record.clearedAt ?? 0
 }
 
-function compareKeys(left: { readonly key: string }, right: { readonly key: string }): number {
+/** Orders conditions by ascending key. */
+export function compareKeys(
+  left: { readonly key: string },
+  right: { readonly key: string },
+): number {
   return left.key < right.key ? -1 : left.key > right.key ? 1 : 0
 }
 

@@ -17,13 +17,13 @@ import { ContractError } from './delivery-errors.js'
 import type { ContractWeekDeps } from './ensure-contract-week.js'
 
 /** What `listContracts` needs: the creation ports of a week, the station read and the config. */
-export type ListContractsDeps<TTx> = ContractWeekDeps<TTx> & {
+type ListContractsDeps<TTx> = ContractWeekDeps<TTx> & {
   readonly tradeTrips: Pick<TradeTripQueries<TTx>, 'findTradingStation'>
   readonly config: DeliveryConfig
 }
 
 /** A request of `GET /v1/contracts`. */
-export type ListContractsInput = {
+type ListContractsInput = {
   readonly playerId: string
   /** The clock time of the request, whole milliseconds. */
   readonly now: number

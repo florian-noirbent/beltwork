@@ -14,7 +14,7 @@ export const GOOGLE_IDENTITY_SOURCES = {
 } as const
 
 /** What the Content-Security-Policy of a build depends on: the build's `VITE_*` values. */
-export type ContentSecurityPolicyOptions = {
+type ContentSecurityPolicyOptions = {
   /** `VITE_API_URL` of the build, `undefined` when it is not set (see `resolveApiBaseUrl`). */
   apiUrl: string | undefined
   /** Whether the build has a Google client id, so the app loads Google Identity Services. */

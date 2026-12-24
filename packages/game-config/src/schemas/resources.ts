@@ -16,10 +16,10 @@ import {
 export const MIN_BASE_VALUE_CREDITS = 100
 
 /** Category tags of a resource. `raw` resources come from asteroids, the others are produced. */
-export const resourceTagSchema = z.enum(['raw', 'component', 'advanced_component'])
+const resourceTagSchema = z.enum(['raw', 'component', 'advanced_component'])
 
 /** Cubic centimetres in one cubic metre. Storage counts volumes in whole cm3 (ADR-0007, section 3). */
-export const CUBIC_CENTIMETRES_PER_CUBIC_METRE = 1_000_000
+const CUBIC_CENTIMETRES_PER_CUBIC_METRE = 1_000_000
 
 /**
  * How far a volume in cm3 may lie from a whole number and still count as that whole number. A
@@ -40,7 +40,7 @@ export function isWholeCubicCentimetres(volumeM3: number): boolean {
   return Math.abs(cm3 - Math.round(cm3)) <= WHOLE_CM3_TOLERANCE
 }
 
-export const resourceDefinitionSchema = z.strictObject({
+const resourceDefinitionSchema = z.strictObject({
   id: idSchema,
   name: textSchema,
   ...iconFieldsShape,
@@ -89,7 +89,4 @@ export const resourcesConfigSchema = z
       )
     })
   })
-
-export type ResourceTag = z.infer<typeof resourceTagSchema>
 export type ResourceDefinition = z.infer<typeof resourceDefinitionSchema>
-export type ResourcesConfig = z.infer<typeof resourcesConfigSchema>

@@ -2,7 +2,7 @@ import type { ChatMessage, PostedChatMessage } from '@beltwork/contracts'
 import { fetchChatMessages } from './api'
 
 /** The part of the world chat that the browser holds: a run of messages without a gap. */
-export type ChatLogSnapshot = {
+type ChatLogSnapshot = {
   /** Oldest first. */
   messages: readonly ChatMessage[]
   /** Whether the API has messages older than the first one. */

@@ -45,7 +45,7 @@ export function phaseEndLabel(status: ActiveMiningOperationRow['status']): strin
 }
 
 /** What the station knows of a launch it has not made, for `previewTripToAsteroid`. */
-export type TripPreviewSource = {
+type TripPreviewSource = {
   /** The rig of the docks, `null` without built docks. */
   miningRig: MiningRigRow | null
   /** `docks_mining_rate_units_per_min` of the station snapshot, `null` without built docks. */

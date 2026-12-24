@@ -46,7 +46,7 @@ async function buildDocks(app: FastifyInstance, pilot: Pilot): Promise<void> {
 }
 
 /** An asteroid of 300 units at the station's position, so a trip is short, scanned by the pilot. */
-async function insertAsteroidAt(pilot: Pilot, seed = 'power-seed'): Promise<string> {
+async function insertAsteroidAt(pilot: Pilot): Promise<string> {
   const [target] = await db
     .insert(asteroid)
     .values({
@@ -54,7 +54,6 @@ async function insertAsteroidAt(pilot: Pilot, seed = 'power-seed'): Promise<stri
       x: pilot.station.x,
       y: pilot.station.y,
       remainingUnits: 300,
-      seed,
       isDepleted: false,
     })
     .returning({ id: asteroid.id })
@@ -102,10 +101,7 @@ async function dryStationWithTwoTargets(app: FastifyInstance): Promise<{
   targets: [string, string]
 }> {
   const pilot = await startPilot(app)
-  const targets: [string, string] = [
-    await insertAsteroidAt(pilot, 'power-seed-1'),
-    await insertAsteroidAt(pilot, 'power-seed-2'),
-  ]
+  const targets: [string, string] = [await insertAsteroidAt(pilot), await insertAsteroidAt(pilot)]
   const docks = testGameCatalog.buildingsById.get('mining_docks')
   await placeBuilding(app, pilot.cookie, 'mining_docks', 1, docks?.max_level ?? 1)
   await buildLaunchSupport(app, pilot.cookie)

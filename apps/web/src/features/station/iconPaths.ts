@@ -41,7 +41,7 @@ export type IconFamily = keyof typeof iconFamilyFolders
  * The icons that exist, as `<folder>/<icon id>`, such as `asteroids/ast_icy_rare_v2`. Tests pass
  * their own.
  */
-export type AvailableIcons = ReadonlySet<string>
+type AvailableIcons = ReadonlySet<string>
 
 const servedIcons: AvailableIcons = new Set(availableIcons)
 
@@ -125,23 +125,8 @@ export function getCommanderPortraitPath(portrait: number): string {
  * @param buildingIconId The icon id of a building type, such as `bld_refinery`.
  * @param level The building's built level.
  * @param available The icons that exist.
- * @returns The look of the highest stage at or below the level whose image exists
- *   (`bld_refinery_lv5` at level 6, when it exists), else the base icon.
- */
-export function getBuildingIconPath(
-  buildingIconId: string,
-  level: number,
-  available: AvailableIcons = servedIcons,
-): string {
-  return getBuildingIcon(buildingIconId, level, available).iconPath
-}
-
-/**
- * @param buildingIconId The icon id of a building type, such as `bld_refinery`.
- * @param level The building's built level.
- * @param available The icons that exist.
- * @returns The path of the look `getBuildingIconPath` picks, and the level that look starts at:
- *   1 for the base icon.
+ * @returns The look of the highest stage at or below the level whose image exists (`bld_refinery_lv5` at
+ *   level 6), else the base icon, and the level that look starts at.
  */
 export function getBuildingIcon(
   buildingIconId: string,

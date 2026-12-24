@@ -68,19 +68,17 @@ export const DEFAULT_HUB_PRICE_HISTORY_RANGE = '24h' satisfies HubPriceHistoryRa
  */
 export const HUB_MARKET_STATS_WINDOW_MS = HUB_PRICE_HISTORY_RANGES['24h'].durationMs
 
-export const hubPriceHistoryRangeSchema = z.enum(HUB_PRICE_HISTORY_RANGE_VALUES)
+const hubPriceHistoryRangeSchema = z.enum(HUB_PRICE_HISTORY_RANGE_VALUES)
 
 /**
  * The prices a hub can ever pay or charge for a unit of a commodity under its current parameters:
  * the bid at `max_stock` and the ask at a stock of zero (ADR-0009, section 2). `lowest_bid_credits`
  * is `null` when the hub does not buy the commodity.
  */
-export const hubPriceRangeSchema = z.strictObject({
+const hubPriceRangeSchema = z.strictObject({
   lowest_bid_credits: unitPriceSchema.nullable(),
   highest_ask_credits: unitPriceSchema,
 })
-
-export type HubPriceRange = z.infer<typeof hubPriceRangeSchema>
 
 /**
  * One commodity of a hub, as an estimate: the stored stock priced with the parameters last applied.
@@ -182,7 +180,7 @@ export const hubsResponseSchema = z.strictObject({
 export type HubsResponse = z.infer<typeof hubsResponseSchema>
 
 /** `GET /v1/hubs/:hubId/commodities/:resource/history` path parameters. */
-export const hubPriceHistoryParamsSchema = z.object({
+const hubPriceHistoryParamsSchema = z.object({
   hubId: hubIdRequestSchema,
   resource: resourceIdRequestSchema,
 })
@@ -194,19 +192,15 @@ export const hubPriceHistoryQuerySchema = z.object({
     .default(DEFAULT_HUB_PRICE_HISTORY_RANGE),
 })
 
-export type HubPriceHistoryQuery = z.infer<typeof hubPriceHistoryQuerySchema>
-
 /**
  * What a point of the price history stands for: a `sale` or a `purchase` (a row of the hub's
  * history, after the trade), a `retune` (a change of parameters, which gives two points at one
  * instant: the price before it, then the price after it), or a `boundary` (a bucket boundary,
  * which carries the last price forward).
  */
-export const HUB_PRICE_POINT_SOURCES = ['sale', 'purchase', 'retune', 'boundary'] as const
+const HUB_PRICE_POINT_SOURCES = ['sale', 'purchase', 'retune', 'boundary'] as const
 
-export const hubPricePointSourceSchema = z.enum(HUB_PRICE_POINT_SOURCES)
-
-export type HubPricePointSource = z.infer<typeof hubPricePointSourceSchema>
+const hubPricePointSourceSchema = z.enum(HUB_PRICE_POINT_SOURCES)
 
 /** One point of the price history: the spot price in force from `at` on. */
 export const hubPricePointSchema = z.strictObject({

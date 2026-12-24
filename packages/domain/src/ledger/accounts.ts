@@ -27,7 +27,7 @@ export type PlayerAccountKind = (typeof PLAYER_ACCOUNT_KINDS)[number]
  * The system accounts: the world owns them, and their balance may go below zero. A negative
  * balance is what the account has paid out to players, net of what it took back.
  */
-export const SYSTEM_ACCOUNT_KINDS = [
+const SYSTEM_ACCOUNT_KINDS = [
   'hub',
   'contract',
   'treasury',

@@ -114,6 +114,18 @@ export function fuelMillionths(station: FuelHolder, resourceKey: string): bigint
 }
 
 /**
+ * Whether a resource is dry (ADR-0007, section 6): its fuel is zero, so the station holds no whole
+ * unit and no consumption remainder of it.
+ *
+ * @param amount Whole units held.
+ * @param remainderMillionths Consumption remainder, in millionths of a unit.
+ * @returns `true` while there is nothing to burn.
+ */
+export function isDry(amount: number, remainderMillionths: number): boolean {
+  return amount === 0 && remainderMillionths === 0
+}
+
+/**
  * Whether a building is supplied (ADR-0007, section 6): none of the resources it consumes is dry,
  * that is, has a fuel of zero. A building that consumes nothing is always supplied.
  *
@@ -128,7 +140,11 @@ export function isBuildingSupplied(
   consumption: ConsumptionRules,
 ): boolean {
   return (consumption.get(buildingType) ?? []).every(
-    (rate) => fuelMillionths(station, rate.resourceKey) > 0n,
+    ({ resourceKey }) =>
+      !isDry(
+        station.inventory.get(resourceKey) ?? 0,
+        station.consumptionRemainders.get(resourceKey) ?? 0,
+      ),
   )
 }
 
@@ -162,7 +178,7 @@ export function burnFor(
   for (const [resourceKey, rate] of burnRates(station.buildings, rules.consumption)) {
     const amount = station.inventory.get(resourceKey) ?? ZERO_QUANTITY
     const remainderMillionths = station.consumptionRemainders.get(resourceKey) ?? 0
-    if (amount === 0 && remainderMillionths === 0) {
+    if (isDry(amount, remainderMillionths)) {
       continue
     }
     const after = consumeContinuously({ amount, remainderMillionths }, rate, elapsedMs)
@@ -240,7 +256,7 @@ function unitsAfter(stock: BurningStock, elapsedMs: bigint): bigint {
  * @param restCm3 The use of everything else, in cm3.
  * @returns Cubic centimetres.
  */
-export function useOf(stocks: readonly BurningStock[], restCm3: bigint): bigint {
+function useOf(stocks: readonly BurningStock[], restCm3: bigint): bigint {
   return stocks.reduce(
     (use, stock) => use + unitsAfter(stock, 0n) * BigInt(stock.volumeCm3),
     restCm3,
@@ -343,7 +359,7 @@ function restUseCm3(
  * first **dry instant** (`dryAfterMs`), at which a burned resource runs out and every building that
  * consumes it is no longer supplied, or, while the station is over capacity, the **fits instant**
  * (`fitsAfterMs`), at which burning brings it to capacity, so that a job blocked by `storage_full`
- * can start. The earlier of the two. The station term and the factory floor both call it.
+ * can start. The earlier of the two.
  *
  * @param stocks Resources that burn, with a rate of at least 1 each.
  * @param restCm3 The use of everything else the inventory holds, in cm3.

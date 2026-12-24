@@ -27,7 +27,7 @@ const FULL_ROOM_FREIGHTERS = 1
 const EMPTY_STOCK_FREIGHTERS = 1
 
 /** One contract of a week in the report. */
-export interface ContractLine {
+interface ContractLine {
   readonly hubId: string
   readonly resourceId: string
   readonly budgetCredits: number
@@ -51,7 +51,7 @@ export interface ContractLine {
 }
 
 /** The delivery trips of one bot in a week. */
-export interface TripTimes {
+interface TripTimes {
   readonly botId: string
   readonly trips: number
   /** Mean minutes from the commit to the meeting, or `null` without a trip. */
@@ -61,7 +61,7 @@ export interface TripTimes {
 }
 
 /** One week of the run in the report. */
-export interface WeekLine {
+interface WeekLine {
   readonly index: number
   readonly opensAt: number
   readonly dailyActivePlayers: number
@@ -94,7 +94,7 @@ export interface WeekLine {
 }
 
 /** One hub commodity over the run. */
-export interface CommodityLine {
+interface CommodityLine {
   readonly hubId: string
   readonly resourceId: string
   readonly seedStock: number
@@ -121,7 +121,7 @@ export interface CommodityLine {
 }
 
 /** One bot over the run. */
-export interface BotLine {
+interface BotLine {
   readonly botId: string
   readonly role: string
   readonly label: string
@@ -151,14 +151,14 @@ export interface BotLine {
 }
 
 /** The credits and units of the delivering bots over a run. */
-export interface ContractorTotals {
+interface ContractorTotals {
   readonly credits: number
   readonly units: number
   readonly creditsPerUnit: number | null
 }
 
 /** The trips of the bots that deliver, by station position. */
-export interface PositionLine {
+interface PositionLine {
   readonly position: string
   readonly trips: number
   readonly meanOutboundMinutes: number | null
@@ -187,7 +187,7 @@ export interface EconomyReport {
 }
 
 /** The goods of one resource: at the start, by cause and at the end. */
-export interface GoodsLine {
+interface GoodsLine {
   readonly resourceId: string
   readonly start: number
   readonly startingKits: number
@@ -597,7 +597,7 @@ function mean(values: readonly number[]): number | null {
 }
 
 /** The Gini coefficient of values of at least zero: 0 when all are equal, near 1 when one holds all. */
-export function gini(values: readonly number[]): number {
+function gini(values: readonly number[]): number {
   const sorted = [...values].sort((left, right) => left - right)
   const total = sorted.reduce((sum, value) => sum + value, 0)
   if (sorted.length === 0 || total === 0) {

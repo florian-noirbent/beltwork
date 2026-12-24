@@ -1,6 +1,5 @@
-import { evaluateStat } from '../../buildings/level-scaling.js'
 import { stationEfficiency } from '../efficiency.js'
-import { factoryCycleDurationMs, factoryJobRules } from '../factory.js'
+import { factoryCycleParameters, factoryJobRules } from '../factory.js'
 import type { StationRules } from '../rules.js'
 import type { StationBuildingState, StationState } from '../state.js'
 import type { StationSimulation, StationTerm } from '../term.js'
@@ -49,9 +48,10 @@ export const stationFactorTerm: StationTerm = {
         return building
       }
       const { blueprint, buildingRules } = factoryJobRules(building, job, rules)
-      const durationMs = factoryCycleDurationMs(
-        blueprint.baseDurationSec,
-        evaluateStat(buildingRules.speed, building.level),
+      const { durationMs } = factoryCycleParameters(
+        blueprint,
+        buildingRules,
+        building.level,
         stationPermille,
       )
       if (durationMs === job.cycle.durationMs) {

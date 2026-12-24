@@ -2,7 +2,6 @@ import type { StationSnapshotResponse } from '@beltwork/contracts'
 import { allocateResourceBreakdown } from '@beltwork/domain'
 import { asc, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 import { db } from '../db/client.js'
 import { domainEvents, miningOperations, playerJournalEntries } from '../db/schema.js'
 import { createTestServices } from '../test/createTestServices.js'
@@ -17,16 +16,11 @@ import {
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabaseWithIssuingHubs } from '../test/contractFixtures.js'
 import type { AppServices } from '../types/api.js'
-import { asteroidCompositionForTemplate } from './mining-config.service.js'
-import { processDueDomainEventById, processDueDomainEventsOnce } from './domain-events.service.js'
-import { stationEventScope } from './domain-events/event-scope.js'
-import {
-  STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-  recallMiningOperationForPlayer,
-} from './mining.service.js'
+import { processDueDomainEventById } from './domain-events.service.js'
+import { recallMiningOperationForPlayer } from './mining.service.js'
 import { getMapSnapshot, scanAsteroidForPlayer } from './map.service.js'
 import { getStationSnapshotForPlayer } from './station.service.js'
-import { testRigCargoUnits } from '../test/testGameConfig.js'
+import { testAsteroidComposition, testRigCargoUnits } from '../test/testGameConfig.js'
 
 /**
  * Acceptance tests of roadmap item `P5-09`: mining is part of the station simulation, so a trip is
@@ -129,8 +123,8 @@ function miningEntries(journal: readonly { eventType: string; occurredAt: Date }
 }
 
 /** The cargo of a full rig from a common chondrite, as the snapshot lists it. */
-function fullCargo(services: AppServices): StationSnapshotResponse['inventory'] {
-  const composition = asteroidCompositionForTemplate(services.catalog, 'common_chondrite') ?? {}
+function fullCargo(): StationSnapshotResponse['inventory'] {
+  const composition = testAsteroidComposition('common_chondrite')
   return [...allocateResourceBreakdown(testRigCargoUnits(), composition)]
     .map(([resource_key, amount]) => ({ resource_key, amount: Number(amount) }))
     .sort((left, right) => left.resource_key.localeCompare(right.resource_key))
@@ -151,9 +145,7 @@ describe.runIf(runDbTests)('mining settled on request', () => {
     // The reactor of the station burns the water of the cargo from the return on: 90 units last
     // half an hour, so a day later only the other resources are left (P4-03).
     expect(outcome.inventory).toEqual(
-      fullCargo(trip.services).map((line) =>
-        line.resource_key === 'water' ? { ...line, amount: 0 } : line,
-      ),
+      fullCargo().map((line) => (line.resource_key === 'water' ? { ...line, amount: 0 } : line)),
     )
     expect(outcome.operation).toEqual({
       status: 'returning',
@@ -222,41 +214,6 @@ describe.runIf(runDbTests)('mining settled on request', () => {
     const journal = (await tripOutcome(trip)).journal
     expect(miningEntries(journal)).toEqual([
       { eventType: 'station.mining.rig.arrived.v1', occurredAt: new Date(trip.arrivalAt) },
-    ])
-  })
-
-  it('handles a queued event of the old mining types by settling the station at its due time', async () => {
-    const trip = await launchTrip()
-    // A station whose rig was launched before this change: an arrival event and no wake row.
-    await db.delete(domainEvents).where(eq(domainEvents.stationId, trip.station.stationId))
-    const phaseStartedAt = TEST_CLOCK_START.toISOString()
-    await db.insert(domainEvents).values({
-      ...stationEventScope(trip.station.stationId),
-      eventType: STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-      payloadJson: { operation_id: trip.operationId, phase_started_at: phaseStartedAt },
-      idempotencyKey: `${STATION_MINING_RIG_ARRIVED_EVENT_TYPE}:${trip.operationId}:${phaseStartedAt}`,
-      dueAt: new Date(trip.arrivalAt),
-    })
-
-    trip.clock.set(new Date(trip.arrivalAt + 10 * 60 * SECOND))
-    await processDueDomainEventsOnce(trip.services)
-
-    const [operation] = await db
-      .select({ status: miningOperations.status, phaseStartedAt: miningOperations.phaseStartedAt })
-      .from(miningOperations)
-      .where(eq(miningOperations.id, trip.operationId))
-    expect(operation).toEqual({ status: 'mining', phaseStartedAt: new Date(trip.arrivalAt) })
-    const queued = await db
-      .select({ eventType: domainEvents.eventType, dueAt: domainEvents.dueAt })
-      .from(domainEvents)
-      .where(eq(domainEvents.stationId, trip.station.stationId))
-    const cargoUnits = testRigCargoUnits()
-    const { miningSpeedUnitsPerMin } = trip.services.miningDockRig
-    expect(queued).toEqual([
-      {
-        eventType: STATION_WAKE_EVENT_TYPE,
-        dueAt: new Date(trip.arrivalAt + (cargoUnits / miningSpeedUnitsPerMin) * 60_000),
-      },
     ])
   })
 

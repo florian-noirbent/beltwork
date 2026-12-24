@@ -103,7 +103,7 @@ export function stationGauges(status: StationStatusRow): StationGauge[] {
 }
 
 /** What each slowdown reason means, in a few words (ADR-0007, section 7). */
-export const slowdownReasonLabels: Record<StationFactorySlowdownReason, string> = {
+const slowdownReasonLabels: Record<StationFactorySlowdownReason, string> = {
   low_power: 'low power',
   too_hot: 'too hot',
   no_water: 'life support has no water',
@@ -142,7 +142,7 @@ const levelEffectFormats: Record<
 }
 
 /** One line of the effect of a next level, ready to show. */
-export type LevelEffectLine = {
+type LevelEffectLine = {
   kind: BuildingLevelEffectKind
   label: string
   current: string

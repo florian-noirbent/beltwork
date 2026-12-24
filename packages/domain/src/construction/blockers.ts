@@ -25,7 +25,7 @@ export type ConstructionBlocker =
   | { code: 'construction_queue_full'; slots: number }
 
 /** The station as the construction rules read it. */
-export type ConstructionSite = {
+type ConstructionSite = {
   /** Built level of each building of the station. */
   levels: BuildingLevels
   /** Status of each building of the station. */

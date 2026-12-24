@@ -25,7 +25,7 @@ export interface StationWakeSchedule<TTx> {
    * Makes the station's wake row due at `dueAt`, or deletes it when `dueAt` is `null`.
    *
    * A row that exists is moved to `dueAt` and made pending again: its processing columns
-   * (`processed_at`, `attempts`, `last_error`, `next_attempt_at`, `failed_at`) go back to their
+   * (`attempts`, `last_error`, `next_attempt_at`, `failed_at`) go back to their
    * initial values, so a wake that was parked after repeated failures runs again. A row that is
    * already pending at `dueAt` with no failure recorded is left as it is, without a write.
    *

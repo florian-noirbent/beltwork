@@ -29,7 +29,7 @@ import {
 } from './delivery-target.js'
 
 /** What `commitDeliveryTripForPlayer` needs beside the settle ports and the key store. */
-export type CommitDeliveryTripDeps<TTx> = IdempotentSettleDeps<TTx> & {
+type CommitDeliveryTripDeps<TTx> = IdempotentSettleDeps<TTx> & {
   readonly contractRepository: ContractRepository<TTx>
   readonly ledger: Pick<Ledger<TTx>, 'findPlayerAccounts'>
   readonly config: DeliveryConfig
@@ -38,7 +38,7 @@ export type CommitDeliveryTripDeps<TTx> = IdempotentSettleDeps<TTx> & {
 }
 
 /** A delivery commit request. */
-export type CommitDeliveryTripInput = {
+type CommitDeliveryTripInput = {
   readonly playerId: string
   /** The instant of the commit, the clock time read once for the request. */
   readonly effectiveAt: number
