@@ -18,7 +18,7 @@ import type { GameApi } from '../ports.js'
 import type { GameRules } from './rules.js'
 import { addUnits, unitsOf, type Units } from './units.js'
 
-/** What a bot sees of the game at one instant: the answers of the API, read together. */
+/** The answers of the API, read together. */
 export interface GameView {
   readonly at: number
   readonly station: StationSnapshotResponse
@@ -30,7 +30,6 @@ export interface GameView {
   readonly contracts: ContractsResponse | null
 }
 
-/** A read of the game that the API refused, with its error code. */
 export class ReadRefusedError extends Error {
   readonly code: string
 
@@ -41,7 +40,7 @@ export class ReadRefusedError extends Error {
   }
 }
 
-/** The error code of an answer that is not a success. */
+/** `unknown` when the body carries no error code. */
 export function errorCodeOf(body: unknown): string {
   return typeof body === 'object' &&
     body !== null &&
@@ -51,16 +50,13 @@ export function errorCodeOf(body: unknown): string {
     : 'unknown'
 }
 
-/** An answer of the API, whatever its route. */
 export interface AnyReply {
   readonly status: number
   readonly body: unknown
 }
 
-/** The body of the success of a reply. */
 export type SuccessBody<Reply extends AnyReply> = Extract<Reply, { readonly status: 200 }>['body']
 
-/** Whether a reply is a success, which narrows its body. */
 export function isSuccess<Reply extends AnyReply>(
   reply: Reply,
 ): reply is Extract<Reply, { readonly status: 200 }> {
@@ -74,12 +70,6 @@ function bodyOf<Reply extends AnyReply>(what: string, reply: Reply): SuccessBody
   return reply.body
 }
 
-/**
- * Reads everything a bot decides on: its station, the map in its scan range, the hubs, its
- * wallet and trips, and the contract week.
- *
- * @throws ReadRefusedError when the API refuses a read that every player may make.
- */
 export async function readGame(api: GameApi, rules: GameRules, at: number): Promise<GameView> {
   const station = bodyOf('the station', await api.request(stationRoutes.getStation, {}))
   return {
@@ -91,7 +81,7 @@ export async function readGame(api: GameApi, rules: GameRules, at: number): Prom
   }
 }
 
-/** Reads the part of the map a station can scan. The whole map is far larger than a bot needs. */
+/** Only the part that the station can scan: the whole map is far larger. */
 export async function readMap(
   api: GameApi,
   rules: GameRules,
@@ -107,7 +97,6 @@ export async function readMap(
   return bodyOf('the map', await api.request(mapRoutes.getMap, { query: { bbox: bbox.join(',') } }))
 }
 
-/** Reads what a trade changes: the hubs, the wallet and the trips. */
 async function readTrade(api: GameApi): Promise<Pick<GameView, 'hubs' | 'wallet' | 'trips'>> {
   return {
     hubs: bodyOf('the hubs', await api.request(hubRoutes.listHubs, {})),
@@ -121,7 +110,6 @@ async function readContracts(api: GameApi): Promise<ContractsResponse | null> {
   return reply.status === 404 ? null : bodyOf('the contracts', reply)
 }
 
-/** Reads again what a freighter that left has changed. */
 export async function readAfterTrip(api: GameApi, view: GameView): Promise<GameView> {
   return {
     ...view,
@@ -131,22 +119,20 @@ export async function readAfterTrip(api: GameApi, view: GameView): Promise<GameV
   }
 }
 
-/** What the station holds, by resource. */
 export function inventoryOf(view: GameView): Units {
   return new Map(view.station.inventory.map((item) => [item.resource_key, item.amount]))
 }
 
-/** The placed building of a type, or `undefined`. */
 export function buildingOf(view: GameView, buildingType: string): StationBuilding | undefined {
   return view.station.buildings.find((building) => building.building_type === buildingType)
 }
 
-/** The level at which a building works now: zero without it or while it is under construction. */
+/** Zero without the building or while it is under construction. */
 export function builtLevel(view: GameView, buildingType: string): number {
   return buildingOf(view, buildingType)?.level ?? 0
 }
 
-/** The level of every building once the running construction or upgrade is finished. */
+/** Once the running construction or upgrade is finished. */
 export function plannedLevels(view: GameView): Map<string, number> {
   return new Map(
     view.station.buildings.map((building) => [
@@ -156,12 +142,10 @@ export function plannedLevels(view: GameView): Map<string, number> {
   )
 }
 
-/** Whether a construction or an upgrade can start. */
 export function isQueueFree(view: GameView): boolean {
   return !isConstructionQueueFull(view.station.buildings.map((building) => building.status))
 }
 
-/** The rigs in their dock. */
 export function freeRigs(view: GameView): number {
   return Math.max(
     0,
@@ -169,22 +153,18 @@ export function freeRigs(view: GameView): number {
   )
 }
 
-/** The freighters in their dock. */
 export function freeFreighters(view: GameView): number {
   const away = view.trips.filter((trip) => trip.phase !== 'completed').length
   return Math.max(0, (view.hubs.trade_dock?.max_active_freighters ?? 0) - away)
 }
 
-/** The share of the storage capacity in use, 1 without storage. */
+/** 1 without storage. */
 export function storageShare(view: GameView): number {
   const { used_cm3, capacity_cm3 } = view.station.status.storage
   return capacity_cm3 === 0 ? 1 : used_cm3 / capacity_cm3
 }
 
-/**
- * The goods on their way home: the haul of every rig, split by the composition of its asteroid,
- * and what the freighters bought. An estimate, as the split rounds.
- */
+/** An estimate, since the split of a haul rounds. */
 export function incomingUnits(view: GameView): Units {
   const incoming = new Map<string, number>()
   for (const operation of view.station.active_mining_operations) {
@@ -209,7 +189,6 @@ export function incomingUnits(view: GameView): Units {
   return incoming
 }
 
-/** What the station holds and what is on its way to it. */
 export function availableUnits(view: GameView): Units {
   const available = new Map(inventoryOf(view))
   for (const [resource, units] of incomingUnits(view)) {
@@ -218,7 +197,6 @@ export function availableUnits(view: GameView): Units {
   return available
 }
 
-/** The units of `wanted` that the station neither holds nor awaits. */
 export function lackingUnits(view: GameView, wanted: Units): Units {
   const available = availableUnits(view)
   return new Map(

@@ -4,10 +4,10 @@ import { largestStock } from '../game/volume.js'
 import { readJsonObject } from './json.js'
 import { strategyIds } from './schema.js'
 
-/** The longest `plan` kept, in characters. It is a note for the records, not a rule. */
+/** A note for the records, not a rule. */
 const PLAN_MAX_CHARS = 500
 
-/** A valid strategy answer. `memory` is `null` when the model gave none, which keeps the old one. */
+/** `memory` is `null` when the model gave none, which keeps the old one. */
 interface ParsedStrategy {
   readonly strategy: BotStrategy
   readonly memory: string | null
@@ -25,20 +25,9 @@ const NO_STRATEGY: BotStrategy = {
 }
 
 /**
- * Reads the answer of the strategy model as a change of the current strategy. It is tolerant, so
- * that a mistake costs as little as it can:
- *
- * - A field that is missing, `null`, of the wrong type or without one usable line keeps its current
- *   value. An empty list is an answer, and empties it.
- * - A line that names an unknown id or no number is dropped, and levels and stocks are clamped to
- *   what the game allows. An id may be written as a name, such as `Metal Plates`.
- *
- * An instruction smuggled into the memory can therefore at worst make the bot play badly.
- *
- * @param memoryMaxChars The size of the memory (`ai.memory_max_chars`).
- * @param current The strategy that the answer changes.
- * @returns The strategy, or `null` when the text holds no JSON object with a field of a strategy, or
- *   when nothing would be left to do.
+ * Reads the answer as a change of the current strategy. A field that is missing or wrong keeps its
+ * value, an empty list empties it, a line with an unknown id is dropped, and levels and stocks are
+ * clamped. So an instruction smuggled into the memory can at worst make the bot play badly.
  */
 export function parseStrategyAnswer(
   text: string,
@@ -55,7 +44,7 @@ export function parseStrategyAnswer(
   return { strategy, memory: memory === '' ? null : memory.slice(0, memoryMaxChars) }
 }
 
-/** Checks a stored strategy again: the config may have changed since it was written. */
+/** The config may have changed since it was written. */
 export function parseStoredStrategy(value: unknown, catalog: GameCatalog): BotStrategy | null {
   return typeof value === 'object' && value !== null
     ? toStrategy(value as Readonly<Record<string, unknown>>, catalog, NO_STRATEGY)
@@ -124,7 +113,6 @@ function toStrategy(
   return usable ? { ...strategy, build: withoutRepeats(strategy.build) } : null
 }
 
-/** What a list of the answer holds, or the current value when it is no list or all of it is wrong. */
 function listOr<Entry>(
   value: unknown,
   current: readonly Entry[],
@@ -144,7 +132,6 @@ function booleanOr(value: unknown, current: boolean): boolean {
   return value === false || value === 'false' ? false : current
 }
 
-/** The object entries of a list. */
 function lines(list: readonly unknown[]): Readonly<Record<string, unknown>>[] {
   return list.filter(
     (entry): entry is Readonly<Record<string, unknown>> =>
@@ -152,7 +139,6 @@ function lines(list: readonly unknown[]): Readonly<Record<string, unknown>>[] {
   )
 }
 
-/** The lines that name a known resource, the first of each. */
 function uniqueLines(list: readonly unknown[], ids: readonly string[]) {
   const seen = new Set<string>()
   return lines(list).flatMap((line) => {
@@ -188,7 +174,7 @@ function knownId(value: unknown, ids: readonly string[]): string | null {
   return ids.includes(id) ? id : null
 }
 
-/** A finite number, or a string that writes one, rounded and clamped; `null` for anything else. */
+/** Accepts a string that writes a number. `null` for anything else. */
 function wholeNumber(value: unknown, min: number, max: number): number | null {
   const number = typeof value === 'string' && value.trim() !== '' ? Number(value) : value
   return typeof number === 'number' && Number.isFinite(number)

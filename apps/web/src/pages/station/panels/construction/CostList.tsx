@@ -6,15 +6,9 @@ import { EmptyState } from '../../../../components/feedback/StateMessages'
 const amountFormat = new Intl.NumberFormat('en-US')
 
 type CostListProps = {
-  /** The cost, line by line, with what the station holds (`toCostLines`). */
   lines: CostLine[]
 }
 
-/**
- * A construction cost: each resource with its catalog name and icon, the units the station holds
- * and the units it takes. A line the station cannot pay is marked and says how many units are
- * missing.
- */
 export function CostList({ lines }: CostListProps) {
   const { resources } = useCatalog()
 

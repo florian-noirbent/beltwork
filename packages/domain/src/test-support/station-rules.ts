@@ -2,21 +2,9 @@ import type { MiningRig } from '../mining/operation.js'
 import type { FactoryBlueprint, StationRules } from '../station/rules.js'
 
 /**
- * Station rules for tests: copies of the factory values of `gameconfig/` at the date of ADR-0006,
- * the ones its worked examples use, of the storage, water and power values at the date of
- * ADR-0007 (unit volumes in cm3, the capacity of storage, 60 m3 plus 40 m3 per level, the water
- * burn of the reactor and life support, and the draw and generation of every building, with the
- * working baseline of 80 kW and the launch check on, and no draw per rig, which roadmap item
- * `P5-07` added later and the power tests set where they need it, and the heat of every building with the
- * radiators' dissipation and the working floor of 0.25), of the life support gate at the date of
- * roadmap item `P4-05`, and of two asteroid compositions at the
- * date of roadmap item `P5-09`. The domain may not load the config, so the
- * tests keep these copies; `apps/api/src/game-config-factory.test.ts`,
- * `apps/api/src/game-config-storage.test.ts`, `apps/api/src/game-config-power.test.ts` and
- * `apps/api/src/game-config-heat.test.ts` check the worked examples against the real config through
- * `stationRulesFromCatalog`. The volumes, the water burn and the dissipation of the real config are
- * those of the constraint pass (roadmap item `P4-08`), not these copies, so those tests state the
- * figures that the retuned values give.
+ * Copies of `gameconfig/` values at the dates of ADR-0006 and ADR-0007, the ones their worked
+ * examples use, since the domain may not load the config. The `game-config-*.test.ts` files of
+ * `apps/api/src` check the examples against the real config.
  */
 const blueprints: readonly FactoryBlueprint[] = [
   {
@@ -194,21 +182,15 @@ export const testStationRules: StationRules = {
 
 /**
  * {@link testStationRules} with an efficiency floor of 1, so that every cycle runs at full speed
- * whatever the station's power and heat (ADR-0007, section 7). The tests of the factory mechanics
- * of ADR-0006 use it, since its worked examples come before the station factor and their stations
- * have no radiators, and so do the storage and water tests, whose cycles take the durations of
- * ADR-0006.
+ * whatever the station's power and heat. The worked examples of ADR-0006 come before the station
+ * factor.
  */
 export const fullSpeedStationRules: StationRules = {
   ...testStationRules,
   efficiencyFloorPermille: 1000,
 }
 
-/**
- * The rig of the mining docks for tests: the speeds of `operational_rules.rig` of `buildings.json` at
- * the date of roadmap item `P5-09`, with a fixed cargo of 600 units. Since `P5-02` the station rules hold no rig: the launch reads
- * it, and the operation keeps its mining rate.
- */
+/** The speeds of `buildings.json`, with a fixed cargo of 600 units. */
 export const testMiningRig: MiningRig = {
   cargoUnits: 600,
   moveSpeedUnitsPerMin: 300,

@@ -37,10 +37,8 @@ import { recallMiningOperationForPlayer } from './mining.service.js'
 import { createStationForPlayer, getStationSnapshotForPlayer } from './station.service.js'
 
 /**
- * The writers of the stored net worth (ADR-0012, section 4) against Postgres: the creation of a
- * station, every settle (a read, a wake) and every command that changes what a station holds. Each
- * test first sets the station's row to zero, so the row is right afterwards only if the step wrote
- * it, and then checks every row against a count of the stored rows of its station
+ * Each test first sets the station's row to zero, so the row is right afterwards only if the step
+ * wrote it, and then checks every row against the stored rows of its station
  * (`netWorthViolations`).
  */
 
@@ -48,7 +46,6 @@ const runDbTests = process.env.RUN_DB_TESTS === '1'
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
 const GATE = testGameConfig.catalog.config.contracts.min_trade_dock_level
-/** A free slot beside the storage and the Trade Dock of `joinTrader`. */
 const BUILD_SLOT = 5
 const REFINERY_SLOT = 6
 
@@ -67,7 +64,7 @@ function startWorld(at?: number): World {
   return { app, services, clock }
 }
 
-/** Sets the stored net worth of a station to zero, as if no step had written it. */
+/** As if no step had written it. */
 async function forgetNetWorth(stationId: string): Promise<void> {
   const [row] = await db
     .update(stationNetWorth)
@@ -84,7 +81,6 @@ async function forgetNetWorth(stationId: string): Promise<void> {
   expect(row, `station ${stationId} has a stored net worth to forget`).toBeDefined()
 }
 
-/** The stored net worth of a station. */
 async function storedNetWorth(stationId: string) {
   const [row] = await db
     .select()
@@ -96,14 +92,13 @@ async function storedNetWorth(stationId: string) {
   return row
 }
 
-/** Every station's row equals the count of its stored rows. */
 async function expectNetWorthsCounted(): Promise<void> {
   expectNoViolations(await netWorthViolations(testGameConfig.netWorthValuation))
 }
 
 /**
- * Forgets the station's row, runs a step, and expects every row to be counted again, the station's
- * with a value above zero. A step that answers over HTTP must answer `200`.
+ * Expects every row to be counted again, the station's with a value above zero. A step that answers
+ * over HTTP must answer `200`.
  */
 async function expectStepCounts(stationId: string, step: () => Promise<unknown>): Promise<void> {
   await forgetNetWorth(stationId)
@@ -146,6 +141,19 @@ describe.runIf(runDbTests)('stored net worth writers', () => {
     expect(row.playerId).toBe(player.id)
     expect(row.credits).toBe(testGameConfig.catalog.config.newStation.starting_credits)
     expect(row.inventoryCredits).toBeGreaterThan(0)
+  })
+
+  it('leaves the row as it is when a settle changes none of its values', async () => {
+    await clearTestDatabase()
+    const world = startWorld()
+    const trader = await joinTrader(world.app)
+    await readStation(world, trader)
+    const before = await storedNetWorth(trader.stationId)
+
+    world.clock.advance(1)
+    expectStatus(await readStation(world, trader), 200)
+
+    expect(await storedNetWorth(trader.stationId)).toEqual(before)
   })
 
   it('counts the station again at every settle: a read, and the wake that finishes a construction', async () => {
@@ -292,7 +300,6 @@ describe.runIf(runDbTests)('stored net worth writers', () => {
   })
 })
 
-/** Settles the station of a player through a read of the service, which writes its first row. */
 async function createRowBySettle(world: World, playerId: string): Promise<void> {
   await getStationSnapshotForPlayer(world.services, playerId)
   await expectNetWorthsCounted()

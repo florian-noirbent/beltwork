@@ -218,7 +218,6 @@ describe('auth routes', () => {
   describe.runIf(process.env.RUN_DB_TESTS === '1')('session rotation', () => {
     const credentials = { email: 'rotate@example.com', password: 'correct horse battery' }
 
-    /** Bootstraps with a cookie and tells whether it signs in. */
     async function isSignedIn(app: ReturnType<typeof buildTestServer>, cookie: string) {
       const response = await app.inject({
         method: 'GET',

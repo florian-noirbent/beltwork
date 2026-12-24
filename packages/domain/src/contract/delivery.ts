@@ -5,21 +5,17 @@ import { meetCycler, type CyclerMeeting, type CyclerPath } from './cycler.js'
 import { assertWholeInRange } from './input.js'
 import { assertContractWeek, type ContractWeek } from './week.js'
 
-/** A contract week as a delivery reads it: its interval, its stored path and whether it is over. */
 export interface DeliveryWeek extends ContractWeek {
-  /** The path stored on the week's row. */
   readonly path: CyclerPath
   /**
-   * Whether the next contract week has been created. Its contracts were sized from this week's
-   * final progress, so this week takes no more deliveries (ADR-0011, section 8).
+   * Once the next week is created, its contracts are sized from this week's progress, so this week
+   * takes no more deliveries (ADR-0011, section 8).
    */
   readonly hasSuccessor: boolean
 }
 
-/** One contract of the week, as read under the cycler lock. */
 export interface ContractState {
   readonly id: string
-  /** The resource the contract asks for. */
   readonly resourceId: string
   /** `reward_per_unit`, whole credits of at least 1. */
   readonly rewardPerUnit: number
@@ -29,55 +25,37 @@ export interface ContractState {
   readonly committedUnits: number
 }
 
-/** The freighter that flies a delivery trip. */
 interface DeliveryFreighter {
-  /** Map units per minute, faster than any cycler (`P6-14` checks it in the config). */
+  /** Faster than any cycler, which the config checks guarantee. */
   readonly speedUnitsPerMin: number
 }
 
-/** One delivery line, priced and counted. */
 interface QuotedDeliveryLine {
   readonly contractId: string
   readonly resourceId: string
   readonly quantity: number
-  /** `quantity * rewardPerUnit`, exact. No commission is taken on a delivery. */
+  /** No commission is taken on a delivery. */
   readonly rewardCredits: number
   readonly committedBefore: number
   /** `committedBefore + quantity`, at most the demand. */
   readonly committedAfter: number
-  /** Whether this line brings the contract to its demand: the commit then writes `filled_at`. */
+  /** The line brings the contract to its demand. */
   readonly fills: boolean
 }
 
-/** A delivery trip as it would be committed. */
 export interface DeliveryTripQuote {
-  /** The lines, in the order given. */
   readonly lines: readonly QuotedDeliveryLine[]
-  /** Sum of the line rewards. */
   readonly totalRewardCredits: number
-  /** The trip times and the meeting point. */
   readonly meeting: CyclerMeeting
 }
 
-/** A delivery line over the demand left, with the largest quantity that fits. */
 interface DemandLimitBreach {
   readonly contractId: string
   readonly quantity: number
   readonly maxQuantity: number
 }
 
-/**
- * Why a delivery trip is refused. The trip is all or nothing and a line is never cut. The checks
- * run in this order:
- *
- * - `trip_mixed_destination`: the request carries trade lines, which go to a hub.
- * - `contract_closed`: the commit lies outside `[opensAt, closesAt)`, or the next week exists.
- * - `cycler_out_of_reach`: the freighter would meet the cycler at or after `closesAt`. It carries
- *   the station's last instant and `closesAt`.
- * - `contract_not_found`: these contracts are not contracts of the week.
- * - `contract_demand_limit`: these lines exceed the demand left, each with the largest quantity
- *   that fits.
- */
+/** The trip is all or nothing. The checks run in this order. */
 export type DeliveryTripRefusal =
   | { readonly code: 'trip_mixed_destination' }
   | { readonly code: 'contract_closed'; readonly opensAt: number; readonly closesAt: number }
@@ -89,30 +67,13 @@ export type DeliveryTripRefusal =
   | { readonly code: 'contract_not_found'; readonly contractIds: readonly string[] }
   | { readonly code: 'contract_demand_limit'; readonly lines: readonly DemandLimitBreach[] }
 
-/** A priced delivery trip, or the reason it is refused. */
 export type DeliveryTripQuoteResult =
   | { readonly ok: true; readonly quote: DeliveryTripQuote }
   | { readonly ok: false; readonly refusal: DeliveryTripRefusal }
 
 /**
- * Prices and checks a delivery trip to the week's cycler (ADR-0011, sections 7 and 8): the reward
- * of every line, the new progress of every contract and the trip times, or a typed refusal. The
- * reward is `quantity * rewardPerUnit`, with no rounding and no commission. The station checks
- * that need the station (Trade Dock level, see `deliveryAllowed`; a free freighter; the cargo; the
- * inventory) are the caller's. Nothing is changed: the caller writes the progress, `filled_at` at
- * the commit time for a line that `fills`, the contributions and the trip.
- *
- * @param week The week, its path and whether its successor exists.
- * @param contracts The contracts of the week, by id.
- * @param lines The lines of the request, at least one, each contract at most once and each
- *   resource at most once.
- * @param station The station's position.
- * @param freighter The freighter's speed.
- * @param at The commit time, whole milliseconds.
- * @returns The quote or the refusal.
- * @throws DomainError `invalid_contract_input` for no line, a quantity that is not a whole number
- *   of at least 1, a contract or a resource twice, contract state out of range, or a freighter that
- *   is not faster than the cycler.
+ * Prices and checks a delivery trip to the week's cycler (ADR-0011, sections 7 and 8). The checks
+ * of the station (dock level, freighter, cargo, inventory) are the caller's.
  */
 export function quoteDeliveryTrip(
   week: DeliveryWeek,
@@ -176,14 +137,7 @@ export function quoteDeliveryTrip(
 }
 
 /**
- * The Trade Dock gate of contracts (ADR-0011, section 12): a station may deliver once its Trade
- * Dock is at least at `min_trade_dock_level`. Below it the commit refuses with `contract_locked`,
- * and the web client shows no contracts.
- *
- * @param tradeDockLevel The station's Trade Dock level, zero when it has none.
- * @param minTradeDockLevel `min_trade_dock_level`, a whole number of at least 1.
- * @returns `true` when the station may deliver.
- * @throws DomainError `invalid_contract_input` for values that are not whole numbers in range.
+ * A station may deliver once its Trade Dock is at `min_trade_dock_level` (ADR-0011, section 12).
  */
 export function deliveryAllowed(tradeDockLevel: number, minTradeDockLevel: number): boolean {
   assertWholeInRange(tradeDockLevel, 'tradeDockLevel', 0)

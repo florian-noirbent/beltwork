@@ -7,12 +7,6 @@ import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 
 const routes = apiRoutes.chat
 
-/**
- * Registers the world chat: `GET /v1/chat/messages` and `POST /v1/chat/messages`.
- *
- * @param app Fastify instance.
- * @param services Services the handlers use.
- */
 export function registerChatRoutes(app: FastifyInstance, services: AppServices): void {
   const handleList: ContractRouteHandler<typeof routes.listMessages, ResolvedAuthSession> = (
     _request,

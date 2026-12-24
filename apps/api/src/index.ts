@@ -4,21 +4,6 @@ import { exitOnShutdownSignal, loadGameConfigOrExit } from './process-lifecycle.
 import { startDomainEventsAgent } from './services/domain-events-agent.service.js'
 import { buildServerWithServices } from './server.js'
 
-/**
- * Boots the API server process: loads the game config, starts the domain event agent when
- * `RUN_WORKER_IN_PROCESS` is on, then listens on the configured port. With `TEST_CLOCK_ENABLED`
- * on it logs `test_clock_enabled` at boot, since `POST /v1/test/clock/advance` then moves its
- * clock. With `CHAT_MODERATION_ENABLED` on but no API key it logs `chat_moderation_key_missing`: the
- * game runs, but no message can be posted to the world chat.
- *
- * An invalid game config stops the process before it listens, with every issue printed to
- * standard error. A database connection lost outside a query is logged and counted, and does not
- * stop the process (`handlePoolErrors`). On SIGTERM or SIGINT the server stops accepting connections and finishes the
- * requests in progress, the agent (if any) finishes the event in progress, and the database pool
- * closes before the process exits.
- *
- * @returns Resolves when the server starts listening.
- */
 async function start() {
   const gameConfig = await loadGameConfigOrExit('API', env.GAME_CONFIG_DIR)
 
@@ -53,7 +38,4 @@ async function start() {
   }
 }
 
-/**
- * Starts the API runtime on module load.
- */
 void start()

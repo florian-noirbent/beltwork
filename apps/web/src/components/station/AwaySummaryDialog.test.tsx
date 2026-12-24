@@ -8,11 +8,7 @@ import { buildEmptyAwaySummary } from '../../test/fixtures/awaySummary'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
 import { AwaySummaryDialog } from './AwaySummaryDialog'
 
-/**
- * Stubs the two away summary routes: the read answers `summary`, and the seen mark is recorded.
- *
- * @returns The bodies of the seen marks sent.
- */
+/** The read answers `summary`, and the seen mark is recorded. */
 function stubAwaySummary(summary: AwaySummary | null | 'error') {
   const seen: unknown[] = []
   vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
@@ -64,6 +60,26 @@ describe('AwaySummaryDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(seen).toHaveLength(1)
+  })
+
+  it('reads the summary again when the player returns to a tab left open', async () => {
+    stubAwaySummary(null)
+    renderDialog()
+    await waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1))
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(window.fetch).toHaveBeenCalledTimes(1)
+
+    stubAwaySummary(
+      buildEmptyAwaySummary({
+        entry_count: 1,
+        resources_mined: [{ resource_key: 'metals', amount: 10 }],
+      }),
+    )
+    visibility.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(await screen.findByRole('dialog', { name: 'While you were away' })).toBeInTheDocument()
   })
 
   it('takes the focus, keeps Tab inside, closes on Escape and gives the focus back', async () => {

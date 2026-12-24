@@ -10,7 +10,7 @@ import { buildStationBuilding, type BuildingConstruction } from './build.js'
 import { cancelStationConstruction } from './cancel.js'
 import { upgradeStationBuilding } from './upgrade.js'
 
-// The storage and life support of gameconfig/buildings.json.
+// From gameconfig/buildings.json.
 const storageDefinition: BuildingConstruction = {
   max_level: 12,
   unlock_prereqs: { buildings_required: [] },

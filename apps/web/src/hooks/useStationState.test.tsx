@@ -19,7 +19,8 @@ import {
   buildStationBuilding,
   buildStationSnapshotResponse,
 } from '../test/fixtures/apiResponses'
-import { dueEventRefreshDelayMs, dueEventReloadsMap, useStationState } from './useStationState'
+import { dueEventRefreshDelayMs, dueEventReloadsMap } from './useDueEventRefresh'
+import { useStationState } from './useStationState'
 
 vi.mock('../features/station/api', () => ({
   cancelStationConstruction: vi.fn(),
@@ -33,7 +34,7 @@ vi.mock('../features/station/api', () => ({
   upgradeStationBuilding: vi.fn(),
 }))
 
-/** Lets the mocked snapshot promises resolve and React apply their state. */
+/** Lets the mocked snapshot promises resolve. */
 async function flushLoads() {
   await act(async () => {
     await Promise.resolve()
@@ -84,7 +85,7 @@ describe('dueEventReloadsMap', () => {
   })
 
   it('reloads the map when a construction or an upgrade finishes by the next change', () => {
-    // A scanner that reaches a new level changes the scan area of the map (decision D18).
+    // A scanner that reaches a new level changes the scan area of the map.
     const dueAtMs = Date.parse('2026-03-11T18:00:00.000Z')
     expect(dueEventReloadsMap([], [upgradeEndingAt('2026-03-11T18:00:00.000Z')], dueAtMs)).toBe(
       true,
@@ -115,6 +116,35 @@ describe('useStationState', () => {
     vi.useFakeTimers()
     vi.mocked(fetchStationSnapshot).mockReset()
     vi.mocked(fetchMapSnapshot).mockReset()
+  })
+
+  it('reports a first load that fails, for the station and for the map', async () => {
+    vi.mocked(fetchStationSnapshot).mockRejectedValue(new Error('down'))
+    vi.mocked(fetchMapSnapshot).mockRejectedValue(new Error('down'))
+
+    const { result } = renderHook(() => useStationState())
+    expect(result.current.isMapLoading).toBe(true)
+    await flushLoads()
+
+    expect(result.current.inventoryError).toBe('unavailable')
+    expect(result.current.playerStation).toBeNull()
+    expect(result.current.mapError).toBe('unavailable')
+    expect(result.current.isMapLoading).toBe(false)
+  })
+
+  it('clears the map error once a later load succeeds', async () => {
+    vi.mocked(fetchStationSnapshot).mockResolvedValue(
+      toStationSnapshot(buildStationSnapshotResponse()),
+    )
+    vi.mocked(fetchMapSnapshot).mockRejectedValueOnce(new Error('down'))
+    vi.mocked(fetchMapSnapshot).mockResolvedValue(toMapSnapshot(buildMapSnapshotResponse()))
+
+    const { result } = renderHook(() => useStationState())
+    await flushLoads()
+    expect(result.current.mapError).toBe('unavailable')
+
+    await act(() => result.current.refreshMapSnapshot())
+    expect(result.current.mapError).toBeNull()
   })
 
   it('refreshes station snapshot at upgrade finish time', async () => {
@@ -325,8 +355,8 @@ describe('useStationState', () => {
     vi.setSystemTime(now)
     vi.mocked(fetchMapSnapshot).mockResolvedValue(toMapSnapshot(buildMapSnapshotResponse()))
 
-    // The browser clock is ahead of the server's: for the server, the upgrade has not finished
-    // yet, and every snapshot still holds its finish, past for this browser, as the next change.
+    // The browser clock is ahead of the server's: every snapshot still holds the upgrade's finish,
+    // past for this browser, as the next change.
     const overdueUpgrade = buildStationBuilding({
       status: 'upgrading',
       upgrade_started_at: new Date(now.getTime() - 60_000).toISOString(),
@@ -435,7 +465,7 @@ describe('useStationState', () => {
 
     it('waits a second between reloads while each snapshot brings a new cycle end that is past', async () => {
       // The browser clock is ahead of the server: every snapshot runs a later cycle than the one
-      // before, but one that, for this browser, has already ended.
+      // before, but one that has already ended for this browser.
       vi.mocked(fetchStationSnapshot).mockImplementation(() =>
         Promise.resolve(
           stationWithRefinery({
@@ -571,39 +601,6 @@ describe('useStationState', () => {
       expect(vi.getTimerCount()).toBe(1)
       unmount()
       expect(vi.getTimerCount()).toBe(0)
-    })
-
-    it('advances the live clock while a factory job runs, and not while it is blocked', async () => {
-      vi.mocked(fetchStationSnapshot).mockResolvedValue(stationWithRefinery(runningCycle))
-      const running = renderHook(() => useStationState())
-      await flushLoads()
-      const firstNow = running.result.current.uiNowMs
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
-      })
-      expect(running.result.current.uiNowMs).toBeGreaterThanOrEqual(firstNow + 1_000)
-      running.unmount()
-
-      vi.mocked(fetchStationSnapshot).mockResolvedValue(
-        stationWithRefinery({
-          status: 'blocked',
-          blocked_reason: 'missing_inputs',
-          cycle_started_at: null,
-          cycle_finish_at: null,
-        }),
-      )
-      const blocked = renderHook(() => useStationState())
-      await flushLoads()
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0)
-      })
-      const blockedNow = blocked.result.current.uiNowMs
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
-      })
-      expect(blocked.result.current.uiNowMs).toBe(blockedNow)
     })
 
     it('starts and stops production with the station snapshot each command answers', async () => {

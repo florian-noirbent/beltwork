@@ -22,74 +22,54 @@ import { blueprintsAtLevel, GROWN_DOCKS_LEVEL } from './constraints.js'
 import { scenarioRules } from './first-hour.js'
 
 /**
- * The balance scenarios of roadmap item `P7-12` on the repository's config (`gameconfig/`): the
- * values of the balancing pass hold the pacing targets of the economy and of the progression that
- * `gameconfig/README.md` records ("Pacing targets of the economy and the progression"). Each
- * target is a constant of this file, not a config value, since nothing in the game reads it. Each
- * also has a test that a config which misses it fails, most of them with the values of before the
- * pass, so that the check is known to bite. The review of the pass (`P7-13`) changed the rig kit
- * recipe and added the target of the raw resources (`RAW_SUPPLY_TO_DEMAND`). The final balance
- * pass (`P8-08`) moved the seed demands with the contract budgets; its target that needs a run of
- * the economy harness is in
- * `test/harness/tuning.test.ts`. A config change that breaks a target is fixed in the same pull
- * request (roadmap section 3.2).
+ * The balance scenarios: the repository's config holds the pacing targets of the economy and the
+ * progression in `gameconfig/README.md`. Each target is a constant with a test that a config which
+ * misses it fails. The target that needs a run of the economy harness is in
+ * `test/harness/tuning.test.ts`.
  */
 
-/**
- * The outputs of one cycle of any blueprint are worth this many times its inputs, at reference
- * values: refining and assembling always add value, and no recipe multiplies it.
- */
+/** At reference values: refining and assembling always add value, and no recipe multiplies it. */
 const RECIPE_VALUE_RATIO = { min: 1.3, max: 2.2 }
 /**
- * The share of every raw resource in an average haul is between this many times its share in the
- * raw units the contract resources take: none piles up unused, and the scarcest is still found.
- * Added by the review of the pass (`P7-13`), with a top of 1.5 that the budgets of 2026-12-24
- * moved to 1.6: rig kits, which take no water, are now the larger half of the demand.
+ * Its share in an average haul against its share in the raw units the contract resources take: none
+ * piles up unused, and the scarcest is still found. Water is near the top, since rig kits take none
+ * and are the larger half of the demand.
  */
 const RAW_SUPPLY_TO_DEMAND = { min: 0.4, max: 1.6 }
 /** A full freighter moves the spot price of any commodity at its target stock by at most a fifth. */
 const MAX_PRICE_MOVE_PER_FREIGHTER = 0.2
-/** Every base price of a hub lies within this many times the reference value of its resource. */
+/** Against the reference value of the resource. */
 const HUB_BASE_PRICE_RATIO = { min: 0.8, max: 1.4 }
-/**
- * The rig loads one rig brings home in a week of casual play: three sessions a day, two launches
- * a session.
- */
+/** Casual play: three sessions a day, two launches a session. */
 const WEEKLY_LOADS_PER_RIG = 3 * 2 * 7
 /**
- * The contracts of one week can pay, per daily active player, between one and three times the
- * reference value of what one rig of grown docks (`GROWN_DOCKS_LEVEL`) mines in that week: a station
- * that delivers has them, since contracts open at Trade Dock level 5.
+ * What the contracts of a week can pay per daily active player, against the reference value of what
+ * one rig of grown docks mines in that week. A station that delivers has grown docks, since
+ * contracts open at Trade Dock level 5.
  */
 const WEEKLY_BUDGET_IN_RIG_WEEKS = { min: 1, max: 3 }
-/**
- * The first contract of a template asks, per daily active player, for this share of what one
- * factory at level 1 makes of the resource in a week without a pause. The floor was a tenth until
- * the budgets followed what the bots of the live game deliver (2026-12-24).
- */
+/** Per daily active player, against what one factory at level 1 makes in a week without a pause. */
 const SEED_DEMAND_SHARE_OF_FACTORY_WEEK = { min: 0.07, max: 1 / 3 }
 /**
- * The units a first contract asks for per daily active player, by resource: the template's budget
- * at its seed. The final balance pass (`P8-08`) moved them from 500 each to 555 and 430, and the
- * budgets of 2026-12-24 to what the bots of the live game deliver in the economy harness
- * (`test/harness/tuning.test.ts`).
+ * The template's budget at its seed, which follows what the live bots deliver in the economy
+ * harness (`test/harness/tuning.test.ts`).
  */
 const SEED_DEMAND_PER_PLAYER: Readonly<Record<string, number>> = {
   station_parts: 255,
   rig_kits: 375,
 }
-/** One load of grown docks (`GROWN_DOCKS_LEVEL`) keeps a refinery at level 1 working this many hours. */
+/** At level 1, with one load of grown docks. */
 const REFINERY_HOURS_PER_RIG_LOAD = { min: 1.5, max: 3 }
-/** The first levels are built within a session: up to this level, in at most this many minutes. */
+/** Up to this level, each level is built within a session. */
 const IN_SESSION_LEVEL = 3
 const IN_SESSION_MINUTES = 15
 /** No level takes longer than a night. */
 const LONGEST_LEVEL_HOURS = 12
-/** Building every level of every building keeps the construction queue busy for this many hours. */
+/** Every level of every building. */
 const TOTAL_QUEUE_HOURS = { min: 80, max: 160 }
 /**
- * At the end of the progression the reactor and the radiators are needed near their own highest
- * level: the busiest station is slowed with either of them this many levels below it.
+ * The busiest station is slowed with the reactor or the radiators this many levels below their
+ * highest.
  */
 const SUPPORT_LEVELS_BELOW_MAX = 2
 
@@ -97,12 +77,11 @@ const catalog = await loadGameCatalog()
 const config = catalog.config as GameConfig
 const rules = scenarioRules(config)
 
-/** A deep, mutable copy of the repository's config (plain JSON), for runs that change a value. */
+/** Plain JSON, for runs that change a value. */
 function configCopy(): GameConfig {
   return JSON.parse(JSON.stringify(catalog.config)) as GameConfig
 }
 
-/** The building of a config, which a test changes. */
 function buildingOf(changed: GameConfig, buildingId: string) {
   const building = changed.buildings.buildings.find((candidate) => candidate.id === buildingId)
   if (!building) {
@@ -111,7 +90,6 @@ function buildingOf(changed: GameConfig, buildingId: string) {
   return building
 }
 
-/** A copy of the repository's config with other reference values. */
 function withReferenceValues(values: Readonly<Record<string, number>>): GameConfig {
   const changed = configCopy()
   for (const resource of changed.resources.resources) {
@@ -120,7 +98,6 @@ function withReferenceValues(values: Readonly<Record<string, number>>): GameConf
   return changed
 }
 
-/** A copy of the repository's config with one growth per level of one building stat. */
 function withStatGrowth(buildingId: string, stat: string, perLevelMultiplier: number): GameConfig {
   const changed = configCopy()
   const scaling = buildingOf(changed, buildingId).level_scaling.find(
@@ -133,10 +110,9 @@ function withStatGrowth(buildingId: string, stat: string, perLevelMultiplier: nu
   return changed
 }
 
-/** The inputs of Rig Kit Assembly before the review of the pass (`P7-13`). */
+/** Before the review of the balancing pass. */
 const RIG_KIT_INPUTS_BEFORE_REVIEW = { metal_plates: 8, wire_spools: 6, polymer_parts: 4 }
 
-/** Sets the input amounts of Rig Kit Assembly in a config, which it changes. */
 function withRigKitInputs(changed: GameConfig, amounts: Readonly<Record<string, number>>): void {
   const blueprint = changed.blueprints.blueprints.find(
     (candidate) => candidate.id === 'assemble_rig_kits',
@@ -149,7 +125,7 @@ function withRigKitInputs(changed: GameConfig, amounts: Readonly<Record<string, 
   }
 }
 
-/** Every pair of a refinery blueprint and an assembler blueprint that the highest levels run. */
+/** That the highest levels run. */
 function topFactoryPairs(changed: GameConfig): [string, string][] {
   const station = scenarioRules(changed).station
   const top = (buildingId: string) => buildingOf(changed, buildingId).max_level
@@ -162,8 +138,8 @@ function topFactoryPairs(changed: GameConfig): [string, string][] {
 }
 
 /**
- * The lowest station factor, in thousandths, that the busiest station gets over every pair of
- * blueprints while one building is a number of levels below its highest.
+ * In thousandths, over every pair of blueprints, with one building a number of levels below its
+ * highest.
  */
 function slowestFactor(changed: GameConfig, buildingId: string, levelsBelowMax: number): number {
   const changedRules = scenarioRules(changed)
@@ -381,7 +357,7 @@ describe('balance scenarios: the hubs', () => {
 })
 
 describe('balance scenarios: the contracts', () => {
-  /** The weekly budget per daily active player, in weeks of one rig's haul at reference value. */
+  /** Per daily active player, in weeks of one rig's haul at reference value. */
   function budgetInRigWeeks(changed: GameConfig): number {
     return (
       weeklyContractBudgetPerPlayer(changed) /
@@ -469,7 +445,7 @@ describe('balance scenarios: production', () => {
 })
 
 describe('balance scenarios: construction time', () => {
-  /** A copy of the repository's config with one time multiplier per level for every building. */
+  /** For every building. */
   function withTimeMultiplier(multiplier: number): GameConfig {
     const changed = configCopy()
     for (const building of changed.buildings.buildings) {
@@ -478,7 +454,6 @@ describe('balance scenarios: construction time', () => {
     return changed
   }
 
-  /** The sum of the queue hours of every building. */
   function totalHours(changed: GameConfig): number {
     return constructionQueueHours(changed).reduce((total, building) => total + building.total, 0)
   }

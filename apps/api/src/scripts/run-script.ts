@@ -1,36 +1,29 @@
+import { drizzle } from 'drizzle-orm/node-postgres'
 import { inspect } from 'node:util'
+import { Pool } from 'pg'
 import { GameConfigError, type GameCatalog } from '@beltwork/game-config'
 import { EnvConfigError, type Env } from '../env-schema.js'
 import type { Database } from '../db/client.js'
 
-/** What a command-line script gets: the environment, the database, and a catalog loader. */
 type ScriptContext = {
   env: Env
-  /** Database of `DATABASE_URL` (`DATABASE_URL_TEST` when `NODE_ENV` is `test`). */
+  /** `DATABASE_URL_TEST` when `NODE_ENV` is `test`. */
   db: Database
-  /** Loads and validates the game config from `GAME_CONFIG_DIR`, as the API does at boot. */
+  /** From `GAME_CONFIG_DIR`, as the API does at boot. */
   loadCatalog: () => Promise<GameCatalog>
 }
 
 /**
- * Whether an error is a configuration error, whose message is meant for the operator as is.
- * `EnvConfigError` comes from `env-schema.ts`, which has no side effect, so its class is imported
- * here even though `config.ts` throws it while being imported.
+ * Its message is meant for the operator as is. `EnvConfigError` is imported from `env-schema.ts`,
+ * which has no side effect, although `config.ts` throws it while being imported.
  */
 function isConfigError(error: unknown): error is EnvConfigError | GameConfigError {
   return error instanceof GameConfigError || error instanceof EnvConfigError
 }
 
 /**
- * Runs a command-line script: builds its context, runs it, prints the lines it returns, and
- * closes the database pool. A failure is printed to standard error (the message alone for an
- * invalid environment or game config) and sets exit code 1.
- *
- * The environment and the database client are imported here, inside the error handling, so an
- * invalid environment is reported like any other failure.
- *
- * @param name Name of the script, used in the failure message.
- * @param task The script. Returns the lines to print.
+ * Prints the lines that the script returns. The environment and the database client are imported
+ * inside the error handling, so an invalid environment is reported like any other failure.
  */
 export function runScript(
   name: string,
@@ -41,12 +34,14 @@ export function runScript(
     try {
       const { env } = await import('../config.js')
       const { loadApiGameConfig } = await import('../game-config.js')
-      const { db, pool } = await import('../db/client.js')
+      const { databaseUrl } = await import('../db/client.js')
+      // Without the timeouts of the shared pool: a migration may run or wait for long.
+      const pool = new Pool({ connectionString: databaseUrl })
       closePool = () => pool.end()
 
       const lines = await task({
         env,
-        db,
+        db: drizzle({ client: pool }),
         loadCatalog: async () => (await loadApiGameConfig(env.GAME_CONFIG_DIR)).catalog,
       })
       for (const line of lines) {

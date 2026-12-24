@@ -6,10 +6,6 @@ import { describe, expect, it } from 'vitest'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 
-/**
- * Loads the clock rule blocks of the repository's ESLint config, so the test checks the real
- * selectors and file globs, behind a plain TypeScript parser block (no type information needed).
- */
 async function loadClockConfig(): Promise<Linter.Config[]> {
   const configUrl = pathToFileURL(resolve(repoRoot, 'eslint.config.mjs')).href
   const configModule = (await import(configUrl)) as { default: Linter.Config[] }
@@ -19,11 +15,7 @@ async function loadClockConfig(): Promise<Linter.Config[]> {
   return [{ files: ['**/*.ts'], languageOptions: { parser: tseslint.parser } }, ...clockBlocks]
 }
 
-/**
- * Lints `code` as if it were the file at `filePath`, relative to the repository root.
- *
- * @returns The ids of the rules that reported, one per message.
- */
+/** Lints `code` as if it were the file at `filePath`, relative to the repository root. */
 async function lint(code: string, filePath = 'apps/api/src/services/example.service.ts') {
   const linter = new Linter({ cwd: repoRoot, configType: 'flat' })
   const messages = linter.verify(code, await loadClockConfig(), {

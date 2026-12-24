@@ -6,7 +6,7 @@ import { gameRules, type StationLack } from './rules.js'
 
 const rules = gameRules(await loadGameCatalog())
 
-/** The next step of a station for a build list, without a default plan. */
+/** Without a default plan. */
 function step(
   options: ViewOptions,
   build: { building: string; level: number }[],

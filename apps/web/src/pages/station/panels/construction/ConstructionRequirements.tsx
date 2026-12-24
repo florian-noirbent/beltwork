@@ -7,16 +7,11 @@ import {
 } from './constructionOrder'
 
 type ConstructionRequirementsProps = {
-  /** Whole seconds the construction or upgrade takes. */
   durationSec: number
   assessment: ConstructionOrderAssessment
 }
 
-/**
- * What ordering one construction level takes: its cost with the owned amounts, its duration, and
- * each reason it cannot be ordered now (unmet prerequisites, the life support gate, a busy queue).
- * Missing resources show in the cost list itself.
- */
+/** Missing resources show in the cost list itself. */
 export function ConstructionRequirements({
   durationSec,
   assessment,

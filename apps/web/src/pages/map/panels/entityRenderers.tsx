@@ -14,10 +14,7 @@ import { formatCoordinates } from './panelUtils'
 import { StationPanel } from './StationPanel'
 import type { MapEntityRendererRegistry, WithMapEntityRenderer } from './types'
 
-/**
- * The size of a station's icon on the map, in screen pixels: a bigger visual tier draws a bigger
- * platform, from 36 at the first tier to 48 at the fourth, still below a hub's 52.
- */
+/** In screen pixels, still below a hub's 52 at the highest tier. */
 function stationIconSize(tier: number): number {
   return 36 + 4 * (Math.min(4, Math.max(1, Math.floor(tier))) - 1)
 }
@@ -44,10 +41,7 @@ const stationRenderer: MapEntityRendererRegistry['station'] = {
   renderPanel: ({ data }) => <StationPanel station={data} />,
 }
 
-/**
- * The colour a hub is drawn in while its icon is not loaded, by operator: the red of Mars and the
- * grey of the Moon.
- */
+/** While the icon is not loaded: the red of Mars and the grey of the Moon. */
 const hubFallbackColors = {
   mars: '#f87171',
   moon: '#cbd5e1',
@@ -104,11 +98,7 @@ const asteroidRenderer: MapEntityRendererRegistry['asteroid'] = {
   renderPanel: ({ data, context }) => <AsteroidPanel asteroid={data} context={context} />,
 }
 
-/**
- * The Aldrin Cycler of the week (ADR-0011, section 2), placed by the map page at its own clock, so
- * its coordinates are those of the instant drawn. It is drawn with its own icon, or an amber disk
- * until the icon loads.
- */
+/** The map page places it at its own clock, so its coordinates are those of the instant drawn. */
 const cyclerRenderer: MapEntityRendererRegistry['cycler'] = {
   type: 'cycler',
   getLabel: () => CYCLER_NAME,
@@ -139,14 +129,7 @@ export const entityRenderers: MapEntityRendererRegistry = {
   cycler: cyclerRenderer,
 }
 
-/**
- * Resolves the renderer for a map element and passes it, with the element data, to `visit`.
- * Pairing them here keeps renderer and data types matched for every element type.
- *
- * @param element Map element to render.
- * @param visit Callback that uses the renderer with its data.
- * @returns Whatever `visit` returns.
- */
+/** Pairing the renderer and the data here keeps their types matched for every element type. */
 export const withMapEntityRenderer: WithMapEntityRenderer = (element, visit) => {
   switch (element.type) {
     case 'station':

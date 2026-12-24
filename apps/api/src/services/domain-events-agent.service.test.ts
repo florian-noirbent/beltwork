@@ -14,7 +14,7 @@ import { prefetchDueEventsWindow, processDueDomainEventById } from './domain-eve
 
 /**
  * The agent schedules real timers, so it runs on the system clock here. Vitest's fake timers also
- * fake `Date`, which moves the system clock with them.
+ * fake `Date`.
  */
 function createAgentServices() {
   return createTestServices({ clock: systemClock })

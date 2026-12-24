@@ -5837,9 +5837,7 @@ each needs the owner's choice of whether and when to fix it.
    create it. Two callers that create two adjacent weeks at the same time, which only clock skew
    across a week boundary could cause, can in principle both succeed. Closing it needs one lock for
    every creation, a new step in the lock order of ADR-0003.
-5. **The web bundle is above 500 kB.** `npm run build` prints Vite's warning about a chunk larger
-   than 500 kB. Splitting the routes into lazy chunks would remove it.
-6. **The web lint has no type-aware rules.** `apps/web` uses `typescript-eslint` recommended
+5. **The web lint has no type-aware rules.** `apps/web` uses `typescript-eslint` recommended
    without type information (`docs/style-guide.md`), while the API, the packages and `e2e` use the
    type-checked rules.
 

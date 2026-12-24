@@ -9,7 +9,7 @@ import {
 } from './liveUpdatesTransport'
 import { useLiveUpdateEvent, useLiveUpdates } from './useLiveUpdates'
 
-/** Sets what `document.visibilityState` answers, and tells the listeners. */
+/** And tells the listeners. */
 function setVisibility(state: DocumentVisibilityState) {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
   document.dispatchEvent(new Event('visibilitychange'))
@@ -26,7 +26,7 @@ const CHAT_EVENT = {
   previous_id: 1,
 }
 
-/** Shows the stream's status, and records the events it hands on. */
+/** And records the events the stream hands on. */
 function Probe({ onEvent }: { onEvent: (name: string, data: unknown) => void }) {
   const { status } = useLiveUpdates()
   useLiveUpdateEvent('journal', (data) => onEvent('journal', data))

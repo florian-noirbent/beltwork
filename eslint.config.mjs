@@ -5,25 +5,23 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
-// Directory of this config, for tsconfig paths.
+// For tsconfig paths.
 const repoRoot = import.meta.dirname
 
 /**
  * Config blocks for a workspace package under `packages/`: type-aware rules, no `console`, and an
- * import allow-list that enforces the layering of roadmap section 3.1. Relative imports, and
- * `vitest`, are always allowed.
+ * import allow-list that enforces the layering. Relative imports and `vitest` are always allowed.
  *
  * @param {object} options
  * @param {string} options.name Directory name under `packages/`.
  * @param {string} [options.allowedImports] Regex alternatives of the allowed module specifiers.
- * @param {string} [options.typeOnlyImports] Regex alternatives of the module specifiers the package
- *   may import types from, with `import type`, and nothing else.
- * @param {string} [options.testImports] Regex alternatives of the module specifiers that test
- *   files (`*.test.ts`) may import as well.
+ * @param {string} [options.typeOnlyImports] Regex alternatives of the modules it may import types
+ * from only.
+ * @param {string} [options.testImports] Regex alternatives of the modules that `*.test.ts` files
+ * may import as well.
  * @param {string} options.importRule Message shown when another module is imported.
- * @param {Record<string, boolean | 'readonly' | 'writable' | 'off'>} options.globals Globals of the package runtime.
- * @returns {import('eslint').Linter.Config[]} The package block, and the block of its tests when
- *   `testImports` is given.
+ * @param {Record<string, boolean | 'readonly' | 'writable' | 'off'>} options.globals
+ * @returns {import('eslint').Linter.Config[]}
  */
 function packageConfig({
   name,
@@ -93,14 +91,14 @@ function packageConfig({
 const clockMessage = 'Read the current time from services.clock.now() (see apps/api/src/clock.ts).'
 const sqlClockMessage =
   'Pass the clock time as a parameter instead of the database now() or current_timestamp.'
-// Matches now(), current_timestamp, localtimestamp and friends in SQL text, any case.
+// `now()`, `current_timestamp`, `localtimestamp` and friends in SQL text, any case.
 const sqlClockText = '/now\\s*\\(|current_(timestamp|date|time)|localtime/i'
 
 /**
- * `no-restricted-syntax` entries that forbid reading the wall clock through the global `Date`.
- * `new Date(ms)` and `new Date(iso)` stay allowed for date arithmetic and parsing.
+ * Forbids reading the wall clock through the global `Date`. `new Date(ms)` and `new Date(iso)` stay
+ * allowed.
  *
- * @param {string} message Message shown on a match.
+ * @param {string} message
  */
 function wallClockSyntaxRestrictions(message) {
   return [
@@ -114,8 +112,8 @@ function wallClockSyntaxRestrictions(message) {
 }
 
 /**
- * `no-restricted-syntax` entries of the API clock rule: every way of reading the wall clock
- * through the global `Date`, and the database clock in `sql` template text.
+ * Every way of reading the wall clock through the global `Date`, and the database clock in `sql`
+ * template text.
  */
 const clockSyntaxRestrictions = [
   ...wallClockSyntaxRestrictions(clockMessage),
@@ -129,7 +127,7 @@ const clockSyntaxRestrictions = [
   },
 ]
 
-/** `no-restricted-properties` entries of the clock rule: other handles on the wall clock. */
+/** Other handles on the wall clock. */
 const clockPropertyRestrictions = [
   { object: 'globalThis', property: 'Date', message: clockMessage },
   { object: 'performance', property: 'now', message: clockMessage },
@@ -146,22 +144,17 @@ const domainDynamicImportMessage =
   'The domain loads no module at run time: import() would get around its import allow-list.'
 
 /**
- * Names the domain may not read as globals: every Node and browser global that is not part of
- * the language itself. `Date`, `Math` and the other language globals stay, and the rules below
- * forbid their impure parts.
+ * Every Node and browser global that is not part of the language itself. The rules below forbid the
+ * impure parts of `Date`, `Math` and the others.
  */
 const domainRestrictedGlobals = Object.keys({ ...globals.node, ...globals.browser }).filter(
   (name) => !(name in globals.es2022),
 )
 
 /**
- * Restrictions of the domain package beyond its static imports: no Node or browser global, also
- * through `globalThis`, no `import()`, no wall clock and no random source of its own.
- *
- * The compiler does not guard this in `npm run typecheck`: the package's `tsconfig.json` asks for
- * no ambient types, but it covers the tests and the Vitest config, and the Vitest types bring
- * `@types/node` in. Only the build (`tsconfig.build.json`, without tests) compiles with no Node
- * and no DOM types.
+ * No Node or browser global, no `import()`, no wall clock and no random source. The compiler does
+ * not guard this in `npm run typecheck`, since the Vitest types bring `@types/node` in: only the
+ * build compiles with no Node and no DOM types.
  */
 const domainPurityRules = {
   'no-restricted-globals': [
@@ -190,9 +183,9 @@ const handlerClockMessage =
   'Event handlers use effectiveAt (the event due_at), not the clock: see docs/architecture.md 4.10.'
 
 /**
- * `no-restricted-syntax` entries that keep the clock out of event handlers: `services.clock`,
- * `x['clock']` and `const { clock } = services`. A later block replaces the rule's options for the
- * files it matches, so the handler block repeats `clockSyntaxRestrictions` before these.
+ * `services.clock`, `x['clock']` and `const { clock } = services`. A later block replaces the
+ * rule's options for the files it matches, so the handler block repeats `clockSyntaxRestrictions`
+ * before these.
  */
 const handlerClockRestrictions = [
   { selector: "MemberExpression[property.name='clock']", message: handlerClockMessage },
@@ -200,24 +193,7 @@ const handlerClockRestrictions = [
   { selector: "ObjectPattern > Property[key.name='clock']", message: handlerClockMessage },
 ]
 
-/**
- * Single ESLint flat config for the whole monorepo.
- *
- * Each block below targets one workspace through its `files` globs:
- * - `scripts/` and root `*.mjs` files: Node ESM tooling scripts.
- * - `apps/web`: React client (browser globals, React hooks and refresh rules).
- * - `e2e`: Playwright end-to-end suite, with type-aware rules.
- * - `apps/api`: Fastify API, with type-aware rules for `apps/api/src`. All source code but the clock
- *   implementation, scripts and tests reads the time from the injected clock only, and event
- *   handlers do not read it at all. Application code (`src/application`) imports no SQL, Drizzle,
- *   `pg`, Fastify, adapter or service module (but the pure mining config reader).
- * - `packages/game-config`: config schemas and loader, with type-aware rules.
- * - `packages/contracts`: HTTP schemas shared by the API and the web client, with type-aware
- *   rules. It runs in both, so it gets no Node or browser globals.
- * - `packages/domain`: pure game rules, with type-aware rules. It imports only types from
- *   `@beltwork/game-config` (and `fast-check` in tests), may not read a Node or browser global, and never
- *   reads the clock or a random source of its own.
- */
+/** Each block targets one workspace through its `files` globs. */
 export default defineConfig([
   globalIgnores([
     '**/node_modules/',
@@ -255,8 +231,8 @@ export default defineConfig([
   },
 
   {
-    // The end-to-end suite runs in Node (Playwright), with type-aware rules: a forgotten `await`
-    // on a page action is the classic flaky end-to-end test, and `no-floating-promises` catches it.
+    // Type-aware rules: `no-floating-promises` catches a forgotten `await` on a page action, the
+    // classic flaky end-to-end test.
     name: 'beltwork/e2e',
     files: ['e2e/**/*.ts'],
     extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
@@ -291,7 +267,7 @@ export default defineConfig([
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
-        // tsconfig.test.json covers all of src, tests included.
+        // It covers all of src, tests included.
         project: './apps/api/tsconfig.test.json',
         tsconfigRootDir: repoRoot,
       },
@@ -302,8 +278,8 @@ export default defineConfig([
   },
 
   {
-    // Roadmap item P1-03: one source of time. The clock implementation (`src/clock.ts`), scripts
-    // and tests are excluded below; the composition root only passes the clock along.
+    // One source of time. The clock implementation (`src/clock.ts`), scripts and tests are excluded
+    // below.
     name: 'beltwork/api-clock',
     files: ['apps/api/src/**/*.ts'],
     ignores: [
@@ -319,10 +295,9 @@ export default defineConfig([
   },
 
   {
-    // Event handlers date everything with the event's `effectiveAt` (its `due_at`), never with the
-    // clock time they happen to run at, so they may not reach the clock at all. The one exception is
-    // the handler that opens a contract week: it dates nothing, and the week it must ensure is the
-    // one of the current time, not of its `due_at` (ADR-0011, section 6).
+    // Event handlers date everything with the event's `effectiveAt`, never with the clock time they
+    // happen to run at. The one exception opens a contract week: the week it must ensure is the one
+    // of the current time (ADR-0011, section 6).
     name: 'beltwork/api-clock-handlers',
     files: [
       'apps/api/src/services/domain-events/handlers/**/*.ts',
@@ -338,10 +313,9 @@ export default defineConfig([
   },
 
   {
-    // Roadmap section 3.1: application code depends on the domain, contracts and port interfaces,
-    // never on SQL, Drizzle, `pg`, Fastify or the adapters that implement its ports. The services
-    // (`src/services`) still hold SQL, so they are forbidden too, all but the mining config reader,
-    // which is pure.
+    // Application code depends on the domain, contracts and port interfaces, never on SQL, Drizzle,
+    // `pg`, Fastify or adapters. The services still hold SQL, so they are forbidden too, all but
+    // the mining config reader, which is pure.
     name: 'beltwork/api-application',
     files: ['apps/api/src/application/**/*.ts'],
     rules: {
@@ -409,16 +383,15 @@ export default defineConfig([
   },
 
   {
-    // Roadmap section 3.1: the domain contains no I/O, no clock and no randomness without a seed.
+    // No I/O, no clock and no randomness without a seed.
     name: 'beltwork/domain-purity',
     files: ['packages/domain/**/*.ts'],
     rules: domainPurityRules,
   },
 
   {
-    // Roadmap section 3.2: the scenarios play the rules on the repository's config, so they may
-    // load it with the game-config loader. They are not part of the package build, have their own
-    // tsconfig with the Node types, and import the rules through `src` like the unit tests.
+    // The scenarios play the rules on the repository's config, so they may load it with the
+    // game-config loader. They have their own tsconfig with the Node types.
     name: 'beltwork/domain-scenarios',
     files: ['packages/domain/test/**/*.ts'],
     languageOptions: {
@@ -444,8 +417,8 @@ export default defineConfig([
   },
 
   {
-    // The economy harness plays the bots of the live game through an API of its own, so it alone
-    // may import their behaviour and the shapes of the API's answers.
+    // The economy harness plays the bots of the live game, so it alone may import their behaviour
+    // and the shapes of the API's answers.
     name: 'beltwork/domain-harness-bots',
     files: ['packages/domain/test/harness/**/*.ts'],
     rules: {
@@ -465,9 +438,8 @@ export default defineConfig([
   },
 
   {
-    // The command line of the economy harness (`npm run economy:simulate`, roadmap item P7-06)
-    // reads its options and prints the report, so it alone may use `process` and Node built-ins.
-    // The harness it runs stays pure: the same config and options always give the same report.
+    // The command line of the economy harness reads its options and prints the report, so it alone
+    // may use `process` and Node built-ins.
     name: 'beltwork/domain-harness-cli',
     files: ['packages/domain/test/harness/simulate.ts'],
     rules: {
@@ -496,8 +468,7 @@ export default defineConfig([
   },
 
   {
-    // The Vitest config of the domain resolves the workspace sources with Vite's conditions, as the
-    // API's does; it is tooling, not part of the rules.
+    // Tooling, not part of the rules.
     name: 'beltwork/domain-vitest-config',
     files: ['packages/domain/vitest.config.ts'],
     rules: {

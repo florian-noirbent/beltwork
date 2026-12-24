@@ -26,7 +26,6 @@ const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 
-/** A world and a function that starts the bots process on it. */
 async function world(population: Parameters<typeof testBotsConfig>[0] = {}) {
   await clearTestDatabase()
   const clock = createTestClock()
@@ -44,7 +43,6 @@ async function world(population: Parameters<typeof testBotsConfig>[0] = {}) {
   }
 }
 
-/** A session function that plays until the test ends the sessions. */
 function heldSessions() {
   const release = createDeferred()
   const inputs: BotSessionInput[] = []

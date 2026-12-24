@@ -45,11 +45,10 @@ function input(overrides: Partial<AsteroidBeltTopUpInput> = {}): AsteroidBeltTop
   }
 }
 
-/** Positions of new asteroids. */
 const positions = (asteroids: readonly GeneratedAsteroid[]): Point[] =>
   asteroids.map((asteroid) => asteroid.position)
 
-/** Asteroids of a plan within `range` of a point, edge included. */
+/** Edge included. */
 const within = (points: readonly Point[], center: Point, range: number): number =>
   points.filter((point) => distanceUnits(center, point) <= range).length
 

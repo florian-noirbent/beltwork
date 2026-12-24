@@ -63,7 +63,6 @@ function launchedWith(asteroidRemainingUnits = 1_000): MiningTransition {
   return result.transition
 }
 
-/** An operation launched at `LAUNCH` at an asteroid with `asteroidRemainingUnits`. */
 function launched(asteroidRemainingUnits = 1_000): MiningOperation {
   return launchedWith(asteroidRemainingUnits).operation
 }
@@ -399,7 +398,7 @@ describe('returnHome', () => {
 })
 
 describe('recallMiningOperation', () => {
-  // The asteroid as the launch of `launched()` left it.
+  // The asteroid as the launch of `launched` left it.
   const recall = (operation: MiningOperation, at: number, asteroidRemainingUnits = 900) =>
     recallMiningOperation(operation, {
       at,

@@ -10,13 +10,7 @@ import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 
 const routes = apiRoutes.production
 
-/**
- * Registers the production commands of a factory building (ADR-0006, section 7): `PUT` starts a
- * job and `DELETE` stops it, both on `/v1/station/buildings/:buildingId/production`.
- *
- * @param app Fastify instance.
- * @param services Services the handlers use.
- */
+/** See ADR-0006, section 7. */
 export function registerProductionRoutes(app: FastifyInstance, services: AppServices): void {
   const handleStartProduction: ContractRouteHandler<
     typeof routes.startProduction,

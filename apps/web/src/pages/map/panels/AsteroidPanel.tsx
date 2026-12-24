@@ -18,62 +18,35 @@ import type { MapAsteroid, MapPanelContext } from '../../../types/app'
 import { formatCoordinates } from './panelUtils'
 import { EmptyState } from '../../../components/feedback/StateMessages'
 
-/**
- * Shown when the API refuses a launch with `409 storage_full`: the station is over its storage
- * capacity (ADR-0007, section 8), which is also the case of a station without a storage building.
- */
+/** Also the case of a station without a storage building (ADR-0007, section 8). */
 const STORAGE_FULL_MESSAGE =
   'Storage is over capacity. Build or upgrade storage, or use up resources, before you launch a rig.'
 
 /**
- * Shown when the API refuses a launch with `409 insufficient_power`: the station generates less
- * power than its docks and other buildings that are not factories would draw with the rig away
- * (ADR-0007, section 10). That is the case of a station without a fusion reactor, and, since each
- * rig away draws power of its own (roadmap item `P5-07`), of a station whose reactor is too small
- * or out of water for one more rig. A reactor without water gives the same baseline at every
- * level, so the message names the water too.
+ * The station generates less than its buildings other than the factories would draw with the rig
+ * away (ADR-0007, section 10). A reactor without water gives the same baseline at every level, so
+ * the message names the water too.
  */
 const INSUFFICIENT_POWER_MESSAGE =
   'Not enough power to launch this rig. Build or upgrade the fusion reactor, supply it with water, or wait for a rig to return.'
 
-/**
- * Shown when the station has no built scanner (decision D18): the map body has no scan area, and
- * the API refuses a scan with `409 scanner_required`.
- */
 const SCANNER_REQUIRED_MESSAGE = 'No built scanner. Build the Scanner and Survey to scan asteroids.'
 
-/**
- * Shown when the asteroid lies beyond the station's scan range: the map marks it out of range,
- * and the API refuses a scan with `409 out_of_range`.
- */
 const OUT_OF_RANGE_MESSAGE =
   'This asteroid is beyond your scanner range. Upgrade the scanner to reach it.'
 
-/** Shown when the player has never scanned the asteroid: the API refuses a launch with `409 scan_required`. */
 const SCAN_REQUIRED_MESSAGE = 'Scan this asteroid before you send a rig to it.'
 
-/**
- * Shown when the station has no built mining docks: the snapshot has no rig, and the API refuses
- * a launch with `409 no_available_mining_rig`.
- */
 const DOCKS_REQUIRED_MESSAGE = 'No built mining docks. Build the Mining Docks to send rigs.'
 
-/**
- * Shown when every rig of the docks is out: the API refuses a launch with
- * `409 no_available_mining_rig`.
- */
 const NO_RIG_AVAILABLE_MESSAGE =
   'Every rig is out. Wait for one to come home, recall one, or upgrade the docks for more rigs.'
 
-/**
- * Shown when the player's last scan found no units left, and when the API refuses a launch with
- * `409 asteroid_exhausted` (ADR-0010). A recall gives units back to an asteroid, so a new scan
- * may find some.
- */
+/** A recall gives units back to an asteroid, so a new scan may find some (ADR-0010). */
 const ASTEROID_EXHAUSTED_MESSAGE =
   'Your last scan found no units left on this asteroid. Scan it again, or pick another one.'
 
-/** The messages of the launch refusals whose cause the player can act on, by error code. */
+/** For the refusals whose cause the player can act on. */
 const LAUNCH_REFUSAL_MESSAGES: Readonly<Partial<Record<ApiErrorCode, string>>> = {
   storage_full: STORAGE_FULL_MESSAGE,
   insufficient_power: INSUFFICIENT_POWER_MESSAGE,
@@ -81,18 +54,12 @@ const LAUNCH_REFUSAL_MESSAGES: Readonly<Partial<Record<ApiErrorCode, string>>> =
   asteroid_exhausted: ASTEROID_EXHAUSTED_MESSAGE,
 }
 
-/** The messages of the scan refusals, by error code. */
 const SCAN_REFUSAL_MESSAGES: Readonly<Partial<Record<ApiErrorCode, string>>> = {
   scanner_required: SCANNER_REQUIRED_MESSAGE,
   out_of_range: OUT_OF_RANGE_MESSAGE,
 }
 
-/**
- * Why the scan button is disabled, from the map: the station has no scan area, or the asteroid
- * lies outside it. The server decides again on every scan.
- *
- * @returns The reason shown under the button, or `null` when the player may scan.
- */
+/** The server decides again on every scan. */
 function scanBlockedReason(hasScanArea: boolean, asteroid: MapAsteroid): string | null {
   if (!hasScanArea) {
     return SCANNER_REQUIRED_MESSAGE
@@ -100,18 +67,14 @@ function scanBlockedReason(hasScanArea: boolean, asteroid: MapAsteroid): string 
   return asteroid.inScanRange ? null : OUT_OF_RANGE_MESSAGE
 }
 
-/** Why the launch button is disabled: its label and the reason shown under it. */
 type LaunchBlock = {
   label: string
   message: string
 }
 
 /**
- * Why the launch is disabled, from what the client knows, in the order the player can fix the
- * causes: docks, a free rig, a scan, units left. The server decides again on every launch and
- * also checks storage and power, which the panel names when it refuses.
- *
- * @returns The block, or `null` when the player may launch.
+ * In the order the player can fix the causes. The server decides again on every launch and also
+ * checks storage and power.
  */
 function launchBlock(
   hasDocks: boolean,
@@ -155,7 +118,6 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
     mapSnapshot,
     miningRigCapacity,
     refreshMapSnapshot,
-    uiNowMs,
   } = useStation()
   const scanBlocked = scanBlockedReason(mapSnapshot.scanArea !== null, asteroid)
   const asteroidOperations = activeMiningOperations.filter(
@@ -180,7 +142,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
       try {
         await refreshMapSnapshot()
       } catch {
-        // Keep success message if scan worked even if refresh request fails.
+        // Keep the success message if the scan worked even if the refresh fails.
       }
       setActionMessage(`Scan completed for target ${asteroid.id}.`)
     } catch (error) {
@@ -268,7 +230,6 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
               <MiningOperationCard
                 key={operation.id}
                 operation={operation}
-                uiNowMs={uiNowMs}
                 isActionPending={isStationActionPending}
                 showAsteroidId={false}
                 onRecall={(operationId) => {
@@ -323,12 +284,7 @@ function formatTimestamp(value: string | undefined) {
   return parsed.toLocaleString()
 }
 
-/**
- * Lists the resources of an asteroid, richest first.
- *
- * @param composition Share of each resource, from 0 to 1, by resource id.
- * @param resourceName Display name of a resource id, from the catalog.
- */
+/** Richest first. */
 function renderComposition(
   composition: Record<string, number> | undefined,
   resourceName: (resourceId: string) => string,
@@ -356,13 +312,6 @@ function renderComposition(
   )
 }
 
-/**
- * Shows the preview of a launch now (`previewTripToAsteroid`): the haul and its resources, then
- * the time of each part of the trip.
- *
- * @param trip The preview, or why there is none.
- * @param resourceName Display name of a resource id, from the catalog.
- */
 function renderTripPreview(trip: TripPreviewResult, resourceName: (resourceId: string) => string) {
   if (trip.kind === 'unknown') {
     return <p className="text-slate-300">Unavailable</p>

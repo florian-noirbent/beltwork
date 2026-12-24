@@ -30,8 +30,8 @@ const refinery: StationBuildingState = {
 }
 
 /**
- * A station without storage that holds metals, so it is over capacity, as its stored record of
- * the condition says: the upgrade it completes does not change that, and writes no entry of it.
+ * Over capacity, as its stored condition record says: the upgrade does not change that, and writes
+ * no entry of it.
  */
 const station: StationState = {
   id: 'station-1',
@@ -193,7 +193,7 @@ describe('nextChangeAt', () => {
 })
 
 describe('simulateStationWithTerms', () => {
-  /** A term with a continuous part: it counts elapsed milliseconds in the `clock` inventory. */
+  /** Counts elapsed milliseconds in the `clock` inventory. */
   const elapsedClock: StationTerm = {
     name: 'elapsed_clock',
     step: 'arrivals',
@@ -208,7 +208,7 @@ describe('simulateStationWithTerms', () => {
     }),
   }
 
-  /** A term that reads the level a term of an earlier step has just set. */
+  /** Reads the level a term of an earlier step has just set. */
   const levelWitness: StationTerm = {
     name: 'level_witness',
     step: 'start_pass',
@@ -244,7 +244,7 @@ describe('simulateStationWithTerms', () => {
     expect(state.inventory.get('seen_level')).toBe(3)
   })
 
-  /** A continuous term whose rate is the refinery's level: one unit per level and millisecond. */
+  /** One unit per refinery level and millisecond. */
   const levelMeter: StationTerm = {
     name: 'level_meter',
     step: 'arrivals',
@@ -262,7 +262,7 @@ describe('simulateStationWithTerms', () => {
     },
   }
 
-  /** A term that writes a digit after the ones already in `trace`, at every instant or interval. */
+  /** Writes a digit after the ones already in `trace`, at every instant or interval. */
   function tracer(digit: number, step: StationTerm['step'], continuous: boolean): StationTerm {
     const write = (state: StationState): StationState => ({
       ...state,
@@ -281,8 +281,8 @@ describe('simulateStationWithTerms', () => {
   }
 
   /**
-   * A term with an instant of its own, held in the `alarm_at` inventory: at that instant it
-   * records the refinery's level and clears the alarm.
+   * At the instant held in the `alarm_at` inventory, it records the refinery's level and clears the
+   * alarm.
    */
   const alarm: StationTerm = {
     name: 'alarm',

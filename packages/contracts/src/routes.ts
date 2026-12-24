@@ -17,8 +17,7 @@ import { tradeRoutes } from './trade.js'
 import { walletRoutes } from './wallet.js'
 
 /**
- * Every route of the API, grouped by area. The API registers its handlers from these contracts,
- * and its contract test checks that the set of served routes equals this list.
+ * Every route of the API, grouped by area. A test checks that the served routes equal this list.
  */
 export const apiRoutes = {
   health: healthRoutes,
@@ -39,16 +38,11 @@ export const apiRoutes = {
   stream: streamRoutes,
 } as const satisfies Record<string, Record<string, RouteContract>>
 
-/** Name of a route in `apiRoutes`, as `<area>.<route>`, for example `station.getStation`. */
+/** `<area>.<route>`, such as `station.getStation`. */
 type ApiRouteName = {
   [Area in keyof typeof apiRoutes]: `${Area & string}.${keyof (typeof apiRoutes)[Area] & string}`
 }[keyof typeof apiRoutes]
 
-/**
- * Lists every route contract with its name.
- *
- * @returns One entry per route, in the order of `apiRoutes`.
- */
 export function listApiRoutes(): Array<{ name: ApiRouteName; route: RouteContract }> {
   return Object.entries(apiRoutes).flatMap(([area, routes]) =>
     Object.entries(routes).map(([routeName, route]: [string, RouteContract]) => ({

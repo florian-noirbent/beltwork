@@ -11,26 +11,16 @@ import { apiErrorCodeOf } from '../../api/errors'
 import { fetchWallet } from '../wallet/api'
 import { toMarketHubs, toMarketTrip, type MarketSnapshot, type MarketTrip } from './marketModels'
 
-/**
- * The calls of the market page. Each response is parsed with its route contract (see
- * `api/contractClient.ts` for the errors these throw).
- */
-
-/** One line of a quote or of a trip, as the trip builder sends it. */
 export type MarketTradeLine = {
   resourceId: string
   side: 'sale' | 'purchase'
   quantity: number
 }
 
-/** A line of a trip commit: a quote line and its limit. */
+/** A quote line and its limit. */
 export type MarketCommitLine = MarketTradeLine & { limitTotalCredits: number }
 
-/**
- * Loads the player's trips. A player without a station has none.
- *
- * @returns The trips, newest launch first.
- */
+/** A player without a station has none. */
 export async function fetchTrips(): Promise<MarketTrip[]> {
   try {
     const response = await callRoute(apiRoutes.trade.listTrips)
@@ -46,8 +36,6 @@ export async function fetchTrips(): Promise<MarketTrip[]> {
 /**
  * Loads everything the market page polls, in parallel: the hubs with the Trade Dock, the trips and
  * the wallet.
- *
- * @returns The snapshot.
  */
 export async function fetchMarketSnapshot(): Promise<MarketSnapshot> {
   const [hubs, trips, wallet] = await Promise.all([
@@ -58,14 +46,7 @@ export async function fetchMarketSnapshot(): Promise<MarketSnapshot> {
   return { ...toMarketHubs(hubs), trips, wallet }
 }
 
-/**
- * Loads the spot price of one hub commodity over a range.
- *
- * @param hubId The hub.
- * @param resourceId The commodity.
- * @param range The range.
- * @returns The parsed body.
- */
+/** Loads the spot price of one hub commodity over a range. */
 export function fetchPriceHistory(
   hubId: string,
   resourceId: string,
@@ -77,13 +58,7 @@ export function fetchPriceHistory(
   })
 }
 
-/**
- * Asks the API to price exact lines at a hub: an estimate that binds nobody.
- *
- * @param hubId The hub.
- * @param lines The lines, each commodity at most once.
- * @returns The parsed quote.
- */
+/** Asks the API to price exact lines at a hub: an estimate that binds nobody. */
 export function requestQuote(
   hubId: string,
   lines: readonly MarketTradeLine[],
@@ -103,11 +78,6 @@ export function requestQuote(
 /**
  * Commits a trip. The idempotency key is the one of the confirmation, so a confirmation sent twice
  * (a retry after a lost answer) commits at most one trip.
- *
- * @param hubId The hub.
- * @param lines The lines with their limits.
- * @param idempotencyKey The key of the confirmation.
- * @returns The trip as committed and the balances after it.
  */
 export function commitTrip(
   hubId: string,

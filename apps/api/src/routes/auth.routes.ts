@@ -31,14 +31,6 @@ import { throwOnUniqueViolation } from '../utils/postgres-errors.js'
 
 const routes = apiRoutes.auth
 
-/**
- * Loads the profile of a player as the body of a successful sign-in or account response.
- *
- * @param services App services.
- * @param playerId Player to load.
- * @returns The authenticated session body.
- * @throws ApiError `player_not_found` when the player does not exist.
- */
 async function loadAuthenticatedSession(
   services: AppServices,
   playerId: string,
@@ -51,15 +43,6 @@ async function loadAuthenticatedSession(
   return { authenticated: true, profile }
 }
 
-/**
- * Verifies a Google ID token.
- *
- * @param services App services.
- * @param idToken Token sent by the client.
- * @returns The claims of the token.
- * @throws ApiError `invalid_google_token` or `google_email_not_verified` when the token is
- * rejected.
- */
 async function verifyGoogleToken(
   services: AppServices,
   idToken: string,
@@ -73,11 +56,9 @@ async function verifyGoogleToken(
 
 export function registerAuthRoutes(app: FastifyInstance, services: AppServices): void {
   /**
-   * Signs the browser in as a player with a new session, and revokes the session its cookie held
-   * before, if any, whoever's it was. A token the browser held before signing in is then worth
-   * nothing after it, so a token planted or seen earlier cannot ride on the new sign-in. The
-   * player of the revoked session is kept: a guest without credentials who is left this way can
-   * never sign in again, and the guest cleanup deletes them (`deleteAbandonedGuests`).
+   * Also revokes the session the cookie held before, so a token planted or seen earlier cannot ride
+   * on the new sign-in. A guest left this way can never sign in again, and the guest cleanup
+   * deletes them.
    */
   async function startSession(request: FastifyRequest, reply: FastifyReply, playerId: string) {
     const previousToken = sessionTokenOfRequest(services, request)
@@ -88,7 +69,6 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
   }
 
-  /** Replaces the request's session after a change of credentials (`replaceSession`). */
   async function rotateSession(
     reply: FastifyReply,
     auth: ResolvedAuthSession,
@@ -98,10 +78,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
   }
 
-  /**
-   * Bootstrap is the one route that reads an optional session: it reports whether there is one,
-   * so it resolves the cookie itself instead of using `requireSession`.
-   */
+  /** The one route that reads an optional session, so it does not use `requireSession`. */
   const handleSessionBootstrap: ContractRouteHandler<typeof routes.sessionBootstrap> = async (
     request,
   ) => {

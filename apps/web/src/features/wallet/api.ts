@@ -4,16 +4,8 @@ import { apiErrorCodeOf } from '../../api/errors'
 import { toWallet, toWalletEntriesPage, type Wallet, type WalletEntriesPage } from './walletModels'
 
 /**
- * The calls of the wallet. Each response is parsed with its route contract (see
- * `api/contractClient.ts` for the errors these throw). Both routes answer `404 wallet_not_found`
- * for a player created before the ledger (roadmap section 3.8), which these give as no wallet.
- */
-
-/**
- * Loads the player's balances. The route settles the station first, so a trip that has arrived
- * at its hub has already released its credits to the wallet.
- *
- * @returns The balances, or `null` when the player has no wallet.
+ * The route settles the station first, so a trip that has arrived has already released its credits.
+ * `null` for a player created before the ledger.
  */
 export async function fetchWallet(): Promise<Wallet | null> {
   try {
@@ -26,12 +18,6 @@ export async function fetchWallet(): Promise<Wallet | null> {
   }
 }
 
-/**
- * Loads one page of the player's ledger entries, newest first.
- *
- * @param cursor The `nextCursor` of the previous page, or `null` for the first page.
- * @returns The page, or `null` when the player has no wallet.
- */
 export async function fetchWalletEntries(
   cursor: string | null = null,
 ): Promise<WalletEntriesPage | null> {

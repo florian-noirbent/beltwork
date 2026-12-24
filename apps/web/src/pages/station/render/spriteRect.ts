@@ -2,14 +2,7 @@ import { STATION_UNIT_PX } from '../slotLayout'
 import type { StationSprite } from '../stationArt'
 import type { StationCameraState } from './stationScene'
 
-/**
- * Where a sprite is drawn, in canvas pixels, so that its anchor stands on a point of the scene.
- *
- * @param sprite The sprite.
- * @param ground Where its anchor stands, in scene pixels.
- * @param image The loaded image, for its proportions.
- * @param camera The view.
- */
+/** In canvas pixels, so that the sprite's anchor stands on a point of the scene. */
 export function spriteRect(
   sprite: StationSprite,
   ground: { x: number; y: number },

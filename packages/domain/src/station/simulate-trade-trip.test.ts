@@ -19,9 +19,8 @@ import type { StationBuildingState, StationState } from './state.js'
 import { isStationOverCapacity } from './storage.js'
 
 /**
- * The two steps of a trade trip in the simulation (ADR-0009, section 5): at `arriveAt` the
- * proceeds left in transit move to the wallet, and at `returnAt` the goods bought enter the
- * inventory, also above the storage capacity (D7), each with a journal entry dated at its instant.
+ * At `arriveAt` the proceeds left in transit move to the wallet, and at `returnAt` the goods bought
+ * enter the inventory, also above the storage capacity (ADR-0009, section 5).
  */
 
 const START = Date.UTC(2027, 0, 4, 10)
@@ -29,7 +28,7 @@ const START = Date.UTC(2027, 0, 4, 10)
 const LEG_MS = 900_000
 const WALLET = 10_000
 
-/** The trip of ADR-0009, section 10, committed at `START`. */
+/** ADR-0009, section 10, committed at `START`. */
 const TRIP: TradeTrip = tradeTrip({ id: 'trip-1', launchedAt: START, legMs: LEG_MS })
 const ARRIVE_AT = START + LEG_MS
 const RETURN_AT = START + 2 * LEG_MS
@@ -58,7 +57,6 @@ function station(
   }
 }
 
-/** The trade trip entries of a journal; the stations of these tests write no other. */
 function tripEntries(
   journal: readonly StationJournalEntry[],
 ): (TradeTripArrivedEntry | TradeTripReturnedEntry)[] {

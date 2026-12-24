@@ -27,7 +27,6 @@ async function terminateLeader() {
   await admin.end()
 }
 
-/** A bots process that creates no bot and plays until it is stopped. */
 function process() {
   const logger = createTestLogger()
   const services = createTestServices({ logger })

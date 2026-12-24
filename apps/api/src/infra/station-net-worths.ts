@@ -6,10 +6,6 @@ import type {
 import type { Tx } from '../db/client.js'
 import { stationNetWorth } from '../db/schema.js'
 
-/**
- * `StationNetWorths` over Drizzle: one `INSERT ... ON CONFLICT (station_id) DO UPDATE` of
- * `station_net_worth` for all the rows. It is stateless, so one instance serves every request.
- */
 export class DrizzleStationNetWorths implements StationNetWorths<Tx> {
   async save(tx: Tx, rows: readonly StationNetWorthRow[]): Promise<void> {
     if (rows.length === 0) {
@@ -39,6 +35,11 @@ export class DrizzleStationNetWorths implements StationNetWorths<Tx> {
           buildingsCredits: sql`excluded.buildings_credits`,
           updatedAt: sql`excluded.updated_at`,
         },
+        // The total is the sum of the parts, so it changes only with one of them.
+        setWhere: sql`(${stationNetWorth.credits}, ${stationNetWorth.inventoryCredits},
+          ${stationNetWorth.freighterCargoCredits}, ${stationNetWorth.buildingsCredits})
+          is distinct from (excluded.credits, excluded.inventory_credits,
+          excluded.freighter_cargo_credits, excluded.buildings_credits)`,
       })
   }
 }

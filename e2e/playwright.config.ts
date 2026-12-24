@@ -2,14 +2,11 @@ import { defineConfig, devices } from '@playwright/test'
 import { webUrl } from './support/environment'
 
 /**
- * Playwright configuration of the end-to-end suite (roadmap item `P8-04`). The suite runs against a
- * stack that is already up: `npm run e2e:stack` starts the production stack of `deploy/compose.yml`
- * with the changes of `deploy/compose.e2e.yml` (roadmap item `P8-07`).
+ * The suite runs against a stack that is already up (`npm run e2e:stack`).
  *
- * One worker and no retry: the tests share one world and one API clock, which every advance moves
- * for all of them, and a test that only passes on a second try is a failure to fix, not to hide.
- * `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` launches a Chromium of the machine instead of the one
- * `npx playwright install chromium` downloads.
+ * One worker and no retry: the tests share one world and one API clock, and a test that only passes
+ * on a second try is a failure to fix, not to hide. `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` launches
+ * a Chromium of the machine instead of the downloaded one.
  */
 export default defineConfig({
   testDir: './tests',

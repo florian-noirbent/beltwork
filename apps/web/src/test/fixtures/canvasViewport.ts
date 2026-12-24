@@ -7,11 +7,7 @@ type ViewportSize = {
 
 /**
  * Gives every element a bounding box of the given size at the page origin, and replaces
- * `ResizeObserver` with one the test can trigger. Both are removed by the shared test teardown.
- *
- * @param initialSize Size every element reports until `resize` is called.
- * @returns `resize`, which changes the reported size and notifies all active observers. Call it
- * inside `act`.
+ * `ResizeObserver` with one the test can trigger. The shared teardown removes both.
  */
 export function stubCanvasViewport(initialSize: ViewportSize) {
   let size = initialSize

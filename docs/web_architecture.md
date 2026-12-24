@@ -74,7 +74,7 @@ This app uses three practical levels of components:
 
 - Route/page components: `LoginPage`, `StationPage`, `JournalPage`, `MapPage`, `AccountPage`,
   `LeaderboardPage`
-- Layout components: `StationLayout`
+- Layout components: `AuthenticatedShell`, `StationLayout`
 - Feature/presentational components: map panels, station panels, building panel variants
 
 ### 4.2 Hooks
@@ -82,10 +82,11 @@ This app uses three practical levels of components:
 Hooks are the main unit of behavior:
 
 - `useSessionProfileState`: auth session lifecycle and account settings actions
-- `useStationState`: station/map snapshot loading, action handlers, selection state
+- `useStationState`: the station and map state, composed from `useStationSnapshot`,
+  `useMapSnapshot`, `useDueEventRefresh` and `useStationCommands` (section 8.2)
 - `useAuthSession`, `useStation`, `useJournalNotifications`: safe context accessors
 - `useNowMs`: the current time, re-read at a fixed interval while a component shows a live
-  countdown (the construction countdown of section 11.2)
+  countdown or live progress (section 8.2)
 - `useDialogFocus`: the keyboard behaviour of a dialog (focus on open, Tab kept inside, Escape,
   focus return), section 10.1
 
@@ -132,14 +133,15 @@ graph TD
 
     E --> F{hasSession}
     F -->|false| G["/login -> RouteErrorBoundary -> LoginPage"]
-    F -->|true| LU[LiveUpdatesProvider]
+    F -->|true| AS["AuthenticatedShell (lazy)"]
+    AS --> LU[LiveUpdatesProvider]
     LU --> H[StationProvider]
     H --> W[WalletProvider]
     W --> I[JournalNotificationsProvider]
     I --> J[StationLayout]
     J --> O[CatalogProvider]
     O --> AW[AwaySummaryDialog]
-    O --> RB[RouteErrorBoundary per page]
+    O --> RB["RouteErrorBoundary and Suspense per lazy page"]
     RB --> K["/station/* -> StationPage"]
     RB --> L["/journal -> JournalPage"]
     RB --> M["/map -> MapPage"]
@@ -159,7 +161,8 @@ completion banners are driven separately by journal polling after successful ref
 `journal` event of the live update stream. `LiveUpdatesProvider` wraps the whole shell, so one
 stream serves every page (section 7.11).
 `CatalogProvider` sits inside `StationLayout`, so the shell (navigation, logout, banners) shows
-at once and the catalog loads in parallel with the station; only the page waits for it.
+at once and the catalog loads in parallel with the station; only the page waits for it. It stays
+mounted from one page to the next, so the catalog loads once.
 `WalletProvider` sits inside `StationProvider`, because it loads the balances again each time the
 station's refresh revision rises (`snapshotRefreshRevision`, section 7.7).
 
@@ -172,11 +175,17 @@ Responsibilities:
 - Chooses route tree based on auth state
 - Shows "Starting Beltwork..." as a status line while the session bootstrap runs
 - Redirects `/` to `/station` or `/login`
-- Lists the shell pages in one table (`SHELL_PAGES`: path, name, page). Each one becomes a route
-  wrapped in its own `RouteErrorBoundary`, and a path under one of them gets the station
+- Lists the shell pages in one table (`SHELL_PAGES`: path, name, lazy page). Each one becomes a route
+  wrapped in its own `RouteErrorBoundary` and `Suspense`, and a path under one of them gets the station
   background instead of the login background
 - Wraps the login page in a `RouteErrorBoundary` and the whole app in `AppErrorBoundary`
 - Wires login actions (`startNowAsGuest`, `signIn`, `signInWithGoogleToken`)
+- Splits the code (`lazyPage`, `components/errors/lazyPage.ts`): each shell page is a chunk of its
+  own, and so is `components/station/AuthenticatedShell.tsx`, which holds the providers and the
+  layout around the pages. The login page is in the entry chunk and downloads none of them. With a
+  session, the current page downloads together with the shell, and the other pages two seconds later,
+  so a navigation usually shows its page at once. A page still downloading shows "Loading the <name>
+  page..." in its place, inside the shell. Section 10.1 says what a failed download shows
 
 ### 6.2 Station Route Surface
 
@@ -192,7 +201,8 @@ This intentionally rejects old nested sections like dashboard/factories/building
 `/journal` renders a dedicated `JournalPage` under the authenticated shell.
 
 - Fetches `GET /v1/journal/events`
-- Renders completed player-facing events with page-local filters and cursor pagination
+- Renders completed player-facing events with filters and cursor pagination, both held by
+  `useJournalEvents` (section 7.3)
 - Offers one type filter chip per type of the journal event type registry, in its order, and
   labels each entry with its type's label (`features/journal/journalEventTypes.ts`)
 - Uses page-local loading, empty, and error states
@@ -245,15 +255,14 @@ query parameter.
   live region (`aria-live="polite"`), so a screen reader announces each new banner, and each
   banner is a labelled group
 - The "While you were away" dialog (`components/station/AwaySummaryDialog.tsx`, roadmap item
-  `P8-02`). It sits inside `CatalogProvider`, next to the page, and on mount reads
-  `GET /v1/journal/away-summary`. When a summary waits, it marks it seen at once
+  `P8-02`). It sits inside `CatalogProvider`, next to the page, and on mount and each
+  time the tab becomes visible again reads `GET /v1/journal/away-summary`. When a summary waits, it marks it seen at once
   (`POST /v1/journal/away-summary/seen`), so it is shown once per return even if the page is
   reloaded, and shows a modal dialog with the time away, the number of journal entries, one section
   per kind (mining, construction, production, hub trips, deliveries, contracts closed, warnings,
   from `awaySummarySections` of `awaySummaryModel.ts`, in the catalog's names) and a link to the
   journal. An absence that left no journal entry and no closed contract shows nothing, and a failed
-  request shows nothing either. The dialog reads only on mount: an absence that a tab left open records
-  later is shown at the next load of the page. The completion banners seed their anchor with the
+  request shows nothing either. The completion banners seed their anchor with the
   newest entry when the shell mounts, so the entries of the absence already in the journal appear
   in the dialog and not as banners; an entry that the settle of the first reads writes after that
   seed can also appear as a banner. The dialog is modal for the keyboard (`useDialogFocus`,
@@ -371,6 +380,11 @@ Files:
   options, both read from the journal event type registry of `@beltwork/contracts`
   (`JOURNAL_EVENT_TYPE_REGISTRY`); an entry of a type the registry does not know is labelled
   `Archive`
+- `journalFilters.ts`: the default filters, which the journal page and the banners share, the date
+  range and importance options, and the text that sums up the active filters
+- `useJournalEvents.ts`: the journal page's filters and entries. It loads the first page again when
+  a filter changes, appends older pages without repeating an entry, and drops an answer that
+  belongs to earlier filters
 
 ## 7.4 API Client and Response Types
 
@@ -768,26 +782,33 @@ Lifecycle:
 
 ## 8.2 `useStationState`
 
-This hook is the gameplay read-model orchestrator.
+This hook is the gameplay read-model orchestrator. It composes four hooks, each in its own file of
+`hooks/`, and only `StationProvider` calls it:
 
-Owns:
+- `useStationSnapshot` holds the last station snapshot as one state, its first load and its refresh.
+- `useMapSnapshot` holds the last map snapshot, its first load and its refresh, and the selection.
+- `useDueEventRefresh` reloads the snapshots at the station's next change.
+- `useStationCommands` holds the station commands and their pending state.
 
-- Station data: `inventory`, `buildings`, `buildableBuildings`, `playerStation` (also exposed as
-  `playerAnchor`), `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `miningRig`,
-  `activeMiningOperations`,
+`useStationState` itself owns the order of a reload (the station, then the map), the refresh of the
+shell and the refresh revision.
+
+It exposes:
+
+- Station data: `inventory`, `buildings`, `buildableBuildings`, `playerStation`,
+  `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `miningRig`, `activeMiningOperations`,
   `stationStatus` (the constraint figures of the snapshot, `null` before the first one)
 - Map data: `mapSnapshot`, `mapEntities` (`toMapElements`: stations, hubs, asteroids), selection
   refs. It resolves no selected element: the cycler moves and is not one of `mapEntities`, so the
   map page places it at its own clock and resolves the selected element among its own elements
   (section 9.3)
 - Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
-  `isStationActionPending` (also exposed as `isBuildingPending`), `isShellRefreshPending`
+  `isStationActionPending`, `isShellRefreshPending`
 - Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
   `buildBuildingInSlot`, `upgradeBuildingById`, `cancelConstructionById` (cancel a running
   construction or upgrade), `discardInventoryGoods`, `startProductionInBuilding`,
   `stopProductionInBuilding`, `deployMiningRigToAsteroid` (start a mining operation),
   `recallMiningOperationById`, selection setters
-- Live clock: `uiNowMs`, the time that mining progress and factory cycle progress are drawn for
 - Refresh signal: `snapshotRefreshRevision` for shell-level observers
 
 Important behavior:
@@ -796,7 +817,7 @@ Important behavior:
 - Applies snapshot through `applyStationSnapshot`
 - Reconciles selected map element when map refresh changes entity set (`selectionOnMap`)
 - Station actions (build, upgrade, cancel, discard, start and stop production, start and recall mining) run
-  through one helper, `runStationCommand`, which marks an action pending, applies the station
+  through one helper of `useStationCommands`, which marks an action pending, applies the station
   snapshot the API answers and lets a failure reach the caller. The asteroid scan is called by the asteroid panel, which then calls
   `refreshMapSnapshot`.
 - Due-event refresh: the station snapshot carries `nextChangeAt` (`next_change_at` of the API),
@@ -814,21 +835,20 @@ Important behavior:
   phase end changes what the map shows, and a scanner that reaches a new level changes its scan
   area (decision D18); the hook does not know which building types scan, so any finish counts. A
   factory cycle end, a trade trip or a water instant reloads the station alone. The order matters,
-  here and for the refresh button (`refreshStationThenMap`): `GET /v1/station` settles the station
+  here and for the refresh button (`refreshSnapshots`): `GET /v1/station` settles the station
   and `GET /v1/map` does not, so the map read after it sees the scan area of a scanner upgrade that
   has just finished. A reload that fails is retried one second later. A reload that succeeds
-  stores a new `nextChangeAt`, new `buildings` and new `activeMiningOperations`, which restarts the
-  effect from the new snapshot.
+  stores a new station snapshot, which restarts the effect.
 - Least gap between due-event reloads: a new snapshot may hold a next change that is past for this
   browser when the browser clock is ahead of the server's (for a continuous factory job, a new
   cycle end at every reload). The hook remembers when its last due-event reload started, and the
   restarted effect waits until the next change and at least until one second after that start
-  (`dueEventRefreshDelayMs`, `STATION_DUE_REFRESH_MIN_GAP_MS`, also the retry delay). A past
+  (`dueEventRefreshDelayMs`, `DUE_REFRESH_MIN_GAP_MS`, also the retry delay). A past
   instant is thus reloaded at once when no reload ran in the last second, and the reloads come at
   most once a second, never one pair of requests per round trip.
-- Live progress tick: while any mining operation is active or any factory job runs, updates
-  `uiNowMs` every 250 ms, so the mining cards, map overlays and factory progress bars advance
-  between snapshots. The construction countdown has its own clock (`useNowMs`, section 11.2).
+- The state holds no clock, since every tick would render every reader of the context. What moves
+  between two snapshots reads `useNowMs` where it is drawn, every `LIVE_PROGRESS_TICK_MS` (250 ms):
+  each mining card, the running cycle of a factory, and the map while a rig or a freighter is out.
 - Increments a shared refresh revision after successful shell refreshes, due-event refreshes, and successful station actions
 
 ## 8.3 `usePollingFeed` and `useLiveFeed`
@@ -892,7 +912,8 @@ Core responsibilities:
   a ring around every asteroid that is `inScanRange` (`drawScanArea` and `drawScanRangeMarkers` of
   `pages/map/render/scanArea.ts`); the asteroid tooltip says whether it is in range
 - Mining overlays: each active mining operation drawn between the player station and its asteroid
-  for `uiNowMs` (`drawMiningOperationOverlays`)
+  at the page's 250 ms clock (`drawMiningOperationOverlays`), which runs while a rig or a freighter
+  is out
 - Hubs (roadmap item `P7-09`): each hub of the map snapshot drawn with the icon of its operator.
   The page reads the market feed (`useMarketFeed`, section 7.6), which loads the hubs, the trips
   and the wallet when the page opens, once for the whole page: the hub
@@ -904,8 +925,8 @@ Core responsibilities:
   the cycler (`drawFreighterTripOverlays` of `pages/map/render/freighterTrips.ts`, which shares
   `drawCraftOnRoute` of `mapCanvas.ts` with the rigs). Its position comes from the trip's times
   (`freighterLeg`, `freighterPosition`): out from the launch to the arrival, back from the arrival
-  to the return. The page moves it with a clock of its own (`useNowMs`, every 250 ms) while the
-  feed reports a trip that is not completed (`hasActiveFreighterTrip`)
+  to the return. The clock of the rigs moves it while the feed reports a trip that is not completed
+  (`hasActiveFreighterTrip`)
 - The Aldrin Cycler (roadmap item `P7-11`): the week's cycler of the map snapshot, placed with
   `placeCycler` at a clock of the page's own (`useNowMs`, every `CYCLER_TICK_MS`, 5 seconds, while
   the snapshot has a cycler), so it moves with no request. Its path is drawn under the entities,
@@ -983,13 +1004,16 @@ Core responsibilities:
 
 ## 9.5 `JournalPage`
 
-Journal history screen responsibilities:
+Journal history screen responsibilities (`pages/JournalPage.tsx` and `pages/journal/`):
 
-- Fetches completed journal events from the API
-- Renders newest-first event rows with localized timestamps
-- Maps backend importance (`info`, `important`, `warning`) to UI colors
-- Shows loading, empty, and error states
-- Owns history filters and pagination UI only; shell banners are separate
+- `JournalPage` reads its data from `useJournalEvents` (section 7.3) and shows the loading, empty
+  and error states. Its header sums up the active filters and says how many entries are shown
+- `JournalToolbar`: the filter chips by date range, importance and type, and the button that clears
+  them
+- `JournalEventList`: the entries, newest first, with localized timestamps and a color per
+  importance (`info`, `important`, `warning`), the skeleton shown while they load, and the button
+  that loads older entries, with its retry
+- The page shows the history only; the shell banners are separate
 
 ## 9.6 `MarketPage`
 
@@ -1125,7 +1149,7 @@ Contracts are late game (decision D30), so no objective names one. `FirstSession
 renders a given summary, for tests.
 
 `components/station/StationStatusBar.tsx` (roadmap item `P4-06`) shows the `stationStatus` of
-`useStationState`, the `status` of the last station snapshot, which `features/station/snapshotMapping.ts`
+`useStation`, the `status` of the last station snapshot, which `features/station/snapshotMapping.ts`
 maps to `StationStatusRow`: three gauges (`role="meter"`) for power demand against generation, heat
 produced against dissipation and storage use against capacity, the factories' speed with the
 reason they are slowed, and an alert while life support is dry or the station is over capacity,
@@ -1143,7 +1167,7 @@ in the mining docks panel and the asteroid panel. While the rig mines, it shows 
 asteroid had left just after the launch reserved its haul (`asteroidRemainingUnitsAtLaunch`),
 which mining does not lower, and always the mining rate its launch fixed
 (`miningRateUnitsPerMin`), when the current phase ends and when the rig is home, each as a
-countdown from `uiNowMs` and a clock time. Its progress maths (phase progress, live cargo, status
+countdown from the card's own clock (`useNowMs`) and a clock time. Its progress maths (phase progress, live cargo, status
 label) lives in `components/mining/miningOperationProgress.ts`.
 
 `components/mining/miningTrip.ts` (roadmap item `P5-06`) holds the trip maths, read from
@@ -1198,8 +1222,13 @@ on the console in development. Two boundaries use it:
   displayed." with a "Try again" button and a "Back to the station" link (none on the station page
   itself), while the shell around it keeps working. The routes share one position in the outlet, so
   React keeps a boundary's state from one page to the next: the boundary takes the path as its
-  `resetKey`, and opening another page clears the error.
-- `AppErrorBoundary` wraps the whole app and catches an error of the shell or a provider. Nothing
+  `resetKey`, and opening another page clears the error. When the code of the page could not be
+  downloaded (`PageLoadError`, typically a tab older than the last deployment, whose chunks are gone
+  from the server), the fallback says "The <name> page could not be loaded." and offers "Reload the
+  page" instead of a retry, because React and some browsers keep a failed import. The reload fetches
+  the new `index.html`, which the browser revalidates on every load.
+- `AppErrorBoundary` wraps the whole app and catches an error of the shell or a provider, a failed
+  download of the shell's chunk included. Nothing
   of the app is left to show, so its fallback offers "Reload the page".
 
 An error thrown in an event handler or a promise is not caught by a boundary: the code that awaits
@@ -1416,8 +1445,8 @@ the API refuses production until the building is built. Its parts:
   `cycleStartedAt` and `cycleFinishAt` for the live clock, list why the factory is not at full
   speed, and read the batch count.
 - `FactoryJobCard`: the current job, its status (running, blocked or batch complete), its cycle
-  count, the progress bar of the running cycle (the shared `components/ProgressBar.tsx`, drawn for
-  the hook's `uiNowMs`) and the button that stops the job or clears a completed batch.
+  count, the progress bar of the running cycle (the shared `components/ProgressBar.tsx`, drawn at
+  a clock that runs only with the cycle, `useNowMs`) and the button that stops the job or clears a completed batch.
 - `FactorySpeedNotice`: the one area that says why the factory is not at full speed. It lists the
   blocked reason of the job (`missing_inputs` with the inputs of one cycle the station lacks, or
   `storage_full`) and then the `slowdownReason` of the job (`low_power`, `too_hot`,
@@ -1590,7 +1619,8 @@ newer, and a source that is not a PNG (an LFS pointer) is skipped with a warning
 ## 14. State and Ownership Boundaries
 
 - Auth state ownership: `useSessionProfileState` (wrapped by `AuthSessionProvider`)
-- Gameplay read-model ownership: `useStationState` (wrapped by `StationProvider`)
+- Gameplay read-model ownership: `useStationState` and the hooks it composes (wrapped by
+  `StationProvider`)
 - Credits ownership: `WalletProvider` (balances) and `useWalletEntries` (ledger pages)
 - Route ownership: `App.tsx`
 - Shell/layout ownership: `StationLayout`
@@ -1704,8 +1734,8 @@ Typical tests include:
 ## 16.1 Add a New Authenticated Page
 
 1. Create a page component in `pages/`.
-2. Add an entry to `SHELL_PAGES` in `App.tsx` (path, name, page): the route, its error boundary
-   and the station background follow from it.
+2. Add an entry to `SHELL_PAGES` in `App.tsx` (path, name, `lazyPage` import): the route, its chunk,
+   its error boundary and the station background follow from it. Never import a page statically.
 3. Add nav link in `StationLayout` if user-facing.
 4. Reuse context hooks (`useAuthSession` / `useStation`) instead of duplicating fetch logic.
 5. Show its requests with `LoadingState`, `ErrorState` and `EmptyState` (section 10.1), and add a
@@ -1726,7 +1756,7 @@ Typical tests include:
 1. Extend `MapElement` and related types in `types/app.ts`.
 2. Add renderer entry in `pages/map/panels/entityRenderers.tsx`, and a case for the new type in
    `withMapEntityRenderer` (the compiler flags the missing case).
-3. Ensure `MapPage` receives entity data from `useStationState` and API parsing, and add the
+3. Ensure `MapPage` receives entity data from `useMapSnapshot` and API parsing, and add the
    type to `toMapElements` and `selectionOnMap` (`features/station/mapElements.ts`).
 4. Name its group in the keyboard list (`GROUP_BY_TYPE` of `pages/map/mapElementList.ts`, whose
    order is the order of the list; the compiler flags a missing group).

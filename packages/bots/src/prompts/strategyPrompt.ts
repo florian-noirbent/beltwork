@@ -13,7 +13,7 @@ import {
 } from './stationReport.js'
 import { dataBlock, hoursAndMinutes, utcMinute } from './text.js'
 
-/** The stable part of the strategy prompt: the task, the answer's fields and the game. */
+/** The stable part of the prompt. */
 export function strategySystemPrompt(catalog: GameCatalog): string {
   const { ai, play } = catalog.config.bots
   return [
@@ -43,22 +43,19 @@ export function strategySystemPrompt(catalog: GameCatalog): string {
   ].join('\n')
 }
 
-/** What one strategy call reads about the bot and its world. */
 interface StrategyPromptInput {
   readonly rules: GameRules
   readonly profile: BotProfileConfig
   readonly view: GameView
-  /** The latest journal entries, the newest first. */
+  /** Newest first. */
   readonly journal: readonly JournalEvent[]
   readonly memory: string
-  /** The default strategy of the bot's archetype. */
   readonly defaultPlan: BotStrategy
-  /** The strategy of the last session, or `null` for a new bot, which starts with the default. */
+  /** `null` for a new bot. */
   readonly previous: BotStrategy | null
   readonly endsAt: number
 }
 
-/** The part of the strategy prompt that changes: the bot, its station, the market, its memory. */
 export function strategyPrompt(input: StrategyPromptInput): string {
   const { rules, profile, view, journal, memory, defaultPlan, previous, endsAt } = input
   const events = [...journal]

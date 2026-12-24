@@ -12,12 +12,12 @@ import {
   weeklyBudgetPerDailyActivePlayer,
 } from './contracts.js'
 
-/** A fresh copy of the real `contracts.json`, as parsed JSON. */
+/** A fresh copy, as parsed JSON. */
 function realContracts(): object {
   return readRealRawConfig().contracts as object
 }
 
-/** The real file with the value at `path` replaced, validated: each issue as `path: message`. */
+/** Each issue as `path: message`. */
 function issuesWith(path: readonly PropertyKey[], value: unknown): string[] {
   const file = realContracts()
   setAt(file, path, value)

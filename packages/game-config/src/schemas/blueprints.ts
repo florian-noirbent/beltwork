@@ -11,7 +11,6 @@ import {
   textSchema,
 } from './common.js'
 
-/** One input or output line of a blueprint. */
 const blueprintItemSchema = z.strictObject({
   resource_id: idSchema,
   amount: positiveIntSchema,
@@ -21,7 +20,6 @@ const blueprintDefinitionSchema = z.strictObject({
   id: idSchema,
   name: textSchema,
   ...iconFieldsShape,
-  /** Building that runs the blueprint. */
   building_id: idSchema,
   description: textSchema,
   inputs: z.array(blueprintItemSchema).min(1, 'must list at least one input'),
@@ -30,40 +28,25 @@ const blueprintDefinitionSchema = z.strictObject({
   base_power_kw: nonNegativeNumberSchema,
   base_heat_hps: nonNegativeNumberSchema,
   unlock_prereqs: z.strictObject({
-    /** Minimum level of the building named by `building_id`. */
     building_level_min: positiveIntSchema,
   }),
 })
 
-/**
- * Largest value of a PostgreSQL `integer` (`int4`), the type of the cycle counts of
- * `factory_jobs` (`target_cycles`, `cycles_completed`).
- */
+/** The largest PostgreSQL `integer`, the type of the cycle counts of `factory_jobs`. */
 const MAX_INT4 = 2_147_483_647
 
-/**
- * Production rules that apply to every blueprint (ADR-0006). The player chooses continuous or
- * batch mode when starting a job, so a blueprint has no mode of its own.
- */
+/** See ADR-0006. */
 const blueprintGlobalRulesSchema = z.strictObject({
-  /** Building `level_scaling` stat that shortens a cycle. Every factory building scales it. */
+  /** Shortens a cycle. */
   speed_scaling_stat: idSchema,
-  /**
-   * Building `level_scaling` stat that raises the output of a cycle. A factory building that does
-   * not scale it has an output efficiency of 1.
-   */
+  /** Raises the output of a cycle. A building that does not scale it has an efficiency of 1. */
   efficiency_scaling_stat: idSchema,
-  /**
-   * Largest number of cycles a player may order for one batch job (ADR-0006, section 4). The
-   * production command refuses a larger batch. It is at most `MAX_INT4`, so that every batch
-   * target fits the `factory_jobs` columns.
-   */
+  /** Per batch job (ADR-0006, section 4). */
   max_batch_cycles: positiveIntSchema.max(MAX_INT4),
-  /** The cycle duration formula of ADR-0006, section 2, as text. Descriptive. */
+  /** Descriptive only (ADR-0006, section 2). */
   duration_formula: formulaTextSchema,
 })
 
-/** Schema of `gameconfig/blueprints.json`: the production graph. */
 export const blueprintsConfigSchema = z
   .strictObject({
     blueprints: z.array(blueprintDefinitionSchema),

@@ -3,10 +3,7 @@ import { BuildingPanelShell } from './BuildingPanelShell'
 import { PanelFigureList } from './status/PanelFigureList'
 import { heatFigures } from './status/stationPanelFigures'
 
-/**
- * The radiators: the station's heat against its dissipation and the heat factor (ADR-0007,
- * section 5). The next level shows the dissipation it adds.
- */
+/** See ADR-0007, section 5. */
 export function RadiatorsPanel({ data, context }: BuildingPanelProps) {
   const status = context.stationStatus
   return (

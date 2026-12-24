@@ -2,11 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { db, pool } from '../db/client.js'
 import { accounts, hubs } from '../db/schema.js'
 
-/**
- * Inserts a player row, with no station and no account.
- *
- * @returns The player's id.
- */
+/** With no station and no account. */
 export async function insertPlayer(): Promise<string> {
   const result = await pool.query<{ id: string }>(
     `insert into players (display_name, auth_type) values ('Ledger', 'guest') returning id`,
@@ -19,12 +15,8 @@ export async function insertPlayer(): Promise<string> {
 }
 
 /**
- * Inserts a system account at zero, on a hub row of its own: a `hub` or `contract` account belongs
- * to a hub (`accounts_hub_account_has_hub_chk`), and a hub has one account of each kind. The hub
- * has no commodity. Tests of the ledger use it so that they do not depend on the hub config.
- *
- * @param kind Kind of the account.
- * @returns The account's id.
+ * On a hub row of its own, since a `hub` or `contract` account belongs to a hub. The hub has no
+ * commodity.
  */
 export async function insertSystemAccount(kind: 'hub' | 'contract'): Promise<string> {
   const hubId = `ledger_test_hub_${randomUUID()}`

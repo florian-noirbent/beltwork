@@ -8,30 +8,19 @@ import type {
   PlayerLedgerEntry,
 } from './ports/ledger.js'
 
-/** Entries on one page of `GET /v1/wallet/entries`. */
 export const WALLET_ENTRIES_PAGE_SIZE = 50
 
-/** What a new player's wallet starts with. */
 type OpenPlayerWalletInput = {
   playerId: string
-  /** `starting_credits` of `gameconfig/new-station.json`, a whole number of at least zero. */
+  /** A whole number of at least zero. */
   startingCredits: number
-  /** Creation time of the player's station, the effective time of the grant. */
+  /** The creation time of the player's station. */
   effectiveAt: Date
 }
 
 /**
- * Opens the wallet and the transit account of a new player and pays the starting grant into the
- * wallet from the treasury, as one `starting_grant` transaction (ADR-0008, section 4). With a grant
- * of zero it posts nothing. The grant locks the treasury, a system account (ADR-0003, section 5,
- * step 6), so the creations of two players queue there for the rest of their transactions.
- *
- * @param ledger The ledger.
- * @param tx Transaction that creates the player's station.
- * @param input Player, grant and effective time.
- * @returns The accounts, the grant already in the wallet.
- * @throws Error when the grant is above zero and the world bootstrap has not created the
- *   treasury: the database is not playable yet.
+ * Creates the accounts of a new player and pays the starting grant from the treasury (ADR-0008,
+ * section 4). The grant locks the treasury, so the creations of two players queue there.
  */
 export async function openPlayerWallet<TTx>(
   ledger: Ledger<TTx>,
@@ -67,12 +56,6 @@ export async function openPlayerWallet<TTx>(
   }
 }
 
-/**
- * The body of `GET /v1/wallet`.
- *
- * @param accounts The player's accounts.
- * @returns The wallet balance and the credits in transit.
- */
 export function toWalletResponse(accounts: PlayerAccounts): WalletResponse {
   return {
     balance_credits: accounts.wallet.balance,
@@ -80,17 +63,7 @@ export function toWalletResponse(accounts: PlayerAccounts): WalletResponse {
   }
 }
 
-/**
- * Reads one page of a player's entries, newest first, and the cursor of the next one. It reads one
- * entry more than a page to know whether another page follows.
- *
- * @param ledger The ledger queries.
- * @param tx Transaction of the read.
- * @param accounts The player's accounts.
- * @param after The entry after which the page starts, or `null` for the first page.
- * @param encodeCursor Turns the last entry of a full page into the `next_cursor` of the response.
- * @returns The body of `GET /v1/wallet/entries`.
- */
+/** Reads one entry more than a page to know whether another page follows. */
 export async function readWalletEntriesPage<TTx>(
   ledger: LedgerQueries<TTx>,
   tx: TTx,

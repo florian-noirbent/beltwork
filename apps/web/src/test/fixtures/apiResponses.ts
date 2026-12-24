@@ -27,33 +27,16 @@ import { vi } from 'vitest'
 import type { z } from 'zod'
 
 /**
- * API response fixtures for web tests, built from the schemas of `@beltwork/contracts`.
- *
- * Every builder fills a valid body with defaults, applies the test's overrides and parses the
+ * API response fixtures, built from the schemas of `@beltwork/contracts`. Every builder parses its
  * result with the contract schema, so a fixture that the API could not send fails the test that
- * builds it. `routeResponse` wraps a body in the `Response` a route sends, again checked against
- * that route's schema for the status, and `requestErrorResponse` does the same for the errors any
- * request can get. `unvalidatedJsonResponse` skips the check: only tests of how the client
- * rejects a body that breaks the contract use it, together with `captureContractErrorLog`.
+ * builds it.
  */
 
-/**
- * Builds a stable entity id for fixtures, since response ids must be UUID-shaped.
- *
- * @param index A small number that tells the fixtures of one test apart.
- * @returns `00000000-0000-4000-8000-` followed by `index` in 12 hexadecimal digits.
- */
+/** Response ids must be UUID-shaped. */
 export function fixtureId(index: number): string {
   return `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`
 }
 
-/**
- * Makes a fixture builder for one schema.
- *
- * @param schema The contract schema of the body.
- * @param defaults A complete, valid body.
- * @returns A builder that merges overrides over the defaults and parses the result.
- */
 export function fixtureBuilder<Schema extends z.ZodType<object, object>>(
   schema: Schema,
   defaults: NoInfer<z.input<Schema>>,
@@ -61,7 +44,6 @@ export function fixtureBuilder<Schema extends z.ZodType<object, object>>(
   return (overrides = {}) => schema.parse({ ...defaults, ...overrides })
 }
 
-/** A guest profile. */
 const buildAuthProfile = fixtureBuilder(authProfileSchema, {
   id: fixtureId(1),
   display_name: 'Calm Prospector 0421',
@@ -71,12 +53,6 @@ const buildAuthProfile = fixtureBuilder(authProfileSchema, {
   google_linked_email: '',
 })
 
-/**
- * Builds the body of a successful sign-in, registration, link or settings request.
- *
- * @param profile Overrides of the default guest profile.
- * @returns `{ authenticated: true, profile }`, parsed with its schema.
- */
 export function buildAuthenticatedSession(profile: Partial<AuthProfile> = {}) {
   return authenticatedSessionResponseSchema.parse({
     authenticated: true,
@@ -84,7 +60,6 @@ export function buildAuthenticatedSession(profile: Partial<AuthProfile> = {}) {
   })
 }
 
-/** One inventory line. */
 export const buildInventoryItem = fixtureBuilder(stationInventoryItemSchema, {
   resource_key: 'water',
   amount: 100,
@@ -103,7 +78,7 @@ export const buildStationBuilding = fixtureBuilder(stationBuildingSchema, {
   next_level: null,
 })
 
-/** A continuous Metal Plating job running its first cycle, at full speed. */
+/** Metal Plating in its first cycle, at full speed. */
 export const buildFactoryJob = fixtureBuilder(stationFactoryJobSchema, {
   blueprint_id: 'refine_metal_plates',
   status: 'running',
@@ -116,8 +91,7 @@ export const buildFactoryJob = fixtureBuilder(stationFactoryJobSchema, {
 })
 
 /**
- * The next level of a placed building: level 2, costing 128 metals and 261 seconds, with no unmet
- * prerequisite, no constraint effect and no life support gate.
+ * 128 metals and 261 seconds, with no unmet prerequisite, constraint effect or life support gate.
  */
 export const buildBuildingNextLevel = fixtureBuilder(buildingNextLevelSchema, {
   level: 2,
@@ -129,8 +103,8 @@ export const buildBuildingNextLevel = fixtureBuilder(buildingNextLevelSchema, {
 })
 
 /**
- * The status of a station at full speed: a reactor that covers its demand, radiators that cover
- * its heat, storage a quarter full, water burning, and life support that allows factory level 2.
+ * At full speed, with storage a quarter full, water burning, and life support that allows factory
+ * level 2.
  */
 export const buildStationStatus = fixtureBuilder(stationStatusSchema, {
   power: { generation_w: 120_000, demand_w: 35_000, factor_permille: 1000 },
@@ -176,7 +150,7 @@ export const buildActiveMiningOperation = fixtureBuilder(activeMiningOperationSc
   travel_ms: 300_000,
 })
 
-/** A station with no building, one rig, no operation and the status of `buildStationStatus`. */
+/** No building, one rig and no operation. */
 export const buildStationSnapshotResponse = fixtureBuilder(stationSnapshotResponseSchema, {
   id: fixtureId(101),
   x: 140,
@@ -193,7 +167,6 @@ export const buildStationSnapshotResponse = fixtureBuilder(stationSnapshotRespon
   tier: { tier: 1, name: 'Outpost' },
 })
 
-/** A station on the map. */
 export const buildMapStation = fixtureBuilder(mapStationSchema, {
   id: fixtureId(101),
   x: 140,
@@ -202,7 +175,7 @@ export const buildMapStation = fixtureBuilder(mapStationSchema, {
   tier: 1,
 })
 
-/** An asteroid the player has not scanned. */
+/** Only its position is known. */
 export const buildUnscannedAsteroid = fixtureBuilder(unscannedMapAsteroidSchema, {
   id: fixtureId(401),
   x: 300,
@@ -211,7 +184,6 @@ export const buildUnscannedAsteroid = fixtureBuilder(unscannedMapAsteroidSchema,
   in_scan_range: true,
 })
 
-/** An asteroid the player has scanned. */
 export const buildScannedAsteroid = fixtureBuilder(scannedMapAsteroidSchema, {
   id: fixtureId(401),
   x: 300,
@@ -226,7 +198,6 @@ export const buildScannedAsteroid = fixtureBuilder(scannedMapAsteroidSchema, {
   scanned_at: '2026-03-12T17:00:00.000Z',
 })
 
-/** A hub on the map. */
 export const buildMapHub = fixtureBuilder(mapHubSchema, {
   id: 'ares_depot',
   name: 'Ares Freight Depot',
@@ -235,7 +206,7 @@ export const buildMapHub = fixtureBuilder(mapHubSchema, {
   y: 0,
 })
 
-/** A map with the default bounds and no station, hub or asteroid. */
+/** The default bounds and no station, hub or asteroid. */
 export const buildMapSnapshotResponse = fixtureBuilder(mapSnapshotResponseSchema, {
   world_bounds: { min_x: 0, max_x: 10000, min_y: 0, max_y: 10000 },
   stations: [],
@@ -246,12 +217,9 @@ export const buildMapSnapshotResponse = fixtureBuilder(mapSnapshotResponseSchema
 })
 
 /**
- * A small game catalog: four raw resources and two components, six building types and two
- * refinery blueprints, the second from refinery level 2. Some names differ on purpose from the id
- * written in title case (`water` is "Water Ice", `scanner_survey` is "Survey Array"), so a test
- * can tell a catalog name from a formatted id. `max_batch_cycles` is 50, not the 1000 of the game
- * config, so a test can tell the catalog's bound from a hard-coded one, and
- * `default_price_tolerance_permille` is 20, not the 10 of the game config, for the same reason.
+ * Some names differ on purpose from the id in title case (`water` is "Water Ice"), and
+ * `max_batch_cycles` and `default_price_tolerance_permille` differ from the game config, so a test
+ * can tell a catalog value from a hard-coded one.
  */
 export const buildCatalogResponse = fixtureBuilder(catalogResponseSchema, {
   resources: [
@@ -352,21 +320,12 @@ export const buildJournalEvent = fixtureBuilder(journalEventSchema, {
   occurred_at: '2026-03-12T15:45:49.000Z',
 })
 
-/** An empty last journal page. */
 export const buildJournalEventsResponse = fixtureBuilder(journalEventsResponseSchema, {
   events: [],
   next_cursor: null,
 })
 
-/**
- * Builds the response a route sends with a status, after checking the body against the schema the
- * route contract declares for that status.
- *
- * @param route The route contract, for example `apiRoutes.station.getStation`.
- * @param status A status the contract declares.
- * @param body The body, typed by the contract's schema for that status.
- * @returns A JSON `Response`.
- */
+/** Checks the body against the schema that the route declares for the status. */
 export function routeResponse<
   Route extends RouteContract,
   Status extends keyof Route['responses'] & number,
@@ -375,23 +334,12 @@ export function routeResponse<
   return unvalidatedJsonResponse(status, schema.parse(body))
 }
 
-/**
- * Builds the response of one journal page.
- *
- * @param page Overrides of the default empty last page.
- * @returns The `200` response of `GET /v1/journal/events`.
- */
 export function journalEventsPageResponse(page: Partial<JournalEventsResponse> = {}): Response {
   return routeResponse(apiRoutes.journal.listEvents, 200, buildJournalEventsResponse(page))
 }
 
 /**
- * Builds the response of an error any request can get (`requestErrorResponses`), such as a
- * `500 internal_error`, after checking the body against its schema.
- *
- * @param status A status of `requestErrorResponses`.
- * @param body The error body.
- * @returns A JSON `Response`.
+ * For the errors that any request can get (`requestErrorResponses`), checked against their schema.
  */
 export function requestErrorResponse<Status extends keyof typeof requestErrorResponses>(
   status: Status,
@@ -401,14 +349,7 @@ export function requestErrorResponse<Status extends keyof typeof requestErrorRes
   return unvalidatedJsonResponse(status, schema.parse(body))
 }
 
-/**
- * Builds a JSON response without any check, for tests of how the client rejects bodies that
- * break the contract.
- *
- * @param status The HTTP status.
- * @param body Any value, sent as JSON.
- * @returns A JSON `Response`.
- */
+/** For tests of how the client rejects bodies that break the contract. */
 export function unvalidatedJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -417,11 +358,8 @@ export function unvalidatedJsonResponse(status: number, body: unknown): Response
 }
 
 /**
- * Captures what the client writes to `console.error`, which is every `ApiContractError` it
- * throws. A test that sends a body that breaks the contract calls this first, to keep the test
- * output clean and to assert on what was logged.
- *
- * @returns The `console.error` spy. The shared test teardown restores it.
+ * Captures what the client writes to `console.error` for every `ApiContractError`. A test that
+ * sends a body that breaks the contract calls this first.
  */
 export function captureContractErrorLog() {
   return vi.spyOn(console, 'error').mockImplementation(() => undefined)

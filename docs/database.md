@@ -817,7 +817,8 @@ at its level with both instants cleared. No column stores the cost a job took: t
 computed from `gameconfig/buildings.json` ([ADR-0005](adr/0005-construction-rules.md)).
 Every read settles first, so no response shows such a row as `constructing` or `upgrading`. The
 station repository writes `status` from the aggregate (`stationBuildingStatus` of
-`@beltwork/domain`) and refuses to load a row whose `status` does not match its level and timer.
+`@beltwork/domain`) and refuses to load a row whose `status` does not match its level and timer
+(`apps/api/src/infra/station-building-rows.ts`).
 
 Key constraints:
 
@@ -1073,7 +1074,7 @@ wallet and transit balances, the inventory, the goods bought at a hub on a trip 
 completed and the paid building levels, at the `base_value_credits` of the config.
 
 - The settle writes the row last in its transaction, from the state it saved, under the station
-  lock: every read that settles, every command and every wake updates it. The creation of a station
+  lock: every read that settles, every command and every wake updates it when a value changed. The creation of a station
   writes its first row in the same transaction.
 - The world bootstrap counts every row again from the stored rows of its station, in batches of 500
   stations, and inserts the missing rows (section "Row locks", "Stored net worth"). A change of
@@ -1098,16 +1099,16 @@ Key constraints:
   `net_worth` is the sum of the four parts, saturated at `Number.MAX_SAFE_INTEGER` as the calculator
   saturates
 
-| Column                    | Type          | Description                                                                                                                             |
-| ------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `station_id`              | `uuid`        | The station.                                                                                                                            |
-| `player_id`               | `uuid`        | The station's player, as in `stations.player_id`.                                                                                       |
-| `net_worth`               | `bigint`      | The sum of the four parts.                                                                                                              |
-| `credits`                 | `bigint`      | The wallet and transit balances.                                                                                                        |
-| `inventory_credits`       | `bigint`      | The inventory at the base values.                                                                                                       |
-| `freighter_cargo_credits` | `bigint`      | The goods bought at a hub that are on a freighter, at the base values.                                                                  |
-| `buildings_credits`       | `bigint`      | Every paid level of every building, at the base values of its construction cost.                                                        |
-| `updated_at`              | `timestamptz` | The instant of the station state the row counts: the settle instant, which equals `stations.last_simulated_at` when the row is written. |
+| Column                    | Type          | Description                                                                      |
+| ------------------------- | ------------- | -------------------------------------------------------------------------------- |
+| `station_id`              | `uuid`        | The station.                                                                     |
+| `player_id`               | `uuid`        | The station's player, as in `stations.player_id`.                                |
+| `net_worth`               | `bigint`      | The sum of the four parts.                                                       |
+| `credits`                 | `bigint`      | The wallet and transit balances.                                                 |
+| `inventory_credits`       | `bigint`      | The inventory at the base values.                                                |
+| `freighter_cargo_credits` | `bigint`      | The goods bought at a hub that are on a freighter, at the base values.           |
+| `buildings_credits`       | `bigint`      | Every paid level of every building, at the base values of its construction cost. |
+| `updated_at`              | `timestamptz` | The settle instant of the last change of the row.                                |
 
 ### `domain_events`
 
@@ -1466,7 +1467,7 @@ priced at commit, or the Aldrin Cycler of a contract week
 The rows are station-owned: the station lock covers them. The trip commit of roadmap item `P6-05`
 inserts the trips to hubs, and the delivery commit of `P6-18` inserts the trips to the cycler.
 Everything but `phase` is fixed at commit. The station repository
-(`apps/api/src/infra/station.repository.ts`) loads every trip of the station that is not
+(`apps/api/src/infra/station-trade-trips.ts` holds its trip queries) loads every trip of the station that is not
 `completed`, with its lines, into the station aggregate, and its save writes `phase` when the
 settle moves it: to `returning` at `arrive_at`, when it posts the `transit_release` of what the
 trip left in transit (net sale proceeds or the delivery reward), dated `arrive_at`, and to

@@ -126,11 +126,7 @@ describe('toMapCycler', () => {
   })
 })
 
-/**
- * Builds the services of a map read on a database client that counts the queries it sends.
- *
- * @returns The services and a function that returns the number of queries sent so far.
- */
+/** On a database client that counts the queries it sends. */
 function countingServices() {
   let queryCount = 0
   const countingDb = drizzle({
@@ -154,7 +150,7 @@ const SCANNED_COUNT = 300
 /** Rows per insert, well under the PostgreSQL limit of 65,535 parameters per statement. */
 const INSERT_CHUNK = 500
 
-/** Position of the row at `index` on a 100 by `count / 100` grid with a step of 50 map units. */
+/** On a 100 by `count / 100` grid with a step of 50 map units. */
 function gridPoint(index: number) {
   return { x: (index % 100) * 50, y: Math.floor(index / 100) * 50 }
 }
@@ -166,10 +162,8 @@ async function insertInChunks<Row>(rows: Row[], insert: (chunk: Row[]) => Promis
 }
 
 /**
- * Seeds 500 players with a station each, 2,000 live asteroids and 10 depleted ones, and scans of
- * the first 300 live asteroids by the first player.
- *
- * @returns The id of the first player, the reader of the tests.
+ * 500 players with a station each, 2,000 live asteroids and 10 depleted ones. The first player has
+ * scanned the first 300.
  */
 async function seedLargeWorld(): Promise<string> {
   const { db } = createTestServices()
@@ -217,19 +211,15 @@ async function seedLargeWorld(): Promise<string> {
   return reader.id
 }
 
-/**
- * Creates the contract week of the test clock, as the bootstrap would, so that the map's cycler
- * reader finds its row and creates nothing.
- */
+/** As the bootstrap would, so that the map's cycler reader creates nothing. */
 async function seedCurrentWeek(): Promise<void> {
   await insertIssuingHubs()
   await ensureTestWeek(weekOf(TEST_CLOCK_START.getTime()))
 }
 
 /**
- * The statements of a map read whose contract week has a row: one query each for the stations, the
- * asteroids and the scan area, and for the cycler the `begin`, the read of the week and the
- * `commit` of its transaction.
+ * One query each for the stations, the asteroids and the scan area, and for the cycler the `begin`,
+ * the read of the week and the `commit`.
  */
 const QUERIES_PER_MAP_READ = 6
 

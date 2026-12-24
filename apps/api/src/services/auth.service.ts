@@ -2,7 +2,7 @@ import type { AuthProfile } from '@beltwork/contracts'
 import { and, eq } from 'drizzle-orm'
 import { playerIdentities, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
-import { recordPlayerConnection } from '../infra/player-connections.js'
+import { isConnectionRecorded, recordPlayerConnection } from '../infra/player-connections.js'
 import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
 import { isUniqueViolation, throwOnUniqueViolation } from '../utils/postgres-errors.js'
@@ -33,10 +33,6 @@ type AuthRequest = {
 /**
  * Reads the session token of a request: the value of the session cookie, if its signature is
  * valid. The token is not looked up: it may be unknown, revoked or expired.
- *
- * @param services App services, for the cookie's name and secret.
- * @param request The request's headers.
- * @returns The token, or `null`.
  */
 export function sessionTokenOfRequest(services: AppServices, request: AuthRequest): string | null {
   const cookies = parseCookies(request.headers.cookie)
@@ -47,54 +43,19 @@ export function sessionTokenOfRequest(services: AppServices, request: AuthReques
 }
 
 /**
- * Finds the active session of a request's signed cookie, and writes nothing: the check of a
- * session outside a request of the browser. The heartbeat of a live update stream uses it
- * (ADR-0014), since a heartbeat is the server's own timer and not a connection of the player
- * (ADR-0011, section 4). A route authenticates with `resolveAuth`.
- *
- * @param services App services.
- * @param request The request's headers.
- * @returns The session and its player, or `null` when the cookie is missing or forged, or its
- *   session is unknown, revoked or expired.
- */
-export async function findRequestSession(
-  services: AppServices,
-  request: AuthRequest,
-): Promise<ResolvedAuthSession | null> {
-  const sessionToken = sessionTokenOfRequest(services, request)
-  if (!sessionToken) {
-    return null
-  }
-  return findActiveSessionByToken(services, sessionToken)
-}
-
-/**
  * The authentication step of every route that reads a session: finds the active session of the
- * request's signed cookie (`findRequestSession`), and records the request as a connection of its
- * player. Every
- * authenticated route runs it before its own work (`requireSession`), so the writes below happen
- * in statements of their own, before the request's transaction, while no lock is held (ADR-0011,
- * section 10):
- *
- * - the player's connection is recorded (`recordPlayerConnection`): `players.last_seen_at`, at most
- *   once per `LAST_SEEN_THROTTLE_SECONDS` unless the UTC day changed, and the connection-day row of
- *   the day when the day is new. Guests are recorded too. A request that comes more than
- *   `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` after the stored `last_seen_at` is a return after an
- *   absence, and sets `players.away_since` for the "While you were away" summary. When the absence
- *   was long enough to hide the player's station, the station returns to the map in the same
- *   transaction (`returnHiddenStation`), so the request already sees it there.
- *
- * A request without a valid session writes nothing.
- *
- * @param services App services.
- * @param request The request's headers.
- * @returns The session and its player, or `null`.
+ * request's signed cookie, and records the request as a connection of its player, before the
+ * request's own transaction, while no lock is held (ADR-0011, section 10). Most requests come within
+ * `LAST_SEEN_THROTTLE_SECONDS` of the last recorded connection and run only the session query. The
+ * others record the connection (`recordPlayerConnection`), which first returns a hidden station to
+ * the map (`returnHiddenStation`), so the request already sees it there.
  */
 export async function resolveAuth(
   services: AppServices,
   request: AuthRequest,
 ): Promise<ResolvedAuthSession | null> {
-  const sessionRow = await findRequestSession(services, request)
+  const sessionToken = sessionTokenOfRequest(services, request)
+  const sessionRow = sessionToken && (await findActiveSessionByToken(services, sessionToken))
   if (!sessionRow) {
     return null
   }
@@ -105,10 +66,14 @@ export async function resolveAuth(
     throttleSeconds: services.env.LAST_SEEN_THROTTLE_SECONDS,
     minAbsenceSeconds: services.env.AWAY_SUMMARY_MIN_ABSENCE_SECONDS,
   }
+  const session = { sessionId: sessionRow.sessionId, playerId: sessionRow.playerId }
+  if (isConnectionRecorded(sessionRow.playerLastSeenAt, connection)) {
+    return session
+  }
   if (!(await returnHiddenStation(services, connection))) {
     await recordPlayerConnection(services.db, connection)
   }
-  return sessionRow
+  return session
 }
 
 export async function loadAuthProfile(
@@ -268,12 +233,6 @@ export async function resolvePlayerForGoogleSignIn(
 
 /**
  * Links a Google identity to a player.
- *
- * @param services App services.
- * @param playerId Player to link.
- * @param claims Verified claims of the Google ID token.
- * @returns `linked`, or `already_linked` when the identity was already the player's.
- * @throws ApiError `google_identity_in_use` when another player has the identity.
  */
 export async function linkGoogleIdentityToPlayer(
   services: AppServices,

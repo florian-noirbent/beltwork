@@ -65,7 +65,9 @@ The reasons behind the main design choices are recorded as Architecture Decision
 
 - `packages/game-config` (`@beltwork/game-config`): Zod schemas, the typed `GameCatalog`,
   cross-file reference checks and the loader for `gameconfig/*.json`. Used by the API. It may
-  import only `zod` and Node built-ins (enforced by ESLint) and holds no game rules.
+  import only `zod` and Node built-ins (enforced by ESLint) and holds no game rules. The reference
+  rules are in `src/rules/`, one module per subject, and `src/references.ts` lists them in the order
+  they run.
 - `packages/bots` (`@beltwork/bots`): how a bot player behaves: its prompts, its strategy and the
   rules that play it. It has no I/O: the bots process gives it the game API, the language model, the
   clock and the recorder through the ports of `src/ports.ts` (section 4.23).
@@ -227,8 +229,8 @@ State is managed through `StationProvider` / `useStationState`:
   (or a later one that is already past) is in the snapshot. A reload runs at once unless another
   one started less than a second before, in which case it waits for that second to pass
   (`docs/web_architecture.md` section 8.2).
-- While a mining operation is active or a factory job runs, a 250 ms tick (`uiNowMs`) advances
-  the displayed progress.
+- While a mining operation is active or a factory job runs, the components that show its progress
+  advance it on a 250 ms clock of their own (`useNowMs`), outside the shared state.
 - Successful shell refreshes, due-event refreshes, and station actions increment a shared refresh revision.
 - Shell-wide completion banners poll the journal endpoint after those refreshes, and at each
   `journal` event of the live update stream, and show new journal entries for 8 seconds.
@@ -465,10 +467,9 @@ may write:
    happened in between and the station's wake row (section 6). A command (build, upgrade, cancel, discard, start or
    stop production, mining launch or recall) answers with the same snapshot, built after its command in the same
    transaction.
-2. `readActiveMiningOperations` reads the station's mining operations that have not completed,
-   oldest first, with the asteroid positions for the progress of a return and the player's latest
-   scan of each asteroid. Since roadmap item `P5-09` the operations are also part of the aggregate,
-   which step 1 settles, so this read sees each operation in the phase it has at the clock time.
+2. `readActiveMiningOperations` takes the operations that have not completed from the settled
+   aggregate, oldest first, and reads the asteroid positions, for the progress of a return, and the
+   player's latest scan of each asteroid in one query.
 3. `toStationSnapshot` (`application/station-snapshot.ts`) maps the settled aggregate to the contract:
    inventory lines sorted by resource key in code unit order, buildings in slot order with
    `status` (`constructing` at level 0, `upgrading` or `idle`), `upgrade_started_at` and
@@ -749,6 +750,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `TEST_CLOCK_ENABLED` (`true` or `false`, default `false`) gives the API the test clock of the
   end-to-end stack (section 4.10); it is refused in production and unless `RUN_WORKER_IN_PROCESS`
   resolves to `true`.
+  `DB_STATEMENT_TIMEOUT_MS` (default 30000), `DB_LOCK_TIMEOUT_MS` (10000),
+  `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` (30000) and `DB_CONNECTION_TIMEOUT_MS` (10000) limit the
+  shared database pool (section 4.14); `0` turns one off.
   `IDEMPOTENCY_KEY_RETENTION_HOURS` (a whole number of hours, default 24) is how long the response
   of an idempotent command is kept for its key (section 4.17).
   `LAST_SEEN_THROTTLE_SECONDS` (a whole number of seconds, default 300) is the least time between
@@ -903,7 +907,8 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   (a remote server, a Unix socket, no host) unless `--force` is given. `db:reset` prints the
   target database and host before dropping it. The API image does not contain it.
 - Commands, thin entry points in `src/scripts` over the functions above. `runScript`
-  (`scripts/run-script.ts`) gives each one the environment, the database and a catalog loader,
+  (`scripts/run-script.ts`) gives each one the environment, the database (a pool without the
+  timeouts of section 4.14, since a migration may run for long) and a catalog loader,
   prints its summary lines, closes the pool, and on failure prints the error and exits with code
   1:
 
@@ -1323,7 +1328,11 @@ the market and contract rules; the table below lists every module.
 | `src/station/level-effects.ts`       | `buildingLevelEffects` (`P4-06`): the stats that a building type gives (`BUILDING_LEVEL_EFFECT_KINDS`: supplied generation, dissipation, storage capacity, factory level gate, rig cargo) at a current level and at the next one, computed by the same functions as the station rules, for the next level of the station snapshot.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/station/factory.ts`             | The factory job (`FactoryJob`: `pending`, `running` with its `FactoryCycle`, `blocked` with its reason, `completed`) and the rules of ADR-0006: `factoryCycleDurationMs`, `factoryOutputPermille`, `cycleOutput` (whole units and the remainder in thousandths), `factoryStartBlocker`, `assertFactoryJob` and `removeUnrunnableFactoryJobs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `src/station/production.ts`          | The production commands of ADR-0006, section 7: `startFactoryJob` (checks the building, the blueprint, the level and the batch size, replaces any job as if it were stopped, and places the new one as `pending`) and `stopFactoryJob` (removes the job and gives back the inputs of a running cycle). Each returns the new state or a refusal with the API error code.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `src/station/factory-floor.ts`       | `FactoryFloor`, the mutable working copy of a station's jobs and inventory, with its storage capacity, the storage use of its amounts and the burn of its consumed resources, on which both factory terms and the fast path run the steps of an instant, and which observes the constraint conditions of the fast path (`observeConditions`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `src/station/factory-floor.ts`       | `FactoryFloor`, the mutable working copy of a station's factories, on which both factory terms and the fast path run the steps of an instant. It completes and starts cycles, applies the station factor and observes the constraint conditions of the fast path (`observeConditions`). The `floor-*.ts` modules below are its parts, and nothing else uses them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `src/station/floor-inventory.ts`     | `FloorInventory`: the amounts of the floor in an array indexed by resource, and whether they are over the storage capacity.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/station/floor-burn.ts`          | `FloorBurn`: the continuous consumption of the floor, with its remainders, the instant it has burned to and the next instant at which consumption changes the station.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/station/floor-efficiency.ts`    | `FloorEfficiency`: the factors of `stationEfficiency` on the floor, from the load of every building in each of its states, which it computes once.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `src/station/floor-job.ts`           | `FloorJob`, the mutable copy of one factory job, and the conversions from and to a `FactoryJob`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/station/terms/*.ts`             | The terms: `waterConsumptionTerm` (`water-consumption.ts`), which burns water continuously and reports the dry and fits instants; `upgradeCompletionTerm` (`upgrade-completion.ts`), which completes a construction or an upgrade at its `finishAt`; `factoryCycleEndTerm` (`factory-cycle-end.ts`), which adds the outputs of a cycle at its end and has the fast path; `miningPhaseEndTerm` (`mining-phase-end.ts`), which ends the phases of the mining operations and adds the cargo of a rig that comes home, in the same step as the cycle ends; `tradeTripTerm` (`trade-trip.ts`), which releases a trade trip's proceeds at its `arriveAt` and delivers its goods at its `returnAt` (`P6-13`), in the same step after the mining term; `factoryStartPassTerm` (`factory-start-pass.ts`), which starts or blocks factory jobs in slot order; `stationFactorTerm` (`station-factor.ts`, step `station_factor`, `P4-04`), which fixes the duration of every cycle that started at the instant with the station efficiency factor; `stationConditionsTerm` (`station-conditions.ts`, step `conditions`, `P4-07`), which opens, clears and closes the condition records of the journal and writes their entries. |
 | `src/station/journal.ts`             | `StationJournalEntry`, what the simulation reports for the player's journal: `building_construction_completed` and `building_upgrade_completed`, each dated at its finish, the mining entries of `MiningJournalEntry`, dated at their phase end, `trade_trip_arrived` and `trade_trip_returned` for a trip to a hub and `delivery_trip_arrived` and `delivery_trip_returned` for a trip to the cycler (`P6-17`), dated at a trip's `arriveAt` and `returnAt`, and the factory entries `factory_batch_finished`, dated at the end of a batch's last cycle, and `factory_blocked`, dated at the start pass that blocked a job (`P3-07`), and the constraint entries of `P4-07`, `station_throttled`, `storage_over_capacity`, `resource_dry` and `station_condition_cleared`, dated at the instant a condition begins and at the end of its hold.                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/station/conditions.ts`          | The condition records of `P4-07`: `STATION_CONDITION_HOLD_MS`, `STATION_CONDITION_KINDS`, `stationConditionKey`, `observeStationConditions` (the conditions that hold in a state), `StationConditionWatch`, which opens, continues, clears and closes the records and writes their entries, and `assertStationConditionRecords`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -1429,10 +1438,11 @@ the market and contract rules; the table below lists every module.
   reported by `nextChangeAt` as due at `lastSimulatedAt`. The fast path of the cycle end term
   replays a run of cycle ends on one `FactoryFloor`, which holds the inventory as an array indexed
   by resource, burns water between two cycle ends and applies the station factor at each start
-  (`applyStationFactor`). The floor sums the loads of the factor once and skips the factor while
-  it would be full speed with each job's building at its larger load and the generators and life
-  support are supplied, and gives the floor while life support is dry. Below full speed it keeps
-  the factor of the last combination of running jobs and supplied generators, and each job the duration of its last factor. 30 days of a refinery
+  (`applyStationFactor`). The floor computes the load of each building once and skips the factor
+  while it would be full speed with each job's building at its larger load and the generators and
+  life support are supplied, and gives the efficiency floor while life support is dry. Otherwise it
+  keeps the factor of each combination of running jobs and supplied generators that it has met, and
+  each job keeps the duration of its last factor. 30 days of a refinery
   feeding an assembler that takes water, with a reactor and life support burning it and radiators
   that keep the factor at full speed, settle in about 13 ms at level 1 and 32 ms at level 10, and
   in about 38 ms at level 10 with radiators at level 7, which hold the factor at 937
@@ -1770,13 +1780,18 @@ needs.
   amount: a row with a remainder of zero has no entry in `consumptionRemainders`. A
   building's `upgrade` is stored in `upgrade_started_at` and `finish_at`, and its `status`
   column is written from `stationBuildingStatus`; `load` refuses a row whose `status` is not the
-  one the aggregate gives it, or that stores only one of the two instants. The job of a building
+  one the aggregate gives it, or that stores only one of the two instants
+  (`infra/station-building-rows.ts` maps the building rows). The job of a building
   is one `factory_jobs` row (`infra/factory-job-rows.ts` maps a job to its columns and back: the
   cycle columns of a `running` job, the `blocked_reason` of a `blocked` one, and the remainders as
   a JSON object). It loads every job as stored, also one whose blueprint the config no longer
   runs, since removing it is a game rule that the settle applies; it refuses a job row whose
   building is not the station's, and, through `assertStationState`, a job of a building under
-  construction. `save` writes only what differs between `loaded` and `next`: the station row when
+  construction. The class keeps the queries of every table but those of the trips:
+  `infra/station-trade-trips.ts` loads and saves the trips and posts their credits, and
+  `infra/station-successor.ts` holds every check of `next` against `loaded`, as pure functions.
+  The saves of buildings, jobs, inventory and mining operations find their deletes, updates and
+  inserts with `diffByKey` (`infra/diff-by-key.ts`). `save` writes only what differs between `loaded` and `next`: the station row when
   `lastSimulatedAt` moved, then building deletes, updates and inserts, then job deletes, updates
   and inserts (a new job of a building updates the row of the job it replaces, and the job of a
   deleted building goes with it by cascade), then, when the condition records changed, a delete of
@@ -1816,7 +1831,9 @@ needs.
   table refuses each row its checks forbid. Its mining tests load the active operations with
   their template, check which operation rows a phase end, a completion and a launch write, and
   check that a save that drops an operation or changes its launch is refused.
-  `infra/factory-job-rows.test.ts` tests the mapping without a database.
+  `infra/factory-job-rows.test.ts` tests the mapping without a database, and so do
+  `infra/station-building-rows.test.ts` for the building rows, `infra/station-successor.test.ts`
+  for the checks before a save and `infra/diff-by-key.test.ts` for the diff.
   `infra/station.repository.trips.test.ts` loads active trips and balances,
   saves a phase with its release dated at the arrival, checks every refusal above and the checks
   of the trip tables, and `services/trade-trip-settle.test.ts` runs trips through the settle with
@@ -1961,6 +1978,15 @@ also gives every new connection an `error` listener, for the time a transaction 
 `pg` reports the failure to the query in progress, or refuses the next query on that connection,
 and the pool discards the connection when it is released. `db/pool-errors.test.ts` terminates
 real backends, idle and checked out, and checks that the pool serves the next query.
+
+**Database timeouts.** The shared pool (`db/client.ts`) sets `statement_timeout`, `lock_timeout` and
+`idle_in_transaction_session_timeout` on its connections, and limits the wait for a connection
+(`DB_*_TIMEOUT_MS`), so a stuck statement, lock or transaction cannot hold the pool for ever. A
+timeout is a failed query: its transaction rolls back, a route answers `500 internal_error` with a
+log line, and an event handler is retried by the retry policy (section 4.10). An event that times
+out on the station lock, before it is claimed, counts no attempt and runs again at a later poll.
+The scripts, the `LISTEN` connection and the bots' leader lock use connections of their own, without
+these timeouts.
 
 ### 4.15 Ledger and Wallet
 
@@ -2248,8 +2274,9 @@ instant of Sunday that commits after a creation at the boundary).
 | HTTP        | `routes/contract.routes.ts`, `routes/trade.routes.ts`                                                                       | `GET /v1/contracts`, `GET /v1/contracts/:contractId/leaderboard`, `POST /v1/contracts/quotes`, and `POST /v1/trade/trips` with the destination `cycler`.                                                                                                                                                                                                                                                    |
 
 **Connections (D32).** A connection is a request with a valid session, a read as much as a
-command. `resolveAuth` runs before the route's own work and, after it has found the session, calls
-`recordPlayerConnection` with the clock's time: one statement of its own, outside any transaction
+command. `resolveAuth` runs before the route's own work. Its session query also reads
+`players.last_seen_at`, so a request within the throttle below runs nothing else
+(`isConnectionRecorded`). Any other request calls `recordPlayerConnection` with the clock's time: one statement of its own, outside any transaction
 of the request and while no lock is held. It sets `players.last_seen_at` to
 `greatest(last_seen_at, now)` when the stored value is unset, older than
 `LAST_SEEN_THROTTLE_SECONDS` or in an earlier UTC day, and in the same statement inserts the
@@ -2466,9 +2493,9 @@ chat only when the stream opens or when that id shows that it missed a message.
 | Contracts | `packages/contracts/src/stream.ts`             | The route (`apiRoutes.stream.open`, a `stream` route on the `stream` budget), `streamEventSchemas` and `429 stream_limit_reached`.                                                                                                                                                                                                                                                                 |
 | Adapters  | `infra/live-update-channel.ts`                 | The channel `beltwork_live_updates`, its JSON payloads (`encodeLiveUpdate`, `decodeLiveUpdate`) and `notifyLiveUpdate`, a `pg_notify` in the caller's transaction. `DrizzleStationJournal.append` sends `journal` for the player; `postChatMessage` sends `chat` with the message.                                                                                                                 |
 | Adapters  | `infra/live-update-listener.ts`                | `PgLiveUpdateListener`: a dedicated `pg.Client`, outside the pool, that runs `LISTEN` when the first stream opens, hands each decoded notification on, and reports a lost connection once (`live_update_listener_lost`); the next opening connects again. It probes the connection with `SELECT 1` every `LIVE_UPDATE_LISTENER_PROBE_MS` (30 seconds), and a probe that fails or is late loses it. |
-| HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, their limits, the heartbeat that checks each session again, `journal` to the player's streams, `chat` to all, with `is_own` true for its author only.                                                                                                                       |
+| HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, by player, their limits, the one heartbeat timer that checks all sessions with one query, `journal` to the player's streams, `chat` to all, with `is_own` true for its author only.                                                                                         |
 | HTTP      | `http/server-sent-events.ts`                   | The wire format (`formatStreamEvent`, `formatStreamComment`, `formatStreamRetry`) and `sendEventStream`, which answers with the event stream headers.                                                                                                                                                                                                                                              |
-| Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSession`, then `LiveUpdateStreams.open`, with `findRequestSession` on the same cookie as the heartbeat's check.                                                                                                                                                                                                                                                          |
+| Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSession`, then `LiveUpdateStreams.open`.                                                                                                                                                                                                                                                                                                                                 |
 | Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` stops the polls of a feed while the stream is open (the world chat uses it) (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                                                      |
 
 **Delivery.** A notification is sent in the transaction of the write, so it is delivered when the
@@ -2479,10 +2506,11 @@ when its first stream opens, so the worker and most tests never do.
 **Lifecycle of a stream.** The route authenticates the cookie (`401`), the origin check and the
 `stream` rate-limit budget run before it (section 4.7), and `LiveUpdateStreams.open` refuses a
 stream over `STREAM_MAX_PER_PLAYER` or `STREAM_MAX_TOTAL` (`429 stream_limit_reached`). The stream
-starts with `retry: 5000` (`STREAM_RETRY_MS`). Every `STREAM_HEARTBEAT_MS` it sends a comment and
-checks the same cookie again with `findRequestSession`, which reads the session and records no
-connection of the player (a connection is a request of the browser, section 4.18); it
-closes when the session is gone or is another one, or when the check fails. It also closes when
+starts with `retry: 5000` (`STREAM_RETRY_MS`). Every `STREAM_HEARTBEAT_MS`, while any stream is
+open, one timer sends each stream a comment and checks all their sessions with one query
+(`findActiveSessionIds`), which records no connection of the player (a connection is a request of
+the browser, section 4.18). A stream closes when its session is revoked, expired or deleted, or when
+the check fails. It also closes when
 the browser leaves, when the listener loses its connection (the notifications sent meanwhile are
 lost, and the browser loads its data again when it opens a new stream), and when the server closes
 (`preClose`).

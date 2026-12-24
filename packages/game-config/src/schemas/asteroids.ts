@@ -9,25 +9,22 @@ import {
   textSchema,
 } from './common.js'
 
-/** Tolerance on the sum of a composition, to absorb floating point error in the JSON values. */
+/** Absorbs the floating-point error of the JSON values. */
 const COMPOSITION_SUM_TOLERANCE = 1e-6
 
 /**
- * The building stats that mining reads by name. A rig mines at the rig's
- * `mining_speed_units_per_min` times the `mining_rate_stat` of the docks at their level times the
- * asteroid template's `yield_multiplier` (roadmap item `P5-02`). It carries the `rig_cargo_stat` of
- * the docks at their level, rounded down to a whole unit.
+ * The stats of the mining docks that mining reads. The mining rate is the rig's speed times
+ * `mining_rate_stat` times the asteroid's `yield_multiplier`.
  */
 const miningRulesSchema = z.strictObject({
-  /** Building `level_scaling` stat that gives the number of rigs a station can run. */
+  /** The number of rigs a station can run. */
   rig_slot_stat: idSchema,
-  /** Building `level_scaling` stat that multiplies the mining speed of the docks' rig. */
   mining_rate_stat: idSchema,
-  /** Building `level_scaling` stat that gives the units the docks' rig carries home at most. */
+  /** The units a rig carries home at most. */
   rig_cargo_stat: idSchema,
 })
 
-/** Fraction of each resource in an asteroid's haul. Fractions are in [0, 1] and sum to 1. */
+/** Fractions in [0, 1] that sum to 1. */
 const compositionSchema = z
   .record(idSchema, z.number().min(0).max(1))
   .superRefine((composition, ctx) => {
@@ -47,33 +44,23 @@ const asteroidTemplateSchema = z.strictObject({
   name: textSchema,
   ...iconFieldsShape,
   /**
-   * How many looks the template's scanned asteroids have (`<icon>_v1.png` to `<icon>_v<n>.png`,
-   * written by `scripts/generate-assets-openai.mjs`). The map picks one per asteroid from a hash of
-   * its id. Absent means the one image `<icon>.png`. The game rules do not read it.
+   * How many images the template has (`<icon>_v1.png` to `<icon>_v<n>.png`). The map picks one per
+   * asteroid. Absent means `<icon>.png`.
    */
   icon_variants: positiveIntSchema.optional(),
-  /** Relative weight in the weighted random choice at spawn time. */
   spawn_weight: positiveNumberSchema,
-  /**
-   * Multiplies the mining speed of a rig at an asteroid of this template. Shown for scanned
-   * asteroids.
-   */
+  /** Multiplies the mining speed of a rig. */
   yield_multiplier: positiveNumberSchema,
-  /** Units an asteroid of this template holds when it spawns. */
+  /** Units an asteroid holds when it spawns. */
   depletion_units: positiveIntSchema,
   composition: compositionSchema,
 })
 
-/**
- * The building stat that scanning reads by name (decision D18, roadmap item `P5-03`). A station
- * scans the asteroids within this stat of its built scanner, at the scanner's level, in map units.
- */
 const scanRulesSchema = z.strictObject({
-  /** Building `level_scaling` stat that gives a station its scan range, in map units. */
+  /** The stat that gives the scan range, in map units. */
   scan_range_stat: idSchema,
 })
 
-/** Schema of `gameconfig/asteroids.json`: asteroid templates and mining balancing inputs. */
 export const asteroidsConfigSchema = z
   .strictObject({
     mining_rules: miningRulesSchema,

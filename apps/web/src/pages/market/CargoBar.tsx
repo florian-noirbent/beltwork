@@ -7,10 +7,6 @@ type CargoBarProps = {
   capacity: number
 }
 
-/**
- * The units one leg of a freighter trip carries against the freighter's capacity, red when it
- * carries too much.
- */
 export function CargoBar({ label, units, capacity }: CargoBarProps) {
   const isOver = units > capacity
   return (

@@ -93,15 +93,15 @@ the result does not depend on the order of the read (`rankNetWorths`).
 ### 4. The settle stores the net worth of its station
 
 Each station has one row in `station_net_worth`: its player, its net worth, the four parts of
-section 2, and `updated_at`, the instant of the station state the row counts. The row is a row of
+section 2, and `updated_at`, the instant of the station state that last changed the row. The row is a row of
 the station, like its inventory: the station lock covers it (ADR-0003, section 4).
 
 - **Every settle writes it.** Step 5 of the settle sequence (ADR-0003, section 1) ends with
   `recordStationNetWorth`: it counts the net worth of the state it has just saved
   (`stationNetWorthHoldings` of the domain reads the balances, inventory, trips and buildings of the
   aggregate, then `netWorthCalculator`) and upserts the row, in the same transaction and under the
-  same lock. It reads no row: the aggregate holds everything the net worth counts. `updated_at` is
-  the settle instant.
+  same lock. It reads no row: the aggregate holds everything the net worth counts. A row
+  whose values stay the same is not written; otherwise `updated_at` is the settle instant.
 - **So does every command.** Every command that changes what a station holds (build, upgrade,
   cancel, production start and stop, mining launch and recall, trade and delivery commits, a scan)
   runs inside a settle, so it is counted by the same write; no command writes the row on its own.
@@ -166,7 +166,7 @@ bootstrap, which runs on every release after the migrations, ends with a recount
 
 - It works in batches of stations in ascending id (500 per transaction), and settles nothing: each
   station counts as its stored rows are, as a settle would count it at its `last_simulated_at`,
-  which becomes the row's `updated_at`. It reads the rows of a batch in four statements, whatever
+  which becomes the `updated_at` of a row that changes. It reads the rows of a batch in four statements, whatever
   its size.
 - In each batch it first takes the stations with a key share lock, which conflicts with no station
   lock and keeps them from being deleted while it creates their missing rows (zeros, replaced in the

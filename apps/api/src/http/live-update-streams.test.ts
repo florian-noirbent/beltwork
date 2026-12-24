@@ -4,8 +4,8 @@ import { createTestLogger } from '../test/testLogger.js'
 import {
   LiveUpdateStreams,
   STREAM_RETRY_MS,
+  type FindActiveSessions,
   type LiveUpdateStreamsSettings,
-  type OpenStreamRequest,
 } from './live-update-streams.js'
 
 const settings: LiveUpdateStreamsSettings = {
@@ -14,7 +14,6 @@ const settings: LiveUpdateStreamsSettings = {
   heartbeatMs: 1_000,
 }
 
-/** A source of updates driven by the test. */
 function createFakeSource() {
   let handlers: LiveUpdateHandlers | null = null
   const source = {
@@ -36,7 +35,6 @@ function createFakeSource() {
   }
 }
 
-/** A response body that records what is written to it. */
 function createSink() {
   const messages: string[] = []
   let ended = false
@@ -62,24 +60,35 @@ let fake: ReturnType<typeof createFakeSource>
 let streams: LiveUpdateStreams
 const logger = createTestLogger()
 
-/**
- * Opens a stream of a player whose session stays valid unless `isAuthorized` says otherwise.
- *
- * @returns The sink and the result of `open`.
- */
-async function openStream(
-  playerId: string,
-  isAuthorized: OpenStreamRequest['isAuthorized'] = () => Promise.resolve(true),
-) {
+/** The session check: every session is active but those of `endedSessions`. */
+const endedSessions = new Set<string>()
+const findActiveSessions = vi.fn<FindActiveSessions>()
+
+/** Opens a stream of a player, in a session named after them unless given. */
+async function openStream(playerId: string, sessionId = `session-of-${playerId}`) {
   const body = createSink()
-  const result = await streams.open({ playerId, sink: body.sink, isAuthorized })
-  return { body, result }
+  const result = await streams.open({ playerId, sessionId, sink: body.sink })
+  const close = () => {
+    if (!result.opened) {
+      throw new Error('the stream did not open')
+    }
+    result.close()
+  }
+  return { body, result, close }
 }
+
+const heartbeatsOf = (body: ReturnType<typeof createSink>) =>
+  body.messages.filter((message) => message === ': heartbeat\n\n').length
 
 beforeEach(() => {
   vi.useFakeTimers()
   fake = createFakeSource()
-  streams = new LiveUpdateStreams(settings, fake.create, logger)
+  endedSessions.clear()
+  findActiveSessions.mockReset()
+  findActiveSessions.mockImplementation((ids) =>
+    Promise.resolve(new Set(ids.filter((id) => !endedSessions.has(id)))),
+  )
+  streams = new LiveUpdateStreams(settings, fake.create, findActiveSessions, logger)
 })
 
 afterEach(async () => {
@@ -153,9 +162,7 @@ describe('LiveUpdateStreams', () => {
     expect((await openStream('player-c')).result.opened).toBe(false)
 
     // A closed stream frees its place.
-    if (second.result.opened) {
-      second.result.close()
-    }
+    second.close()
     expect((await openStream('player-a')).result.opened).toBe(true)
   })
 
@@ -172,30 +179,60 @@ describe('LiveUpdateStreams', () => {
     expect(results.map(({ result }) => result.opened)).toEqual([true, true, false])
   })
 
-  it('sends a heartbeat and checks the session at every interval, and closes when it ended', async () => {
-    let authorized = true
-    const isAuthorized = vi.fn(() => Promise.resolve(authorized))
-    const { body } = await openStream('player-a', isAuthorized)
+  it('sends every stream a heartbeat, checks all sessions at once, and closes those that ended', async () => {
+    const first = await openStream('player-a')
+    const second = await openStream('player-a')
+    const other = await openStream('player-b')
 
     await vi.advanceTimersByTimeAsync(settings.heartbeatMs)
-    expect(body.messages.at(-1)).toBe(': heartbeat\n\n')
-    expect(isAuthorized).toHaveBeenCalledTimes(1)
-    expect(body.ended).toBe(false)
+    expect([first, second, other].map(({ body }) => heartbeatsOf(body))).toEqual([1, 1, 1])
+    expect(findActiveSessions.mock.calls).toEqual([
+      [['session-of-player-a', 'session-of-player-b']],
+    ])
+    expect(streams.size).toBe(3)
 
-    authorized = false
+    endedSessions.add('session-of-player-a')
     await vi.advanceTimersByTimeAsync(settings.heartbeatMs)
-    expect(body.ended).toBe(true)
-    expect(streams.size).toBe(0)
+    expect([first, second, other].map(({ body }) => body.ended)).toEqual([true, true, false])
+    expect(streams.size).toBe(1)
 
-    // A closed stream checks nothing more and receives nothing more.
-    await vi.advanceTimersByTimeAsync(settings.heartbeatMs * 3)
+    // A closed stream is checked no more and receives nothing more.
+    await vi.advanceTimersByTimeAsync(settings.heartbeatMs)
     fake.handlers.onUpdate({ kind: 'journal', playerId: 'player-a' })
-    expect(isAuthorized).toHaveBeenCalledTimes(2)
-    expect(body.events()).toEqual([])
+    expect(findActiveSessions).toHaveBeenLastCalledWith(['session-of-player-b'])
+    expect(first.body.events()).toEqual([])
+    expect(heartbeatsOf(first.body)).toBe(2)
   })
 
-  it('closes a stream whose session check fails, and logs why', async () => {
-    const { body } = await openStream('player-a', () => Promise.reject(new Error('database down')))
+  it('runs one timer, only while a stream is open', async () => {
+    expect(vi.getTimerCount()).toBe(0)
+    const a = await openStream('player-a')
+    const b = await openStream('player-b')
+    expect(vi.getTimerCount()).toBe(1)
+
+    a.close()
+    expect(vi.getTimerCount()).toBe(1)
+    b.close()
+    expect(vi.getTimerCount()).toBe(0)
+
+    const again = await openStream('player-a')
+    await vi.advanceTimersByTimeAsync(settings.heartbeatMs)
+    expect(heartbeatsOf(again.body)).toBe(1)
+  })
+
+  it('waits no longer than one interval for the first heartbeat of a later stream', async () => {
+    await openStream('player-a')
+    await vi.advanceTimersByTimeAsync(settings.heartbeatMs / 2)
+    const later = await openStream('player-b')
+
+    await vi.advanceTimersByTimeAsync(settings.heartbeatMs / 2)
+
+    expect(heartbeatsOf(later.body)).toBe(1)
+  })
+
+  it('closes the streams whose session check fails, and logs why', async () => {
+    const { body } = await openStream('player-a')
+    findActiveSessions.mockRejectedValueOnce(new Error('database down'))
 
     await vi.advanceTimersByTimeAsync(settings.heartbeatMs)
 
@@ -206,27 +243,38 @@ describe('LiveUpdateStreams', () => {
     )
   })
 
-  it('does not start a second session check while one runs', async () => {
-    const isAuthorized = vi.fn(() => new Promise<boolean>(() => {}))
-    const { body } = await openStream('player-a', isAuthorized)
+  it('does not start a second check while one runs, nor closes a stream opened meanwhile', async () => {
+    let answer: (active: ReadonlySet<string>) => void = () => {}
+    findActiveSessions.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    const checked = await openStream('player-a')
+    await vi.advanceTimersByTimeAsync(settings.heartbeatMs)
+    const opened = await openStream('player-b')
+    await vi.advanceTimersByTimeAsync(settings.heartbeatMs * 2)
+    expect(findActiveSessions).toHaveBeenCalledTimes(1)
+    expect(heartbeatsOf(checked.body)).toBe(3)
 
-    await vi.advanceTimersByTimeAsync(settings.heartbeatMs * 3)
+    answer(new Set())
+    await vi.advanceTimersByTimeAsync(0)
+    expect([checked.body.ended, opened.body.ended]).toEqual([true, false])
 
-    expect(isAuthorized).toHaveBeenCalledTimes(1)
-    expect(body.messages.filter((message) => message.startsWith(':'))).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(settings.heartbeatMs)
+    expect(findActiveSessions).toHaveBeenLastCalledWith(['session-of-player-b'])
   })
 
   it('closes a stream when its client leaves, once', async () => {
-    const { body, result } = await openStream('player-a')
-    if (!result.opened) {
-      throw new Error('the stream did not open')
-    }
+    const { body, close } = await openStream('player-a')
+    await openStream('player-a')
 
-    result.close()
-    result.close()
+    close()
+    close()
 
     expect(body.ended).toBe(true)
-    expect(streams.size).toBe(0)
+    expect(streams.size).toBe(1)
   })
 
   it('closes every stream when the source loses its connection, so the browsers open them again', async () => {

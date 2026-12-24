@@ -25,7 +25,7 @@ const DAY_MS = 86_400_000
 const FIRST = weekAt('2026-12-16T12:00:00.000Z')
 const rules = testContractRules
 
-/** A world bootstrapped on the Wednesday of `FIRST`: one week, its contracts and the open event. */
+/** On the Wednesday of `FIRST`. */
 async function bootstrappedWorld() {
   await clearTestDatabase()
   await insertIssuingHubs()
@@ -138,7 +138,7 @@ describe.runIf(runDbTests)('contracts.week.open.v1', () => {
       .values({ playerId: player?.id ?? '', x: 10, y: 10 })
       .returning({ id: stations.id })
 
-    // A delivery commit in the lock order of ADR-0011, section 10: the station, then the cycler.
+    // The lock order of ADR-0011, section 10: the station, then the cycler.
     const locked = createDeferred<number>()
     const release = createDeferred()
     const delivery = db.transaction(async (tx) => {

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildStationPanelContext } from '../../../test/fixtures/stationRows'
 import type { ActiveMiningOperationRow } from '../../../types/app'
 import { MiningDocksPanel } from './MiningDocksPanel'
@@ -41,9 +41,10 @@ function operation(overrides: Partial<ActiveMiningOperationRow>): ActiveMiningOp
 
 describe('MiningDocksPanel', () => {
   it('lists each rig out with its phase, its cargo and when it arrives', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
     const context = buildStationPanelContext({
       miningRigCapacity: 3,
-      uiNowMs: NOW,
       activeMiningOperations: [
         operation({}),
         operation({

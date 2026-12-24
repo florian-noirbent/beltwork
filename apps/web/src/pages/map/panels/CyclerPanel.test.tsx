@@ -25,7 +25,6 @@ import type { MapCycler, PlacedMapCycler } from '../../../types/app'
 import { formatDayTime, formatDurationMs, formatUnits } from '../../market/marketFormat'
 import { CyclerPanel } from './CyclerPanel'
 
-/** The cycler of the map in the fixture week, on the fixture path. */
 const CYCLER: MapCycler = {
   id: buildContractsResponse().week.id,
   opensAtMs: FIXTURE_WEEK.opensAt,
@@ -47,15 +46,13 @@ function placedAt(atMs: number): PlacedMapCycler {
   return placed
 }
 
-/** Shows the address the router is at, so a test can follow a link. */
+/** So a test can follow a link. */
 function MarketLocation() {
   const location = useLocation()
   return <p>Market page at {`${location.pathname}${location.search}`}</p>
 }
 
-/**
- * Renders the panel for a station whose snapshot has a Trade Dock at a level, or none at level 0.
- */
+/** The snapshot has a Trade Dock at a level, or none at level 0. */
 function renderPanel(tradeDockLevel: number, atMs = FIXTURE_WEDNESDAY_NOON) {
   const station = buildStationContextValue({
     buildings:
@@ -77,7 +74,7 @@ function renderPanel(tradeDockLevel: number, atMs = FIXTURE_WEDNESDAY_NOON) {
   )
 }
 
-/** `GET /v1/contracts` with a gate the API reports for the station's stored Trade Dock level. */
+/** As reported by the API for the stored Trade Dock level. */
 function contractsAtLevel(tradeDockLevel: number) {
   return () =>
     routeResponse(
@@ -93,7 +90,7 @@ function contractsAtLevel(tradeDockLevel: number) {
     )
 }
 
-/** The trip from the fixture station that leaves at an instant, as the panel writes it. */
+/** As the panel writes it. */
 function tripText(atMs: number): string {
   const result = meetCycler(
     FIXTURE_CYCLER_PATH,

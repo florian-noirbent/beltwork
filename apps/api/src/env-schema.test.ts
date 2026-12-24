@@ -9,7 +9,7 @@ import {
 
 const productionSecret = 'x'.repeat(MIN_PRODUCTION_SESSION_COOKIE_SECRET_LENGTH)
 
-/** A production environment that passes every check, to break one variable at a time. */
+/** Passes every check, to break one variable at a time. */
 const validProduction = {
   NODE_ENV: 'production',
   SESSION_COOKIE_SECRET: productionSecret,
@@ -17,12 +17,6 @@ const validProduction = {
   WEB_APP_URL: 'https://beltwork.example',
 }
 
-/**
- * Message of the error `parseEnv` throws for an environment.
- *
- * @param source Variables to parse.
- * @returns The `EnvConfigError` message.
- */
 function refusal(source: Record<string, string | undefined>): string {
   try {
     parseEnv(source)
@@ -386,6 +380,19 @@ describe('parseEnv', () => {
         parseEnv({ AWAY_SUMMARY_MIN_ABSENCE_SECONDS: '301', LAST_SEEN_THROTTLE_SECONDS: '300' })
           .AWAY_SUMMARY_MIN_ABSENCE_SECONDS,
       ).toBe(301)
+    })
+  })
+
+  describe('database timeouts', () => {
+    it('keeps the default of an empty variable, accepts 0 for none and refuses a negative', () => {
+      expect(parseEnv({ DB_LOCK_TIMEOUT_MS: '' })).toMatchObject({
+        DB_STATEMENT_TIMEOUT_MS: 30_000,
+        DB_LOCK_TIMEOUT_MS: 10_000,
+        DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: 30_000,
+        DB_CONNECTION_TIMEOUT_MS: 10_000,
+      })
+      expect(parseEnv({ DB_LOCK_TIMEOUT_MS: '0' }).DB_LOCK_TIMEOUT_MS).toBe(0)
+      expect(refusal({ DB_LOCK_TIMEOUT_MS: '-1' })).toMatch(/DB_LOCK_TIMEOUT_MS/)
     })
   })
 

@@ -16,17 +16,15 @@ import { isDeliveringBot, HOUR_MS, type EconomyRun } from './run.js'
 import { add, type GoodsFlows, type Units } from './world.js'
 
 /**
- * The report of the economy harness (roadmap item `P7-06`): every figure of a finished run that
- * the roadmap item names, computed from the world's books. `format.ts` gives it its text form, which
- * `README.md` next to this file documents. Nothing here changes the run.
+ * Every figure of a finished run, computed from the world's books. `format.ts` gives it its text
+ * form.
  */
 
-/** A commodity counts as full when a full freighter of it no longer fits below `max_stock`. */
+/** A commodity is full when a full freighter of it no longer fits below `max_stock`. */
 const FULL_ROOM_FREIGHTERS = 1
-/** A commodity counts as empty when a full freighter of it can no longer be bought. */
+/** A commodity is empty when a full freighter of it can no longer be bought. */
 const EMPTY_STOCK_FREIGHTERS = 1
 
-/** One contract of a week in the report. */
 interface ContractLine {
   readonly hubId: string
   readonly resourceId: string
@@ -36,64 +34,57 @@ interface ContractLine {
   readonly deliveredUnits: number
   /** `deliveredUnits / demandUnits`. */
   readonly fillRatio: number
-  /** Hours from the week's opening to the commit that filled it, or `null` when not filled. */
+  /** From the week's opening, or `null` when not filled. */
   readonly filledAfterHours: number | null
-  /** Whether it was filled at or after the target time. */
   readonly filledOnTarget: boolean
-  /** The reward against the week before, in thousandths, or `null` in the first week. */
+  /** Against the week before, or `null` in the first week. */
   readonly stepPermille: number | null
-  /** The limit of the price range the reward is at, or `null` inside it. */
+  /** `null` inside the price range. */
   readonly atLimit: 'min' | 'max' | null
-  /** The bot that delivered most, and its share of the delivered units. */
+  /** By delivered units. */
   readonly topContributor: { readonly botId: string; readonly share: number } | null
-  /** Credits the deliveries paid. */
   readonly paidCredits: number
 }
 
-/** The delivery trips of one bot in a week. */
 interface TripTimes {
   readonly botId: string
   readonly trips: number
-  /** Mean minutes from the commit to the meeting, or `null` without a trip. */
+  /** From the commit to the meeting, or `null` without a trip. */
   readonly meanOutboundMinutes: number | null
-  /** Mean minutes from the commit to the freighter's return, or `null` without a trip. */
+  /** From the commit to the freighter's return, or `null` without a trip. */
   readonly meanTotalMinutes: number | null
 }
 
-/** One week of the run in the report. */
 interface WeekLine {
   readonly index: number
   readonly opensAt: number
   readonly dailyActivePlayers: number
   readonly path: HarnessWeek['path']
   readonly contracts: readonly ContractLine[]
-  /** The sum of the week's budgets: what its contracts could issue. */
+  /** What the week's contracts could issue. */
   readonly budgetsCredits: number
-  /** What its contracts issued: the `contract_reward` entries of its deliveries. */
+  /** The `contract_reward` entries of its deliveries. */
   readonly issuedCredits: number
-  /** Ledger entries dated in the week, by kind. */
+  /** Dated in the week, by kind. */
   readonly entries: ReadonlyMap<LedgerEntryKind, number>
   /** `hub_sale - hub_purchase - commission`: what the hubs paid out net. */
   readonly hubNetCredits: number
   /**
-   * Sinks over faucets in thousandths with the hubs counted net: the faucets are the starting
-   * grants, the contract rewards and the hubs' net payout when positive, the sinks the hubs' net
-   * intake when negative. `null` when the week has no faucet.
+   * Sinks over faucets with the hubs counted net: the faucets are the starting grants, the contract
+   * rewards and the hubs' net payout when positive, the sinks the hubs' net intake when negative.
+   * `null` when the week has no faucet.
    */
   readonly ratioPermille: number | null
-  /** The same ratio with every entry counted gross, as the ledger tags them. */
   readonly grossRatioPermille: number | null
-  /** Where the ratio stands against `sink_faucet_target`: `null` without a target. */
+  /** `null` without a `sink_faucet_target`. */
   readonly targetCheck: 'below' | 'within' | 'above' | null
-  /** The money supply at the week's end and per bot that had joined. */
+  /** At the week's end. */
   readonly moneySupply: number
   readonly moneySupplyPerPlayer: number
-  /** Units the contracts destroyed, by resource. */
   readonly unitsDestroyed: Units
   readonly tripTimes: readonly TripTimes[]
 }
 
-/** One hub commodity over the run. */
 interface CommodityLine {
   readonly hubId: string
   readonly resourceId: string
@@ -104,60 +95,55 @@ interface CommodityLine {
   readonly highestStock: number
   readonly finalSpot: number
   readonly finalBid: number
-  /** Hours sampled with less room than a full freighter. */
+  /** With less room than a full freighter, sampled hourly. */
   readonly hoursFull: number
-  /** Hours sampled with less stock than a full freighter. */
+  /** With less stock than a full freighter, sampled hourly. */
   readonly hoursEmpty: number
-  /** Hours from the run's start to the first full sample, or `null`. */
+  /** From the run's start, or `null`. */
   readonly firstFullAfterHours: number | null
-  /** What the commodity paid out net: sale proceeds less commissions less purchase costs. */
+  /** Sale proceeds less commissions less purchase costs. */
   readonly netPaidCredits: number
-  /** The bound of the design: `(1 - spread / 2) * value(target_stock, max_stock)`. */
+  /** `(1 - spread / 2) * value(target_stock, max_stock)`. */
   readonly boundCredits: number
   readonly unitsSold: number
   readonly unitsBought: number
-  /** Units the drift added, net; zero without drift. */
+  /** Net; zero without drift. */
   readonly driftUnits: number
 }
 
-/** One bot over the run. */
 interface BotLine {
   readonly botId: string
   readonly role: string
   readonly label: string
   readonly position: Point
   readonly joinedAt: number
-  /** Credits it holds at the end less its starting grant. */
+  /** At the end, less its starting grant. */
   readonly earnedCredits: number
   readonly creditsPerHour: number
-  /** Earned credits per unit sold or delivered, or `null` when it moved none. */
+  /** Per unit sold or delivered, or `null` when it moved none. */
   readonly creditsPerUnit: number | null
   readonly unitsSold: number
   readonly unitsBought: number
   readonly unitsDelivered: number
   readonly rigLoads: number
-  /** Mean rig round trip in minutes, by template. */
+  /** Mean round trip, by template. */
   readonly rigTripMinutes: ReadonlyMap<string, number>
   /**
    * The time its factories would need at full speed to make what they made, as a share of the time
-   * since it joined, by building.
+   * since it joined.
    */
   readonly factoryLoad: ReadonlyMap<string, number>
-  /** Launches refused because the storage was full. */
   readonly storageFullRefusals: number
   readonly netWorth: NetWorth
-  /** Its share of the total net worth of the bots. */
   readonly wealthShare: number
 }
 
-/** The credits and units of the delivering bots over a run. */
 interface ContractorTotals {
   readonly credits: number
   readonly units: number
   readonly creditsPerUnit: number | null
 }
 
-/** The trips of the bots that deliver, by station position. */
 interface PositionLine {
   readonly position: string
   readonly trips: number
@@ -165,28 +151,25 @@ interface PositionLine {
   readonly meanTotalMinutes: number | null
 }
 
-/** Everything the report states about a run. */
 export interface EconomyReport {
   readonly weeks: readonly WeekLine[]
   readonly commodities: readonly CommodityLine[]
   readonly bots: readonly BotLine[]
   readonly positions: readonly PositionLine[]
-  /** The money supply at the start of each day and at the end, with the bots that had joined. */
+  /** At the start of each day and at the end. */
   readonly moneyByDay: readonly { at: number; moneySupply: number; perPlayer: number }[]
-  /** Growth of the money supply per daily active player and week, over the whole run. */
+  /** Per daily active player, over the whole run. */
   readonly moneyGrowthPerPlayerWeek: number
-  /** Weeks each template's reward spent at a limit of its price range, by resource. */
+  /** Weeks at a limit of the price range, by resource. */
   readonly weeksAtLimit: ReadonlyMap<string, number>
   readonly contractors: ContractorTotals
-  /** The goods of the world by cause, by resource. */
   readonly goods: readonly GoodsLine[]
-  /** Refusals by bot, action and code. */
+  /** By bot, action and code. */
   readonly refusals: ReadonlyMap<string, number>
-  /** The Gini coefficient of the bots' net worth, from 0 (equal) to 1. */
+  /** Of the bots' net worth, from 0 (equal) to 1. */
   readonly wealthGini: number
 }
 
-/** The goods of one resource: at the start, by cause and at the end. */
 interface GoodsLine {
   readonly resourceId: string
   readonly start: number
@@ -199,12 +182,6 @@ interface GoodsLine {
   readonly end: number
 }
 
-/**
- * Computes the report of a finished run.
- *
- * @param run The run.
- * @returns The report.
- */
 export function economyReport(run: EconomyRun): EconomyReport {
   const weeks = run.world.board.weeks().map((week) => weekLine(run, week))
   const bots = botLines(run)
@@ -493,7 +470,7 @@ function botLines(run: EconomyRun): BotLine[] {
   }))
 }
 
-/** The instant the bot joined: its starting grant, or the run's start. */
+/** At its starting grant, or the run's start. */
 function joinInstant(run: EconomyRun, botId: string): number {
   const grant = run.world.ledger
     .postings()
@@ -523,8 +500,8 @@ function positionLines(run: EconomyRun): PositionLine[] {
 }
 
 /**
- * The growth of the money supply per daily active player and week: its change over the run,
- * divided by the weeks and by the mean daily active players the budgets counted.
+ * The change of the money supply over the run, divided by the weeks and by the mean daily active
+ * players the budgets counted.
  */
 function moneyGrowth(run: EconomyRun): number {
   const weeks = run.world.board.weeks()
@@ -591,12 +568,12 @@ function refusalCounts(run: EconomyRun): Map<string, number> {
   return counts
 }
 
-/** The mean of numbers, or `null` for none. */
+/** `null` for no value. */
 function mean(values: readonly number[]): number | null {
   return values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length
 }
 
-/** The Gini coefficient of values of at least zero: 0 when all are equal, near 1 when one holds all. */
+/** 0 when all values are equal, near 1 when one holds all. */
 function gini(values: readonly number[]): number {
   const sorted = [...values].sort((left, right) => left - right)
   const total = sorted.reduce((sum, value) => sum + value, 0)

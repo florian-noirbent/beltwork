@@ -5,40 +5,29 @@ import { drawInt } from './random.js'
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
 
-/** A profile that skips every day would never play: after this many days in a row it does. */
+/** After this many days a bot plays, even when its profile skips every day. */
 const MAX_DAYS_AHEAD = 30
 
-/** What the plan of a bot's next session depends on. */
 type NextSessionInput = {
   readonly profile: Pick<
     BotProfileConfig,
     'sessions_per_day' | 'session_minutes' | 'active_hours_utc' | 'skip_day_permille'
   >
-  /** The session starts after this instant: the end of the one before, or the present. */
+  /** The end of the previous session, or the present. */
   readonly after: Date
-  /** Sessions the bot has started on the UTC day of `after`. */
+  /** Sessions started on the UTC day of `after`. */
   readonly playedToday: number
-  /** The least time between `after` and the start (`min_minutes_between_sessions`). */
+  /** The least time between `after` and the start. */
   readonly minBreakMs: number
   readonly random: Random01
 }
 
-/** When a session starts, and how long it lasts. */
 type PlannedSession = { readonly startsAt: Date; readonly minutes: number }
 
 /**
- * Plans the next session of a bot, day by day from the day of `after`:
- *
- * - A later day is skipped with the chance `skip_day_permille`.
- * - The number of sessions of the day is drawn from `sessions_per_day`. For the day of `after` the
- *   draw is limited to the values that agree with what the bot has played already, so planning one
- *   session at a time gives the same distribution as drawing the whole day at once.
- * - The sessions still to play are spread evenly at random over what is left of the day's
- *   `active_hours_utc`, to the millisecond, and the first of them is the plan. A day with none left
- *   passes to the next.
- *
- * @param input The profile, the last session and the random source.
- * @returns The start and the length of the next session.
+ * Plans the next session of a bot, day by day from the day of `after`. For that day the number of
+ * sessions is drawn among the values that agree with what the bot has played already, so planning
+ * one session at a time gives the same distribution as drawing the whole day at once.
  */
 export function planNextSession(input: NextSessionInput): PlannedSession {
   const { profile, random } = input
@@ -64,7 +53,7 @@ export function planNextSession(input: NextSessionInput): PlannedSession {
   }
 }
 
-/** The parts of a day's active hours that lie after an instant, in order. */
+/** After an instant, in order. */
 function activeWindows(
   hours: readonly number[],
   dayStart: number,
@@ -79,7 +68,7 @@ function activeWindows(
     .filter((window) => window.from < window.to)
 }
 
-/** The earliest of `count` instants drawn over the windows, or `null` when there is none. */
+/** `null` when there is no window. */
 function firstStart(
   windows: readonly { from: number; to: number }[],
   count: number,

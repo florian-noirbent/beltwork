@@ -2,34 +2,29 @@ import type { MapScanArea } from '../../../types/app'
 import type { CameraState } from './mapCanvas'
 
 /**
- * The ambient layer of the map, drawn on its own canvas under the entities: deep space with a
- * faint nebula, three layers of stars that drift with the camera at different speeds (parallax),
- * a faint coordinate grid, the slow sweep of the scanner over the scan area, and a soft glow under
- * the entity the pointer is on or the one selected.
- *
- * Everything here is decoration. The entities, the scan disk and the routes that carry meaning stay
- * on the main canvas (`mapCanvas.ts`), drawn the same with or without this layer.
+ * The ambient layer of the map, drawn on its own canvas under the entities. It is decoration: what
+ * carries meaning stays on the main canvas (`mapCanvas.ts`), drawn the same with or without this
+ * layer.
  */
 
-/** A star of a layer, in the layer's own tile of `STAR_TILE_PX` pixels. */
+/** In the layer's own tile of `STAR_TILE_PX` pixels. */
 type Star = { x: number; y: number; radius: number; alpha: number; phase: number; warm: boolean }
 
-/** One layer of stars, and how far it moves when the camera moves one pixel. */
+/** `parallax` is how far the layer moves when the camera moves one pixel. */
 type StarLayer = { stars: Star[]; parallax: number }
 
-/** Size of the square of sky each star layer repeats, in screen pixels. */
 const STAR_TILE_PX = 512
 
-/** Spacing of the coordinate grid, in map units. */
+/** In map units. */
 const GRID_UNITS = 1000
 
-/** How long the scanner takes for one turn, in milliseconds. */
+/** One turn of the scanner. */
 const SWEEP_PERIOD_MS = 9000
 
-/** Width of the scanner's trailing wedge, in radians. */
+/** In radians. */
 const SWEEP_WEDGE = Math.PI / 3
 
-/** A deterministic random source, so the sky is the same on every visit. */
+/** Deterministic, so the sky is the same on every visit. */
 function seededRandom(seed: number): () => number {
   let state = seed >>> 0
   return () => {
@@ -41,10 +36,7 @@ function seededRandom(seed: number): () => number {
   }
 }
 
-/**
- * Builds the three star layers: many faint distant stars that barely move, fewer brighter ones
- * that drift more, and a handful of near ones.
- */
+/** From many faint distant stars that barely move to a handful of near ones. */
 export function createStarLayers(seed = 7): StarLayer[] {
   const random = seededRandom(seed)
   const layer = (count: number, parallax: number, minRadius: number, maxRadius: number) => ({
@@ -61,12 +53,7 @@ export function createStarLayers(seed = 7): StarLayer[] {
   return [layer(140, 0.04, 0.35, 0.8), layer(60, 0.1, 0.6, 1.2), layer(18, 0.22, 0.9, 1.7)]
 }
 
-/**
- * Paints the nebula once, on a small offscreen canvas that the layer stretches over the view: a
- * few soft clouds of cyan, violet and brass on near-black navy.
- *
- * @returns The canvas, or `null` where no 2D context is available (tests).
- */
+/** Paints the nebula once, on a small offscreen canvas that the layer stretches over the view. */
 export function createNebula(size = 256): HTMLCanvasElement | null {
   if (typeof document === 'undefined') {
     return null
@@ -103,14 +90,13 @@ export function createNebula(size = 256): HTMLCanvasElement | null {
   return canvas
 }
 
-/** What the ambient layer needs to know about the entity under the pointer or selected. */
+/** The entity under the pointer or selected. */
 export type AmbientFocus = {
   /** Centre on screen, in pixels. */
   x: number
   y: number
-  /** Radius of the entity's icon on screen, in pixels. */
   radius: number
-  /** Whether it is the selection (a steady, stronger glow) or only hovered. */
+  /** A steady, stronger glow than when only hovered. */
   selected: boolean
 }
 
@@ -120,18 +106,10 @@ export type AmbientFrame = {
   camera: CameraState
   scanArea: MapScanArea | null
   focus: readonly AmbientFocus[]
-  /** Milliseconds since the layer started; frozen at 0 when motion is reduced. */
+  /** Since the layer started; frozen at 0 when motion is reduced. */
   timeMs: number
 }
 
-/**
- * Draws one frame of the ambient layer.
- *
- * @param context The 2D context of the ambient canvas.
- * @param frame The view and what to highlight.
- * @param stars The star layers of `createStarLayers`.
- * @param nebula The nebula of `createNebula`, or `null` to draw the plain background.
- */
 export function drawAmbientFrame(
   context: CanvasRenderingContext2D,
   frame: AmbientFrame,
@@ -145,8 +123,8 @@ export function drawAmbientFrame(
   context.fillRect(0, 0, width, height)
 
   if (nebula) {
-    // The nebula drifts very slowly with the camera, and overscans the view so it never shows
-    // an edge.
+    // The nebula drifts very slowly with the camera, and overscans the view so it never shows an
+    // edge.
     const span = Math.max(width, height) * 1.6
     const driftX = (camera.offsetX * 0.02) % (span * 0.1)
     const driftY = (camera.offsetY * 0.02) % (span * 0.1)
@@ -188,7 +166,6 @@ function positiveModulo(value: number, modulus: number): number {
   return ((value % modulus) + modulus) % modulus
 }
 
-/** A faint grid every `GRID_UNITS` map units, fading out when zoomed far out. */
 function drawGrid(context: CanvasRenderingContext2D, { width, height, camera }: AmbientFrame) {
   const step = GRID_UNITS * camera.scale
   if (step < 24) {
@@ -211,7 +188,7 @@ function drawGrid(context: CanvasRenderingContext2D, { width, height, camera }: 
   context.restore()
 }
 
-/** The scanner's beam: a cyan wedge that turns slowly over the scan area, brightest at its edge. */
+/** A wedge that turns slowly over the scan area, brightest at its edge. */
 function drawScanSweep(context: CanvasRenderingContext2D, frame: AmbientFrame) {
   const { scanArea, camera, timeMs } = frame
   if (scanArea === null) {
@@ -254,7 +231,6 @@ function drawScanSweep(context: CanvasRenderingContext2D, frame: AmbientFrame) {
   context.restore()
 }
 
-/** A soft halo under a hovered or selected entity; the selection's breathes slowly. */
 function drawFocusGlow(context: CanvasRenderingContext2D, focus: AmbientFocus, timeMs: number) {
   const pulse = focus.selected ? 0.85 + 0.15 * Math.sin(timeMs / 600) : 1
   const radius = focus.radius * (focus.selected ? 2.1 : 1.8) * pulse

@@ -8,13 +8,6 @@ import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 
 const routes = apiRoutes.hub
 
-/**
- * Registers the hub routes: `GET /v1/hubs`, `POST /v1/hubs/:hubId/quotes` and
- * `GET /v1/hubs/:hubId/commodities/:resource/history`.
- *
- * @param app Fastify instance.
- * @param services Services the handlers use.
- */
 export function registerHubRoutes(app: FastifyInstance, services: AppServices): void {
   const handleListHubs: ContractRouteHandler<typeof routes.listHubs, ResolvedAuthSession> = (
     _request,
