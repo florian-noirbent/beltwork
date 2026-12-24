@@ -40,7 +40,7 @@ describe('JournalPage', () => {
     expect(screen.getByRole('status', { name: 'Loading the journal' })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: /^journal$/i })).toBeInTheDocument()
     expect(screen.getByText(/recovered station activity log/i)).toBeInTheDocument()
-    expect(screen.getByText(/showing latest 20 entries/i)).toBeInTheDocument()
+    expect(screen.getByText(/showing latest 2 entries/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/journal toolbar/i)).toBeInTheDocument()
     expect(screen.getAllByText(/^return$/i).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/^upgrade$/i).length).toBeGreaterThan(0)
@@ -339,5 +339,57 @@ describe('JournalPage', () => {
         screen.getByText(/mining rig returned after depleting the asteroid with metals x4!/i),
       ).toBeInTheDocument(),
     )
+  })
+
+  it('says in the header how many entries are shown', async () => {
+    vi.spyOn(window, 'fetch')
+      .mockResolvedValueOnce(
+        journalEventsPageResponse({
+          events: [buildJournalEvent({ id: fixtureId(1) })],
+          next_cursor: 'cursor-page-2',
+        }),
+      )
+      .mockResolvedValueOnce(
+        journalEventsPageResponse({
+          // The first entry comes again: it is listed and counted once.
+          events: [1, 2, 3].map((id) => buildJournalEvent({ id: fixtureId(id) })),
+          next_cursor: null,
+        }),
+      )
+      .mockResolvedValueOnce(journalEventsPageResponse({ events: [], next_cursor: null }))
+      .mockResolvedValueOnce(requestErrorResponse(500, { error: 'internal_error' }))
+
+    render(<JournalPage />)
+
+    expect(screen.getByText('Loading entries...')).toBeInTheDocument()
+    expect(await screen.findByText('Showing latest entry')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(await screen.findByText('Showing latest 3 entries')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '7d' }))
+    expect(screen.getByText('Loading entries...')).toBeInTheDocument()
+    expect(await screen.findByText('No entries to show')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '30d' }))
+    expect(await screen.findByText('Entries unavailable')).toBeInTheDocument()
+  })
+
+  it('can load more after a filter change interrupted a load', async () => {
+    vi.spyOn(window, 'fetch').mockImplementation((input) =>
+      new URL(String(input)).searchParams.has('cursor')
+        ? new Promise<Response>(() => {})
+        : Promise.resolve(
+            journalEventsPageResponse({
+              events: [buildJournalEvent()],
+              next_cursor: 'cursor-page-2',
+            }),
+          ),
+    )
+
+    render(<JournalPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }))
+    expect(screen.getByRole('button', { name: /recovering older/i })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '7d' }))
+
+    expect(await screen.findByRole('button', { name: 'Load more' })).toBeEnabled()
   })
 })

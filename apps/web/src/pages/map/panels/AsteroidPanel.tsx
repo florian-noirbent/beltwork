@@ -155,7 +155,6 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
     mapSnapshot,
     miningRigCapacity,
     refreshMapSnapshot,
-    uiNowMs,
   } = useStation()
   const scanBlocked = scanBlockedReason(mapSnapshot.scanArea !== null, asteroid)
   const asteroidOperations = activeMiningOperations.filter(
@@ -268,7 +267,6 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
               <MiningOperationCard
                 key={operation.id}
                 operation={operation}
-                uiNowMs={uiNowMs}
                 isActionPending={isStationActionPending}
                 showAsteroidId={false}
                 onRecall={(operationId) => {

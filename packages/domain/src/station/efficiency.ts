@@ -28,12 +28,8 @@ export const SLOWDOWN_REASONS = ['low_power', 'too_hot', 'no_water'] as const
 /** A reason from `SLOWDOWN_REASONS`. */
 export type SlowdownReason = (typeof SLOWDOWN_REASONS)[number]
 
-/** Generation and demand, heat and dissipation, and the factors of a station at one instant. */
-export interface StationEfficiency {
-  /** Generation and demand, in whole watts. */
-  readonly power: PowerBalance
-  /** Heat produced and dissipated, in whole mhps. */
-  readonly heat: HeatBalance
+/** The factors of a station at one instant. */
+export interface StationFactors {
   /** The power factor in whole thousandths (ADR-0007, section 4). */
   readonly powerPermille: number
   /** The heat factor in whole thousandths (ADR-0007, section 5). */
@@ -42,6 +38,14 @@ export interface StationEfficiency {
   readonly lifeSupportDry: boolean
   /** The station efficiency factor in whole thousandths (ADR-0007, section 7). */
   readonly stationPermille: number
+}
+
+/** Generation and demand, heat and dissipation, and the factors of a station at one instant. */
+export interface StationEfficiency extends StationFactors {
+  /** Generation and demand, in whole watts. */
+  readonly power: PowerBalance
+  /** Heat produced and dissipated, in whole mhps. */
+  readonly heat: HeatBalance
 }
 
 /**
@@ -84,6 +88,31 @@ export function stationFactorPermille(
 }
 
 /**
+ * The factors that a station's balances and life support give (ADR-0007, sections 4 to 7).
+ *
+ * @param power Generation and demand.
+ * @param heat Heat produced and dissipated.
+ * @param lifeSupportDry Whether life support is dry (`isLifeSupportDry`).
+ * @param floorPermille The efficiency floor in whole thousandths.
+ * @returns The factors.
+ */
+export function stationFactors(
+  power: PowerBalance,
+  heat: HeatBalance,
+  lifeSupportDry: boolean,
+  floorPermille: number,
+): StationFactors {
+  const powerFactor = powerPermille(power)
+  const heatFactor = heatPermille(heat)
+  return {
+    powerPermille: powerFactor,
+    heatPermille: heatFactor,
+    lifeSupportDry,
+    stationPermille: stationFactorPermille(powerFactor, heatFactor, floorPermille, lifeSupportDry),
+  }
+}
+
+/**
  * The power and heat balances of a station at the instant of its state, whether its life support
  * is dry, and its three factors (ADR-0007, sections 4 to 7).
  *
@@ -103,21 +132,11 @@ export function stationFactorPermille(
 export function stationEfficiency(station: StationState, rules: StationRules): StationEfficiency {
   const power = stationPowerBalance(station, rules)
   const heat = stationHeatBalance(station, rules)
-  const powerFactor = powerPermille(power)
-  const heatFactor = heatPermille(heat)
   const lifeSupportDry = isLifeSupportDry(station, rules)
   return {
     power,
     heat,
-    powerPermille: powerFactor,
-    heatPermille: heatFactor,
-    lifeSupportDry,
-    stationPermille: stationFactorPermille(
-      powerFactor,
-      heatFactor,
-      rules.efficiencyFloorPermille,
-      lifeSupportDry,
-    ),
+    ...stationFactors(power, heat, lifeSupportDry, rules.efficiencyFloorPermille),
   }
 }
 
@@ -132,20 +151,15 @@ export function stationEfficiency(station: StationState, rules: StationRules): S
  * stationSlowdownReason({ powerPermille: 636, heatPermille: 882, lifeSupportDry: false, stationPermille: 636 })
  * // 'low_power'
  *
- * @param efficiency The factors of the station (`stationEfficiency`).
+ * @param factors The factors of the station.
  * @returns The reason, or `null` at full speed.
  */
-export function stationSlowdownReason(
-  efficiency: Pick<
-    StationEfficiency,
-    'powerPermille' | 'heatPermille' | 'lifeSupportDry' | 'stationPermille'
-  >,
-): SlowdownReason | null {
-  if (efficiency.stationPermille >= PERMILLE) {
+export function stationSlowdownReason(factors: StationFactors): SlowdownReason | null {
+  if (factors.stationPermille >= PERMILLE) {
     return null
   }
-  if (efficiency.lifeSupportDry) {
+  if (factors.lifeSupportDry) {
     return 'no_water'
   }
-  return efficiency.powerPermille <= efficiency.heatPermille ? 'low_power' : 'too_hot'
+  return factors.powerPermille <= factors.heatPermille ? 'low_power' : 'too_hot'
 }

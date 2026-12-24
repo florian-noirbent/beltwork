@@ -95,7 +95,7 @@ const objectiveDefinitionSchema = z.strictObject({
   goal: objectiveGoalSchema,
 })
 
-/** Schema of `gameconfig/objectives.json`. Cross-file rules live in `references.ts`. */
+/** Schema of `gameconfig/objectives.json`. Cross-file rules live in `rules/objectives.ts`. */
 export const objectivesConfigSchema = z
   .strictObject({
     /** In the order the shell suggests them. */

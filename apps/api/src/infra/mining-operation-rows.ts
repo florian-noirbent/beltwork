@@ -12,7 +12,7 @@ type MiningOperationRow = typeof miningOperations.$inferSelect
  * The columns of a `mining_operations` row that the station repository reads, with the template
  * of the operation's asteroid, which it joins from `asteroid`.
  */
-type StoredMiningOperation = Pick<
+export type StoredMiningOperation = Pick<
   MiningOperationRow,
   | 'id'
   | 'asteroidId'

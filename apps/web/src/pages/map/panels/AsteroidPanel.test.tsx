@@ -190,7 +190,6 @@ describe('AsteroidPanel', () => {
         travelMs: 300_000,
       },
     ]
-    state.uiNowMs = Date.parse('2026-03-11T12:00:30.000Z')
 
     render(
       <StationContext.Provider value={state}>
