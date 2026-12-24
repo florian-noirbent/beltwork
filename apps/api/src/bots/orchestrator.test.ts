@@ -259,6 +259,25 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('BotOrchestrator', () => {
     expect((await readBot(playerId)).memory).toBe('saved')
   })
 
+  it('frees a bot whose session ended without being stored', async () => {
+    const { clock, ago, boot } = await world()
+    const { orchestrator } = boot()
+    await orchestrator.step()
+    const playerId = await insertBot({ createdAt: ago(DAY_MS), nextSessionAt: ago(0) })
+    await db
+      .insert(botSessions)
+      .values({ playerId, startedAt: ago(HOUR_MS), plannedEndAt: ago(MINUTE_MS) })
+
+    clock.advance(MINUTE_MS)
+    await orchestrator.step()
+    await orchestrator.drain()
+
+    expect((await readSessions()).map((session) => session.status)).toEqual([
+      'interrupted',
+      'completed',
+    ])
+  })
+
   it('runs the population loop at its first step, and then once a day', async () => {
     const { clock, boot } = await world()
     const { orchestrator } = boot()

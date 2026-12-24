@@ -24,8 +24,11 @@ export type PopulationDeps = Pick<BotsDeps, 'services' | 'config' | 'metrics' | 
  * One run of the population loop: brings the active bots towards the number the world needs
  * (`planPopulation`). Everything it decides comes from the database, so a restart loses nothing.
  * The caller never runs it twice at once, nor while it starts sessions.
+ *
+ * @param deps What the loop needs.
+ * @param stop Aborts when the process no longer leads: no further bot is created.
  */
-export async function reconcilePopulation(deps: PopulationDeps): Promise<void> {
+export async function reconcilePopulation(deps: PopulationDeps, stop: AbortSignal): Promise<void> {
   const { services, config, metrics, random } = deps
   const now = services.clock.now()
   await repairBots(deps)
@@ -43,7 +46,7 @@ export async function reconcilePopulation(deps: PopulationDeps): Promise<void> {
     const candidates = await findRetirableBots(services.db, new Date(now.getTime() - DAY_MS))
     missing += await retireSome(deps, candidates, plan.replace, 'daily_replacement', now)
   }
-  for (let index = 0; index < missing; index += 1) {
+  for (let index = 0; index < missing && !stop.aborted; index += 1) {
     const { playerId, profileId } = await createBot(services, config, random)
     metrics.created.inc({ profile: profileId })
     services.logger.info({ playerId, profileId }, 'bot_created')

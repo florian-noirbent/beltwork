@@ -13,9 +13,9 @@ const rangeSchema = (min: number, max: number) =>
  * How many bots play and how they come and go.
  *
  * - `min_daily_active_players`: the floor. Bots fill the gap between the real players active in
- *   the last 24 hours and this number; at or above it, every bot retires over time.
+ *   the last 24 hours and this number; at or above it, every bot retires.
  * - `surplus_tolerance`: how many bots above the need are left alone, so that a count of real
- *   players that moves by a few every hour does not retire and create stations all day. Nothing is
+ *   players that moves by a few does not retire and create stations every day. Nothing is
  *   tolerated once no bot is needed.
  * - `daily_replacement_permille`: the share of the active bots that leave every day and are
  *   replaced by new ones, so old and new stations both exist.

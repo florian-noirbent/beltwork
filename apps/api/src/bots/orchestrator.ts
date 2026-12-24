@@ -74,14 +74,15 @@ export class BotOrchestrator {
       }
     }
     if (now >= this.nextPopulationAt && !this.stop.aborted) {
-      const isDone = await this.attempt('population', async () => {
-        await this.interruptAbandoned()
-        await reconcilePopulation(this.deps)
-      })
-      this.nextPopulationAt = now + (isDone ? POPULATION_INTERVAL_MS : MINUTE_MS)
+      const isDone = await this.attempt('population', () =>
+        reconcilePopulation(this.deps, this.stop),
+      )
+      this.nextPopulationAt = now + (isDone ? POPULATION_INTERVAL_MS : STEP_INTERVAL_MS)
     }
     if (!this.stop.aborted) {
       await this.attempt('sessions', async () => {
+        // A session whose end could not be stored would keep its bot from playing.
+        await this.interruptAbandoned()
         await this.replanOverdue(now - MAX_SESSION_DELAY_MS)
         await this.startDueSessions()
       })

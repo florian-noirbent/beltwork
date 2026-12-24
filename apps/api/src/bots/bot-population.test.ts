@@ -89,11 +89,27 @@ describe('planPopulation', () => {
     expect(plan({ lastReplacementAt: YESTERDAY, activeBots: 52 }, never).replace).toBe(1)
   })
 
-  it('replaces none within half a day of the last time, nor while bots are missing or in surplus', () => {
-    const recently = new Date(NOW.getTime() - DAY_MS / 2 + 1)
-    expect(plan({ lastReplacementAt: recently }).replace).toBe(0)
-    expect(plan({ lastReplacementAt: YESTERDAY, activeBots: 49 }).replace).toBe(0)
-    expect(plan({ lastReplacementAt: YESTERDAY, realActivePlayers: 30 }).replace).toBe(0)
+  it('replaces a share of the bots that stay, also while it creates or retires', () => {
+    expect(plan({ lastReplacementAt: YESTERDAY, activeBots: 10 }, never)).toEqual({
+      target: 50,
+      create: 40,
+      retireSurplus: 0,
+      replace: 0,
+    })
+    expect(plan({ lastReplacementAt: YESTERDAY, activeBots: 40 }, never).replace).toBe(1)
+    // 20 bots stay, with the tolerance 22: 0.66 bot.
+    expect(plan({ lastReplacementAt: YESTERDAY, realActivePlayers: 30 }, always)).toEqual({
+      target: 20,
+      create: 0,
+      retireSurplus: 28,
+      replace: 1,
+    })
+  })
+
+  it('replaces none within 20 hours of the last time, so a restart repeats none', () => {
+    const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 60 * 60_000)
+    expect(plan({ lastReplacementAt: hoursAgo(19) }).replace).toBe(0)
+    expect(plan({ lastReplacementAt: hoursAgo(20) }).replace).toBe(2)
     expect(plan({ lastReplacementAt: null }).replace).toBe(0)
   })
 })

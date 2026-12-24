@@ -104,7 +104,8 @@ many calls to the model they may make a day is in `gameconfig/bots.json`, which 
 
 - **Stopping the bots.** `docker compose stop bots` ends their sessions within 90 seconds and keeps
   their accounts and plans. To let them leave the world as players do, release a config with
-  `min_daily_active_players` set to 0 and leave the service running: they retire a few an hour.
+  `min_daily_active_players` set to 0 and leave the service running: they retire at its next daily
+  run, or when it restarts.
 - **Several instances.** A second one waits until the first ends. It is a spare and adds no speed.
 
 ## Requirements

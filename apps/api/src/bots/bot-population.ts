@@ -1,8 +1,6 @@
 import type { Random01 } from '@beltwork/bots'
 import type { BotsConfig } from '@beltwork/game-config'
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 /** The state of the world that the population plan depends on, all read from the database. */
 export type PopulationState = {
   readonly now: Date
@@ -54,6 +52,9 @@ export function targetBotCount(
   return playedPermille === 0 ? gap : Math.ceil((gap * 1000) / playedPermille)
 }
 
+/** A replacement closer than this to the last one is left out, so that a restart repeats none. */
+const MIN_TIME_BETWEEN_REPLACEMENTS_MS = 20 * 60 * 60 * 1000
+
 /**
  * Decides how many bots to create and to retire in one run of the population loop, which runs once
  * a day.
@@ -61,9 +62,8 @@ export function targetBotCount(
  * - Below the target, the missing bots are created. Above it by more than `surplus_tolerance`, bots
  *   retire down to that margin, which keeps a daily count that moves by a few players from retiring
  *   and creating stations every day. With a target of 0 there is no margin: every bot retires.
- * - Otherwise `daily_replacement_permille` of the bots are replaced, the fraction of a bot by
- *   chance. There is none within half a day of the last one, so a restart, which runs the loop
- *   again, does not repeat it.
+ * - `daily_replacement_permille` of the bots that stay are replaced, the fraction of a bot by
+ *   chance. The caller creates a new bot for each one that left.
  *
  * @returns What to do now.
  */
@@ -75,20 +75,15 @@ export function planPopulation(
   const { population } = config
   const target = targetBotCount(config, state.realActivePlayers)
   const kept = target === 0 ? 0 : target + population.surplus_tolerance
-  const nothing = { target, create: 0, retireSurplus: 0, replace: 0 }
-
-  if (state.activeBots < target) {
-    return { ...nothing, create: target - state.activeBots }
+  const staying = Math.min(state.activeBots, kept)
+  const isReplacementDue =
+    state.lastReplacementAt !== null &&
+    state.now.getTime() - state.lastReplacementAt.getTime() >= MIN_TIME_BETWEEN_REPLACEMENTS_MS
+  const wanted = (staying * population.daily_replacement_permille) / 1000
+  return {
+    target,
+    create: Math.max(0, target - state.activeBots),
+    retireSurplus: Math.max(0, state.activeBots - kept),
+    replace: isReplacementDue ? Math.floor(wanted) + (random() < wanted % 1 ? 1 : 0) : 0,
   }
-  if (state.activeBots > kept) {
-    return { ...nothing, retireSurplus: state.activeBots - kept }
-  }
-  if (
-    state.lastReplacementAt === null ||
-    state.now.getTime() - state.lastReplacementAt.getTime() < DAY_MS / 2
-  ) {
-    return nothing
-  }
-  const wanted = (state.activeBots * population.daily_replacement_permille) / 1000
-  return { ...nothing, replace: Math.floor(wanted) + (random() < wanted % 1 ? 1 : 0) }
 }

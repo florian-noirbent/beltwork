@@ -87,7 +87,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('bot accounts', () => {
       ...testBotsConfig({ min_daily_active_players: 1 }),
       profiles: [testBotProfile({ skip_day_permille: 0 })],
     }
-    await reconcilePopulation(testBotsDeps({ services, config }))
+    await reconcilePopulation(testBotsDeps({ services, config }), new AbortController().signal)
 
     expect(await db.select().from(stations)).toHaveLength(1)
   })

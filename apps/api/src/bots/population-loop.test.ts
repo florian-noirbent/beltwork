@@ -38,6 +38,7 @@ async function world(population: Parameters<typeof testBotsConfig>[0] = {}) {
     clock,
     config,
     ago: (ms: number) => new Date(clock.now().getTime() - ms),
+    deps: () => deps,
     metrics: () => deps.metrics,
     /** Forgets everything the process holds in memory. */
     restart: () => {
@@ -46,7 +47,7 @@ async function world(population: Parameters<typeof testBotsConfig>[0] = {}) {
     /** Runs the loop once a day, as the bots process does. */
     runDays: async (days: number) => {
       for (let day = 0; day < days; day += 1) {
-        await reconcilePopulation(deps)
+        await reconcilePopulation(deps, new AbortController().signal)
         clock.advance(DAY_MS)
       }
     },
@@ -137,6 +138,16 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('reconcilePopulation', () => {
       expect(old).toContain(bot.playerId)
     }
     expect(await countBots('active')).toBe(5)
+  })
+
+  it('creates no further bot once it is stopped', async () => {
+    const { deps } = await world()
+    const stop = new AbortController()
+    stop.abort()
+
+    await reconcilePopulation(deps(), stop.signal)
+
+    expect(await countBots('active')).toBe(0)
   })
 
   it('replaces no bot of less than a day', async () => {
