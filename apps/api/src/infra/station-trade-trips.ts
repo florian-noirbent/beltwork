@@ -54,8 +54,8 @@ export async function loadActiveTrips(tx: Tx, stationId: string): Promise<TradeT
  * both to the ledger.
  */
 export async function saveTrips(
-  ledger: Ledger<Tx>,
   tx: Tx,
+  ledger: Ledger<Tx>,
   loaded: StationState,
   next: StationState,
   moves: TripCreditMoves,
@@ -63,7 +63,7 @@ export async function saveTrips(
 ): Promise<void> {
   await saveTripPhases(tx, loaded, next, writtenAt)
   await insertCommittedTrips(tx, next.id, moves.commits, writtenAt)
-  await postCredits(ledger, tx, next.playerId, moves)
+  await postCredits(tx, ledger, next.playerId, moves)
 }
 
 async function saveTripPhases(
@@ -108,8 +108,8 @@ async function insertCommittedTrips(
  * releases come first: a commit may spend in the wallet what they released.
  */
 async function postCredits(
-  ledger: Ledger<Tx>,
   tx: Tx,
+  ledger: Ledger<Tx>,
   playerId: string,
   { releases, commits }: TripCreditMoves,
 ): Promise<void> {
@@ -127,7 +127,7 @@ async function postCredits(
     })
   }
   for (const trip of commits) {
-    const movements = await commitMovements(ledger, tx, trip, accounts)
+    const movements = await commitMovements(tx, ledger, trip, accounts)
     if (movements.length > 0) {
       await ledger.post(tx, { effectiveAt: new Date(trip.launchedAt), movements })
     }
@@ -135,8 +135,8 @@ async function postCredits(
 }
 
 async function commitMovements(
-  ledger: Ledger<Tx>,
   tx: Tx,
+  ledger: Ledger<Tx>,
   trip: TradeTrip,
   accounts: PlayerAccounts,
 ): Promise<LedgerMovement[]> {

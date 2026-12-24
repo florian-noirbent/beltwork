@@ -102,6 +102,7 @@ export class FloorBurn {
       }
       const amount = this.inventory.amountOf(resource)
       const remainderMillionths = this.remainders[resource] ?? 0
+      // The floor holds only valid amounts and remainders, so the burn needs no checks.
       const after = consumeCheckedStock(
         { amount: amount as Quantity, remainderMillionths },
         rate,

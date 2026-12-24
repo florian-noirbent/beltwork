@@ -60,7 +60,7 @@ function jobsByBuildingId(buildings: readonly StationBuildingState[]): Map<strin
 /**
  * `StationRepository` over the Drizzle schema.
  *
- * `save` checks everything it refuses (`station-successor.ts`) before its first write. The order of
+ * `save` checks `next` against `loaded` (`station-successor.ts`) before its first write. The order of
  * its writes matters:
  * - Within a table, deletes come before updates and inserts, so that a new building may take the
  *   slot or the type of a deleted one. Moving a building into the slot of one that stays breaks the
@@ -272,7 +272,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     await this.saveConditions(tx, loaded, next)
     await this.saveInventory(tx, loaded, next, writtenAt)
     await this.saveMiningOperations(tx, loaded, next, writtenAt)
-    await saveTrips(this.ledger, tx, loaded, next, creditMoves, writtenAt)
+    await saveTrips(tx, this.ledger, loaded, next, creditMoves, writtenAt)
   }
 
   private async saveBuildings(

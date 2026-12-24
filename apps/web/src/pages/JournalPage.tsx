@@ -73,6 +73,7 @@ function JournalStatePanel({
   title: string
   description: string
   toneClassName: string
+  /** A failure is announced at once; an empty archive is not. */
   role?: 'alert'
   actionLabel?: string
   onAction?: () => void
