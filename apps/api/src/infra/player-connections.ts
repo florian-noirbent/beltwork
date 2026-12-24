@@ -24,6 +24,21 @@ export type PlayerConnection = {
 }
 
 /**
+ * Whether a connection needs no write: the last one is within the throttle and on the same UTC day.
+ * The condition of `recordPlayerConnection`, on a `last_seen_at` that was already read.
+ */
+export function isConnectionRecorded(
+  lastSeenAt: Date | null,
+  { at, throttleSeconds }: Pick<PlayerConnection, 'at' | 'throttleSeconds'>,
+): boolean {
+  return (
+    lastSeenAt !== null &&
+    lastSeenAt.getTime() >= at.getTime() - throttleSeconds * 1000 &&
+    utcDay(lastSeenAt) >= utcDay(at)
+  )
+}
+
+/**
  * Records a connection of a player, in one statement of its own that runs outside any transaction
  * of the request and holds no other lock (ADR-0011, section 10). The one caller that runs it in a
  * transaction is the return of a hidden station (`returnHiddenStation`), under the station lock:

@@ -2,7 +2,7 @@ import type { AuthProfile } from '@beltwork/contracts'
 import { and, eq } from 'drizzle-orm'
 import { playerIdentities, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
-import { recordPlayerConnection } from '../infra/player-connections.js'
+import { isConnectionRecorded, recordPlayerConnection } from '../infra/player-connections.js'
 import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
 import { isUniqueViolation, throwOnUniqueViolation } from '../utils/postgres-errors.js'
@@ -48,24 +48,15 @@ export function sessionTokenOfRequest(services: AppServices, request: AuthReques
 
 /**
  * The authentication step of every route that reads a session: finds the active session of the
- * request's signed cookie, and records the request as a connection of its player. Every
- * authenticated route runs it before its own work (`requireSession`), so the writes below happen
- * in statements of their own, before the request's transaction, while no lock is held (ADR-0011,
- * section 10):
- *
- * - the player's connection is recorded (`recordPlayerConnection`): `players.last_seen_at`, at most
- *   once per `LAST_SEEN_THROTTLE_SECONDS` unless the UTC day changed, and the connection-day row of
- *   the day when the day is new. Guests are recorded too. A request that comes more than
- *   `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` after the stored `last_seen_at` is a return after an
- *   absence, and sets `players.away_since` for the "While you were away" summary. When the absence
- *   was long enough to hide the player's station, the station returns to the map in the same
- *   transaction (`returnHiddenStation`), so the request already sees it there.
- *
- * A request without a valid session writes nothing.
+ * request's signed cookie, and records the request as a connection of its player, before the
+ * request's own transaction, while no lock is held (ADR-0011, section 10). Most requests come within
+ * `LAST_SEEN_THROTTLE_SECONDS` of the last recorded connection and run only the session query. The
+ * others record the connection (`recordPlayerConnection`), which first returns a hidden station to
+ * the map (`returnHiddenStation`), so the request already sees it there.
  *
  * @param services App services.
  * @param request The request's headers.
- * @returns The session and its player, or `null`.
+ * @returns The session and its player, or `null`, in which case nothing is written.
  */
 export async function resolveAuth(
   services: AppServices,
@@ -83,10 +74,14 @@ export async function resolveAuth(
     throttleSeconds: services.env.LAST_SEEN_THROTTLE_SECONDS,
     minAbsenceSeconds: services.env.AWAY_SUMMARY_MIN_ABSENCE_SECONDS,
   }
+  const session = { sessionId: sessionRow.sessionId, playerId: sessionRow.playerId }
+  if (isConnectionRecorded(sessionRow.playerLastSeenAt, connection)) {
+    return session
+  }
   if (!(await returnHiddenStation(services, connection))) {
     await recordPlayerConnection(services.db, connection)
   }
-  return sessionRow
+  return session
 }
 
 export async function loadAuthProfile(
