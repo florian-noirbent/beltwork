@@ -47,25 +47,21 @@ import { parseRouteInputs } from './validation.js'
  * contract's response schemas. Request inputs stay `unknown` on `request`; handlers read them,
  * parsed, from their `input` argument.
  */
-export type ContractRouteGeneric<Route extends RouteContract> = {
+type ContractRouteGeneric<Route extends RouteContract> = {
   Reply: RouteResponses<Route>
 }
 
 /** Fastify request of a contract route. */
-export type ContractRouteRequest<Route extends RouteContract> = FastifyRequest<
-  ContractRouteGeneric<Route>
->
+type ContractRouteRequest<Route extends RouteContract> = FastifyRequest<ContractRouteGeneric<Route>>
 
 /** Fastify reply of a contract route, typed by status code. */
-export type ContractRouteReply<Route extends RouteContract> = FastifyReply<
-  ContractRouteGeneric<Route>
->
+type ContractRouteReply<Route extends RouteContract> = FastifyReply<ContractRouteGeneric<Route>>
 
 /**
  * What a contract route handler returns: the `200` body, or the reply it already sent with
  * another status.
  */
-export type ContractRouteResult<Route extends RouteContract> =
+type ContractRouteResult<Route extends RouteContract> =
   RouteSuccessResponse<Route> | ContractRouteReply<Route>
 
 /**
@@ -73,10 +69,7 @@ export type ContractRouteResult<Route extends RouteContract> =
  * `authenticate` (`undefined` for a route registered without it), and the idempotency key of the
  * request (`IdempotencyInput`: `undefined` unless the route is `idempotent`).
  */
-export type ContractRouteInput<
-  Route extends RouteContract,
-  Auth = undefined,
-> = RouteInputs<Route> & {
+type ContractRouteInput<Route extends RouteContract, Auth = undefined> = RouteInputs<Route> & {
   auth: Auth
   idempotency: IdempotencyInput<Route>
 }
@@ -89,7 +82,7 @@ export type ContractRouteHandler<Route extends RouteContract, Auth = undefined> 
 ) => ContractRouteResult<Route> | Promise<ContractRouteResult<Route>>
 
 /** Finds the session of a request, or `null` when it has none. */
-export type Authenticate<Auth> = (request: FastifyRequest) => Promise<Auth | null>
+type Authenticate<Auth> = (request: FastifyRequest) => Promise<Auth | null>
 
 /** A type no route contract matches, named after the reason. */
 type MissingUnauthorized = { 'the contract must declare 401 unauthorized': never }
@@ -98,7 +91,7 @@ type MissingUnauthorized = { 'the contract must declare 401 unauthorized': never
  * `unknown` when the route declares `401 unauthorized`, so it can be registered with
  * `authenticate`; otherwise a type no route matches, which fails the call.
  */
-export type DeclaresUnauthorized<Route extends RouteContract> = Route['responses'] extends {
+type DeclaresUnauthorized<Route extends RouteContract> = Route['responses'] extends {
   readonly 401: infer Schema extends z.ZodType
 }
   ? { error: typeof UNAUTHORIZED_ERROR_CODE } extends z.infer<Schema>
@@ -212,7 +205,7 @@ function declaresError(route: RouteContract, error: ApiError): boolean {
  * the error handler treats it as unexpected: it logs it, with the original error as `cause`, and
  * answers `500 internal_error`.
  */
-export class UndeclaredApiError extends Error {
+class UndeclaredApiError extends Error {
   constructor(route: RouteContract, cause: ApiError) {
     super(
       `${route.method} ${route.path} threw ${cause.status} ${cause.code}, which its contract does not declare`,

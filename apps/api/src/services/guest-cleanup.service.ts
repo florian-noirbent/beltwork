@@ -18,7 +18,7 @@ export const GUEST_CLEANUP_EVENT_TYPE = 'world.guests.cleanup.v1'
 export const GUEST_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
 
 /** Most guests one run deletes. A larger backlog is worked off over the next runs. */
-export const GUEST_CLEANUP_BATCH_SIZE = 100
+const GUEST_CLEANUP_BATCH_SIZE = 100
 
 /**
  * Least age of a guest before the cleanup may delete them, in milliseconds: one day. A guest is
@@ -28,10 +28,7 @@ export const GUEST_CLEANUP_BATCH_SIZE = 100
 export const ABANDONED_GUEST_MIN_AGE_MS = 24 * 60 * 60 * 1000
 
 /** What the cleanup needs: the database, the station ports that the deletion locks with. */
-export type GuestCleanupServices = Pick<
-  AppServices,
-  'db' | 'stationTransactions' | 'stationRepository'
->
+type GuestCleanupServices = Pick<AppServices, 'db' | 'stationTransactions' | 'stationRepository'>
 
 /** Outcome of `ensureGuestCleanupScheduled`. */
 export type GuestCleanupScheduleReport = {
@@ -52,7 +49,7 @@ export type GuestCleanupScheduleReport = {
  * @param at The instant the condition is judged at.
  * @returns A condition on `players`.
  */
-export function abandonedGuestCondition(at: Date): SQL {
+function abandonedGuestCondition(at: Date): SQL {
   const condition = and(
     guestWithoutCredentialsCondition(),
     lte(players.createdAt, new Date(at.getTime() - ABANDONED_GUEST_MIN_AGE_MS)),

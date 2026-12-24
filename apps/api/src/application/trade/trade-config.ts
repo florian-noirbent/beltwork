@@ -30,7 +30,7 @@ export function requireConfiguredHub(config: Pick<TradeConfig, 'hubs'>, hubId: s
 }
 
 /** One line of a trade request, as the HTTP layer parsed it. */
-export interface TradeLineInput {
+interface TradeLineInput {
   readonly resource_id: string
   readonly side: 'sale' | 'purchase'
   readonly quantity: number
@@ -55,7 +55,7 @@ export function toTradeLines(lines: readonly TradeLineInput[]): TradeLine[] {
 }
 
 /** One line of a trip commit, as the HTTP layer parsed it: a trade line or a delivery line. */
-export type TripLineInput =
+type TripLineInput =
   | (TradeLineInput & { readonly side: 'sale' | 'purchase' })
   | { readonly side: 'deliver'; readonly contract_id: string; readonly quantity: number }
 

@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 
 /** HTTP methods used by the API. */
-export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 /**
  * The request budgets of the rate limit. Each rate-limited route draws on one of them, per client:
@@ -75,10 +75,6 @@ export type RouteContract = {
 export type RouteResponses<Route extends RouteContract> = {
   [Status in keyof Route['responses']]: z.infer<Route['responses'][Status]>
 }
-
-/** Union of every response body type of a route, success and errors. */
-export type RouteResponse<Route extends RouteContract> =
-  RouteResponses<Route>[keyof RouteResponses<Route>]
 
 /** Body type of the `200` response of a route: what a handler returns when it succeeds. */
 export type RouteSuccessResponse<Route extends RouteContract> = Route['responses'] extends {

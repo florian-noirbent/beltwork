@@ -21,17 +21,17 @@ import type { Plugin } from 'vite'
  */
 
 /** Where the sources are, under the web app's `public` folder. */
-export const SOURCE_ROOT = 'assets'
+const SOURCE_ROOT = 'assets'
 
 /** Where the copies go, under the web app's `public` folder. */
-export const OUTPUT_ROOT = 'img'
+const OUTPUT_ROOT = 'img'
 
 /**
  * Width in pixels of the copy of each folder under `public/assets`. The widths cover the largest
  * size each family is drawn at on a 2x screen: buildings fill a slot of the station canvas, the
  * station's own art is panned and zoomed, and every other icon stays under 128 CSS pixels.
  */
-export const OUTPUT_WIDTHS: Readonly<Record<string, number>> = {
+const OUTPUT_WIDTHS: Readonly<Record<string, number>> = {
   'icons/buildings': 512,
   'icons/stations': 256,
   'icons/hubs': 256,
@@ -52,7 +52,7 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47])
  * @returns The width of its copy: the entry of its file (without extension) if there is one,
  *   else the entry of its folder.
  */
-export function outputWidthFor(relativePath: string): number {
+function outputWidthFor(relativePath: string): number {
   const withoutExtension = relativePath.replace(/\.png$/i, '')
   const folder = path.posix.dirname(relativePath)
   return OUTPUT_WIDTHS[withoutExtension] ?? OUTPUT_WIDTHS[folder] ?? 256
@@ -88,7 +88,7 @@ async function isNewer(source: string, target: string): Promise<boolean> {
  * @param log Where to report what was written and skipped.
  * @returns How many copies were written and how many sources were skipped.
  */
-export async function writeOptimizedImages(
+async function writeOptimizedImages(
   publicDirectory: string,
   log: { info: (message: string) => void; warn: (message: string) => void },
 ): Promise<{ written: number; skipped: number }> {
@@ -128,7 +128,7 @@ export async function writeOptimizedImages(
 }
 
 /** Id of the virtual module that lists the icons that exist (`virtual:beltwork-icons`). */
-export const ICON_MANIFEST_MODULE = 'virtual:beltwork-icons'
+const ICON_MANIFEST_MODULE = 'virtual:beltwork-icons'
 const RESOLVED_ICON_MANIFEST_MODULE = `\0${ICON_MANIFEST_MODULE}`
 
 /**
@@ -140,7 +140,7 @@ const RESOLVED_ICON_MANIFEST_MODULE = `\0${ICON_MANIFEST_MODULE}`
  * @returns Paths under `public/assets/icons` without extension, such as `asteroids/ast_icy_rare_v2`,
  *   sorted.
  */
-export async function listAvailableIcons(publicDirectory: string): Promise<string[]> {
+async function listAvailableIcons(publicDirectory: string): Promise<string[]> {
   const iconRoot = path.join(publicDirectory, SOURCE_ROOT, 'icons')
   let relatives: string[]
   try {

@@ -46,10 +46,7 @@ export type IdempotentSettleDeps<TTx> = SettleStationDeps<TTx> & {
  * A command on a player's station, with the idempotency key of its request, if any. `TTx` is the
  * adapters' transaction, for a command preparation.
  */
-export type IdempotentSettleRequest<T, TTx = never> = Omit<
-  SettleStationRequest<TTx>,
-  'stationId'
-> & {
+type IdempotentSettleRequest<T, TTx = never> = Omit<SettleStationRequest<TTx>, 'stationId'> & {
   readonly playerId: string
   /** The key of the request, or `null` when the client sent none. */
   readonly idempotency: IdempotentRequest<T> | null

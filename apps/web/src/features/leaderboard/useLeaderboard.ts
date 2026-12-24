@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchLeaderboard } from './api'
 
 /** What the leaderboard page shows: the request's state and, once loaded, the board. */
-export type LeaderboardState =
+type LeaderboardState =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
   | { readonly status: 'ready'; readonly board: NetWorthLeaderboardResponse }

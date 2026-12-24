@@ -140,7 +140,6 @@ describe.runIf(runDbTests)('abandoned guests', () => {
       scopeType: 'world',
       stationId: null,
       dueAt: new Date(T0 + GUEST_CLEANUP_INTERVAL_MS),
-      processedAt: null,
       attempts: 0,
       lastError: null,
     })

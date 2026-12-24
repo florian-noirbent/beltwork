@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 
 /** How the requests of one bot are sent. */
-export type InjectedGameApiOptions = {
+type InjectedGameApiOptions = {
   /** The API's server, which need not listen. */
   readonly app: Pick<FastifyInstance, 'inject'>
   /** The `Cookie` header of the bot's session. */

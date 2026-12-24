@@ -13,16 +13,16 @@ export const catalogIdSchema = z.string().regex(/^[a-z][a-z0-9_]*$/)
  * Asset id of the icon of a catalog entry, such as `res_metals`. The web client serves it from
  * `/assets/icons/<family>/<icon>.png`, where the family folder depends on the kind of entry.
  */
-export const catalogIconSchema = catalogIdSchema
+const catalogIconSchema = catalogIdSchema
 
 /** Display text of a catalog entry: a name or a description. */
-export const catalogTextSchema = z.string().min(1)
+const catalogTextSchema = z.string().min(1)
 
 /**
  * A resource of `gameconfig/resources.json`. `tags` are its categories: `raw` resources come
  * from asteroids, `component` and `advanced_component` resources are produced.
  */
-export const catalogResourceSchema = z.strictObject({
+const catalogResourceSchema = z.strictObject({
   id: catalogIdSchema,
   name: catalogTextSchema,
   icon: catalogIconSchema,
@@ -35,7 +35,7 @@ export type CatalogResource = z.infer<typeof catalogResourceSchema>
  * A building type of `gameconfig/buildings.json`. `enabled` is `false` for a type players may
  * not build.
  */
-export const catalogBuildingSchema = z.strictObject({
+const catalogBuildingSchema = z.strictObject({
   id: catalogIdSchema,
   name: catalogTextSchema,
   icon: catalogIconSchema,
@@ -62,7 +62,7 @@ export type CatalogBlueprintLine = z.infer<typeof catalogBlueprintLineSchema>
  * - `base_duration_sec` is the duration of one cycle before the building's speed is applied
  *   (ADR-0006).
  */
-export const catalogBlueprintSchema = z.strictObject({
+const catalogBlueprintSchema = z.strictObject({
   id: catalogIdSchema,
   name: catalogTextSchema,
   icon: catalogIconSchema,

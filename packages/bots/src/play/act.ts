@@ -146,7 +146,7 @@ function scanAsteroid(
 }
 
 /** The next building step of the station as it is now. */
-export function stepOf(context: PlayContext, view: GameView): BuildStep | null {
+function stepOf(context: PlayContext, view: GameView): BuildStep | null {
   const { rules, strategy, fallback, lacks } = context
   return nextBuildStep(view, rules, wantedLevels(view, rules, strategy, fallback, lacks))
 }

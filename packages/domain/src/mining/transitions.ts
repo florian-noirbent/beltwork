@@ -163,12 +163,12 @@ export interface MiningLaunchInput {
 }
 
 /** Why a recall is refused. */
-export type MiningRecallRefusal =
+type MiningRecallRefusal =
   /** The rig is already flying home. */
   { readonly code: 'operation_not_recallable' }
 
 /** A recall, or why it is refused. */
-export type MiningRecallResult =
+type MiningRecallResult =
   | { readonly ok: true; readonly transition: MiningTransition }
   | { readonly ok: false; readonly refusal: MiningRecallRefusal }
 
@@ -456,7 +456,7 @@ export function miningRecallRefusal(operation: MiningOperation): MiningRecallRef
 }
 
 /** What a recall needs besides the operation. */
-export interface MiningRecallInput {
+interface MiningRecallInput {
   /** Instant of the recall: the instant the station was settled to. */
   readonly at: number
   /** Units left on the asteroid, read under its row lock. */

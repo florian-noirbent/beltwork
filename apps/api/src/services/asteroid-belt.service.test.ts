@@ -33,7 +33,7 @@ const mapConfig = mapRules(testGameCatalog)
 const target = mapConfig.asteroidSpawnRules.targetNonDepletedAsteroids
 const intervalMs = mapConfig.asteroidSpawnRules.topUpIntervalMs
 
-/** Every asteroid, without its id and its database times, in a stable order. */
+/** Every asteroid, without its id, in a stable order. */
 function snapshotGeneratedAsteroids() {
   return db
     .select({
@@ -41,11 +41,10 @@ function snapshotGeneratedAsteroids() {
       x: asteroid.x,
       y: asteroid.y,
       remainingUnits: asteroid.remainingUnits,
-      seed: asteroid.seed,
-      spawnedAt: asteroid.spawnedAt,
+      createdAt: asteroid.createdAt,
     })
     .from(asteroid)
-    .orderBy(asc(asteroid.seed))
+    .orderBy(asc(asteroid.x), asc(asteroid.y))
 }
 
 async function countNonDepleted(): Promise<number> {
@@ -83,7 +82,6 @@ async function fillCornerBelt(): Promise<void> {
       x: (index % 20) * 150,
       y: Math.floor(index / 20) * 150,
       remainingUnits: 1_000,
-      seed: `corner-${String(index)}`,
       isDepleted: false,
     })),
   )
@@ -135,14 +133,7 @@ describe.runIf(runDbTests)('topUpAsteroidBelt', () => {
 
     expect(first).toHaveLength(target)
     expect(again).toEqual(first)
-    expect(first.every((row) => row.spawnedAt.getTime() === T0)).toBe(true)
-    expect(
-      first.every((row) =>
-        row.seed.startsWith(
-          `${testGameCatalog.config.map.asteroid_spawn_rules.seed}:${String(T0)}:`,
-        ),
-      ),
-    ).toBe(true)
+    expect(first.every((row) => row.createdAt.getTime() === T0)).toBe(true)
     expect(later.map((row) => [row.x, row.y])).not.toEqual(first.map((row) => [row.x, row.y]))
   })
 
@@ -185,7 +176,7 @@ describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
     expect(await processDueDomainEventById(services, event?.id ?? '')).toBe('processed')
 
     expect(await countNonDepleted()).toBe(target)
-    const newRows = await db.select().from(asteroid).where(eq(asteroid.spawnedAt, TEST_CLOCK_START))
+    const newRows = await db.select().from(asteroid).where(eq(asteroid.createdAt, TEST_CLOCK_START))
     expect(newRows).toHaveLength(3)
     expect(await selectBeltEvents()).toEqual([
       expect.objectContaining({
@@ -193,7 +184,6 @@ describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
         scopeType: 'world',
         payloadJson: { trigger: 'schedule' },
         dueAt: new Date(T0 + intervalMs),
-        processedAt: null,
         attempts: 0,
         lastError: null,
         nextAttemptAt: null,
@@ -264,7 +254,7 @@ describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
     expect(results).toEqual(['processed', 'processed'])
     expect(await countNonDepleted()).toBe(target)
     expect(
-      await db.select().from(asteroid).where(eq(asteroid.spawnedAt, TEST_CLOCK_START)),
+      await db.select().from(asteroid).where(eq(asteroid.createdAt, TEST_CLOCK_START)),
     ).toHaveLength(2)
     expect(await selectBeltEvents()).toEqual([])
   })
@@ -326,7 +316,7 @@ describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
       const placed = await db
         .select({ x: asteroid.x, y: asteroid.y })
         .from(asteroid)
-        .where(eq(asteroid.spawnedAt, TEST_CLOCK_START))
+        .where(eq(asteroid.createdAt, TEST_CLOCK_START))
       expect(placed).toHaveLength(2)
       expect(placed.every((row) => distanceUnits(row, farPoint) <= rangeUnits)).toBe(true)
       expect(await countNonDepleted()).toBe(target + 2)

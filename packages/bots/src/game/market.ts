@@ -17,7 +17,7 @@ export function commodityOf(hub: Hub, resource: string): HubCommodity | undefine
 }
 
 /** The pricing parameters of a commodity, as the hub pricing of the domain reads them. */
-export function pricingOf(commodity: HubCommodity): HubCommodityParameters {
+function pricingOf(commodity: HubCommodity): HubCommodityParameters {
   return {
     targetStock: commodity.target_stock_units,
     maxStock: commodity.max_stock_units,

@@ -15,7 +15,6 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import type { AppServices } from '../types/api.js'
 import { processDueDomainEventById, processDueDomainEventsOnce } from './domain-events.service.js'
-import { STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE } from './station.service.js'
 
 /**
  * Acceptance tests of settling on request (roadmap item P1-07b, ADR-0003): every read and command
@@ -31,11 +30,6 @@ const T0 = TEST_CLOCK_START.getTime()
 const STORAGE_UPGRADE_MS = testConstruction('storage', 2).durationMs
 /** How long upgrading the refinery to level 2 takes: longer than storage. */
 const REFINERY_UPGRADE_MS = testConstruction('refinery', 2).durationMs
-/**
- * The fixed duration of every upgrade before roadmap item `P2-04`, when the old finalize event was
- * queued. The tests of that event store rows of that time.
- */
-const LEGACY_UPGRADE_DURATION_MS = 60_000
 
 type Game = {
   clock: TestClock
@@ -108,7 +102,6 @@ type WakeRow = {
   last_error: string | null
   next_attempt_at: Date | null
   failed_at: Date | null
-  processed_at: Date | null
   xmin: string
 }
 
@@ -124,7 +117,7 @@ async function eventTypes(stationId: string): Promise<string[]> {
 /** The station's wake rows; there is never more than one. */
 async function wakeRows(stationId: string): Promise<WakeRow[]> {
   const result = await pool.query<WakeRow>(
-    `select id, due_at, attempts, last_error, next_attempt_at, failed_at, processed_at, xmin::text
+    `select id, due_at, attempts, last_error, next_attempt_at, failed_at, xmin::text
      from domain_events where station_id = $1 and event_type = 'station.wake.v1'`,
     [stationId],
   )
@@ -313,7 +306,6 @@ describe('settle on request', () => {
           last_error: null,
           next_attempt_at: null,
           failed_at: null,
-          processed_at: null,
           xmin: expect.any(String) as string,
         },
       ])
@@ -409,77 +401,6 @@ describe('settle on request', () => {
       ])
       expect(await journal(game.stationId)).toHaveLength(1)
       expect((await wakeRows(game.stationId)).map((row) => row.due_at)).toEqual([finishAt])
-    },
-  )
-
-  it.runIf(runDbTests)('still handles a queued finalize event of the old type, once', async () => {
-    const game = await startGame()
-    const storageId = await place(game, 'storage', 1)
-    const upgradeStartedAt = new Date(T0)
-    const finishAt = new Date(T0 + LEGACY_UPGRADE_DURATION_MS)
-    // The rows the upgrade command wrote before the settle sequence existed.
-    await storeUpgrade(storageId, upgradeStartedAt, finishAt)
-    const inserted = await pool.query<{ id: string }>(
-      `insert into domain_events (scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
-         values ('station', $1, $1, $2, $3::jsonb, $4, $5) returning id`,
-      [
-        game.stationId,
-        STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE,
-        JSON.stringify({
-          building_id: storageId,
-          upgrade_started_at: upgradeStartedAt.toISOString(),
-        }),
-        `station_building_upgrade:${storageId}:${upgradeStartedAt.toISOString()}`,
-        finishAt,
-      ],
-    )
-    const eventId = inserted.rows[0]?.id ?? ''
-
-    game.clock.set(new Date(finishAt.getTime() + 1_000))
-    expect(await processDueDomainEventById(game.services, eventId)).toBe('processed')
-
-    expect((await snapshot(game)).buildings).toEqual([
-      expect.objectContaining({ id: storageId, level: 2, status: 'idle' }),
-    ])
-    expect(await journal(game.stationId)).toEqual([
-      {
-        event_type: 'station.building.upgrade.finalize.v1',
-        description: 'Storage upgraded to level 2!',
-        occurred_at: finishAt,
-      },
-    ])
-    expect(await eventTypes(game.stationId)).toEqual([])
-  })
-
-  it.runIf(runDbTests)(
-    'handles a queued finalize event whose upgrade a read already completed without a second entry',
-    async () => {
-      const game = await startGame()
-      const storageId = await place(game, 'storage', 1)
-      const finishAt = new Date(T0 + LEGACY_UPGRADE_DURATION_MS)
-      await storeUpgrade(storageId, new Date(T0), finishAt)
-      const inserted = await pool.query<{ id: string }>(
-        `insert into domain_events (scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
-         values ('station', $1, $1, $2, $3::jsonb, 'old-finalize', $4) returning id`,
-        [
-          game.stationId,
-          STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE,
-          JSON.stringify({
-            building_id: storageId,
-            upgrade_started_at: new Date(T0).toISOString(),
-          }),
-          finishAt,
-        ],
-      )
-
-      game.clock.set(new Date(finishAt.getTime() + 1_000))
-      await snapshot(game)
-      expect(await processDueDomainEventById(game.services, inserted.rows[0]?.id ?? '')).toBe(
-        'processed',
-      )
-
-      expect(await journal(game.stationId)).toHaveLength(1)
-      expect(await eventTypes(game.stationId)).toEqual([])
     },
   )
 

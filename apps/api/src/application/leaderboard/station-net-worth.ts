@@ -67,10 +67,10 @@ export async function recordStationNetWorth<TTx>(
 }
 
 /** Stations per transaction of {@link recountStationNetWorths}. */
-export const NET_WORTH_RECOUNT_BATCH_SIZE = 500
+const NET_WORTH_RECOUNT_BATCH_SIZE = 500
 
 /** What {@link recountStationNetWorths} runs on. */
-export type RecountStationNetWorthsDeps<TTx> = {
+type RecountStationNetWorthsDeps<TTx> = {
   readonly recount: StationNetWorthRecount<TTx>
   readonly netWorths: StationNetWorths<TTx>
   /** The base values and building costs of the config to count with. */

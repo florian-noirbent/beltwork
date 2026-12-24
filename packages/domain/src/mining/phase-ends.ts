@@ -22,7 +22,7 @@ export interface MiningRules {
 }
 
 /** What `endDueMiningPhases` did to one operation. */
-export interface MiningPhaseEnds {
+interface MiningPhaseEnds {
   /** The operation after every phase end that was due. The same object when none was. */
   readonly operation: MiningOperation
   /** The journal entries of those phase ends, in the order they were applied. */

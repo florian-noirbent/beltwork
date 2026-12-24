@@ -59,7 +59,6 @@ async function prepareLaunch(app: FastifyInstance, pilot: Pilot): Promise<string
       x: 50,
       y: 80,
       remainingUnits: 900,
-      seed: 'idempotency-seed',
       isDepleted: false,
     })
     .returning({ id: asteroid.id })
@@ -169,7 +168,6 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
         x: 60,
         y: 90,
         remainingUnits: 900,
-        seed: 'idempotency-seed-2',
         isDepleted: false,
       })
       .returning({ id: asteroid.id })
@@ -303,7 +301,6 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
         x: 50,
         y: 80,
         remainingUnits: 900,
-        seed: 'idempotency-seed',
         isDepleted: false,
       })
       .returning({ id: asteroid.id })

@@ -1074,8 +1074,7 @@ logged and deleted.
 never change. For a station-scoped event it opens the transaction, takes the station lock with
 `withStationLock` (below) and only then claims the row with `claimDomainEventRow`
 (`apps/api/src/db/row-locks.ts`, `SELECT ... FOR UPDATE SKIP LOCKED`). A world-scoped row is
-claimed directly. If the claim returns no row, or a row that is no longer pending (`processed_at`
-or `failed_at` set) or whose next attempt is now after the clock time, another transaction
+claimed directly. If the claim returns no row, or a row that is no longer pending (`failed_at` set) or whose next attempt is now after the clock time, another transaction
 handled, deleted or moved the event while this one waited: the result is `superseded`, the
 transaction commits and nothing runs. Two workers therefore never run one event: the second waits
 for the station lock and then finds the row gone, or, for a world-scoped event, skips the row the
@@ -1162,15 +1161,10 @@ and retries.
 
 ### 4.11 Domain Event Handlers and the Mining Flow
 
-The registry (`services/domain-events/game-domain-event-registry.ts`) holds a handler for each of
-five station event types, in `services/domain-events/handlers/`, and the two world-scoped events:
-the cleanup of idempotency keys and the belt top-up. Every station handler settles its station at
-the event's `due_at` (section 6), and the settle does all the work: since roadmap item `P5-09` a mining phase end is a term of the
-station simulation (`miningPhaseEndTerm`, section 4.12), like an upgrade completion. The wake
-handler does nothing else. The old upgrade event and the three old mining events, which nothing
-inserts any more, only delete their row after the settle (`settleEventStation` of
-`settle-before-handling.ts`, then `deleteDomainEvent`); they stay registered for the rows queued
-before their item. A rig's return
+The registry (`services/domain-events/game-domain-event-registry.ts`) holds the handler of
+the one station event type, `station.wake.v1`, and those of the world-scoped events, in
+`services/domain-events/handlers/`. The wake handler settles its station at the event's `due_at` (section 6), and the settle does all the work: since roadmap item `P5-09` a mining phase end is a term of the
+station simulation (`miningPhaseEndTerm`, section 4.12), like an upgrade completion. A rig's return
 credits its cargo in the mining term, before the factory start pass of the same instant
 (`STATION_TERMS`), so a factory job that the cargo lets start starts at the return (ADR-0006,
 section 6), and the dry and fits instants of the water that the cargo moves (`P4-03`) are part of
@@ -1178,13 +1172,9 @@ the next change that the same settle computes, with no settle of its own after t
 fits instant is quiet, so the wake row is not due at it (`nextWakeAt`, section 6). The dry instant
 writes a supply warning to the journal (`P4-07`), so the wake row is due at it.
 
-| Event type                             | Inserted by                                                          | Handler does                                                                                                    | Journal entry       |
-| -------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------- |
-| `station.wake.v1`                      | Every settle (step 5)                                                | Nothing beyond the settle, which completes what is due and moves or deletes this row (section 6).               | Those of the settle |
-| `station.building.upgrade.finalize.v1` | Nothing any more (the upgrade request before `P1-07b`)               | Deletes its row after the settle, which completed the upgrade unless an earlier settle did.                     | Those of the settle |
-| `station.mining.rig.arrived.v1`        | Nothing any more (the mining launch before `P5-09`)                  | Deletes its row after the settle, which ended the phase at its own `phase_finish_at` unless an earlier one did. | Those of the settle |
-| `station.mining.completed.v1`          | Nothing any more (the arrival handler before `P5-09`)                | The same.                                                                                                       | Those of the settle |
-| `station.mining.rig.returned.v1`       | Nothing any more (the recall and the mining handlers before `P5-09`) | The same.                                                                                                       | Those of the settle |
+| Event type        | Inserted by           | Handler does                                                                                      | Journal entry       |
+| ----------------- | --------------------- | ------------------------------------------------------------------------------------------------- | ------------------- |
+| `station.wake.v1` | Every settle (step 5) | Nothing beyond the settle, which completes what is due and moves or deletes this row (section 6). | Those of the settle |
 
 The settle writes these journal entries: `important`, `<building name> upgraded to level <N>!`,
 when an upgrade completes; `info` when a rig starts mining, `warning` when a rig reaches an

@@ -82,7 +82,7 @@ export function toDeliveryTripResponse(trip: DeliveryTrip): DeliveryTripResponse
 }
 
 /** What a quote response is built from, beside the quote itself. */
-export interface QuoteContext {
+interface QuoteContext {
   readonly hubId: string
   /** The hub's commodities and stocks the quote was priced on. */
   readonly hub: HubState

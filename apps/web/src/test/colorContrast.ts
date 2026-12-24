@@ -13,7 +13,7 @@ import themeSource from '../index.css?raw'
  */
 
 /** A colour as gamma-encoded sRGB channels between 0 and 1. */
-export type Rgb = readonly [number, number, number]
+type Rgb = readonly [number, number, number]
 
 /** A Tailwind colour class split into its parts: `text-rose-200/80` is rose, 200, alpha 0.8. */
 export type TailwindColor = {

@@ -89,7 +89,7 @@ export type StationSceneFrame = {
   nowMs: number
 }
 
-export type StationImages = {
+type StationImages = {
   cache: Map<string, HTMLImageElement>
   onImageReady: () => void
 }

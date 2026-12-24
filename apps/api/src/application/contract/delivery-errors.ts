@@ -15,7 +15,7 @@ import { ApiError } from '../../errors/api-error.js'
  */
 
 /** A code of the contract routes and of a delivery commit that is sent without `details`. */
-export type PlainContractErrorCode =
+type PlainContractErrorCode =
   | 'station_not_found'
   | 'wallet_not_found'
   | 'contract_week_not_found'

@@ -9,7 +9,7 @@ import type { DomainEventHandlerDefinition } from '../types.js'
 const idempotencyKeysCleanupPayloadSchema = z.object({})
 
 /** Payload of `world.idempotency_keys.cleanup.v1`, which carries nothing. */
-export type IdempotencyKeysCleanupPayload = Record<string, never>
+type IdempotencyKeysCleanupPayload = Record<string, never>
 
 const MS_PER_HOUR = 60 * 60 * 1000
 
@@ -44,7 +44,6 @@ export const idempotencyKeysCleanupEventHandler: DomainEventHandlerDefinition<
       .update(domainEvents)
       .set({
         dueAt: nextDueAt,
-        processedAt: null,
         attempts: 0,
         lastError: null,
         nextAttemptAt: null,

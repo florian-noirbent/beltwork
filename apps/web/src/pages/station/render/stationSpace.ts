@@ -89,7 +89,7 @@ export function asteroidAt(asteroid: DriftingAsteroid, timeMs: number) {
 }
 
 /** What the sky keeps from one frame to the next. */
-export type StationSky = {
+type StationSky = {
   stars: ReturnType<typeof createStarLayers>
   asteroids: DriftingAsteroid[]
   images: Map<string, HTMLImageElement>

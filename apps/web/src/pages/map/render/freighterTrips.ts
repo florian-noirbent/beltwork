@@ -24,7 +24,7 @@ const DELIVERY_TRIP_COLORS: CraftColors = {
 }
 
 /** Where a freighter is on its trip: on which leg, and how far along it, from 0 to 1. */
-export type FreighterLeg = {
+type FreighterLeg = {
   leg: 'outbound' | 'returning'
   progress: number
 }

@@ -129,7 +129,6 @@ export type ClaimedDomainEventRow = {
   dueAt: Date
   nextAttemptAt: Date | null
   attempts: number
-  processedAt: Date | null
   failedAt: Date | null
 }
 
@@ -171,7 +170,6 @@ export async function claimDomainEventRow(
       dueAt: domainEvents.dueAt,
       nextAttemptAt: domainEvents.nextAttemptAt,
       attempts: domainEvents.attempts,
-      processedAt: domainEvents.processedAt,
       failedAt: domainEvents.failedAt,
     })
     .from(domainEvents)
@@ -260,7 +258,7 @@ export async function withCyclerLock(tx: Tx, contractWeekId: string): Promise<bo
 }
 
 /** The columns of a locked `accounts` row that the ledger needs. */
-export type LockedLedgerAccountRow = {
+type LockedLedgerAccountRow = {
   id: string
   kind: (typeof accounts.$inferSelect)['kind']
   playerId: string | null
@@ -306,7 +304,7 @@ export async function lockLedgerAccountRows(
 }
 
 /** A station of a batch of the net worth recount. */
-export type KeySharedStation = {
+type KeySharedStation = {
   readonly stationId: string
   readonly playerId: string
   readonly lastSimulatedAt: Date

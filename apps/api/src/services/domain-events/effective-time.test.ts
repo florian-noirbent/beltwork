@@ -64,7 +64,6 @@ async function launchMiningOperation(): Promise<LaunchedOperation> {
       x: station.x + 60,
       y: station.y,
       remainingUnits: 1_000,
-      seed: 'effective-time-seed',
       isDepleted: false,
     })
     .returning({ id: asteroid.id })

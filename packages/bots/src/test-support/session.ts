@@ -75,14 +75,14 @@ export function fakeTimer({ stopAfter = Infinity } = {}): SessionTimer & {
 }
 
 /** One command that reached the fake game. */
-export interface SentCommand {
+interface SentCommand {
   readonly route: string
   readonly params: Readonly<Record<string, string>>
   readonly body: Readonly<Record<string, unknown>>
 }
 
 /** An answer that replaces the one of the fake game, or an error that it throws. */
-export type Override = { readonly status: number; readonly error: string } | Error
+type Override = { readonly status: number; readonly error: string } | Error
 
 /**
  * A game API over one view. A command changes the view as little as a session needs to go on: a

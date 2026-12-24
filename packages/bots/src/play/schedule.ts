@@ -1,7 +1,7 @@
 import type { Random01 } from '@beltwork/domain'
 
 /** Something a bot does at an instant of its session. */
-export interface SessionEvent {
+interface SessionEvent {
   readonly at: number
   readonly kind: 'act' | 'chat'
 }

@@ -5,7 +5,6 @@ import {
   cyclerFaction,
   getBuildingIcon,
   getAsteroidIconPath,
-  getBuildingIconPath,
   getCyclerIconPath,
   getStationIconPath,
   hashId,
@@ -21,30 +20,30 @@ describe('hashId', () => {
   })
 })
 
-describe('getBuildingIconPath', () => {
+describe('getBuildingIcon', () => {
   const available = new Set(['buildings/bld_refinery_lv3', 'buildings/bld_refinery_lv7'])
 
   it('shows the base icon below the first stage, while constructing and without stage images', () => {
-    expect(getBuildingIconPath('bld_refinery', 2, available)).toBe(
+    expect(getBuildingIcon('bld_refinery', 2, available).iconPath).toBe(
       '/img/icons/buildings/bld_refinery.webp',
     )
-    expect(getBuildingIconPath('bld_refinery', 0, available)).toBe(
+    expect(getBuildingIcon('bld_refinery', 0, available).iconPath).toBe(
       '/img/icons/buildings/bld_refinery.webp',
     )
-    expect(getBuildingIconPath('bld_refinery', 9, none)).toBe(
+    expect(getBuildingIcon('bld_refinery', 9, none).iconPath).toBe(
       '/img/icons/buildings/bld_refinery.webp',
     )
   })
 
   it('shows the highest stage at or below the level whose image exists', () => {
-    expect(getBuildingIconPath('bld_refinery', 3, available)).toBe(
+    expect(getBuildingIcon('bld_refinery', 3, available).iconPath).toBe(
       '/img/icons/buildings/bld_refinery_lv3.webp',
     )
     // lv5 is not generated: level 6 keeps the lv3 look.
-    expect(getBuildingIconPath('bld_refinery', 6, available)).toBe(
+    expect(getBuildingIcon('bld_refinery', 6, available).iconPath).toBe(
       '/img/icons/buildings/bld_refinery_lv3.webp',
     )
-    expect(getBuildingIconPath('bld_refinery', 10, available)).toBe(
+    expect(getBuildingIcon('bld_refinery', 10, available).iconPath).toBe(
       '/img/icons/buildings/bld_refinery_lv7.webp',
     )
   })

@@ -163,7 +163,7 @@ export function toMarketHub(hub: Hub): MarketHub {
  * @param tradeDock The parsed Trade Dock, or `null`.
  * @returns The view model, or `null`.
  */
-export function toMarketTradeDock(tradeDock: HubTradeDock | null): MarketTradeDock | null {
+function toMarketTradeDock(tradeDock: HubTradeDock | null): MarketTradeDock | null {
   return tradeDock === null
     ? null
     : {

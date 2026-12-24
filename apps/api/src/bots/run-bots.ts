@@ -7,7 +7,7 @@ import { waitUnlessAborted } from './session-timer.js'
 const LEAD_RETRY_MS = 15 * 1000
 
 /** How the bots are run. */
-export type RunBotsOptions = {
+type RunBotsOptions = {
   /** Database whose lock decides which process plays. */
   readonly connectionString: string
   /** Time between two steps. Defaults to `STEP_INTERVAL_MS`. */

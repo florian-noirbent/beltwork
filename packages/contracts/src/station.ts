@@ -22,12 +22,12 @@ export const STATION_SLOT_COUNT = 10
  * State of a building: `constructing` from the build order until it reaches level 1, `upgrading`
  * from the upgrade request until the upgrade is finalised, and `idle` otherwise.
  */
-export const stationBuildingStatusSchema = z.enum(['constructing', 'idle', 'upgrading'])
+const stationBuildingStatusSchema = z.enum(['constructing', 'idle', 'upgrading'])
 
 export type StationBuildingStatus = z.infer<typeof stationBuildingStatusSchema>
 
 /** Phase of a mining operation that has not completed yet. */
-export const miningOperationStatusSchema = z.enum(['flying_to_destination', 'mining', 'returning'])
+const miningOperationStatusSchema = z.enum(['flying_to_destination', 'mining', 'returning'])
 
 export type MiningOperationStatus = z.infer<typeof miningOperationStatusSchema>
 
@@ -42,10 +42,8 @@ export type ResourceAmount = z.infer<typeof resourceAmountSchema>
 /** One resource held by the station, in whole units (the column is `bigint`, ADR-0004). */
 export const stationInventoryItemSchema = resourceAmountSchema
 
-export type StationInventoryItem = z.infer<typeof stationInventoryItemSchema>
-
 /** State of a factory job (ADR-0006, section 5). */
-export const stationFactoryJobStatusSchema = z.enum(['running', 'blocked', 'completed'])
+const stationFactoryJobStatusSchema = z.enum(['running', 'blocked', 'completed'])
 
 export type StationFactoryJobStatus = z.infer<typeof stationFactoryJobStatusSchema>
 
@@ -53,7 +51,7 @@ export type StationFactoryJobStatus = z.infer<typeof stationFactoryJobStatusSche
  * Why a blocked factory job cannot start its next cycle (ADR-0006, section 5): the station is
  * over its storage capacity, or it lacks an input of one cycle.
  */
-export const stationFactoryBlockedReasonSchema = z.enum(['storage_full', 'missing_inputs'])
+const stationFactoryBlockedReasonSchema = z.enum(['storage_full', 'missing_inputs'])
 
 export type StationFactoryBlockedReason = z.infer<typeof stationFactoryBlockedReasonSchema>
 
@@ -93,7 +91,7 @@ export const stationFactoryJobSchema = z.strictObject({
 export type StationFactoryJob = z.infer<typeof stationFactoryJobSchema>
 
 /** A prerequisite of a building that the station does not meet yet. */
-export const unmetPrerequisiteSchema = z.strictObject({
+const unmetPrerequisiteSchema = z.strictObject({
   /** The building the prerequisite requires. */
   building_type: z.string(),
   /** The level it requires. */
@@ -101,8 +99,6 @@ export const unmetPrerequisiteSchema = z.strictObject({
   /** The level the station has: 0 without the building or while it is under construction. */
   current_level: z.int().nonnegative(),
 })
-
-export type UnmetPrerequisite = z.infer<typeof unmetPrerequisiteSchema>
 
 /**
  * What reaching one level of a building takes, shared by a buildable entry (level 1) and the next
@@ -146,23 +142,19 @@ export type BuildingLevelEffectKind = z.infer<typeof buildingLevelEffectKindSche
  * One stat of {@link buildingLevelEffectKindSchema} at the building's `current` level (0 while it
  * is under construction) and at the `next` one.
  */
-export const buildingLevelEffectSchema = z.strictObject({
+const buildingLevelEffectSchema = z.strictObject({
   kind: buildingLevelEffectKindSchema,
   current: countSchema,
   next: countSchema,
 })
 
-export type BuildingLevelEffect = z.infer<typeof buildingLevelEffectSchema>
-
 /**
  * The life support gate that refuses a factory's next level: the highest level that the station's
  * life support allows a factory, below the next level.
  */
-export const lifeSupportGateSchema = z.strictObject({
+const lifeSupportGateSchema = z.strictObject({
   allowed_level: countSchema,
 })
-
-export type LifeSupportGate = z.infer<typeof lifeSupportGateSchema>
 
 /**
  * The level after a placed building's current one, `level`, with what reaching it takes
@@ -261,7 +253,7 @@ export const activeMiningOperationSchema = z.strictObject({
 export type ActiveMiningOperation = z.infer<typeof activeMiningOperationSchema>
 
 /** Generation against demand (ADR-0007, section 4), in whole watts. */
-export const stationPowerStatusSchema = z.strictObject({
+const stationPowerStatusSchema = z.strictObject({
   generation_w: countSchema,
   demand_w: countSchema,
   /** `min(1000, floor(1000 * generation / demand))`, 1000 when nothing draws. */
@@ -269,7 +261,7 @@ export const stationPowerStatusSchema = z.strictObject({
 })
 
 /** Heat produced against dissipation (ADR-0007, section 5), in thousandths of a heat unit per second. */
-export const stationHeatStatusSchema = z.strictObject({
+const stationHeatStatusSchema = z.strictObject({
   production_mhps: countSchema,
   dissipation_mhps: countSchema,
   /** `min(1000, floor(1000 * dissipation / production))`, 1000 when nothing produces heat. */
@@ -277,7 +269,7 @@ export const stationHeatStatusSchema = z.strictObject({
 })
 
 /** Storage use against capacity (ADR-0007, section 8), in whole cubic centimetres. */
-export const stationStorageStatusSchema = z.strictObject({
+const stationStorageStatusSchema = z.strictObject({
   used_cm3: countSchema,
   /** 0 without built storage. */
   capacity_cm3: countSchema,
@@ -298,7 +290,7 @@ export const stationStorageStatusSchema = z.strictObject({
  *   resource: a factory input, a rig's cargo or a purchase moves it. `null` while it is dry, and
  *   for an instant after the year 9999, which a timestamp cannot name: `dry` tells the two apart.
  */
-export const stationBurnedResourceSchema = z.strictObject({
+const stationBurnedResourceSchema = z.strictObject({
   resource_key: z.string(),
   rate_millionths_per_ms: z.int().positive(),
   dry: z.boolean(),
@@ -334,24 +326,20 @@ export const stationStatusSchema = z.strictObject({
 export type StationStatus = z.infer<typeof stationStatusSchema>
 
 /** The rig of a station's mining docks (`mining_rig` of the station snapshot). */
-export const stationMiningRigSchema = z.strictObject({
+const stationMiningRigSchema = z.strictObject({
   cargo_units: z.int().positive(),
   move_speed_units_per_min: z.number().positive(),
 })
-
-export type StationMiningRig = z.infer<typeof stationMiningRigSchema>
 
 /**
  * A station's visual tier (`station_tiers` of `gameconfig/buildings.json`): the highest tier whose
  * `min_total_levels` the sum of its built building levels reaches, and that tier's name. It picks
  * the station's image and is cosmetic: there is no station level (ADR-0005).
  */
-export const stationVisualTierSchema = z.strictObject({
+const stationVisualTierSchema = z.strictObject({
   tier: z.int().positive(),
   name: z.string().min(1),
 })
-
-export type StationVisualTier = z.infer<typeof stationVisualTierSchema>
 
 /**
  * The player's station. Returned by `GET /v1/station` and by every command that changes the
@@ -405,8 +393,6 @@ export const createStationBuildingRequestSchema = z.object({
   slot_index: z.number().int().min(1).max(STATION_SLOT_COUNT),
 })
 
-export type CreateStationBuildingRequest = z.infer<typeof createStationBuildingRequestSchema>
-
 /**
  * Path parameters of `PATCH /v1/station/buildings/:buildingId` and of the production routes
  * (`/v1/station/buildings/:buildingId/production`). Any non-empty id is accepted here; an id that
@@ -416,47 +402,37 @@ export const stationBuildingParamsSchema = z.object({
   buildingId: z.string().min(1),
 })
 
-export type StationBuildingParams = z.infer<typeof stationBuildingParamsSchema>
-
 /** `PATCH /v1/station/buildings/:buildingId` body that starts the upgrade to the next level. */
-export const upgradeStationBuildingRequestSchema = z.object({
+const upgradeStationBuildingRequestSchema = z.object({
   action: z.literal('upgrade'),
 })
-
-export type UpgradeStationBuildingRequest = z.infer<typeof upgradeStationBuildingRequestSchema>
 
 /**
  * `PATCH /v1/station/buildings/:buildingId` body that cancels the building's running construction
  * or upgrade and refunds its cost.
  */
-export const cancelStationBuildingRequestSchema = z.object({
+const cancelStationBuildingRequestSchema = z.object({
   action: z.literal('cancel'),
 })
 
-export type CancelStationBuildingRequest = z.infer<typeof cancelStationBuildingRequestSchema>
-
 /** `PATCH /v1/station/buildings/:buildingId` body: one action on the building. */
-export const updateStationBuildingRequestSchema = z.discriminatedUnion('action', [
+const updateStationBuildingRequestSchema = z.discriminatedUnion('action', [
   upgradeStationBuildingRequestSchema,
   cancelStationBuildingRequestSchema,
 ])
-
-export type UpdateStationBuildingRequest = z.infer<typeof updateStationBuildingRequestSchema>
 
 /**
  * `POST /v1/station/inventory/discard` body: the resource to throw away and the most units of it.
  * The station discards what it holds when that is less than `amount`, since it may have burned or
  * used some since the client read its snapshot.
  */
-export const discardGoodsRequestSchema = z.object({
+const discardGoodsRequestSchema = z.object({
   resource_key: z.string().min(1),
   amount: z.int().min(1),
 })
 
-export type DiscardGoodsRequest = z.infer<typeof discardGoodsRequestSchema>
-
 /** `404 station_not_found`: the player has no station. */
-export const stationNotFoundErrorSchema = apiErrorSchema(['station_not_found'])
+const stationNotFoundErrorSchema = apiErrorSchema(['station_not_found'])
 
 export const stationRoutes = {
   getStation: {

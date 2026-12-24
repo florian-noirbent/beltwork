@@ -63,7 +63,6 @@ async function insertAsteroidEast(pilot: Pilot, distance: number): Promise<strin
       x: pilot.station.x + distance,
       y: pilot.station.y,
       remainingUnits: 900,
-      seed: `scan-${distance}`,
       isDepleted: false,
     })
     .returning({ id: asteroid.id })

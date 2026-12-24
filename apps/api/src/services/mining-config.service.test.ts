@@ -4,7 +4,6 @@ import { defaultGameConfigDir, readGameConfigFiles } from '@beltwork/game-config
 import { describe, expect, it } from 'vitest'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import {
-  asteroidCompositionForTemplate,
   asteroidYieldMultiplierForTemplate,
   MINING_DOCKS_BUILDING_ID,
   miningDockRigConfig,
@@ -208,18 +207,5 @@ describe('asteroidYieldMultiplierForTemplate', () => {
   it('returns the template yield multiplier, or null for an unknown template', () => {
     expect(asteroidYieldMultiplierForTemplate(testGameCatalog, 'metal_rich')).toBe(1.15)
     expect(asteroidYieldMultiplierForTemplate(testGameCatalog, 'unknown')).toBeNull()
-  })
-})
-
-describe('asteroidCompositionForTemplate', () => {
-  it('returns the template composition, or undefined for an unknown template', () => {
-    const [template] = testGameCatalog.config.asteroids.asteroid_templates
-    if (!template) {
-      throw new Error('the repository config must define an asteroid template')
-    }
-    expect(asteroidCompositionForTemplate(testGameCatalog, template.id)).toEqual(
-      template.composition,
-    )
-    expect(asteroidCompositionForTemplate(testGameCatalog, 'unknown')).toBeUndefined()
   })
 })

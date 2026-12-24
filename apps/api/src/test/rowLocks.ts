@@ -8,7 +8,7 @@ const BLOCKED_BACKEND_TIMEOUT_MS = 3_000
 const BLOCKED_BACKEND_POLL_MS = 5
 
 /** A promise with its `resolve` and `reject` exposed, to pause and release work in a test. */
-export type Deferred<T> = {
+type Deferred<T> = {
   promise: Promise<T>
   resolve: (value: T) => void
   reject: (reason: unknown) => void
@@ -30,7 +30,7 @@ export function createDeferred<T = void>(): Deferred<T> {
 }
 
 /** A transaction that holds locks until the test ends it. */
-export type HeldLock = {
+type HeldLock = {
   /** Backend process id of its connection, as other backends see it in `pg_blocking_pids`. */
   pid: number
   /** Commits the transaction, which releases its locks. */
@@ -38,7 +38,7 @@ export type HeldLock = {
 }
 
 /** A held transaction on a raw connection, which runs any statement the test gives it. */
-export type HeldTransaction = HeldLock & {
+type HeldTransaction = HeldLock & {
   /** Runs one statement inside the held transaction. */
   query: (text: string, values?: unknown[]) => Promise<void>
 }

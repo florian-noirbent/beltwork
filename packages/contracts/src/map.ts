@@ -18,14 +18,12 @@ import { hubOperatorSchema } from './hub.js'
 import type { RouteContract } from './route.js'
 
 /** Rectangle that contains every station, hub and asteroid, in map units. */
-export const worldBoundsSchema = z.strictObject({
+const worldBoundsSchema = z.strictObject({
   min_x: z.number(),
   max_x: z.number(),
   min_y: z.number(),
   max_y: z.number(),
 })
-
-export type WorldBounds = z.infer<typeof worldBoundsSchema>
 
 /**
  * One integer map coordinate written in a query string, such as `-120`. It must fit a 32-bit
@@ -43,7 +41,7 @@ const coordinateTokenSchema = z
  * keys of `world_bounds`. Each minimum must be at most its maximum. The bounds are inclusive: a
  * point on an edge is inside.
  */
-export const mapBoundingBoxSchema = singleQueryValueSchema
+const mapBoundingBoxSchema = singleQueryValueSchema
   .pipe(z.string().transform((rawValue) => rawValue.split(',')))
   .pipe(
     z.tuple([
@@ -68,8 +66,6 @@ export type MapBoundingBox = z.output<typeof mapBoundingBoxSchema>
 export const mapQuerySchema = z.object({
   bbox: mapBoundingBoxSchema.optional(),
 })
-
-export type MapQuery = z.output<typeof mapQuerySchema>
 
 /**
  * A station on the map. `name` is the owner's display name. `tier` is the station's visual tier
@@ -133,7 +129,7 @@ export const scannedMapAsteroidSchema = z.strictObject({
 })
 
 /** An asteroid on the map, told apart by `is_scanned`. */
-export const mapAsteroidSchema = z.discriminatedUnion('is_scanned', [
+const mapAsteroidSchema = z.discriminatedUnion('is_scanned', [
   unscannedMapAsteroidSchema,
   scannedMapAsteroidSchema,
 ])
@@ -145,7 +141,7 @@ export type MapAsteroid = z.infer<typeof mapAsteroidSchema>
  * station at (`x`, `y`), its edge included. The range is the scanner's range stat at the level the
  * station had when it was last settled.
  */
-export const mapScanAreaSchema = z.strictObject({
+const mapScanAreaSchema = z.strictObject({
   x: coordinateSchema,
   y: coordinateSchema,
   range_units: z.number().positive(),
@@ -160,7 +156,7 @@ export type MapScanArea = z.infer<typeof mapScanAreaSchema>
  * constant speed in between, so a client computes where it is at any instant with
  * `cyclerPosition` of `@beltwork/domain`.
  */
-export const mapCyclerSchema = z.strictObject({
+const mapCyclerSchema = z.strictObject({
   week_id: entityIdSchema,
   opens_at: isoDateTimeSchema,
   closes_at: isoDateTimeSchema,
@@ -192,14 +188,12 @@ export const mapSnapshotResponseSchema = z.strictObject({
 export type MapSnapshotResponse = z.infer<typeof mapSnapshotResponseSchema>
 
 /** `POST /v1/asteroids/:id/scan` path parameters. */
-export const asteroidParamsSchema = z.object({
+const asteroidParamsSchema = z.object({
   id: requestUuidSchema,
 })
 
-export type AsteroidParams = z.infer<typeof asteroidParamsSchema>
-
 /** `POST /v1/asteroids/:id/scan` body: the stored scan snapshot. */
-export const asteroidScanResponseSchema = z.strictObject({
+const asteroidScanResponseSchema = z.strictObject({
   scanned: z.literal(true),
   asteroid_id: entityIdSchema,
   remaining_units: countSchema,

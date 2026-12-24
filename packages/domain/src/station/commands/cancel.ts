@@ -13,11 +13,11 @@ import { refundCost } from './cost.js'
  *   also the answer for a job that finished by the settle instant: the simulation step of the
  *   settle has completed it, so there is nothing left to cancel.
  */
-export type CancelRefusal =
+type CancelRefusal =
   { readonly code: 'building_not_found' } | { readonly code: 'construction_not_running' }
 
 /** A cancel, or why it is refused. */
-export type CancelResult =
+type CancelResult =
   | {
       readonly ok: true
       /** The station without the job and with the refund added to its inventory. */

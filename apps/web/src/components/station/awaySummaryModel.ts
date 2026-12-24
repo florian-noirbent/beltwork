@@ -4,7 +4,7 @@ import { formatCredits } from '../../features/wallet/creditsFormat'
 import { formatUnits } from '../../pages/market/marketFormat'
 
 /** One titled group of lines of the "While you were away" dialog. */
-export type AwaySummarySection = {
+type AwaySummarySection = {
   readonly title: string
   readonly lines: readonly string[]
 }

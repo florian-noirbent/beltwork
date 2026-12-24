@@ -43,7 +43,7 @@ const VISIBLE_CHARACTER = /[\p{L}\p{N}\p{P}\p{S}]/u
  * @param text The typed text.
  * @returns The text to send, possibly empty.
  */
-export function normalizeChatText(text: string): string {
+function normalizeChatText(text: string): string {
   return text.replace(DIRECTION_CONTROLS, '').replace(SPACES_AND_CONTROLS, ' ').trim()
 }
 
@@ -117,11 +117,9 @@ export const chatMessagesResponseSchema = z.strictObject({
 export type ChatMessagesResponse = z.infer<typeof chatMessagesResponseSchema>
 
 /** `POST /v1/chat/messages` body. */
-export const chatMessagePostRequestSchema = z.strictObject({
+const chatMessagePostRequestSchema = z.strictObject({
   body: chatMessageBodySchema,
 })
-
-export type ChatMessagePostRequest = z.output<typeof chatMessagePostRequestSchema>
 
 /**
  * A message that was just posted, and the one it follows. A client that holds the chat up to
@@ -152,7 +150,7 @@ export const chatPostRefusedErrorSchema = apiErrorSchema([
 ])
 
 /** The one entry of `details` of a refusal that comes with a ban from posting. */
-export const chatBanDetailSchema = z.strictObject({
+const chatBanDetailSchema = z.strictObject({
   message: z.string(),
   /** Whole seconds until the player may post again, rounded up. */
   retry_after_seconds: z.int().positive(),
@@ -164,16 +162,13 @@ export type ChatBanDetail = z.infer<typeof chatBanDetailSchema>
  * `409 chat_message_refused`: the text was checked and does not belong in the chat. The player is
  * now banned from posting, for the time in `details`.
  */
-export const chatMessageRefusedErrorSchema = apiErrorWithDetailsSchema(
+const chatMessageRefusedErrorSchema = apiErrorWithDetailsSchema(
   CHAT_MESSAGE_REFUSED_ERROR_CODE,
   chatBanDetailSchema,
 )
 
 /** `409 chat_banned`: the player is banned from posting, and the text was not checked. */
-export const chatBannedErrorSchema = apiErrorWithDetailsSchema(
-  CHAT_BANNED_ERROR_CODE,
-  chatBanDetailSchema,
-)
+const chatBannedErrorSchema = apiErrorWithDetailsSchema(CHAT_BANNED_ERROR_CODE, chatBanDetailSchema)
 
 /** `POST /v1/chat/messages` body with status 409. */
 export const chatPostConflictErrorSchema = z.union([
@@ -182,7 +177,7 @@ export const chatPostConflictErrorSchema = z.union([
 ])
 
 /** `503 chat_check_unavailable`: the text could not be checked, so it was not posted. */
-export const chatCheckUnavailableErrorSchema = apiErrorSchema([CHAT_CHECK_UNAVAILABLE_ERROR_CODE])
+const chatCheckUnavailableErrorSchema = apiErrorSchema([CHAT_CHECK_UNAVAILABLE_ERROR_CODE])
 
 export const chatRoutes = {
   listMessages: {
