@@ -80,9 +80,9 @@ export function AccountPage() {
             <div className="flex items-center gap-4">
               <CommanderPortrait
                 portrait={settingsForm.portrait}
-                className="size-20 shrink-0 rounded-2xl ring-1 ring-sky-300/30"
+                className="size-24 shrink-0 rounded-2xl ring-1 ring-sky-300/30"
               />
-              <div className="grid flex-1 grid-cols-8 gap-1.5 max-[740px]:grid-cols-4">
+              <div className="grid w-fit grid-cols-8 gap-1.5 max-[740px]:grid-cols-4">
                 {PORTRAITS.map((portrait) => (
                   <label
                     key={portrait}
@@ -99,7 +99,7 @@ export function AccountPage() {
                     <span className="sr-only">Portrait {portrait}</span>
                     <CommanderPortrait
                       portrait={portrait}
-                      className="aspect-square w-full rounded-xl opacity-70 ring-1 ring-slate-300/15 transition duration-200 ease-out group-hover:opacity-100 group-hover:ring-slate-200/40 peer-checked:opacity-100 peer-checked:ring-2 peer-checked:ring-sky-300"
+                      className="size-14 rounded-xl opacity-70 ring-1 ring-slate-300/15 transition duration-200 ease-out group-hover:opacity-100 group-hover:ring-slate-200/40 peer-checked:opacity-100 peer-checked:ring-2 peer-checked:ring-sky-300"
                     />
                   </label>
                 ))}

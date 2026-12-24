@@ -155,7 +155,7 @@ export function StationLayout({ children }: StationLayoutProps) {
 
         <FirstSessionObjectives />
 
-        <div className="mt-auto pt-4">
+        <div className="sticky bottom-0 -mx-4 mt-auto bg-[linear-gradient(180deg,transparent,rgb(6_10_19)_1rem)] px-4 pt-4">
           <Link
             to="/account"
             onClick={closeSidebar}
