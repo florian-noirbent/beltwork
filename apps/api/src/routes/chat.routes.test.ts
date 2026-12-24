@@ -4,7 +4,7 @@ import {
   chatMessagesResponseSchema,
   type ChatMessage,
 } from '@beltwork/contracts'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
@@ -257,6 +257,26 @@ describe.runIf(runDbTests)('chat routes', () => {
     await post(other, 'hello')
   })
 
+  it('answers unauthorized to a first message that waits for the deletion of its author', async () => {
+    await startServer()
+    const author = await join()
+    const services = createTestServices({ clock })
+
+    const attempt = await db.transaction(async (tx) => {
+      await tx.delete(players).where(eq(players.id, author.id))
+      const waiting = admitChatAttempt(services, author.id).catch((error: unknown) => error)
+      await vi.waitFor(async () => {
+        const { rows } = await db.execute(
+          sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        )
+        expect(rows).toHaveLength(1)
+      })
+      return { waiting }
+    })
+
+    expect(await attempt.waiting).toMatchObject({ code: 'unauthorized' })
+  })
+
   it('refuses a player who was deleted since the request was authenticated', async () => {
     await startServer()
     const attempt = admitChatAttempt(createTestServices({ clock }), randomUUID())
@@ -285,7 +305,7 @@ describe.runIf(runDbTests)('chat routes', () => {
     })
     const author = await join()
     const texts = ['rude', 'ruder', 'fine']
-    const [first, second, allowed] = texts.map((text) => send(author, text).then((sent) => sent))
+    const [first, second, allowed] = texts.map((text) => send(author, text))
     await vi.waitFor(() => expect([...answers.keys()].sort()).toEqual([...texts].sort()))
 
     answers.get('rude')?.('refused')

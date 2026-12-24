@@ -227,7 +227,9 @@ describe('WorldChat', () => {
       await act(async () => vi.advanceTimersByTimeAsync(0))
       // The countdown catches up with the clock on the next task.
       await act(async () => vi.advanceTimersByTimeAsync(1))
-      expect(screen.getByRole('alert')).toHaveTextContent(/cannot write in the chat for a while/)
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /an earlier one did not follow the chat rules/,
+      )
       expect(screen.getByText('You can write again in 1 min 30 s.')).toBeVisible()
       expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
 

@@ -20,9 +20,9 @@ function sendErrorMessage(error: unknown): string {
     case 'rate_limited':
       return 'You are sending messages too fast. Wait a moment and try again.'
     case 'chat_message_refused':
-      return 'This message was not sent: it does not follow the chat rules (no abuse, sexual content, advertising or scams).'
+      return 'This message was not sent: it does not follow the chat rules (no abuse, sexual content, advertising or scams). Change it before you send it again.'
     case 'chat_banned':
-      return 'This message was not sent: an earlier one did not follow the chat rules, so you cannot write in the chat for a while.'
+      return 'This message was not sent: an earlier one did not follow the chat rules.'
     case 'chat_check_unavailable':
       return 'Messages cannot be checked right now, so yours was not sent. Try again in a moment.'
     default:

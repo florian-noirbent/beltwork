@@ -1,8 +1,8 @@
 import type { ChatBanDetail } from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
-import { lockChatStanding, type LockedChatStanding } from '../db/row-locks.js'
-import { chatStandings, players } from '../db/schema.js'
+import { keySharePlayer, lockChatStanding, type LockedChatStanding } from '../db/row-locks.js'
+import { chatStandings } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import type { AppServices } from '../types/api.js'
 
@@ -104,8 +104,7 @@ async function lockStanding(tx: Tx, playerId: string): Promise<LockedChatStandin
     return existing
   }
 
-  const [player] = await tx.select({ id: players.id }).from(players).where(eq(players.id, playerId))
-  if (player === undefined) {
+  if (!(await keySharePlayer(tx, playerId))) {
     throw new ApiError('unauthorized')
   }
   await tx.insert(chatStandings).values({ playerId }).onConflictDoNothing()

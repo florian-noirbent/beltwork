@@ -7,6 +7,7 @@ import {
   contractWeeks,
   domainEvents,
   hubs,
+  players,
   stationNetWorth,
   stations,
 } from './schema.js'
@@ -20,8 +21,9 @@ import {
  * holder of the same lock and any `UPDATE` or `DELETE` of the row, but not the `FOR KEY SHARE` lock
  * that PostgreSQL takes on a row when another row that references it is inserted. An insert that
  * references a locked station, operation, asteroid, hub or contract week therefore never waits for
- * the lock. Three functions take another mode, and say why: `claimDomainEventRow` (`FOR UPDATE`),
- * `lockStationRowForDeletion` (`FOR UPDATE`) and `keyShareStationBatch` (`FOR KEY SHARE`).
+ * the lock. Four functions take another mode, and say why: `claimDomainEventRow` (`FOR UPDATE`),
+ * `lockStationRowForDeletion` (`FOR UPDATE`), `keyShareStationBatch` and `keySharePlayer`
+ * (`FOR KEY SHARE`).
  *
  * Lock order (ADR-0003, section 5). A transaction acquires its locks in this order and never goes
  * back up the list:
@@ -38,7 +40,8 @@ import {
  * 6. ledger account rows (`lockLedgerAccountRows`), in ascending id.
  *
  * The standing of a player in the chat (`lockChatStanding`) is outside this order: a transaction that
- * locks it takes no other lock.
+ * locks it takes no other lock, but for the player's row when it creates the standing
+ * (`keySharePlayer`).
  *
  * The station lock covers every row the station owns: its buildings, inventory, mining
  * operations, events and journal entries, its stored net worth, and its player's wallet and
@@ -369,6 +372,24 @@ export async function lockStationNetWorthRows(
   return rows.map((row) => row.stationId)
 }
 
+/**
+ * Takes the row of a player with `SELECT ... FOR KEY SHARE`, before an insert that references it. A
+ * deletion of the player that is under way is waited for, and the player is then
+ * reported missing, where the insert alone would fail.
+ *
+ * @param tx Transaction that inserts the referencing row.
+ * @param playerId The player.
+ * @returns `true` when the player exists, and stays until the transaction ends.
+ */
+export async function keySharePlayer(tx: Tx, playerId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: players.id })
+    .from(players)
+    .where(eq(players.id, playerId))
+    .for('key share')
+  return rows.length > 0
+}
+
 /** The columns of a locked `chat_standings` row. */
 export type LockedChatStanding = {
   recentAttempts: Date[]
@@ -378,7 +399,7 @@ export type LockedChatStanding = {
 
 /**
  * Locks the standing of a player in the world chat, so that simultaneous messages of the player
- * count one after the other. It is the only lock of its transaction.
+ * count one after the other.
  *
  * @param tx Transaction that changes the standing.
  * @param playerId The player.
