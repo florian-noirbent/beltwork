@@ -16,7 +16,7 @@ import { registerContractRoute, type ContractRouteHandler } from './contract-rou
 import { registerErrorHandler, sendErrorResponse } from './error-handler.js'
 import { idempotentRequestHash } from './idempotency.js'
 
-/** A route that reads every input, with a transform so the handler sees parsed values. */
+/** With a transform, so the handler sees parsed values. */
 const echoRoute = {
   method: 'POST',
   path: '/echo/:id',
@@ -36,7 +36,6 @@ const echoRoute = {
   },
 } as const satisfies RouteContract
 
-/** A route that reads no input. */
 const pingRoute = {
   method: 'POST',
   path: '/ping',
@@ -46,7 +45,7 @@ const pingRoute = {
   },
 } as const satisfies RouteContract
 
-/** An idempotent command; it answers with the idempotency input its handler got. */
+/** It answers with the idempotency input its handler got. */
 const commandRoute = {
   method: 'POST',
   path: '/command',
@@ -62,7 +61,6 @@ const commandRoute = {
 
 const validId = '7b0f1f8e-3c55-4a8e-9a43-1f1f1f1f1f1f'
 
-/** Signed in when the request carries `x-player`. */
 function authenticate(request: FastifyRequest): Promise<{ playerId: string } | null> {
   const player = request.headers['x-player']
   return Promise.resolve(typeof player === 'string' ? { playerId: player } : null)

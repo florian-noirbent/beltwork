@@ -18,48 +18,37 @@ import {
 import { scenarioRules } from './first-hour.js'
 
 /**
- * The constraint scenarios of roadmap item `P4-08` on the repository's config (`gameconfig/`):
- * storage, power, heat and water hold the pacing targets that `gameconfig/README.md` records
- * ("Pacing targets of the station constraints"). Each target is a constant of this file, not a
- * config value, since nothing in the game reads it. Like the first-hour budgets, the targets and
- * the values that meet them are working values that the balancing pass (`P7-12`) owns and may
- * change together; a config change that breaks a target is fixed in the same pull request (roadmap
- * section 3.2). Each target also has a test that a config which misses it fails, so that the check
- * is known to bite. The balancing pass kept the storage, power and heat targets and moved the two
- * water targets: the station burns at most a twentieth of what a rig brings home, and one rig load
- * lasts a night of eight hours instead of three hours. The owner then made the first rigs small, with
- * a cargo that grows with the docks (2026-12-22), so the storage target compares storage and docks of
- * one level, and the night is held by the water of the first session and by one load of grown docks.
+ * The constraint scenarios: storage, power, heat and water hold the pacing targets of the station
+ * constraints in `gameconfig/README.md`, on the repository's config. Each target is a constant with
+ * a test that a config which misses it fails.
  */
 
 /**
- * Storage holds between 30 and 60 full rig loads of docks at its own level: about the 42 loads that
- * one rig brings home in a week of casual play.
+ * With docks at the storage's own level: about the 42 loads that one rig brings home in a week of
+ * casual play.
  */
 const STORAGE_RIG_LOADS = { min: 30, max: 60 }
 /**
- * The water that the reactor and life support burn in an hour is at most this share of the water
- * that one rig brings home in an hour of continuous mining.
+ * The hourly burn of the reactor and life support against what one rig brings home in an hour of
+ * continuous mining.
  */
 const MAX_BURN_SHARE_OF_RIG_WATER = 0.06
 /**
- * The water that the first session leaves, and later one full load of grown docks
- * (`GROWN_DOCKS_LEVEL`), keeps the reactor and life support supplied for at least this many hours: a
- * night, so that the player finds the station supplied the next morning.
+ * A night: the water that the first session leaves, and later one full load of grown docks, lasts
+ * at least this long.
  */
 const NIGHT_HOURS = 8
-/** The level of the radiators at which the station of two factories runs at full speed again. */
+/** At which the station of two factories runs at full speed again. */
 const TWO_FACTORY_RADIATOR_LEVEL = 3
 
 const catalog = await loadGameCatalog()
 const config = catalog.config as GameConfig
 
-/** A deep, mutable copy of the repository's config (plain JSON), for runs that change a value. */
+/** Plain JSON, for runs that change a value. */
 function configCopy(): GameConfig {
   return JSON.parse(JSON.stringify(catalog.config)) as GameConfig
 }
 
-/** The building of a config, which a test changes. */
 function buildingOf(changed: GameConfig, buildingId: string) {
   const building = changed.buildings.buildings.find((candidate) => candidate.id === buildingId)
   if (!building) {
@@ -68,12 +57,12 @@ function buildingOf(changed: GameConfig, buildingId: string) {
   return building
 }
 
-/** The water that a load of the sensible asteroid brings home to docks at a level. */
+/** Of the sensible asteroid. */
 function waterPerLoad(docksLevel: number, changed: GameConfig = config): number {
   return sensibleRigLoad(changed, scenarioRules(changed), docksLevel).get('water') ?? 0
 }
 
-/** The water that one rig of docks at level 1 brings home per hour of continuous mining. */
+/** At level 1, mining without a pause. */
 function rigWaterPerHour(changed: GameConfig = config): number {
   const rules = scenarioRules(changed)
   const trip = playRigTrip(changed, rules, firstSessionStation(changed, rules))
@@ -83,20 +72,18 @@ function rigWaterPerHour(changed: GameConfig = config): number {
   return (waterPerLoad(1, changed) * HOUR_MS) / trip.durationMs
 }
 
-/** The water that the station holds at the end of the first session. */
 function firstSessionWater(changed: GameConfig = config): number {
   return firstSessionStation(changed, scenarioRules(changed)).inventory.get('water') ?? 0
 }
 
-/** The water that the first-session station burns in an hour. */
 function stationWaterBurnPerHour(changed: GameConfig = config): number {
   const rules = scenarioRules(changed)
   return burnPerHour(firstSessionStation(changed, rules), rules.station, 'water')
 }
 
 /**
- * The station of the first session with one rig away and the given factories running: the rig is
- * away most of the time during play, so the rig dock is active (ADR-0007, section 2).
+ * The station of the first session. One rig is away, as it is most of the time during play, so the
+ * rig dock is active.
  */
 function runningStation(
   changed: GameConfig,
@@ -108,7 +95,7 @@ function runningStation(
   return withRunningJobs(withRigAway(changed, rules, station), jobs, rules.station)
 }
 
-/** Every pair of a refinery blueprint at level 2 and an assembler blueprint at level 1. */
+/** At refinery level 2 and assembler level 1. */
 function factoryPairs(changed: GameConfig = config): [string, string][] {
   const rules = scenarioRules(changed).station
   return blueprintsAtLevel(rules, 'refinery', 2).flatMap((refinery) =>
@@ -119,10 +106,9 @@ function factoryPairs(changed: GameConfig = config): [string, string][] {
   )
 }
 
-/** The levels of the station of two factories: the assembler's prerequisites at level 2. */
+/** The assembler's prerequisites at level 2. */
 const TWO_FACTORY_LEVELS = { refinery: 2, life_support: 2, assembler: 1 }
 
-/** A copy of the repository's config whose radiators dissipate `base` heat units per second at level 1. */
 function withRadiatorBase(base: number): GameConfig {
   const changed = configCopy()
   const scaling = buildingOf(changed, 'radiators').level_scaling[0]
@@ -167,7 +153,7 @@ describe('constraint scenarios: power and heat', () => {
   )(
     'runs one factory at full speed with a rig away: the refinery at level %i running %s',
     (level, blueprintId) => {
-      // Life support at the refinery's level, as the gate of P4-05 requires.
+      // Life support at the refinery's level, as the factory gate requires.
       const station = runningStation(
         config,
         { refinery: level, life_support: level },
@@ -268,7 +254,6 @@ describe('constraint scenarios: water', () => {
     )
   })
 
-  /** A copy of the repository's config with other water burn rates, in units per second. */
   function withBurnRates(rates: Readonly<Record<string, number>>): GameConfig {
     const changed = configCopy()
     for (const [buildingId, rate] of Object.entries(rates)) {

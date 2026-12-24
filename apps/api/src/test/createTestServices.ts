@@ -11,17 +11,9 @@ import { testGameConfig } from './testGameConfig.js'
 import { createTestLogger } from './testLogger.js'
 
 /**
- * Builds a complete `AppServices` for tests that call services directly, without a server.
- *
- * Defaults: the shared test database client, the parsed env, a mock logger
- * (`createTestLogger`), a test clock standing at `TEST_CLOCK_START` (`createTestClock`), the Drizzle
- * station ports and ledger of `createStationPorts` on the `db` override when one is given and on
- * the shared client otherwise, the Drizzle idempotency keys, live update streams on the test
- * database that connect only when a stream opens, a chat moderator that allows every message, a readiness check that passes, a Google verifier that rejects every token, fresh metrics without a
- * pool gauge, the repository's game config, and the game domain event registry.
- *
- * @param overrides Services to replace, such as a fake `db` or a logger to assert on.
- * @returns Service container typed as `AppServices`, without casts at the call site.
+ * For tests that call services directly, without a server. By default the clock stands at
+ * `TEST_CLOCK_START`, the chat moderator allows every message, the Google verifier rejects every
+ * token, and the live update streams connect only when a stream opens.
  */
 export function createTestServices(overrides: Partial<AppServices> = {}): AppServices {
   return {

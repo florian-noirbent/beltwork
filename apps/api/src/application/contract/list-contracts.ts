@@ -16,43 +16,21 @@ import { deliveryFreighter, type DeliveryConfig } from './delivery-config.js'
 import { ContractError } from './delivery-errors.js'
 import type { ContractWeekDeps } from './ensure-contract-week.js'
 
-/** What `listContracts` needs: the creation ports of a week, the station read and the config. */
 type ListContractsDeps<TTx> = ContractWeekDeps<TTx> & {
   readonly tradeTrips: Pick<TradeTripQueries<TTx>, 'findTradingStation'>
   readonly config: DeliveryConfig
 }
 
-/** A request of `GET /v1/contracts`. */
 type ListContractsInput = {
   readonly playerId: string
-  /** The clock time of the request, whole milliseconds. */
   readonly now: number
-  /** Any instant of the wanted week, or `null` for the week of `now`. */
+  /** Any instant of the wanted week, or `null` for the current one. */
   readonly weekOf: number | null
 }
 
 /**
- * `GET /v1/contracts`: a contract week with the path of its cycler and its contracts, as every
- * player may read them (ADR-0011, sections 2, 7, 9 and 12).
- *
- * The week of the clock time is the current week. When it has no row yet, `currentContractWeek`
- * creates it with its cycler and its contracts, in a transaction of its own, before anything else:
- * so the first player who looks opens a week without the worker. A past week is only read, and a
- * later week is never shown. Then one transaction reads, without a lock, the week's contracts, the
- * top of each leaderboard and the caller's contribution, the caller's station and, for the current
- * week, the predecessor of each contract. Nothing is written but the creation of the current week.
- *
- * For the current week and a caller with a station, it also gives the station's position and the
- * freighter's speed, from which a client computes a delivery trip at any instant with `meetCycler`,
- * the station's last instant for a delivery (`lastDeliveryInstant`) and the instant the cycler
- * passes nearest to it (`closestApproach`). The gate is the stored Trade Dock level, as in a quote: the route does not
- * settle the station.
- *
- * @param deps Ports and config.
- * @param input Player, clock time and the wanted week.
- * @returns The week and its contracts.
- * @throws ContractError `contract_week_not_found` for a week after the current one, a past week with
- *   no row, or a current week that a process with a later clock superseded.
+ * The current week is created when it has no row yet. A past week is only read, and a later week is
+ * never shown. The gate is the stored Trade Dock level: the route does not settle the station.
  */
 export async function listContracts<TTx>(
   deps: ListContractsDeps<TTx>,
@@ -143,10 +121,6 @@ export async function listContracts<TTx>(
   }
 }
 
-/**
- * The station's position and freighter speed, its last instant for a delivery and the cycler's
- * closest approach to it.
- */
 function stationReach(
   week: StoredContractWeek,
   station: TradingStation,
@@ -162,7 +136,6 @@ function stationReach(
   }
 }
 
-/** The terms and the progress of a contract, as the routes send them. */
 function contractTerms(
   contract: StoredContract,
 ): Pick<
@@ -188,13 +161,6 @@ function contractTerms(
   }
 }
 
-/**
- * One row of a leaderboard as the contract routes send it.
- *
- * @param entry The stored row.
- * @param callerId The calling player, whose row is marked `is_own`.
- * @returns The row of the response.
- */
 export function toLeaderboardEntryResponse(
   entry: LeaderboardEntry,
   callerId: string,

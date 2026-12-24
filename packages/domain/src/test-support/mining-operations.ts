@@ -2,15 +2,7 @@ import type { MiningOperation } from '../mining/operation.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/**
- * Rigs away for tests that read only how many rigs a station has out, such as its power balance:
- * `count` operations launched at `at` that mine at a common chondrite until a day later, so no
- * phase ends within the hours a test simulates.
- *
- * @param count How many rigs are away.
- * @param at The launch instant of every operation.
- * @returns Active operations in launch order, with ids `away-0`, `away-1` and so on.
- */
+/** They mine until a day later, so no phase ends within the hours a test simulates. */
 export function rigsAwayOperations(count: number, at: number): MiningOperation[] {
   return Array.from({ length: count }, (_, index) => ({
     id: `away-${index}`,

@@ -15,14 +15,6 @@ import { admitChatAttempt, banFromChat, requireNotBanned } from './chat-standing
 
 type ChatMessageRow = typeof chatMessages.$inferSelect
 
-/**
- * `GET /v1/chat/messages`: a page of the world chat, oldest message first.
- *
- * @param services Database.
- * @param viewerId The player who reads, for `is_own`.
- * @param query The page: before a message, after one, or the newest when it names neither.
- * @returns The page, and whether more messages follow in its direction.
- */
 export async function listChatMessages(
   services: Pick<AppServices, 'db'>,
   viewerId: string,
@@ -52,24 +44,12 @@ export async function listChatMessages(
 }
 
 /**
- * `POST /v1/chat/messages`: posts a message to the world chat under the player's current display
- * name, and sends it to the live update streams (ADR-0014).
- *
- * Every attempt counts against the player's pace limit before `chatModerator` checks the text, since
- * a check costs money, and a banned player is refused without one. A text that the check refuses
- * bans its author for a while (`chat-standing.service.ts`); a check that fails does not.
+ * Every attempt counts against the player's pace limit before the moderator checks the text, since a
+ * check costs money. A refused text bans its author for a while; a check that fails does not.
  *
  * The check runs outside any transaction, so that a slow one holds neither a lock nor a connection.
  * The ban is read again when the message is stored, because another message of the player may have
  * been refused meanwhile. Messages are stored one at a time (`AdvisoryLockKey.chatPost`).
- *
- * @param services Database, clock, environment and chat moderator.
- * @param playerId The author.
- * @param body The text, normalized by `chatMessageBodySchema`.
- * @returns The message as stored, and the id of the one before it.
- * @throws ApiError `chat_banned` during a ban, `chat_too_fast` over the pace limit,
- *   `chat_message_refused` when the check refuses the text, `chat_check_unavailable` when it could
- *   not be checked, `unauthorized` when the player was deleted since the request was authenticated.
  */
 export async function postChatMessage(
   services: Pick<AppServices, 'db' | 'clock' | 'env' | 'chatModerator'>,

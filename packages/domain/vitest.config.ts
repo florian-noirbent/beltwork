@@ -2,10 +2,8 @@ import { defaultServerConditions } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 /**
- * Workspace packages export their TypeScript sources under the `@beltwork/source` condition. The
- * rules in `src` import only types from them, but the scenarios in `test` load the repository's
- * config with `@beltwork/game-config/loader`, which must resolve without a build. Vite's default
- * server conditions are kept after it, so other dependencies resolve as usual.
+ * Lets the scenarios load `@beltwork/game-config/loader` from its TypeScript sources, without a
+ * build. Vite's default conditions are kept after it, so other dependencies resolve as usual.
  */
 const conditions = ['@beltwork/source', ...defaultServerConditions]
 
@@ -19,8 +17,8 @@ export default defineConfig({
     },
   },
   test: {
-    // `src` holds the unit tests of the rules; `test/scenarios` the scripted play sessions that
-    // run them on the repository's config (roadmap section 3.2).
+    // `src` holds the unit tests of the rules; `test/scenarios` the scripted play sessions on the
+    // repository's config.
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
   },
 })

@@ -1,13 +1,9 @@
-/** How many opening braces are tried, so that a long broken answer costs little time. */
+/** Bounds the time spent on a long broken answer. */
 const MAX_STARTS = 5
 
 /**
- * Reads the JSON object of a model's answer. It accepts what small models get wrong around and
- * inside it: a code fence, a sentence before or after, a comma before a closing bracket, and an
- * answer that stops in the middle, of which it keeps the fields that are complete. Text in braces that
- * is no JSON is skipped.
- *
- * @returns The object, or `null` when the text holds none.
+ * Accepts what small models get wrong: a code fence, a sentence around the object, a comma before a
+ * closing bracket, and an answer that stops in the middle, of which the complete fields are kept.
  */
 export function readJsonObject(text: string): Readonly<Record<string, unknown>> | null {
   let start = text.indexOf('{')
@@ -31,9 +27,8 @@ function parseObject(json: string | null): Readonly<Record<string, unknown>> | n
 }
 
 /**
- * The object that a text starts with, without commas before a closing bracket. When the text ends
- * before the object does, the object ends after its last complete field: half a list would read as
- * a list that the model meant.
+ * When the text ends too early, the object ends after its last complete field: half a list would
+ * read as a list that the model meant.
  */
 function objectText(text: string): string | null {
   let json = ''

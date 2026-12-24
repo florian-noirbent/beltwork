@@ -3,11 +3,8 @@ const DAY_MS = 86_400_000
 const pad = (value: number, length: number) => String(value).padStart(length, '0')
 
 /**
- * An instant as the API writes it, `2026-01-01T00:00:00.000Z`. The harness has no `Date`: the
- * domain's rules ban it, so the date is worked out from the day count (Howard Hinnant's
- * `civil_from_days`).
- *
- * @param at Epoch milliseconds, a whole number in the years 0 to 9999.
+ * `2026-01-01T00:00:00.000Z`. The domain's rules ban `Date`, so the date is worked out from the day
+ * count (Howard Hinnant's `civil_from_days`), for the years 0 to 9999.
  */
 export function isoInstant(at: number): string {
   const days = Math.floor(at / DAY_MS)

@@ -1,13 +1,12 @@
 import type { BotProfileConfig, GameCatalog } from '@beltwork/game-config'
 import { z } from 'zod'
 
-/** What the model answers when it writes a character. */
 export const characterAnswerSchema = z.strictObject({
   personality: z.string().describe('How the character is and how it talks.'),
   backstory: z.string().describe('Where it comes from and how it got its station.'),
 })
 
-/** The stable part of the character prompt: the task, its limits and the lore. */
+/** The stable part of the prompt. */
 export function characterSystemPrompt(catalog: GameCatalog): string {
   const { characters } = catalog.config.bots
   return [
@@ -30,7 +29,6 @@ export function characterSystemPrompt(catalog: GameCatalog): string {
   ].join('\n')
 }
 
-/** The part of the character prompt that changes: the play style and the traits drawn. */
 export function characterPrompt(input: {
   readonly profile: BotProfileConfig
   readonly displayName: string

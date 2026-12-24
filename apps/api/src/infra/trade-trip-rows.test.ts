@@ -10,11 +10,6 @@ import {
   type StoredTradeTripLine,
 } from './trade-trip-rows.js'
 
-/**
- * The mapping between the trip rows and the trips of the station aggregate, for both destinations
- * (roadmap items P6-13 and P6-17), and the movements of a delivery commit.
- */
-
 const AT = Date.parse('2027-01-06T12:00:00.000Z')
 
 const HUB_TRIP: HubTradeTrip = {
@@ -59,7 +54,6 @@ const DELIVERY_TRIP: DeliveryTrip = {
   ],
 }
 
-/** The stored row and lines of a trip, as `tradeTripRowValues` and the line values write them. */
 function rowsOf(trip: HubTradeTrip | DeliveryTrip): [StoredTradeTrip, StoredTradeTripLine[]] {
   const row = tradeTripRowValues(trip)
   const lines = tradeTripLineRowValues(trip).map((line): StoredTradeTripLine => ({

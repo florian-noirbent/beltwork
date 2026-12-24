@@ -9,15 +9,11 @@ import {
 import { readJsonObject } from '../strategy/json.js'
 import { providerJsonSchema } from '../strategy/schema.js'
 
-/** How often the model is asked for a character when its answer is of no use. */
 const CHARACTER_ATTEMPTS = 2
 
 /**
- * Has the model write who a bot is, from its play style, one trait drawn from each group of
- * `characters.traits` and the lore. The traits keep the characters apart: left alone, a model
- * writes the same few people again and again.
- *
- * @returns The character, or `null` without a valid answer. The next session then asks again.
+ * The traits keep the characters apart: left alone, a model writes the same few people again and
+ * again.
  */
 export async function createCharacter(input: {
   readonly ask: AskModel
@@ -45,7 +41,6 @@ export async function createCharacter(input: {
   return answer?.parsed ?? null
 }
 
-/** Reads the answer of the model, cut to the sizes of the config, or `null` when a part is missing. */
 export function parseCharacter(
   text: string,
   limits: { readonly personality_max_chars: number; readonly backstory_max_chars: number },

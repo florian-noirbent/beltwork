@@ -1,13 +1,8 @@
 import { vi } from 'vitest'
 
-/**
- * Builds a spy for every 2D context method the web app draws with.
- *
- * @returns The spies, typed with the signature of the method each one stands in for.
- */
+/** For every 2D context method the web app draws with. */
 function createCanvasContextSpies() {
-  // Overloaded methods get one signature that is assignable to all their overloads: clip, fill
-  // and stroke are only called with the current path, drawImage with an image and coordinates.
+  // Overloaded methods get one signature that is assignable to all their overloads.
   return {
     arc: vi.fn<CanvasRenderingContext2D['arc']>(),
     beginPath: vi.fn<CanvasRenderingContext2D['beginPath']>(),
@@ -31,11 +26,8 @@ function createCanvasContextSpies() {
 export type CanvasContextSpies = ReturnType<typeof createCanvasContextSpies>
 
 /**
- * Builds a 2D context double, because jsdom does not implement canvas rendering. Its drawing
- * methods are spies and its style properties are plain fields, so tests can assert on what was
- * drawn. Members the web app does not use are absent.
- *
- * @returns The double, typed as a 2D context, and its spies for assertions.
+ * jsdom does not implement canvas rendering. The drawing methods are spies and the style properties
+ * plain fields. Members the web app does not use are absent.
  */
 export function createCanvasContextDouble(): {
   context: CanvasRenderingContext2D
@@ -61,11 +53,8 @@ export function createCanvasContextDouble(): {
 }
 
 /**
- * Makes every canvas return one shared context double, so a page test can assert on what the page
- * drew across redraws. Call it inside a test or `beforeEach`, after the shared setup has installed
- * its `getContext` spy; the shared teardown restores it.
- *
- * @returns The spies of the shared context double.
+ * Makes every canvas return one shared context double. Call it after the shared setup has installed
+ * its `getContext` spy.
  */
 export function captureCanvasDrawing(): CanvasContextSpies {
   const { context, spies } = createCanvasContextDouble()

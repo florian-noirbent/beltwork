@@ -13,17 +13,8 @@ import { DrizzleTradeTripQueries } from '../infra/trade-trip-queries.js'
 import { DrizzleTransactions } from '../infra/transactions.js'
 import type { AppServices } from '../types/api.js'
 
-/** The ports of the hub use cases: those of the bootstrap and the reads of the hub history. */
 type HubPorts = BootstrapHubsDeps<Tx> & { hubPriceHistory: HubPriceHistory<Tx> }
 
-/**
- * Builds the Drizzle adapters that the hub use cases of `application/hub` run on: transactions of
- * `services.db`, and one `DrizzleHubRepository` as the hub repository and the hub history. All are
- * stateless.
- *
- * @param services The database.
- * @returns The transaction runner, the hub repository and the hub history.
- */
 export function hubPorts(services: Pick<AppServices, 'db'>): HubPorts {
   const repository = new DrizzleHubRepository()
   return {
@@ -33,16 +24,7 @@ export function hubPorts(services: Pick<AppServices, 'db'>): HubPorts {
   }
 }
 
-/**
- * `GET /v1/hubs` for a player: the hubs with their estimates and the market statistics of the 24
- * hours before the clock time, the distance and the leg of a trip from the player's station, and
- * the player's Trade Dock (`readHubMarket`). It reads the station and the hub commodities without a
- * lock and writes nothing; it does not settle the station.
- *
- * @param services Database, game config, Trade Dock rules and clock.
- * @param playerId The reader.
- * @returns The response body.
- */
+/** Reads without a lock and does not settle the station. */
 export function getHubMarketForPlayer(
   services: Pick<AppServices, 'db' | 'catalog' | 'tradeDock' | 'clock'>,
   playerId: string,
@@ -58,16 +40,6 @@ export function getHubMarketForPlayer(
   )
 }
 
-/**
- * `GET /v1/hubs/:hubId/commodities/:resource/history` (`readHubPriceHistory`), over the range that
- * ends at the clock time. It does not depend on the player.
- *
- * @param services Database, game config and clock.
- * @param hubId The hub of the path.
- * @param resourceId The commodity of the path.
- * @param range The range of the query.
- * @returns The response body.
- */
 export function getHubPriceHistory(
   services: Pick<AppServices, 'db' | 'catalog' | 'clock'>,
   hubId: string,

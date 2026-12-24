@@ -5,11 +5,7 @@ import type { MapPanelContext } from '../../types/app'
 import { buildHubsResponse } from './marketResponses'
 
 /**
- * A market snapshot built from the API fixtures: the two hubs and the Trade Dock of
- * `buildHubsResponse`, no trip and a wallet of 5,000 credits.
- *
- * @param overrides Fields that replace the defaults.
- * @returns The snapshot.
+ * The two hubs and the Trade Dock of `buildHubsResponse`, no trip and a wallet of 5,000 credits.
  */
 export function buildMarketSnapshot(overrides: Partial<MarketSnapshot> = {}): MarketSnapshot {
   return {
@@ -20,12 +16,7 @@ export function buildMarketSnapshot(overrides: Partial<MarketSnapshot> = {}): Ma
   }
 }
 
-/**
- * A market feed that has loaded a snapshot (`buildMarketSnapshot`), with a `refresh` spy.
- *
- * @param overrides Fields that replace the defaults.
- * @returns The feed.
- */
+/** It has loaded a snapshot, with a `refresh` spy. */
 export function buildMarketFeed(overrides: Partial<MarketFeed> = {}): MarketFeed {
   return {
     status: 'ready',
@@ -36,12 +27,7 @@ export function buildMarketFeed(overrides: Partial<MarketFeed> = {}): MarketFeed
   }
 }
 
-/**
- * The context of a map panel, with an `onClose` spy and a loaded market feed.
- *
- * @param overrides Fields that replace the defaults.
- * @returns The context.
- */
+/** With an `onClose` spy and a loaded market feed. */
 export function buildMapPanelContext(overrides: Partial<MapPanelContext> = {}): MapPanelContext {
   return { onClose: vi.fn(), market: buildMarketFeed(), ...overrides }
 }

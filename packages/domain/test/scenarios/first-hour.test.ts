@@ -11,34 +11,26 @@ import {
 } from './first-hour.js'
 
 /**
- * The first-hour scenario of roadmap item `P2-07` on the repository's config (`gameconfig/`): a
- * new player who plays sensibly builds a refinery within {@link REFINERY_BUDGET_MS}. The budget is
- * the pacing target that `gameconfig/README.md` records for the starter station. A config change
- * that breaks the scenario is fixed in the same pull request (roadmap section 3.2), by other
- * values that keep the target. Only the balancing pass (`P7-12`), which owns the targets, moves
- * them: it kept the refinery budget, shortened the Trade Dock budget from 25 to 22 minutes, and
- * added the target that the kit pays for the radiators while the first rig is away.
+ * The first-hour scenario: a new player who plays sensibly on the repository's config builds a
+ * refinery within {@link REFINERY_BUDGET_MS}, the pacing target of `gameconfig/README.md`. A config
+ * change that breaks it is fixed by other values that keep the target.
  */
 
-/** The refinery is built within 20 minutes of the station's creation. */
+/** From the station's creation. */
 const REFINERY_BUDGET_MS = 20 * 60_000
 /**
- * The Trade Dock is built within 22 minutes of the station's creation, after the refinery: a new
- * player reaches level 1 in the first session (roadmap decision D22, item `P6-07`). The first rig
- * load and the kit pay for the refinery, and the second load for the dock.
+ * From the station's creation. The first rig load and the kit pay for the refinery, and the second
+ * load for the dock.
  */
 const TRADE_DOCK_BUDGET_MS = 22 * 60_000
-/**
- * The first round trip takes at most this long, so that a session of 15 minutes holds two trips
- * (owner decision of 2026-12-22: the first trips are small and fast).
- */
+/** So that a session of 15 minutes holds two trips. */
 const FIRST_TRIP_BUDGET_MS = 7.5 * 60_000
-/** The run stops after two hours, far beyond the budgets. */
+/** Far beyond the budgets. */
 const HORIZON_MS = 2 * 60 * 60_000
 
 const catalog = await loadGameCatalog()
 
-/** A deep, mutable copy of the repository's config (plain JSON), for runs that change a value. */
+/** Plain JSON, for runs that change a value. */
 function configCopy(): GameConfig {
   return JSON.parse(JSON.stringify(catalog.config)) as GameConfig
 }
@@ -47,12 +39,11 @@ function playToRefinery(config: GameConfig = catalog.config as GameConfig): Scen
   return playFirstHour(config, { targets: ['refinery'], horizonMs: HORIZON_MS })
 }
 
-/** The first session (`FIRST_SESSION_TARGETS`): the refinery with what it requires, the Trade Dock. */
+/** `FIRST_SESSION_TARGETS`. */
 function playFirstSession(config: GameConfig = catalog.config as GameConfig): ScenarioResult {
   return playFirstHour(config, { targets: FIRST_SESSION_TARGETS, horizonMs: HORIZON_MS })
 }
 
-/** A copy of the config in which one building costs `factor` times as much. */
 function withCostTimes(buildingId: string, factor: number): GameConfig {
   const config = configCopy()
   const building = config.buildings.buildings.find((candidate) => candidate.id === buildingId)
@@ -68,7 +59,7 @@ function withCostTimes(buildingId: string, factor: number): GameConfig {
   return config
 }
 
-/** The run's actions in minutes, so that a failed budget explains itself. */
+/** In minutes, so that a failed budget explains itself. */
 function report(result: ScenarioResult): string {
   const lines = result.actions.map((action) =>
     action.kind === 'build'
@@ -222,10 +213,8 @@ describe('first-hour scenario', () => {
   })
 
   it('runs dry in the first session when the kit holds only the water that life support costs', () => {
-    // The burn rates of before the constraint pass (0.05 and 0.03 water per second) do not miss
-    // this target: the first rig came home before the kit's water was burned. A kit of 80 water
-    // does: life support takes all of it, the reactor is dry until the first rig is home, and the
-    // radiators wait for that rig's water.
+    // A kit of 80 water: life support takes all of it, the reactor is dry until the first rig is
+    // home, and the radiators wait for that rig's water.
     const config = configCopy()
     const water = config.newStation.startup_resources.find(
       (resource) => resource.resource_key === 'water',

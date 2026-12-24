@@ -42,7 +42,6 @@ describe('handlePoolErrors', () => {
       await Promise.all(pools.splice(0).map((pool) => pool.end()))
     })
 
-    /** A pool of its own on the test database, so the shared pool's connections stay intact. */
     function watchedPool() {
       const pool = new Pool({ connectionString: activeDatabaseUrl(env), max: 2 })
       pools.push(pool)
@@ -52,7 +51,6 @@ describe('handlePoolErrors', () => {
       return { pool, logger, onError }
     }
 
-    /** Ends a connection from the server side, as a PostgreSQL restart does. */
     async function terminateBackend(client: PoolClient | number) {
       const pid =
         typeof client === 'number'
@@ -97,8 +95,7 @@ describe('handlePoolErrors', () => {
       })
       await client.query('begin')
 
-      // The connection ends while the client is checked out and between two queries, as when
-      // PostgreSQL restarts during a transaction: `pg` emits `error` on the client.
+      // `pg` emits `error` on a client that is checked out and between two queries.
       await terminateBackend(client)
       await waitFor(() => ended)
       await expect(client.query('select 1')).rejects.toThrow(/not queryable/)

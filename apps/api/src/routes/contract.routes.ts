@@ -13,13 +13,6 @@ import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 
 const routes = apiRoutes.contract
 
-/**
- * Decodes the `cursor` query parameter of a leaderboard page.
- *
- * @param rawCursor Value of the parameter, if sent.
- * @returns The rows to skip from the top: zero for the first page.
- * @throws ApiError `invalid_payload` when the cursor is not one the route made.
- */
 function leaderboardOffset(rawCursor: string | undefined): number {
   if (rawCursor === undefined) {
     return 0
@@ -33,14 +26,7 @@ function leaderboardOffset(rawCursor: string | undefined): number {
   return offset
 }
 
-/**
- * Registers the contract routes: `GET /v1/contracts`, `GET /v1/contracts/:contractId/leaderboard`
- * and `POST /v1/contracts/quotes`. The delivery commit is `POST /v1/trade/trips` with the
- * destination `cycler` (`trade.routes.ts`).
- *
- * @param app Fastify instance.
- * @param services Services the handlers use.
- */
+/** The delivery commit is `POST /v1/trade/trips` (`trade.routes.ts`). */
 export function registerContractRoutes(app: FastifyInstance, services: AppServices): void {
   const handleListContracts: ContractRouteHandler<
     typeof routes.listContracts,

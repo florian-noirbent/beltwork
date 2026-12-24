@@ -3,7 +3,6 @@ import { unitsOf } from './units.js'
 import { inventoryOf, freeFreighters } from './view.js'
 import type { TradeInput } from './trade.js'
 
-/** One freighter of goods for the cycler. */
 interface DeliveryPlan {
   readonly lines: readonly {
     readonly contractId: string
@@ -15,12 +14,9 @@ interface DeliveryPlan {
 }
 
 /**
- * The next delivery to the week's cycler: the contracts of the strategy, the best reward first,
- * each with the units held that it still takes, within one freighter. The units that the next
- * building step costs stay. A small load waits for more, unless it fills the contracts or the last
- * chance of the week comes before the next session.
- *
- * @returns The plan, or `null` when nothing should leave now.
+ * The best reward first, without the units that the next building step costs. A small load waits
+ * for more, unless it fills the contracts or the last chance of the week comes before the next
+ * session.
  */
 export function nextDelivery({ view, rules, strategy, step }: TradeInput): DeliveryPlan | null {
   if (freeFreighters(view) === 0) {

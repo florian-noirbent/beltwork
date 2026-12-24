@@ -3,11 +3,7 @@ import type { Tx } from '../db/client.js'
 import { playerJournalEntries } from '../db/schema.js'
 import { notifyLiveUpdate } from './live-update-channel.js'
 
-/**
- * `StationJournal` over `player_journal_entries`: one row per record, in one insert, announced to
- * the player's live update streams with a `journal` notification (`notifyLiveUpdate`, ADR-0014)
- * that PostgreSQL delivers when the caller's transaction commits.
- */
+/** Announces the rows to the player's live update streams (ADR-0014). */
 export class DrizzleStationJournal implements StationJournal<Tx> {
   async append(
     tx: Tx,

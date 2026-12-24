@@ -2,13 +2,6 @@ import { useContext } from 'react'
 import type { Catalog } from './catalog'
 import { CatalogContext } from './catalogContext'
 
-/**
- * Reads the game catalog. `CatalogProvider` renders its children only once the catalog is
- * loaded, so inside it the catalog is always there.
- *
- * @returns The catalog.
- * @throws Error When called outside `CatalogProvider`, or before the catalog is ready.
- */
 export function useCatalog(): Catalog {
   const state = useContext(CatalogContext)
   if (state === null) {

@@ -25,12 +25,6 @@ import { buildWalletContextValue } from '../../test/fixtures/walletContext'
 import { MarketPage } from '../MarketPage'
 import { formatClockTime } from './marketFormat'
 
-/**
- * The trip to the Aldrin Cycler of the market page (`/market?destination=cycler`, roadmap item
- * P7-10): delivery lines only, the fixed reward, the meeting and return times, and the delivery
- * refusals.
- */
-
 const CYCLER_PATH = `/market?destination=cycler&contract=${MARS_CONTRACT_ID}`
 
 function renderMarket(path = CYCLER_PATH, tradeDockLevel = 5) {
@@ -65,7 +59,7 @@ function setClock(atMs: number) {
 const PLATES_LINE = 'Delivery of Metal Plates for Ares Freight Depot'
 const PLATES_QUANTITY = 'Quantity of Metal Plates for Ares Freight Depot'
 
-/** The meeting of a trip from the fixture station that leaves at an instant. */
+/** From the fixture station. */
 function meetingAt(atMs: number) {
   const result = meetCycler(
     FIXTURE_CYCLER_PATH,

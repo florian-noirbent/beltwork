@@ -11,12 +11,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { loadApiGameConfig } from './game-config.js'
 
 /**
- * The storage rules of `@beltwork/domain` built from the repository's `gameconfig/`. The domain
- * tests use fixed copies of the volumes and of the storage capacity, because the domain may not
- * load the config. These tests read the real files: a config change that moves the numbers of
- * worked example 3 of ADR-0007 fails here. The capacity is that of the record. The unit volumes are
- * those of the constraint pass (roadmap item `P4-08`), ten times the record's, so the example holds
- * a tenth of the record's units here.
+ * The storage rules on the real `gameconfig/`: the domain tests use fixed copies, so a config
+ * change that moves the numbers of example 3 of ADR-0007 fails here. The unit volumes are ten times
+ * the record's, so the example holds a tenth of its units.
  */
 describe('storage rules on the repository config', () => {
   let catalog: GameCatalog

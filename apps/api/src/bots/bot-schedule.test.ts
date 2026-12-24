@@ -13,7 +13,7 @@ const profile = testBotProfile({
   skip_day_permille: 0,
 })
 
-/** Plays a bot by its plans for a number of days, and returns the starts. */
+/** Returns the starts. */
 function playDays(days: number, change: Partial<typeof profile> = {}, minBreakMs = HOUR_MS) {
   const random = seededRandom(3)
   const starts: Date[] = []

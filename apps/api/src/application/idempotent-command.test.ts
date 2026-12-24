@@ -11,23 +11,20 @@ import type { IdempotencyKeyRecord } from './ports/idempotency-keys.js'
 import type { StationCommand } from './settle-station.js'
 
 /**
- * Unit tests of the idempotent command use case against in-memory ports. The Postgres adapter,
- * the HTTP header and the concurrency of two requests are covered by
- * `routes/idempotency.routes.test.ts`.
+ * Against in-memory ports. `routes/idempotency.routes.test.ts` covers the Postgres adapter, the
+ * HTTP header and the concurrency of two requests.
  */
 
 const T0 = Date.parse('2026-03-11T18:00:00.000Z')
 
-/** What the in-memory ports store: one station and the stored keys. */
 type Store = {
   station: StationState | null
   keys: IdempotencyKeyRecord[]
 }
 
-/** The transaction handle of the in-memory ports: it records the port calls in order. */
 type FakeTx = { calls: string[] }
 
-/** The response of the commands in these tests: the station's building ids. */
+/** The station's building ids. */
 type Response = { buildings: string[] }
 
 function emptyStation(): StationState {
@@ -47,7 +44,7 @@ function emptyStation(): StationState {
   }
 }
 
-/** A command that adds a building in the next slot, refused when the id is taken. */
+/** Refused when the id is taken. */
 function addBuilding(id: string): StationCommand {
   return (state) => {
     if (state.buildings.some((building) => building.id === id)) {
@@ -58,10 +55,7 @@ function addBuilding(id: string): StationCommand {
   }
 }
 
-/**
- * In-memory ports over a store. `run` keeps a copy of the store and puts it back when the work
- * throws, as a rollback does.
- */
+/** `run` puts the store back when the work throws, as a rollback does. */
 function inMemoryDeps(store: Store): { deps: IdempotentSettleDeps<FakeTx>; calls: string[][] } {
   const calls: string[][] = []
   const deps: IdempotentSettleDeps<FakeTx> = {
@@ -129,7 +123,6 @@ function inMemoryDeps(store: Store): { deps: IdempotentSettleDeps<FakeTx>; calls
   return { deps, calls }
 }
 
-/** An idempotent request whose stored response is checked to be a `Response`. */
 function keyed(key: string, requestHash = 'hash-a'): IdempotentRequest<Response> {
   return {
     key,

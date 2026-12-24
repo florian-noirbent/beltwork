@@ -10,14 +10,10 @@ const MS_PER_SECOND = 1000
 const MS_PER_DAY = 24 * 60 * 60 * MS_PER_SECOND
 
 /**
- * Counts one message of a player against their pace limit, before its text is checked. Every
- * message that gets this far counts, whatever becomes of it; one refused here does not.
+ * Every message that gets this far counts, whatever becomes of it; one refused here does not.
  *
- * @param services Database, clock and environment.
- * @param playerId The author.
- * @throws ApiError `chat_banned` during a ban, `chat_too_fast` when the player already sent
- *   `CHAT_POST_MAX` messages within the last `CHAT_POST_WINDOW_SECONDS`, `unauthorized` when the
- *   player does not exist any more.
+ * @throws ApiError `chat_banned`, `chat_too_fast`, or `unauthorized` when the player does not exist
+ * any more.
  */
 export async function admitChatAttempt(
   { db, clock, env }: Pick<AppServices, 'db' | 'clock' | 'env'>,
@@ -41,15 +37,10 @@ export async function admitChatAttempt(
 }
 
 /**
- * Bans a player from posting because the check refused their message: `CHAT_BAN_BASE_SECONDS` for
- * the first ban, twice the last one for each further ban, `CHAT_BAN_MAX_SECONDS` at most. A player
- * whose last ban ended `CHAT_BAN_FORGET_DAYS` ago starts at the first ban again.
+ * Each further ban is twice the last one, up to `CHAT_BAN_MAX_SECONDS`, until
+ * `CHAT_BAN_FORGET_DAYS` have passed since the last ban ended. A player who is already banned sent
+ * this message at the same time as the one that caused the ban, so it does not lengthen it.
  *
- * A player who is already banned sent this message before the ban, at the same time as the one that
- * caused it, so it does not lengthen the ban.
- *
- * @param services Database, clock and environment.
- * @param playerId The author.
  * @returns The time left of the ban, for the refusal.
  * @throws ApiError `unauthorized` when the player does not exist any more.
  */
@@ -82,11 +73,8 @@ export async function banFromChat(
 }
 
 /**
- * Checks that a player may post, without locking their standing.
+ * Does not lock the standing.
  *
- * @param tx Transaction that stores the message.
- * @param playerId The author.
- * @param now The time of the post.
  * @throws ApiError `chat_banned` during a ban.
  */
 export async function requireNotBanned(tx: Tx, playerId: string, now: Date): Promise<void> {
@@ -97,7 +85,7 @@ export async function requireNotBanned(tx: Tx, playerId: string, now: Date): Pro
   refuseBanned(standing?.bannedUntil ?? null, now)
 }
 
-/** Locks the standing of a player until the transaction ends, and creates it for a first message. */
+/** Creates it for a first message. The lock is held until the transaction ends. */
 async function lockStanding(tx: Tx, playerId: string): Promise<LockedChatStanding> {
   const existing = await lockChatStanding(tx, playerId)
   if (existing !== undefined) {
@@ -115,7 +103,6 @@ async function lockStanding(tx: Tx, playerId: string): Promise<LockedChatStandin
   return created
 }
 
-/** Whole seconds until a ban ends, rounded up: 0 without a ban. */
 function banSecondsLeft(bannedUntil: Date | null, now: Date): number {
   return bannedUntil === null
     ? 0

@@ -23,17 +23,15 @@ import { getStationSnapshotForPlayer } from './station.service.js'
 import { testAsteroidComposition, testRigCargoUnits } from '../test/testGameConfig.js'
 
 /**
- * Acceptance tests of roadmap item `P5-09`: mining is part of the station simulation, so a trip is
- * settled on request like any other timer of the station. The worker only makes the journal
- * entries appear on time while the owner is away; a read, a command or a late worker reach the
- * same state.
+ * A trip is settled on request like any other timer of the station: a read, a command or a late
+ * worker reach the same state.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
 const SECOND = 1_000
 const DAY = 86_400_000
-/** The asteroid lies 300 map units from the station: one minute of flight each way. */
+/** 300 map units each way. */
 const TRAVEL_MS = 60 * SECOND
 
 type Trip = {
@@ -42,15 +40,10 @@ type Trip = {
   station: TestMiningStation
   operationId: string
   asteroidId: string
-  /** The rig's arrival at the asteroid. */
   arrivalAt: number
 }
 
-/**
- * Launches the rig of a new station at the clock start, to an asteroid 300 map units away.
- *
- * @param asteroidUnits Units on the asteroid before the launch.
- */
+/** To an asteroid 300 map units away. */
 async function launchTrip(asteroidUnits = 1_000): Promise<Trip> {
   await clearTestDatabaseWithIssuingHubs()
   const clock = createTestClock(TEST_CLOCK_START)
@@ -62,7 +55,7 @@ async function launchTrip(asteroidUnits = 1_000): Promise<Trip> {
   return { clock, services, station, operationId, asteroidId, arrivalAt: arrival.dueAt.getTime() }
 }
 
-/** Processes the station's wake rows one after the other, each at its due time. */
+/** Each at its due time. */
 async function runWorker(trip: Trip): Promise<void> {
   for (;;) {
     const [wake] = await db
@@ -79,7 +72,7 @@ async function runWorker(trip: Trip): Promise<void> {
   }
 }
 
-/** What a trip left: the station as a read shows it, its journal and its operation. */
+/** The station as a read shows it, its journal and its operation. */
 async function tripOutcome(trip: Trip) {
   const snapshot = await getStationSnapshotForPlayer(trip.services, trip.station.playerId)
   const journal = await db
@@ -111,18 +104,14 @@ async function tripOutcome(trip: Trip) {
   return { inventory: snapshot?.inventory, journal: withoutIds, operation }
 }
 
-/**
- * The mining entries of a journal, by type and instant. The station's reactor burns the water the
- * rig brings home and runs dry, and its cargo takes storage over capacity, so the journal also holds
- * the constraint entries of roadmap item `P4-07`, which these tests leave out.
- */
+/** Without the constraint entries, which the reactor and the cargo cause. */
 function miningEntries(journal: readonly { eventType: string; occurredAt: Date }[]) {
   return journal
     .filter(({ eventType }) => eventType.startsWith('station.mining.'))
     .map(({ eventType, occurredAt }) => ({ eventType, occurredAt }))
 }
 
-/** The cargo of a full rig from a common chondrite, as the snapshot lists it. */
+/** Of a common chondrite, as the snapshot lists it. */
 function fullCargo(): StationSnapshotResponse['inventory'] {
   const composition = testAsteroidComposition('common_chondrite')
   return [...allocateResourceBreakdown(testRigCargoUnits(), composition)]
@@ -143,7 +132,7 @@ describe.runIf(runDbTests)('mining settled on request', () => {
     const outcome = await tripOutcome(trip)
 
     // The reactor of the station burns the water of the cargo from the return on: 90 units last
-    // half an hour, so a day later only the other resources are left (P4-03).
+    // half an hour, so a day later only the other resources are left.
     expect(outcome.inventory).toEqual(
       fullCargo().map((line) => (line.resource_key === 'water' ? { ...line, amount: 0 } : line)),
     )

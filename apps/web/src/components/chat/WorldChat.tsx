@@ -3,20 +3,13 @@ import { useWorldChat } from '../../features/chat/useWorldChat'
 import { ChatMessageForm } from './ChatMessageForm'
 import { ChatMessageList } from './ChatMessageList'
 
-/** The id of the chat panel, which the chat bar controls. */
 const CHAT_PANEL_ID = 'world-chat-panel'
 
-/** The largest unread count written out. */
 const MAX_UNREAD_SHOWN = 99
 
 /**
- * The world chat of the shell: a bar at the bottom of every page with the last message and the
- * number of unread ones, which opens the conversation in a panel above it.
- *
- * The bar takes its own row under the page, and sticks to the bottom of the window on a page longer
- * than it, so it hides nothing at the end of the page. The panel is not modal: the page behind it
- * stays usable. Opening it moves the focus to the message field, and Escape inside it closes it and
- * gives the focus back to the bar.
+ * The world chat of the shell: a bar at the bottom of every page, which opens the conversation in a
+ * panel above it. The panel is not modal: the page behind it stays usable.
  */
 export function WorldChat() {
   const chat = useWorldChat()

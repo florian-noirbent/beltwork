@@ -18,7 +18,6 @@ const answer = {
   haul: true,
 }
 
-/** The strategy that an answer changes. */
 const current = {
   plan: 'Before.',
   build: [{ building: 'radiators', level: 3 }],

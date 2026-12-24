@@ -10,14 +10,13 @@ import { bootstrapHubs, describeBootstrapHubsReport } from './bootstrap-hubs.js'
 import type { HubConfig, HubsConfig } from './hub-commodities.js'
 
 /**
- * Unit tests of the hub step of the world bootstrap against an in-memory repository. The Postgres
- * adapter and the whole bootstrap are covered by `services/hub.service.test.ts` and
- * `services/world-bootstrap.service.test.ts`.
+ * Against an in-memory repository. `services/hub.service.test.ts` and
+ * `services/world-bootstrap.service.test.ts` cover the Postgres adapter.
  */
 
 const T0 = new Date('2026-12-15T10:00:00.000Z')
 
-/** The in-memory hub state, and the calls of the transaction that is running, in order. */
+/** With the calls of the running transaction, in order. */
 class InMemoryHubs implements HubRepository<string[]> {
   readonly hubs = new Set<string>()
   readonly accounts = new Set<string>()
@@ -135,7 +134,6 @@ function config(...hubs: HubConfig[]): HubsConfig {
   }
 }
 
-/** `ARES` with one commodity changed. */
 function aresWith(change: Partial<HubConfig['commodities'][number]>): HubConfig {
   const [water, metals] = ARES.commodities
   return { ...ARES, commodities: [{ ...water, ...change }, metals] }

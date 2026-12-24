@@ -48,17 +48,13 @@ import { isoInstant } from './instant.js'
 import type { CommandResult, EconomyWorld } from './world.js'
 
 /**
- * The game API of one bot of the economy harness: what `runBotSession` plays through in place of
- * the HTTP API. A read settles the bot's station to the present and answers in the shape of the
- * route's contract; a command runs the command of the world, which runs the domain function the
- * API runs. Only the routes a session without a language model uses are answered.
+ * What `runBotSession` plays through in place of the HTTP API, with only the routes that a session
+ * without a language model uses. A read settles the bot's station and answers in the shape of the
+ * route's contract.
  *
- * What differs from the API, none of which a bot's rules read:
- * - ids are the harness's own texts, not UUIDs;
- * - a refusal is always a 409, whatever status the API gives its code;
- * - the map shows the bot's own asteroids only, and no other station;
- * - `next_change_at`, the leaderboards, the 24 hour price window and the previous week's terms are
- *   left empty.
+ * It differs from the API in what no rule of a bot reads: ids are not UUIDs, a refusal is always a
+ * 409, the map shows no other station, and `next_change_at`, the leaderboards, the 24 hour price
+ * window and the previous week's terms are left empty.
  */
 export function harnessApi(
   world: EconomyWorld,
@@ -217,7 +213,7 @@ function constructionLevel(building: BuildingConstruction, level: number, levels
   }
 }
 
-/** The station as `GET /v1/station` shows it (`toStationSnapshot` of the API). */
+/** As `GET /v1/station` shows it. */
 function stationSnapshot(world: EconomyWorld, botId: string): StationSnapshotResponse {
   const { rules } = world
   const state = world.station(botId)
@@ -356,7 +352,7 @@ function stationSnapshot(world: EconomyWorld, botId: string): StationSnapshotRes
   }
 }
 
-/** The map as `GET /v1/map` shows it to the bot: the hubs, its own asteroids and the cycler. */
+/** As `GET /v1/map` shows it: the hubs, the bot's own asteroids and the cycler. */
 function mapSnapshot(world: EconomyWorld, botId: string): MapSnapshotResponse {
   const { rules } = world
   const state = world.station(botId)
@@ -411,7 +407,6 @@ function mapSnapshot(world: EconomyWorld, botId: string): MapSnapshotResponse {
   }
 }
 
-/** The hubs as `GET /v1/hubs` shows them to the bot. */
 function hubs(world: EconomyWorld, botId: string, at: number): HubsResponse {
   const { rules } = world
   const state = world.station(botId)
@@ -468,7 +463,7 @@ function hubs(world: EconomyWorld, botId: string, at: number): HubsResponse {
   }
 }
 
-/** The trips of a station as `GET /v1/trade/trips` shows them, in the order they left. */
+/** In the order they left. */
 function trips(state: StationState): FreighterTripResponse[] {
   return state.tradeTrips.map((trip): FreighterTripResponse => {
     const shown = {
@@ -509,7 +504,7 @@ function trips(state: StationState): FreighterTripResponse[] {
   })
 }
 
-/** The open week as `GET /v1/contracts` shows it to the bot, or `null` before the first week. */
+/** `null` before the first week. */
 function contractWeek(world: EconomyWorld, botId: string, at: number): ContractsResponse | null {
   const week = world.weekAt(at)
   if (week === null) {

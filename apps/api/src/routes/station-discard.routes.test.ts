@@ -8,19 +8,16 @@ import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testC
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServer } from '../test/testServer.js'
 
-/**
- * `POST /v1/station/inventory/discard`: goods leave the inventory for nothing, which gets a station
- * over its storage capacity moving again (ADR-0007, section 8).
- */
+/** Discarding gets a station over its storage capacity moving again (ADR-0007, section 8). */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** Metals that fill storage at level 1 on their own: 7 500 * 8 000 cm3 = 60 000 000 cm3. */
+/** 7 500 * 8 000 cm3 = 60 000 000 cm3, the capacity of storage at level 1. */
 const METALS_FILLING_STORAGE = 7_500
 
 type Pilot = { app: FastifyInstance; clock: TestClock; cookie: string; stationId: string }
 
-/** A new player whose station has only a storage at level 1, so nothing burns water, and `inventory`. */
+/** The station has only a storage at level 1, so nothing burns water. */
 async function startPilot(inventory: Record<string, number>): Promise<Pilot> {
   await clearTestDatabase()
   const clock = createTestClock()

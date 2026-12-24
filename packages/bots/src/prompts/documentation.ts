@@ -1,6 +1,5 @@
 import type { GameCatalog } from '@beltwork/game-config'
 
-/** One resource amount list, such as `80 metals, 30 conductors`. */
 function amounts(entries: Iterable<readonly [string, number]>): string {
   return [...entries].map(([resource, amount]) => `${String(amount)} ${resource}`).join(', ')
 }
@@ -10,9 +9,8 @@ function percent(share: number): string {
 }
 
 /**
- * The game documentation of the prompts, written from the catalog so that it never tells a bot an
- * old number. It depends on the catalog only: every bot and every call gets the same bytes, which
- * a provider can cache.
+ * Written from the catalog, so that it never tells a bot an old number. Every call gets the same
+ * bytes, which a provider can cache.
  */
 export function gameDocumentation(catalog: GameCatalog): string {
   const { asteroids, blueprints, buildings, contracts, hubs, resources } = catalog.config

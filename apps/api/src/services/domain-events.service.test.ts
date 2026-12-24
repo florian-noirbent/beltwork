@@ -38,8 +38,8 @@ function parseValuePayload(payloadJson: unknown): { value: number } | null {
 }
 
 /**
- * Inserts a player and a station simulated up to `TEST_CLOCK_START`, so that a settle at a test
- * clock time does not start from the real time of the database.
+ * Simulated up to `TEST_CLOCK_START`, so that a settle does not start from the real time of the
+ * database.
  */
 async function seedStation(stationId: string, playerId: string) {
   await pool.query(`insert into players (id, display_name, auth_type) values ($1, $2, 'guest')`, [
@@ -53,7 +53,7 @@ async function seedStation(stationId: string, playerId: string) {
   )
 }
 
-/** Inserts an event row. A `null` station makes it world-scoped. */
+/** A `null` station makes it world-scoped. */
 async function insertDomainEvent(params: {
   eventId: string
   stationId: string | null
@@ -303,8 +303,8 @@ describe('processDueDomainEventById', () => {
       const clock = createTestClock(new Date('2026-03-11T18:11:02.000Z'))
       const processingServices = createTestServices({ clock })
 
-      // Another transaction (a command, or a worker running another event of the station) holds
-      // the station lock. The processor waits for it instead of giving up.
+      // Another transaction holds the station lock. The processor waits for it instead of giving
+      // up.
       const holder = await holdStationLock(stationId)
       let processing: Promise<ProcessDomainEventResult>
       try {
@@ -347,8 +347,7 @@ describe('processDueDomainEventById', () => {
         `select importance, description, occurred_at from player_journal_entries order by occurred_at desc limit 1`,
       )
       expect(journalEntriesResult.rows).toHaveLength(1)
-      // Dated at the upgrade's finish, the event's due time, not at the clock time it was
-      // processed (18:11:03).
+      // Dated at the upgrade's finish, not at the clock time it was processed.
       expect(journalEntriesResult.rows[0]).toMatchObject({
         importance: 'important',
         description: 'Storage upgraded to level 2!',
@@ -533,9 +532,8 @@ describe('processDueDomainEventById retries', () => {
       let commandLock: Promise<void> | undefined
       let commandEnded = false
       const command = await beginHeldTransaction()
-      // PostgreSQL does not promise the station lock to the queued command when the failed
-      // attempt rolls back: a transaction that asks for the lock at that instant may take it
-      // first. The processor therefore opens the transaction that writes the failure only once
+      // PostgreSQL does not promise the station lock to the queued command when the failed attempt
+      // rolls back. The processor therefore opens the transaction that writes the failure only once
       // the command holds the lock, which is the order this test is about.
       const transactionAfterCommandLock: Database['transaction'] = async (transaction, config) => {
         await commandLock
@@ -556,9 +554,8 @@ describe('processDueDomainEventById retries', () => {
             [eventType]: registerStationDomainEventHandler({
               parsePayload: parseValuePayload,
               async handle(input) {
-                // A command for the same station queues for the station lock while the handler
-                // holds it. It gets the lock when the failed attempt rolls back, before the
-                // processor can write the failure.
+                // A command queues for the station lock while the handler holds it, and gets it
+                // when the failed attempt rolls back, before the processor can write the failure.
                 commandLock = command.query(
                   'select id from stations where id = $1 for no key update',
                   [input.stationId],

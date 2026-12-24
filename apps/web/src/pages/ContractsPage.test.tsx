@@ -26,7 +26,7 @@ import { ContractsPage } from './ContractsPage'
 import { formatDurationMs } from './market/marketFormat'
 import { expectNoAxeViolations } from '../test/axe'
 
-/** Renders the page for a station with a Trade Dock at a level. */
+/** For a station with a Trade Dock at a level. */
 function renderContracts(path = '/contracts', tradeDockLevel = 5) {
   const station = buildStationContextValue({
     buildings: [buildBuildingRow({ building_type: 'trade_dock', level: tradeDockLevel })],

@@ -13,14 +13,9 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/
 
 type FullBoardProps = {
   contract: ContractView
-  /** The address of the week's contracts, to go back to. */
   backPath: string
 }
 
-/**
- * The full participation leaderboard of one contract, a page at a time, with the player's own row
- * marked, as the API marks it on each page.
- */
 export function FullBoard({ contract, backPath }: FullBoardProps) {
   const { resources } = useCatalog()
   const board = useContractLeaderboard(contract.id)

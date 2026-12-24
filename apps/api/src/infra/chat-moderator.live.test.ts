@@ -5,9 +5,8 @@ import { createTestLogger } from '../test/testLogger.js'
 import { JevChatModerator } from './chat-moderator.js'
 
 /**
- * Asks the real Jev, through the provider of the environment, about messages whose verdict is
- * clear. It runs with `RUN_LIVE_TESTS=1` and `CHAT_MODERATION_API_KEY` set, costs a fraction of a
- * cent and prints the probabilities, which `CHAT_MODERATION_THRESHOLD` is chosen from.
+ * Asks the real Jev about messages whose verdict is clear. It costs a fraction of a cent and prints
+ * the probabilities, from which `CHAT_MODERATION_THRESHOLD` is chosen.
  */
 const runLiveTests = process.env.RUN_LIVE_TESTS === '1'
 

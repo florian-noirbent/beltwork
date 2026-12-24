@@ -28,13 +28,6 @@ export function journalBannerTheme(importance: JournalImportance): {
   }
 }
 
-/**
- * The short line beside a banner's badge. A `warning` entry, such as a factory job that became
- * blocked, is not a completion, so its banner asks for attention instead.
- *
- * @param importance Importance of the journal entry the banner shows.
- * @returns `Needs attention` for a warning, `Completion registered` for any other entry.
- */
 export function journalBannerTagline(importance: JournalImportance): string {
   return importance === 'warning' ? 'Needs attention' : 'Completion registered'
 }

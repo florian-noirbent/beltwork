@@ -3,13 +3,9 @@ import { useNowMs } from '../../../../hooks/useNowMs'
 import type { BuildingRow } from '../../../../types/app'
 import { constructionJobProgress, formatConstructionDuration } from './constructionOrder'
 
-/** Milliseconds between two redraws of the countdown. */
 const COUNTDOWN_TICK_MS = 250
 
-/**
- * Where the player is with a cancel: `idle` before they ask for one, `asking` while the panel asks
- * them to confirm it, `kept` once they chose to keep the job.
- */
+/** `kept` once the player chose to keep the job. */
 type CancelStep = 'idle' | 'asking' | 'kept'
 
 const cancelButtonClassName =
@@ -19,19 +15,14 @@ type ConstructionProgressProps = {
   building: Pick<BuildingRow, 'status' | 'upgradeStartedAt' | 'upgradeFinishAt'>
   /** The level the building is reaching. */
   targetLevel: number
-  /** Cancels the running construction or upgrade. */
   onCancel: () => void
-  /** Disables the cancel button, while a station action is pending. */
   isCancelDisabled: boolean
 }
 
 /**
- * The running construction or upgrade of a building: the level it reaches, a progress bar and a
- * countdown to its finish, advanced four times a second, and a cancel button that says the full
- * cost comes back. The button asks for a confirmation first, since the time already spent is lost,
- * and the focus moves to the answer that keeps the job. Once the finish is past it hides both, since the API answers a cancel
- * after the finish with `409 construction_not_running`, and waits for the snapshot that applies
- * the job, which `useStationState` reloads at the finish time.
+ * The cancel button asks for a confirmation first, since the time already spent is lost. Once the
+ * finish is past, the API would refuse a cancel, so the countdown and the button are hidden until
+ * the snapshot that applies the job arrives.
  */
 export function ConstructionProgress({
   building,

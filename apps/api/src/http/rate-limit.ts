@@ -11,29 +11,19 @@ import fastifyPlugin from 'fastify-plugin'
 import { sendErrorCode } from './error-handler.js'
 import { requestRouteKey, routeKey } from './route-keys.js'
 
-/** The size of one rate-limit budget, per client. */
 type RateLimitBudgetSettings = {
-  /** Requests one client (IP address) may send to the routes of the budget per window. */
+  /** Per client (IP address) and window. */
   max: number
-  /** Length of the window, in milliseconds. */
   timeWindowMs: number
 }
 
-/** The budgets of the rate limit, and the routes that draw on each. */
 type RateLimitSettings = {
-  /** The size of every budget of `RATE_LIMIT_BUDGETS`. */
   budgets: Readonly<Record<RateLimitBudget, RateLimitBudgetSettings>>
-  /** The budget of each limited route, by route key. Defaults to `rateLimitedRoutes()`. */
+  /** By route key. `rateLimitedRoutes` by default. */
   routes?: ReadonlyMap<string, RateLimitBudget>
 }
 
-/**
- * Lists the routes that are rate-limited, with their budget: those whose contract names a
- * `rateLimit` budget, which are the routes that declare `429 rate_limited`.
- *
- * @param routes Route contracts. Defaults to every route of `apiRoutes`.
- * @returns The budget of each rate-limited route, by its `"<METHOD> <path>"` key.
- */
+/** The routes whose contract names a `rateLimit` budget. */
 export function rateLimitedRoutes(
   routes: readonly RouteContract[] = listApiRoutes().map(({ route }) => route),
 ): ReadonlyMap<string, RateLimitBudget> {
@@ -88,29 +78,13 @@ const rateLimitPluginBody: FastifyPluginAsync<RateLimitSettings> = async (app, s
 }
 
 /**
- * Rate-limits the routes whose contract names a budget (`rateLimit`, and so declares `429
- * rate_limited`). There are four budgets (`RATE_LIMIT_BUDGETS`): `auth`, for sign-in, guest
- * creation and credential changes, which create rows or check secrets; `trade`, for the hub and
- * delivery quotes and the trip commit, which a script could call in a loop to watch or race the
- * hubs (ADR-0013); `write`, for every other state-changing route; and `stream`, for the opening
- * of the live update stream (ADR-0014), which authenticates the session and holds a connection.
+ * Rate-limits the routes whose contract names a budget, per client IP address, in the memory of
+ * this process. It runs before the input is read and the session is checked, so invalid requests
+ * count too.
  *
- * Each budget is counted per client IP address, kept in memory by this process
- * (`@fastify/rate-limit`), and the budgets are counted apart: a client that used up its trade
- * budget can still sign in. A request over its budget answers `429 { "error": "rate_limited" }`
- * with a `retry-after` header, before its input is read and before its session is checked, so
- * invalid and unauthenticated requests count too. The hook sends that envelope itself with
- * `sendErrorCode`, the error handler's send path, so it needs no error handler and no handler ever
- * throws `rate_limited`. Every response of a rate-limited route carries the `x-ratelimit-*`
- * headers of its budget.
- *
- * The client is `request.ip`. Behind a reverse proxy that address is the proxy's, so all clients
- * would share one budget: such a deployment must set Fastify's `trustProxy`. Players behind one
- * address (a shared network) share its budgets, which is why the trade budget is larger than one
- * player needs.
- *
- * Registered with `app.register(rateLimitPlugin, settings)`. It is not encapsulated: its hook
- * applies to every route of the instance it is registered on.
+ * The client is `request.ip`: behind a reverse proxy, `TRUST_PROXY` must be set. Players behind one
+ * address share its budgets. The plugin is not encapsulated: its hook applies to the whole
+ * instance.
  */
 export const rateLimitPlugin = fastifyPlugin(rateLimitPluginBody, {
   name: 'beltwork-rate-limit',

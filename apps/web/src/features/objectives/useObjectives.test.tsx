@@ -17,8 +17,8 @@ const LOADED_STATION: Partial<StationContextValue> = {
 }
 
 /**
- * Renders the hook in a station context at a refresh revision that `moveTo` can move. The station
- * has its first snapshot unless `station` says otherwise, and `setStation` changes that.
+ * At a refresh revision that `moveTo` can move. The station has its first snapshot unless `station`
+ * says otherwise.
  */
 function renderAtRevision(
   revision: number,

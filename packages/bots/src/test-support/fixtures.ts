@@ -11,17 +11,17 @@ import type {
 import type { BotProfileConfig, BotStrategy, GameCatalog } from '@beltwork/game-config'
 import type { GameView } from '../game/view.js'
 
-/** The instant of every test view: a Wednesday evening. */
+/** A Wednesday evening. */
 export const AT = Date.parse('2026-03-11T18:00:00.000Z')
 
 const HOUR_MS = 3_600_000
 
-/** An instant some hours after `AT`, as the API writes it. */
+/** As the API writes it. */
 export function hoursLater(hours: number): string {
   return new Date(AT + hours * HOUR_MS).toISOString()
 }
 
-/** A strategy that asks for nothing, with some lines set. */
+/** Asks for nothing but the given lines. */
 export function strategyWith(change: Partial<BotStrategy> = {}): BotStrategy {
   return {
     plan: '',
@@ -36,7 +36,7 @@ export function strategyWith(change: Partial<BotStrategy> = {}): BotStrategy {
   }
 }
 
-/** The first profile of the config without its mistakes, with some values set. */
+/** Without its mistakes. */
 export function profileWith(
   catalog: GameCatalog,
   change: Partial<BotProfileConfig> = {},
@@ -54,7 +54,7 @@ export function profileWith(
   }
 }
 
-/** A placed building that is idle, with some values set. */
+/** Idle. */
 export function building(
   type: string,
   level: number,
@@ -74,7 +74,6 @@ export function building(
   }
 }
 
-/** A factory job. */
 export function job(
   blueprint: string,
   change: Partial<NonNullable<StationBuilding['factory_job']>> = {},
@@ -92,7 +91,7 @@ export function job(
   }
 }
 
-/** A scanned asteroid near the station, scanned at `AT`. */
+/** Scanned at `AT`. */
 export function asteroid(
   id: string,
   composition: Readonly<Record<string, number>>,
@@ -114,7 +113,6 @@ export function asteroid(
   }
 }
 
-/** A commodity at its target stock, where the spot price is `price`, with a spread of 10%. */
 export function commodity(
   resource: string,
   price: number,
@@ -143,7 +141,7 @@ export function commodity(
   }
 }
 
-/** A hub an hour away. */
+/** An hour away. */
 export function hub(id: string, commodities: HubCommodity[], change: Partial<Hub> = {}): Hub {
   return {
     id,
@@ -158,7 +156,6 @@ export function hub(id: string, commodities: HubCommodity[], change: Partial<Hub
   }
 }
 
-/** A contract with nothing delivered. */
 export function contract(
   resource: string,
   change: Partial<ContractResponse> = {},
@@ -180,7 +177,7 @@ export function contract(
   }
 }
 
-/** The current contract week, open to the station for `lastDeliveryHours` more hours. */
+/** Open to the station for `lastDeliveryHours` more hours. */
 export function contractWeek(
   contracts: ContractResponse[],
   {
@@ -211,7 +208,6 @@ export function contractWeek(
   }
 }
 
-/** A trip home from a hub with one purchase. */
 export function purchaseTrip(
   resource: string,
   quantity: number,
@@ -238,7 +234,6 @@ export function purchaseTrip(
   }
 }
 
-/** A rig on its way to an asteroid. */
 export function rigTrip(
   asteroidId: string,
   units: number,
@@ -260,7 +255,7 @@ export function rigTrip(
   }
 }
 
-/** What a test says about a view. Everything else is a healthy station with free vehicles. */
+/** Everything else is a healthy station with free vehicles. */
 export interface ViewOptions {
   readonly levels?: Readonly<Record<string, number>>
   readonly buildings?: StationBuilding[]
@@ -280,7 +275,6 @@ export interface ViewOptions {
 
 const CAPACITY_CM3 = 10_000_000_000
 
-/** The starter station with one hub that trades nothing, changed by the options. */
 export function viewWith(options: ViewOptions = {}): GameView {
   const levels = options.levels ?? {
     fusion_reactor: 1,

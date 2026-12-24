@@ -20,11 +20,6 @@ afterEach(async () => {
   )
 })
 
-/**
- * Writes a migrations folder whose journal lists migrations created at `whens`.
- *
- * @returns The folder.
- */
 async function migrationsFolderWith(whens: number[]): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), 'beltwork-readiness-'))
   temporaryFolders.push(folder)
@@ -40,7 +35,7 @@ async function migrationsFolderWith(whens: number[]): Promise<string> {
   return folder
 }
 
-/** A database whose latest applied migration was created at `createdAt` (`null`: none). */
+/** `null`: none. */
 function databaseAt(createdAt: number | null): ReadinessQueryable & { queries: number } {
   const database = {
     queries: 0,
@@ -54,7 +49,6 @@ function databaseAt(createdAt: number | null): ReadinessQueryable & { queries: n
   return database
 }
 
-/** The readiness failure of a check, or `undefined` when it passes. */
 async function failureOf(check: () => Promise<void>): Promise<unknown> {
   try {
     await check()

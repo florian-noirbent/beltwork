@@ -20,7 +20,6 @@ import { apiRoutes, listApiRoutes } from './routes.js'
 import { chatPostRefusedErrorSchema } from './chat.js'
 import { STREAM_EVENT_NAMES, streamEventSchemas, streamRefusedErrorSchema } from './stream.js'
 
-/** Union of the body types a route declares for its error statuses (400 and above). */
 type ErrorResponseBody<Route extends RouteContract> = {
   [Status in keyof Route['responses']]: Status extends number
     ? `${Status}` extends `${4 | 5}${string}`
@@ -29,22 +28,17 @@ type ErrorResponseBody<Route extends RouteContract> = {
     : never
 }[keyof Route['responses']]
 
-/** Every route contract of `apiRoutes`, as a union. */
 type AnyApiRoute = {
   [Area in keyof typeof apiRoutes]: (typeof apiRoutes)[Area][keyof (typeof apiRoutes)[Area]]
 }[keyof typeof apiRoutes]
 
-/** Union of every error body of every route. */
 type AnyErrorResponseBody = AnyApiRoute extends infer Route
   ? Route extends RouteContract
     ? ErrorResponseBody<Route>
     : never
   : never
 
-/**
- * Sample error bodies for each code: a bare envelope and one with validation details, and for
- * the refusals whose details have a shape of their own, one with such details.
- */
+/** For the refusals whose details have a shape of their own, one with such details. */
 const sampleErrorBodies: ApiErrorResponse[] = [
   ...API_ERROR_CODES.flatMap((code) => [
     { error: code },
@@ -89,7 +83,6 @@ const sampleErrorBodies: ApiErrorResponse[] = [
   },
 ]
 
-/** Schema a route declares for a status, if any. */
 function declaredSchema(route: RouteContract, status: number): z.ZodType | undefined {
   return route.responses[status]
 }

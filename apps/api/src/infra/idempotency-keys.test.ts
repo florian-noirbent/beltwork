@@ -30,7 +30,7 @@ async function insertPlayer(): Promise<string> {
   return player.id
 }
 
-/** Stores a key whose response is its name, created at `createdAt`. */
+/** Its response is its name. */
 function saveKey(playerId: string, key: string, createdAt: number) {
   return db.transaction((tx) =>
     keys.save(tx, {

@@ -64,12 +64,8 @@ import { joinTrader, TEST_TRADE_DOCK_SLOT, type TestTrader } from '../test/trade
 import type { AppServices } from '../types/api.js'
 
 /**
- * Route tests of the delivery contracts (roadmap item P6-18, ADR-0011): the reads of
- * `GET /v1/contracts` and `GET /v1/contracts/:contractId/leaderboard`, the quote of
- * `POST /v1/contracts/quotes` and the delivery commit of `POST /v1/trade/trips` with the
- * destination `cycler`, against real Postgres with the injected clock. Every player here is a
- * guest, who delivers like anyone (D13). The contract test (`contracts.test.ts`) checks every
- * declared response body; these check the rules.
+ * Every player here is a guest, who delivers like anyone. `contracts.test.ts` checks every declared
+ * response body; these check the rules.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -90,8 +86,8 @@ type World = {
 }
 
 /**
- * A server whose agent does not run, with the hubs bootstrapped and the two contracts of ADR-0011,
- * section 14 in {@link WEEK} on the path of that section, its clock at `at`.
+ * The agent does not run. The two contracts of ADR-0011, section 14 are in {@link WEEK} on the path
+ * of that section.
  */
 async function startWorld(
   options: { readonly at?: number; readonly demandUnits?: number } = {},
@@ -110,7 +106,7 @@ async function startWorld(
   return { app, services, clock, contracts: contractRows }
 }
 
-/** A guest whose station has a Trade Dock at the gate and the goods of both contracts. */
+/** At the gate, with the goods of both contracts. */
 function joinDeliverer(
   world: World,
   options: { readonly tradeDockLevel?: number; readonly units?: number } = {},
@@ -161,7 +157,6 @@ async function contractsOf(world: World, trader: TestTrader, week?: string) {
   return response.json<ContractsResponse>()
 }
 
-/** The meeting the domain computes for a departure from a station at an instant. */
 function meetingAt(station: Point, at: number, week: ContractWeek = WEEK): CyclerMeeting {
   const result = meetCycler(EXAMPLE_CYCLER_PATH, week, station, FREIGHTER_SPEED, at)
   if (!result.ok) {
@@ -170,7 +165,6 @@ function meetingAt(station: Point, at: number, week: ContractWeek = WEEK): Cycle
   return result.meeting
 }
 
-/** Every row a delivery can change, to compare two states. */
 async function snapshotDeliveryRows() {
   return {
     contracts: await db.select().from(contracts).orderBy(contracts.id),
@@ -989,12 +983,10 @@ describe.runIf(runDbTests)('contract routes', () => {
       expect(body.week.cycler_path).toEqual({ entry: drawn.entry, exit: drawn.exit })
       expect(body.contracts).toHaveLength(rules.templates.length)
       const mars = body.contracts.find((contract) => contract.hub_id === 'ares_depot')
-      // A partly filled contract is followed by a better paid one (ADR-0011, section 5).
       expect(mars?.previous).toEqual({ reward_per_unit_credits: 3_000, demand_units: 800 })
       expect(mars?.reward_per_unit_credits).toBeGreaterThan(3_000)
-      // ... one weekly step up (a partly filled contract asks far more than the step), and then
-      // within the template's price range (0.5 to 2 times the base value). The fixture's 3 000
-      // credits lie below the floor of the balancing pass's range (P7-12), so the floor wins.
+      // ... one weekly step up, and then within the template's price range. The fixture's 3 000
+      // credits lie below its floor, so the floor wins.
       const { priceRange, controller } = templateOf('ares_depot')
       const stepHigh = Math.floor((3_000 * controller.maxStepPermille) / 1000)
       expect(priceRange).toEqual({ minCredits: 4_500, maxCredits: 18_000 })

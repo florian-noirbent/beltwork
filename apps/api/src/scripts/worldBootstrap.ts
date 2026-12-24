@@ -1,7 +1,6 @@
 /**
- * `npm run world:bootstrap`: brings the migrated database of `DATABASE_URL` to a playable state
- * (`bootstrapWorld`). Idempotent. The `bootstrap` service of Docker Compose runs the compiled
- * file after the `migrate` service.
+ * `npm run world:bootstrap`: brings a migrated database to a playable state. Idempotent. The
+ * `bootstrap` service of Docker Compose runs the compiled file.
  */
 import { systemClock } from '../clock.js'
 import {

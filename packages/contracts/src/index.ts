@@ -1,11 +1,6 @@
 /**
- * `@beltwork/contracts`: Zod schemas and inferred types for every HTTP request, response and
- * error body of the Beltwork API, and one contract per route.
- *
- * The package holds no logic beyond wire decoding (the transforms and refinements a schema needs
- * to turn the raw JSON, path or query into its typed value) and imports only `zod`, so both the
- * API and the web client can use it. The API validates its input and types its replies with
- * these schemas.
+ * Zod schemas and types for every request, response and error of the API. Imports only `zod`, so
+ * that the API and the web client can both use it.
  */
 export * from './auth.js'
 export * from './catalog.js'

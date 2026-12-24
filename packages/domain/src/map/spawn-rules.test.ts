@@ -75,8 +75,7 @@ const WORLD_SIZE = 2_000
 const worldBounds = { minX: 0, maxX: WORLD_SIZE, minY: 0, maxY: WORLD_SIZE }
 
 /**
- * Placement attempts in the properties. The hub disks hold at most half of the world's positions
- * (as the config check `hub-distance-leaves-room` requires), so the fallback fails with a
+ * The hub disks hold at most half of the world's positions, so the fallback fails with a
  * probability of at most `2^-200`.
  */
 const MAX_ATTEMPTS = 200
@@ -87,9 +86,8 @@ const worldPointArbitrary: fc.Arbitrary<Point> = fc.record({
 })
 
 /**
- * Hubs and a hub distance that the config check `hub-distance-leaves-room` accepts: the disks,
- * widened by half a grid cell diagonal, have areas that add up to at most half of the world's
- * whole-number positions.
+ * Accepted by the config check `hub-distance-leaves-room`: the widened disks have areas that add up
+ * to at most half of the world's positions.
  */
 const hubsArbitrary = fc
   .array(worldPointArbitrary, { minLength: 1, maxLength: 4 })
@@ -112,7 +110,7 @@ const otherDistancesArbitrary = fc.record({
 
 const occupiedPointsArbitrary = fc.array(worldPointArbitrary, { maxLength: 30 })
 
-/** Seed of `seededRandom01`, so that a failing case replays. */
+/** So that a failing case replays. */
 const seedArbitrary = fc.string()
 
 function expectFarFromHubs(point: Point, hubs: readonly Point[], minHubDistance: number): void {

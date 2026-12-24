@@ -1,32 +1,20 @@
-/** One element of a canvas that the list lets the keyboard select. */
 export type CanvasElementListItem = {
   /** Unique among the items: what `onSelect` receives. */
   key: string
-  /** The text of the button, which names the element. */
   label: string
-  /** The heading the item is listed under, such as "Asteroids". Groups keep their first order. */
   group: string
 }
 
 type CanvasElementListProps = {
-  /** The text of the toggle, such as "Map elements". */
   title: string
   items: readonly CanvasElementListItem[]
-  /** The key of the selected item, or `null`. */
   selectedKey: string | null
   onSelect: (key: string) => void
 }
 
 /**
- * A keyboard path into a canvas page (roadmap item `P8-03`). The map and the station draw their
- * elements on a canvas, which a pointer selects and which the keyboard cannot reach. This folded
- * list names every element as a button, grouped by kind: Tab reaches the toggle, Enter or Space
- * opens it, and a button selects its element as a click on the canvas would, which opens the
- * details panel. The selected item is marked with `aria-current`.
- *
- * It is a native `<details>`, so it folds without script and the browser announces its state.
- *
- * @param props The title, the items, the selected key and the selection callback.
+ * A keyboard path into a canvas page, whose elements only a pointer can select: a folded list that
+ * names every element as a button. The selected item is marked with `aria-current`.
  */
 export function CanvasElementList({ title, items, selectedKey, onSelect }: CanvasElementListProps) {
   const groups = groupItems(items)
@@ -61,7 +49,6 @@ export function CanvasElementList({ title, items, selectedKey, onSelect }: Canva
   )
 }
 
-/** The items by group, in the order each group first appears. */
 function groupItems(items: readonly CanvasElementListItem[]): [string, CanvasElementListItem[]][] {
   const groups = new Map<string, CanvasElementListItem[]>()
   for (const item of items) {

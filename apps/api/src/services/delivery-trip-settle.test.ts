@@ -20,12 +20,9 @@ import type { AppServices } from '../types/api.js'
 import { runDueEvents } from '../test/dueEvents.js'
 
 /**
- * Acceptance tests of delivery trips in the station settle (roadmap item P6-17, ADR-0011,
- * section 7): with trip rows inserted by the test, as the delivery commit of P6-18 writes
- * them, the reward reaches the wallet at `arrive_at` and the freighter is free at `return_at`, on
- * the first read or by the wake event, each once, dated at its instant, from the stored times
- * alone: the settle reads neither the contract nor the contract week. The ledger stays balanced,
- * and its faucet and sink totals explain the money supply.
+ * With trip rows inserted by the test: the reward reaches the wallet at `arrive_at` and the
+ * freighter is free at `return_at`, each once, from the stored times alone. The settle reads
+ * neither the contract nor the contract week.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -47,11 +44,9 @@ type World = {
   app: FastifyInstance
   services: AppServices
   clock: TestClock
-  /** The contracts of the week of `T0`. */
   contracts: TestDeliveryContracts
 }
 
-/** A server whose agent does not run, with the hubs and the contracts of the week of `T0`. */
 async function startWorld(): Promise<World> {
   await clearTestDatabase()
   await bootstrapTestHubs()
@@ -64,10 +59,7 @@ async function startWorld(): Promise<World> {
   return { app, services, clock, contracts }
 }
 
-/**
- * A trader with one freighter (Trade Dock level 1) and 20 metals, whose freighter left at `T0` on
- * a delivery trip to the cycler of a week.
- */
+/** One freighter (Trade Dock level 1), which left at `T0` on a delivery trip, and 20 metals. */
 async function joinWithDelivery(
   world: World,
   contracts: TestDeliveryContracts = world.contracts,
@@ -96,7 +88,7 @@ async function wallet(world: World, trader: TestTrader): Promise<WalletResponse>
   return response.json<WalletResponse>()
 }
 
-/** Commits a trip that sells 10 metals at the hub: it needs a free freighter. */
+/** Sells 10 metals, which needs a free freighter. */
 function sendFreighterToHub(world: World, trader: TestTrader): Promise<LightMyRequestResponse> {
   return world.app.inject({
     method: 'POST',
@@ -109,7 +101,6 @@ function sendFreighterToHub(world: World, trader: TestTrader): Promise<LightMyRe
   })
 }
 
-/** The journal rows of delivery trips. */
 async function deliveryJournal(stationId: string) {
   const result = await pool.query<{ event_type: string; description: string; occurred_at: Date }>(
     `select event_type, description, occurred_at from player_journal_entries
@@ -119,7 +110,7 @@ async function deliveryJournal(stationId: string) {
   return result.rows
 }
 
-/** The player's ledger entries, oldest first, without ids. */
+/** Oldest first, without ids. */
 async function playerEntries(playerId: string) {
   const result = await pool.query<{
     account: string
@@ -135,7 +126,6 @@ async function playerEntries(playerId: string) {
   return result.rows
 }
 
-/** The phases of the station's delivery trips. */
 async function deliveryPhases(stationId: string): Promise<string[]> {
   const result = await pool.query<{ phase: string }>(
     'select phase from trade_trips where station_id = $1 and contract_week_id is not null',
@@ -145,9 +135,8 @@ async function deliveryPhases(stationId: string): Promise<string[]> {
 }
 
 /**
- * Checks that the ledger is balanced (the balances of all accounts sum to zero, and every balance
- * is the sum of its account's entries), and that the money supply, the sum of the wallet and
- * transit balances, equals the faucet totals minus the sink totals of `moneySupplyReport`.
+ * The balances of all accounts sum to zero, every balance is the sum of its entries, and the money
+ * supply equals the faucet totals minus the sink totals.
  */
 async function expectLedgerBalanced(world: World): Promise<void> {
   const result = await pool.query<{ total: string; mismatched: string; supply: string }>(
@@ -336,7 +325,6 @@ describe('delivery trips in the settle', () => {
       const changed = await joinWithDelivery(world)
       const untouched = await joinWithDelivery(world, untouchedContracts)
 
-      // Neither the reward nor the path of a row can change in play: the settle must not read them.
       await pool.query(
         `update contracts set reward_per_unit = 1, demand_units = 1, budget_credits = 1
          where contract_week_id = $1`,

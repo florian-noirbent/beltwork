@@ -15,12 +15,10 @@ export const startMiningOperationRequestSchema = z.object({
   asteroid_id: requestUuidSchema,
 })
 
-/** `PATCH /v1/mining/operations/:operationId` path parameters. */
 const miningOperationParamsSchema = z.object({
   operationId: requestUuidSchema,
 })
 
-/** `PATCH /v1/mining/operations/:operationId` body. */
 const recallMiningOperationRequestSchema = z.object({
   action: z.literal('recall'),
 })

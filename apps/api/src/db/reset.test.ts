@@ -90,7 +90,6 @@ describe('assertDatabaseResetAllowed', () => {
 })
 
 describe.runIf(runDbTests)('database lifecycle', () => {
-  /** Number of migrations in `drizzle/meta/_journal.json`. */
   async function migrationCount(): Promise<number> {
     const journal = JSON.parse(
       await readFile(join(MIGRATIONS_FOLDER, 'meta', '_journal.json'), 'utf8'),

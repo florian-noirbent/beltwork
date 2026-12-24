@@ -1,18 +1,13 @@
 import type { Random01 } from '@beltwork/domain'
 
-/** Something a bot does at an instant of its session. */
 interface SessionEvent {
   readonly at: number
   readonly kind: 'act' | 'chat'
 }
 
 /**
- * Spreads the acts and the looks at the chat of a session. The first act is at the start. The
- * session is cut in as many equal parts as there are other acts, with one at a random instant of
- * each, so that a bot looks at its station through the whole session but never like clockwork.
- * The chat looks come at random instants.
- *
- * @returns The events, in time order, all in `[startsAt, endsAt]`.
+ * The first act is at the start. The others come at a random instant of equal parts of the session,
+ * so that a bot plays through the whole session but never like clockwork.
  */
 export function scheduleSession(input: {
   readonly startsAt: number

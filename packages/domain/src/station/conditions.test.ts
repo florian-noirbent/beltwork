@@ -59,12 +59,12 @@ function station(
   }
 }
 
-/** A condition that holds, observed with the warning that carries only the condition. */
+/** With the warning that carries only the condition. */
 function seen(condition: Exclude<StationCondition, { kind: 'station_throttled' }>) {
   return { key: stationConditionKey(condition), condition, warning: condition }
 }
 
-/** A command at the station's instant that adds units, then runs the start pass. */
+/** At the station's instant, then runs the start pass. */
 function deliver(state: StationState, resourceKey: string, units: number) {
   const inventory = quantityMap([
     ...state.inventory,
@@ -74,8 +74,8 @@ function deliver(state: StationState, resourceKey: string, units: number) {
 }
 
 /**
- * Checks that the journal and the state of `[from, end]` do not depend on the fast path or on
- * where the settle stops.
+ * The journal and the state of `[from, end]` must not depend on the fast path or on where the
+ * settle stops.
  */
 function expectSplitInvariant(state: StationState, end: number, cuts: readonly number[]): void {
   const once = simulateStation(state, state.lastSimulatedAt, end, rules)
@@ -271,11 +271,10 @@ describe('assertStationState on condition records', () => {
 
 describe('constraint warnings in the simulation', () => {
   it('summarises a throttle that comes and goes with the cycles over a long absence', () => {
-    // The radiators at level 2 dissipate the heat of the refinery but not of both factories: the
-    // station runs at 517 while the level 10 assembler runs, and at full speed while it waits for
-    // the polymer parts of the slower refinery. So the throttle begins and clears at almost every
-    // cycle of the assembler. Each time it comes back within the hold, so the 8 hours write one
-    // warning, and its summary once the assembler's batch is done.
+    // The radiators at level 2 dissipate the heat of the refinery but not of both factories, so the
+    // throttle begins and clears at almost every cycle of the assembler. Each time it comes back
+    // within the hold, so the 8 hours write one warning, and its summary once the assembler's batch
+    // is done.
     const placed = station(
       [
         stationBuilding('fusion_reactor', 1),
@@ -342,7 +341,7 @@ describe('constraint warnings in the simulation', () => {
 
   it('warns when storage goes over capacity and tells when it is back within it', () => {
     // Storage at level 1 holds 60 m3. A delivery of metals brings the station 2 000 cm3 over it,
-    // and the reactor burns its 10 water at 0.05 per second, so it fits once 2 water are burned.
+    // and it fits again once 2 water are burned.
     const within = station([stationBuilding('fusion_reactor', 1), storageBuilding(9)], {
       metals: 74_000,
       water: 10,
@@ -370,9 +369,8 @@ describe('constraint warnings in the simulation', () => {
   })
 
   it('warns when water runs out and tells when it is back', () => {
-    // A reactor and life support burn 100 water dry at 08:20:50 (ADR-0007, example 2). A
-    // delivery of 1 000 water at 09:00, enough for more than three hours, is a command that ends
-    // the condition, and 30 minutes later its record closes with an info entry.
+    // 100 water run dry at 08:20:50 (ADR-0007, example 2). A delivery of water at 09:00 ends the
+    // condition, and 30 minutes later its record closes with an info entry.
     const burning = station(
       [
         stationBuilding('fusion_reactor', 1),

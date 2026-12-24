@@ -11,9 +11,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { loadApiGameConfig } from './game-config.js'
 
 /**
- * The Trade Dock rules of `@beltwork/domain` (roadmap item `P6-07`) and decision D8 applied to the
- * repository's `gameconfig/`. The domain tests use fixed values; these read the real files, so a
- * config change that breaks a rule of the Trade Dock or puts credits in a building cost fails here.
+ * The Trade Dock rules on the real `gameconfig/`: a config change that breaks one, or puts credits
+ * in a building cost, fails here.
  */
 describe('Trade Dock and building costs on the repository config', () => {
   let catalog: GameCatalog
@@ -24,7 +23,6 @@ describe('Trade Dock and building costs on the repository config', () => {
     rules = tradeDockRulesFromCatalog(catalog)
   })
 
-  /** Every level of the Trade Dock, from 1 to its `max_level`. */
   function dockLevels(): number[] {
     const dock = catalog.config.buildings.buildings.find(
       (building) => building.id === rules.buildingType,

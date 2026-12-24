@@ -25,7 +25,6 @@ import { MarketPage } from './MarketPage'
 import { formatUnitPrice } from './market/marketFormat'
 import { expectNoAxeViolations } from '../test/axe'
 
-/** The test catalog's default tolerance: 20 thousandths (`buildCatalogResponse`). */
 const DEFAULT_TOLERANCE_PERMILLE = 20
 
 function renderMarket(path = '/market', stationOverrides: Partial<StationContextValue> = {}) {
@@ -49,12 +48,11 @@ function renderMarket(path = '/market', stationOverrides: Partial<StationContext
   return { station, wallet, container }
 }
 
-/** Waits for the market of a hub to show. */
 async function findHubMarket(hubName: string) {
   return screen.findByRole('region', { name: `Market of ${hubName}` })
 }
 
-/** Adds a sale of water at the Ares depot and types its quantity. */
+/** At the Ares depot. */
 async function sellWater(quantity: number) {
   const market = await findHubMarket('Ares Freight Depot')
   fireEvent.click(within(market).getByRole('button', { name: 'Sell Water Ice' }))
