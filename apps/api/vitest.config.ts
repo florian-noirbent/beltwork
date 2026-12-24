@@ -18,9 +18,7 @@ export default defineConfig({
     },
   },
   test: {
-    // Every test file truncates the same database, so two files never run at the same time. The
-    // group keeps this limit apart from the other workspaces when the root config runs them all.
+    // Every test file truncates the same database, so two files never run at the same time.
     maxWorkers: 1,
-    sequence: { groupOrder: 1 },
   },
 })

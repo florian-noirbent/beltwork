@@ -9,7 +9,11 @@ export default defineConfig({
     projects: ['packages/*', 'apps/*'],
     coverage: {
       // Vitest matches these from the root, or from the workspace when `--project` picks one.
-      include: ['{packages,apps}/*/src/**/*.{ts,tsx}', 'src/**/*.{ts,tsx}'],
+      include: [
+        '{packages,apps}/*/src/**/*.{ts,tsx}',
+        'src/**/*.{ts,tsx}',
+        'apps/web/build/**/*.ts',
+      ],
       exclude: ['**/*.{test,bench}.{ts,tsx}', '**/*.d.ts', '**/src/test/**', '**/test-support/**'],
       // A failed test must not hide the numbers.
       reportOnFailure: true,
