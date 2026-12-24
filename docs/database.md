@@ -35,6 +35,7 @@ flowchart LR
     player_connection_days
     player_journal_entries
     chat_messages
+    chat_standings
   end
   subgraph area2["Station"]
     stations
@@ -77,6 +78,7 @@ flowchart LR
   bot_players --> players
   bot_sessions --> bot_players
   chat_messages --> players
+  chat_standings --> players
   contract_contributions --> contracts
   contract_contributions --> players
   contracts --> contract_weeks
@@ -145,7 +147,11 @@ erDiagram
     bigint id PK
     uuid player_id FK
   }
+  chat_standings {
+    uuid player_id PK, FK
+  }
   players |o--o{ chat_messages : "player_id"
+  players ||--o| chat_standings : "player_id"
   players ||--o{ idempotency_keys : "player_id"
   players ||--o{ player_connection_days : "player_id"
   players ||--o{ player_identities : "player_id"
@@ -393,6 +399,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0028_chat_messages.sql`                | Creates `chat_messages`, the messages of the world chat (section `chat_messages`). No wipe is needed. The cleanup event is created by the next `npm run world:bootstrap`.                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `0029_bot_players.sql`                  | Creates `bot_status`, `bot_session_status`, `bot_players`, `bot_sessions`, `bot_ai_calls` and `bot_actions` ([ADR-0015](adr/0015-bot-players.md); section `bot_players`). No existing table changes, and no existing player becomes a bot. No wipe is needed.                                                                                                                                                                                                                                                                                                                           |
 | `0030_bot_characters.sql`               | Adds `bot_players.character`, empty for the bots that exist: the model writes it at the start of their next session. No wipe is needed.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `0031_chat_standings.sql`               | Creates `chat_standings`, the pace limit and the bans of each player in the world chat (section `chat_standings`). It creates no row: a player gets one with their next message, and nobody starts banned. The previous release does not read the table. No wipe is needed.                                                                                                                                                                                                                                                                                                             |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -425,7 +432,7 @@ these:
   owner.
 
 Deleting a player therefore deletes their station, sessions, identities, scans, journal entries,
-idempotency keys and connection days, and everything that belongs to the station, and keeps their
+idempotency keys, connection days and chat standing, and everything that belongs to the station, and keeps their
 accounts, their contract contributions and their chat messages. Logout deletes a
 guest player that has no email, no password and no linked identity this way
 (`guestWithoutCredentialsCondition`, `apps/api/src/services/session.service.ts`), in a transaction
@@ -1785,7 +1792,7 @@ Key constraints:
 
 - Primary key: `id`
 - Foreign key: `player_id -> players.id`, `ON DELETE SET NULL`
-- Index `chat_messages_player_sent_at_idx` on `player_id`, `sent_at`, for the pace limit of a player
+- Index `chat_messages_player_sent_at_idx` on `player_id`, `sent_at`, for the deletion of a player
 - Index `chat_messages_sent_at_idx` on `sent_at`, for the cleanup
 - Check `chat_messages_body_chk`: `body` has 1 to 280 characters
 
@@ -1800,12 +1807,36 @@ Key constraints:
 Current runtime behavior:
 
 - A post (`postChatMessage`, `apps/api/src/services/chat.service.ts`) takes the `chatPost` advisory
-  lock, counts the player's messages within `CHAT_POST_WINDOW_SECONDS`, inserts the row and sends the
+  lock, checks that the player is not banned (`chat_standings`), inserts the row and sends the
   `chat` notification, in one transaction. Posts therefore run one at a time: ids become visible in
-  their order, so a reader of the messages after an id misses none, and a player cannot pass the
-  limit with simultaneous posts. It takes no station lock.
+  their order, so a reader of the messages after an id misses none. It takes no station lock.
 - The world-scoped event `world.chat_messages.cleanup.v1` deletes the rows whose `sent_at` is more
   than `CHAT_MESSAGE_RETENTION_DAYS` (30 by default) before its `due_at`.
+
+### `chat_standings`
+
+Purpose: where each player who ever sent a chat message stands with the pace limit and the bans of
+the world chat (`docs/route.md`, section 1.16). Added by migration `0031_chat_standings.sql`.
+
+Key constraints:
+
+- Primary key: `player_id`
+- Foreign key: `player_id -> players.id`, `ON DELETE CASCADE`
+
+| Column            | Type                  | Description                                                                           |
+| ----------------- | --------------------- | ------------------------------------------------------------------------------------- |
+| `player_id`       | `uuid`                | The player.                                                                           |
+| `recent_attempts` | `timestamptz[]`       | When their latest messages were sent, posted or not. `CHAT_POST_MAX` entries at most. |
+| `ban_count`       | `integer`             | Bans in a row, which set the length of the next one.                                  |
+| `banned_until`    | `timestamptz \| null` | End of the last ban, `null` for a player who never had one.                           |
+
+Current runtime behavior (`apps/api/src/services/chat-standing.service.ts`):
+
+- Before a message is checked, a transaction creates the row if it is missing, locks it
+  (`lockChatStanding`), refuses a banned player and one over the pace limit, and adds the message to
+  `recent_attempts`.
+- When the check refuses the message, a second transaction locks the row and sets the ban. A message
+  refused while its author is already banned was sent before the ban, and does not lengthen it.
 
 ### `bot_players`
 

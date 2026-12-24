@@ -178,7 +178,9 @@ documents that match the code matter as much as features.
 
 - **World chat.** Every page of the shell has a chat bar at the bottom, which opens one conversation
   shared by all players (`GET` and `POST /v1/chat/messages`). A message is plain text of at most 280
-  characters under the author's display name, checked by the Jev decision model before it is posted. A player may post 5 per 30 seconds, and messages are
+  characters under the author's display name, checked by the Jev decision model before it is posted. A player may send 5 per 30 seconds,
+  and a refused message bans its author from posting, for a minute the first time and twice as long each
+  further time. Messages are
   deleted after 30 days. New ones arrive through the live update stream.
 
 - **Bot players.** A separate process (`apps/api/src/bots.ts`, `npm run dev:bots`) plays bot players
