@@ -5,6 +5,7 @@ import { ensureSystemAccounts } from '../services/system-accounts.service.js'
 
 const testTables = [
   'chat_messages',
+  'chat_standings',
   'idempotency_keys',
   'contract_contributions',
   'contracts',

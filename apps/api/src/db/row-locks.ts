@@ -3,6 +3,7 @@ import type { Tx } from './client.js'
 import {
   accounts,
   asteroid,
+  chatStandings,
   contractWeeks,
   domainEvents,
   hubs,
@@ -35,6 +36,9 @@ import {
  *    week, which holds no station lock and no hub lock, is the one transaction that locks two
  *    contract week rows, in the order of their `opens_at`;
  * 6. ledger account rows (`lockLedgerAccountRows`), in ascending id.
+ *
+ * The standing of a player in the chat (`lockChatStanding`) is outside this order: a transaction that
+ * locks it takes no other lock.
  *
  * The station lock covers every row the station owns: its buildings, inventory, mining
  * operations, events and journal entries, its stored net worth, and its player's wallet and
@@ -363,4 +367,35 @@ export async function lockStationNetWorthRows(
     .orderBy(asc(stationNetWorth.stationId))
     .for('no key update')
   return rows.map((row) => row.stationId)
+}
+
+/** The columns of a locked `chat_standings` row. */
+export type LockedChatStanding = {
+  recentAttempts: Date[]
+  banCount: number
+  bannedUntil: Date | null
+}
+
+/**
+ * Locks the standing of a player in the world chat, so that simultaneous messages of the player
+ * count one after the other. It is the only lock of its transaction.
+ *
+ * @param tx Transaction that changes the standing.
+ * @param playerId The player.
+ * @returns The locked standing, or `undefined` when the player has none.
+ */
+export async function lockChatStanding(
+  tx: Tx,
+  playerId: string,
+): Promise<LockedChatStanding | undefined> {
+  const [standing] = await tx
+    .select({
+      recentAttempts: chatStandings.recentAttempts,
+      banCount: chatStandings.banCount,
+      bannedUntil: chatStandings.bannedUntil,
+    })
+    .from(chatStandings)
+    .where(eq(chatStandings.playerId, playerId))
+    .for('no key update')
+  return standing
 }
