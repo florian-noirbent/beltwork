@@ -67,8 +67,8 @@ are ordinary.
 
 ### 4. The number of bots
 
-A loop runs every minute and derives everything it decides from the database, so a restart changes
-no rate (`bots/bot-population.ts`).
+A loop runs once a day, and when the bots process starts. It derives everything it decides from the
+database, so a restart repeats nothing (`bots/bot-population.ts`).
 
 - **Real daily active players** are the players without a row in `bot_players`, guests included,
   whose `last_seen_at` lies in the last 24 hours. A rolling day is used because a count since
@@ -77,11 +77,11 @@ no rate (`bots/bot-population.ts`).
   gap: the gap divided by the share of days on which the profiles play, weighted. With a gap of 50
   and a tenth of the days skipped, 56 bots are active. Counting the bots seen today instead would
   create new ones every morning.
-- **Growth and retirement** are limited per hour, and fall at irregular moments. A surplus of
-  `surplus_tolerance` bots is left alone, so that a count that moves by one or two players every hour
-  leaves no trail of abandoned stations.
-- **Replacement.** Every day a share of the bots older than a day retires at random and new ones
-  start over, so that old and new stations both exist.
+- **Growth and retirement** happen in that one run: every missing bot is created and every surplus
+  bot retires. A surplus of `surplus_tolerance` bots is left alone, so that a count that moves by
+  one or two players leaves no trail of abandoned stations.
+- **Replacement.** Every day a share of the bots older than a day retires at random and as many new
+  ones start over, so that old and new stations both exist.
 - **Retiring** ends the sessions of the account and nothing else. The bot stops connecting, like a
   player who loses interest, and its station stays. A bot in a session is not retired before the
   session ends.
