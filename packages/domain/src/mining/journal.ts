@@ -14,7 +14,7 @@ import type { MiningReturnReason } from './operation.js'
 export type MiningArrivalOutcome = 'started_mining' | 'depleted_destination'
 
 /** A rig reached its asteroid (`arriveAtAsteroid`). */
-export interface MiningRigArrivedEntry {
+interface MiningRigArrivedEntry {
   readonly kind: 'mining_rig_arrived'
   /** Instant of the arrival, in whole milliseconds since the epoch. */
   readonly occurredAt: number
@@ -24,7 +24,7 @@ export interface MiningRigArrivedEntry {
 }
 
 /** A rig came home with cargo (`returnHome`). A rig that comes home empty writes no entry. */
-export interface MiningRigReturnedEntry {
+interface MiningRigReturnedEntry {
   readonly kind: 'mining_rig_returned'
   /** Instant the rig was home, in whole milliseconds since the epoch. */
   readonly occurredAt: number

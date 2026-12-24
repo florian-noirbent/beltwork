@@ -5,7 +5,7 @@ import type { MiningOperation } from './operation.js'
  * What `miningOperationHomeAt` reads of an active operation: the fields a client also has in the
  * station snapshot.
  */
-export type MiningHomeAtInput = Pick<
+type MiningHomeAtInput = Pick<
   MiningOperation,
   'phase' | 'phaseFinishAt' | 'quantityTarget' | 'miningRateUnitsPerMin' | 'travelMs'
 >

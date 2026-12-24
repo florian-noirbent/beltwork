@@ -77,9 +77,7 @@ const charactersSchema = z.strictObject({
 })
 
 /** What a profile's bots do for a living, which sets the strategy they start with. */
-export const botArchetypeSchema = z.enum(['miner', 'refiner', 'hauler', 'contractor', 'builder'])
-
-export type BotArchetype = z.infer<typeof botArchetypeSchema>
+const botArchetypeSchema = z.enum(['miner', 'refiner', 'hauler', 'contractor', 'builder'])
 
 /** A whole number of units, at least zero. */
 const unitsSchema = z.int().min(0)

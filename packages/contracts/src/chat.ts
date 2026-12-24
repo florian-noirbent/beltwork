@@ -41,7 +41,7 @@ const VISIBLE_CHARACTER = /[\p{L}\p{N}\p{P}\p{S}]/u
  * @param text The typed text.
  * @returns The text to send, possibly empty.
  */
-export function normalizeChatText(text: string): string {
+function normalizeChatText(text: string): string {
   return text.replace(DIRECTION_CONTROLS, '').replace(SPACES_AND_CONTROLS, ' ').trim()
 }
 
@@ -115,11 +115,9 @@ export const chatMessagesResponseSchema = z.strictObject({
 export type ChatMessagesResponse = z.infer<typeof chatMessagesResponseSchema>
 
 /** `POST /v1/chat/messages` body. */
-export const chatMessagePostRequestSchema = z.strictObject({
+const chatMessagePostRequestSchema = z.strictObject({
   body: chatMessageBodySchema,
 })
-
-export type ChatMessagePostRequest = z.output<typeof chatMessagePostRequestSchema>
 
 /**
  * A message that was just posted, and the one it follows. A client that holds the chat up to
@@ -150,10 +148,10 @@ export const chatPostRefusedErrorSchema = apiErrorSchema([
 ])
 
 /** `409 chat_message_refused`: the text was checked and does not belong in the chat. */
-export const chatMessageRefusedErrorSchema = apiErrorSchema([CHAT_MESSAGE_REFUSED_ERROR_CODE])
+const chatMessageRefusedErrorSchema = apiErrorSchema([CHAT_MESSAGE_REFUSED_ERROR_CODE])
 
 /** `503 chat_check_unavailable`: the text could not be checked, so it was not posted. */
-export const chatCheckUnavailableErrorSchema = apiErrorSchema([CHAT_CHECK_UNAVAILABLE_ERROR_CODE])
+const chatCheckUnavailableErrorSchema = apiErrorSchema([CHAT_CHECK_UNAVAILABLE_ERROR_CODE])
 
 export const chatRoutes = {
   listMessages: {

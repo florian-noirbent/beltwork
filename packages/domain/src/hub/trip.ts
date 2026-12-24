@@ -4,10 +4,10 @@ import { assertTradeQuantity, hubBuysCommodity, type HubCommodityParameters } fr
 import { quotePurchase, quoteSale, type LineQuoteResult } from './pricing.js'
 import { isDeliveryLine, type TradeLine, type TradeSide, type TripLine } from '../trip/lines.js'
 
-export type { TradeLine, TradeSide } from '../trip/lines.js'
+export type { TradeLine } from '../trip/lines.js'
 
 /** One commodity a hub trades: its parameters and its current stock. */
-export interface HubCommodityState {
+interface HubCommodityState {
   readonly parameters: HubCommodityParameters
   /** Current stock, a whole number of at least zero. It may lie above `parameters.maxStock`. */
   readonly stock: number
@@ -48,7 +48,7 @@ export interface TripQuote {
 }
 
 /** A line that the stock limits refuse, with the largest quantity of its side that they allow. */
-export interface QuantityLimitBreach {
+interface QuantityLimitBreach {
   readonly resourceId: string
   readonly side: TradeSide
   readonly quantity: number
@@ -428,7 +428,7 @@ export function isDeliveryTrip(trip: TradeTrip): trip is DeliveryTrip {
  * A delivery trip posts one `contract_reward` per line from the issuer's contract account to
  * transit, `rewardCredits` in all.
  */
-export interface TradeTripCommitCredits {
+interface TradeTripCommitCredits {
   /** Sum of the sale totals, before commission. */
   readonly grossProceedsCredits: number
   /** Sum of the commissions of the sale lines. */

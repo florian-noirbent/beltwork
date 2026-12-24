@@ -3,7 +3,7 @@ import { errorCodeOf } from '../game/view.js'
 import type { GameApi } from '../ports.js'
 
 /** The answer of the chat: what was asked for, or why not. */
-export type ChatReply<Value> =
+type ChatReply<Value> =
   | { readonly kind: 'ok'; readonly value: Value }
   | { readonly kind: 'refused'; readonly code: string }
 

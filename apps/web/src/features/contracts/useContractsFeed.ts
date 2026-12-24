@@ -4,7 +4,7 @@ import { fetchContractsSnapshot } from './api'
 import type { ContractsSnapshot } from './contractModels'
 
 /** What the contracts feed holds: the snapshot is `null` for a week the API does not have. */
-export type ContractsFeed = PollingFeed<ContractsSnapshot | null>
+type ContractsFeed = PollingFeed<ContractsSnapshot | null>
 
 /**
  * The data of the contracts page, of the cycler's panel on the map and of the trip to the cycler: a

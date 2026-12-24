@@ -3,7 +3,7 @@ import { evaluateStat } from '../buildings/level-scaling.js'
 import type { StationBuildingState, StationInventory } from './state.js'
 
 /** Cubic centimetres in one cubic metre: config gives volumes in m3, storage counts in cm3. */
-export const CUBIC_CENTIMETRES_PER_CUBIC_METRE = 1_000_000
+const CUBIC_CENTIMETRES_PER_CUBIC_METRE = 1_000_000
 
 /**
  * How far a capacity in cm3 may lie below a whole number and still count as that whole number. A

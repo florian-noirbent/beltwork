@@ -16,7 +16,7 @@ import { stationRigsAway, type StationBuildingState, type StationState } from '.
  */
 
 /** Thousandths of a heat unit per second in one heat unit per second. */
-export const MILLI_HPS_PER_HPS = 1000
+const MILLI_HPS_PER_HPS = 1000
 
 /**
  * The heat that one building type produces while it is active (ADR-0007, section 5).

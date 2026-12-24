@@ -3,7 +3,7 @@ import type { Point } from '../geometry/point.js'
 import { isFarEnoughFromPoints, type DistanceRule, type WorldBounds } from './placement.js'
 
 /** What `findNearestPoint` searches. */
-export type NearestPointOptions = {
+type NearestPointOptions = {
   /** The position to stay close to, in whole numbers. It may lie outside the bounds. */
   origin: Point
   /** Whole-number bounds that the position must lie in, sides included. */
@@ -60,7 +60,7 @@ export function findNearestPoint({ origin, bounds, rules }: NearestPointOptions)
 }
 
 /** Options of `findNearestPointWithFallback`: the rules it may drop, and those it keeps. */
-export type FallbackNearestPointOptions = NearestPointOptions & {
+type FallbackNearestPointOptions = NearestPointOptions & {
   /** Rules that the returned position always meets, as in `findPointWithFallback`. */
   requiredRules: readonly DistanceRule[]
 }

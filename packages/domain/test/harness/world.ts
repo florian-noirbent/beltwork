@@ -62,7 +62,7 @@ import { hubOf, templateOf, type HarnessAsteroid, type HarnessRules } from './ru
  */
 
 /** A command the world refused, with the code of the domain. */
-export interface RefusalRecord {
+interface RefusalRecord {
   readonly at: number
   readonly botId: string
   readonly action: 'launch' | 'build' | 'upgrade' | 'job' | 'trade' | 'deliver'
@@ -73,7 +73,7 @@ export interface RefusalRecord {
 }
 
 /** One committed trip to a hub. */
-export interface HubTripRecord {
+interface HubTripRecord {
   readonly tripId: string
   readonly botId: string
   readonly hubId: string
@@ -83,7 +83,7 @@ export interface HubTripRecord {
 }
 
 /** One committed delivery trip to the cycler. */
-export interface DeliveryTripRecord {
+interface DeliveryTripRecord {
   readonly tripId: string
   readonly botId: string
   readonly weekIndex: number
@@ -105,7 +105,7 @@ export interface DeliveryTripRecord {
 }
 
 /** The release of a trip's transit credits to the wallet, at its arrival. */
-export interface ReleaseRecord {
+interface ReleaseRecord {
   readonly botId: string
   readonly tripId: string
   readonly at: number
@@ -114,7 +114,7 @@ export interface ReleaseRecord {
 }
 
 /** One rig trip that came home with cargo. */
-export interface RigTripRecord {
+interface RigTripRecord {
   readonly botId: string
   readonly templateId: string
   readonly launchedAt: number
@@ -144,10 +144,10 @@ export interface GoodsFlows {
 }
 
 /** The factory cycles each bot completed, by bot, building type and blueprint. */
-export type FactoryCycles = Map<string, Map<string, Map<string, number>>>
+type FactoryCycles = Map<string, Map<string, Map<string, number>>>
 
 /** What the world is created with. */
-export interface WorldOptions {
+interface WorldOptions {
   readonly rules: HarnessRules
   /** The seed of the cycler paths. */
   readonly cyclerSeed: string
@@ -157,7 +157,7 @@ export interface WorldOptions {
 }
 
 /** The result of a command: done, or refused with the domain's code. */
-export type CommandResult = { readonly ok: true } | { readonly ok: false; readonly code: string }
+type CommandResult = { readonly ok: true } | { readonly ok: false; readonly code: string }
 
 const DONE: CommandResult = { ok: true }
 
@@ -899,10 +899,7 @@ export function add(units: Units, resourceId: string, amount: number): void {
 }
 
 /** The sum of two maps of units. */
-export function addUnits(
-  left: ReadonlyMap<string, number>,
-  right: ReadonlyMap<string, number>,
-): Units {
+function addUnits(left: ReadonlyMap<string, number>, right: ReadonlyMap<string, number>): Units {
   const sum = new Map(left)
   for (const [resourceId, units] of right) {
     add(sum, resourceId, units)
@@ -917,7 +914,7 @@ export function addUnits(
  * @param actual The units found.
  * @param what What is checked, for the message.
  */
-export function assertSameUnits(
+function assertSameUnits(
   expected: ReadonlyMap<string, number>,
   actual: ReadonlyMap<string, number>,
   what: string,

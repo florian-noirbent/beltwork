@@ -5,7 +5,7 @@ import { z } from 'zod'
  * rejected input, which always have a `message` and usually a `code` and a `path`. Other keys
  * that Zod adds for some issue kinds (such as `expected`, `values` or `format`) are kept.
  */
-export const apiErrorDetailSchema = z.looseObject({
+const apiErrorDetailSchema = z.looseObject({
   message: z.string(),
   code: z.string().optional(),
   path: z.array(z.union([z.string(), z.number()])).optional(),
@@ -183,7 +183,7 @@ export const API_ERROR_STATUS = {
   chat_check_unavailable: 503,
 } as const satisfies Record<ApiErrorCode, ApiErrorStatus>
 
-export const apiErrorCodeSchema = z.enum(API_ERROR_CODES)
+const apiErrorCodeSchema = z.enum(API_ERROR_CODES)
 
 /**
  * The error envelope that every route uses for its own errors: a stable, machine-readable code
@@ -269,7 +269,7 @@ export const ORIGIN_NOT_ALLOWED_ERROR_CODE = 'origin_not_allowed' satisfies ApiE
  * Error code returned with status 422 when a command reuses an idempotency key that the player
  * already sent with a different request. See `idempotencyKeyReusedErrorSchema`.
  */
-export const IDEMPOTENCY_KEY_REUSED_ERROR_CODE = 'idempotency_key_reused' satisfies ApiErrorCode
+const IDEMPOTENCY_KEY_REUSED_ERROR_CODE = 'idempotency_key_reused' satisfies ApiErrorCode
 
 /**
  * Error envelope narrowed to a fixed list of codes, for errors that carry no `details`.

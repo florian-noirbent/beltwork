@@ -25,13 +25,13 @@ import type { DeliveryLine } from './api'
  */
 
 /** One line the player fills in. A quantity of zero is a line not filled in yet. */
-export type DeliveryDraftLine = DeliveryLine & {
+type DeliveryDraftLine = DeliveryLine & {
   /** Stable key of the line in the list. */
   key: number
 }
 
 /** One line of the quote the player confirms. */
-export type ConfirmedDeliveryLine = DeliveryLine & {
+type ConfirmedDeliveryLine = DeliveryLine & {
   resourceId: string
   rewardPerUnitCredits: number
   rewardCredits: number
@@ -47,7 +47,7 @@ export type ConfirmedDeliveryQuote = {
 }
 
 /** A step of the delivery builder. */
-export type DeliveryBuilderStep =
+type DeliveryBuilderStep =
   | { kind: 'editing' }
   | { kind: 'quoting' }
   | {

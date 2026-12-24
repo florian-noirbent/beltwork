@@ -10,7 +10,7 @@ export interface ContractContribution {
 }
 
 /** A contribution with its place on the board, from 1. */
-export interface RankedContribution extends ContractContribution {
+interface RankedContribution extends ContractContribution {
   readonly rank: number
 }
 

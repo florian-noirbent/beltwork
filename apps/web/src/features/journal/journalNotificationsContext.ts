@@ -5,7 +5,7 @@ import type { JournalBannerNotification } from '../../types/app'
  * Completion banners shared by `JournalNotificationsProvider` and read with
  * `useJournalNotifications`.
  */
-export type JournalNotificationsContextValue = {
+type JournalNotificationsContextValue = {
   notifications: JournalBannerNotification[]
   dismissNotification: (notificationId: string) => void
 }

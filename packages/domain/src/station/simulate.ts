@@ -290,7 +290,7 @@ const START_PASS_STEPS: readonly StationInstantStep[] = STATION_INSTANT_STEPS.sl
  * @param rules The station rules.
  * @returns The state after the start pass and the journal entries of its changes.
  */
-export function runStartPassWithTerms(
+function runStartPassWithTerms(
   terms: readonly StationTerm[],
   state: StationState,
   rules: StationRules,

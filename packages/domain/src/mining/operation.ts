@@ -5,7 +5,7 @@ import { DomainError } from '../errors.js'
  * asteroid, mines, and flies home. An operation that returned home keeps the phase `returning` and
  * has a `completedAt`.
  */
-export const MINING_PHASES = ['flying_to_destination', 'mining', 'returning'] as const
+const MINING_PHASES = ['flying_to_destination', 'mining', 'returning'] as const
 
 /** A phase from `MINING_PHASES`. */
 export type MiningPhase = (typeof MINING_PHASES)[number]

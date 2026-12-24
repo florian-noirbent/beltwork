@@ -12,13 +12,13 @@ import type { ChatClient } from './client.js'
 import { guardMessage } from './guard.js'
 
 /** What one look at the chat changes in the state of the bot. */
-export interface ChatOutcome {
+interface ChatOutcome {
   readonly memory: string
   readonly lastChatMessageId: number | null
 }
 
 /** What one look at the chat reads. */
-export interface TalkInput {
+interface TalkInput {
   readonly chat: ChatClient
   readonly ask: AskModel
   readonly actions: Actions
@@ -160,7 +160,7 @@ async function send(
  * Reads the answer of the chat model, or `null` when it holds no JSON object or neither field. A
  * field of the wrong type counts as `null`.
  */
-export function parseChatAnswer(text: string): ChatAnswer | null {
+function parseChatAnswer(text: string): ChatAnswer | null {
   const value = readJsonObject(text)
   if (value === null || !('message' in value || 'memory_note' in value)) {
     return null
