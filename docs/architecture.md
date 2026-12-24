@@ -467,10 +467,9 @@ may write:
    happened in between and the station's wake row (section 6). A command (build, upgrade, cancel, discard, start or
    stop production, mining launch or recall) answers with the same snapshot, built after its command in the same
    transaction.
-2. `readActiveMiningOperations` reads the station's mining operations that have not completed,
-   oldest first, with the asteroid positions for the progress of a return and the player's latest
-   scan of each asteroid. Since roadmap item `P5-09` the operations are also part of the aggregate,
-   which step 1 settles, so this read sees each operation in the phase it has at the clock time.
+2. `readActiveMiningOperations` takes the operations that have not completed from the settled
+   aggregate, oldest first, and reads the asteroid positions, for the progress of a return, and the
+   player's latest scan of each asteroid in one query.
 3. `toStationSnapshot` (`application/station-snapshot.ts`) maps the settled aggregate to the contract:
    inventory lines sorted by resource key in code unit order, buildings in slot order with
    `status` (`constructing` at level 0, `upgrading` or `idle`), `upgrade_started_at` and

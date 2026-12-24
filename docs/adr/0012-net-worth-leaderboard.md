@@ -166,7 +166,7 @@ bootstrap, which runs on every release after the migrations, ends with a recount
 
 - It works in batches of stations in ascending id (500 per transaction), and settles nothing: each
   station counts as its stored rows are, as a settle would count it at its `last_simulated_at`,
-  which becomes the row's `updated_at`. It reads the rows of a batch in four statements, whatever
+  which becomes the `updated_at` of a row that changes. It reads the rows of a batch in four statements, whatever
   its size.
 - In each batch it first takes the stations with a key share lock, which conflicts with no station
   lock and keeps them from being deleted while it creates their missing rows (zeros, replaced in the

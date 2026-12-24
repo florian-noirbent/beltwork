@@ -711,7 +711,7 @@ export async function eventViolations(): Promise<string[]> {
 /**
  * The stored net worth of ADR-0012, section 4: every station has one row of `station_net_worth`,
  * for its player, whose net worth and parts equal what `netWorthCalculator` counts from the
- * station's stored rows now, and whose `updated_at` is the station's `last_simulated_at`. It holds
+ * station's stored rows now, and whose `updated_at`, its last change, is not after the station's `last_simulated_at`. It holds
  * after every settle and command, since the settle writes the row from the state it saves; a test
  * that writes a station's rows directly breaks it until the next settle of that station.
  *
@@ -749,7 +749,7 @@ export async function netWorthViolations(valuation: NetWorthValuation): Promise<
     if (row.playerId !== station.playerId) {
       violations.push(`the net worth of station ${station.stationId} names another player`)
     }
-    if (row.updatedAt.getTime() !== station.lastSimulatedAt) {
+    if (row.updatedAt.getTime() > station.lastSimulatedAt) {
       violations.push(
         `the net worth of station ${station.stationId} is dated ${row.updatedAt.toISOString()}, the station ${new Date(station.lastSimulatedAt).toISOString()}`,
       )
