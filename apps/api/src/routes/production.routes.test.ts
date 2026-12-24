@@ -20,12 +20,7 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameConfig } from '../test/testGameConfig.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 
-/**
- * The production commands (roadmap item `P3-04`, ADR-0006, section 7):
- * `PUT /v1/station/buildings/:buildingId/production` starts a job and
- * `DELETE /v1/station/buildings/:buildingId/production` stops it. Every station built here has
- * storage, so its starting kit is within capacity (ADR-0007, section 8).
- */
+/** Every station here has storage, so its starting kit is within capacity (ADR-0007, section 8). */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
@@ -35,9 +30,8 @@ const START_MS = TEST_CLOCK_START.getTime()
 const REFINERY_SLOT = 3
 const ASSEMBLER_SLOT = 4
 /**
- * A cycle of Metal Plating at refinery level 1. The stations built here have no reactor and no
- * radiators, so they run their cycles at the efficiency floor of 0.25 (ADR-0007, section 7, row e
- * of example 1): four times the blueprint's 120 seconds.
+ * At refinery level 1. The stations have no reactor and no radiators, so they run at the efficiency
+ * floor of 0.25 (ADR-0007, section 7): four times the blueprint's 120 seconds.
  */
 const METAL_PLATING_MS = 4 * 120_000
 const unknownUuid = '00000000-0000-4000-8000-0000000000ff'
@@ -59,15 +53,11 @@ async function startPilot(app: FastifyInstance): Promise<Pilot> {
   return { cookie, stationId: station.json<StationSnapshotResponse>().id }
 }
 
-/**
- * Places a built building at level 1 and returns its id. It skips the build command, which
- * charges a cost and takes construction time (`routes/station-build.routes.test.ts`).
- */
+/** At level 1, without the build command, which charges a cost and takes time. */
 async function place(pilot: Pilot, buildingType: string, slotIndex: number): Promise<string> {
   return insertBuilding(pilot.stationId, buildingType, slotIndex)
 }
 
-/** A pilot with storage and a refinery at level 1, holding the starting kit (50 metals). */
 async function refineryPilot(app: FastifyInstance): Promise<Pilot & { refineryId: string }> {
   const pilot = await startPilot(app)
   await buildStorage(app, pilot.cookie)
@@ -122,7 +112,7 @@ function jobOf(snapshot: StationSnapshotResponse, buildingId: string) {
   return snapshot.buildings.find((building) => building.id === buildingId)?.factory_job
 }
 
-/** Sets the amount the station holds of a resource, adding its row when there is none. */
+/** Adds the row when there is none. */
 async function setAmount(pilot: Pilot, resourceKey: string, amount: number): Promise<void> {
   await db
     .insert(stationInventory)
@@ -133,15 +123,13 @@ async function setAmount(pilot: Pilot, resourceKey: string, amount: number): Pro
     })
 }
 
-/** Loads the station aggregate as the repository stores it. */
 function loadStation(services: AppServices, stationId: string): Promise<StationState | null> {
   return services.db.transaction((tx) => services.stationRepository.load(tx, stationId))
 }
 
 /**
- * A pilot whose refinery runs Polymer Forming on carbon for 125 cycles (about 17 hours at the
- * floor of the station factor, since the starter station has no radiators), feeding an assembler
- * batch of 60 coolant packs (3 polymer parts and 8 water into 6 coolant cells each).
+ * A refinery that runs Polymer Forming on carbon for 125 cycles (about 17 hours at the floor of the
+ * station factor), feeding an assembler batch of 60 coolant packs.
  */
 async function startChain(
   app: FastifyInstance,
@@ -162,7 +150,6 @@ async function startChain(
   return { pilot, assemblerId }
 }
 
-/** The first page of the pilot's journal, newest first, of the given event types or of all. */
 async function readJournal(
   app: FastifyInstance,
   pilot: Pilot,
@@ -193,9 +180,8 @@ describe('production routes', () => {
 
       expect(response.statusCode, response.body).toBe(200)
       const snapshot = response.json<StationSnapshotResponse>()
-      // Level 1 at the floor (METAL_PLATING_MS). Without a reactor the station generates
-      // nothing, and power covers no more of its demand than its missing radiators cover of its
-      // heat, so the reason is low_power (ADR-0007, section 7).
+      // Level 1 at the floor (METAL_PLATING_MS). On a tie of the power and heat factors, the reason
+      // is low_power (ADR-0007, section 7).
       expect(jobOf(snapshot, pilot.refineryId)).toEqual({
         blueprint_id: 'refine_metal_plates',
         status: 'running',
@@ -473,9 +459,8 @@ describe('production routes', () => {
       })
       const station = started.json<StationSnapshotResponse>()
 
-      // The first cycle took its inputs; what is left runs whole cycles after it, and the start
-      // pass at the end of the last of them blocks the job (roadmap item P3-08): the wake is due
-      // then, not at each cycle end, while the snapshot names the first cycle end.
+      // The wake is due when the inputs run out and the job blocks, not at each cycle end, while
+      // the snapshot names the first cycle end.
       const left =
         station.inventory.find((line) => line.resource_key === input.resourceKey)?.amount ?? 0
       const cycles = 1 + Math.floor(left / input.amount)

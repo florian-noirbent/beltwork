@@ -13,10 +13,6 @@ export class PageLoadError extends Error {
  *
  * React keeps a failed import for good, and so do some browsers, so a failure is thrown to the
  * error boundary as a `PageLoadError`, which makes it offer a reload.
- *
- * @param load Imports the component.
- * @returns The component, to render inside a `Suspense`, and `preload`, which downloads it early.
- *   A failed preload is silent, and the first render tries again.
  */
 export function lazyPage(load: () => Promise<ComponentType>) {
   let loading: Promise<{ default: ComponentType }> | null = null

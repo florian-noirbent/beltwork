@@ -8,12 +8,8 @@ import type { Tx } from '../db/client.js'
 import { idempotencyKeys } from '../db/schema.js'
 
 /**
- * `IdempotencyKeys` over `idempotency_keys`, whose primary key is the player and the key.
- *
- * `save` is a plain insert: under the station lock no other transaction writes a key of the
- * player, so it never meets a conflict. Were that rule broken, the primary key would refuse the
- * second row and its transaction would fail instead of storing a second response. The response is
- * stored in a `json` column, which keeps the text as written.
+ * `save` never meets a conflict under the station lock. Were that rule broken, the primary key
+ * would refuse the second row.
  */
 export class DrizzleIdempotencyKeys implements IdempotencyKeys<Tx> {
   async find(tx: Tx, playerId: string, key: string): Promise<StoredIdempotentResponse | null> {

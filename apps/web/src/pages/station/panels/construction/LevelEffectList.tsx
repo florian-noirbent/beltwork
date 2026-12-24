@@ -2,15 +2,10 @@ import { levelEffectLine } from '../../../../components/station/stationStatusMod
 import type { BuildingLevelEffectRow } from '../../../../types/app'
 
 type LevelEffectListProps = {
-  /** The effects of a next level, from the snapshot. */
   effects: BuildingLevelEffectRow[]
 }
 
-/**
- * What a next level changes for the station's constraints (roadmap item `P4-06`): each stat the
- * building gives, at its current level and at the next one, such as `Power generation (with
- * water): 120 kW -> 153.6 kW`. It renders nothing for a building that gives none.
- */
+/** Renders nothing for a building that gives no stat. */
 export function LevelEffectList({ effects }: LevelEffectListProps) {
   if (effects.length === 0) {
     return null

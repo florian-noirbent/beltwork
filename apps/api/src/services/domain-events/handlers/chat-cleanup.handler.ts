@@ -5,20 +5,16 @@ import type { AppServices } from '../../../types/api.js'
 import { CHAT_CLEANUP_INTERVAL_MS } from '../../chat-cleanup.service.js'
 import type { DomainEventHandlerDefinition } from '../types.js'
 
-/** The cleanup payload is an empty object: the event needs nothing but its due time. */
 const chatCleanupPayloadSchema = z.object({})
 
-/** Payload of `world.chat_messages.cleanup.v1`, which carries nothing. */
 type ChatCleanupPayload = Record<string, never>
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 /**
- * Handler of `world.chat_messages.cleanup.v1`, a world-scoped event: it takes no station lock
- * (ADR-0003, section 5). It deletes the chat messages sent more than `CHAT_MESSAGE_RETENTION_DAYS`
- * before the event's `due_at`, then moves its own row one `CHAT_CLEANUP_INTERVAL_MS` later and puts
- * its processing columns back to their initial values. Like every handler it reads no clock: after
- * the worker was stopped for a while, the runs it missed follow one another on the next polls.
+ * Deletes the messages older than `CHAT_MESSAGE_RETENTION_DAYS` and moves its own row one interval
+ * later. It reads no clock: runs missed while the worker was stopped follow one another on the next
+ * polls.
  */
 export const chatCleanupEventHandler: DomainEventHandlerDefinition<
   ChatCleanupPayload,

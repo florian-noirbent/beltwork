@@ -21,14 +21,12 @@ import { hubParametersFromConfig } from './application/hub/hub-commodities.js'
 import { loadApiGameConfig } from './game-config.js'
 
 /**
- * The hub pricing of `@beltwork/domain` applied to `gameconfig/hubs.json` and to its schema. The
- * config package may not import the domain, so it bounds the size of a hub's prices with its own
- * copy of the closed form (`wholeMaxStockCost`). These tests are the one place that may import
- * both: they check that the copy agrees with the domain, and that parameters the schema accepts
- * never make the domain throw `invalid_hub_parameters`.
+ * The hub pricing of `@beltwork/domain` on the real `gameconfig/hubs.json`. The config package may
+ * not import the domain, so it has its own copy of the closed form (`wholeMaxStockCost`): these
+ * tests check that the two agree, and that the domain accepts what the schema accepts.
  */
 
-/** Every trade that reaches a limit of the stock range: the largest totals the hub can quote. */
+/** The largest totals the hub can quote. */
 function expectDomainPrices(pricing: HubCommodityPricing, label: string): void {
   const parameters = hubParametersFromConfig(pricing)
   const { max_stock: maxStock } = pricing

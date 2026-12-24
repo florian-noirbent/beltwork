@@ -41,21 +41,19 @@ import { quantityLimitMessage, tradeErrorMessage, tripLineVerb } from './marketP
 
 type TripBuilderProps = {
   hub: MarketHub
-  /** The player's Trade Dock; the builder is closed without one. */
+  /** The builder is closed without one. */
   tradeDock: MarketTradeDock | null
   trips: readonly MarketTrip[]
   wallet: Wallet | null
-  /** Units of each resource the station holds, by resource id. */
+  /** By resource id. */
   heldUnits: ReadonlyMap<string, number>
   state: TripBuilderState
   dispatch: Dispatch<TripBuilderAction>
-  /** Called once a trip is committed, to reload the station and the wallet. */
   onCommitted: () => void
   /** Called when the player leaves a sent trip for a new one: the market loads its prices again. */
   onNewTrip: () => void
 }
 
-/** How often the arrival and return times of the estimate move, in milliseconds. */
 const CLOCK_TICK_MS = 1_000
 
 const smallButtonClassName =
@@ -65,14 +63,7 @@ const disabledButtonClassName = 'disabled:cursor-not-allowed disabled:opacity-60
 /** The largest quantity of a line that does not fit, and the cap that sets it. */
 type LineLimit = { readonly cap: QuantityLimitCode; readonly maxQuantity: number }
 
-/**
- * The largest quantity of each line that fits and the cap that sets it, from the API's refusal by
- * a quantity cap or from the estimate's stock limits. The API's refusal wins for a line in both.
- *
- * @param state The builder state.
- * @param estimate The live estimate.
- * @returns The limit, by resource id, of the lines that do not fit.
- */
+/** From the API's refusal by a quantity cap, which wins, or from the estimate's stock limits. */
 function lineLimitsOf(state: TripBuilderState, estimate: TripEstimate): Map<string, LineLimit> {
   const limits = new Map<string, LineLimit>()
   if (estimate.kind === 'stock_limit') {
@@ -89,11 +80,8 @@ function lineLimitsOf(state: TripBuilderState, estimate: TripEstimate): Map<stri
 }
 
 /**
- * The trip builder of one hub: sale and purchase lines, a cargo bar per leg, the live estimate of
- * the browser with the commission and the arrival and return times, the price tolerance that sets
- * the limit of each line, then the quote to confirm and the commit. A line the hub cannot take
- * shows the largest quantity that fits. Every price is labelled as an estimate until the trip is
- * committed.
+ * The live estimate comes from the browser. Every price is labelled as an estimate until the trip
+ * is committed.
  */
 export function TripBuilder({
   hub,
@@ -447,7 +435,6 @@ type QuoteLinesTableProps = {
   resourceName: (id: string) => string
 }
 
-/** The priced lines of the quote to confirm, each with the limit the commit sends. */
 function QuoteLinesTable({ lines, tolerancePermille, resourceName }: QuoteLinesTableProps) {
   return (
     <table className="w-full text-left text-xs">
@@ -487,7 +474,6 @@ type QuoteTotalsListProps = {
   nowMs: number
 }
 
-/** The totals of an estimate and the times of a trip that leaves now. */
 function QuoteTotalsList({ totals, commissionRate, legDurationMs, nowMs }: QuoteTotalsListProps) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">

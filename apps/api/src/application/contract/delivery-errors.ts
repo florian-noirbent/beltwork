@@ -6,15 +6,6 @@ import type {
 } from '@beltwork/domain'
 import { ApiError } from '../../errors/api-error.js'
 
-/**
- * The refusals of the contract routes (`GET /v1/contracts`, `GET /v1/contracts/:contractId/leaderboard`,
- * `POST /v1/contracts/quotes`) and of a delivery commit (`POST /v1/trade/trips` with the
- * destination `cycler`) as `ApiError`s, which the error handler answers with their code. The domain
- * says why a delivery is refused (`deliveryTripStationRefusal`, `quoteDeliveryTrip`); this module
- * turns its refusal into the envelope of the route contract.
- */
-
-/** A code of the contract routes and of a delivery commit that is sent without `details`. */
 type PlainContractErrorCode =
   | 'station_not_found'
   | 'wallet_not_found'
@@ -27,31 +18,13 @@ type PlainContractErrorCode =
   | 'cargo_capacity_exceeded'
   | 'insufficient_inventory'
 
-/** Failure of a contract route or of a delivery commit without details. */
 export class ContractError extends ApiError<PlainContractErrorCode> {}
 
-/**
- * The error of a refusal of the station (`deliveryTripStationRefusal`). These codes carry no
- * details: the station's level, freighters and inventory are the player's own, which the client
- * reads.
- *
- * @param refusal The refusal.
- * @returns The error to throw.
- */
 export function deliveryStationRefusalError(refusal: DeliveryTripStationRefusal): ContractError {
   return new ContractError(refusal.code)
 }
 
-/**
- * The error of a refusal of the week, the cycler or the contracts (`quoteDeliveryTrip`):
- * `cycler_out_of_reach` with the station's last instant and the week's end,
- * `contract_demand_limit` with one detail per refused line (its index in the request and the
- * largest quantity its contract can still take), or a plain code.
- *
- * @param refusal The refusal.
- * @param lines The delivery lines of the request, in its order, for the paths of the details.
- * @returns The error to throw.
- */
+/** `contract_demand_limit` has one detail per refused line, with its index in the request. */
 export function deliveryRefusalError(
   refusal: DeliveryTripRefusal,
   lines: readonly DeliveryLine[],

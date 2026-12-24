@@ -13,11 +13,6 @@ function StationRouteNotFound() {
   )
 }
 
-/**
- * Renders station layout and station subpages.
- *
- * @returns Station route surface.
- */
 export function StationPage() {
   return (
     <div className="min-h-0 flex-1 flex flex-col overflow-hidden">

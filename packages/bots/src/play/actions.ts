@@ -3,27 +3,25 @@ import { errorCodeOf, isSuccess, type AnyReply, type SuccessBody } from '../game
 import { permille } from '../game/units.js'
 import type { BotSessionRecorder, Random01, SessionTimer } from '../ports.js'
 
-/** What an action is and why the bot does it, for the records. */
 interface ActionNote {
   readonly kind: string
   readonly reason: string
   readonly detail: Readonly<Record<string, unknown>>
 }
 
-/** The error code of an answer of the API that no contract declares, or of a lost connection. */
+/** For an answer that no contract declares, or a lost connection. */
 const REQUEST_FAILED = 'request_failed'
 
-/** A short text of anything thrown. */
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
 /**
- * Sends the commands of a session and records every one with its outcome. It also makes the
- * mistakes of a profile: an action left out on purpose, as people forget things.
+ * Sends the commands of a session and records them. It also makes the mistakes of a profile: an
+ * action left out on purpose.
  */
 export class Actions {
-  /** The error code of the last refused command, or `null` after a success. */
+  /** `null` after a success. */
   lastCode: string | null = null
   readonly #recorder: BotSessionRecorder
   readonly #timer: SessionTimer
@@ -45,26 +43,16 @@ export class Actions {
   }
 
   /**
-   * Whether the API said that this client sends too much or could not be reached. The bot then
-   * sends no command until its next look at the station.
+   * The client sent too much or lost the API. The bot then sends no command until its next look.
    */
   get blocked(): boolean {
     return this.#blocked
   }
 
-  /** Forgets the last failure, at the start of a new look at the station. */
   unblock(): void {
     this.#blocked = false
   }
 
-  /**
-   * Sends a command, unless the bot forgets it, and records what became of it.
-   *
-   * @param options.forgettable `false` for a step that only serves another action, which is the one
-   *   to forget.
-   * @returns The body of the success, or `null` when the command was left out, refused or failed.
-   *   The caller does not try the same again before its next look at the station.
-   */
   async command<Reply extends AnyReply>(
     note: ActionNote,
     send: () => Promise<Reply>,
@@ -96,7 +84,6 @@ export class Actions {
     return null
   }
 
-  /** Records a request that got no declared answer, and sends nothing more in this look. */
   async failed(note: ActionNote, error: unknown): Promise<void> {
     this.lastCode = REQUEST_FAILED
     this.#blocked = true
@@ -107,7 +94,7 @@ export class Actions {
     )
   }
 
-  /** Records an action that the bot leaves out for a reason, once per session for each `key`. */
+  /** Once per session for each `key`. */
   async skipped(key: string, code: string, note: ActionNote): Promise<void> {
     if (!this.#noted.has(key)) {
       this.#noted.add(key)
@@ -115,7 +102,6 @@ export class Actions {
     }
   }
 
-  /** Writes one record. */
   async record(
     { kind, reason, detail }: ActionNote,
     outcome: 'ok' | 'refused' | 'skipped' | 'error',

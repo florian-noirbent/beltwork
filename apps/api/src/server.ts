@@ -16,17 +16,8 @@ import { readMoneySupplyReport } from './services/money-supply.service.js'
 import { logSerializers } from './utils/log-serializers.js'
 
 /**
- * Creates and configures the Fastify API instance and its services.
- *
- * Every request gets an id (`requestIdOf`), logged as `reqId` and sent back as `X-Request-Id`, and
- * is counted in the HTTP metrics, also one Fastify refuses before routing
- * (`observedFrameworkErrors`). The API's metrics also read the domain event backlog
- * (`addDomainEventBacklogCollector`) and the ledger's money supply (`addLedgerCollector`) from the
- * database on each scrape; those of the worker and of the bots process, which builds a server that
- * does not listen (`bots.ts`), do not, so the shared world is reported once.
- *
- * @param options The game config, and optional dependency overrides used by tests.
- * @returns Configured Fastify server instance and the services it uses.
+ * The API's metrics also read the event backlog and the ledger from the database on each scrape.
+ * The bots process turns that off, so the shared world is reported once.
  */
 export function buildServerWithServices(options: BuildServerOptions) {
   const app = Fastify({
@@ -47,7 +38,7 @@ export function buildServerWithServices(options: BuildServerOptions) {
   registerHttpPlugins(app, services.env)
 
   registerApiRoutes(app, services)
-  // Open streams would hold `server.close()` until their browsers leave: end them first.
+  // Open streams would hold `server.close` until their browsers leave: end them first.
   app.addHook('preClose', () => services.liveUpdateStreams.close())
 
   return {
@@ -56,12 +47,6 @@ export function buildServerWithServices(options: BuildServerOptions) {
   }
 }
 
-/**
- * Creates the Fastify API instance, without exposing its services.
- *
- * @param options The game config, and optional dependency overrides used by tests.
- * @returns Configured Fastify server instance.
- */
 export function buildServer(options: BuildServerOptions) {
   const { app } = buildServerWithServices(options)
   return app

@@ -3,12 +3,8 @@ import { withStationEntityRenderer } from './panels/entityRenderers'
 import type { StationSlotEntity } from './panels/types'
 
 /**
- * The items of the keyboard list of the station page (`CanvasElementList`): the buildings first,
- * then the empty slots, each in the order of its slot, named as the canvas names them. The key is
- * the slot index.
- *
- * @param entities The slots drawn on the station.
- * @returns One item per slot.
+ * The buildings first, then the empty slots, named as the canvas names them. The key is the slot
+ * index.
  */
 export function stationSlotListItems(
   entities: readonly StationSlotEntity[],

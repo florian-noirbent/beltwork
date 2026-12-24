@@ -21,7 +21,6 @@ import { FirstSessionObjectives } from './FirstSessionObjectives'
 import { StationStatusBar } from './StationStatusBar'
 import { WalletBalance } from './WalletBalance'
 
-/** The pages of the station menu, in order. Contracts shows once they are unlocked. */
 const navItems: ReadonlyArray<{ to: string; label: string; icon: UiIconName; end?: boolean }> = [
   { to: '/station', label: 'Station', icon: 'station', end: true },
   { to: '/journal', label: 'Journal', icon: 'journal' },
@@ -32,7 +31,6 @@ const navItems: ReadonlyArray<{ to: string; label: string; icon: UiIconName; end
   { to: '/account', label: 'Account settings', icon: 'account' },
 ]
 
-/** The id of the station menu, which the Menu button controls. */
 const STATION_MENU_ID = 'station-menu'
 
 type StationLayoutProps = {
@@ -40,14 +38,9 @@ type StationLayoutProps = {
 }
 
 /**
- * The authenticated shell around every page: the station menu, the completion banners, the
- * credits, the station status bar and, at the bottom, the world chat (`WorldChat`).
- *
- * The menu is a fixed sidebar from the `lg` breakpoint up. Below it, the Menu button opens it as a
- * drawer over the page, which is modal for the keyboard (`useDialogFocus`, roadmap item `P8-03`):
- * it takes the focus, Tab stays inside, and Escape, its Close menu button or a pointer on the
- * backdrop closes it. A closed drawer is invisible, so Tab does not reach its links off screen.
- * The banners sit in a polite live region, so a screen reader announces each new one.
+ * The authenticated shell around every page. Below the `lg` breakpoint the menu is a drawer, modal
+ * for the keyboard (`useDialogFocus`). A closed drawer is invisible, so Tab does not reach its
+ * links off screen.
  */
 export function StationLayout({ children }: StationLayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
@@ -58,8 +51,7 @@ export function StationLayout({ children }: StationLayoutProps) {
   const showsContracts = useContractsUnlocked()
   const closeSidebar = () => setIsSidebarOpen(false)
   const nowMs = useNowMs(true, 30_000)
-  // Below the `lg` breakpoint the menu is a drawer over the page, modal for the keyboard while it
-  // is open. From `lg` up it is always shown, and the Menu button that opens the drawer is hidden.
+  // From `lg` up the menu is always shown, and the button that opens the drawer is hidden.
   const drawerFocusProps = useDialogFocus<HTMLElement>({
     isOpen: isSidebarOpen,
     onClose: closeSidebar,

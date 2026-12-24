@@ -2,10 +2,9 @@ import type { MarketTrip } from '../../features/market/marketModels'
 import type { ActiveMiningOperationRow } from '../../types/app'
 
 /**
- * Which ship stands at, comes to or leaves each of the station's two berths at an instant. The
- * mining rigs use the left berth and the Trade Dock's freighters the right one, at the times of the
- * player's own trips. A service shuttle, which stands for nothing in the game, calls about once a
- * minute at a berth that no trip needs, so a quiet station still has some traffic.
+ * The ships at the station's two berths: the mining rigs use the left one and the freighters the
+ * right one, at the times of the player's own trips. A service shuttle, which stands for nothing in
+ * the game, calls about once a minute at a berth that no trip needs.
  */
 
 export type BerthSide = 'left' | 'right'
@@ -18,7 +17,7 @@ export type BerthVisit = {
   state: 'arriving' | 'docked' | 'departing'
   /** How far along its line the ship is from the berth, in grid units: negative before it. */
   distance: number
-  /** Engine power, from 0 to 1. */
+  /** From 0 to 1. */
   thrust: number
   opacity: number
 }
@@ -45,7 +44,7 @@ const SHUTTLE_VISIT_MS = ARRIVAL_MS + SHUTTLE_STAY_MS + DEPARTURE_MS
 
 type Movement = Pick<BerthVisit, 'state' | 'distance' | 'thrust' | 'opacity'>
 
-/** The approach, `remainingMs` before the ship touches the berth. */
+/** `remainingMs` before the ship touches the berth. */
 function arrival(remainingMs: number): Movement {
   const share = Math.min(1, Math.max(0, remainingMs / ARRIVAL_MS))
   return {
@@ -56,7 +55,7 @@ function arrival(remainingMs: number): Movement {
   }
 }
 
-/** The departure, `elapsedMs` after the ship left the berth. */
+/** `elapsedMs` after the ship left the berth. */
 function departure(elapsedMs: number): Movement {
   const share = Math.min(1, Math.max(0, elapsedMs / DEPARTURE_MS))
   return {
@@ -69,13 +68,13 @@ function departure(elapsedMs: number): Movement {
 
 const DOCKED: Movement = { state: 'docked', distance: 0, thrust: 0, opacity: 1 }
 
-/** When ships leave a berth and come home to it, in epoch milliseconds. */
+/** In epoch milliseconds. */
 type BerthTimes = { departures: number[]; arrivals: number[] }
 
 /**
- * The ship of a berth's own trips: the one that leaves or arrives now, else one that stands there
- * while the station has a ship at home. The ship at home fades before another needs the berth and
- * after one left it, so two are never drawn over each other.
+ * The ship that leaves or arrives now, else one that stands there while the station has a ship at
+ * home. The ship at home fades before another needs the berth, so two are never drawn over each
+ * other.
  */
 function tripMovement(
   { departures, arrivals }: BerthTimes,
@@ -112,7 +111,6 @@ function shuttleMovement(nowMs: number): Movement | null {
   return elapsed < SHUTTLE_VISIT_MS ? departure(elapsed - ARRIVAL_MS - SHUTTLE_STAY_MS) : null
 }
 
-/** Whether a trip needs the berth at any time from `fromMs` to `toMs`. */
 function isNeededBetween(times: BerthTimes, fromMs: number, toMs: number): boolean {
   return (
     times.departures.some((at) => at < toMs && at + DEPARTURE_MS > fromMs) ||
@@ -120,11 +118,7 @@ function isNeededBetween(times: BerthTimes, fromMs: number, toMs: number): boole
   )
 }
 
-/**
- * @param traffic The station's rigs and trips.
- * @param nowMs The instant, in epoch milliseconds.
- * @returns At most one ship for each berth.
- */
+/** At most one ship for each berth. */
 export function berthVisits(traffic: StationTraffic, nowMs: number): BerthVisit[] {
   const rigTimes: BerthTimes = { departures: [], arrivals: [] }
   for (const operation of traffic.miningOperations) {

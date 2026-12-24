@@ -1,27 +1,20 @@
 import { apiRoutes } from '@beltwork/contracts'
 
-/** One event read from a stream: its `event:` name and its `data:` parsed as JSON. */
+/** Its `data:` is parsed as JSON. */
 type ReadEvent = { readonly event: string; readonly data: unknown }
 
-/** A live update stream opened over HTTP by a test, read as it arrives. */
+/** Read as it arrives. */
 export type TestEventStream = {
   readonly response: Response
-  /** Every message received so far, as sent (without the blank line that ends it). */
+  /** As sent, without the blank line that ends each. */
   readonly messages: readonly string[]
-  /** The events received so far (messages with an `event:` field), in order. */
+  /** The messages with an `event:` field, in order. */
   readonly events: readonly ReadEvent[]
   /** Whether the server ended the stream. */
   readonly ended: () => boolean
-  /** Closes the connection, as a browser that leaves. */
   close: () => void
 }
 
-/**
- * Parses one message of an event stream.
- *
- * @param message The lines of the message.
- * @returns The event, or `null` for a message without `event:` (a comment, the `retry:` field).
- */
 function parseEvent(message: string): ReadEvent | null {
   const fields = new Map<string, string>()
   for (const line of message.split('\n')) {
@@ -37,14 +30,7 @@ function parseEvent(message: string): ReadEvent | null {
     : { event, data: JSON.parse(data) as unknown }
 }
 
-/**
- * Opens `GET /v1/stream` on a listening server with `fetch`, and reads its body in the background.
- * A response that is not `200` is returned with nothing read.
- *
- * @param baseUrl Address of the server, such as `http://127.0.0.1:43210`.
- * @param headers Request headers: the session cookie, an `Origin`.
- * @returns The stream.
- */
+/** Reads the body in the background. A response that is not `200` is returned with nothing read. */
 export async function openTestEventStream(
   baseUrl: string,
   headers: Record<string, string> = {},

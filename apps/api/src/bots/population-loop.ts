@@ -17,16 +17,12 @@ import { drawSample, drawWeighted } from './random.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** What the population loop needs of the bots process. */
 type PopulationDeps = Pick<BotsDeps, 'services' | 'config' | 'metrics' | 'random'>
 
 /**
- * One run of the population loop: brings the active bots towards the number the world needs
- * (`planPopulation`). Everything it decides comes from the database, so a restart loses nothing.
- * The caller never runs it twice at once, nor while it starts sessions.
- *
- * @param deps What the loop needs.
- * @param stop Aborts when the process no longer leads: no further bot is created.
+ * Brings the active bots towards the number the world needs (`planPopulation`). The caller never
+ * runs it twice at once, nor while it starts sessions. `stop` aborts when the process no
+ * longer leads: no further bot is created.
  */
 export async function reconcilePopulation(deps: PopulationDeps, stop: AbortSignal): Promise<void> {
   const { services, config, metrics, random } = deps
@@ -74,7 +70,7 @@ async function repairBots({ services, config, random }: PopulationDeps): Promise
   }
 }
 
-/** Retires a number of bots drawn at random from the candidates, and returns how many left. */
+/** Returns how many left. */
 async function retireSome(
   { services, metrics, random }: PopulationDeps,
   candidates: readonly string[],

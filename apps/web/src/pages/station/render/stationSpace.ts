@@ -3,13 +3,11 @@ import { createStarLayers } from '../../map/render/ambient'
 import { loadImage } from '../../render/loadImage'
 
 /**
- * Space behind the station, drawn on its own canvas under the scene: a soft nebula, stars that
- * twinkle, and a few asteroids that drift across at three distances. The farther ones are smaller,
- * slower and tinted towards the colour of space, so they never compete with the station. It is
- * decoration, in screen pixels: panning and zooming the station leaves it in place.
+ * Space behind the station, drawn on its own canvas under the scene. It is decoration, in screen
+ * pixels: panning and zooming the station leaves it in place.
  */
 
-/** A rock of the sky, in shares of the view and of its height. */
+/** In shares of the view and of its height. */
 type DriftingAsteroid = {
   path: string
   /** Diameter, as a share of the view's height. */
@@ -40,7 +38,6 @@ const ASTEROID_ICONS = [
 ]
 
 const HAZE_COLOR = '#16233f'
-/** Pixels of an asteroid's tinted copy. */
 const ASTEROID_SPRITE_PX = 256
 const STAR_TILE_PX = 512
 /** Share of the view's width an asteroid travels out of sight before it comes back. */
@@ -75,8 +72,8 @@ export function createDriftingAsteroids(): DriftingAsteroid[] {
 }
 
 /**
- * @returns The place of an asteroid at a time: its centre as shares of the view, and its angle. It
- *   leaves on the right, out of sight, and comes back on the left.
+ * Its centre as shares of the view, and its angle. It leaves on the right, out of sight, and comes
+ * back on the left.
  */
 export function asteroidAt(asteroid: DriftingAsteroid, timeMs: number) {
   const seconds = timeMs / 1000
@@ -93,7 +90,7 @@ type StationSky = {
   stars: ReturnType<typeof createStarLayers>
   asteroids: DriftingAsteroid[]
   images: Map<string, HTMLImageElement>
-  /** Asteroids with their haze painted in, by image and haze, once their image is loaded. */
+  /** Asteroids with their haze painted in, once their image is loaded. */
   sprites: Map<string, HTMLCanvasElement>
 }
 

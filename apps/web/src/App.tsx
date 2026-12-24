@@ -69,8 +69,6 @@ function shellPathPrefix(page: ShellPage): string {
 
 /**
  * Root web application shell and route composition.
- *
- * @returns App-level route tree and page layout container.
  */
 function AppRoutes() {
   const navigate = useNavigate()
@@ -107,8 +105,6 @@ function AppRoutes() {
 
   /**
    * Handles login form submission and routes to station view.
-   *
-   * @param event Login form submit event.
    */
   async function handleSignIn(event: SubmitEvent<HTMLFormElement>) {
     const didSignIn = await signIn(event)

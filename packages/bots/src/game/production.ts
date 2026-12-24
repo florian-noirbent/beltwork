@@ -5,7 +5,6 @@ import type { GameRules } from './rules.js'
 import { unitsOf, type Units } from './units.js'
 import { availableUnits, buildingOf, inventoryOf, type GameView } from './view.js'
 
-/** A factory job to start: a blueprint for a number of cycles. */
 interface JobOrder {
   readonly buildingId: string
   readonly blueprint: FactoryBlueprint
@@ -14,14 +13,8 @@ interface JobOrder {
 }
 
 /**
- * The job a factory should start for a demand, if any. It keeps a job that is running or waiting
- * while its products are lacking and it has enough cycles left. Otherwise it picks, among the
- * blueprints whose first cycle the station can pay without its reserves, the one whose products
- * lack the most reference value, for as many cycles as the demand, the inputs and the absence until
- * the next session allow.
- *
- * @param reserved Units that the factories may not use.
- * @returns The order, or `null` to leave the factory as it is.
+ * A job stays while its products are lacking. Otherwise the blueprint whose products lack the most
+ * value is started, for as many cycles as the demand, the inputs and the absence allow.
  */
 export function jobFor(
   view: GameView,
@@ -83,7 +76,6 @@ function lackingValue(rules: GameRules, blueprint: FactoryBlueprint, demand: Uni
   )
 }
 
-/** The cycles that make everything lacking of a blueprint's products. */
 function wantedCycles(blueprint: FactoryBlueprint, demand: Units): number {
   return Math.max(
     ...blueprint.outputs.map((line) => Math.ceil(unitsOf(demand, line.resourceKey) / line.amount)),
@@ -91,9 +83,8 @@ function wantedCycles(blueprint: FactoryBlueprint, demand: Units): number {
 }
 
 /**
- * Whether the factory's job stays: a running job whose products are still lacking, or a waiting job
- * of the chosen blueprint (it starts again by itself), unless the chosen batch is more than twice
- * what is left of it.
+ * A waiting job stays too, since it starts again by itself, unless the chosen batch is more than
+ * twice what is left of it.
  */
 function keepsJob(
   rules: GameRules,

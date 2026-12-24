@@ -24,23 +24,6 @@ function returnDescription(returnReason: MiningReturnReason | null, resources: s
   }
 }
 
-/**
- * Turns a journal entry of a mining transition into the row the player reads: its journal event
- * type (the event type of the arrival or of the return), importance, text in the catalog's names,
- * and metadata.
- *
- * @example
- * // A rig home with full cargo at 18:05.
- * toMiningJournalRecord(entry, catalog)
- * // { eventType: 'station.mining.rig.returned.v1', importance: 'important',
- * //   description: 'Mining rig returned with full cargo: Iron Ore x70, Water Ice x30!',
- * //   occurredAt: entry.occurredAt,
- * //   metadata: { operation_id, asteroid_id, return_reason: 'cargo_full', resources: [...] } }
- *
- * @param entry What the transition recorded.
- * @param catalog Game catalog, for resource names.
- * @returns The journal row, dated at the entry's own instant.
- */
 export function toMiningJournalRecord(
   entry: MiningJournalEntry,
   catalog: GameCatalog,

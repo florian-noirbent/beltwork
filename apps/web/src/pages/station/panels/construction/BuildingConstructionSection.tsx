@@ -9,12 +9,6 @@ type BuildingConstructionSectionProps = {
   context: StationPanelContext
 }
 
-/**
- * The construction part of a building panel: the running construction or upgrade with its
- * countdown and its cancel action, the maximum level, or the next level with what it changes for
- * the station's constraints, its cost, duration, prerequisites, life support gate and the upgrade
- * action, which is enabled only when nothing blocks the order.
- */
 export function BuildingConstructionSection({ data, context }: BuildingConstructionSectionProps) {
   if (data.status !== 'idle') {
     return (

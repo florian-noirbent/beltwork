@@ -19,26 +19,22 @@ import { CYCLER_NAME } from './marketPresentation'
 import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 
 type CyclerTripProps = {
-  /** The contract of the first delivery line (`?contract=<id>`), or `null`. */
+  /** Of the first delivery line (`?contract=<id>`). */
   contractId: string | null
   tradeDock: MarketTradeDock | null
   trips: readonly MarketTrip[]
-  /** Called once a trip is committed. */
   onCommitted: () => void
 }
 
-/** How often the state of the contracts is read again from the clock, in milliseconds. */
+/** How often the state of the contracts is read again from the clock. */
 const CLOCK_TICK_MS = 1_000
 
 const smallButtonClassName =
   'rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
 
 /**
- * The trip of the market page whose destination is the week's Aldrin Cycler
- * (`/market?destination=cycler`): the open contracts of both issuers, each of which can be added
- * as a delivery line, and the delivery builder. It reads the current week through the contracts
- * feed. Contracts are late game: below the Trade Dock gate it names the level that opens them and
- * offers no delivery.
+ * The trip of the market page to the week's Aldrin Cycler (`/market?destination=cycler`). Below the
+ * Trade Dock gate it names the level that opens contracts and offers no delivery.
  */
 export function CyclerTrip({ contractId, tradeDock, trips, onCommitted }: CyclerTripProps) {
   const { resources } = useCatalog()

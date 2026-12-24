@@ -25,23 +25,18 @@ import { lockLedgerAccountRows } from '../db/row-locks.js'
 import { accounts, contracts, ledgerEntries } from '../db/schema.js'
 
 /**
- * Drizzle adapter of the ledger ports (`application/ports/ledger.ts`) over `accounts` and
- * `ledger_entries` (ADR-0008), which reads `contracts` only to find the issuer of a contract
- * (`findContractAccountIds`). It is stateless, so one instance serves every request.
- *
- * `post` is the only code that writes `ledger_entries` or changes a balance. It writes both in the
- * caller's transaction, so at every committed instant every balance equals the sum of its
- * account's entries. The database adds two guards of its own: the deferred trigger
- * `ledger_entries_balanced_transaction` refuses a transaction whose entries do not sum to zero,
- * and `accounts_balance_non_negative_chk` refuses a wallet or transit balance below zero.
+ * The ledger over `accounts` and `ledger_entries` (ADR-0008). `post` is the only code that writes
+ * entries or changes a balance, both in the caller's transaction, so every balance equals the sum
+ * of its entries. The trigger `ledger_entries_balanced_transaction` and the check
+ * `accounts_balance_non_negative_chk` guard it.
  */
 export class DrizzleLedger implements Ledger<Tx>, LedgerQueries<Tx> {
   async post(tx: Tx, transaction: LedgerTransaction): Promise<PostedLedgerTransaction> {
     const accountIds = new Set(
       transaction.movements.flatMap((movement) => [movement.fromAccountId, movement.toAccountId]),
     )
-    // Locked in ascending id, before the domain check reads them, so the kinds and owners it
-    // checks are the stored ones.
+    // Locked before the domain check reads them, so the kinds and owners it checks are the stored
+    // ones.
     const lockedRows = await lockLedgerAccountRows(tx, [...accountIds])
     const lockedAccounts = new Map<string, LedgerAccount>(lockedRows.map((row) => [row.id, row]))
     const postings = ledgerPostings(transaction.movements, lockedAccounts)
@@ -218,13 +213,7 @@ export class DrizzleLedger implements Ledger<Tx>, LedgerQueries<Tx> {
   }
 }
 
-/**
- * Reads a `sum` of `bigint` amounts, which PostgreSQL returns as `numeric` text.
- *
- * @param value The sum, as text.
- * @returns The sum as a number.
- * @throws Error when it is not a safe integer, where a number would no longer be exact.
- */
+/** PostgreSQL returns a `sum` of `bigint` amounts as `numeric` text. */
 function toSafeCredits(value: string): number {
   const credits = Number(value)
   if (!Number.isSafeInteger(credits)) {

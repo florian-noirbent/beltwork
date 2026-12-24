@@ -11,7 +11,7 @@ import {
 import { renderBuildingPanel } from '../buildingPanels'
 import type { BuildingPanelData } from '../types'
 
-/** The panel of a building of the snapshot fixture, with a station status. */
+/** With a station status. */
 function renderPanel(
   building: Partial<StationBuilding> & Pick<StationBuilding, 'building_type'>,
   buildingName: string,
@@ -34,7 +34,7 @@ function renderPanel(
   return render(<CatalogTestProvider>{renderBuildingPanel({ data, context })}</CatalogTestProvider>)
 }
 
-/** The figures of a titled figure list, as `label: value` lines. */
+/** As `label: value` lines. */
 function figuresOf(title: string): string[] {
   const list = screen.getByRole('region', { name: title })
   return within(list)

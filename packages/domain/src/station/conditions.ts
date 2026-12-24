@@ -14,32 +14,16 @@ import { isStationOverCapacity } from './storage.js'
 import { burnedResources } from './water.js'
 
 /**
- * How long a condition must stay cleared before its record closes (roadmap item `P4-07`): 30
- * minutes. A condition that comes back within the hold continues its record and writes no new
- * warning, so a condition that comes and goes with the factory cycles, such as the waits of a
- * factory that a slower one feeds, writes one warning when it begins and one summary when it has
- * stayed cleared for the hold, not one line per cycle.
- *
- * The hold changes no outcome of the game: it decides only how the journal groups what happened,
- * like the wake window (`STATION_WAKE_WINDOW_MS`), so it is a constant of the code and not a value
- * of the game config. It is longer than the longest cycle that config gives at the efficiency
- * floor (Station Part Assembly, 360 seconds at the speed of 1.1 of its lowest assembler level and
- * a factor of 0.25, is 1 309 091 ms, about 22 minutes, since the balancing pass `P7-12`), so a
- * wait between two cycles of the slowest blueprint at the slowest speed still falls within it.
+ * How long a condition must stay cleared before its record closes, so that a wait that comes and
+ * goes with the factory cycles writes one warning and one summary. It must be longer than the
+ * longest cycle of the config at the efficiency floor (about 22 minutes). It changes only the
+ * journal, no outcome.
  */
 export const STATION_CONDITION_HOLD_MS = 30 * 60_000
 
 /**
- * The kinds of condition that the station watches for the journal (roadmap item `P4-07`):
- *
- * - `station_throttled`: the station efficiency factor is below full speed while the station has
- *   a factory job that is not completed (ADR-0007, section 7);
- * - `storage_over_capacity`: the inventory needs more room than the capacity (ADR-0007,
- *   section 8);
- * - `resource_dry`: a resource that a built building burns has no fuel left (ADR-0007,
- *   section 6), one condition per resource;
- * - `factory_blocked`: a factory job is blocked (ADR-0006, section 5), one condition per job,
- *   blueprint and reason.
+ * What the station watches for the journal, one condition per resource for `resource_dry` and one
+ * per job, blueprint and reason for `factory_blocked`.
  */
 export const STATION_CONDITION_KINDS = [
   'station_throttled',
@@ -48,40 +32,29 @@ export const STATION_CONDITION_KINDS = [
   'factory_blocked',
 ] as const
 
-/** A kind from `STATION_CONDITION_KINDS`. */
 export type StationConditionKind = (typeof STATION_CONDITION_KINDS)[number]
 
-/** The station runs its factories below full speed. */
 export interface StationThrottledCondition {
   readonly kind: 'station_throttled'
 }
 
-/** The station holds more than its storage capacity. */
 export interface StorageOverCapacityCondition {
   readonly kind: 'storage_over_capacity'
 }
 
-/** A resource that the station burns has run out. */
 export interface ResourceDryCondition {
   readonly kind: 'resource_dry'
-  /** Resource id in `resources.json`, such as `water`. */
   readonly resourceKey: string
 }
 
-/** A factory job is blocked for one reason. */
 export interface FactoryBlockedCondition {
   readonly kind: 'factory_blocked'
-  /** Id of the building that runs the job. */
   readonly buildingId: string
-  /** Building id in `buildings.json`, such as `refinery`. */
   readonly buildingType: string
-  /** Blueprint id in `blueprints.json`. */
   readonly blueprintId: string
-  /** Why the job cannot start its next cycle. */
   readonly reason: FactoryBlockedReason
 }
 
-/** A condition that the station watches, with what tells it apart from the others of its kind. */
 export type StationCondition =
   | StationThrottledCondition
   | StorageOverCapacityCondition
@@ -89,36 +62,24 @@ export type StationCondition =
   | FactoryBlockedCondition
 
 /**
- * What the station remembers of a condition between two instants, so that the journal of a
- * settle does not depend on where the settle stops (ADR-0003, section 2). A record opens with a
- * warning when its condition begins, and stays while the condition holds. When the condition
- * clears, the record keeps the instant; if the condition comes back within
- * `STATION_CONDITION_HOLD_MS`, the record continues and counts one more occurrence, and otherwise it
- * closes at the end of the hold, with an info entry that sums it up (`station_condition_cleared`).
+ * What the station remembers of a condition, so that the journal does not depend on where a settle
+ * stops (ADR-0003, section 2). A record opens with a warning and stays while the condition holds.
+ * It closes once the condition has stayed cleared for `STATION_CONDITION_HOLD_MS`.
  */
 export interface StationConditionRecord {
   readonly condition: StationCondition
-  /** Instant the condition began and the warning was written, in whole milliseconds. */
+  /** When the warning was written. */
   readonly openedAt: number
-  /** Instant the condition last cleared, or `null` while it holds. */
+  /** `null` while the condition holds. */
   readonly clearedAt: number | null
-  /** How many times the condition began since `openedAt`, the first time included: at least 1. */
+  /** Times the condition began since `openedAt`, the first included. */
   readonly occurrences: number
 }
 
-/** The record list of a station, in ascending order of `stationConditionKey`. */
+/** Ordered by `stationConditionKey`. */
 export type StationConditionRecords = readonly StationConditionRecord[]
 
-/**
- * The identity of a condition: two conditions with the same key are the same condition. The keys
- * also order the records of a state.
- *
- * @example
- * stationConditionKey({ kind: 'resource_dry', resourceKey: 'water' }) // 'resource_dry:water'
- *
- * @param condition A condition.
- * @returns Its key.
- */
+/** Two conditions with the same key are the same condition. */
 export function stationConditionKey(condition: StationCondition): string {
   switch (condition.kind) {
     case 'station_throttled':
@@ -131,24 +92,10 @@ export function stationConditionKey(condition: StationCondition): string {
   }
 }
 
-/**
- * The instant at which a record that cleared at `clearedAt` closes, unless its condition comes
- * back before.
- *
- * @param clearedAt The instant the condition cleared.
- * @returns `clearedAt + STATION_CONDITION_HOLD_MS`.
- */
 function stationConditionCloseAt(clearedAt: number): number {
   return clearedAt + STATION_CONDITION_HOLD_MS
 }
 
-/**
- * The earliest instant at which one of some records closes: the end of the hold of the record that
- * cleared first.
- *
- * @param records Condition records, or their working copies.
- * @returns An instant in whole milliseconds, or `null` while none has cleared.
- */
 export function nextConditionCloseAt(
   records: Iterable<{ readonly clearedAt: number | null }>,
 ): number | null {
@@ -162,62 +109,37 @@ export function nextConditionCloseAt(
 }
 
 /**
- * Whether a record that closes writes its `station_condition_cleared` entry. The station
- * constraints always do: the player learns that power, storage or a resource is back. A factory
- * block does only when it came back at least once, as the summary of the waits that its one
- * warning stood for; a job that blocked once and then ran on writes no second entry, as before
- * this rule (roadmap item `P3-07`), because the factory panel already shows it running.
- *
- * @param record The record that closes.
- * @returns `true` when the closing writes an entry.
+ * A station constraint always writes one. A factory block does only when it came back, as the
+ * summary of the waits behind its one warning.
  */
 export function writesClearedEntry(record: StationConditionRecord): boolean {
   return record.condition.kind !== 'factory_blocked' || record.occurrences > 1
 }
 
-/** The warning entry of each condition kind: what the journal says when the condition begins. */
 export type StationConditionWarningEntry =
   StationThrottledEntry | StorageOverCapacityEntry | ResourceDryEntry | FactoryBlockedEntry
 
-/** An entry without its instant, for each member of a union. */
 type WithoutInstant<Entry> = Entry extends unknown ? Omit<Entry, 'occurredAt'> : never
 
-/** A warning entry without its instant: what an observation knows of a condition that holds. */
 type StationConditionWarning = WithoutInstant<StationConditionWarningEntry>
 
-/** A condition that holds at an instant, with its key and the warning it writes if it begins. */
 export interface ObservedStationCondition {
   readonly key: string
   readonly condition: StationCondition
   readonly warning: StationConditionWarning
 }
 
-/**
- * A condition observed with its key, for a kind whose warning carries nothing but the condition:
- * every kind but the throttle (`observedThrottle`).
- *
- * @param condition The condition.
- * @returns The observed condition.
- */
+/** For every kind but the throttle, whose warning carries more. */
 export function observedCondition(
   condition: Exclude<StationCondition, StationThrottledCondition>,
 ): ObservedStationCondition {
   return { key: stationConditionKey(condition), condition, warning: condition }
 }
 
-/** The throttled condition, which is the same object for every station. */
 export const STATION_THROTTLED: StationThrottledCondition = { kind: 'station_throttled' }
 
-/** The over-capacity condition, which is the same object for every station. */
 export const STORAGE_OVER_CAPACITY: StorageOverCapacityCondition = { kind: 'storage_over_capacity' }
 
-/**
- * The throttled condition with its warning.
- *
- * @param reason Why the station is slow (`stationSlowdownReason`).
- * @param stationPermille The station efficiency factor in whole thousandths, below 1000.
- * @returns The observed condition.
- */
 export function observedThrottle(
   reason: SlowdownReason,
   stationPermille: number,
@@ -230,16 +152,8 @@ export function observedThrottle(
 }
 
 /**
- * Every condition that holds on a station at the instant of its state, in the order their warnings
- * are written: the throttle, the storage, the dry resources in resource key order, and the blocked
- * jobs in slot order. The station conditions term (`terms/station-conditions.ts`) reads it at the
- * end of every instant; `FactoryFloor` observes the same conditions on its working copy.
- *
- * @param state The station.
- * @param rules The station rules.
- * @returns The conditions that hold.
- * @throws DomainError `invalid_station_state` when a running job's blueprint is one the rules do
- *   not run in the building (see `removeUnrunnableFactoryJobs`).
+ * The conditions that hold, in warning order: the throttle, the storage, the dry resources by key,
+ * the blocked jobs by slot. `FactoryFloor` observes the same conditions on its working copy.
  */
 export function observeStationConditions(
   state: StationState,
@@ -279,41 +193,31 @@ export function observeStationConditions(
   return conditions
 }
 
-/** Whether a job can still run cycles: it exists and is not `completed`. */
-function isUnfinishedJob(job: { readonly status: string } | null): boolean {
+export function isUnfinishedJob(job: { readonly status: string } | null): boolean {
   return job !== null && job.status !== 'completed'
 }
 
-/** The working copy of one record. */
 interface WatchedRecord {
   readonly key: string
   readonly condition: StationCondition
   readonly openedAt: number
   clearedAt: number | null
   occurrences: number
-  /** The last observation that saw the condition hold. */
+  /** The last observation that saw the condition. */
   seenIn: number
 }
 
 /**
- * A mutable working copy of the condition records of a station (roadmap item `P4-07`). At the
- * end of an instant, the caller first closes the records whose hold has ended (`closeDue`), then
- * tells the watch every condition that holds (`beginObservation`, `see` for each, then
- * `endObservation`):
- *
- * - a condition without a record opens one, and `see` answers `true`: its warning is due;
- * - a condition whose record has cleared continues it with one more occurrence, and no warning;
- * - a record whose condition was not seen and still held clears at the instant.
- *
- * The station conditions term runs it on a state at every instant, and `FactoryFloor` runs it at
- * every cycle end of its fast path, so the two give the same records and entries. Nothing outside
- * those holds a watch, so its mutability never leaks.
+ * A mutable copy of the condition records. At the end of an instant, call `closeDue`, then
+ * `beginObservation`, `see` for each condition that holds (it answers `true` when a warning is due)
+ * and `endObservation`. The station conditions term and the fast path of `FactoryFloor` both use
+ * it, so they give the same records.
  */
 export class StationConditionWatch {
   private readonly records = new Map<string, WatchedRecord>()
   private round = 0
   private changed = false
-  /** The cached answer of `nextCloseAt`, or `undefined` once a record cleared, came back or closed. */
+  /** `undefined` when it must be computed again. */
   private closeAt: number | null | undefined = undefined
 
   private constructor(records: StationConditionRecords) {
@@ -323,21 +227,11 @@ export class StationConditionWatch {
     }
   }
 
-  /**
-   * Opens a watch on the records of a station.
-   *
-   * @param records The station's records.
-   * @returns The working copy.
-   */
   static open(records: StationConditionRecords): StationConditionWatch {
     return new StationConditionWatch(records)
   }
 
-  /**
-   * The earliest instant at which a cleared record closes, or `null` while none has cleared.
-   *
-   * @returns An instant in whole milliseconds.
-   */
+  /** `null` while none has cleared. */
   nextCloseAt(): number | null {
     if (this.closeAt === undefined) {
       this.closeAt = nextConditionCloseAt(this.records.values())
@@ -345,14 +239,7 @@ export class StationConditionWatch {
     return this.closeAt
   }
 
-  /**
-   * Closes every cleared record whose hold ends at or before `at`, in the order of their closing
-   * instants and then of their keys.
-   *
-   * @param at The instant being applied.
-   * @returns The `station_condition_cleared` entries of the records that write one, each dated at
-   *   the end of its hold.
-   */
+  /** In the order of their closing instants, then of their keys. */
   closeDue(at: number): StationConditionClearedEntry[] {
     const due: WatchedRecord[] = []
     for (const record of this.records.values()) {
@@ -381,19 +268,10 @@ export class StationConditionWatch {
     return entries
   }
 
-  /** Starts an observation: the calls of `see` that follow, up to `endObservation`. */
   beginObservation(): void {
     this.round += 1
   }
 
-  /**
-   * Tells the watch that a condition holds at `at`.
-   *
-   * @param key The condition's key (`stationConditionKey`).
-   * @param condition The condition.
-   * @param at The instant being applied.
-   * @returns `true` when the condition began and its record opened, so its warning is due.
-   */
   see(key: string, condition: StationCondition, at: number): boolean {
     const record = this.records.get(key)
     if (record === undefined) {
@@ -418,11 +296,6 @@ export class StationConditionWatch {
     return false
   }
 
-  /**
-   * Ends an observation: every record whose condition held and was not seen clears at `at`.
-   *
-   * @param at The instant being applied.
-   */
   endObservation(at: number): void {
     for (const record of this.records.values()) {
       if (record.clearedAt === null && record.seenIn !== this.round) {
@@ -433,14 +306,7 @@ export class StationConditionWatch {
     }
   }
 
-  /**
-   * One whole instant for the station conditions term: closes the records due at `at`, then
-   * observes the given conditions.
-   *
-   * @param at The instant being applied.
-   * @param conditions Every condition that holds at `at` (`observeStationConditions`).
-   * @returns The entries of the instant: the closings, then the warnings in observation order.
-   */
+  /** Closes the records due at `at` first. */
   observeAt(
     at: number,
     conditions: readonly ObservedStationCondition[],
@@ -457,28 +323,15 @@ export class StationConditionWatch {
     return entries
   }
 
-  /** Whether a record opened, changed or closed since the watch was opened. */
   hasChanged(): boolean {
     return this.changed
   }
 
-  /**
-   * The records of the watch.
-   *
-   * @returns The records in ascending key order.
-   */
   toRecords(): StationConditionRecord[] {
     return [...this.records.values()].sort(compareKeys).map(toRecord)
   }
 }
 
-/**
- * A warning dated at an instant.
- *
- * @param warning What the observation knows of the condition.
- * @param at The instant the condition began.
- * @returns The journal entry.
- */
 export function conditionWarningEntry(
   warning: StationConditionWarning,
   at: number,
@@ -490,7 +343,11 @@ function closeOrder(record: WatchedRecord): number {
   return record.clearedAt ?? 0
 }
 
-function compareKeys(left: { readonly key: string }, right: { readonly key: string }): number {
+/** Orders conditions by ascending key. */
+export function compareKeys(
+  left: { readonly key: string },
+  right: { readonly key: string },
+): number {
   return left.key < right.key ? -1 : left.key > right.key ? 1 : 0
 }
 
@@ -538,15 +395,7 @@ function assertConditionSubject(condition: StationCondition): void {
   }
 }
 
-/**
- * Checks the condition records of a station: each has a known kind with its subject, whole
- * instants with `openedAt <= clearedAt <= lastSimulatedAt`, and a whole number of occurrences of
- * at least 1, and the records are in strictly ascending key order, so no condition has two.
- *
- * @param records The records.
- * @param lastSimulatedAt The station's `lastSimulatedAt`.
- * @throws DomainError `invalid_station_state` naming the first invariant that does not hold.
- */
+/** The records must be in strictly ascending key order, so no condition has two. */
 export function assertStationConditionRecords(
   records: StationConditionRecords,
   lastSimulatedAt: number,

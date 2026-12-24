@@ -23,7 +23,6 @@ const SESSION_MS = 30 * 60_000
 
 const bots = testBotsConfig()
 
-/** A model that writes a character, plans the default strategy of an archetype in a code fence, and greets the chat. */
 function scriptedModel(profile: BotProfileConfig): LanguageModel {
   const strategy = bots.default_strategies[profile.archetype]
   const answers = {
@@ -42,7 +41,7 @@ function scriptedModel(profile: BotProfileConfig): LanguageModel {
   }
 }
 
-/** Plays two sessions a day against the real server, with the worker's events in between. */
+/** Two sessions a day against the real server, with the worker's events in between. */
 async function playDays(profile: BotProfileConfig, days: number) {
   const clock = createTestClock()
   const { app, services } = buildTestServerWithServices({
@@ -122,7 +121,6 @@ function tradeProceeds(actions: readonly BotActionRecord[]): number {
     .reduce((total, { detail }) => total + Number(detail.proceeds_credits ?? 0), 0)
 }
 
-/** The commands of a kind that succeeded. */
 function done(actions: readonly BotActionRecord[], ...kinds: string[]): number {
   return actions.filter(({ kind, outcome }) => outcome === 'ok' && kinds.includes(kind)).length
 }
@@ -133,8 +131,8 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('a bot on the real server', () 
   it.each(bots.profiles.map((profile) => [profile.id, profile] as const))(
     'makes the station of a %s grow over eight days, with few refusals',
     async (_id, profile) => {
-      // Eight days, not four: with the small first rigs (`rig_cargo_units`), a bot spends its
-      // starting credits on its first buildings and has earned them back only after about a week.
+      // With the small first rigs, a bot has earned back its starting credits only after about a
+      // week.
       const { actions, calls, state, station } = await playDays(profile, 8)
       const commands = actions.filter(({ outcome }) => outcome === 'ok' || outcome === 'refused')
       const refused = commands.filter(({ outcome }) => outcome === 'refused')

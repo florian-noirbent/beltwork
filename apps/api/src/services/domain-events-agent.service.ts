@@ -7,49 +7,34 @@ const DOMAIN_EVENTS_BATCH_LIMIT = 200
 
 type QueuedEvent = {
   id: string
-  /** Time of the event's next attempt: `next_attempt_at` after a failure, otherwise `due_at`. */
+  /** `next_attempt_at` after a failure, otherwise `due_at`. */
   attemptAtMs: number
 }
 
 type DomainEventsAgentOptions = {
-  /** Time between two polls. Defaults to `DOMAIN_EVENTS_POLL_INTERVAL_MS` of the environment. */
+  /** `DOMAIN_EVENTS_POLL_INTERVAL_MS` by default. */
   pollIntervalMs?: number
   windowMs?: number
   batchLimit?: number
-  /** How a failing handler is retried. Defaults to the processor's default policy. */
   retryPolicy?: DomainEventRetryPolicy
   /**
-   * Whether the agent's poll timer keeps the Node process alive. Defaults to `false`, for a
-   * process that something else keeps alive (the API's HTTP server, a test runner). The worker
-   * sets it, since the agent is all it runs.
+   * Whether the poll timer keeps the Node process alive. `false` by default. The worker sets it,
+   * since the agent is all it runs.
    */
   keepProcessAlive?: boolean
 }
 
 /**
- * Stops the agent: no poll and no event starts after the call. Resolves once the poll and the
- * event in progress, if any, have finished, so the caller can then close the database pool, and
- * logs `domain_events_agent_stopped`. Events queued in memory but not started stay pending in the
- * database, where a running agent finds them on its next poll. Calling it again returns the same
- * promise.
+ * No poll and no event starts after the call. It resolves once the work in progress has finished,
+ * so the caller can then close the database pool. Queued events stay pending in the database.
+ * Calling it again returns the same promise.
  */
 type StopDomainEventsAgent = () => Promise<void>
 
 /**
- * Starts the domain event agent, in the calling process (the worker, or the API when
- * `RUN_WORKER_IN_PROCESS` is on). It polls for the events whose next attempt falls within the
- * next window, keeps them in memory and runs each at its attempt time through
- * `processDueDomainEventById`. Each event is processed on its own: an event that throws is logged
- * and the others still run. An event whose handler failed comes back through a later poll at its
- * `next_attempt_at`.
- *
- * Several agents may run at once, in one process or in several: the processor claims each event
- * under its locks, so an event runs once whichever agent reaches it first.
- *
- * @param services App services.
- * @param options Poll interval, window, batch size, retry policy and whether to keep the process
- *   alive.
- * @returns A function that stops the agent (`StopDomainEventsAgent`).
+ * Polls for the events that fall due within the next window, keeps them in memory and runs each at
+ * its attempt time. Several agents may run at once: the processor claims each event under its
+ * locks, so an event runs once.
  */
 export function startDomainEventsAgent(
   services: AppServices,
@@ -64,9 +49,7 @@ export function startDomainEventsAgent(
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let executionTimer: ReturnType<typeof setTimeout> | null = null
   let isStopped = false
-  /** The poll in progress, if any. */
   let currentPoll: Promise<void> | null = null
-  /** The drain in progress, if any. */
   let currentDrain: Promise<void> | null = null
 
   function enqueueEvent(eventId: string, attemptAt: Date) {

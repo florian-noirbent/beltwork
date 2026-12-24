@@ -13,8 +13,7 @@ const STATION_ID = '00000000-0000-4000-8000-00000000b001'
 
 /**
  * Runs `seed` on a database migrated up to and including `before`, then applies every later
- * migration. The database ends fully migrated even when the seed or a migration fails, so the
- * other test files still find the current schema.
+ * migration, even when the seed fails, so the other test files still find the current schema.
  */
 async function migrateOverSeededRows(before: string, seed: () => Promise<void>): Promise<void> {
   await dropDatabaseSchemas(db)
@@ -82,7 +81,6 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
           .sort((a, b) => (a.resource_key < b.resource_key ? -1 : 1)),
       )
 
-      // The converted rows load as whole quantities.
       const repository = new DrizzleStationRepository(new DrizzleLedger())
       const station = await db.transaction((tx) => repository.load(tx, STATION_ID))
       expect(station?.inventory.get('metals')).toBe(12)
@@ -242,7 +240,6 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
       ['d002', 'flying_to_destination', '18:02:00', '18:02:00', '18:02:45', 600, 0, null],
       // Flying out, launched last: nothing is left.
       ['d003', 'flying_to_destination', '18:03:00', '18:03:00', '18:03:30', 600, 0, null],
-      // Flying home with what it mined, and a finished trip: neither changes.
       ['d004', 'returning', '17:00:00', '17:20:00', '17:21:00', 600, 40, null],
       ['d005', 'returning', '16:00:00', '16:20:00', '16:21:00', 600, 600, '16:21:00'],
     ] as const
@@ -354,7 +351,6 @@ describe.runIf(runDbTests)('migrations over existing rows', () => {
   describe('0017_mining_settle', () => {
     const ASTEROID_ID = '00000000-0000-4000-8000-00000000c001'
     const at = (time: string) => `2026-03-11T${time}.000Z`
-    /** Operations before the migration: status, phase start, completion. */
     const operations = [
       // Flying home with a queued return event that carries its reason.
       ['e001', 'returning', '18:10:00', null],

@@ -19,21 +19,18 @@ type HubMarketProps = {
   trips: readonly MarketTrip[]
   wallet: Wallet | null
   /**
-   * A resource to open the trip builder with a sale of (the sell shortcut, `?sell=<id>`), or
-   * `null`. It is used when the hub buys the resource and the station has a Trade Dock.
+   * For the sell shortcut (`?sell=<id>`). Used when the hub buys the resource and the station has a
+   * Trade Dock.
    */
   saleResourceId?: string | null
-  /** Called once a trip is committed. */
   onCommitted: () => void
-  /** Called when the player starts a new trip after a sent one. */
   onNewTrip: () => void
 }
 
 /**
- * One hub of the market page: its commodity table, the price chart of one commodity and the trip
- * builder. The page mounts it with the hub id as key, so a trip being built belongs to its hub. A
- * sale given by the sell shortcut is filled in with as much as the station holds, one freighter
- * carries and the hub buys; when the hub does not buy the resource now, it says so.
+ * Mounted with the hub id as key, so a trip being built belongs to its hub. A sale given by the
+ * sell shortcut is filled in with as much as the station holds, one freighter carries and the hub
+ * buys.
  */
 export function HubMarket({
   hub,

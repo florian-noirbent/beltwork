@@ -7,9 +7,8 @@ import { useStation } from '../../features/station/useStation'
 const NO_TRIPS: MarketTrip[] = []
 
 /**
- * The player's freighter trips, for the ships the station shows: loaded once the station has a
- * built Trade Dock, and again after every refresh of the station's snapshot. A failed load keeps
- * the last trips, because the ships are decoration.
+ * For the ships the station shows. A failed load keeps the last trips, because the ships are
+ * decoration.
  */
 export function useStationTrips(): MarketTrip[] {
   const { buildings, snapshotRefreshRevision } = useStation()

@@ -44,10 +44,9 @@ const HOUR_MS = 3_600_000
 const RESOURCES = ['metals', 'carbon_materials', 'polymer_parts', 'water', 'coolant_cells']
 
 /**
- * The test rules with a small storage: 3 m3 at level 1 and 1 m3 more per level, instead of the
- * 60 m3 and 40 m3 of the config. The amounts of the arbitraries then put about half of the
- * stations with storage over capacity, so the properties cover the `storage_full` block and its
- * end at a storage upgrade as well as free production.
+ * A small storage: 3 m3 at level 1 and 1 m3 more per level. About half of the generated stations
+ * with storage are then over capacity, so the properties cover the `storage_full` block as well as
+ * free production.
  */
 const rules: StationRules = {
   ...testStationRules,
@@ -59,7 +58,7 @@ const rules: StationRules = {
   },
 }
 
-/** An upgrade that may finish before the station's `lastSimulatedAt` (overdue) or after it. */
+/** May finish before the station's `lastSimulatedAt` (overdue) or after it. */
 const upgradeArbitrary = fc
   .record({
     startOffset: fc.integer({ min: -2 * HOUR_MS, max: HOUR_MS }),
@@ -70,14 +69,14 @@ const upgradeArbitrary = fc
     finishAt: START + startOffset + duration,
   }))
 
-/** A cycle that started before the station's `lastSimulatedAt` and may already be overdue. */
+/** Started before the station's `lastSimulatedAt` and may already be overdue. */
 const cycleArbitrary: fc.Arbitrary<FactoryCycle> = fc.record({
   startedAt: fc.integer({ min: START - 2 * HOUR_MS, max: START }),
   durationMs: fc.integer({ min: 1_000, max: 2 * HOUR_MS }),
   outputPermille: fc.integer({ min: 900, max: 1_200 }),
 })
 
-/** A stored job of one of the blueprints of a building type, in any stored status. */
+/** In any stored status. */
 function jobArbitrary(blueprintIds: readonly string[]): fc.Arbitrary<FactoryJob> {
   return fc
     .record({
@@ -121,27 +120,24 @@ const BLUEPRINTS_BY_TYPE: Record<string, readonly string[]> = {
   assembler: ['assemble_emergency_coolant_pack'],
 }
 
-/** The buildings that burn water under the test rules. */
 const WATER_BURNERS = ['fusion_reactor', 'life_support']
 
-/** A reactor (slot 2) or life support (slot 5) at level 1. */
 function waterBurner(type: string): StationBuildingState {
   return stationBuilding(type, type === 'fusion_reactor' ? 2 : 5)
 }
 
-/** The water burn rate of some burners under the test rules, in millionths per millisecond. */
+/** In millionths per millisecond. */
 function burnRateOf(burners: readonly string[]): number {
   return burners.reduce((sum, type) => sum + (type === 'fusion_reactor' ? 50 : 30), 0)
 }
 
-/** Orders buildings by slot, as a station holds them. */
 function bySlot(left: StationBuildingState, right: StationBuildingState): number {
   return left.slotIndex - right.slotIndex
 }
 
 /**
- * A reactor or life support at any level, or under construction (one in four), with or without an
- * upgrade: a construction that completes starts its burn in the middle of a run.
+ * At any level or under construction (one in four): a construction that completes starts its burn
+ * in the middle of a run.
  */
 function waterBurnerArbitrary(type: string, slotIndex: number): fc.Arbitrary<StationBuildingState> {
   return fc
@@ -162,11 +158,8 @@ function waterBurnerArbitrary(type: string, slotIndex: number): fc.Arbitrary<Sta
 }
 
 /**
- * Stations with docks, storage, the two factories, the reactor, life support and radiators in any
- * subset, the factories in either slot order, each building with or without an upgrade and each
- * factory with or without a job. With the reactor, the radiators and the docks at any level, the
- * station factor of a start covers the whole range from the floor to full speed (ADR-0007,
- * section 7).
+ * Any subset of the buildings, with or without upgrades and jobs. The station factor of a start
+ * covers the whole range from the floor to full speed (ADR-0007, section 7).
  */
 const buildingsArbitrary: fc.Arbitrary<StationBuildingState[]> = fc
   .record({
@@ -227,12 +220,9 @@ const inventoryArbitrary = fc
 const waterRemainderArbitrary = fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 999_999 }))
 
 /**
- * An active mining operation in any phase, as the repository loads it: its phase may have ended
- * before the station's `lastSimulatedAt` (overdue, as when the worker was stopped) or end in the
- * hours to come. Its asteroid's template is one of the test rules, or one that the config no
- * longer has, whose cargo is lost at the return. The phase durations follow the transitions: the
- * outbound and return flights take at most the one-way flight time, and mining takes the time to
- * mine the reserved haul at the operation's mining rate, which any launch may have fixed.
+ * In any phase, which may have ended before the station's `lastSimulatedAt` (overdue) or end in the
+ * hours to come. Its asteroid's template may be one that the config no longer has, whose cargo is
+ * lost at the return.
  */
 function miningOperationArbitrary(id: string): fc.Arbitrary<MiningOperation> {
   return fc
@@ -283,7 +273,7 @@ function miningOperationArbitrary(id: string): fc.Arbitrary<MiningOperation> {
     )
 }
 
-/** Up to three active operations of a station, in launch order. */
+/** In launch order. */
 const miningOperationsArbitrary: fc.Arbitrary<MiningOperation[]> = fc
   .integer({ min: 0, max: 3 })
   .chain((count) =>
@@ -322,7 +312,7 @@ function stationOf(
   }
 }
 
-/** Stations in any stored state. Few of them have two factories that run for many cycles. */
+/** In any stored state. Few of them have two factories that run for many cycles. */
 const storedStationArbitrary: fc.Arbitrary<StationState> = fc
   .record({
     buildings: buildingsArbitrary,
@@ -335,8 +325,8 @@ const storedStationArbitrary: fc.Arbitrary<StationState> = fc
   )
 
 /**
- * A factory in the middle of a cycle of its level, or blocked, with a continuous job or a batch,
- * and with or without an upgrade that finishes in the hours to come.
+ * In the middle of a cycle or blocked, with or without an upgrade that finishes in the hours to
+ * come.
  */
 function busyFactoryArbitrary(
   buildingType: 'refinery' | 'assembler',
@@ -390,10 +380,7 @@ function busyFactoryArbitrary(
     })
 }
 
-/**
- * A storage building at any level, with or without an upgrade that finishes in the hours to come,
- * or no storage at all (one station in four).
- */
+/** No storage at all for one station in four. */
 const busyStorageArbitrary: fc.Arbitrary<StationBuildingState | null> = fc
   .record({
     present: fc.integer({ min: 0, max: 3 }).map((pick) => pick !== 0),
@@ -415,15 +402,9 @@ const busyStorageArbitrary: fc.Arbitrary<StationBuildingState | null> = fc
   )
 
 /**
- * Stations whose refinery and assembler both hold a job, in either slot order, with amounts small
- * enough for inputs to run out within the hours of a run and large enough for runs of many cycles:
- * the cases of the fast path (cycle ends of two factories interleaved, a factory that feeds the
- * other, a job that blocks or completes in the middle of a run, an upgrade during or after it).
- * Most have storage, within or over capacity, and a storage upgrade may end a `storage_full` block.
- * Most burn water in a reactor, life support or both, so that water runs dry and burning brings a
- * station to capacity in the middle of a run of cycle ends, while the coolant blueprints take
- * water as an input. Rigs may be out, and a cargo that comes home may unblock a job that waits for
- * inputs or bring water to a station that ran dry.
+ * The cases of the fast path: both factories hold a job, with amounts small enough for inputs to
+ * run out within the hours of a run and large enough for runs of many cycles. Upgrades, dry water,
+ * storage that fills or frees, and rigs coming home fall in the middle of a run of cycle ends.
  */
 const busyStationArbitrary: fc.Arbitrary<StationState> = fc
   .boolean()
@@ -456,7 +437,7 @@ const stationArbitrary: fc.Arbitrary<StationState> = fc.oneof(
 
 const stepArbitrary = fc.integer({ min: 0, max: 4 * HOUR_MS })
 
-/** A term with a continuous part: it counts elapsed milliseconds in the `clock` inventory. */
+/** Counts elapsed milliseconds in the `clock` inventory. */
 const elapsedClock: StationTerm = {
   name: 'elapsed_clock',
   step: 'arrivals',
@@ -472,8 +453,8 @@ const elapsedClock: StationTerm = {
 }
 
 /**
- * A continuous term whose rate changes at the instants of another term: it adds the sum of the
- * building levels per millisecond to the `level_ms` inventory, as a burn rate depends on levels.
+ * Its rate changes at the instants of another term: it adds the sum of the building levels per
+ * millisecond to `level_ms`, as a burn rate depends on levels.
  */
 const levelMeter: StationTerm = {
   name: 'level_meter',
@@ -502,7 +483,7 @@ const TERM_SETS: readonly (readonly [string, readonly StationTerm[]])[] = [
   ],
 ]
 
-/** A state as text, with the entries of every map sorted, for an equality that ignores order. */
+/** As text, with the entries of every map sorted, for an equality that ignores order. */
 function canonical(state: StationState): string {
   return JSON.stringify(state, (_key, value: unknown) =>
     value instanceof Map
@@ -511,7 +492,7 @@ function canonical(state: StationState): string {
   )
 }
 
-/** Simulates over each interval in turn, as a run of settles does. */
+/** As a run of settles does. */
 function simulateInSteps(
   terms: readonly StationTerm[],
   state: StationState,
@@ -527,7 +508,7 @@ function simulateInSteps(
   return { state: current, journal }
 }
 
-/** Cycles that a job started in an interval, from its state before and after. */
+/** From the job's state before and after the interval. */
 function cyclesStarted(before: FactoryJob, after: FactoryJob): number {
   const running = (job: FactoryJob) => (job.status === 'running' ? 1 : 0)
   return after.cyclesCompleted - before.cyclesCompleted + running(after) - running(before)
@@ -842,8 +823,7 @@ describe('simulateStation properties', () => {
             expect(building?.job?.blueprintId).toBe(entry.blueprintId)
           }
         }
-        // Once an instant was applied, the condition records hold exactly the conditions that
-        // hold at the end (P4-07): nothing changes them between two instants. A job that ends
+        // The condition records hold exactly the conditions that hold at the end. A job that ends
         // blocked has an open record of its reason, opened by a blocked entry of the interval
         // unless the record was opened before it.
         const first = nextChangeAt(station, rules)
@@ -941,9 +921,9 @@ describe('simulateStation properties', () => {
           }
         })
 
-        // Water also burns: its fuel falls by the factory and mining change and by the burn, which
-        // is the rate times the time unless the water ran dry. No blueprint makes water, so water
-        // that ran dry stays dry unless a rig brings water home.
+        // Fuel falls by the factory and mining change and by the burn, which is the rate times the
+        // time unless the water ran dry. No blueprint makes water, so water that ran dry stays dry
+        // unless a rig brings water home.
         const rate = burnRates(station.buildings, rules.consumption).get('water') ?? 0
         const burned =
           fuelMillionths(station, 'water') +
@@ -1098,7 +1078,6 @@ describe('simulateStation properties', () => {
         fc.integer({ min: 0, max: 15_000 }),
         waterRemainderArbitrary,
         (burners, storageLevel, metals, water, remainder) => {
-          // The capacity of the small storage of these rules, and the use of the metals.
           const capacity = (2 + storageLevel) * 1_000_000
           const restCm3 = metals * 800
           const waterMax = Math.floor((capacity - restCm3) / 1_000)
@@ -1269,7 +1248,7 @@ describe('simulateStation properties', () => {
   })
 })
 
-/** One line of a committed trip, with a commission only on a sale. */
+/** A commission only on a sale. */
 const tradeTripLineArbitrary = (resourceId: string): fc.Arbitrary<HubTradeTripLine> =>
   fc
     .record({
@@ -1287,7 +1266,7 @@ const tradeTripLineArbitrary = (resourceId: string): fc.Arbitrary<HubTradeTripLi
         side === 'sale' ? Math.ceil((totalCredits * commissionPermille) / 1000) : 0,
     }))
 
-/** The delivery lines of a trip to the cycler: one contract per resource, no commission. */
+/** One contract per resource, no commission. */
 const deliveryLinesArbitrary: fc.Arbitrary<DeliveryTripLine[]> = fc
   .subarray(RESOURCES, { minLength: 1, maxLength: 3 })
   .chain((resources) =>
@@ -1312,11 +1291,8 @@ const deliveryLinesArbitrary: fc.Arbitrary<DeliveryTripLine[]> = fc
   .map((lines) => [...lines])
 
 /**
- * A committed trip launched before the station's `lastSimulatedAt`, in any phase that the station
- * has reached: one whose arrival is past may still be `outbound` (overdue), and one whose return
- * is past may still be `returning`. A trip to a hub has two legs of one duration, from zero to two
- * hours; a trip to the cycler has an outbound and a return leg of their own, as its stored times
- * have.
+ * Launched before the station's `lastSimulatedAt`, in any phase that the station has reached: one
+ * whose arrival or return is past may still be overdue.
  */
 const tradeTripArbitrary = (id: string): fc.Arbitrary<TradeTrip> =>
   fc
@@ -1363,10 +1339,7 @@ const tradeTripArbitrary = (id: string): fc.Arbitrary<TradeTrip> =>
       },
     )
 
-/**
- * Up to three trips, with transit credits that cover the outbound ones and possibly more, and any
- * wallet balance.
- */
+/** With transit credits that cover the outbound ones and possibly more. */
 const tradeTripsArbitrary = fc
   .record({
     trips: fc
@@ -1389,15 +1362,13 @@ const tradeTripsArbitrary = fc
         .reduce((sum, trip) => sum + tradeTripTransitCredits(trip.lines), 0),
   }))
 
-/** Stations of `stationArbitrary` with trade trips in flight. */
 const tradingStationArbitrary: fc.Arbitrary<StationState> = fc
   .record({ station: stationArbitrary, trips: tradeTripsArbitrary })
   .map(({ station, trips }) => ({ ...station, ...trips }))
 
 /**
- * A station of `tradingStationArbitrary` whose first building, or new mining docks if it has
- * none, has an upgrade that finishes in the first hours of a run, and with one more trip whose
- * arrival and return fall in the same hours: a trip and an upgrade in one interval.
+ * The first building's upgrade and one more trip's arrival and return fall in the same first hours
+ * of a run.
  */
 const tripAndUpgradeStationArbitrary: fc.Arbitrary<StationState> = fc
   .record({
@@ -1444,9 +1415,8 @@ const tripAndUpgradeStationArbitrary: fc.Arbitrary<StationState> = fc
   })
 
 /**
- * A station of `tripAndUpgradeStationArbitrary` with two more trips launched at `START`, whose
- * steps fall in the same hours as the upgrade: a trip to a hub that only sells, and a delivery
- * trip whose return leg differs from its outbound leg (roadmap item P6-17).
+ * Two more trips launched at `START` fall in the same hours as the upgrade: one to a hub that only
+ * sells, and a delivery trip whose legs differ.
  */
 const deliverySaleAndUpgradeStationArbitrary: fc.Arbitrary<StationState> = fc
   .record({
@@ -1498,13 +1468,10 @@ const deliverySaleAndUpgradeStationArbitrary: fc.Arbitrary<StationState> = fc
     }
   })
 
-/** Steps whose sum always passes the return of the trip in the interval: up to 6 hours each. */
+/** Their sum always passes the return of the trip in the interval. */
 const longStepArbitrary = fc.integer({ min: 0, max: 6 * HOUR_MS })
 
-/**
- * Asserts that settling the stations of an arbitrary in one run or in up to five long steps gives
- * the same state and the same journal.
- */
+/** Settling in one run or in up to five long steps must give the same state and journal. */
 function expectSplitInvariant(
   stations: fc.Arbitrary<StationState>,
   terms: Parameters<typeof simulateStationWithTerms>[0],

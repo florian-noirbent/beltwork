@@ -9,20 +9,19 @@ import { buildHubsResponse } from '../../test/fixtures/marketResponses'
 import { LiveUpdatesProvider } from '../liveUpdates/LiveUpdatesProvider'
 import { useMarketFeed } from './useMarketFeed'
 
-/** Sets what `document.visibilityState` answers, and tells the listeners. */
+/** And tells the listeners. */
 function setVisibility(state: DocumentVisibilityState) {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
-/** Lets the pending requests and their state updates settle. */
 async function settle() {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0)
   })
 }
 
-/** Advances the clock by `ms` and lets the requests it starts settle. */
+/** And lets the requests it starts settle. */
 async function advance(ms: number) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms)

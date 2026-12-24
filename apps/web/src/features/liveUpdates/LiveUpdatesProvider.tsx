@@ -8,11 +8,6 @@ import {
 } from './liveUpdatesContext'
 import { liveUpdatesRetryDelayMs, liveUpdatesUrl } from './liveUpdatesTransport'
 
-/**
- * Whether the page is visible, from the Page Visibility API.
- *
- * @returns `true` unless the document is hidden.
- */
 function isDocumentVisible(): boolean {
   return document.visibilityState !== 'hidden'
 }
@@ -21,24 +16,18 @@ type LiveUpdatesProviderProps = {
   children: ReactNode
 }
 
-/** Every listener of one event name. */
 type Listeners = Map<StreamEventName, Set<LiveUpdateListener<StreamEventName>>>
 
 /**
- * Holds the live update stream of the authenticated shell (roadmap item `P8-10`, ADR-0014): one
- * `EventSource` on `GET /v1/stream`, sent with the session cookie, while the page is visible.
+ * Holds the live update stream of the authenticated shell (ADR-0014): one `EventSource` while the
+ * page is visible.
  *
- * - It opens the stream when it mounts and whenever the page becomes visible, and closes it while
- *   the page is hidden, as the polling feeds send nothing then.
- * - When the stream breaks after it was open, the browser opens it again by itself after the
- *   `retry:` delay of the API; the status is `connecting` meanwhile. When the API refuses it, or
- *   the browser gives it up, the provider closes it and opens a new one after
- *   `LIVE_UPDATES_RETRY_DELAYS_MS`.
- * - Each event is parsed with its schema of `streamEventSchemas` and handed to the listeners of
- *   its name (`subscribe`). An event that does not parse is written to the console and dropped.
+ * When a stream breaks after it was open, the browser opens it again by itself. When the API
+ * refuses it or the browser gives it up, the provider opens a new one after
+ * `LIVE_UPDATES_RETRY_DELAYS_MS`. An event that does not parse is written to the console and
+ * dropped.
  *
- * The feeds read `status` to decide whether to poll: every state but `open` keeps the polling of
- * decision D12, so the stream only ever replaces polls, never the data's own route.
+ * The feeds poll in every status but `open`.
  */
 export function LiveUpdatesProvider({ children }: LiveUpdatesProviderProps) {
   const [status, setStatus] = useState<LiveUpdatesStatus>(() =>

@@ -15,11 +15,8 @@ import { withHubLock } from '../db/row-locks.js'
 import { accounts, hubCommodities, hubs, hubTrades } from '../db/schema.js'
 
 /**
- * `HubRepository` and `HubPriceHistory` over Drizzle: the tables `hubs`, `hub_commodities` and
- * `hub_trades`, and the hub's row of `accounts`. It is stateless, so one instance serves every
- * transaction. The history reads find the rows of a commodity with the index
- * `hub_trades_hub_resource_occurred_idx` (`hub_id`, `resource_id`, `occurred_at`, `id`) and its first
- * `retune` with the partial index `hub_trades_hub_resource_retune_idx`.
+ * The history reads use `hub_trades_hub_resource_occurred_idx` and, for the first `retune`,
+ * `hub_trades_hub_resource_retune_idx`.
  */
 export class DrizzleHubRepository implements HubRepository<Tx>, HubPriceHistory<Tx> {
   async ensureHub(tx: Tx, hubId: string): Promise<boolean> {
@@ -28,7 +25,6 @@ export class DrizzleHubRepository implements HubRepository<Tx>, HubPriceHistory<
       .values({ id: hubId })
       .onConflictDoNothing()
       .returning({ id: hubs.id })
-    // `accounts_hub_kind_unique_idx` keeps one hub account per hub.
     await tx.insert(accounts).values({ kind: 'hub', hubId }).onConflictDoNothing()
     return created.length > 0
   }
@@ -158,10 +154,9 @@ export class DrizzleHubRepository implements HubRepository<Tx>, HubPriceHistory<
 }
 
 /**
- * The time to store on a new row of the history: `occurredAt`, or the time of the commodity's last
- * row when that is later. A commit reads the clock before it waits for the hub lock, so the commit
- * that writes second may hold the earlier clock time. Without this, the history in time order
- * would end at a price that is not the last one committed.
+ * `occurredAt`, or the time of the commodity's last row when that is later. A commit reads the
+ * clock before it waits for the hub lock, so without this the history in time order could end at a
+ * price that is not the last one committed.
  */
 function notBeforeLastRowSql(hubId: string, resourceId: string, occurredAt: Date): SQL<Date> {
   return sql<Date>`greatest(
@@ -182,11 +177,8 @@ function sameCommodity(): SQL {
 }
 
 /**
- * The spot price in force at the instant `at`, for the `hub_commodities` row of the outer query:
- * the price stored with the last row of the history at or before that instant, else the price of
- * the seed. The seed is at `target_stock`, where the spot price is the base price exactly: the base
- * price that the first `retune` replaced, or the stored one when there is no `retune`
- * (`HubPriceHistory`).
+ * The price stored with the last row at or before `at`, else the price of the seed: the base price
+ * that the first `retune` replaced, or the stored one without a `retune`.
  */
 function openingSpotPriceSql(at: Date): SQL.Aliased<number> {
   return sql<number>`coalesce(

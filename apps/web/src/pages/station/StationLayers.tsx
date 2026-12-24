@@ -6,7 +6,7 @@ import { berthVisits, type StationTraffic } from './stationShips'
 
 type LayerSize = { width: number; height: number }
 
-/** Space behind the station (`render/stationSpace.ts`), under the scene's canvas. */
+/** Under the scene's canvas. */
 export function StationSpaceLayer({ width, height }: LayerSize) {
   const [sky] = useState(createStationSky)
   return (
@@ -24,7 +24,7 @@ type StationFxLayerProps = LayerSize & {
   traffic: StationTraffic
 }
 
-/** The ships and lights of the station (`render/stationFx.ts`), over the scene's canvas. */
+/** Over the scene's canvas. */
 export function StationFxLayer({ width, height, frame, traffic }: StationFxLayerProps) {
   const [images] = useState(() => new Map<string, HTMLImageElement>())
   return (

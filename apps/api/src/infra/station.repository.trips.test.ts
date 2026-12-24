@@ -16,13 +16,6 @@ import { insertCommittedTradeTrip, insertTestHub } from '../test/tradeTripFixtur
 import { DrizzleLedger } from './ledger.js'
 import { DrizzleStationRepository } from './station.repository.js'
 
-/**
- * The trade trips and the balances of the station aggregate in `DrizzleStationRepository`
- * (roadmap item P6-13): the load of the active trips and of the two balances, the save of a phase,
- * the `transit_release` it posts, and what it refuses. Trips are inserted by the test, as the trip
- * commit of P6-05 writes them.
- */
-
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const ledger = new DrizzleLedger()
 const repository = new DrizzleStationRepository(ledger)
@@ -52,7 +45,7 @@ const LINES: readonly HubTradeTripLine[] = [
 ]
 const RELEASED = 22_909
 
-/** A station of a player with a wallet of 10 000 credits, simulated up to `T0`, and a hub. */
+/** The wallet holds 10 000 credits, and the station is simulated up to `T0`. */
 async function seed(): Promise<{ hubId: string }> {
   await clearTestDatabase()
   await pool.query(`insert into players (id, display_name) values ($1, 'Ada')`, [PLAYER_ID])
@@ -90,7 +83,6 @@ function loadStation(): Promise<StationState | null> {
   return db.transaction((tx) => repository.load(tx, STATION_ID))
 }
 
-/** Loads the station under its lock, saves `change(loaded)` and commits. */
 async function saveChange(change: (loaded: StationState) => StationState): Promise<void> {
   await db.transaction(async (tx) => {
     await withStationLock(tx, STATION_ID)
@@ -102,7 +94,7 @@ async function saveChange(change: (loaded: StationState) => StationState): Promi
   })
 }
 
-/** The state after the arrival of its one trip, as the simulation gives it. */
+/** As the simulation gives it. */
 function arrived(state: StationState): StationState {
   return {
     ...state,
@@ -113,7 +105,7 @@ function arrived(state: StationState): StationState {
   }
 }
 
-/** A trip that a commit at `at` adds: outbound, with the lines of ADR-0009, section 10. */
+/** Outbound, with the lines of ADR-0009, section 10. */
 function committedTrip(at: number): HubTradeTrip {
   return {
     id: '00000000-0000-4000-8000-00000000d201',

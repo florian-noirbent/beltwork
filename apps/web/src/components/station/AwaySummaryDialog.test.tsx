@@ -8,11 +8,7 @@ import { buildEmptyAwaySummary } from '../../test/fixtures/awaySummary'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
 import { AwaySummaryDialog } from './AwaySummaryDialog'
 
-/**
- * Stubs the two away summary routes: the read answers `summary`, and the seen mark is recorded.
- *
- * @returns The bodies of the seen marks sent.
- */
+/** The read answers `summary`, and the seen mark is recorded. */
 function stubAwaySummary(summary: AwaySummary | null | 'error') {
   const seen: unknown[] = []
   vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {

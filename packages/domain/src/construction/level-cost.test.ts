@@ -8,14 +8,11 @@ import {
   type ResourceQuantities,
 } from './level-cost.js'
 
-/**
- * A building's curve as `gameconfig/buildings.json` had it in `P2-01`, with values computed by
- * hand from it.
- */
+/** As `gameconfig/buildings.json` once had it, with values computed by hand from it. */
 type BuildingCase = {
   id: string
   curve: ConstructionCurve
-  /** Cost and duration in seconds at levels 1, 2, 3 and `max_level`. */
+  /** At levels 1, 2, 3 and `max_level`. */
   expected: { level: number; cost: ResourceQuantities; seconds: number }[]
 }
 
@@ -36,12 +33,12 @@ function curve(
 }
 
 /**
- * Every building of `gameconfig/buildings.json`, with the curves it had when `P2-01` wrote the
- * rules. They are copies: the domain may not load the config, so a later tuning of the file does
- * not change them, and they stay a test of the formula. The API checks the rules against the
- * real file (`apps/api/src/game-config-construction.test.ts`). The expected values are the exact
- * products, rounded up: for example the storage's metals at level 2 are 50 * 1.55 = 77.5, so 78,
- * and the fusion reactor's metals at level 3 are 80 * 1.6^2 = 204.8, so 205.
+ * Copies of old curves of `gameconfig/buildings.json`: the domain may not load the config, and a
+ * later tuning of the file does not change this test of the formula. The API checks the real file
+ * (`apps/api/src/game-config-construction.test.ts`).
+ *
+ * The expected values are the exact products, rounded up: the storage's metals at level 2 are 50 *
+ * 1.55 = 77.5, so 78.
  */
 const BUILDINGS: BuildingCase[] = [
   {
@@ -146,10 +143,7 @@ const TABLE = BUILDINGS.flatMap(({ id, curve, expected }) =>
   expected.map((row) => ({ id, curve, ...row })),
 )
 
-/**
- * Curves with whole base amounts and multipliers of two decimals of at least 1, as the config
- * writes them.
- */
+/** As the config writes them. */
 const curveArbitrary: fc.Arbitrary<ConstructionCurve> = fc
   .record({
     metals: fc.integer({ min: 1, max: 1_000 }),
@@ -227,7 +221,6 @@ describe('constructionCost', () => {
   })
 })
 
-/** The storage curve of the table with the given extra level costs. */
 function storageWith(extraCosts: ConstructionCurve['level_extra_costs']): ConstructionCurve {
   return {
     ...curve({ metals: 50, carbon_materials: 25 }, 120, 1.55, 1.4),
@@ -235,7 +228,7 @@ function storageWith(extraCosts: ConstructionCurve['level_extra_costs']): Constr
   }
 }
 
-/** Storage with 2 station parts from level 5, growing by 1.5 per level, the form of `P3-09`. */
+/** 2 station parts from level 5, growing by 1.5 per level. */
 const storageWithParts = storageWith([
   { from_level: 5, cost: { station_parts: 2 }, cost_multiplier_per_level: 1.5 },
 ])
@@ -343,9 +336,8 @@ describe('constructionCost with level_extra_costs (P3-09)', () => {
 })
 
 /**
- * The mining docks curve of `P2-01` with the rig slots and rig kits of `P5-07`: one slot at level
- * 1 and one more every 2 levels, so a slot is added at levels 3, 5, 7 and 9, and each new slot
- * costs 4 rig kits, growing by 1.5 per slot.
+ * One rig slot at level 1 and one more every 2 levels. Each new slot costs 4 rig kits, growing by
+ * 1.5 per slot.
  */
 const docksWithRigKits: ConstructionCurve = {
   ...curve({ metals: 85, conductors: 20, carbon_materials: 30 }, 220, 1.6, 1.43),

@@ -1,6 +1,5 @@
 import { vi } from 'vitest'
 
-/** A stand-in of the browser's `EventSource`, driven by the test. */
 type FakeEventSource = EventTarget & {
   readonly url: string
   readonly withCredentials: boolean
@@ -16,12 +15,7 @@ type FakeEventSource = EventTarget & {
   drop: () => void
 }
 
-/**
- * Replaces the global `EventSource` with a fake for the current test (`vi.stubGlobal`, undone by
- * the shared setup after each test).
- *
- * @returns The fakes the code under test created, in order, and the last one.
- */
+/** `vi.stubGlobal`, undone by the shared setup after each test. */
 export function stubEventSource() {
   const instances: FakeEventSource[] = []
 
@@ -69,7 +63,6 @@ export function stubEventSource() {
   vi.stubGlobal('EventSource', StubEventSource)
   return {
     instances,
-    /** The last `EventSource` created. */
     latest(): FakeEventSource {
       const latest = instances.at(-1)
       if (latest === undefined) {

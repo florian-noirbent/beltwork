@@ -1,8 +1,6 @@
 /**
- * Pure game rules of Beltwork. Nothing here reads a file, the network, the database, the clock or
- * a random source of its own: every input, including time and randomness, is a parameter. A rule
- * that needs randomness takes a source, or a seed for `seededRandom01`, which is a pure function of
- * it. ESLint enforces this (`beltwork/domain` in `eslint.config.mjs`).
+ * Pure game rules of Beltwork. Nothing here reads a file, the network, the database, the clock or a
+ * random source of its own: every input is a parameter. ESLint enforces this (`beltwork/domain`).
  */
 export { DOMAIN_ERROR_CODES, DomainError, isDomainError, type DomainErrorCode } from './errors.js'
 export { toQuantity, type Quantity } from './quantity.js'

@@ -9,17 +9,8 @@ import { domainEvents } from '../db/schema.js'
 import { stationEventScope } from '../services/domain-events/event-scope.js'
 
 /**
- * `StationWakeSchedule` over `domain_events` (ADR-0003, section 3). The wake row of a station is
- * the row whose `idempotency_key` is `station.wake.v1:<stationId>`, and the unique index
- * `domain_events_idempotency_key_unique_idx` keeps it to one. No other index is needed.
- *
- * `schedule` with an instant is one statement, `INSERT ... ON CONFLICT (idempotency_key) DO
- * UPDATE`: the update sets `due_at` and puts `attempts`, `last_error`,
- * `next_attempt_at` and `failed_at` back to their defaults. Its `WHERE` skips the update when the
- * row already has exactly those values, so a settle that does not move the wake writes nothing.
- * PostgreSQL still locks the row in that case, which is the second lock of the order of ADR-0003,
- * section 5, after the station lock that the caller holds. `schedule` with `null` deletes the row.
- * The payload is an empty object: the handler needs nothing but the station and the due time.
+ * The unique index on `idempotency_key` keeps one wake row per station. `schedule` skips the update
+ * when the row already has the same values, so a settle that does not move the wake writes nothing.
  */
 export class DrizzleStationWakeSchedule implements StationWakeSchedule<Tx> {
   async schedule(tx: Tx, stationId: string, dueAt: number | null): Promise<void> {

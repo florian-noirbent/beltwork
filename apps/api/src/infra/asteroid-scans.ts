@@ -8,7 +8,6 @@ import type { Tx } from '../db/client.js'
 import { asteroid, scannedAsteroids } from '../db/schema.js'
 import { isOnMap } from './map-asteroids.js'
 
-/** `AsteroidScans` over the `asteroid` and `scanned_asteroids` tables. */
 export class DrizzleAsteroidScans implements AsteroidScans<Tx> {
   async findScannable(tx: Tx, asteroidId: string): Promise<ScannableAsteroid | null> {
     const [row] = await tx

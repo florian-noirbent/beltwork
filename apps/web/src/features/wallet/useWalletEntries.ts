@@ -2,39 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchWalletEntries } from './api'
 import type { WalletEntryRow } from './walletModels'
 
-/** What the ledger list holds. */
 type WalletEntries = {
-  /**
-   * `loading` until the first page answers, `ready` once it has, `no_wallet` for a player created
-   * before the ledger, and `error` when the first page failed.
-   */
+  /** `no_wallet` for a player created before the ledger, `error` when the first page failed. */
   status: 'loading' | 'ready' | 'no_wallet' | 'error'
-  /** The entries of the pages loaded, newest first. */
   entries: WalletEntryRow[]
-  /** Whether a later page exists. */
   hasMore: boolean
-  /** Whether a later page is loading. */
   isLoadingMore: boolean
-  /** Whether the last request for a later page failed. */
   loadMoreFailed: boolean
   /**
-   * Loads the next page and appends it. It does nothing without one, while one is loading, or
-   * while the first page is loading again: a page that follows the old first page would leave a
-   * gap under the new one.
+   * Does nothing without a next page, while one is loading, or while the first page is loading
+   * again: a page that follows the old first page would leave a gap under the new one.
    */
   loadMore: () => void
-  /** Loads the first page again, for example after it failed. */
   reload: () => void
 }
 
 /**
- * The player's ledger entries, newest first, page by page (`GET /v1/wallet/entries`). It loads the
- * first page at once, again each time `reloadKey` changes and on `reload()`, which drops the later
- * pages loaded: the caller passes a key that changes with the balances, so new entries show at the
- * top.
- *
- * @param reloadKey A value whose change loads the first page again.
- * @returns The entries.
+ * A new `reloadKey` loads the first page again and drops the later pages: the caller passes a key
+ * that changes with the balances, so new entries show at the top.
  */
 export function useWalletEntries(reloadKey: string): WalletEntries {
   const [status, setStatus] = useState<WalletEntries['status']>('loading')
@@ -42,7 +27,6 @@ export function useWalletEntries(reloadKey: string): WalletEntries {
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [loadMoreFailed, setLoadMoreFailed] = useState(false)
-  /** Counts the first-page loads, so a page answered for an older one is dropped. */
   const generationRef = useRef(0)
   /** Whether a first page is in flight: `loadMore` waits for it. */
   const firstPagePendingRef = useRef(false)

@@ -13,8 +13,9 @@ only live when several people play. A new world has few players, so the first on
 markets and contracts that nobody fills. The owner wants a floor of 50 daily active players, with
 bots that make up for the missing ones and leave as real players arrive.
 
-The economy harness of `packages/domain/test/harness` plays bots too, but on the pure rules, with no
-API, account or clock. It measures the economy and cannot play in the live world.
+The economy harness of `packages/domain/test/harness` plays the same bot behaviour (`@beltwork/bots`)
+on the pure rules, through an API of its own that answers in memory, with no account or clock. It
+measures the economy and cannot play in the live world.
 
 ## Decision
 

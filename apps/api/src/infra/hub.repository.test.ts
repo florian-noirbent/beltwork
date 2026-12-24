@@ -30,7 +30,7 @@ const PARAMETERS: StoredHubParameters = {
   hubBuys: true,
 }
 
-/** The parameters a retune replaced: every value differs from `PARAMETERS`. */
+/** Every value differs from `PARAMETERS`. */
 const PREVIOUS_PARAMETERS: StoredHubParameters = {
   targetStock: 8_000,
   maxStock: 16_000,
@@ -48,7 +48,6 @@ function commodity(
   return { hubId, resourceId, stock: PARAMETERS.targetStock, parameters: PARAMETERS, ...overrides }
 }
 
-/** Creates a hub with the given commodities, as the bootstrap does. */
 async function seedHub(hubId: string, resourceIds: readonly string[] = ['water']): Promise<void> {
   await db.transaction(async (tx) => {
     await repository.ensureHub(tx, hubId)

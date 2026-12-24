@@ -56,7 +56,7 @@ function drawIconOrFallback(
     return
   }
 
-  // A disk in the entity's colour, with a soft inner light, while its art loads or is missing.
+  // A disk in the entity's colour while its art loads or is missing.
   if (typeof context.createRadialGradient === 'function') {
     const gradient = context.createRadialGradient(x - size / 10, y - size / 10, 0, x, y, size / 3)
     gradient.addColorStop(0, 'rgba(255, 255, 255, 0.55)')
@@ -121,7 +121,7 @@ export function drawEntity(
     context.lineWidth = selectionStyle.lineWidth
     context.beginPath()
     context.arc(x, y, radius, 0, Math.PI * 2)
-    // Four short ticks outside the ring, like a targeting reticle, in the same stroke.
+    // Four short ticks outside the ring, like a targeting reticle.
     for (let quarter = 0; quarter < 4; quarter += 1) {
       const angle = (quarter * Math.PI) / 2 - Math.PI / 4
       context.moveTo(x + Math.cos(angle) * (radius + 4), y + Math.sin(angle) * (radius + 4))
@@ -191,28 +191,17 @@ export function drawMiningOperationOverlays(
   }
 }
 
-/** The colours of a craft drawn on its route: the dashed route line and the craft's dot. */
 export type CraftColors = {
   route: string
   craft: string
 }
 
-/** The colours of a mining rig. */
 const RIG_COLORS: CraftColors = {
   route: 'rgba(110, 168, 255, 0.45)',
   craft: 'rgba(129, 231, 237, 0.95)',
 }
 
-/**
- * Draws a craft away from the station, such as a mining rig or a freighter: the dashed line of its
- * route and a dot where it is. All points are in screen pixels.
- *
- * @param context The 2D context of the map canvas.
- * @param routeStart One end of the route, the station.
- * @param routeEnd The other end of the route, the destination.
- * @param craft Where the craft is.
- * @param colors The colours of the route and of the craft.
- */
+/** All points are in screen pixels. */
 export function drawCraftOnRoute(
   context: CanvasRenderingContext2D,
   routeStart: { x: number; y: number },
@@ -230,7 +219,7 @@ export function drawCraftOnRoute(
   context.stroke()
   context.restore()
 
-  // A short fading trail behind the craft, along its heading, then the craft as a glowing dot.
+  // A short fading trail behind the craft, then the craft as a glowing dot.
   const towardEnd = Math.hypot(routeEnd.x - craft.x, routeEnd.y - craft.y)
   const towardStart = Math.hypot(routeStart.x - craft.x, routeStart.y - craft.y)
   const from = towardEnd >= towardStart ? routeStart : routeEnd

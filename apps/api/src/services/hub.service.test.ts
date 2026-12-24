@@ -14,18 +14,13 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { getHubMarketForPlayer } from './hub.service.js'
 
-/**
- * The hub step of the world bootstrap on the real database (`bootstrapHubs` with the Drizzle
- * ports), with the stocks moved by trades in between, and the read model behind `GET /v1/hubs`.
- */
-
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const T0 = new Date('2026-12-15T10:00:00.000Z')
 const T1 = new Date('2026-12-15T12:00:00.000Z')
 const HUB_ID = 'ares_depot'
 const RESOURCE_ID = 'water'
 
-/** Every row of the hub state, in a stable order. */
+/** In a stable order. */
 async function snapshotHubState() {
   return {
     hubs: await db.select().from(hubs).orderBy(asc(hubs.id)),

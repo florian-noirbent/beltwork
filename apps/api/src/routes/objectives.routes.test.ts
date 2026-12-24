@@ -8,7 +8,7 @@ import { buildTestServer } from '../test/testServer.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** Build time of life support at level 1 (`base_build_time_sec` of gameconfig/buildings.json). */
+/** `base_build_time_sec` of `gameconfig/buildings.json`. */
 const LIFE_SUPPORT_DURATION_MS = 140_000
 
 describe('objective routes', () => {

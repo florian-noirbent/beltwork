@@ -16,14 +16,12 @@ function formatCredits(credits: number): string {
 const rowClassName =
   'grid grid-cols-[4rem_1fr_auto] items-center gap-3 rounded-lg px-2 py-1.5 transition-colors duration-150'
 
-/** The medal of the first three ranks: brass, silver and bronze. */
 const medalClassNames: Record<number, string> = {
   1: 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-300/50 shadow-[0_0_12px_rgb(242_182_94/0.35)]',
   2: 'bg-slate-300/15 text-slate-100 ring-1 ring-slate-200/40',
   3: 'bg-amber-700/30 text-amber-200 ring-1 ring-amber-600/50',
 }
 
-/** One row of the board. */
 function BoardRow({
   rank,
   name,
@@ -51,7 +49,6 @@ function BoardRow({
   )
 }
 
-/** The parts of the player's net worth. */
 function OwnBreakdown({ own }: { own: OwnNetWorthEntry }) {
   const parts: Array<[string, number]> = [
     ['Credits (wallet and in transit)', own.credits],
@@ -77,7 +74,6 @@ function OwnBreakdown({ own }: { own: OwnNetWorthEntry }) {
   )
 }
 
-/** The board: the top rows, then the player's own row when it is below them. */
 function Board({ board }: { board: NetWorthLeaderboardResponse }) {
   if (board.entries.length === 0) {
     return <EmptyState>No station is on the board yet.</EmptyState>
@@ -112,12 +108,8 @@ function Board({ board }: { board: NetWorthLeaderboardResponse }) {
 }
 
 /**
- * Route `/leaderboard`: every commander ranked by net worth (ADR-0012), the top of the board and
- * the player's own row, with the parts of the player's net worth. Values are counted at the base
- * value of each resource, never at hub prices. Each load reads the net worth the server stored at
- * the last settle of every station; the page loads the board when it opens and on "Refresh".
- *
- * @returns The page.
+ * Route `/leaderboard` (ADR-0012). The net worth is the one stored at the last settle of each
+ * station.
  */
 export function LeaderboardPage() {
   const { state, reload } = useLeaderboard()

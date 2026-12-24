@@ -6,7 +6,6 @@ import { createChatLog, type ChatLog } from './chatLog'
 vi.mock('./api', () => ({ fetchChatMessages: vi.fn() }))
 
 const PAGE_SIZE = 3
-/** The ids of the messages the API holds. */
 let stored: number[] = []
 
 function message(id: number): ChatMessage {
@@ -19,7 +18,7 @@ function message(id: number): ChatMessage {
   }
 }
 
-/** Answers like the API, with pages of `PAGE_SIZE`. */
+/** With pages of `PAGE_SIZE`. */
 function answer(position: ChatPagePosition): Promise<ChatMessagesResponse> {
   const isForward = position !== null && 'after' in position
   const matching = stored.filter((id) =>
@@ -32,7 +31,6 @@ function answer(position: ChatPagePosition): Promise<ChatMessagesResponse> {
   })
 }
 
-/** The ids of the messages a log holds. */
 const idsOf = (log: ChatLog) => log.getSnapshot()?.messages.map(({ id }) => id)
 
 describe('createChatLog', () => {

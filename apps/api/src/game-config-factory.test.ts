@@ -14,10 +14,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { loadApiGameConfig } from './game-config.js'
 
 /**
- * The factory rules of `@beltwork/domain` built from the repository's `gameconfig/`. The domain
- * tests use fixed copies of the factory values, because the domain may not load the config. These
- * tests read the real files: a config change that the rules cannot work with, or that moves the
- * numbers of the worked examples of ADR-0006, fails here.
+ * The factory rules of `@beltwork/domain` on the real `gameconfig/`: the domain tests use fixed
+ * copies, so a config change that moves the numbers of the worked examples of ADR-0006 fails here.
  */
 describe('factory rules on the repository config', () => {
   let catalog: GameCatalog
@@ -126,8 +124,8 @@ describe('factory rules on the repository config', () => {
     // radiators, so a floor of 1 keeps its cycles at full speed (ADR-0007, section 7).
     const fullSpeed: StationRules = { ...rules, efficiencyFloorPermille: 1000 }
     const started = runStartPass(placed, fullSpeed).state
-    // Metal Plating lasts 120 seconds since the balancing pass (P7-12), twice the record's 60: a
-    // cycle at level 3 lasts ceil(120 000 / 1.2544) = 95 664 ms, and the fourth ends 382 656 ms in.
+    // Metal Plating lasts 120 seconds since the balancing pass, twice the record's 60: a cycle at
+    // level 3 lasts ceil(120 000 / 1.2544) = 95 664 ms, and the fourth ends 382 656 ms in.
     const blockedAt = Date.parse('2027-01-04T10:06:22.656Z')
 
     const { state } = simulateStation(started, start, blockedAt, fullSpeed)
@@ -141,10 +139,9 @@ describe('factory rules on the repository config', () => {
     })
   })
 
-  // The journal summarises the waits of a factory that a slower one feeds because each wait falls
-  // within the hold of its condition record (roadmap item `P4-07`, ADR-0007, section 9). That
-  // holds while every cycle, at the slowest speed of its building and at the efficiency floor, is
-  // shorter than the hold, which is a constant of the domain and not a value of the config.
+  // The journal summarises the waits of a factory because each wait falls within the hold of its
+  // condition record (ADR-0007, section 9). That needs every cycle, at its slowest, to be shorter
+  // than the hold.
   it('runs every cycle at the efficiency floor in less than the condition hold', () => {
     for (const blueprint of rules.blueprints.values()) {
       const building = rules.factoryBuildings.get(blueprint.buildingType)

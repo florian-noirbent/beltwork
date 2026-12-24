@@ -4,7 +4,6 @@ import { incomingUnits, inventoryOf, type GameView } from '../game/view.js'
 import { miningOptions } from '../game/mining.js'
 import { hoursAndMinutes, unitList, utcMinute } from './text.js'
 
-/** The station as a few lines: levels, stock, storage, constraints, rigs, factories, freighters. */
 export function stationSummary(view: GameView): string {
   const { station, wallet, trips, hubs } = view
   const { status } = station
@@ -41,7 +40,6 @@ export function stationSummary(view: GameView): string {
   ].join('\n')
 }
 
-/** What the next level of every building costs, and how long it takes. */
 export function nextLevels(view: GameView, rules: GameRules): string {
   return rules.catalog.config.buildings.buildings
     .filter((building) => building.enabled)
@@ -58,7 +56,7 @@ export function nextLevels(view: GameView, rules: GameRules): string {
     .join('\n')
 }
 
-/** The scanned asteroids in range, by kind, with the shortest rig trip to each kind. */
+/** By kind, with the shortest rig trip to each. */
 export function asteroidSummary(view: GameView): string {
   const kinds = new Map<string, { count: number; units: number; shortestMs: number }>()
   for (const { asteroid, trip } of miningOptions(view)) {
@@ -77,7 +75,6 @@ export function asteroidSummary(view: GameView): string {
   return lines.length === 0 ? 'none scanned yet' : lines.join('\n')
 }
 
-/** The hubs with the prices of every good. */
 export function marketSummary(view: GameView): string {
   return view.hubs.hubs
     .flatMap((hub) => [
@@ -94,7 +91,6 @@ export function marketSummary(view: GameView): string {
     .join('\n')
 }
 
-/** The contract week: the cycler's reach from the station, and every contract's progress. */
 export function contractSummary(view: GameView): string {
   const { contracts } = view
   if (contracts === null) {

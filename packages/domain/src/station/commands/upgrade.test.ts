@@ -8,7 +8,7 @@ import { assertStationState, type StationBuildingState, type StationState } from
 import type { BuildingConstruction } from './build.js'
 import { upgradeStationBuilding } from './upgrade.js'
 
-// The storage, life support and refinery of gameconfig/buildings.json.
+// From gameconfig/buildings.json.
 const storageDefinition: BuildingConstruction = {
   max_level: 12,
   unlock_prereqs: { buildings_required: [] },
@@ -78,7 +78,7 @@ const station: StationState = {
   transitCredits: 0,
 }
 
-/** The refusal code of a result, or `null` when it succeeded. */
+/** `null` when the command succeeded. */
 function refusalCode(result: ReturnType<typeof upgradeStationBuilding>): string | null {
   return result.ok ? null : result.refusal.code
 }
@@ -215,7 +215,7 @@ describe('upgradeStationBuilding', () => {
       unlock_prereqs: { buildings_required: ['life_support:2'] },
     })
 
-    // The prerequisite comes before the life support gate (P4-05), which refuses level 2 too.
+    // The prerequisite comes before the life support gate, which refuses level 2 too.
     expect(
       upgradeStationBuilding(
         { ...station, buildings: [storage, lifeSupport, refinery] },

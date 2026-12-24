@@ -7,14 +7,8 @@ function digest(value: string): Buffer {
 }
 
 /**
- * Decides whether a scrape of a metrics endpoint may read the metrics. With no token configured
- * (`METRICS_TOKEN` unset, which only development and test allow) every scrape may. Otherwise the
- * request must send `Authorization: Bearer <token>`. The comparison takes the same time whatever
- * the sent value, so it does not reveal the token a character at a time.
- *
- * @param authorization The `Authorization` header of the request, if any.
- * @param token The configured `METRICS_TOKEN`, if any.
- * @returns `true` when the scrape is allowed.
+ * Without a configured token every scrape may. The comparison takes the same time whatever the sent
+ * value.
  */
 export function isAuthorizedScrape(
   authorization: string | undefined,

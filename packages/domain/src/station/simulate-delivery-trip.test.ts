@@ -14,14 +14,13 @@ import { simulateStation } from './simulate.js'
 import { isTradeTripActive, type StationState } from './state.js'
 
 /**
- * The two steps of a delivery trip in the simulation (ADR-0011, section 7): at `arriveAt` the
- * reward left in transit moves to the wallet, and at `returnAt` the freighter is home, empty, and
- * free. Both instants are the stored values of the commit: the outbound leg met a moving cycler,
- * so the two legs differ, and the settle never computes either of them.
+ * At `arriveAt` the reward left in transit moves to the wallet, and at `returnAt` the freighter is
+ * home, empty, and free (ADR-0011, section 7). Both instants are stored at the commit, and the two
+ * legs differ.
  */
 
 const START = Date.UTC(2027, 0, 6, 12)
-/** The legs of ADR-0011, section 14, with the return leg shortened so that the two differ. */
+/** ADR-0011, section 14, with the return leg shortened so that the two differ. */
 const OUT_MS = 204_075
 const BACK_MS = 150_000
 const WALLET = 10_000

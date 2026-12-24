@@ -1,28 +1,17 @@
 import type { ApiErrorDetail, RouteContract, RouteInputs } from '@beltwork/contracts'
 import type { z } from 'zod'
 
-/** Result of validating the request inputs of a route against its contract. */
 type InputParseResult<Output> =
   { success: true; data: Output } | { success: false; details: ApiErrorDetail[] }
 
-/**
- * The inputs a contract can declare, in the order they are validated. The `details` of a
- * `400 invalid_payload` list the issues of each invalid input in this order.
- */
+/** The order of validation, and of the issues in the `details` of a `400 invalid_payload`. */
 const ROUTE_INPUT_ORDER = ['params', 'query', 'body'] as const
 
-/** Raw inputs of a request, as Fastify parsed them. */
 type RawRequestInputs = Record<(typeof ROUTE_INPUT_ORDER)[number], unknown>
 
 /**
- * Validates the inputs a route contract declares (path parameters, then query, then body) with
- * the contract's schemas. Every declared input is checked, so the issues of all invalid inputs
- * are reported together. An input the contract does not declare is left out (`undefined`), even
- * when the client sent one.
- *
- * @param route Contract of the route.
- * @param request Raw inputs of the request.
- * @returns The parsed inputs, or the issues of every invalid input as error details.
+ * Checks every declared input, so all issues are reported together. An input the contract does not
+ * declare is `undefined`, even when the client sent one.
  */
 export function parseRouteInputs<Route extends RouteContract>(
   route: Route,
@@ -53,13 +42,7 @@ export function parseRouteInputs<Route extends RouteContract>(
   return { success: true, data: inputs as RouteInputs<Route> }
 }
 
-/**
- * Turns Zod issues into error details. Issues keep every key and their key order; only symbol
- * path segments, which JSON cannot carry, are written as strings.
- *
- * @param issues Issues of a failed parse.
- * @returns Details for the error envelope.
- */
+/** Symbol path segments, which JSON cannot carry, are written as strings. */
 export function toErrorDetails(issues: readonly z.core.$ZodIssue[]): ApiErrorDetail[] {
   return issues.map((issue) => ({
     ...issue,

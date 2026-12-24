@@ -31,13 +31,9 @@ import { readStationSnapshot } from './station.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 import type { AppServices } from '../types/api.js'
 
-/**
- * Time after its launch within which a recalled rig is home at once, with nothing mined
- * (`recallMiningOperation` of `@beltwork/domain`).
- */
+/** Within this time after its launch, a recalled rig is home at once with nothing mined. */
 export const IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS = 10_000
 
-/** Failure of a mining command, answered by the error handler with its code. */
 class MiningOperationError extends ApiError<
   | 'station_not_found'
   | 'asteroid_not_found'
@@ -59,27 +55,15 @@ type RecallMiningOperationInput = {
 }
 
 /**
- * A mining command in the settle sequence (`StationCommandPreparation`): its preparation reads and
- * locks the asteroid, its command decides with a transition of `@beltwork/domain` and changes the
- * station's operations, and `decided` then gives that transition, whose asteroid change the
- * caller writes after the settle. The transition is kept here between the command and that write,
- * since the settle returns only the station.
+ * A mining command in the settle sequence. `decided` gives the transition that the command chose,
+ * whose asteroid change the caller writes after the settle, since the settle returns only the
+ * station.
  */
 type MiningCommand = {
   readonly prepareCommand: StationCommandPreparation<Tx>
-  /**
-   * The transition the command decided.
-   *
-   * @throws Error when the command has not run, which is a bug of the caller.
-   */
   readonly decided: () => MiningTransition
 }
 
-/**
- * Holds the transition a mining command decides, for the write after the settle.
- *
- * @returns A setter for the command and the reader of `MiningCommand.decided`.
- */
 function decisionHolder(): {
   readonly decide: (transition: MiningTransition) => void
   readonly decided: () => MiningTransition
@@ -98,19 +82,7 @@ function decisionHolder(): {
   }
 }
 
-/**
- * The launch command (ADR-0010): its preparation locks the asteroid (after the station, in the
- * lock order of ADR-0003, section 5) and reads it with the player's scan of it; its command calls
- * `launchMiningOperation` at the settle instant and adds the new operation to the station, or
- * throws the refusal. The launch fixes the rig's cargo from the docks'
- * level, and the operation's mining rate from the rig, the docks' rate
- * multiplier at their level when the command runs, and the yield multiplier of the asteroid's
- * template (roadmap item `P5-02`).
- *
- * @param services Application services, for the rig, the catalog and the station rules.
- * @param asteroidId Asteroid to mine.
- * @returns The command.
- */
+/** Its preparation locks the asteroid after the station (ADR-0003, section 5). */
 function launchCommand(services: AppServices, asteroidId: string): MiningCommand {
   const decision = decisionHolder()
   return {
@@ -154,16 +126,6 @@ function launchCommand(services: AppServices, asteroidId: string): MiningCommand
   }
 }
 
-/**
- * The recall command (ADR-0010): its preparation finds the operation among the settled station's
- * active ones, in which every phase that ended before the recall has ended, at its own instant,
- * and locks and reads its asteroid when the rig can be recalled; its command calls
- * `recallMiningOperation` at the settle instant and replaces the operation, or throws the
- * refusal.
- *
- * @param operationId Operation to recall.
- * @returns The command.
- */
 function recallCommand(operationId: string): MiningCommand {
   const decision = decisionHolder()
   return {
@@ -204,21 +166,9 @@ function recallCommand(operationId: string): MiningCommand {
 }
 
 /**
- * Runs a mining command on the player's station: settles the station at the clock time under its
- * lock, so every phase end due by then is applied first (roadmap item `P5-09`), runs the command
- * in the settle and saves the station with its operations, then writes the units the command moved
- * on the asteroid and the player's scan of it, asks for a belt top-up at the command's instant
- * when a launch took the asteroid's last units (`requestAsteroidBeltTopUp`, roadmap item
- * `P5-04`), and reads the snapshot, all in one transaction. A refused command rolls the settle
- * back with it.
- *
- * @param services Application services.
- * @param playerId Owner of the station.
- * @param command The launch or the recall.
- * @param idempotency The idempotency key of the request, or `null`. A request repeated with the
- *   same key answers with the stored snapshot of the first (`settleStationOfPlayerIdempotently`).
- * @returns The snapshot after the command.
- * @throws MiningOperationError when the player has no station, or the command is refused.
+ * Settles the station, runs the command, writes the asteroid and the player's scan, and reads the
+ * snapshot in one transaction. A launch that took the asteroid's last units also asks for a belt
+ * top-up.
  */
 async function runMiningCommand(
   services: AppServices,
@@ -266,28 +216,8 @@ async function runMiningCommand(
 }
 
 /**
- * Launches a mining rig from the player's station (`POST /v1/mining/operations`) with the launch
- * command (`launchCommand`, `runMiningCommand`): the new operation reserves its haul on the
- * asteroid (ADR-0010) and joins the station, whose simulation then ends its phases. Two stations
- * that launch at one asteroid at once queue on the asteroid's lock, so the second reserves from
- * what the first left. The launch needs the player's scan of the asteroid (decision D18), which it
- * then refreshes with the units it saw. It is refused while the settled station is over its
- * storage capacity (ADR-0007, section 8), and, while the config check
- * `station_constraints.launch_power_check` is on, when its generation is below the draw of its
- * buildings other than the factories with the new rig away (ADR-0007, section 10). Rigs already out
- * are never stopped by either, and their cargo arrives in full.
- *
- * @param services Application services.
- * @param playerId Owner of the station.
- * @param input Asteroid to mine.
- * @param idempotency The idempotency key of the request, or `null`. A launch repeated with the same
- *   key sends no second rig: it answers with the stored snapshot of the first.
- * @returns The snapshot after the launch.
- * @throws MiningOperationError when the player has no station or no free rig, the asteroid is
- *   missing (`asteroid_not_found`), the player has never scanned it (`scan_required`, decision
- *   D18), it has no unreserved unit left (`asteroid_exhausted`), the
- *   station is over capacity (`storage_full`), or its power cannot carry the new rig
- *   (`insufficient_power`).
+ * The launch reserves its haul on the asteroid (ADR-0010). Two stations that launch at one asteroid
+ * queue on its lock, so the second reserves from what the first left.
  */
 export function startMiningOperationForPlayer(
   services: AppServices,
@@ -304,20 +234,8 @@ export function startMiningOperationForPlayer(
 }
 
 /**
- * Recalls a mining rig of the player's station (`PATCH /v1/mining/operations/:operationId`) with
- * the recall command (`recallCommand`, `runMiningCommand`). The settle first ends every phase that
- * was due, so a rig past its arrival is recalled while mining, with the units it mined, however
- * late the worker is; the units it has not mined go back to the asteroid (ADR-0010).
- *
- * @param services Application services.
- * @param playerId Owner of the station.
- * @param input Operation to recall.
- * @param idempotency The idempotency key of the request, or `null`. A recall repeated with the same
- *   key answers with the stored snapshot of the first.
- * @returns The snapshot after the recall.
- * @throws MiningOperationError when the player has no station, the operation is not one of its
- *   active operations (also when it came home before the recall), is already returning, or its
- *   asteroid is gone.
+ * The settle first ends every phase that was due, so the recall is right however late the worker
+ * is. The units not mined go back to the asteroid (ADR-0010).
  */
 export function recallMiningOperationForPlayer(
   services: AppServices,

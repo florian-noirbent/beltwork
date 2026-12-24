@@ -29,12 +29,12 @@ import {
   resourcesConfigSchema,
 } from './resources.js'
 
-/** A fresh copy of one real config file, as parsed JSON, for building broken variants. */
+/** A fresh copy, as parsed JSON, for building broken variants. */
 function realFile(key: keyof typeof GAME_CONFIG_FILES): object {
   return readRealRawConfig()[key] as object
 }
 
-/** Validates `value` and returns each issue as `path: message`. Empty when valid. */
+/** Each issue as `path: message`. Empty when valid. */
 function issuesOf(schema: z.ZodType, value: unknown): string[] {
   const result = schema.safeParse(value)
   return result.success
@@ -666,7 +666,7 @@ describe('asteroidsConfigSchema', () => {
 })
 
 describe('hubsConfigSchema', () => {
-  /** Path of the commodity at `commodityIndex` of the first hub, plus `rest`. */
+  /** In the first hub. */
   const commodityPath = (commodityIndex: number, ...rest: PropertyKey[]): PropertyKey[] => [
     'hubs',
     0,

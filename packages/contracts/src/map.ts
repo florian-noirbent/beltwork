@@ -17,7 +17,6 @@ import {
 import { hubOperatorSchema } from './hub.js'
 import type { RouteContract } from './route.js'
 
-/** Rectangle that contains every station, hub and asteroid, in map units. */
 const worldBoundsSchema = z.strictObject({
   min_x: z.number(),
   max_x: z.number(),
@@ -25,22 +24,14 @@ const worldBoundsSchema = z.strictObject({
   max_y: z.number(),
 })
 
-/**
- * One integer map coordinate written in a query string, such as `-120`. It must fit a 32-bit
- * signed integer (`coordinateSchema`).
- */
+/** In a query string. It must fit a 32-bit signed integer. */
 const coordinateTokenSchema = z
   .string()
   .regex(/^-?\d+$/, 'Expected an integer coordinate')
   .transform(Number)
   .pipe(coordinateSchema)
 
-/**
- * `bbox` query parameter of `GET /v1/map`: `min_x,min_y,max_x,max_y`, four integer map
- * coordinates separated by commas, such as `bbox=0,0,2500,2500`. It parses to a rectangle with the
- * keys of `world_bounds`. Each minimum must be at most its maximum. The bounds are inclusive: a
- * point on an edge is inside.
- */
+/** `min_x,min_y,max_x,max_y`, edges included, such as `bbox=0,0,2500,2500`. */
 const mapBoundingBoxSchema = singleQueryValueSchema
   .pipe(z.string().transform((rawValue) => rawValue.split(',')))
   .pipe(
@@ -58,20 +49,12 @@ const mapBoundingBoxSchema = singleQueryValueSchema
 
 export type MapBoundingBox = z.output<typeof mapBoundingBoxSchema>
 
-/**
- * `GET /v1/map` query string. `bbox` (`mapBoundingBoxSchema`) is optional and may be given at most
- * once. With it, the map holds only the stations, hubs and asteroids inside the box; without it, the
- * whole world.
- */
+/** Without `bbox`, the map holds the whole world. */
 export const mapQuerySchema = z.object({
   bbox: mapBoundingBoxSchema.optional(),
 })
 
-/**
- * A station on the map. `name` is the owner's display name. `tier` is the station's visual tier
- * (`station_tiers` of `gameconfig/buildings.json`), from the sum of its built building levels,
- * which picks the image the map draws. It is cosmetic: there is no station level (ADR-0005).
- */
+/** `tier` is the visual tier of the station, which picks its image. */
 export const mapStationSchema = z.strictObject({
   id: entityIdSchema,
   x: coordinateSchema,
@@ -82,10 +65,6 @@ export const mapStationSchema = z.strictObject({
 
 export type MapStation = z.infer<typeof mapStationSchema>
 
-/**
- * A trading hub on the map (decision D10): its id, name, operator and position, from
- * `gameconfig/hubs.json`. Its stocks and prices are not on the map: `GET /v1/hubs` serves them.
- */
 export const mapHubSchema = z.strictObject({
   id: z.string(),
   name: z.string(),
@@ -96,11 +75,7 @@ export const mapHubSchema = z.strictObject({
 
 export type MapHub = z.infer<typeof mapHubSchema>
 
-/**
- * An asteroid the player has never scanned: position only. `in_scan_range` (on both variants) is
- * `true` when the asteroid lies within the reader's scan area (`scan_area` of the map body), so
- * that `POST /v1/asteroids/:id/scan` would not refuse it with `out_of_range`.
- */
+/** `in_scan_range` tells whether a scan would be refused with `out_of_range`. */
 export const unscannedMapAsteroidSchema = z.strictObject({
   id: entityIdSchema,
   x: coordinateSchema,
@@ -110,9 +85,8 @@ export const unscannedMapAsteroidSchema = z.strictObject({
 })
 
 /**
- * An asteroid the player has scanned, with what the scan revealed. `scanned_remaining_units` is
- * the amount at scan time, not the live amount. `name`, `yield_multiplier` and `composition` come
- * from the asteroid template; they are left out when the template is no longer in the config.
+ * `scanned_remaining_units` is the amount at scan time. The template fields are left out when the
+ * config no longer has the template.
  */
 export const scannedMapAsteroidSchema = z.strictObject({
   id: entityIdSchema,
@@ -128,7 +102,6 @@ export const scannedMapAsteroidSchema = z.strictObject({
   scanned_at: isoDateTimeSchema,
 })
 
-/** An asteroid on the map, told apart by `is_scanned`. */
 const mapAsteroidSchema = z.discriminatedUnion('is_scanned', [
   unscannedMapAsteroidSchema,
   scannedMapAsteroidSchema,
@@ -136,11 +109,7 @@ const mapAsteroidSchema = z.discriminatedUnion('is_scanned', [
 
 export type MapAsteroid = z.infer<typeof mapAsteroidSchema>
 
-/**
- * Where the reader's station can scan (decision D18): the disk of radius `range_units` around the
- * station at (`x`, `y`), its edge included. The range is the scanner's range stat at the level the
- * station had when it was last settled.
- */
+/** A disk around the station, edge included. */
 const mapScanAreaSchema = z.strictObject({
   x: coordinateSchema,
   y: coordinateSchema,
@@ -150,11 +119,8 @@ const mapScanAreaSchema = z.strictObject({
 export type MapScanArea = z.infer<typeof mapScanAreaSchema>
 
 /**
- * The Aldrin Cycler of the current contract week (ADR-0011, section 2): the id of its week, the
- * week's `opens_at` and `closes_at`, and its stored path. The body holds no position: the cycler
- * is at `path.entry` at `opens_at`, at `path.exit` at `closes_at` and moves in a straight line at
- * constant speed in between, so a client computes where it is at any instant with
- * `cyclerPosition` of `@beltwork/domain`.
+ * The cycler of the current contract week. A client computes its position with `cyclerPosition` of
+ * `@beltwork/domain`.
  */
 const mapCyclerSchema = z.strictObject({
   week_id: entityIdSchema,
@@ -166,15 +132,8 @@ const mapCyclerSchema = z.strictObject({
 export type MapCycler = z.infer<typeof mapCyclerSchema>
 
 /**
- * `GET /v1/map` body. `world_bounds` is always the whole world. `stations`, `hubs` and `asteroids`
- * hold every station, every configured hub (in the order of `gameconfig/hubs.json`) and every
- * asteroid that the map shows (not depleted, or depleted while a rig still works it), or only those
- * inside the `bbox` of the query when it is given. `scan_area` is the
- * reader's scan area, which the `bbox` does not cut, or `null` when the reader has no station or
- * no built scanner, in which case no asteroid is `in_scan_range`. `cycler` is the cycler of the
- * week that contains the request's clock time, which the `bbox` does not cut either; it is `null`
- * only when that week has no row and a later week has one, which only a server whose clock is
- * behind another's can meet.
+ * `bbox` filters `stations`, `hubs` and `asteroids` only. `scan_area` is `null` without a station
+ * or a built scanner. `cycler` is `null` only when the clock of this server is behind another's.
  */
 export const mapSnapshotResponseSchema = z.strictObject({
   world_bounds: worldBoundsSchema,
@@ -192,7 +151,6 @@ const asteroidParamsSchema = z.object({
   id: requestUuidSchema,
 })
 
-/** `POST /v1/asteroids/:id/scan` body: the stored scan snapshot. */
 const asteroidScanResponseSchema = z.strictObject({
   scanned: z.literal(true),
   asteroid_id: entityIdSchema,

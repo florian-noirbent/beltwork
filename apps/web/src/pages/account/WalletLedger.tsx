@@ -11,10 +11,8 @@ import { formatEntryTime, formatSignedCredits } from './ledgerFormat'
 import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 
 /**
- * The wallet section of the account page (roadmap item `P7-05`): the balances and the ledger
- * entries of the player's wallet and transit accounts, newest first, a page at a time. The list
- * loads its first page again when the balances change, so an entry written by a freighter's
- * arrival shows at the top.
+ * The list loads its first page again when the balances change, so an entry written by a
+ * freighter's arrival shows at the top.
  */
 export function WalletLedger() {
   const { wallet } = useWallet()
@@ -43,7 +41,6 @@ export function WalletLedger() {
   )
 }
 
-/** The states of the ledger list and its entries. */
 function LedgerBody({ ledger }: { ledger: ReturnType<typeof useWalletEntries> }) {
   if (ledger.status === 'loading') {
     return <LoadingState>Loading the ledger...</LoadingState>

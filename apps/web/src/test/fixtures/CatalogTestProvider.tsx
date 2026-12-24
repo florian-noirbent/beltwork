@@ -5,13 +5,10 @@ import { buildTestCatalog } from './catalog'
 
 type CatalogTestProviderProps = {
   children: ReactNode
-  /** The catalog to provide. Defaults to `buildTestCatalog()`. */
+  /** `buildTestCatalog` by default. */
   catalog?: Catalog
 }
 
-/**
- * Provides a ready catalog to `useCatalog`, without the request that `CatalogProvider` sends.
- */
 export function CatalogTestProvider({
   children,
   catalog = buildTestCatalog(),
