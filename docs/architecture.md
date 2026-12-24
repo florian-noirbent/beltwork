@@ -752,6 +752,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `TEST_CLOCK_ENABLED` (`true` or `false`, default `false`) gives the API the test clock of the
   end-to-end stack (section 4.10); it is refused in production and unless `RUN_WORKER_IN_PROCESS`
   resolves to `true`.
+  `DB_STATEMENT_TIMEOUT_MS` (default 30000), `DB_LOCK_TIMEOUT_MS` (10000),
+  `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` (30000) and `DB_CONNECTION_TIMEOUT_MS` (10000) limit the
+  shared database pool (section 4.14); `0` turns one off.
   `IDEMPOTENCY_KEY_RETENTION_HOURS` (a whole number of hours, default 24) is how long the response
   of an idempotent command is kept for its key (section 4.17).
   `LAST_SEEN_THROTTLE_SECONDS` (a whole number of seconds, default 300) is the least time between
@@ -924,7 +927,8 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   (a remote server, a Unix socket, no host) unless `--force` is given. `db:reset` prints the
   target database and host before dropping it. The API image does not contain it.
 - Commands, thin entry points in `src/scripts` over the functions above. `runScript`
-  (`scripts/run-script.ts`) gives each one the environment, the database and a catalog loader,
+  (`scripts/run-script.ts`) gives each one the environment, the database (a pool without the
+  timeouts of section 4.14, since a migration may run for long) and a catalog loader,
   prints its summary lines, closes the pool, and on failure prints the error and exits with code
   1:
 
@@ -1996,6 +2000,15 @@ also gives every new connection an `error` listener, for the time a transaction 
 and the pool discards the connection when it is released. `db/pool-errors.test.ts` terminates
 real backends, idle and checked out, and checks that the pool serves the next query.
 
+**Database timeouts.** The shared pool (`db/client.ts`) sets `statement_timeout`, `lock_timeout` and
+`idle_in_transaction_session_timeout` on its connections, and limits the wait for a connection
+(`DB_*_TIMEOUT_MS`), so a stuck statement, lock or transaction cannot hold the pool for ever. A
+timeout is a failed query: its transaction rolls back, a route answers `500 internal_error` with a
+log line, and an event handler is retried by the retry policy (section 4.10). An event that times
+out on the station lock, before it is claimed, counts no attempt and runs again at a later poll.
+The scripts, the `LISTEN` connection and the bots' leader lock use connections of their own, without
+these timeouts.
+
 ### 4.15 Ledger and Wallet
 
 Roadmap item `P6-02`, as decided in [ADR-0008](adr/0008-currency-and-ledger.md). Credits are whole
@@ -2502,9 +2515,9 @@ chat only when the stream opens or when that id shows that it missed a message.
 | Contracts | `packages/contracts/src/stream.ts`             | The route (`apiRoutes.stream.open`, a `stream` route on the `stream` budget), `streamEventSchemas` and `429 stream_limit_reached`.                                                                                                                                                                                                                                                                 |
 | Adapters  | `infra/live-update-channel.ts`                 | The channel `beltwork_live_updates`, its JSON payloads (`encodeLiveUpdate`, `decodeLiveUpdate`) and `notifyLiveUpdate`, a `pg_notify` in the caller's transaction. `DrizzleStationJournal.append` sends `journal` for the player; `postChatMessage` sends `chat` with the message.                                                                                                                 |
 | Adapters  | `infra/live-update-listener.ts`                | `PgLiveUpdateListener`: a dedicated `pg.Client`, outside the pool, that runs `LISTEN` when the first stream opens, hands each decoded notification on, and reports a lost connection once (`live_update_listener_lost`); the next opening connects again. It probes the connection with `SELECT 1` every `LIVE_UPDATE_LISTENER_PROBE_MS` (30 seconds), and a probe that fails or is late loses it. |
-| HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, their limits, the heartbeat that checks each session again, `journal` to the player's streams, `chat` to all, with `is_own` true for its author only.                                                                                                                       |
+| HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, by player, their limits, the one heartbeat timer that checks all sessions with one query, `journal` to the player's streams, `chat` to all, with `is_own` true for its author only.                                                                                         |
 | HTTP      | `http/server-sent-events.ts`                   | The wire format (`formatStreamEvent`, `formatStreamComment`, `formatStreamRetry`) and `sendEventStream`, which answers with the event stream headers.                                                                                                                                                                                                                                              |
-| Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSession`, then `LiveUpdateStreams.open`, with `findRequestSession` on the same cookie as the heartbeat's check.                                                                                                                                                                                                                                                          |
+| Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSession`, then `LiveUpdateStreams.open`.                                                                                                                                                                                                                                                                                                                                 |
 | Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` stops the polls of a feed while the stream is open (the world chat uses it) (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                                                      |
 
 **Delivery.** A notification is sent in the transaction of the write, so it is delivered when the
@@ -2515,10 +2528,11 @@ when its first stream opens, so the worker and most tests never do.
 **Lifecycle of a stream.** The route authenticates the cookie (`401`), the origin check and the
 `stream` rate-limit budget run before it (section 4.7), and `LiveUpdateStreams.open` refuses a
 stream over `STREAM_MAX_PER_PLAYER` or `STREAM_MAX_TOTAL` (`429 stream_limit_reached`). The stream
-starts with `retry: 5000` (`STREAM_RETRY_MS`). Every `STREAM_HEARTBEAT_MS` it sends a comment and
-checks the same cookie again with `findRequestSession`, which reads the session and records no
-connection of the player (a connection is a request of the browser, section 4.18); it
-closes when the session is gone or is another one, or when the check fails. It also closes when
+starts with `retry: 5000` (`STREAM_RETRY_MS`). Every `STREAM_HEARTBEAT_MS`, while any stream is
+open, one timer sends each stream a comment and checks all their sessions with one query
+(`findActiveSessionIds`), which records no connection of the player (a connection is a request of
+the browser, section 4.18). A stream closes when its session is revoked, expired or deleted, or when
+the check fails. It also closes when
 the browser leaves, when the listener loses its connection (the notifications sent meanwhile are
 lost, and the browser loads its data again when it opens a new stream), and when the server closes
 (`preClose`).

@@ -16,15 +16,14 @@ import { createTestLogger } from './testLogger.js'
  * token, and the live update streams connect only when a stream opens.
  */
 export function createTestServices(overrides: Partial<AppServices> = {}): AppServices {
+  const base = { db, logger: createTestLogger(), clock: createTestClock() }
   return {
-    db,
-    logger: createTestLogger(),
-    clock: createTestClock(),
+    ...base,
     testClock: null,
     env,
     ...createStationPorts(overrides.db ?? db),
     idempotencyKeys: new DrizzleIdempotencyKeys(),
-    liveUpdateStreams: createLiveUpdateStreams(env, createTestLogger()),
+    liveUpdateStreams: createLiveUpdateStreams(env, { ...base, ...overrides }),
     chatModerator: allowAllChatModerator,
     checkReadiness: () => Promise.resolve(),
     verifyGoogleIdToken: () => Promise.reject(new Error('invalid_google_token')),

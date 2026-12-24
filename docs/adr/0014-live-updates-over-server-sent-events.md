@@ -12,6 +12,9 @@ _Amended on 2026-12-23: the `chat` event carries its message (section 2),
 the `hub_prices` event is removed, since no page used it, and the contracts page no longer polls
 (section 6)._
 
+_Amended on 2026-12-24: one timer and one query serve the heartbeats and the session checks of all
+streams (section 5)._
+
 Decision D12 of the roadmap chose polling plus a due-time refresh for the MVP, behind one hook, so
 that the transport could change later, and named Server-Sent Events with PostgreSQL
 `LISTEN/NOTIFY` as the transport if push were added. The optional roadmap item `P8-10` adds that
@@ -109,10 +112,12 @@ fails, or does not answer within the same time, loses the connection like an err
 
 - **Session.** The route authenticates the session cookie before it opens a stream, like every
   route (`requireSession`, `401 unauthorized`), which also records the request as a connection of
-  the player. At every heartbeat (`STREAM_HEARTBEAT_MS`, default 25 seconds) the stream sends a
-  comment line and checks the same cookie again (`findRequestSession`); a stream whose session is
-  gone (logout, expiry) or was replaced by another session is closed. The heartbeat also keeps
-  proxies from closing an idle connection.
+  the player. One timer per process, which runs only while a stream is open, beats every
+  `STREAM_HEARTBEAT_MS` (default 25 seconds). It sends every stream a comment line, which keeps
+  proxies from closing an idle connection, and checks the sessions of all streams with one query
+  (`findActiveSessionIds`). A stream whose session is gone (logout, expiry) or was replaced by
+  another session is closed. A check that fails closes every stream it covered, since none may
+  outlive its session unchecked; the browsers open them again after the `retry:` delay.
 - **Presence.** The heartbeat's check reads the session and writes nothing: it does not record a
   connection of the player. A connection is an authenticated request of the browser (ADR-0011,
   section 4), and a heartbeat is the server's own timer. So the rule of `P8-02` holds unchanged
@@ -176,8 +181,8 @@ is open only while the page is visible, like the polls.
   next change.
 - Every API process holds one more database connection while any stream is open, and one open
   HTTP connection per visible tab. The limits of section 5 bound both.
-- The heartbeat reads the session of every open stream every 25 seconds, one indexed read each,
-  and writes nothing. An open stream alone does not make its player present. A visible market
+- The heartbeat reads the sessions of the open streams with one query every 25 seconds, and none
+  while no stream is open, and writes nothing. An open stream alone does not make its player present. A visible market
   page used to poll every ten seconds, which kept its player connected; it now sends a request
   only when it opens and when the player acts, so a player who watches a market for longer than
   `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` without acting is recorded as back from an absence at the

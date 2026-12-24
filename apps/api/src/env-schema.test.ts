@@ -390,6 +390,19 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('database timeouts', () => {
+    it('keeps the default of an empty variable, accepts 0 for none and refuses a negative', () => {
+      expect(parseEnv({ DB_LOCK_TIMEOUT_MS: '' })).toMatchObject({
+        DB_STATEMENT_TIMEOUT_MS: 30_000,
+        DB_LOCK_TIMEOUT_MS: 10_000,
+        DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: 30_000,
+        DB_CONNECTION_TIMEOUT_MS: 10_000,
+      })
+      expect(parseEnv({ DB_LOCK_TIMEOUT_MS: '0' }).DB_LOCK_TIMEOUT_MS).toBe(0)
+      expect(refusal({ DB_LOCK_TIMEOUT_MS: '-1' })).toMatch(/DB_LOCK_TIMEOUT_MS/)
+    })
+  })
+
   describe('IDEMPOTENCY_KEY_RETENTION_HOURS', () => {
     it('defaults to 24 hours and refuses zero and fractions', () => {
       expect(parseEnv({}).IDEMPOTENCY_KEY_RETENTION_HOURS).toBe(24)
