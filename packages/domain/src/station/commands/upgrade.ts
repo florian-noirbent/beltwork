@@ -35,7 +35,7 @@ import { debitCost, resourceShortfall } from './cost.js'
  * - `insufficient_resources`: the station holds less than the cost of the next level, with the
  *   units missing of each resource it lacks.
  */
-export type UpgradeRefusal =
+type UpgradeRefusal =
   | { readonly code: 'building_not_found' }
   | { readonly code: 'building_under_construction' }
   | { readonly code: 'building_already_upgrading' }
@@ -46,10 +46,10 @@ export type UpgradeRefusal =
  * The station rules that the upgrade command reads: which building types are factories, and the
  * life support gate that caps their level.
  */
-export type UpgradeRules = Pick<StationRules, 'factoryBuildings' | 'lifeSupport'>
+type UpgradeRules = Pick<StationRules, 'factoryBuildings' | 'lifeSupport'>
 
 /** An upgrade, or why it is refused. */
-export type UpgradeResult =
+type UpgradeResult =
   | {
       readonly ok: true
       /** The station with the running upgrade and the cost taken from its inventory. */

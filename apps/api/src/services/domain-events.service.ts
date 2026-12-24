@@ -20,7 +20,7 @@ import type {
 } from './domain-events/types.js'
 
 /** An event the agent may run, and the instant of its next attempt. */
-export type DomainEventDueRow = {
+type DomainEventDueRow = {
   id: string
   /** `next_attempt_at` after a failed attempt, otherwise `due_at`. */
   attemptAt: Date
@@ -39,7 +39,7 @@ export type DomainEventDueRow = {
 export type ProcessDomainEventResult =
   'processed' | 'not_due' | 'superseded' | 'retry_scheduled' | 'failed'
 
-export type ProcessDomainEventOptions = {
+type ProcessDomainEventOptions = {
   /** How a failing handler is retried. Defaults to `DEFAULT_DOMAIN_EVENT_RETRY_POLICY`. */
   retryPolicy?: DomainEventRetryPolicy
 }
@@ -58,18 +58,15 @@ const UNRUNNABLE_EVENT_LOG = {
 const attemptAtColumn = sql<Date>`coalesce(${domainEvents.nextAttemptAt}, ${domainEvents.dueAt})`
 
 /** The processing columns of an event row, as read without a lock or claimed. */
-type EventState = Pick<
-  ClaimedDomainEventRow,
-  'dueAt' | 'nextAttemptAt' | 'attempts' | 'processedAt' | 'failedAt'
->
+type EventState = Pick<ClaimedDomainEventRow, 'dueAt' | 'nextAttemptAt' | 'attempts' | 'failedAt'>
 
 function resolveHandlerRegistry(services: AppServices): DomainEventHandlerRegistry<AppServices> {
   return services.domainEventHandlers ?? {}
 }
 
-/** Whether the row still waits to be processed: not processed and not parked. */
+/** Whether the row still waits to be processed: not parked. */
 function isPending(event: EventState): boolean {
-  return event.processedAt === null && event.failedAt === null
+  return event.failedAt === null
 }
 
 function attemptAtOf(event: EventState): Date {
@@ -116,7 +113,6 @@ export async function prefetchDueEventsWindow(
     .where(
       and(
         inArray(domainEvents.eventType, eventTypes),
-        isNull(domainEvents.processedAt),
         isNull(domainEvents.failedAt),
         lte(attemptAtColumn, dueBefore),
       ),
@@ -382,7 +378,6 @@ async function attemptDomainEvent(
       dueAt: domainEvents.dueAt,
       nextAttemptAt: domainEvents.nextAttemptAt,
       attempts: domainEvents.attempts,
-      processedAt: domainEvents.processedAt,
       failedAt: domainEvents.failedAt,
     })
     .from(domainEvents)
@@ -478,13 +473,7 @@ export async function readDomainEventBacklog(services: AppServices): Promise<Dom
   const [due] = await services.db
     .select({ count: count(), oldest: min(attemptAtColumn).mapWith(domainEvents.dueAt) })
     .from(domainEvents)
-    .where(
-      and(
-        isNull(domainEvents.processedAt),
-        isNull(domainEvents.failedAt),
-        lte(attemptAtColumn, now),
-      ),
-    )
+    .where(and(isNull(domainEvents.failedAt), lte(attemptAtColumn, now)))
   const [failed] = await services.db
     .select({ count: count() })
     .from(domainEvents)

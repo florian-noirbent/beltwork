@@ -2,7 +2,7 @@ import type { FactoryBlockedReason, FactoryCycle, FactoryJob } from '../station/
 import type { StationBuildingState } from '../station/state.js'
 
 /** Optional fields of a test job. */
-export interface TestJobOptions {
+interface TestJobOptions {
   /** Cycles of a batch job, or `null` (the default) for a continuous job. */
   readonly targetCycles?: number | null
   readonly cyclesCompleted?: number

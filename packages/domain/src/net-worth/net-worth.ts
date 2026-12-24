@@ -22,7 +22,7 @@ export interface NetWorthValuation {
 }
 
 /** One building of a station, as stored. */
-export interface NetWorthBuilding {
+interface NetWorthBuilding {
   /** Building id in `buildings.json`. */
   readonly buildingType: string
   /** Built level: 0 while the building is under construction. */
@@ -199,14 +199,14 @@ export function netWorthCalculator(
 }
 
 /** One player on the net worth leaderboard, before ranking. */
-export interface NetWorthStanding {
+interface NetWorthStanding {
   readonly playerId: string
   /** Whole credits, at least 0. */
   readonly totalCredits: number
 }
 
 /** A standing with its rank, from 1. */
-export type RankedNetWorth<T extends NetWorthStanding> = T & { readonly rank: number }
+type RankedNetWorth<T extends NetWorthStanding> = T & { readonly rank: number }
 
 /**
  * Ranks players by net worth (ADR-0012, section 3): a larger net worth ranks higher, and players

@@ -13,14 +13,14 @@ import { expect } from 'vitest'
  */
 
 /** Anything that holds the test server. */
-export type TradeRequestTarget = { readonly app: FastifyInstance }
+type TradeRequestTarget = { readonly app: FastifyInstance }
 
 /**
  * A player who sends requests: the `cookie` of their session and, optionally, the IP address the
  * requests come from. The trade routes are rate-limited per address (the `trade` budget), so a
  * test that plays several clients gives each its own address, as real players have.
  */
-export type TradeRequestSender = { readonly cookie: string; readonly remoteAddress?: string }
+type TradeRequestSender = { readonly cookie: string; readonly remoteAddress?: string }
 
 /** The `remoteAddress` option of `inject` for a sender, or none for the default address. */
 function addressOf(sender: TradeRequestSender): { remoteAddress?: string } {

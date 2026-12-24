@@ -23,7 +23,7 @@ export type StationSprite = {
 }
 
 /** A lamp on an element: where it is on the image, and how it blinks. */
-export type SpriteLamp = {
+type SpriteLamp = {
   x: number
   y: number
   color: string
@@ -32,7 +32,7 @@ export type SpriteLamp = {
   duty: number
 }
 
-export type StationDecoration = StationSprite & {
+type StationDecoration = StationSprite & {
   id: string
   /** Where the element stands on the outer ring, in grid units. */
   position: { x: number; y: number }

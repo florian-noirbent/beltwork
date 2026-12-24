@@ -10,7 +10,7 @@ export const NET_WORTH_LEADERBOARD_TOP_SIZE = 50
  * One row of the net worth leaderboard (ADR-0012). Players with the same net worth share a rank,
  * and the next rank skips as many places ("1, 2, 2, 4"). The board shows display names only.
  */
-export const netWorthLeaderboardEntrySchema = z.strictObject({
+const netWorthLeaderboardEntrySchema = z.strictObject({
   /** From 1. */
   rank: z.int().positive(),
   display_name: z.string(),
@@ -20,8 +20,6 @@ export const netWorthLeaderboardEntrySchema = z.strictObject({
   is_own: z.boolean(),
 })
 
-export type NetWorthLeaderboardEntry = z.infer<typeof netWorthLeaderboardEntrySchema>
-
 /**
  * The caller's row with the parts of their net worth, in whole credits (ADR-0012, section 2):
  * `credits` (the wallet and the credits in transit), `inventory_credits` and
@@ -29,7 +27,7 @@ export type NetWorthLeaderboardEntry = z.infer<typeof netWorthLeaderboardEntrySc
  * at the `base_value_credits` of each resource) and `buildings_credits` (the construction cost of
  * every level of every building, at the same values).
  */
-export const ownNetWorthEntrySchema = z.strictObject({
+const ownNetWorthEntrySchema = z.strictObject({
   ...netWorthLeaderboardEntrySchema.omit({ is_own: true }).shape,
   credits: countSchema,
   inventory_credits: countSchema,

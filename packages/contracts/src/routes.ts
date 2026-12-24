@@ -40,7 +40,7 @@ export const apiRoutes = {
 } as const satisfies Record<string, Record<string, RouteContract>>
 
 /** Name of a route in `apiRoutes`, as `<area>.<route>`, for example `station.getStation`. */
-export type ApiRouteName = {
+type ApiRouteName = {
   [Area in keyof typeof apiRoutes]: `${Area & string}.${keyof (typeof apiRoutes)[Area] & string}`
 }[keyof typeof apiRoutes]
 

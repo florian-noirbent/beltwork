@@ -618,18 +618,18 @@ describe('DrizzleStationRepository', () => {
       async function seedOperations(): Promise<void> {
         await seedStations()
         await pool.query(
-          `insert into asteroid (id, template_id, x, y, remaining_units, seed)
-           values ($1, 'icy_rare', 10, 10, 600, 'a')`,
+          `insert into asteroid (id, template_id, x, y, remaining_units)
+           values ($1, 'icy_rare', 10, 10, 600)`,
           [ASTEROID_ID],
         )
         for (const operation of [flying, mining]) {
           await pool.query(
             `insert into mining_operations (id, station_id, asteroid_id, status, started_at,
-               phase_started_at, phase_finish_at, due_at, cargo_capacity, travel_ms,
+               phase_started_at, phase_finish_at, cargo_capacity, travel_ms,
                mining_rate_units_per_min, quantity, quantity_target,
                estimated_asteroid_remaining_units, asteroid_remaining_units_at_launch,
                created_at, updated_at)
-             values ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12, $13, $14, $5, $5)`,
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $5, $5)`,
             [
               operation.id,
               STATION_ID,
@@ -671,11 +671,10 @@ describe('DrizzleStationRepository', () => {
           status: string
           quantity: number
           return_reason: string | null
-          due_at: Date | null
           completed_at: Date | null
           updated_at: Date
         }>(
-          `select status, quantity, return_reason, due_at, completed_at, updated_at
+          `select status, quantity, return_reason, completed_at, updated_at
            from mining_operations where id = $1`,
           [id],
         )
@@ -716,7 +715,6 @@ describe('DrizzleStationRepository', () => {
           status: 'returning',
           quantity: 80,
           return_reason: 'asteroid_depleted',
-          due_at: new Date(settledAt + 60_000),
           completed_at: null,
           updated_at: new Date(settledAt),
         })
@@ -744,7 +742,6 @@ describe('DrizzleStationRepository', () => {
 
         expect(await operationRow(FLYING_ID)).toMatchObject({
           status: 'returning',
-          due_at: null,
           completed_at: new Date(returnedAt),
         })
         expect((await loadStation(STATION_ID))?.miningOperations).toEqual([mining])
@@ -769,7 +766,6 @@ describe('DrizzleStationRepository', () => {
         expect(changedRows(before, await operationVersions())).toEqual([OTHER_ID])
         expect(await operationRow(OTHER_ID)).toMatchObject({
           status: 'flying_to_destination',
-          due_at: new Date(LAST_SIMULATED_AT + 60_000),
           updated_at: new Date(LAST_SIMULATED_AT),
         })
         expect((await loadStation(STATION_ID))?.miningOperations).toEqual([

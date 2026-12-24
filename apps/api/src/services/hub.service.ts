@@ -14,7 +14,7 @@ import { DrizzleTransactions } from '../infra/transactions.js'
 import type { AppServices } from '../types/api.js'
 
 /** The ports of the hub use cases: those of the bootstrap and the reads of the hub history. */
-export type HubPorts = BootstrapHubsDeps<Tx> & { hubPriceHistory: HubPriceHistory<Tx> }
+type HubPorts = BootstrapHubsDeps<Tx> & { hubPriceHistory: HubPriceHistory<Tx> }
 
 /**
  * Builds the Drizzle adapters that the hub use cases of `application/hub` run on: transactions of

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { nonNegativeNumberSchema, positiveIntSchema, textSchema } from './common.js'
 
 /** Rectangle that holds every station, hub and asteroid, in world units. */
-export const worldBoundsSchema = z
+const worldBoundsSchema = z
   .strictObject({
     min_x: z.number().int(),
     max_x: z.number().int(),
@@ -18,7 +18,7 @@ export const worldBoundsSchema = z
     }
   })
 
-export const spawnConstraintsSchema = z.strictObject({
+const spawnConstraintsSchema = z.strictObject({
   /** Minimum distance between a new asteroid and any station. */
   min_station_to_asteroid_distance: nonNegativeNumberSchema,
   /** Minimum distance between two asteroids. */
@@ -30,7 +30,7 @@ export const spawnConstraintsSchema = z.strictObject({
   min_hub_distance: nonNegativeNumberSchema,
 })
 
-export const stationSpawnRulesSchema = z.strictObject({
+const stationSpawnRulesSchema = z.strictObject({
   mode: z.literal('random'),
   /** Minimum distance between a new station and existing stations. */
   avoid_overlap_radius: nonNegativeNumberSchema,
@@ -46,7 +46,7 @@ export const stationSpawnRulesSchema = z.strictObject({
  * When a station counts as inactive: it leaves the map and frees its place until its player
  * connects again.
  */
-export const inactiveStationsSchema = z.strictObject({
+const inactiveStationsSchema = z.strictObject({
   /** Days without a connection of the player after which their station is hidden. */
   hide_after_days: positiveIntSchema,
 })
@@ -56,14 +56,14 @@ export const inactiveStationsSchema = z.strictObject({
  * `enabled`, every belt top-up first places new asteroids so that each station has at least
  * `min_asteroids` asteroids that are not depleted within the level 1 scan range of the scanner.
  */
-export const stationScanGuaranteeSchema = z.strictObject({
+const stationScanGuaranteeSchema = z.strictObject({
   /** Whether the top-up keeps the guarantee. */
   enabled: z.boolean(),
   /** Asteroids that are not depleted that each station keeps within its level 1 scan range. */
   min_asteroids: positiveIntSchema,
 })
 
-export const asteroidSpawnRulesSchema = z.strictObject({
+const asteroidSpawnRulesSchema = z.strictObject({
   template_selection: z.literal('weighted_random'),
   /**
    * Number of asteroids that are not depleted that every belt top-up (the world bootstrap and the
@@ -88,9 +88,3 @@ export const mapConfigSchema = z.strictObject({
 })
 
 export type WorldBoundsConfig = z.infer<typeof worldBoundsSchema>
-export type SpawnConstraints = z.infer<typeof spawnConstraintsSchema>
-export type StationSpawnRules = z.infer<typeof stationSpawnRulesSchema>
-export type InactiveStations = z.infer<typeof inactiveStationsSchema>
-export type AsteroidSpawnRules = z.infer<typeof asteroidSpawnRulesSchema>
-export type StationScanGuarantee = z.infer<typeof stationScanGuaranteeSchema>
-export type MapConfig = z.infer<typeof mapConfigSchema>

@@ -23,7 +23,7 @@ import {
  */
 
 /** The most a player can trade with the hub at its current stock, in units. */
-export interface TradableQuantities {
+interface TradableQuantities {
   /**
    * Largest sale the hub still accepts: `max(0, maxStock - stock)`. Zero above `maxStock`, and
    * always zero for a commodity the hub does not buy (`hubBuys` false).
@@ -34,7 +34,7 @@ export interface TradableQuantities {
 }
 
 /** The prices a hub can ever pay or charge for a unit of one commodity, in credits per unit. */
-export interface PriceRange {
+interface PriceRange {
   /** The bid at `maxStock`: the least the hub ever pays for a unit. */
   readonly lowestBid: number
   /** The ask at a stock of zero: the most the hub ever charges for a unit. */
@@ -42,7 +42,7 @@ export interface PriceRange {
 }
 
 /** A priced sale or purchase of one commodity. */
-export interface LineQuote {
+interface LineQuote {
   /** Whole credits: the proceeds of a sale, rounded down, or the cost of a purchase, rounded up. */
   readonly totalCredits: number
   /** The hub's stock after the trade. */
@@ -55,7 +55,7 @@ export interface LineQuote {
  * The hub refuses a line that would take its stock above `maxStock` (a sale) or below zero (a
  * purchase). The line is refused as a whole and never filled in part.
  */
-export interface StockLimitRefusal {
+interface StockLimitRefusal {
   readonly code: 'hub_stock_limit'
   /** The largest quantity of this side that fits: `maxSale` or `maxPurchase` of `tradableQuantities`. */
   readonly maxQuantity: number

@@ -8,7 +8,7 @@ import { ContractError } from './delivery-errors.js'
 import { toLeaderboardEntryResponse } from './list-contracts.js'
 
 /** What `readContractLeaderboard` needs. */
-export type ContractLeaderboardDeps<TTx> = {
+type ContractLeaderboardDeps<TTx> = {
   readonly transactions: Transactions<TTx>
   readonly contractRepository: ContractRepository<TTx>
 }

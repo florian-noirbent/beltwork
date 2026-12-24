@@ -13,7 +13,7 @@ import type { WorldBoundsConfig } from './map.js'
  */
 
 /** Thousandths in one whole: every `_permille` value of the file is a whole number of them. */
-export const PERMILLE = 1000
+const PERMILLE = 1000
 
 /**
  * The length of a contract week in milliseconds: seven days (ADR-0011, section 2). It is a rule,
@@ -37,7 +37,7 @@ export const MAX_TARGET_FILL_PERMILLE = 900
  * One template: a resource that an issuing hub requests every week. Its contract of a week has
  * exactly one predecessor, the contract of the week before of the same hub and resource.
  */
-export const contractTemplateSchema = z.strictObject({
+const contractTemplateSchema = z.strictObject({
   /** Resource id from `resources.json`, with the tag `advanced_component`. */
   resource_id: idSchema,
   /** The credits one contract can pay per daily active player (the roadmap's "base value"). */
@@ -47,7 +47,7 @@ export const contractTemplateSchema = z.strictObject({
 })
 
 /** An issuing hub (Mars or the Moon runs it) and the templates it opens every week. */
-export const contractIssuerSchema = z
+const contractIssuerSchema = z
   .strictObject({
     /** Hub id from `hubs.json`. Its contract account pays the rewards. */
     hub_id: idSchema,
@@ -63,7 +63,7 @@ export const contractIssuerSchema = z
   })
 
 /** The Aldrin Cycler of every contract week. Its speed and path length follow from the map. */
-export const cyclerConfigSchema = z.strictObject({
+const cyclerConfigSchema = z.strictObject({
   /** With a week's `opens_at`, it seeds the random path of that week. */
   seed: textSchema,
   /** The part at each end of a map side where the cycler neither enters nor leaves, in `[0, 500)`. */
@@ -78,7 +78,7 @@ export const cyclerConfigSchema = z.strictObject({
  * The optional target range of the weekly ratio of sinks to faucets, in thousandths (ADR-0008,
  * amendment of 2026-12-15). The harness and the final balance pass measure it; no rule enforces it.
  */
-export const sinkFaucetTargetSchema = z
+const sinkFaucetTargetSchema = z
   .strictObject({
     min_permille: positiveIntSchema,
     max_permille: positiveIntSchema,
@@ -136,13 +136,10 @@ export const contractsConfigSchema = z
   })
 
 export type ContractTemplate = z.infer<typeof contractTemplateSchema>
-export type ContractIssuer = z.infer<typeof contractIssuerSchema>
-export type CyclerConfig = z.infer<typeof cyclerConfigSchema>
-export type SinkFaucetTarget = z.infer<typeof sinkFaucetTargetSchema>
-export type ContractsConfig = z.infer<typeof contractsConfigSchema>
+type ContractsConfig = z.infer<typeof contractsConfigSchema>
 
 /** The rewards a template's contracts may pay per unit, in whole credits. */
-export type TemplatePriceRange = {
+type TemplatePriceRange = {
   /** `p_min = ceil(reference * min_price_permille / 1000)`. */
   readonly minCredits: number
   /** `p_max = floor(reference * max_price_permille / 1000)`. */
@@ -186,7 +183,7 @@ export function minUnitsInTargetBand(targetFillPermille: number): number {
  * speed. A path joins a point of one side to a point of the opposite side, each at a fraction in
  * `[m, 1 - m)` of its side, with `m = edge_margin_permille / 1000` (ADR-0011, section 2).
  */
-export type CyclerPathExtremes = {
+type CyclerPathExtremes = {
   /** The width or the height of the map, whichever is smaller: a path straight across. */
   readonly shortestUnits: number
   /**

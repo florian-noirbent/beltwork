@@ -13,7 +13,7 @@ export const IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE = 'world.idempotency_keys.clean
 export const IDEMPOTENCY_KEYS_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
 
 /** What `ensureIdempotencyKeysCleanupScheduled` needs: the database. */
-export type IdempotencyKeysCleanupServices = Pick<AppServices, 'db'>
+type IdempotencyKeysCleanupServices = Pick<AppServices, 'db'>
 
 /** Outcome of `ensureIdempotencyKeysCleanupScheduled`. */
 export type IdempotencyKeysCleanupReport = {

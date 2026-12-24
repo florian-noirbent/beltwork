@@ -8,7 +8,7 @@ import { strategyIds } from './schema.js'
 const PLAN_MAX_CHARS = 500
 
 /** A valid strategy answer. `memory` is `null` when the model gave none, which keeps the old one. */
-export interface ParsedStrategy {
+interface ParsedStrategy {
   readonly strategy: BotStrategy
   readonly memory: string | null
 }

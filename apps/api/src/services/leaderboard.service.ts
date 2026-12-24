@@ -4,7 +4,7 @@ import { DrizzleNetWorthBoard } from '../infra/net-worth-board.js'
 import type { AppServices } from '../types/api.js'
 
 /** The net worth leaderboard of one process. */
-export interface NetWorthLeaderboard {
+interface NetWorthLeaderboard {
   /**
    * `GET /v1/leaderboard` for one caller, read from the stored rows at the clock time of the call.
    *

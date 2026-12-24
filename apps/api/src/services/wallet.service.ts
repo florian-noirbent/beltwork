@@ -71,7 +71,7 @@ export async function listWalletEntriesForPlayer(
  * @param cursor Effective time and id of the last entry of a page.
  * @returns Base64url of `{"effective_at": ..., "id": ...}`.
  */
-export function encodeWalletEntriesCursor(cursor: LedgerEntryCursor): string {
+function encodeWalletEntriesCursor(cursor: LedgerEntryCursor): string {
   return Buffer.from(
     JSON.stringify({ effective_at: cursor.effectiveAt.toISOString(), id: cursor.id }),
     'utf8',

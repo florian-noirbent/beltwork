@@ -16,7 +16,7 @@ import type { Transactions } from '../ports/transactions.js'
 import type { ContractWeekRules } from './contract-rules.js'
 
 /** What the creation of a week needs inside a transaction the caller opened. */
-export type ContractWeekStore<TTx> = {
+type ContractWeekStore<TTx> = {
   contractRepository: ContractRepository<TTx>
   playerActivity: PlayerActivity<TTx>
 }

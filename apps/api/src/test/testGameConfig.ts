@@ -129,3 +129,12 @@ export function testCatalogWithStationScanGuarantee(minAsteroids: number | null)
     },
   }
 }
+
+/** Resource fractions of an asteroid template of the test catalog. */
+export function testAsteroidComposition(templateId: string): Readonly<Record<string, number>> {
+  const template = testGameCatalog.asteroidTemplatesById.get(templateId)
+  if (!template) {
+    throw new Error(`the test config has no asteroid template ${templateId}`)
+  }
+  return template.composition
+}

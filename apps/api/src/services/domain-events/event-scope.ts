@@ -4,7 +4,7 @@
  * event, none for a world-scoped one. The table's check constraint `domain_events_scope_chk`
  * accepts exactly the two shapes built here, so every insert spreads one of them into its values.
  */
-export type DomainEventScopeColumns =
+type DomainEventScopeColumns =
   | { scopeType: 'station'; scopeId: string; stationId: string }
   | { scopeType: 'world'; scopeId: null; stationId: null }
 

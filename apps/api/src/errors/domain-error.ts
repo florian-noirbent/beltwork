@@ -2,7 +2,7 @@ import type { DomainError, DomainErrorCode } from '@beltwork/domain'
 import { ApiError, type PlainErrorCode } from './api-error.js'
 
 /** An `ApiError` code a domain code can map to: any throwable code that needs no `details`. */
-export type DomainMappedApiErrorCode = PlainErrorCode
+type DomainMappedApiErrorCode = PlainErrorCode
 
 /** For each domain code, the `ApiError` code it answers, or `null` when it can only be a bug. */
 export type DomainErrorApiCodes = Readonly<Record<DomainErrorCode, DomainMappedApiErrorCode | null>>

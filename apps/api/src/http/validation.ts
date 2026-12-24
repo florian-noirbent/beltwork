@@ -2,17 +2,17 @@ import type { ApiErrorDetail, RouteContract, RouteInputs } from '@beltwork/contr
 import type { z } from 'zod'
 
 /** Result of validating the request inputs of a route against its contract. */
-export type InputParseResult<Output> =
+type InputParseResult<Output> =
   { success: true; data: Output } | { success: false; details: ApiErrorDetail[] }
 
 /**
  * The inputs a contract can declare, in the order they are validated. The `details` of a
  * `400 invalid_payload` list the issues of each invalid input in this order.
  */
-export const ROUTE_INPUT_ORDER = ['params', 'query', 'body'] as const
+const ROUTE_INPUT_ORDER = ['params', 'query', 'body'] as const
 
 /** Raw inputs of a request, as Fastify parsed them. */
-export type RawRequestInputs = Record<(typeof ROUTE_INPUT_ORDER)[number], unknown>
+type RawRequestInputs = Record<(typeof ROUTE_INPUT_ORDER)[number], unknown>
 
 /**
  * Validates the inputs a route contract declares (path parameters, then query, then body) with

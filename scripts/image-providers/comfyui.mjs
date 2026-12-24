@@ -23,7 +23,7 @@ const WORKFLOW_DIR = path.join(__dirname, 'comfyui-workflows')
 
 // One preset per model family. `checkpoint` is the classic all-in-one checkpoint graph
 // (SDXL, SD3.5). The others load a diffusion model, text encoder and VAE separately.
-export const COMFY_WORKFLOW_PRESETS = {
+const COMFY_WORKFLOW_PRESETS = {
   checkpoint: {
     template: 'checkpoint.json',
     defaults: { steps: 28, cfg: 4.5, samplerName: 'euler', scheduler: 'normal' },
@@ -101,7 +101,7 @@ export function resolveComfyWorkflow(checkpoint, workflow, styleReference) {
 
 // Adds a background removal pass in front of the SaveImage node: the model returns the subject
 // mask, and JoinImageWithAlpha takes the transparent part, hence the InvertMask.
-export function addBackgroundRemoval(promptGraph, modelName) {
+function addBackgroundRemoval(promptGraph, modelName) {
   const saveEntry = Object.entries(promptGraph).find(([, node]) => node.class_type === 'SaveImage')
   if (!saveEntry) {
     throw new Error('ComfyUI workflow has no SaveImage node.')

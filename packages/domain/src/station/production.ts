@@ -40,7 +40,7 @@ export type FactoryJobStopRefusal =
   | { readonly code: 'factory_job_not_found' }
 
 /** A changed station, or why the command is refused. */
-export type FactoryJobCommandResult<Refusal> =
+type FactoryJobCommandResult<Refusal> =
   | { readonly ok: true; readonly state: StationState }
   | { readonly ok: false; readonly refusal: Refusal }
 

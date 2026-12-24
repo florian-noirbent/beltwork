@@ -15,21 +15,15 @@ export const startMiningOperationRequestSchema = z.object({
   asteroid_id: requestUuidSchema,
 })
 
-export type StartMiningOperationRequest = z.infer<typeof startMiningOperationRequestSchema>
-
 /** `PATCH /v1/mining/operations/:operationId` path parameters. */
-export const miningOperationParamsSchema = z.object({
+const miningOperationParamsSchema = z.object({
   operationId: requestUuidSchema,
 })
 
-export type MiningOperationParams = z.infer<typeof miningOperationParamsSchema>
-
 /** `PATCH /v1/mining/operations/:operationId` body. */
-export const recallMiningOperationRequestSchema = z.object({
+const recallMiningOperationRequestSchema = z.object({
   action: z.literal('recall'),
 })
-
-export type RecallMiningOperationRequest = z.infer<typeof recallMiningOperationRequestSchema>
 
 export const miningRoutes = {
   startOperation: {

@@ -29,10 +29,10 @@ export const BUILDING_LEVEL_EFFECT_KINDS = [
 ] as const
 
 /** A kind from `BUILDING_LEVEL_EFFECT_KINDS`. */
-export type BuildingLevelEffectKind = (typeof BUILDING_LEVEL_EFFECT_KINDS)[number]
+type BuildingLevelEffectKind = (typeof BUILDING_LEVEL_EFFECT_KINDS)[number]
 
 /** One stat that a building gives, at its current level and at the level after it. */
-export interface BuildingLevelEffect {
+interface BuildingLevelEffect {
   /** The stat. */
   readonly kind: BuildingLevelEffectKind
   /** Its value at the current level, 0 for a building under construction (level 0). */

@@ -31,8 +31,6 @@ export const mapPointSchema = z.strictObject({
   y: z.number(),
 })
 
-export type MapPoint = z.infer<typeof mapPointSchema>
-
 /**
  * The straight path of a week's cycler, fixed when the week was created: it is at `entry` at
  * `opens_at` and at `exit` at `closes_at`, and moves at constant speed in between (ADR-0011,
@@ -43,10 +41,8 @@ export const cyclerPathSchema = z.strictObject({
   exit: mapPointSchema,
 })
 
-export type CyclerPathResponse = z.infer<typeof cyclerPathSchema>
-
 /** A contract id, as a client sends it in a path or a body. */
-export const contractIdRequestSchema = requestUuidSchema
+const contractIdRequestSchema = requestUuidSchema
 
 /** A quantity of units in a request: a whole number of at least 1. */
 const quantityRequestSchema = z.int().positive()
@@ -55,12 +51,10 @@ const quantityRequestSchema = z.int().positive()
  * One delivery line of a quote request: a contract of the current week and the units to deliver.
  * The resource is the contract's.
  */
-export const deliveryQuoteLineSchema = z.strictObject({
+const deliveryQuoteLineSchema = z.strictObject({
   contract_id: contractIdRequestSchema,
   quantity: quantityRequestSchema,
 })
-
-export type DeliveryQuoteLine = z.infer<typeof deliveryQuoteLineSchema>
 
 /**
  * One delivery line of a trip commit (`POST /v1/trade/trips` with the destination `cycler`): a
@@ -70,8 +64,6 @@ export type DeliveryQuoteLine = z.infer<typeof deliveryQuoteLineSchema>
 export const deliveryLineRequestSchema = deliveryQuoteLineSchema.extend({
   side: z.literal('deliver'),
 })
-
-export type DeliveryLineRequest = z.infer<typeof deliveryLineRequestSchema>
 
 /**
  * Adds an issue for every line whose `contract_id` an earlier line already named: a trip delivers
@@ -109,7 +101,7 @@ export const deliveryQuoteRequestSchema = z.strictObject({
 export type DeliveryQuoteRequest = z.infer<typeof deliveryQuoteRequestSchema>
 
 /** One priced line of a delivery quote. */
-export const deliveryQuoteLineResponseSchema = z.strictObject({
+const deliveryQuoteLineResponseSchema = z.strictObject({
   contract_id: entityIdSchema,
   /** The resource the contract asks for. */
   resource_id: z.string(),
@@ -121,8 +113,6 @@ export const deliveryQuoteLineResponseSchema = z.strictObject({
   /** The units the contract can still take before this line: its demand less its progress. */
   max_quantity: countSchema,
 })
-
-export type DeliveryQuoteLineResponse = z.infer<typeof deliveryQuoteLineResponseSchema>
 
 /**
  * `POST /v1/contracts/quotes` body: the reward of each line and the trip to the cycler for a
@@ -164,13 +154,11 @@ export const leaderboardEntrySchema = z.strictObject({
 export type LeaderboardEntry = z.infer<typeof leaderboardEntrySchema>
 
 /** What the calling player has delivered to a contract, and where that ranks them. */
-export const contractContributionSchema = z.strictObject({
+const contractContributionSchema = z.strictObject({
   rank: z.int().positive(),
   units: z.int().positive(),
   reached_at: isoDateTimeSchema,
 })
-
-export type ContractContribution = z.infer<typeof contractContributionSchema>
 
 /** One contract of a week, with its progress and the top of its leaderboard. */
 export const contractSchema = z.strictObject({
@@ -220,8 +208,6 @@ export const CONTRACT_LEADERBOARD_TOP = 5
 export const contractsQuerySchema = z.object({
   week: singleQueryValueSchema.pipe(z.iso.date()).optional(),
 })
-
-export type ContractsQuery = z.infer<typeof contractsQuerySchema>
 
 /**
  * `GET /v1/contracts` body: a contract week, the caller's station facts for a delivery and the
@@ -273,7 +259,7 @@ export const contractsResponseSchema = z.strictObject({
 export type ContractsResponse = z.infer<typeof contractsResponseSchema>
 
 /** `GET /v1/contracts/:contractId/leaderboard` path parameters. */
-export const contractLeaderboardParamsSchema = z.object({
+const contractLeaderboardParamsSchema = z.object({
   contractId: contractIdRequestSchema,
 })
 
@@ -282,11 +268,9 @@ export const contractLeaderboardParamsSchema = z.object({
  * of a previous page, given at most once; the route answers `400 invalid_payload` when it cannot
  * be decoded.
  */
-export const contractLeaderboardQuerySchema = z.object({
+const contractLeaderboardQuerySchema = z.object({
   cursor: singleQueryValueSchema.optional(),
 })
-
-export type ContractLeaderboardQuery = z.infer<typeof contractLeaderboardQuerySchema>
 
 /** How many rows one page of `GET /v1/contracts/:contractId/leaderboard` holds at most. */
 export const CONTRACT_LEADERBOARD_PAGE_SIZE = 50
@@ -312,7 +296,7 @@ const linePathSchema = z.tuple([z.literal('lines'), z.int().nonnegative()])
  * One entry of `details` of `409 contract_demand_limit`: a line for more units than its contract
  * can still take, with the largest quantity that fits. The line is refused as a whole and never cut.
  */
-export const contractDemandLimitDetailSchema = z.strictObject({
+const contractDemandLimitDetailSchema = z.strictObject({
   message: z.string(),
   path: linePathSchema,
   contract_id: entityIdSchema,
@@ -327,7 +311,7 @@ export type ContractDemandLimitDetail = z.infer<typeof contractDemandLimitDetail
  * or after the week's end, when the cycler has left the map. It carries the station's last instant
  * for a delivery, as `GET /v1/contracts` shows it.
  */
-export const cyclerOutOfReachDetailSchema = z.strictObject({
+const cyclerOutOfReachDetailSchema = z.strictObject({
   message: z.string(),
   last_delivery_at: isoDateTimeSchema.nullable(),
   closes_at: isoDateTimeSchema,

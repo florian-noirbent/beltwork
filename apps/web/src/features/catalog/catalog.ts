@@ -18,7 +18,7 @@ import {
  */
 
 /** A resource of the catalog. */
-export type CatalogResourceEntry = {
+type CatalogResourceEntry = {
   id: string
   name: string
   iconPath: string
@@ -26,10 +26,10 @@ export type CatalogResourceEntry = {
 }
 
 /** A building type of the catalog. */
-export type CatalogBuildingEntry = {
+type CatalogBuildingEntry = {
   id: string
   name: string
-  /** The icon id, such as `bld_refinery`, from which `getBuildingIconPath` picks a level's look. */
+  /** The icon id, such as `bld_refinery`, from which `getBuildingIcon` picks a level's look. */
   icon: string
   iconPath: string
   description: string
@@ -64,7 +64,7 @@ type NamedEntry = {
 }
 
 /** Lookups of one kind of entry, by id. */
-export type CatalogSection<Entry extends NamedEntry> = {
+type CatalogSection<Entry extends NamedEntry> = {
   /** Every entry, in the order of the config file. */
   readonly all: readonly Entry[]
   /** The entry with this id, or `undefined` when the catalog does not list it. */

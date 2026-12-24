@@ -32,7 +32,7 @@ export interface TradeTripRules {
 }
 
 /** What a trip asks of a station: the units of each line, by side. */
-export interface TradeTripCargoLine {
+interface TradeTripCargoLine {
   readonly resourceId: string
   readonly side: TradeSide
   /** Units, a whole number of at least 1. */
@@ -51,7 +51,7 @@ export interface TradeTripCargoLine {
  * - `storage_full`: the goods bought, with the freight already on its way back, would not fit in
  *   the storage after the goods sold have left.
  */
-export type TradeTripStationRefusal =
+type TradeTripStationRefusal =
   | { readonly code: 'trade_dock_required' }
   | NoFreeFreighter
   | { readonly code: 'cargo_capacity_exceeded'; readonly cargoUnits: number }
@@ -66,7 +66,7 @@ export type TradeTripCommitRefusal =
   TradeTripStationRefusal | { readonly code: 'insufficient_funds'; readonly missingCredits: number }
 
 /** What the trip commit needs beside the station: the new trip's id, hub, leg and prices. */
-export interface TradeTripOrder {
+interface TradeTripOrder {
   /** Id of the new trip. The caller generates it. */
   readonly id: string
   /** Hub id in `hubs.json`. */
@@ -78,7 +78,7 @@ export interface TradeTripOrder {
 }
 
 /** A committed trip, or why it is refused. */
-export type TradeTripCommitResult =
+type TradeTripCommitResult =
   | {
       readonly ok: true
       /** The station with the trip added, the goods sold taken and the credits moved. */

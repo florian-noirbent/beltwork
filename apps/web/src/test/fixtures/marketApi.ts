@@ -22,10 +22,10 @@ const MARKET_ROUTES = {
   createDeliveryQuote: { method: 'POST', pattern: /^\/v1\/contracts\/quotes$/ },
 } as const
 
-export type MarketRouteName = keyof typeof MARKET_ROUTES
+type MarketRouteName = keyof typeof MARKET_ROUTES
 
 /** A request the stub received. */
-export type MarketRequest = {
+type MarketRequest = {
   route: MarketRouteName
   url: URL
   headers: Headers

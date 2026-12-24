@@ -5,7 +5,7 @@ import { PERMILLE } from './permille.js'
 import type { StationBuildingState, StationState } from './state.js'
 
 /** Thousandths in one unit: the scale of the output efficiency and of the remainders. */
-export const PERMILLE_PER_UNIT = 1000
+const PERMILLE_PER_UNIT = 1000
 
 /**
  * The station efficiency factor of full speed, in whole thousandths (ADR-0007, section 7). The start
@@ -67,13 +67,13 @@ export interface PendingFactoryJob extends FactoryJobFields {
 }
 
 /** A job with a cycle in progress. */
-export interface RunningFactoryJob extends FactoryJobFields {
+interface RunningFactoryJob extends FactoryJobFields {
   readonly status: 'running'
   readonly cycle: FactoryCycle
 }
 
 /** A job whose next cycle cannot start. It tries again at every later instant of the station. */
-export interface BlockedFactoryJob extends FactoryJobFields {
+interface BlockedFactoryJob extends FactoryJobFields {
   readonly status: 'blocked'
   readonly blockedReason: FactoryBlockedReason
 }
@@ -82,7 +82,7 @@ export interface BlockedFactoryJob extends FactoryJobFields {
  * A batch job that ran all its cycles. It stays until the player replaces or clears it. The
  * simulation drops its remainders when it completes (ADR-0006, section 3).
  */
-export interface CompletedFactoryJob extends FactoryJobFields {
+interface CompletedFactoryJob extends FactoryJobFields {
   readonly status: 'completed'
 }
 

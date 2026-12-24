@@ -43,7 +43,7 @@ export const EXAMPLE_CYCLER_PATH: CyclerPath = {
 }
 
 /** The rewards per unit of the two contracts of ADR-0011, section 14. */
-export const EXAMPLE_CONTRACT_REWARDS = { mars: 3_000, moon: 2_400 } as const
+const EXAMPLE_CONTRACT_REWARDS = { mars: 3_000, moon: 2_400 } as const
 
 /**
  * Creates the hub rows and the contract accounts of the issuing hubs, where they are missing, the
@@ -117,7 +117,7 @@ export function exampleDeliveryLines(contracts: TestDeliveryContracts): Delivery
 }
 
 /** A delivery trip to insert, as the delivery commit of roadmap item `P6-18` writes it. */
-export type TestDeliveryTrip = {
+type TestDeliveryTrip = {
   readonly stationId: string
   /** Owner of the station, whose transit account the commit's rewards reach. */
   readonly playerId: string

@@ -14,8 +14,6 @@ export const advanceTestClockRequestSchema = z.strictObject({
   seconds: z.int().min(1).max(MAX_TEST_CLOCK_ADVANCE_SECONDS),
 })
 
-export type AdvanceTestClockRequest = z.infer<typeof advanceTestClockRequestSchema>
-
 /**
  * `POST /v1/test/clock/advance` body: the API's time after the advance, and the total of every
  * advance since the process started.

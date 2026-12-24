@@ -12,10 +12,10 @@ import { providerJsonSchema, strategyAnswerSchema } from './schema.js'
 const STRATEGY_ATTEMPTS = 2
 
 /** Where the strategy of a session comes from. */
-export type StrategySource = 'model' | 'stored' | 'default'
+type StrategySource = 'model' | 'stored' | 'default'
 
 /** The strategy of a session, and the memory after choosing it. */
-export interface ChosenStrategy {
+interface ChosenStrategy {
   readonly strategy: BotStrategy
   readonly source: StrategySource
   readonly memory: string

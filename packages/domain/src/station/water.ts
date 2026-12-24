@@ -256,7 +256,7 @@ function unitsAfter(stock: BurningStock, elapsedMs: bigint): bigint {
  * @param restCm3 The use of everything else, in cm3.
  * @returns Cubic centimetres.
  */
-export function useOf(stocks: readonly BurningStock[], restCm3: bigint): bigint {
+function useOf(stocks: readonly BurningStock[], restCm3: bigint): bigint {
   return stocks.reduce(
     (use, stock) => use + unitsAfter(stock, 0n) * BigInt(stock.volumeCm3),
     restCm3,

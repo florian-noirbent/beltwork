@@ -36,7 +36,7 @@ export function drawBackgroundAndWorldBorder(
   )
 }
 
-export function drawIconOrFallback(
+function drawIconOrFallback(
   context: CanvasRenderingContext2D,
   image: HTMLImageElement,
   x: number,
@@ -73,7 +73,7 @@ export function drawIconOrFallback(
 }
 
 /** How much larger an entity under the pointer is drawn. */
-export const HOVER_SCALE = 1.14
+const HOVER_SCALE = 1.14
 
 export function drawEntity(
   context: CanvasRenderingContext2D,

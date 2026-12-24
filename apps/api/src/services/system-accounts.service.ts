@@ -2,7 +2,7 @@ import { accounts } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
 
 /** What `ensureSystemAccounts` needs: the database. */
-export type SystemAccountsServices = Pick<AppServices, 'db'>
+type SystemAccountsServices = Pick<AppServices, 'db'>
 
 /** Outcome of `ensureSystemAccounts`. */
 export type SystemAccountsReport = {

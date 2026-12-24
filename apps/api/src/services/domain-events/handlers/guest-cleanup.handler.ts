@@ -9,7 +9,7 @@ import type { DomainEventHandlerDefinition } from '../types.js'
 const guestCleanupPayloadSchema = z.object({})
 
 /** Payload of `world.guests.cleanup.v1`, which carries nothing. */
-export type GuestCleanupPayload = Record<string, never>
+type GuestCleanupPayload = Record<string, never>
 
 /**
  * Handler of `world.guests.cleanup.v1`, a world-scoped event. It deletes the guests that are
@@ -41,7 +41,6 @@ export const guestCleanupEventHandler: DomainEventHandlerDefinition<
       .update(domainEvents)
       .set({
         dueAt: nextDueAt,
-        processedAt: null,
         attempts: 0,
         lastError: null,
         nextAttemptAt: null,
