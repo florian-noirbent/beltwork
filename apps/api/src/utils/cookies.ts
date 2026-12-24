@@ -52,7 +52,7 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
   return cookies
 }
 
-export function signSessionToken(token: string, secret: string): string {
+function signSessionToken(token: string, secret: string): string {
   return createHmac('sha256', secret).update(token).digest('base64url')
 }
 

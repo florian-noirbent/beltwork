@@ -24,7 +24,7 @@ export const DEFAULT_DOMAIN_EVENT_RETRY_POLICY: DomainEventRetryPolicy = {
 }
 
 /** What the processor does with an event after a failed attempt. */
-export type DomainEventFailureOutcome =
+type DomainEventFailureOutcome =
   { kind: 'retry'; attempts: number; delayMs: number } | { kind: 'park'; attempts: number }
 
 /**

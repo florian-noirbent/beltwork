@@ -218,6 +218,13 @@
       "when": 1798057683787,
       "tag": "0030_bot_characters",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798150001722,
+      "tag": "0031_drop_unused_columns",
+      "breakpoints": true
     }
   ]
 }

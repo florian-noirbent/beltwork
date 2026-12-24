@@ -45,16 +45,9 @@ import type { MiningDockRigConfig } from './mining-config.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
-/**
- * Event that completed one upgrade before the settle sequence existed. No code schedules it any
- * more: an upgrade completes in the station simulation, and the station's wake event
- * (`station.wake.v1`) is due at its finish. Its handler still settles the rows of that type that
- * were queued before.
- */
-export const STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE = 'station.building.upgrade.finalize.v1'
 
 /** Failure of a station building command, answered by the error handler with its code. */
-export class StationBuildError extends ApiError<
+class StationBuildError extends ApiError<
   | 'station_not_found'
   | 'invalid_slot_index'
   | 'slot_occupied'

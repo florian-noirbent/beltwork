@@ -27,7 +27,10 @@ import {
   registerStationDomainEventHandler,
   registerWorldDomainEventHandler,
 } from './domain-events/types.js'
-import { STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE } from './station.service.js'
+import {
+  STATION_WAKE_EVENT_TYPE,
+  stationWakeIdempotencyKey,
+} from '../application/ports/station-wake-schedule.js'
 
 function parseValuePayload(payloadJson: unknown): { value: number } | null {
   const parsed = z.object({ value: z.number() }).safeParse(payloadJson)
@@ -278,8 +281,6 @@ describe('processDueDomainEventById', () => {
       const buildingId = '00000000-0000-0000-0000-000000000201'
       const eventId = '00000000-0000-0000-0000-000000000301'
       const upgradeStartedAt = new Date('2026-03-11T18:10:00.000Z')
-      // An event of the old type, as the upgrade command queued it: due when the upgrade finishes,
-      // 60 seconds after its start, the fixed duration of every upgrade before roadmap item P2-04.
       const upgradeFinishAt = new Date(upgradeStartedAt.getTime() + 60_000)
 
       await seedStation(stationId, playerId)
@@ -290,16 +291,12 @@ describe('processDueDomainEventById', () => {
       )
       await pool.query(
         `insert into domain_events (id, scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
-         values ($1, 'station', $2, $2, $3, $4::jsonb, $5, $6)`,
+         values ($1, 'station', $2, $2, $3, '{}'::jsonb, $4, $5)`,
         [
           eventId,
           stationId,
-          STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE,
-          JSON.stringify({
-            building_id: buildingId,
-            upgrade_started_at: upgradeStartedAt.toISOString(),
-          }),
-          `event-${eventId}`,
+          STATION_WAKE_EVENT_TYPE,
+          stationWakeIdempotencyKey(stationId),
           upgradeFinishAt,
         ],
       )

@@ -20,7 +20,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS
 export const STEP_INTERVAL_MS = 10 * 1000
 
 /** Time between two runs of the population loop. */
-export const POPULATION_INTERVAL_MS = MINUTE_MS
+const POPULATION_INTERVAL_MS = MINUTE_MS
 
 /** Time between two deletions of old records. */
 const CLEANUP_INTERVAL_MS = DAY_MS

@@ -895,8 +895,7 @@ The response holds up to 20 `events` (`id`, `event_type`, `importance`, `descrip
 but not yet settled appears once the station is settled: by its wake event, or by the next read
 of `GET /v1/station` or command, with the change's own `occurred_at`. A completed construction has
 the event type `station.building.construction.completed.v1`. A completed upgrade keeps the event
-type `station.building.upgrade.finalize.v1`, although the event of that name no longer schedules
-it.
+type `station.building.upgrade.finalize.v1`.
 
 Factory jobs write an entry when they change, not at each cycle, so a long absence of a job
 that has its inputs gives a few entries however many cycles ran (ADR-0006). A batch that runs the last cycle of its target writes

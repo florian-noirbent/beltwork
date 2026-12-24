@@ -48,7 +48,6 @@ describe('mining command times', () => {
           x: station.x,
           y: station.y,
           remainingUnits: 700,
-          seed: 'mining-times-seed',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })

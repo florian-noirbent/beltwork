@@ -5,14 +5,14 @@ import type { Tx } from '../../db/client.js'
  * station's lock; a `world` event belongs to no station and runs without one (ADR-0003,
  * section 5).
  */
-export type DomainEventScopeType = 'station' | 'world'
+type DomainEventScopeType = 'station' | 'world'
 
 /**
  * Data every world-scoped event handler receives, apart from its parsed payload. A world-scoped
  * handler holds no station lock and must never take one: it may only lock rows further down the
  * lock order of ADR-0003, such as contract week rows.
  */
-export type WorldDomainEventContext<TServices = unknown> = {
+type WorldDomainEventContext<TServices = unknown> = {
   tx: Tx
   services: TServices
   eventId: string
@@ -34,7 +34,7 @@ export type StationDomainEventContext<TServices = unknown> = WorldDomainEventCon
 }
 
 /** Context of a handler of the given scope. */
-export type DomainEventContextOf<
+type DomainEventContextOf<
   TScope extends DomainEventScopeType,
   TServices = unknown,
 > = TScope extends 'station'

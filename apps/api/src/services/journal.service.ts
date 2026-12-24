@@ -20,7 +20,7 @@ import { DrizzleContractRepository } from '../infra/contract.repository.js'
 import type { AppServices } from '../types/api.js'
 import { settleStationDeps } from './station-settlement.js'
 
-export const PLAYER_JOURNAL_PAGE_SIZE = 20
+const PLAYER_JOURNAL_PAGE_SIZE = 20
 export type JournalEventsCursor = {
   occurredAt: Date
   id: string
@@ -102,7 +102,7 @@ export async function getJournalEventsForPlayer(
   }
 }
 
-export function encodeJournalCursor(cursor: JournalEventsCursor): string {
+function encodeJournalCursor(cursor: JournalEventsCursor): string {
   return Buffer.from(
     JSON.stringify({
       occurred_at: cursor.occurredAt.toISOString(),
@@ -178,13 +178,13 @@ const AWAY_EVENT_TYPES = {
 } as const satisfies Record<string, JournalEventType>
 
 /** An absence: after `since`, the player's last connection before it, and up to `until`. */
-export type AwayPeriod = {
+type AwayPeriod = {
   readonly since: Date
   readonly until: Date
 }
 
 /** What `summariseJournalPeriod` adds up: the journal part of an away summary. */
-export type JournalPeriodSummary = Omit<AwaySummary, 'since' | 'until' | 'contracts'>
+type JournalPeriodSummary = Omit<AwaySummary, 'since' | 'until' | 'contracts'>
 
 /**
  * `GET /v1/journal/away-summary`: the "While you were away" summary waiting for the player
@@ -283,7 +283,7 @@ export async function markAwaySummarySeen(
  * @param period The absence.
  * @returns The journal part of the summary, every list sorted by its key.
  */
-export async function summariseJournalPeriod(
+async function summariseJournalPeriod(
   tx: Tx,
   playerId: string,
   period: AwayPeriod,
@@ -444,7 +444,7 @@ export async function summariseJournalPeriod(
  * @param period The absence.
  * @returns One result per contract, in the order of the close, then of the hub and the resource.
  */
-export async function readClosedContractResults<TTx>(
+async function readClosedContractResults<TTx>(
   tx: TTx,
   repository: ContractRepository<TTx>,
   playerId: string,

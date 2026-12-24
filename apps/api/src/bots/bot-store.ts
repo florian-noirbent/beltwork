@@ -319,7 +319,7 @@ export async function countSessionsOfDay(
 }
 
 /** What `claimSession` writes. */
-export type SessionClaim = {
+type SessionClaim = {
   readonly bot: Pick<DueBot, 'playerId' | 'nextSessionAt'>
   readonly startedAt: Date
   readonly plannedEndAt: Date
@@ -454,8 +454,8 @@ export async function deleteSessionsBefore(db: Database, before: Date): Promise<
 }
 
 /** Rows of `bot_actions` and `bot_ai_calls`, as the recorder inserts them. */
-export type NewBotAction = typeof botActions.$inferInsert
-export type NewBotAiCall = typeof botAiCalls.$inferInsert
+type NewBotAction = typeof botActions.$inferInsert
+type NewBotAiCall = typeof botAiCalls.$inferInsert
 
 export async function insertBotAction(db: Database, row: NewBotAction): Promise<void> {
   await db.insert(botActions).values(row)

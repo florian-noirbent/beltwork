@@ -57,7 +57,6 @@ async function insertAsteroidAt(station: StationSnapshotResponse): Promise<strin
       x: station.x,
       y: station.y,
       remainingUnits: 600,
-      seed: 'starter-station',
       isDepleted: false,
     })
     .returning({ id: asteroid.id })

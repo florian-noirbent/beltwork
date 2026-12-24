@@ -37,7 +37,7 @@ const migrationJournalSchema = z.object({
 })
 
 /** The latest migration the code ships. */
-export type ExpectedMigration = { tag: string; createdAt: number }
+type ExpectedMigration = { tag: string; createdAt: number }
 
 /**
  * Reads the latest migration of the journal of a migrations folder.

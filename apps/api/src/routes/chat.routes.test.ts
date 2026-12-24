@@ -303,7 +303,6 @@ describe.runIf(runDbTests)('chat routes', () => {
       {
         id: event?.id,
         dueAt: new Date(TEST_CLOCK_START.getTime() + CHAT_CLEANUP_INTERVAL_MS),
-        processedAt: null,
       },
     ])
   })

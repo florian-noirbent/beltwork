@@ -38,7 +38,7 @@ export const RESERVED_ERROR_CODES = [
 ] as const satisfies readonly ApiErrorCode[]
 
 /** A code no handler throws, from `RESERVED_ERROR_CODES`. */
-export type ReservedErrorCode = (typeof RESERVED_ERROR_CODES)[number]
+type ReservedErrorCode = (typeof RESERVED_ERROR_CODES)[number]
 
 /** A code that routes and services can throw with an `ApiError`. */
 export type ThrowableErrorCode = Exclude<ApiErrorCode, ReservedErrorCode>

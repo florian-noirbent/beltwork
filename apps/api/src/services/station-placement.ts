@@ -62,7 +62,7 @@ export async function readStationPlacementRules(
 }
 
 /** What `returnHiddenStation` needs. */
-export type ReturnStationServices = Pick<
+type ReturnStationServices = Pick<
   AppServices,
   'db' | 'catalog' | 'logger' | 'stationTransactions' | 'stationJournal' | 'stationWakeSchedule'
 >

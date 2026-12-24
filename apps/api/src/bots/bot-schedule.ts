@@ -9,7 +9,7 @@ const DAY_MS = 24 * HOUR_MS
 const MAX_DAYS_AHEAD = 30
 
 /** What the plan of a bot's next session depends on. */
-export type NextSessionInput = {
+type NextSessionInput = {
   readonly profile: Pick<
     BotProfileConfig,
     'sessions_per_day' | 'session_minutes' | 'active_hours_utc' | 'skip_day_permille'
@@ -24,7 +24,7 @@ export type NextSessionInput = {
 }
 
 /** When a session starts, and how long it lasts. */
-export type PlannedSession = { readonly startsAt: Date; readonly minutes: number }
+type PlannedSession = { readonly startsAt: Date; readonly minutes: number }
 
 /**
  * Plans the next session of a bot, day by day from the day of `after`:

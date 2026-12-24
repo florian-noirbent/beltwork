@@ -192,7 +192,6 @@ async function seedLargeWorld(): Promise<string> {
     templateId: 'metal_rich',
     ...gridPoint(index),
     remainingUnits: 1_000,
-    seed: `seed-${index}`,
     isDepleted: index >= ASTEROID_COUNT,
   }))
   const asteroidIds: string[] = []

@@ -292,7 +292,6 @@ async function insertAsteroid(x: number, y: number): Promise<string> {
       x,
       y,
       remainingUnits: 5_000,
-      seed: `contract-test-${x}-${y}`,
       isDepleted: false,
     })
     .returning({ id: asteroid.id })
@@ -1228,7 +1227,7 @@ describe('route contracts', () => {
       const arrivesAt = new Date(nowMs + 60_000)
       await db
         .update(miningOperations)
-        .set({ phaseStartedAt: departedAt, phaseFinishAt: arrivesAt, dueAt: arrivesAt })
+        .set({ phaseStartedAt: departedAt, phaseFinishAt: arrivesAt })
         .where(eq(miningOperations.id, operationId))
 
       const recalled = expectContractResponse(
