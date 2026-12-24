@@ -13,7 +13,6 @@ import { DAY_MS, runEconomy, type RunOptions } from './run.js'
  * - `--weeks <n>`: contract weeks to play, 26 by default.
  * - `--players <n>`: daily active players, 10 by default.
  * - `--players-change <week>:<n>`: from week `<week>` (counted from 1) on, `<n>` players.
- * - `--policy compete|hold_back`: how the delivering bots fill the contracts, `compete` by default.
  * - `--seed <text>`: the seed of the cycler paths, `cycler.seed` of the config by default.
  * - `--drift-half-life-days <days>`: a hub stock drift that the game does not have, for question Q1
  *   of `gameconfig/README.md`.
@@ -27,7 +26,6 @@ const { values } = parseArgs({
     weeks: { type: 'string' },
     players: { type: 'string' },
     'players-change': { type: 'string' },
-    policy: { type: 'string' },
     seed: { type: 'string' },
     'drift-half-life-days': { type: 'string' },
   },
@@ -68,14 +66,6 @@ function playersOption(): RunOptions['players'] {
   }
 }
 
-function policyOption(): RunOptions['policy'] {
-  const policy = values.policy ?? 'compete'
-  if (policy !== 'compete' && policy !== 'hold_back') {
-    throw new Error(`--policy must be compete or hold_back, got ${policy}`)
-  }
-  return policy
-}
-
 function driftOption(): RunOptions['drift'] {
   const text = values['drift-half-life-days']
   if (text === undefined) {
@@ -91,10 +81,9 @@ function driftOption(): RunOptions['drift'] {
 const options: RunOptions = {
   weeks: wholeNumber('weeks', values.weeks, DEFAULT_WEEKS, 1),
   players: playersOption(),
-  policy: policyOption(),
   drift: driftOption(),
   ...(values.seed === undefined ? {} : { cyclerSeed: values.seed }),
 }
 const catalog = await loadGameCatalog()
-const run = runEconomy(catalog.config, options)
+const run = await runEconomy(catalog.config, options)
 process.stdout.write(formatReport(run, economyReport(run)))

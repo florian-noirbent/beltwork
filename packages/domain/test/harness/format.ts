@@ -31,7 +31,7 @@ function header(run: EconomyRun): string {
   return [
     '# Economy harness report',
     '',
-    `Weeks: ${String(options.weeks)}. ${change}. Delivery policy: ${options.policy}.`,
+    `Weeks: ${String(options.weeks)}. ${change}.`,
     `Cycler seed: ${options.cyclerSeed ?? run.world.rules.contracts.cyclerSeed}.`,
     `Hub stock drift: ${options.drift ? `half-life ${hours(options.drift.halfLifeMs / 3_600_000)} h (not a rule of the game)` : 'none (the rule of the game, D21)'}.`,
     '',

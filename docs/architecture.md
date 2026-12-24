@@ -1615,8 +1615,8 @@ the market and contract rules; the table below lists every module.
   config to the targets of `gameconfig/README.md` ("Pacing targets of the economy and the
   progression"). The review of the pass (`P7-13`) added `rawResourceBalance`, the share of each raw
   resource in an average haul against its share in what the contract resources take.
-- Economy harness (`P7-06`): `packages/domain/test/harness/` plays scripted bot players (a miner,
-  a refiner, a hauler, a dumper, four contractors and a latecomer) through the same rules for
+- Economy harness (`P7-06`): `packages/domain/test/harness/` plays the bot players of the live game (`@beltwork/bots`, nine stations, each
+  played by a profile of `bots.json`, through an in-memory API of the harness) on the same rules for
   simulated weeks, with the hub pricing and trip functions, the contract weeks and deliveries,
   and an in-memory ledger checked by `ledgerPostings`, and reports prices, stocks, contract
   rewards, faucets and sinks, the money supply and the bots' incomes. It sits under `test/` like
