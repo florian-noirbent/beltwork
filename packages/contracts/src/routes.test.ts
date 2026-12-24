@@ -43,13 +43,17 @@ type AnyErrorResponseBody = AnyApiRoute extends infer Route
 
 /**
  * Sample error bodies for each code: a bare envelope and one with validation details, and for
- * the trade refusals whose details have a shape of their own, one with such details.
+ * the refusals whose details have a shape of their own, one with such details.
  */
 const sampleErrorBodies: ApiErrorResponse[] = [
   ...API_ERROR_CODES.flatMap((code) => [
     { error: code },
     { error: code, details: [{ code: 'custom', path: ['field'], message: 'Invalid' }] },
   ]),
+  ...(['chat_message_refused', 'chat_banned'] as const).map((error) => ({
+    error,
+    details: [{ message: 'banned', retry_after_seconds: 60 }],
+  })),
   {
     error: 'hub_stock_limit',
     details: [
@@ -344,6 +348,19 @@ describe('apiRoutes', () => {
 
   it('requires details on invalid_payload', () => {
     expect(invalidPayloadErrorSchema.safeParse({ error: 'invalid_payload' }).success).toBe(false)
+  })
+
+  it('requires the time left of the ban on both chat refusals', () => {
+    const conflict = declaredSchema(apiRoutes.chat.postMessage, 409)
+    for (const error of ['chat_message_refused', 'chat_banned']) {
+      const body = (retryAfter: number) => ({
+        error,
+        details: [{ message: 'banned', retry_after_seconds: retryAfter }],
+      })
+      expect(conflict?.safeParse(body(60)).success, error).toBe(true)
+      expect(conflict?.safeParse(body(0)).success, error).toBe(false)
+      expect(conflict?.safeParse({ error }).success, error).toBe(false)
+    }
   })
 
   it('requires the details of the trade refusals that carry them, and only on those codes', () => {

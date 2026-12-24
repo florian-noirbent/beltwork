@@ -204,10 +204,22 @@ const envSchema = z
      * whose session ended.
      */
     STREAM_HEARTBEAT_MS: z.coerce.number().int().positive().default(25_000),
-    /** Messages one player may post to the world chat within `CHAT_POST_WINDOW_SECONDS`. */
+    /**
+     * Messages one player may send to the world chat within `CHAT_POST_WINDOW_SECONDS`, whether they
+     * are posted or refused.
+     */
     CHAT_POST_MAX: z.coerce.number().int().positive().default(5),
     /** Length of the sliding window of `CHAT_POST_MAX`, in seconds. */
     CHAT_POST_WINDOW_SECONDS: z.coerce.number().int().positive().default(30),
+    /**
+     * How long the first message that the check refuses bans its author from posting, in seconds.
+     * Each further one doubles the ban, up to `CHAT_BAN_MAX_SECONDS`.
+     */
+    CHAT_BAN_BASE_SECONDS: z.coerce.number().int().positive().default(60),
+    /** The longest ban from posting, in seconds. */
+    CHAT_BAN_MAX_SECONDS: z.coerce.number().int().positive().default(86_400),
+    /** Days after the end of a player's last ban when the next ban starts at the base again. */
+    CHAT_BAN_FORGET_DAYS: z.coerce.number().int().positive().default(7),
     /**
      * How long a message of the world chat is kept, in days. The cleanup event
      * `world.chat_messages.cleanup.v1` deletes older ones every hour.
