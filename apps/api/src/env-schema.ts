@@ -85,6 +85,10 @@ const booleanFlagSchema = z.preprocess(
   z.enum(['true', 'false'], { error: 'must be true or false' }).optional(),
 )
 
+/** A database timeout in milliseconds. `0` turns it off, as in PostgreSQL. */
+const databaseTimeoutSchema = (defaultMs: number) =>
+  z.preprocess(emptyAsUnset, z.coerce.number().int().nonnegative().default(defaultMs))
+
 /**
  * Whether the API process runs the domain event agent: `RUN_WORKER_IN_PROCESS` when it is set,
  * otherwise `true` in development only.
@@ -135,6 +139,14 @@ const envSchema = z
     DATABASE_URL_TEST: z
       .string()
       .default('postgresql://postgres:postgres@localhost:5433/beltwork_test'),
+    /** Longest a statement of the shared pool may run, its waits for locks included. */
+    DB_STATEMENT_TIMEOUT_MS: databaseTimeoutSchema(30_000),
+    /** Longest a statement may wait for one lock. Keep it under `DB_STATEMENT_TIMEOUT_MS`. */
+    DB_LOCK_TIMEOUT_MS: databaseTimeoutSchema(10_000),
+    /** Longest a transaction may stay idle, holding its locks, before PostgreSQL ends it. */
+    DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: databaseTimeoutSchema(30_000),
+    /** Longest a query may wait for a connection: a free one of the pool, or a new one. */
+    DB_CONNECTION_TIMEOUT_MS: databaseTimeoutSchema(10_000),
     SESSION_COOKIE_SECRET: z.string().default(DEVELOPMENT_SESSION_COOKIE_SECRET),
     SESSION_COOKIE_NAME: z.string().default('beltwork_session'),
     /**
@@ -187,10 +199,9 @@ const envSchema = z
      */
     STREAM_MAX_TOTAL: z.coerce.number().int().positive().default(1000),
     /**
-     * Milliseconds between two heartbeats of an open live update stream. Each heartbeat sends a
-     * comment line, which keeps proxies from closing an idle connection, and checks the stream's
-     * session again, without recording a connection of the player: a stream whose session ended is
-     * closed.
+     * Milliseconds between two heartbeats of the open live update streams. Each heartbeat sends a
+     * comment line, which keeps proxies from closing an idle connection, and closes the streams
+     * whose session ended.
      */
     STREAM_HEARTBEAT_MS: z.coerce.number().int().positive().default(25_000),
     /**

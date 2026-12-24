@@ -7,6 +7,7 @@ import { seedMiningStation } from '../test/miningFixtures.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import {
   createSessionForPlayer,
+  findActiveSessionIds,
   revokeSessionAndDeleteEphemeralGuestIfNeeded,
 } from './session.service.js'
 
@@ -62,5 +63,34 @@ describe.runIf(runDbTests)('revokeSessionAndDeleteEphemeralGuestIfNeeded', () =>
     await revokeSessionAndDeleteEphemeralGuestIfNeeded(services, sessionToken)
 
     expect(await playerExists(playerId)).toBe(true)
+  })
+})
+
+describe.runIf(runDbTests)('findActiveSessionIds', () => {
+  it('leaves out the revoked, expired and unknown sessions', async () => {
+    await clearTestDatabase()
+    const services = createTestServices()
+    const { playerId } = await seedMiningStation(0, 0)
+    const now = services.clock.now()
+    const later = new Date(now.getTime() + 1)
+    const rows = await db
+      .insert(sessions)
+      .values([
+        { playerId, sessionToken: 'active', expiresAt: later },
+        { playerId, sessionToken: 'expired', expiresAt: now },
+        { playerId, sessionToken: 'revoked', expiresAt: later, revokedAt: now },
+        { playerId, sessionToken: 'not asked', expiresAt: later },
+      ])
+      .returning({ id: sessions.id })
+    const [active, expired, revoked] = rows.map((row) => row.id)
+
+    const found = await findActiveSessionIds(services, [
+      active,
+      expired,
+      revoked,
+      '00000000-0000-4000-8000-000000000000',
+    ])
+
+    expect([...found]).toEqual([active])
   })
 })
