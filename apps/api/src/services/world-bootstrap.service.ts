@@ -35,6 +35,11 @@ import {
   type GuestCleanupScheduleReport,
 } from './guest-cleanup.service.js'
 import {
+  describeOldRowsCleanupScheduleReport,
+  ensureOldRowsCleanupScheduled,
+  type OldRowsCleanupScheduleReport,
+} from './old-rows-cleanup.service.js'
+import {
   describeSystemAccountsReport,
   ensureSystemAccounts,
   type SystemAccountsReport,
@@ -58,6 +63,7 @@ type WorldBootstrapReport = {
   idempotencyKeys: IdempotencyKeysCleanupReport
   guests: GuestCleanupScheduleReport
   chat: ChatCleanupScheduleReport
+  oldRows: OldRowsCleanupScheduleReport
   netWorth: StationNetWorthRecountReport
 }
 
@@ -67,7 +73,7 @@ type WorldBootstrapReport = {
  * existing contract.
  *
  * The contracts need the hub rows, so the hubs come first. Without the cleanup events, old
- * keys and messages would never be deleted. The net worth is recounted for every station, since
+ * keys, messages and other rows would never be deleted. The net worth is recounted for every station, since
  * a change of the config changes every value (ADR-0012, section 6).
  */
 export async function bootstrapWorld(
@@ -84,6 +90,7 @@ export async function bootstrapWorld(
   const idempotencyKeys = await ensureIdempotencyKeysCleanupScheduled(services)
   const guests = await ensureGuestCleanupScheduled(services)
   const chat = await ensureChatCleanupScheduled(services)
+  const oldRows = await ensureOldRowsCleanupScheduled(services)
   const netWorth = await recountStationNetWorths({
     recount: new DrizzleStationNetWorthRecount(services.db),
     netWorths: new DrizzleStationNetWorths(),
@@ -98,6 +105,7 @@ export async function bootstrapWorld(
     idempotencyKeys,
     guests,
     chat,
+    oldRows,
     netWorth,
   }
 }
@@ -112,6 +120,7 @@ export function describeWorldBootstrapReport(report: WorldBootstrapReport): stri
     describeIdempotencyKeysCleanupReport(report.idempotencyKeys),
     describeGuestCleanupScheduleReport(report.guests),
     describeChatCleanupScheduleReport(report.chat),
+    describeOldRowsCleanupScheduleReport(report.oldRows),
     describeStationNetWorthRecountReport(report.netWorth),
   ]
 }

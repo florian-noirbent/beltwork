@@ -232,6 +232,13 @@
       "when": 1798152329856,
       "tag": "0032_drop_unused_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798153865729,
+      "tag": "0033_retention_indexes",
+      "breakpoints": true
     }
   ]
 }

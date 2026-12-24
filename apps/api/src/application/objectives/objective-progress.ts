@@ -45,7 +45,10 @@ interface ObjectiveProgressDeps {
   readonly objectives: DeepReadonly<ObjectiveDefinition[]>
 }
 
-/** The instant of an objective is that of the earliest journal entry that completes it. */
+/**
+ * The instant of an objective is that of the earliest journal entry that completes it, which the
+ * cleanup of old entries keeps (`deleteOldJournalEntries`).
+ */
 export async function readObjectiveProgress(
   deps: ObjectiveProgressDeps,
   playerId: string,

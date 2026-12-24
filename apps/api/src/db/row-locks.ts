@@ -1,4 +1,5 @@
-import { and, asc, eq, gt, inArray } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm'
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import type { Tx } from './client.js'
 import {
   accounts,
@@ -37,6 +38,9 @@ import {
  * The net worth recount writes `station_net_worth` rows without the station lock (ADR-0012, section
  * 6). It holds only a key share lock on the stations and the lock on those rows, and a settle
  * writes its row last, so neither waits for the other in a circle.
+ *
+ * The cleanup of old rows deletes rows of stations without the station lock, through
+ * `deleteUnlockedRows`, which waits for no lock.
  */
 
 /**
@@ -255,6 +259,28 @@ export async function lockStationNetWorthRows(
     .orderBy(asc(stationNetWorth.stationId))
     .for('no key update')
   return rows.map((row) => row.stationId)
+}
+
+/**
+ * Deletes the rows that meet a condition and that no other transaction has locked. It waits for no
+ * lock (`FOR UPDATE SKIP LOCKED`), so it has no place in the lock order; a skipped row is left for
+ * a later run. The ids are read into an array first, so PostgreSQL applies the limit once.
+ */
+export async function deleteUnlockedRows(
+  tx: Tx,
+  table: PgTable & { id: PgColumn },
+  options: { where: SQL | undefined; orderBy?: SQL; limit?: number },
+): Promise<number> {
+  const query = tx.select({ id: table.id }).from(table).where(options.where).$dynamic()
+  if (options.orderBy !== undefined) {
+    query.orderBy(options.orderBy)
+  }
+  if (options.limit !== undefined) {
+    query.limit(options.limit)
+  }
+  const ids = query.for('update', { skipLocked: true })
+  const deleted = await tx.delete(table).where(sql`${table.id} = any(array${ids})`)
+  return deleted.rowCount ?? 0
 }
 
 /**

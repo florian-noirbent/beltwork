@@ -657,7 +657,8 @@ Read model (`services/map.service.ts`):
   `stations` to `players` for the names and leaves out the hidden stations (`isActiveStation` of
   `infra/station-activity.ts`), `readMapAsteroidRows` reads the asteroids of the map
   (`isOnMap` of `infra/map-asteroids.ts`: not depleted, or depleted while an operation that has
-  not completed targets it, roadmap item `P5-09`) with a left join to the reader's own row of
+  not completed targets it, roadmap item `P5-09`; indexes find both kinds, so the other depleted
+  rows are never read) with a left join to the reader's own row of
   `scanned_asteroids`, and `readMapScanArea` reads the reader's station with its built scanner
   buildings (a left join to `station_buildings`) and computes the scan area with
   `stationScanArea` of `@beltwork/domain` (decision D18). Each reader selects only the columns it
@@ -769,7 +770,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   (default 86400) and `CHAT_BAN_FORGET_DAYS` (default 7) set the bans from the world chat (section
   4.22). `CHAT_POST_MAX` (default 5), `CHAT_POST_WINDOW_SECONDS`
   (default 30) and `CHAT_MESSAGE_RETENTION_DAYS` (default 30) set the pace limit and the retention
-  of the world chat (section 4.22). `CHAT_MODERATION_ENABLED` (default `true`, but `false` in test)
+  of the world chat (section 4.22), and `JOURNAL_RETENTION_DAYS` (default 90) the retention of the
+  journal (section 4.8). `CHAT_MODERATION_ENABLED` (default `true`, but `false` in test)
   turns on the check of its messages, which needs `CHAT_MODERATION_API_KEY`;
   `CHAT_MODERATION_BASE_URL`, `CHAT_MODERATION_MODEL` and `CHAT_MODERATION_THRESHOLD` (default
   `0.7`) set it. The `BOTS_*` variables are read by the bots process only (section 4.23):
@@ -838,8 +840,8 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   migrations.
 - World bootstrap: `bootstrapWorld` (`services/world-bootstrap.service.ts`) runs each step that
   makes the world playable. Each step creates only what is missing and never changes player data
-  (the stored net worth of the eighth step is derived from it), so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
-  It has eight steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
+  (the stored net worth of the last step is derived from it), so running it twice leaves the same world as running it once (`world-bootstrap.service.test.ts`).
+  It has ten steps. The first, `topUpAsteroidBelt` (`services/asteroid-belt.service.ts`), tops the
   non-depleted asteroids up to `target_non_depleted_asteroids` of `gameconfig/map.json` at the
   clock time (see "Belt replenishment" below). The second, `ensureAsteroidBeltTopUpScheduled`
   (same file), inserts the repeating row of the world-scoped event `world.asteroid_belt.top_up.v1`
@@ -862,7 +864,9 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   the world at one. The seventh, `ensureGuestCleanupScheduled`
   (`services/guest-cleanup.service.ts`), does the same for the event that deletes abandoned
   guests (below). The eighth, `ensureChatCleanupScheduled` (`services/chat-cleanup.service.ts`), does
-  the same for the event that deletes old chat messages (section 4.22). The ninth,
+  the same for the event that deletes old chat messages (section 4.22). The ninth, `ensureOldRowsCleanupScheduled`
+  (`services/old-rows-cleanup.service.ts`), does the same for the event that deletes old rows
+  (below). The tenth,
   `recountStationNetWorths`
   (`application/leaderboard/station-net-worth.ts`), counts the stored net worth of every station
   again from its stored rows at the catalog's values, in batches, settling none, and creates the
@@ -879,14 +883,29 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   guest's station lock first, then the station row for deletion (section 4.19), and checks the
   condition again (`deletePlayerUnderStationLock`, `services/session.service.ts`), like the
   deletion at logout.
+- Old rows cleanup: the world-scoped event `world.old_rows.cleanup.v1`
+  (`handlers/old-rows-cleanup.handler.ts`, deletes in `infra/old-rows.ts`) runs every hour and judges
+  every age at its `due_at`. It deletes:
+  - the sessions that expired or were revoked more than one day before;
+  - the journal entries older than `JOURNAL_RETENTION_DAYS`, except, for each player, the first entry
+    that matches each objective of the config, which the objective is done from (section 4.20). The
+    journal page and an away summary of a longer absence hold what is left;
+  - the asteroids depleted for more than 7 days that no active operation targets, with their finished
+    operations and their scans. Nothing reads these: the map, the snapshots and the settle use only
+    active operations, and an idempotency key stores its own response.
+
+  One run deletes at most 5,000 sessions, 5,000 entries and 200 asteroids, so a backlog goes over
+  several runs. It never waits for a lock (`deleteUnlockedRows`, `docs/database.md`, "Row locks").
+
 - Belt replenishment (roadmap item `P5-04`): a top-up, `topUpAsteroidBeltInTransaction`
   (`services/asteroid-belt.service.ts`), takes the `asteroidBeltTopUp` advisory lock, so two
-  top-ups never overlap and cannot overfill the belt, reads the stations and the asteroids without
-  a lock, and inserts what `planAsteroidBeltTopUp` (`packages/domain/src/world/asteroid-generation.ts`)
+  top-ups never overlap and cannot overfill the belt, reads the stations and the asteroids of the
+  map (`isOnMap`) without a lock, and inserts what `planAsteroidBeltTopUp` (`packages/domain/src/world/asteroid-generation.ts`)
   plans: first, while the station scan guarantee of `map.json` is on, asteroids within the level 1
   scan range of each station that has fewer than `min_asteroids` asteroids that are not depleted
   there; then asteroids anywhere until the asteroids that are not depleted reach the target. Every
-  new asteroid keeps the spawn distances from the hubs, the stations and every asteroid. The draws
+  new asteroid keeps the spawn distances from the hubs, the stations and every asteroid of the map: a
+  depleted one keeps its place only while a rig is out for it. The draws
   come from `seededRandom01("<asteroid_spawn_rules.seed>:<instant>")`, so the same instant on the
   same map places the same asteroids, and the new rows are dated at that instant. When the
   guarantee is off and the belt is at its target, a top-up only counts. When the world has no room
@@ -1066,10 +1085,11 @@ no station lock and must never take one (ADR-0003, section 5): `withStationLock`
 transaction that claimed a world-scoped event, and the throw counts as a failed attempt. Inserts
 take their scope columns from `stationEventScope(stationId)` or `WORLD_EVENT_SCOPE`
 (`services/domain-events/event-scope.ts`).
-Five world-scoped event types exist today: the cleanup of idempotency keys,
+Six world-scoped event types exist today: the cleanup of idempotency keys,
 `world.idempotency_keys.cleanup.v1` (section 4.17), the cleanup of abandoned guests,
 `world.guests.cleanup.v1` (section 4.8), the cleanup of chat messages,
-`world.chat_messages.cleanup.v1` (section 4.22), the belt top-up,
+`world.chat_messages.cleanup.v1` (section 4.22), the cleanup of old rows,
+`world.old_rows.cleanup.v1` (section 4.8), the belt top-up,
 `world.asteroid_belt.top_up.v1` (section 4.8), and the opening of a contract week,
 `contracts.week.open.v1` (section 4.18). Every other event type is station-scoped. A row whose
 handler has the other scope is
@@ -2450,7 +2470,9 @@ fresh count of its stored rows, in those tests and after the random run of the c
 Roadmap item `P8-01`. The objectives of the first session are config (`gameconfig/objectives.json`,
 `objectivesConfigSchema` of `@beltwork/game-config`), and an objective is done once the player's
 journal holds an entry that its goal names. Nothing records progress apart from the journal, and
-nothing in the game waits for an objective. The list leads to station upgrades, with a sale at a
+nothing in the game waits for an objective. The cleanup of old entries (section 4.8) keeps the entries
+that complete the objectives of the config, so an objective stays done. An objective added to the
+config later is judged on the entries that are left. The list leads to station upgrades, with a sale at a
 hub as the way to turn a surplus into credits; no goal kind refers to a contract (decision D30).
 
 | Layer       | Where                                                                  | What                                                                                                                                                                                                                          |
@@ -2639,7 +2661,8 @@ Current ownership summary:
 Event processing ownership:
 
 - `domain_events`: transient internal scheduler records for deferred execution
-- `player_journal_entries`: retained player-facing history of completed events
+- `player_journal_entries`: player-facing history of completed events, kept for
+  `JOURNAL_RETENTION_DAYS`
 
 `factory_jobs` holds the factory job of each building (section 4.13). `docs/database.md` lists
 every table, column, index and migration.
