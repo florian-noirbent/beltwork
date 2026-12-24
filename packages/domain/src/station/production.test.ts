@@ -20,7 +20,7 @@ const CONTINUOUS_PLATES: FactoryJobOrder = {
   targetCycles: null,
 }
 
-/** A station at `NOW` with the given buildings and a storage building (60 m3) in slot 9. */
+/** With the given buildings and a storage building (60 m3) in slot 9. */
 function station(
   buildings: readonly StationBuildingState[],
   inventory: Record<string, number>,
@@ -45,7 +45,7 @@ function jobOf(state: StationState, buildingId: string): FactoryJob | null | und
   return state.buildings.find((building) => building.id === buildingId)?.job
 }
 
-/** A refinery cycle of Metal Plating at level 1 that started a minute ago. */
+/** At level 1, started a minute ago. */
 const runningPlates = runningJob(
   'refine_metal_plates',
   { startedAt: NOW - 60_000, durationMs: 120_000, outputPermille: 1000 },

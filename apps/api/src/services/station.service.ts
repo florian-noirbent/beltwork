@@ -45,7 +45,6 @@ import { idempotentSettleDeps } from './station-settlement.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
 
-/** Failure of a station building command, answered by the error handler with its code. */
 class StationBuildError extends ApiError<
   | 'station_not_found'
   | 'invalid_slot_index'
@@ -68,7 +67,6 @@ type CreateStationBuildingInput = {
   slotIndex: number
 }
 
-/** The building an upgrade or a cancel acts on. */
 type StationBuildingInput = {
   buildingId: string
 }
@@ -79,25 +77,11 @@ function clampUnitInterval(value: number): number {
   return Math.max(0, Math.min(1, value))
 }
 
-/**
- * The buildings players may build: every building of the catalog whose `enabled` flag is set, in
- * the order of `buildings.json`.
- *
- * @param services Application services, for the catalog.
- * @returns The buildable definitions.
- */
+/** In the order of `buildings.json`. */
 function buildableBuildings(services: AppServices): readonly BuildableBuildingDefinition[] {
   return services.catalog.config.buildings.buildings.filter((building) => building.enabled)
 }
 
-/**
- * Finds a building players may build.
- *
- * @param services Application services, for the catalog.
- * @param buildingType Building id asked for.
- * @returns Its definition, or `undefined` when the catalog has no such building or it is not
- *   enabled.
- */
 function findBuildableBuilding(
   services: AppServices,
   buildingType: string,
@@ -107,34 +91,12 @@ function findBuildableBuilding(
 }
 
 /**
- * Creates the station of a new player with its starting kit, in one transaction: the station row,
- * the startup buildings of `gameconfig/new-station.json` (the pre-built core of decision D14, each
- * built and idle at its level in its slot), its starting inventory, and the player's wallet and
- * transit accounts with the starting grant paid from the treasury (`openPlayerWallet`). A player
- * has one station: when theirs exists already, nothing is written and its id is returned.
+ * Creates the station of a new player with its starting kit and wallet, or returns the id of the
+ * one they have.
  *
- * The station stands at a random position at least `station_spawn_rules.min_border_distance` of
- * `map.json` from every side of the world (`stationSpawnBounds`), away from the hubs and, when
- * there is room, from the other active stations and the asteroids (`readStationPlacementRules`).
- *
- * The startup buildings are part of the station from its creation instant, which is also its
- * `last_simulated_at`, so the first settle burns what they consume from that instant on. That
- * settle also schedules the station's wake event (ADR-0003, section 3); creation schedules none.
- * While the station scan guarantee of `map.json` is on, creation asks for a belt top-up at its
- * instant (`requestAsteroidBeltTopUp`, roadmap item `P5-04`), so the worker soon gives the new
- * station its asteroids within the level 1 scan range. Last, it stores the new station's net worth
- * (`recordStationNetWorth`, ADR-0012, section 4), counted from the station as created, so the new
- * player is on the leaderboard from the start.
- *
- * The station's rows are inserted without the station lock: no other transaction can see the
- * station before this one commits. The grant locks the treasury, so concurrent creations queue on
- * that row for the rest of their transactions.
- *
- * @param services Application services.
- * @param playerId The new player.
- * @returns The id of the player's station.
- * @throws Error when the starting grant is above zero and the world bootstrap has not created the
- *   treasury.
+ * The first settle burns what the startup buildings consume from the creation on, and schedules the
+ * wake event. No station lock is needed: no other transaction can see the station before the
+ * commit. The starting grant locks the treasury, so concurrent creations queue on that row.
  */
 export async function createStationForPlayer(
   services: AppServices,
@@ -147,7 +109,7 @@ export async function createStationForPlayer(
     worldBounds: stationArea(mapConfig),
     maxAttempts: STATION_SPAWN_MAX_ATTEMPTS,
     ...(await readStationPlacementRules(services.db, mapConfig, spawnedAt)),
-    // A new station's position needs no reproducibility, so it uses the platform's random source.
+    // A new station's position needs no reproducibility.
     random01: Math.random,
   })
 
@@ -332,16 +294,7 @@ async function readActiveMiningOperations(
   }))
 }
 
-/**
- * Builds the HTTP snapshot of a settled station: the aggregate mapped by `toStationSnapshot`,
- * with the active mining operations read beside it in the same transaction and the instant of its
- * next change.
- *
- * @param services Application services.
- * @param tx Transaction of the settle, still holding the station lock.
- * @param settled The station as the settle saved it, with its next change.
- * @returns The snapshot.
- */
+/** In the transaction of the settle. */
 export async function readStationSnapshot(
   services: AppServices,
   tx: Tx,
@@ -360,17 +313,9 @@ export async function readStationSnapshot(
 }
 
 /**
- * Settles the player's station at the clock time, applies a command if one is given, and returns
- * the snapshot of the result, all in one transaction under the station lock
- * (`settleStationOfPlayerIdempotently`, ADR-0003). A command that throws rolls the settle back
- * with it. A command sent with an idempotency key runs at most once for that key: a repeated
- * request gets the stored snapshot of the first.
- *
- * @param services Application services.
- * @param playerId Owner of the station.
- * @param command The command, or none for a read.
- * @param idempotency The idempotency key of the command's request, or `null`.
- * @returns The snapshot, or `null` when the player has no station.
+ * Settles at the clock time, applies the command if any and returns the snapshot, in one
+ * transaction under the station lock (ADR-0003). A command that throws rolls the settle back with
+ * it. With an idempotency key it runs at most once.
  */
 export function settleAndSnapshot(
   services: AppServices,
@@ -391,15 +336,7 @@ export function settleAndSnapshot(
   )
 }
 
-/**
- * Reads the player's station as the HTTP snapshot. A read is a settle with no command: the
- * station is locked, simulated up to the clock time and saved, its journal entries are written
- * and its wake row is moved, before the snapshot is read in the same transaction.
- *
- * @param services Application services.
- * @param playerId Owner of the station.
- * @returns The snapshot, or `null` when the player has no station.
- */
+/** A read is a settle with no command. */
 export function getStationSnapshotForPlayer(
   services: AppServices,
   playerId: string,
@@ -407,13 +344,7 @@ export function getStationSnapshotForPlayer(
   return settleAndSnapshot(services, playerId)
 }
 
-/**
- * The build command: `buildStationBuilding` of the domain at the settle instant (ADR-0005). A
- * refusal is thrown as a `StationBuildError` with its code, and the settle rolls back with it.
- *
- * @param order The new building's id, type, slot and definition.
- * @returns The command.
- */
+/** A refusal is thrown, and the settle rolls back with it. */
 function buildCommand(order: BuildOrder): StationCommand {
   return (state, at) => {
     const result = buildStationBuilding(state, at, order)
@@ -425,15 +356,8 @@ function buildCommand(order: BuildOrder): StationCommand {
 }
 
 /**
- * The upgrade command: `upgradeStationBuilding` of the domain at the settle instant (ADR-0005),
- * with the definitions of every building of the catalog, so a building whose type is no longer
- * `enabled` can still be upgraded, and the station rules, for the life support gate of a factory. A refusal is thrown as a `StationBuildError` with its code, and
- * the settle rolls back with it. An upgrade or a construction that finished by the settle instant
- * has completed in the simulation step of the settle, so the building may be upgraded at once.
- *
- * @param services Application services, for the catalog.
- * @param buildingId Building to upgrade.
- * @returns The command.
+ * With the definitions of every building of the catalog, so a building whose type is no longer
+ * `enabled` can still be upgraded.
  */
 function upgradeCommand(services: AppServices, buildingId: string): StationCommand {
   return (state, at) => {
@@ -452,16 +376,8 @@ function upgradeCommand(services: AppServices, buildingId: string): StationComma
 }
 
 /**
- * The cancel command: `cancelStationConstruction` of the domain at the settle instant (ADR-0005),
- * with the definitions of every building of the catalog, so the job of a building whose type is no
- * longer `enabled` can still be cancelled. A refusal is thrown as a `StationBuildError` with its
- * code, and the settle rolls back with it. A construction or an upgrade that finished by the
- * settle instant has completed in the simulation step of the settle, so it is refused with
- * `construction_not_running`.
- *
- * @param services Application services, for the catalog.
- * @param buildingId Building whose construction or upgrade to cancel.
- * @returns The command.
+ * With the definitions of every building of the catalog, so the job of a building whose type is no
+ * longer `enabled` can still be cancelled.
  */
 function cancelCommand(services: AppServices, buildingId: string): StationCommand {
   return (state, at) => {
@@ -473,24 +389,6 @@ function cancelCommand(services: AppServices, buildingId: string): StationComman
   }
 }
 
-/**
- * Starts the construction of a building on the player's station (`POST /v1/station/buildings`):
- * settles the station and applies `buildCommand` in one transaction, under the station lock, so
- * two builds of one station run one after the other and the second sees the debit and the
- * construction of the first. The building is added at level 0, its cost leaves the inventory, and
- * the settle moves the station's wake row to the construction's finish, unless another change
- * comes first.
- *
- * @param services Application services.
- * @param playerId Owner of the station.
- * @param input Building type and slot.
- * @param idempotency The idempotency key of the request, or `null` (`settleAndSnapshot`).
- * @returns The snapshot after the build, or the stored one of the key's first request.
- * @throws StationBuildError for a slot out of range, a type the catalog does not have or does not
- *   enable, a type the station has, a slot that is taken, an unmet prerequisite, a running
- *   construction or upgrade, a station that does not hold the cost, or a player without a
- *   station.
- */
 export async function createStationBuildingForPlayer(
   services: AppServices,
   playerId: string,
@@ -527,24 +425,6 @@ export async function createStationBuildingForPlayer(
   return snapshot
 }
 
-/**
- * Starts the upgrade of a building of the player's station
- * (`PATCH /v1/station/buildings/:buildingId`): settles the station and applies `upgradeCommand`
- * in one transaction, under the station lock, so two upgrades of one station run one after the
- * other and the second sees the debit and the running job of the first. The cost of the next
- * level leaves the inventory, and the settle moves the station's wake row to the upgrade's
- * finish, unless another change comes first.
- *
- * @param services Application services.
- * @param playerId Owner of the station.
- * @param input Building to upgrade.
- * @param idempotency The idempotency key of the request, or `null` (`settleAndSnapshot`).
- * @returns The snapshot after the upgrade started, or the stored one of the key's first request.
- * @throws StationBuildError for a building that is not the station's, one under construction or
- *   upgrading, one at its `max_level`, a factory whose next level is above the level that life
- *   support allows, an unmet prerequisite, a running construction or upgrade of
- *   another building, a station that does not hold the cost, or a player without a station.
- */
 export async function upgradeStationBuildingForPlayer(
   services: AppServices,
   playerId: string,
@@ -567,24 +447,7 @@ export async function upgradeStationBuildingForPlayer(
   return snapshot
 }
 
-/**
- * Cancels the running construction or upgrade of a building of the player's station
- * (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`): settles the station
- * and applies `cancelCommand` in one transaction, under the station lock. The cost the job took
- * goes back to the inventory; a cancelled construction removes the building and frees its slot,
- * and a cancelled upgrade leaves the building at its level. The settle then runs the factory start
- * pass, which the refund may unblock, and moves the station's wake row to its next change, or
- * deletes it when there is none.
- *
- * @param services Application services.
- * @param playerId Owner of the station.
- * @param input Building whose job to cancel.
- * @param idempotency The idempotency key of the request, or `null` (`settleAndSnapshot`).
- * @returns The snapshot after the cancel, or the stored one of the key's first request.
- * @throws StationBuildError for a building that is not the station's, one that runs no
- *   construction or upgrade (also when it finished before the request), or a player without a
- *   station.
- */
+/** The refund may unblock a factory job in the same settle. */
 export async function cancelStationConstructionForPlayer(
   services: AppServices,
   playerId: string,

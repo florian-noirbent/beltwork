@@ -8,23 +8,14 @@ import type { AppServices } from '../types/api.js'
 const routes = apiRoutes.catalog
 
 /**
- * `Cache-Control` of the catalog: a cache may store the body, but must revalidate it with the
- * API (a conditional request with the stored `ETag`) before each use. A deploy that changes the
- * game config therefore reaches clients on their next request, at the cost of one `304` round
- * trip when nothing changed.
+ * A cache may store the body but must revalidate it, so a deploy that changes the game config
+ * reaches clients on their next request.
  */
 export const CATALOG_CACHE_CONTROL = 'no-cache'
 
 /**
- * Registers `GET /v1/catalog`. The route needs no session: the catalog is the same for every
- * player and holds no player data.
- *
- * The body and its entity tag are computed once, here, because the game catalog is loaded once
- * at boot and never changes while the process runs. Every answer carries `ETag` and
- * `Cache-Control`; a request whose `If-None-Match` matches the tag gets `304` with no body.
- *
- * @param app Fastify instance.
- * @param services Services of the API; only `catalog` is read.
+ * The catalog never changes while the process runs, so the body and its entity tag are computed
+ * once.
  */
 export function registerCatalogRoutes(
   app: FastifyInstance,

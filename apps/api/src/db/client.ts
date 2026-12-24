@@ -61,10 +61,6 @@ type PoolErrorSource = {
  *   A listener added to every new connection ignores it: the caller sees the failure through
  *   that query, or through its next one, which `pg` refuses on a broken connection. The pool
  *   discards the client when it is released, since it can no longer run queries.
- *
- * @param pool Pool to watch.
- * @param logger Logger of the process.
- * @param onError Called for each idle connection error, to count it in the metrics.
  */
 export function handlePoolErrors(
   pool: PoolErrorSource,

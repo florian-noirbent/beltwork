@@ -5,16 +5,9 @@ import { fetchContractsGateLevel } from './api'
 import { contractsUnlocked } from './contractStatus'
 
 /**
- * Whether the shell shows the navigation entry of the contracts page: the station's Trade Dock has
- * reached the level from which contracts open (decision D30), as `GET /v1/contracts` reports it.
- * Contracts are late game, so a station below the gate sees no entry (ADR-0011, section 12).
- *
- * The level of the gate is game config, so it is loaded once, and only once the station has a
- * built Trade Dock (a gate is at least level 1). The station's level comes from its snapshot, so
- * the entry appears as soon as an upgrade to the gate is done. While the level is unknown, or
- * when its load failed, the entry is hidden; a later mount of the shell tries again.
- *
- * @returns `true` when the entry is shown.
+ * Whether the shell shows the contracts page: a station below the gate sees no entry (ADR-0011,
+ * section 12). The gate is game config, so it is loaded once, and only once the station has a built
+ * Trade Dock. While the level is unknown the entry is hidden.
  */
 export function useContractsUnlocked(): boolean {
   const { buildings } = useStation()

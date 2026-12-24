@@ -28,7 +28,6 @@ import { DrizzleStationRepository } from './station.repository.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** Duration of the seeded upgrade and of the one a test starts. No duration is fixed any more. */
 const UPGRADE_MS = 95_000
 const repository = new DrizzleStationRepository(new DrizzleLedger())
 
@@ -56,11 +55,7 @@ const seededJob: FactoryJob = {
   cycle: { startedAt: CYCLE_STARTED_AT, durationMs: 53_572, outputPermille: 1020 },
 }
 
-/**
- * Inserts a station with three buildings (one upgrading, a refinery running `seededJob`) and three
- * inventory rows, and a second station of another player with one building, one factory job and
- * one inventory row, which no save may touch.
- */
+/** The second station belongs to another player: no save may touch it. */
 async function seedStations(): Promise<void> {
   await clearTestDatabase()
   await pool.query(
@@ -153,10 +148,7 @@ const seededState: StationState = {
   conditions: [],
 }
 
-/**
- * Every stored row of both stations with its `xmin`, the id of the transaction that last wrote
- * it. A row that a save did not write keeps its `xmin`.
- */
+/** Every stored row of both stations with its `xmin`: a row that a save did not write keeps it. */
 async function rowVersions(): Promise<Map<string, string>> {
   const result = await pool.query<{ key: string; xmin: string }>(
     `select 'station:' || id as key, xmin::text as xmin from stations
@@ -168,15 +160,12 @@ async function rowVersions(): Promise<Map<string, string>> {
   return new Map(result.rows.map((row) => [row.key, row.xmin]))
 }
 
-/**
- * Keys of the rows that were written, inserted or deleted between two calls of `rowVersions`.
- */
+/** Written, inserted or deleted between two calls of `rowVersions`. */
 function changedRows(before: Map<string, string>, after: Map<string, string>): string[] {
   const keys = new Set([...before.keys(), ...after.keys()])
   return [...keys].filter((key) => before.get(key) !== after.get(key)).sort()
 }
 
-/** Loads the seeded station under its lock, saves `change(loaded)` and commits. */
 async function saveChange(change: (loaded: StationState) => StationState): Promise<void> {
   await db.transaction(async (tx) => {
     await withStationLock(tx, STATION_ID)
@@ -188,7 +177,6 @@ async function saveChange(change: (loaded: StationState) => StationState): Promi
   })
 }
 
-/** Loads a station in a transaction of its own. */
 function loadStation(stationId: string): Promise<StationState | null> {
   return db.transaction((tx) => repository.load(tx, stationId))
 }
@@ -208,11 +196,8 @@ function withBuilding(
 }
 
 /**
- * Runs `change` on the seeded rows with the two status checks of `station_buildings` dropped, then
- * loads the station, all in one transaction that is rolled back, so that a test can show what the
- * repository does with a row the checks would refuse.
- *
- * @returns What the load threw.
+ * Drops the two status checks of `station_buildings` in a transaction that is rolled back, to show
+ * what the repository does with a row the checks would refuse.
  */
 async function loadErrorWithoutStatusChecks(change: string): Promise<unknown> {
   const rolledBack = new Error('rolled back')
@@ -614,7 +599,7 @@ describe('DrizzleStationRepository', () => {
         asteroidRemainingUnitsAtLaunch: 1200,
       }
 
-      /** Inserts an asteroid, the two active operations above and a completed one. */
+      /** With a completed one, on one asteroid. */
       async function seedOperations(): Promise<void> {
         await seedStations()
         await pool.query(
@@ -657,7 +642,7 @@ describe('DrizzleStationRepository', () => {
         )
       }
 
-      /** Every stored operation row with its `xmin`. */
+      /** With its `xmin`. */
       async function operationVersions(): Promise<Map<string, string>> {
         const result = await pool.query<{ id: string; xmin: string }>(
           `select id, xmin::text as xmin from mining_operations`,
@@ -665,7 +650,6 @@ describe('DrizzleStationRepository', () => {
         return new Map(result.rows.map((row) => [row.id, row.xmin]))
       }
 
-      /** The stored row of an operation, with the columns a test reads. */
       async function operationRow(id: string) {
         const result = await pool.query<{
           status: string
@@ -730,7 +714,6 @@ describe('DrizzleStationRepository', () => {
           phaseStartedAt: LAST_SIMULATED_AT,
           phaseFinishAt: returnedAt,
           completedAt: returnedAt,
-          // A recall leaves no reason.
           returnReason: null,
         }
 
@@ -810,7 +793,6 @@ describe('DrizzleStationRepository', () => {
     })
 
     describe('factory jobs', () => {
-      /** The stored `factory_jobs` row of a building, with the columns a test reads. */
       async function jobRow(buildingId: string) {
         const result = await pool.query<{
           id: string
@@ -1206,8 +1188,7 @@ describe('DrizzleStationRepository', () => {
 
         await pool.query(backfill)
 
-        // The other station's refinery is the only blocked job. Its row was last written at the
-        // spawn instant, before the station was last settled.
+        // Its row was last written at the spawn instant, before the station was last settled.
         expect((await loadStation(OTHER_STATION_ID))?.conditions).toEqual([
           {
             condition: {

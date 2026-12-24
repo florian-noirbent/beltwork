@@ -4,17 +4,9 @@ import { fetchObjectives } from './api'
 import { summarizeObjectives, type ObjectivesSummary } from './objectivesModel'
 
 /**
- * Loads the objectives of the guided first session once the station's first snapshot is in (or
- * has failed), and again after every refresh of the station snapshots
- * (`snapshotRefreshRevision`): a station action, a due-event refresh or the shell's refresh
- * button. `GET /v1/objectives` settles no station: the journal entry that completes an objective
- * is written by the settle that a station snapshot runs. So the first load waits for the first
- * snapshot instead of racing it, and the list follows the station without polling.
- *
- * A failed load keeps the last list, and a response that arrives after a newer request started,
- * or after the shell unmounted, is dropped.
- *
- * @returns The summary of the objectives, or `null` until the first load succeeds.
+ * Loads after every refresh of the station snapshots. `GET /v1/objectives` settles no station, so
+ * the first load waits for the first snapshot, whose settle writes the journal entry that completes
+ * an objective. A failed load keeps the last list.
  */
 export function useObjectives(): ObjectivesSummary | null {
   const { snapshotRefreshRevision, playerStation, inventoryError } = useStation()

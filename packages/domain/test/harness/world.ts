@@ -50,30 +50,23 @@ import { HubMarkets, type HubStockDrift } from './markets.js'
 import { hubOf, templateOf, type HarnessAsteroid, type HarnessRules } from './rules.js'
 
 /**
- * The world of the economy harness (roadmap item `P7-06`): the bots' stations, the hubs, the contract
- * weeks and the ledger, and the commands the bots play. Every command runs the domain function the
- * API runs for it, in the API's order: the station check, the quote, the commit, then the writes of
- * the commit (the hub stocks, the contract progress and the ledger transaction). Every refusal is
- * logged with its code.
+ * The world of the economy harness: the stations, the hubs, the contract weeks and the ledger, and
+ * the commands the bots play. Every command runs the domain functions that the API runs, in the
+ * API's order.
  *
- * The world also keeps the books of the goods, so the harness can show that no hub trade creates or
- * removes a unit: the goods of the bots, on their freighters and in the hub stocks change in total
- * only through mining, the stations' own production and consumption, construction, deliveries to
- * contracts and, in a run with drift, the drift.
+ * The world also keeps the books of the goods, to show that no hub trade creates or removes a unit.
  */
 
-/** A command the world refused, with the code of the domain. */
+/** With the code of the domain. */
 interface RefusalRecord {
   readonly at: number
   readonly botId: string
   readonly action: 'scan' | 'launch' | 'build' | 'upgrade' | 'job' | 'trade' | 'deliver'
   readonly code: string
-  /** The hub of a refused trade, the resources it names, or nothing. */
   readonly hubId?: string
   readonly resourceIds?: readonly string[]
 }
 
-/** One committed trip to a hub. */
 interface HubTripRecord {
   readonly tripId: string
   readonly botId: string
@@ -83,7 +76,6 @@ interface HubTripRecord {
   readonly returnAt: number
 }
 
-/** One committed delivery trip to the cycler. */
 interface DeliveryTripRecord {
   readonly tripId: string
   readonly botId: string
@@ -93,9 +85,9 @@ interface DeliveryTripRecord {
   readonly returnAt: number
   readonly outboundMs: number
   readonly meetingPoint: Point
-  /** The cycler's position at `arriveAt`, from the week's stored path. */
+  /** From the week's stored path. */
   readonly cyclerAtArrival: Point
-  /** The distance a freighter covers from the station to the meeting point by `arriveAt`. */
+  /** What a freighter covers from the station to the meeting point by `arriveAt`. */
   readonly reachUnits: number
   readonly lines: readonly {
     readonly contractId: string
@@ -105,7 +97,7 @@ interface DeliveryTripRecord {
   }[]
 }
 
-/** The release of a trip's transit credits to the wallet, at its arrival. */
+/** The release of a trip's transit credits, at its arrival. */
 interface ReleaseRecord {
   readonly botId: string
   readonly tripId: string
@@ -123,7 +115,7 @@ interface RigTripRecord {
   readonly units: number
 }
 
-/** An asteroid of a bot's field: what the map shows the bot, and what the bot's last scan found. */
+/** What the map shows the bot, and what the bot's last scan found. */
 export interface FieldAsteroid {
   readonly id: string
   readonly templateId: string
@@ -131,50 +123,43 @@ export interface FieldAsteroid {
   readonly position: Point
   readonly remainingUnits: number
   readonly composition: ReadonlyMap<string, number>
-  /** The bot's scan of it, or `null` before the first one. */
+  /** `null` before the first scan. */
   readonly scan: { readonly remainingUnits: number; readonly at: number } | null
 }
 
-/** Units of each resource, by resource id. */
 export type Units = Map<string, number>
 
-/** How the goods of the world changed, by cause, each by resource. */
+/** By cause, each by resource. */
 export interface GoodsFlows {
-  /** The starting kits of the stations that joined. */
+  /** Of the stations that joined. */
   readonly startingKits: Units
   /** Rig cargo that came home. */
   readonly mined: Units
   /**
-   * What the stations made and burned by themselves (factory cycles and the water burn): the
-   * change of their inventories at settles, less the mined cargo and the goods freighters brought
-   * home.
+   * Factory cycles and the water burn: the change of the inventories at settles, less the mined
+   * cargo and the goods freighters brought home.
    */
   readonly stationProcess: Units
-  /** Construction and upgrade costs taken, as negative numbers. */
+  /** Costs taken, as negative numbers. */
   readonly construction: Units
-  /** Units delivered to contracts, which leave the game, as negative numbers. */
   readonly delivered: Units
 }
 
-/** The factory cycles each bot completed, by bot, building type and blueprint. */
+/** By bot, building type and blueprint. */
 type FactoryCycles = Map<string, Map<string, Map<string, number>>>
 
-/** What the world is created with. */
 interface WorldOptions {
   readonly rules: HarnessRules
-  /** The seed of the cycler paths. */
   readonly cyclerSeed: string
   readonly players: DailyActivePlayers
   readonly drift: HubStockDrift | null
   readonly startAt: number
 }
 
-/** The result of a command: done, or refused with the domain's code. */
 export type CommandResult = { readonly ok: true } | { readonly ok: false; readonly code: string }
 
 const DONE: CommandResult = { ok: true }
 
-/** The world of one run. */
 export class EconomyWorld {
   readonly rules: HarnessRules
   readonly ledger: HarnessLedger
@@ -193,7 +178,7 @@ export class EconomyWorld {
     delivered: new Map(),
   }
   readonly factoryCycles: FactoryCycles = new Map()
-  /** Rig launches of each bot, by asteroid template. */
+  /** By bot and asteroid template. */
   readonly launches = new Map<string, Map<string, number>>()
   private readonly stations = new Map<string, StationState>()
   private readonly fields = new Map<string, FieldAsteroid[]>()
@@ -212,11 +197,7 @@ export class EconomyWorld {
   }
 
   /**
-   * Adds a bot's station to the world and pays its starting grant, as the creation of a station
-   * does: the station's `walletCredits` are posted as a `starting_grant` from the treasury.
-   *
-   * @param station A new station, settled to the instant it joins, with no trip in flight.
-   * @throws Error when a station of the same bot exists.
+   * Pays the starting grant as well: the station's `walletCredits` are posted from the treasury.
    */
   join(station: StationState): void {
     if (this.stations.has(station.playerId)) {
@@ -239,16 +220,11 @@ export class EconomyWorld {
     this.stations.set(station.playerId, station)
   }
 
-  /** The bots that joined, in the order they joined. */
+  /** In the order they joined. */
   botIds(): string[] {
     return [...this.stations.keys()]
   }
 
-  /**
-   * The station of a bot.
-   *
-   * @throws Error for a bot that has not joined.
-   */
   station(botId: string): StationState {
     const station = this.stations.get(botId)
     if (station === undefined) {
@@ -258,13 +234,8 @@ export class EconomyWorld {
   }
 
   /**
-   * Settles a bot's station to an instant with `simulateStation`, as a settle of the API does, and
-   * posts the `transit_release` of every trip that arrived, dated at its arrival.
-   *
-   * @param botId The bot.
-   * @param at The instant, not before the station's last one.
-   * @throws Error when a trip brings home other goods than its purchase lines, or the balances of
-   *   the station leave those of the ledger.
+   * As a settle of the API does. It posts the `transit_release` of every trip that arrived, dated
+   * at its arrival.
    */
   settle(botId: string, at: number): StationState {
     const before = this.station(botId)
@@ -288,9 +259,9 @@ export class EconomyWorld {
   }
 
   /**
-   * The asteroids of a bot: one of each template, at the nearest distance the template is found
-   * from a station, in the direction of the map's centre. An emptied asteroid is replaced by a
-   * fresh one, unscanned. The harness does not share asteroids between stations.
+   * One asteroid of each template, at the nearest distance it is found from a station, towards the
+   * centre of the map. A fresh one, unscanned, replaces an emptied one. The harness does not share
+   * asteroids between stations.
    */
   field(botId: string): readonly FieldAsteroid[] {
     const station = this.station(botId)
@@ -315,11 +286,7 @@ export class EconomyWorld {
     return next
   }
 
-  /**
-   * Scans an asteroid of the bot's field, as `POST /v1/asteroids/:id/scan` does.
-   *
-   * @returns Done, or `asteroid_not_found`, `scanner_required` or `out_of_range`.
-   */
+  /** As `POST /v1/asteroids/:id/scan` does. */
   scan(botId: string, at: number, asteroidId: string): CommandResult {
     const station = this.settled(botId, at)
     const asteroid = this.field(botId).find((candidate) => candidate.id === asteroidId)
@@ -340,12 +307,7 @@ export class EconomyWorld {
     return DONE
   }
 
-  /**
-   * Sends a free rig of the bot to an asteroid of its field that it has scanned, as
-   * `POST /v1/mining/operations` does.
-   *
-   * @returns Done, or the refusal of the launch.
-   */
+  /** As `POST /v1/mining/operations` does. The asteroid must have been scanned. */
   launchTo(botId: string, at: number, asteroidId: string): CommandResult {
     const station = this.settled(botId, at)
     const asteroid = this.field(botId).find((candidate) => candidate.id === asteroidId)
@@ -376,11 +338,7 @@ export class EconomyWorld {
     return DONE
   }
 
-  /**
-   * Sends a free rig of the bot to its asteroid of a template, scanned or not.
-   *
-   * @returns Done, or the refusal of the launch.
-   */
+  /** To the bot's asteroid of a template, scanned or not. */
   launch(botId: string, at: number, asteroid: HarnessAsteroid): CommandResult {
     const target = this.field(botId).find(
       (candidate) => candidate.templateId === asteroid.templateId,
@@ -395,10 +353,7 @@ export class EconomyWorld {
     return this.launchTo(botId, at, target.id)
   }
 
-  /**
-   * Gives a factory building of the bot a continuous job of a blueprint, replacing the job it has,
-   * and runs the start pass.
-   */
+  /** A continuous job that replaces the one the factory has. Runs the start pass. */
   setJob(botId: string, at: number, buildingType: string, blueprintId: string): CommandResult {
     const building = findBuiltStationBuilding(this.settled(botId, at), buildingType)
     if (building === undefined) {
@@ -408,10 +363,8 @@ export class EconomyWorld {
   }
 
   /**
-   * Gives a building of the bot a job of a blueprint, as
-   * `PUT /v1/station/buildings/:buildingId/production` does, and runs the start pass.
-   *
-   * @param targetCycles The cycles of a batch, or `null` for a continuous job.
+   * As `PUT /v1/station/buildings/:buildingId/production` does. `targetCycles` is `null` for a
+   * continuous job.
    */
   startJob(
     botId: string,
@@ -437,10 +390,7 @@ export class EconomyWorld {
     return DONE
   }
 
-  /**
-   * Builds a building the station lacks in its first free slot, or upgrades the one it has to the
-   * next level, and runs the start pass.
-   */
+  /** In the first free slot, or as an upgrade to the next level. Runs the start pass. */
   construct(botId: string, at: number, buildingType: string): CommandResult {
     const station = this.settled(botId, at)
     const existing = findStationBuilding(station, buildingType)
@@ -455,7 +405,7 @@ export class EconomyWorld {
     return this.build(botId, at, buildingType, slotIndex)
   }
 
-  /** Builds a building in a slot, as `POST /v1/station/buildings` does, and runs the start pass. */
+  /** As `POST /v1/station/buildings` does. */
   build(botId: string, at: number, buildingType: string, slotIndex: number): CommandResult {
     const station = this.settled(botId, at)
     const definition = this.rules.buildings.get(buildingType)
@@ -477,10 +427,7 @@ export class EconomyWorld {
     return DONE
   }
 
-  /**
-   * Upgrades a building to its next level, as `PATCH /v1/station/buildings/:buildingId` does, and
-   * runs the start pass.
-   */
+  /** As `PATCH /v1/station/buildings/:buildingId` does. */
   upgrade(botId: string, at: number, buildingId: string): CommandResult {
     const station = this.settled(botId, at)
     const result = upgradeStationBuilding(
@@ -501,12 +448,7 @@ export class EconomyWorld {
     return DONE
   }
 
-  /**
-   * Sends a trip to a hub, as `POST /v1/trade/trips` does (ADR-0009, section 8): the station
-   * check, the quote, the commit, the new stocks and the ledger transaction of the commit.
-   *
-   * @throws Error when the trip changes the goods of the world.
-   */
+  /** As `POST /v1/trade/trips` does (ADR-0009, section 8). */
   trade(botId: string, at: number, hubId: string, lines: readonly TradeLine[]): CommandResult {
     const station = this.settled(botId, at)
     const tradeRules = this.tradeTripRules()
@@ -566,13 +508,7 @@ export class EconomyWorld {
     return DONE
   }
 
-  /**
-   * Sends a delivery trip to the week's cycler, as `POST /v1/trade/trips` with the destination
-   * `cycler` does (ADR-0011, section 11): the station check, the quote against the week's contracts,
-   * the commit, the progress of the contracts and one `contract_reward` per line.
-   *
-   * @throws Error when the delivery removes other units than it delivers.
-   */
+  /** As `POST /v1/trade/trips` with the destination `cycler` does (ADR-0011, section 11). */
   deliver(botId: string, at: number, cargo: readonly DeliveryCargoLine[]): CommandResult {
     const station = this.settled(botId, at)
     const week = this.board.weekAt(at)
@@ -650,10 +586,7 @@ export class EconomyWorld {
     return DONE
   }
 
-  /**
-   * Every unit in the world at an instant, by resource: the bots' inventories, the goods their
-   * freighters bring home from hubs and the hub stocks.
-   */
+  /** The bots' inventories, the goods their freighters bring home from hubs and the hub stocks. */
   goods(at: number): Units {
     const units = new Map<string, number>()
     for (const station of this.stations.values()) {
@@ -678,12 +611,12 @@ export class EconomyWorld {
     return units
   }
 
-  /** The goods of the world when it was created: the seed stocks of the hubs. */
+  /** The seed stocks of the hubs. */
   startingGoods(): Units {
     return this.initialGoods
   }
 
-  /** The units the hub drift added to each resource up to an instant, net. */
+  /** Net, by resource. */
   driftedGoods(at: number): Units {
     const units = new Map<string, number>()
     for (const hub of this.rules.hubs) {
@@ -694,22 +627,19 @@ export class EconomyWorld {
     return units
   }
 
-  /** The week open at an instant. */
   weekAt(at: number): HarnessWeek | null {
     return this.board.weekAt(at)
   }
 
-  /** The Trade Dock's freighter. */
   freighter(): { readonly cargoUnits: number; readonly moveSpeedUnitsPerMin: number } {
     return this.rules.tradeDock.freighter
   }
 
-  /** Whether the bot's station takes more room than its storage holds. */
   overCapacity(botId: string): boolean {
     return isStationOverCapacity(this.station(botId), this.rules.scenario.station)
   }
 
-  /** The number of the bot's rigs not away: its rig slots at its docks' level, less the rigs away. */
+  /** The rig slots at the docks' level, less the rigs away. */
   freeRigs(botId: string): number {
     const station = this.station(botId)
     const { docks } = this.rules.scenario
@@ -718,7 +648,6 @@ export class EconomyWorld {
     return slots - stationRigsAway(station)
   }
 
-  /** The number of the bot's freighters not on a trip. */
   freeFreighters(botId: string): number {
     const station = this.station(botId)
     const level = stationTradeDockLevel(station, this.rules.tradeDock)
@@ -740,10 +669,7 @@ export class EconomyWorld {
     }
   }
 
-  /**
-   * The ledger transaction of a trip commit (ADR-0009, section 6), in the order of
-   * `TradeTripCommitCredits`.
-   */
+  /** ADR-0009, section 6, in the order of `TradeTripCommitCredits`. */
   private postTradeCommit(
     botId: string,
     hubId: string,
@@ -873,7 +799,7 @@ export class EconomyWorld {
     }
   }
 
-  /** Adds the cycles each factory completed between two states of the bot's station. */
+  /** Between two states of the bot's station. */
   private countCycles(botId: string, before: StationState, after: StationState): void {
     for (const building of before.buildings) {
       const job = building.job
@@ -895,11 +821,6 @@ export class EconomyWorld {
     }
   }
 
-  /**
-   * The cycle time of a blueprint at full speed in a factory at a level, in milliseconds.
-   *
-   * @throws Error when the blueprint or its building is unknown.
-   */
   fullSpeedCycleMs(blueprintId: string, level: number): number {
     const blueprint = this.rules.scenario.station.blueprints.get(blueprintId)
     const building = blueprint
@@ -924,7 +845,7 @@ export class EconomyWorld {
     }
   }
 
-  /** The bot's station, which must be settled to `at`. */
+  /** It must be settled to `at`. */
   private settled(botId: string, at: number): StationState {
     const station = this.station(botId)
     if (station.lastSimulatedAt !== at) {
@@ -933,15 +854,14 @@ export class EconomyWorld {
     return station
   }
 
-  /** Stores a station changed by a command. */
   private store(botId: string, station: StationState): void {
     this.stations.set(botId, station)
     this.checkBalances(botId)
   }
 
   /**
-   * Runs the start pass that follows every command, as the API does: a cycle that the command's
-   * goods let start takes its inputs, which count as the station's own process.
+   * Follows every command, as in the API. The inputs a cycle takes count as the station's own
+   * process.
    */
   private startPass(botId: string): void {
     const before = this.station(botId)
@@ -950,7 +870,7 @@ export class EconomyWorld {
     this.store(botId, after)
   }
 
-  /** Counts the change of a station's inventory between two states as its own process. */
+  /** Counts the change of the inventory between two states. */
   private recordProcess(before: StationState, after: StationState): void {
     for (const resourceId of new Set([...before.inventory.keys(), ...after.inventory.keys()])) {
       const change =
@@ -961,7 +881,7 @@ export class EconomyWorld {
     }
   }
 
-  /** Throws when the balances of the station differ from those of the ledger. */
+  /** Throws when the station and the ledger differ. */
   private checkBalances(botId: string): void {
     const station = this.station(botId)
     const wallet = this.ledger.balance(walletAccountId(botId))
@@ -991,7 +911,6 @@ export class EconomyWorld {
   }
 }
 
-/** The id of the week's contract for a resource. */
 function contractOf(week: HarnessWeek, resourceId: string): string {
   const contract = week.contracts.find((candidate) => candidate.template.resourceId === resourceId)
   if (contract === undefined) {
@@ -1001,8 +920,8 @@ function contractOf(week: HarnessWeek, resourceId: string): string {
 }
 
 /**
- * Where a bot's asteroid lies: at its distance from the station, towards the centre of the map, or
- * east of a station at the centre.
+ * At its distance from the station, towards the centre of the map, or east of a station at the
+ * centre.
  */
 function asteroidPosition(station: Point, distance: number, rules: HarnessRules): Point {
   const bounds = rules.contracts.worldBounds
@@ -1016,12 +935,10 @@ function asteroidPosition(station: Point, distance: number, rules: HarnessRules)
   return { x: station.x + (dx / length) * distance, y: station.y + (dy / length) * distance }
 }
 
-/** Adds units of a resource to a map. */
 export function add(units: Units, resourceId: string, amount: number): void {
   units.set(resourceId, (units.get(resourceId) ?? 0) + amount)
 }
 
-/** The sum of two maps of units. */
 function addUnits(left: ReadonlyMap<string, number>, right: ReadonlyMap<string, number>): Units {
   const sum = new Map(left)
   for (const [resourceId, units] of right) {
@@ -1030,13 +947,7 @@ function addUnits(left: ReadonlyMap<string, number>, right: ReadonlyMap<string, 
   return sum
 }
 
-/**
- * Throws when two maps of units differ for any resource, a missing resource counting zero.
- *
- * @param expected The units expected.
- * @param actual The units found.
- * @param what What is checked, for the message.
- */
+/** Throws when they differ. A missing resource counts zero. */
 function assertSameUnits(
   expected: ReadonlyMap<string, number>,
   actual: ReadonlyMap<string, number>,

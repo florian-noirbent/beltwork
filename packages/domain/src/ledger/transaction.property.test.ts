@@ -9,7 +9,6 @@ import {
 } from './entry-kinds.js'
 import { accountBalanceChanges, ledgerPostings, type LedgerMovement } from './transaction.js'
 
-/** One player's two accounts and one account of each system kind. */
 const accounts: readonly LedgerAccount[] = [
   { id: '1', kind: 'wallet', playerId: 'p' },
   { id: '2', kind: 'transit', playerId: 'p' },
@@ -20,7 +19,7 @@ const accounts: readonly LedgerAccount[] = [
 ]
 const accountsById = new Map(accounts.map((account) => [account.id, account]))
 
-/** Every movement the rules allow between these accounts, without its amount. */
+/** Without its amount. */
 const allowedMovements: Array<Omit<LedgerMovement, 'amount'>> = LEDGER_ENTRY_KINDS.flatMap(
   (kind: LedgerEntryKind) =>
     accounts.flatMap((from) =>

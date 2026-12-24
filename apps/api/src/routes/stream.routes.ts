@@ -10,12 +10,9 @@ import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 const routes = apiRoutes.stream
 
 /**
- * Registers `GET /v1/stream`, the live update stream of a session (ADR-0014). `requireSession`
- * records the opening as a connection of the player; the later checks of the session, at each
- * heartbeat of `services.liveUpdateStreams`, write nothing.
- *
- * @param app Fastify instance.
- * @param services App services.
+ * `GET /v1/stream` (ADR-0014). Every heartbeat checks the session again without recording a
+ * connection: an open stream alone must not keep a player present for the away summary or the daily
+ * active players.
  */
 export function registerStreamRoutes(app: FastifyInstance, services: AppServices): void {
   const handleOpen: ContractRouteHandler<typeof routes.open, ResolvedAuthSession> = async (
@@ -36,8 +33,7 @@ export function registerStreamRoutes(app: FastifyInstance, services: AppServices
       throw new ApiError(STREAM_LIMIT_REACHED_ERROR_CODE)
     }
 
-    // The browser closed the connection, or the server ended the response. A browser that left
-    // while the stream opened is gone already.
+    // A browser that left while the stream opened is gone already.
     if (reply.raw.closed) {
       result.close()
     } else {

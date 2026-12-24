@@ -35,10 +35,7 @@ type LaunchedOperation = {
   operationId: string
 }
 
-/**
- * Starts a guest session, builds mining docks and launches a rig at an asteroid some distance
- * away, all at the test clock's start.
- */
+/** At the test clock's start. */
 async function launchMiningOperation(): Promise<LaunchedOperation> {
   await clearTestDatabase()
 
@@ -81,10 +78,6 @@ async function launchMiningOperation(): Promise<LaunchedOperation> {
   return { clock, services, stationId: station.id, operationId }
 }
 
-/**
- * The next queued event of a station: its wake row, due at the next phase end of the rig while
- * the trip lasts, which comes long before the reactor has burned the starting water.
- */
 async function nextQueuedEvent(stationId: string) {
   const [event] = await db
     .select({ eventType: domainEvents.eventType, dueAt: domainEvents.dueAt })
@@ -115,10 +108,7 @@ async function selectLastSimulatedAt(stationId: string) {
   return station?.lastSimulatedAt
 }
 
-/**
- * The journal of the station without the constraint entries of roadmap item `P4-07`, which the
- * funds of these tests write by taking the station over its storage capacity.
- */
+/** Without the constraint entries, which the funds of these tests cause. */
 async function selectJournalTimeline(stationId: string) {
   return db
     .select({
@@ -136,13 +126,8 @@ async function selectJournalTimeline(stationId: string) {
 }
 
 /**
- * Runs one mining operation from launch to return. Each queued event is processed as soon as it is
- * due, except the first, the station's wake at the arrival, which the worker reaches
- * `arrivalDelayMs` late. The clock never moves
- * back, so the events after a late arrival are processed late as well: the worker catches up.
- *
- * @param arrivalDelayMs How late the arrival event is processed.
- * @returns The instants the operation recorded.
+ * The worker reaches the arrival `arrivalDelayMs` late. The clock never moves back, so the later
+ * events are late as well.
  */
 async function runOperation(arrivalDelayMs: number) {
   const { clock, services, stationId, operationId } = await launchMiningOperation()

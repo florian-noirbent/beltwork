@@ -3,17 +3,15 @@ import type { LanguageModel, LanguageModelResult, LanguageModelUsage } from '@be
 import { failure, type FailureReason } from './failure.js'
 import type { LanguageModelOptions } from './options.js'
 
-/** Room for the model's thinking and its answer, which is a small JSON object. */
+/** Room for the model's thinking and a small JSON answer. */
 const MAX_TOKENS = 8000
 
-/** Attempts after the first one. The SDK waits between them, as the API asks. */
+/** After the first attempt. */
 const MAX_RETRIES = 2
 
 /**
- * A model behind the Claude Messages API. The answer is held to the schema of the request
- * (structured outputs), and the stable part of the prompt is cached, as every bot sends the same.
- *
- * Without a key in the options the SDK looks for its own credentials (`ANTHROPIC_API_KEY`).
+ * The Claude Messages API. The answer is held to the schema of the request, and the stable part of
+ * the prompt is cached. Without a key the SDK looks for its own credentials.
  */
 export function anthropicModel(options: LanguageModelOptions): LanguageModel {
   const { model, baseUrl, apiKey, timeoutMs, fetch } = options
@@ -23,7 +21,7 @@ export function anthropicModel(options: LanguageModelOptions): LanguageModel {
     ...(fetch === undefined ? {} : { fetch }),
     timeout: timeoutMs,
     maxRetries: MAX_RETRIES,
-    // The SDK would write requests to the console: failures are recorded with the call instead.
+    // The SDK would write requests to the console. Failures are recorded with the call instead.
     logLevel: 'off',
   })
   return {
@@ -45,7 +43,7 @@ export function anthropicModel(options: LanguageModelOptions): LanguageModel {
   }
 }
 
-/** Reads a message. The stop reason comes first: the text of a stopped answer is of no use. */
+/** The stop reason comes first: the text of a stopped answer is of no use. */
 function resultOf(message: Anthropic.Message, apiKey: string | undefined): LanguageModelResult {
   const usage = usageOf(message.usage)
   switch (message.stop_reason) {
@@ -65,7 +63,7 @@ function resultOf(message: Anthropic.Message, apiKey: string | undefined): Langu
   }
 }
 
-/** The API counts cached tokens apart. `inputTokens` is the whole prompt, as other APIs count. */
+/** The API counts cached tokens apart. `inputTokens` is the whole prompt. */
 function usageOf(usage: Anthropic.Usage): LanguageModelUsage {
   const cached = usage.cache_read_input_tokens ?? 0
   return {

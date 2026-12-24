@@ -12,23 +12,11 @@ import {
 import { callRoute, IDEMPOTENT_RETRY_DELAYS_MS, newIdempotencyKey } from './contractClient'
 import { ApiContractError, ApiRequestError, apiErrorCodeOf } from './errors'
 
-/**
- * Stubs `fetch` to answer every request with a fresh copy of one response, and returns the spy
- * to read the requests that were sent.
- *
- * @param response The response to answer with. Its body is read once, so each call gets a clone.
- * @returns The `fetch` spy.
- */
+/** Answers every request with a fresh copy of one response. */
 function answerWith(response: Response) {
   return vi.spyOn(window, 'fetch').mockImplementation(async () => response.clone())
 }
 
-/**
- * Calls a route and returns what it threw.
- *
- * @param call The call to make.
- * @returns The rejection reason.
- */
 async function rejectionOf(call: () => Promise<unknown>): Promise<unknown> {
   try {
     await call()

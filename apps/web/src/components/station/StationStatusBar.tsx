@@ -7,7 +7,6 @@ import {
   type StationGauge,
 } from './stationStatusModel'
 
-/** Tailwind classes of a gauge's fill and of its figures, by tone. */
 const toneClassNames: Record<GaugeTone, { fill: string; text: string }> = {
   ok: {
     fill: 'bg-gradient-to-r from-sky-600 to-sky-300 shadow-[0_0_10px_rgb(91_224_230/0.55)]',
@@ -23,7 +22,6 @@ const toneClassNames: Record<GaugeTone, { fill: string; text: string }> = {
   },
 }
 
-/** The icon of each gauge, by its name. */
 const gaugeIcons: Record<string, UiIconName> = {
   Power: 'bolt',
   Heat: 'heat',
@@ -31,16 +29,10 @@ const gaugeIcons: Record<string, UiIconName> = {
 }
 
 type StationStatusBarProps = {
-  /** The status of the last station snapshot, or `null` before the first one. */
   status: StationStatusRow | null
 }
 
-/**
- * The station status bar of every station page (roadmap item `P4-06`): the power, heat and storage
- * gauges, the speed of the factories with the reason they are slowed, and the warnings that need
- * the player (dry life support, storage over capacity). It renders nothing before the first
- * snapshot.
- */
+/** Renders nothing before the first snapshot. */
 export function StationStatusBar({ status }: StationStatusBarProps) {
   if (status === null) {
     return null
@@ -75,7 +67,6 @@ export function StationStatusBar({ status }: StationStatusBarProps) {
   )
 }
 
-/** One gauge: its name, its figures, and a bar filled to the share of its limit in use. */
 function StatusGauge({ gauge }: { gauge: StationGauge }) {
   const tone = toneClassNames[gauge.tone]
   const percent = Math.round(gauge.fill * 100)

@@ -18,19 +18,16 @@ import {
 } from '../support/snapshots'
 import { StationScreen } from '../support/stationScreen'
 
-/** The buildings of the golden path, by their ids in `gameconfig/buildings.json`. */
+/** Ids in `gameconfig/buildings.json`. */
 const LIFE_SUPPORT = 'life_support'
 const RADIATORS = 'radiators'
 const REFINERY = 'refinery'
 const TRADE_DOCK = 'trade_dock'
 
-/** The blueprint the refinery runs, from `gameconfig/blueprints.json`. */
+/** From `gameconfig/blueprints.json`. */
 const METAL_PLATES_BLUEPRINT = 'refine_metal_plates'
 
-/**
- * The objectives of `gameconfig/objectives.json` that the golden path completes: all but the two
- * upgrades.
- */
+/** All of `gameconfig/objectives.json` but the two upgrades. */
 const GOLDEN_PATH_OBJECTIVES = [
   'send_rig',
   'build_life_support',
@@ -50,12 +47,9 @@ const HOUR: ClockStepping = { stepSeconds: 120, maxSteps: 30 }
 const MAX_RIG_TRIPS = 12
 
 /**
- * The golden path of the MVP (roadmap item `P8-04`): a new player starts, mines, refines, sends a
- * freighter to a hub and sees the credits. It plays through the web app as a player would, with
- * the API clock moved forward instead of waiting, and reads the API only to decide what to do
- * next. It follows the guided first session (`P8-01`) up to the sale, so the objectives the path
- * completes must show as done. It runs under the Content-Security-Policy of the web build
- * (`P8-07`), which must refuse nothing the app does on the way.
+ * A new player starts, mines, refines, sends a freighter to a hub and sees the credits. It plays
+ * through the web app, with the API clock moved forward instead of waiting. The objectives on the
+ * way must show as done, and the Content-Security-Policy of the build must refuse nothing.
  */
 test('a new player mines, refines, sells at a hub and sees the credits', async ({ page }) => {
   const api = new GameApi(page.request)
@@ -81,7 +75,6 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
   const asteroid = nearestAsteroidInScanRange(map, station)
   const slots = assignFreeSlots(station, [LIFE_SUPPORT, RADIATORS, REFINERY, TRADE_DOCK])
 
-  /** Sends the station's rig from the map to the asteroid, then plays the round trip. */
   async function mineOnce(): Promise<void> {
     const panel = await mapScreen.selectAsteroid(asteroid, station, map.world_bounds, map.scan_area)
     await panel.getByRole('button', { name: 'Deploy mining rig' }).click()
@@ -181,7 +174,7 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
 
   await test.step('send a freighter to sell the plates at a hub', async () => {
     const platesHeld = unitsHeld(await api.station(), plates.resource_id)
-    // Not every hub buys every good, so the test picks one that buys the plates.
+    // Not every hub buys every good.
     const hub = hubBuying(await api.hubs(), plates.resource_id, platesHeld)
     await page.goto('/market')
     await page.getByRole('region', { name: 'Hubs' }).getByRole('button', { name: hub.name }).click()

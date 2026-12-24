@@ -12,10 +12,9 @@ import { repositoryGameConfig } from '../test/testGameConfig.js'
 import { buildTestServer } from '../test/testServer.js'
 
 /**
- * The starter station of roadmap item `P2-07` (decision D14): a new station gets the startup
- * buildings of `gameconfig/new-station.json`, built and idle, beside its starting kit, so a new
- * player can launch a rig at once and pay for the next building. The other route tests use a
- * station that starts bare (`test/testGameConfig.ts`); these use the repository's config as it is.
+ * A new station gets the startup buildings of `gameconfig/new-station.json`. The other route tests
+ * use a station that starts bare (`test/testGameConfig.ts`); these use the repository's config as
+ * it is.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -43,12 +42,11 @@ async function startPilot(): Promise<Pilot> {
   return { app, clock, cookie, station: await readStation(app, cookie) }
 }
 
-/** Water of a snapshot, 0 when it holds none. */
 function waterOf(station: StationSnapshotResponse): number {
   return station.inventory.find((line) => line.resource_key === 'water')?.amount ?? 0
 }
 
-/** A common asteroid of 600 units at the station's position. */
+/** 600 units at the station's position. */
 async function insertAsteroidAt(station: StationSnapshotResponse): Promise<string> {
   const [row] = await db
     .insert(asteroid)
@@ -106,7 +104,7 @@ describe('starter station', () => {
     const pilot = await startPilot()
     const asteroidId = await insertAsteroidAt(pilot.station)
 
-    // The pre-built core includes the scanner (decision D18), so the station can scan at once.
+    // The pre-built core includes the scanner, so the station can scan at once.
     const scan = await pilot.app.inject({
       method: 'POST',
       url: `/v1/asteroids/${asteroidId}/scan`,
@@ -174,9 +172,8 @@ describe('starter station', () => {
       ).toEqual(['fusion_reactor'])
       const startingWater = waterOf(pilot.station)
 
-      // The snapshot of the first read, at the creation instant, names the dry instant as its next
-      // change. The burn is quiet (roadmap item P3-08), but the reactor that runs dry writes the
-      // warning of the dry water (P4-07), so the station's wake row waits for that instant.
+      // The burn is quiet, but running dry writes a warning, so the wake row waits for that
+      // instant, which the snapshot names as the next change.
       const dryAt = new Date(TEST_CLOCK_START.getTime() + (startingWater / waterPerSec) * 1000)
       expect(pilot.station.next_change_at).toBe(dryAt.toISOString())
       const wakes = await db

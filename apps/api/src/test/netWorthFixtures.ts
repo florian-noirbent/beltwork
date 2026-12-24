@@ -15,12 +15,6 @@ import { testGameCatalog } from './testGameConfig.js'
 
 const HOUR_MS = 3_600_000
 
-/**
- * The `base_value_credits` of a resource of the test config.
- *
- * @param resourceId Resource id.
- * @returns Whole credits.
- */
 export function baseValue(resourceId: string): number {
   const resource = testGameCatalog.resourcesById.get(resourceId)
   if (!resource) {
@@ -29,12 +23,7 @@ export function baseValue(resourceId: string): number {
   return resource.base_value_credits
 }
 
-/**
- * Units at the base values of the test config, counted by hand.
- *
- * @param quantities Units by resource id.
- * @returns Whole credits.
- */
+/** At the base values of the test config, counted by hand. */
 export function valueOf(quantities: ResourceQuantities): number {
   return Object.entries(quantities).reduce(
     (sum, [resourceId, units]) => sum + units * baseValue(resourceId),
@@ -42,14 +31,7 @@ export function valueOf(quantities: ResourceQuantities): number {
   )
 }
 
-/**
- * The construction costs of levels 1 to `level` of a building of the test config, at the base
- * values, counted by hand.
- *
- * @param buildingType Building id.
- * @param level The highest level counted.
- * @returns Whole credits.
- */
+/** The construction costs of levels 1 to `level`, at the base values, counted by hand. */
 export function buildingValue(buildingType: string, level: number): number {
   const building = testGameCatalog.buildingsById.get(buildingType)
   if (!building) {
@@ -62,24 +44,19 @@ export function buildingValue(buildingType: string, level: number): number {
   return sum
 }
 
-/** What a player of a fixed data set holds. Every field but the name is optional. */
 export type TestHoldings = {
   readonly name: string
   readonly wallet?: number
   readonly transit?: number
   readonly inventory?: Readonly<Record<string, number>>
-  /**
-   * Buildings at their built level. With a `job`, the building is `constructing` (built level 0) or
-   * `upgrading` to the next level, whose cost it has paid.
-   */
+  /** At their built level. With a `job`, the building has paid the cost of the next level. */
   readonly buildings?: ReadonlyArray<{
     readonly type: string
     readonly level: number
     readonly job?: 'constructing' | 'upgrading'
   }>
   /**
-   * Trip lines, per phase of the trip that carries them: units bought at a hub (`purchase`, the
-   * default) or sold to it (`sale`, whose units left the inventory and whose proceeds are in
+   * Units bought at a hub (`purchase`, the default) or sold to it (`sale`, whose proceeds are in
    * transit, so they must not count again).
    */
   readonly bought?: ReadonlyArray<{
@@ -90,15 +67,7 @@ export type TestHoldings = {
   }>
 }
 
-/**
- * Inserts a player with their station, their accounts (only when a balance is given), their
- * inventory, their buildings and their trade trips, as rows. Nothing is settled, the ledger is not
- * used and no net worth is stored: the recount of the world bootstrap counts the rows as they are.
- *
- * @param holdings What the player holds.
- * @param hubId The hub of the trips, which must exist.
- * @returns The player id and the station id.
- */
+/** As rows: nothing is settled, the ledger is not used and no net worth is stored. */
 export async function insertHoldings(
   holdings: TestHoldings,
   hubId: string,
@@ -168,11 +137,8 @@ export async function insertHoldings(
 }
 
 /**
- * Inserts a player with a given id, a station and a stored net worth, all in credits, so that a
- * test of the board chooses the order of the rows. The station holds nothing else.
- *
- * @param standing The player's id and name, and the stored credits and inventory value.
- * @returns The station id.
+ * With a given player id and a stored net worth in credits, so that a test of the board chooses the
+ * order of the rows.
  */
 export async function insertStoredStanding(standing: {
   readonly playerId: string

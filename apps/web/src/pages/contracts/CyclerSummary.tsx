@@ -8,12 +8,7 @@ type CyclerSummaryProps = {
   nowMs: number
 }
 
-/**
- * The week's Aldrin Cycler seen from the player's station: how long a delivery trip that leaves now
- * takes, out and back; when the cycler is nearest and how long a trip takes then; and the last
- * instant at which the station can still send a delivery. The page computes them in the browser
- * (`cyclerReach`), so they move with the clock without a request.
- */
+/** Computed in the browser (`cyclerReach`), so the times move with the clock without a request. */
 export function CyclerSummary({ reach, nowMs }: CyclerSummaryProps) {
   return (
     <section aria-label={CYCLER_NAME} className={stationSectionWrapperClassName}>
@@ -24,14 +19,10 @@ export function CyclerSummary({ reach, nowMs }: CyclerSummaryProps) {
 }
 
 type CyclerReachFiguresProps = CyclerSummaryProps & {
-  /** Classes added to the list, such as its text size or its box. */
   className?: string
 }
 
-/**
- * The figures of `CyclerSummary` as a list of terms, which the cycler panel of the map shows too:
- * the trip now, the nearest pass with its trip, and the last instant for a delivery.
- */
+/** The cycler panel of the map shows them too. */
 export function CyclerReachFigures({ reach, nowMs, className = '' }: CyclerReachFiguresProps) {
   const { tripNow, tripAtClosestApproach, closestApproachAtMs, lastDeliveryAtMs } = reach
   return (

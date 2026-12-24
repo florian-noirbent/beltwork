@@ -12,11 +12,8 @@ import {
 } from './trade-trip-rows.js'
 
 /**
- * `TradeTripQueries` over Drizzle: `stations` with the Trade Dock's row of `station_buildings`, and
- * the `trade_trips` to hubs and to the cycler with their `trade_trip_lines`. The active trips are read with the partial index
- * `trade_trips_station_active_idx`, the recent completed ones with
+ * The active trips use the partial index `trade_trips_station_active_idx`, the completed ones
  * `trade_trips_station_launched_idx`.
- * It is stateless, so one instance serves every request.
  */
 export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
   async findTradingStation(
@@ -89,7 +86,7 @@ export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
   }
 }
 
-/** Newest launch first, then by id, descending, as the index of the completed trips orders them. */
+/** Then by id, descending, as `trade_trips_station_launched_idx` orders them. */
 function newestLaunchFirst(left: StoredTradeTrip, right: StoredTradeTrip): number {
   const byLaunch = right.launchedAt.getTime() - left.launchedAt.getTime()
   if (byLaunch !== 0) {

@@ -2,14 +2,6 @@ import type { DeliveryQuoteResponse } from '@beltwork/contracts'
 import type { DeliveryTripQuote } from '@beltwork/domain'
 import type { DeliveryTarget } from './delivery-target.js'
 
-/**
- * The body of `POST /v1/contracts/quotes`: every line with its reward and the units its contract
- * can still take, the total reward, and the trip to the cycler.
- *
- * @param target The week and the contracts the quote read.
- * @param quote The quote of `quoteDeliveryTrip`.
- * @returns The response body.
- */
 export function toDeliveryQuoteResponse(
   target: DeliveryTarget,
   quote: DeliveryTripQuote,

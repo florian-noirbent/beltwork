@@ -1,10 +1,6 @@
 /**
- * `npm run db:reset`: wipes the database of `DATABASE_URL` (`DATABASE_URL_TEST` when `NODE_ENV`
- * is `test`), applies every migration and runs the world bootstrap. Refused when `NODE_ENV` is
- * `production`, and for a host other than `localhost`, `127.0.0.1` or `::1` unless `--force` is
- * given (`npm run db:reset -- --force`). Prints the target before dropping it.
- *
- * Not shipped in the API image: the Dockerfile deletes its compiled file.
+ * `npm run db:reset`: wipes the database, applies every migration and runs the world bootstrap
+ * (guarded by `assertDatabaseResetAllowed`). The Dockerfile deletes the compiled file.
  */
 import { systemClock } from '../clock.js'
 import {

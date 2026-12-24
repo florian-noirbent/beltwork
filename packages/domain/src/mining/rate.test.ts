@@ -10,9 +10,7 @@ import {
 import { arriveAtAsteroid, completeMining, launchMiningOperation } from './transitions.js'
 
 /**
- * Copies of the config at the date of roadmap item `P5-02`: the docks' `mining_rate_multiplier`
- * entry of `buildings.json` and the `yield_multiplier` of each template of `asteroids.json`.
- * `apps/api/src/game-config-mining.test.ts` checks them against the real config.
+ * Copies of the config. `apps/api/src/game-config-mining.test.ts` checks them against the real one.
  */
 const docksRateScaling: LevelScaling = {
   stat: 'mining_rate_multiplier',
@@ -143,8 +141,8 @@ describe('hauls by template and docks level', () => {
   const LAUNCH = 1_000_000
 
   /**
-   * A full 600 unit haul of the test rig, launched from docks at `level` to an asteroid of
-   * `templateId` at the station's position (no flight), then arrived and mined out.
+   * From docks at `level` to an asteroid at the station's position (no flight), then arrived and
+   * mined out.
    */
   function haul(templateId: keyof typeof yieldMultipliers, level: number) {
     const launch = launchMiningOperation({

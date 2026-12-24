@@ -24,7 +24,6 @@ import { buildTestServerWithServices } from '../test/testServer.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** The scan range of a Scanner and Survey at a level, from the test config (decision D18). */
 function scannerRange(level: number): number {
   const range = scanRangeUnits(
     [{ buildingType: 'scanner_survey', level }],
@@ -43,7 +42,6 @@ type Pilot = {
   station: StationSnapshotResponse
 }
 
-/** A new guest whose station starts bare (`testGameConfig`): no scanner until a test places one. */
 async function startPilot(): Promise<Pilot> {
   await clearTestDatabaseWithIssuingHubs()
   const clock = createTestClock()
@@ -54,7 +52,6 @@ async function startPilot(): Promise<Pilot> {
   return { app, clock, cookie, station: station.json<StationSnapshotResponse>() }
 }
 
-/** Inserts an asteroid at an offset east of the pilot's station. */
 async function insertAsteroidEast(pilot: Pilot, distance: number): Promise<string> {
   const [row] = await db
     .insert(asteroid)
@@ -90,7 +87,6 @@ async function readMap(pilot: Pilot): Promise<MapSnapshotResponse> {
   return response.json<MapSnapshotResponse>()
 }
 
-/** The `in_scan_range` flag of each asteroid of the map, by id. */
 async function inRangeById(pilot: Pilot): Promise<Record<string, boolean>> {
   return Object.fromEntries((await readMap(pilot)).asteroids.map((a) => [a.id, a.in_scan_range]))
 }
@@ -203,7 +199,6 @@ describe.runIf(runDbTests)('scanner rules (decision D18)', () => {
         payload: { asteroid_id: asteroidId },
       })
 
-    // Another player's scan does not count.
     const [other] = await db
       .insert(players)
       .values({ displayName: 'Other Scout', authType: 'guest' })

@@ -14,7 +14,7 @@ type MutableBuildings = {
   buildings: Array<{ id: string; level_scaling: Array<Record<string, unknown>> }>
 }
 
-/** Real raw config files, with `buildings.json` changed by `edit`. */
+/** With `buildings.json` changed by `edit`. */
 async function rawConfigWithBuildings(edit: (file: MutableBuildings) => void) {
   const { raw } = await readGameConfigFiles(defaultGameConfigDir())
   edit(raw.buildings as MutableBuildings)

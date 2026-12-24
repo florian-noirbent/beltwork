@@ -17,12 +17,9 @@ type JournalAnchor = {
 }
 
 /**
- * Shows a banner for every journal entry written after the shell opened. It reads the newest entry
- * when it mounts, as the anchor, without a banner, and then loads the entries newer than the anchor
- * each time the station's refresh revision rises (`snapshotRefreshRevision` of `useStation`: a
- * station command, the shell's refresh, the station's next change) and each time the live update
- * stream sends a `journal` event (ADR-0014), which also covers an entry written by the worker
- * before the browser's own refresh. Each entry gets one banner, shown for 8 seconds.
+ * Shows a banner for 8 seconds for every journal entry written after the shell opened. It loads the
+ * new entries when the station refreshes and on each `journal` event of the live update stream
+ * (ADR-0014).
  */
 export function JournalNotificationsProvider({ children }: JournalNotificationsProviderProps) {
   const { snapshotRefreshRevision } = useStation()
@@ -48,7 +45,7 @@ export function JournalNotificationsProvider({ children }: JournalNotificationsP
     )
   }
 
-  // Effect Event: called by the completion-loading effect without being one of its dependencies.
+  // Effect Event: called by the effect without being one of its dependencies.
   const queueNotifications = useEffectEvent((events: JournalEventRow[]) => {
     if (events.length === 0) {
       return

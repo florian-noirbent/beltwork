@@ -3,28 +3,18 @@ import { BotOrchestrator, STEP_INTERVAL_MS } from './orchestrator.js'
 import type { BotsDeps } from './play-session.js'
 import { waitUnlessAborted } from './session-timer.js'
 
-/** Time between two attempts to lead, for a process that waits behind another. */
 const LEAD_RETRY_MS = 15 * 1000
 
-/** How the bots are run. */
 type RunBotsOptions = {
-  /** Database whose lock decides which process plays. */
+  /** Its lock decides which process plays. */
   readonly connectionString: string
-  /** Time between two steps. Defaults to `STEP_INTERVAL_MS`. */
   readonly stepIntervalMs?: number
-  /** Time between two attempts to lead. Defaults to `LEAD_RETRY_MS`. */
   readonly leadRetryMs?: number
 }
 
 /**
- * Plays the bots until it is stopped. Only the process that holds the lock of `tryToLead` plays;
- * any other waits and takes over when that one ends. A leader that loses the lock ends its sessions
- * and waits like the others.
- *
- * @param deps What the bots process works with.
- * @param options The database and the timings.
- * @returns Stops the bots: sessions end as `interrupted` at their next wait, with their state
- *   saved, and the promise resolves once all have ended and the lock is free.
+ * Plays the bots until it is stopped. Only the process that holds the lock of `tryToLead` plays.
+ * Any other waits and takes over when that one ends.
  */
 export function runBots(deps: BotsDeps, options: RunBotsOptions): () => Promise<void> {
   const { logger } = deps.services

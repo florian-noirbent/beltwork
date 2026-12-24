@@ -157,10 +157,9 @@ describe('meetCycler, ADR-0011 sections 14 and 15', () => {
 
 describe('meetCycler, the root without cancellation', () => {
   it('gives the right millisecond for a freighter barely faster than a cycler that comes nearer', () => {
-    // The cycler moves towards the station (b < 0) and the freighter is 0.0003 percent faster
-    // than it, so `b + sqrt(b^2 + a * d)` is the difference of two nearly equal numbers: that
-    // form gives 180,746,177 ms here. The exact root of the quadratic with these coefficients,
-    // checked with whole-number arithmetic, lies between 180,746,177 and 180,746,178 ms.
+    // The freighter is 0.0003 percent faster than the cycler, so `b + sqrt(b^2 + a * d)` is the
+    // difference of two nearly equal numbers: that form gives 180,746,177 ms here. The exact root
+    // lies between 180,746,177 and 180,746,178 ms.
     const path: CyclerPath = { entry: { x: 0, y: 3_000 }, exit: { x: 10_000, y: 6_000 } }
     const station = { x: 9_577, y: 2_641 }
     const speed = 1.035_748_194_836_978_7

@@ -7,37 +7,26 @@ import type { MarketTrip } from '../market/marketModels'
 import type { DeliveryLine } from './api'
 
 /**
- * State of the trip builder of the market page when its destination is the Aldrin Cycler, as a
- * reducer. Its lines are delivery lines only: a contract and a quantity, never a sale or a
- * purchase. A trip to a hub has its own reducer (`features/market/tripBuilder.ts`) whose lines are
- * trade lines only, so neither builder can hold both kinds (ADR-0011, section 7).
+ * State of the trip builder when its destination is the Aldrin Cycler, as a reducer. A trip to a
+ * hub has its own reducer (`features/market/tripBuilder.ts`), so neither builder can mix trade and
+ * delivery lines (ADR-0011, section 7).
  *
- * 1. `editing`: the player fills in lines; the page shows the live estimate of the browser.
- * 2. `quoting`: the quote route prices the lines (`POST /v1/contracts/quotes`).
- * 3. `confirming`: the page shows the quote with the fixed reward and the trip times.
- * 4. `committing`: the commit route counts the lines under the cycler lock.
- * 5. `committed`: the trip is sent.
- *
- * A `409 contract_demand_limit` of the quote or the commit goes back to `editing` with the largest
- * quantity each refused line can still take. A `409 cycler_out_of_reach` goes back to `editing`
- * and says that the cycler leaves before the freighter can reach it. The reward per unit is fixed
- * for the week, so there is no price tolerance and no `price_moved`.
+ * A refused quote or commit goes back to `editing` with what still fits. The reward is fixed for
+ * the week, so there is no price tolerance.
  */
 
-/** One line the player fills in. A quantity of zero is a line not filled in yet. */
+/** A quantity of zero is a line not filled in yet. */
 type DeliveryDraftLine = DeliveryLine & {
   /** Stable key of the line in the list. */
   key: number
 }
 
-/** One line of the quote the player confirms. */
 type ConfirmedDeliveryLine = DeliveryLine & {
   resourceId: string
   rewardPerUnitCredits: number
   rewardCredits: number
 }
 
-/** The quote the player confirms: the reward of each line and the meeting with the cycler. */
 export type ConfirmedDeliveryQuote = {
   lines: ConfirmedDeliveryLine[]
   rewardCredits: number
@@ -46,39 +35,35 @@ export type ConfirmedDeliveryQuote = {
   returnAtMs: number
 }
 
-/** A step of the delivery builder. */
 type DeliveryBuilderStep =
   | { kind: 'editing' }
   | { kind: 'quoting' }
   | {
       kind: 'confirming' | 'committing'
       quote: ConfirmedDeliveryQuote
-      /** The key of this confirmation: a retry of the same commit sends it again. */
+      /** A retry of the same commit sends it again. */
       idempotencyKey: string
     }
   | { kind: 'committed'; trip: MarketTrip }
 
-/** The whole state of the delivery builder. */
 export type DeliveryBuilderState = {
   lines: DeliveryDraftLine[]
-  /** The key of the next line added. */
   nextKey: number
   step: DeliveryBuilderStep
   /**
-   * The largest quantity that fits, by contract id, for the lines the API refused with
-   * `contract_demand_limit`. A change of the line clears its entry.
+   * The largest quantity that fits, by contract id, for the lines the API refused. A change of the
+   * line clears its entry.
    */
   refusedMaxQuantities: Readonly<Record<string, number>>
   /**
-   * Set when the API refused the trip with `cycler_out_of_reach`: the station's last instant for a
-   * delivery, `null` when none of the week is early enough. Cleared by the next action.
+   * Set when the API refused the trip. `lastDeliveryAtMs` is `null` when no instant of the week is
+   * early enough. The next action clears it.
    */
   outOfReach: { lastDeliveryAtMs: number | null } | null
-  /** The message of the last failed request, cleared by the next action. */
+  /** The next action clears it. */
   error: string | null
 }
 
-/** What changes the delivery builder. */
 export type DeliveryBuilderAction =
   | { type: 'addLine'; contractId: string; quantity?: number }
   | { type: 'setQuantity'; key: number; quantity: number }
@@ -93,13 +78,6 @@ export type DeliveryBuilderAction =
   | { type: 'backToEditing' }
   | { type: 'newTrip' }
 
-/**
- * The first state of the delivery builder: no line, or one line for a contract (the "Deliver" link
- * of the contracts page).
- *
- * @param contractId The contract of the first line, or `null`.
- * @returns The state.
- */
 export function initialDeliveryBuilderState(contractId: string | null): DeliveryBuilderState {
   const empty: DeliveryBuilderState = {
     lines: [],
@@ -114,12 +92,6 @@ export function initialDeliveryBuilderState(contractId: string | null): Delivery
     : deliveryBuilderReducer(empty, { type: 'addLine', contractId })
 }
 
-/**
- * The confirmed quote of a quote response.
- *
- * @param response The parsed body of `POST /v1/contracts/quotes`.
- * @returns The quote the player confirms.
- */
 export function confirmedDeliveryQuoteOf(response: DeliveryQuoteResponse): ConfirmedDeliveryQuote {
   return {
     lines: response.lines.map((line) => ({
@@ -148,13 +120,6 @@ function withoutRefusal(
   return next
 }
 
-/**
- * The reducer of the delivery builder.
- *
- * @param state The current state.
- * @param action What happened.
- * @returns The next state.
- */
 export function deliveryBuilderReducer(
   state: DeliveryBuilderState,
   action: DeliveryBuilderAction,

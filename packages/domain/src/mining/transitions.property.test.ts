@@ -13,39 +13,32 @@ import {
 } from './transitions.js'
 
 /**
- * Property tests of the haul fixed at launch (decision D15, ADR-0010). A small belt model plays
- * the role of the API: one asteroid shared by a few stations, launches and recalls as commands at
- * the clock time, and the phase ends applied at their own instant but whenever a settle gets to
- * them, in any order and with any delay. A recall settles its operation to the clock time first,
- * as the recall command does (roadmap item `P5-09`).
+ * The haul is fixed at launch (ADR-0010). A small belt model plays the role of the API: one
+ * asteroid shared by a few stations, commands at the clock time, and the phase ends applied at
+ * their own instant but in any order and with any delay. A recall settles its operation first, as
+ * the recall command does.
  */
 
 const rig: MiningRig = { cargoUnits: 40, moveSpeedUnitsPerMin: 60, miningSpeedUnitsPerMin: 30 }
 const asteroidPosition: Point = { x: 0, y: 0 }
-/** Three stations at different distances, so their rigs arrive and finish at different times. */
+/** At different distances, so their rigs arrive and finish at different times. */
 const stationPositions: readonly Point[] = [
   { x: 30, y: 40 },
   { x: -120, y: 0 },
   { x: 0, y: 7 },
 ]
-/**
- * The docks' rate multiplier of each station (levels 1, 2 and 5 at 1.09 per level), so their rigs
- * also mine at different rates (roadmap item `P5-02`).
- */
+/** Levels 1, 2 and 5, so their rigs also mine at different rates. */
 const docksRateMultipliers: readonly number[] = [1, 1.09, 1.09 ** 4]
-/** The yield multiplier of the shared asteroid, a metal-rich fragment. */
+/** A metal-rich fragment. */
 const YIELD_MULTIPLIER = 1.15
 const WINDOW_MS = 10_000
 const composition = { iron_ore: 0.7, water_ice: 0.3 }
 const miningRules: MiningRules = { compositions: new Map([['metal_rich', composition]]) }
 
-/** One step of a play session. */
 type Step =
-  /** The clock moves on by `ms`. */
   | { readonly kind: 'wait'; readonly ms: number }
-  /** A station launches a rig at the clock time. */
   | { readonly kind: 'launch'; readonly station: number }
-  /** The player recalls one of the operations (picked modulo their number) at the clock time. */
+  /** The operation is picked modulo their number. */
   | { readonly kind: 'recall'; readonly pick: number }
   /** A settle applies a due phase end of one operation (picked modulo their number). */
   | { readonly kind: 'work'; readonly pick: number }
@@ -60,11 +53,11 @@ const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
   fc.record({ kind: fc.constant('work' as const), pick: fc.nat() }),
 )
 
-/** The shared asteroid, the operations and the units credited to stations so far. */
+/** With the units credited to stations so far. */
 interface Belt {
   remainingUnits: number
   readonly operations: MiningOperation[]
-  /** Units credited per operation id. */
+  /** Per operation id. */
   readonly credited: Map<string, number>
 }
 
@@ -81,10 +74,7 @@ function applyTransition(belt: Belt, index: number, step: MiningTransition): voi
   }
 }
 
-/**
- * Applies the phase end of an operation at its own instant: the transition that ends its current
- * phase, at `phaseFinishAt`.
- */
+/** At its own instant, `phaseFinishAt`. */
 function endPhase(operation: MiningOperation) {
   const at = operation.phaseFinishAt!
   switch (operation.phase) {
@@ -97,7 +87,7 @@ function endPhase(operation: MiningOperation) {
   }
 }
 
-/** Units the operations hold, mined or not, and not yet credited. */
+/** Mined or not, and not yet credited. */
 function heldUnits(belt: Belt): number {
   return belt.operations
     .filter((operation) => operation.completedAt === null)
@@ -109,8 +99,8 @@ function creditedUnits(belt: Belt): number {
 }
 
 /**
- * Plays the steps, then lets every rig come home, and checks after each step that the units of
- * the asteroid, of the operations and of the stations add up to the asteroid's first units.
+ * Then lets every rig come home. After each step, the units of the asteroid, the operations and the
+ * stations must add up to the asteroid's first units.
  */
 function play(initialUnits: number, steps: readonly Step[]): Belt {
   const belt: Belt = {

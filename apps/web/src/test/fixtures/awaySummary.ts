@@ -1,11 +1,6 @@
 import type { AwaySummary } from '@beltwork/contracts'
 
-/**
- * A "While you were away" summary of an absence that left no trace, for tests to fill.
- *
- * @param overrides Fields that replace the defaults.
- * @returns The summary.
- */
+/** Of an absence that left no trace, for tests to fill. */
 export function buildEmptyAwaySummary(overrides: Partial<AwaySummary> = {}): AwaySummary {
   return {
     since: '2026-12-20T22:00:00.000Z',

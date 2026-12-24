@@ -7,11 +7,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { loadApiGameConfig, type ApiGameConfig } from './game-config.js'
 
 /**
- * The mining rate of roadmap item `P5-02` on the repository's `gameconfig/`. The domain's table of
- * hauls by template and docks level (`packages/domain/src/mining/rate.test.ts`) uses copies of
- * the rig speed, the docks' rate scaling and the yield multipliers, because the domain may not load
- * the config. These tests read the real files: a config change that moves those numbers fails
- * here, and the copies must follow it.
+ * The mining rate on the real `gameconfig/`. The table of `packages/domain/src/mining/rate.test.ts`
+ * uses copies of these numbers: when a config change fails here, the copies must follow it.
  */
 describe('mining rate on the repository config', () => {
   let config: ApiGameConfig

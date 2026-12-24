@@ -34,7 +34,7 @@ vi.mock('../features/station/api', () => ({
   upgradeStationBuilding: vi.fn(),
 }))
 
-/** Lets the mocked snapshot promises resolve and React apply their state. */
+/** Lets the mocked snapshot promises resolve. */
 async function flushLoads() {
   await act(async () => {
     await Promise.resolve()
@@ -85,7 +85,7 @@ describe('dueEventReloadsMap', () => {
   })
 
   it('reloads the map when a construction or an upgrade finishes by the next change', () => {
-    // A scanner that reaches a new level changes the scan area of the map (decision D18).
+    // A scanner that reaches a new level changes the scan area of the map.
     const dueAtMs = Date.parse('2026-03-11T18:00:00.000Z')
     expect(dueEventReloadsMap([], [upgradeEndingAt('2026-03-11T18:00:00.000Z')], dueAtMs)).toBe(
       true,
@@ -355,8 +355,8 @@ describe('useStationState', () => {
     vi.setSystemTime(now)
     vi.mocked(fetchMapSnapshot).mockResolvedValue(toMapSnapshot(buildMapSnapshotResponse()))
 
-    // The browser clock is ahead of the server's: for the server, the upgrade has not finished
-    // yet, and every snapshot still holds its finish, past for this browser, as the next change.
+    // The browser clock is ahead of the server's: every snapshot still holds the upgrade's finish,
+    // past for this browser, as the next change.
     const overdueUpgrade = buildStationBuilding({
       status: 'upgrading',
       upgrade_started_at: new Date(now.getTime() - 60_000).toISOString(),
@@ -465,7 +465,7 @@ describe('useStationState', () => {
 
     it('waits a second between reloads while each snapshot brings a new cycle end that is past', async () => {
       // The browser clock is ahead of the server: every snapshot runs a later cycle than the one
-      // before, but one that, for this browser, has already ended.
+      // before, but one that has already ended for this browser.
       vi.mocked(fetchStationSnapshot).mockImplementation(() =>
         Promise.resolve(
           stationWithRefinery({

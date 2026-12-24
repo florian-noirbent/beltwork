@@ -18,17 +18,8 @@ import { idempotencyKeysCleanupEventHandler } from './handlers/idempotency-keys-
 import { stationWakeEventHandler } from './handlers/station-wake.handler.js'
 
 /**
- * The handlers of the game's event types. The station-scoped ones settle the station at the
- * event's `due_at` (ADR-0003, section 1): `station.wake.v1` does nothing more, and the old upgrade
- * event and the three old mining events, which nothing schedules any more, then delete their row.
- * The world-scoped handlers take no station lock in their own transaction:
- * `world.idempotency_keys.cleanup.v1` deletes old idempotency keys, `world.guests.cleanup.v1`
- * deletes abandoned guests (each in a transaction of its own, under the guest's station lock),
- * `world.chat_messages.cleanup.v1` deletes old chat messages,
- * `world.asteroid_belt.top_up.v1` tops the asteroid belt up, and `contracts.week.open.v1` ensures
- * the current contract week.
- *
- * @returns The registry.
+ * The station-scoped events settle the station at their `due_at`. The world-scoped ones take no
+ * station lock in their own transaction.
  */
 export function buildGameDomainEventHandlerRegistry(): DomainEventHandlerRegistry<AppServices> {
   return {

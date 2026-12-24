@@ -47,7 +47,7 @@ function station(
   }
 }
 
-/** A refinery running a cycle of a blueprint at its level, started at `START`. */
+/** Started at `START`. */
 function runningFactory(
   buildingType: 'refinery' | 'assembler',
   slotIndex: number,
@@ -68,7 +68,7 @@ function runningFactory(
   )
 }
 
-/** The station of example 1 of ADR-0007, row a: everything at level 1, Metal Plating running. */
+/** Example 1 of ADR-0007, row a: everything at level 1, Metal Plating running. */
 function exampleStation(
   options: { levels?: Record<string, number>; without?: string; water?: number } = {},
 ): StationBuildingState[] {
@@ -203,10 +203,7 @@ describe('buildingDrawW and buildingGenerationW', () => {
   })
 })
 
-/**
- * The test rules with the docks' draw per rig of the working config of roadmap item `P5-07`, 6 kW,
- * and a launch check that is on or off.
- */
+/** With a draw of 6 kW per rig away. */
 function rulesWithRigDraw(launchPowerCheck = true): StationRules {
   return {
     ...rules,
@@ -308,8 +305,7 @@ describe('the power factor changes exactly at the instants of the simulation', (
     powerPermille(stationPowerBalance(simulateStation(state, START, at, rules).state, rules))
 
   it('falls to the baseline at the dry instant, not a millisecond before', () => {
-    // A level 1 reactor with a rig away and two factories at work: 117 960 W of demand, which
-    // 120 000 W cover and the 80 000 W baseline does not.
+    // 117 960 W of demand, which 120 000 W cover and the 80 000 W baseline does not.
     const heavy = [
       reactor,
       storageBuilding(2, 1),

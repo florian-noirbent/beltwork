@@ -23,15 +23,14 @@ import { nextWakeAt, nextWakeAtWithTerms, STATION_WAKE_WINDOW_MS, wakeWindowEnd 
 const DAY = Date.UTC(2027, 0, 4)
 const MINUTE_MS = 60_000
 
-/** An instant of the test day. */
 function clock(hours: number, minutes: number, seconds = 0, ms = 0): number {
   return DAY + ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms
 }
 
-/** 08:00, in the wake window from 06:00 to 12:00, whose look-ahead ends at 18:00. */
+/** In the wake window from 06:00 to 12:00, whose look-ahead ends at 18:00. */
 const START = clock(8, 0)
 const LOOK_AHEAD_END = clock(18, 0)
-/** A cycle of Metal Plating at level 1 (10 metals in, 6 plates out, 60 s), started at `START`. */
+/** Metal Plating at level 1 (10 metals in, 6 plates out, 60 s). */
 const CYCLE = { startedAt: START, durationMs: MINUTE_MS, outputPermille: 1000 }
 
 function station(
@@ -55,12 +54,12 @@ function station(
   }
 }
 
-/** A station whose level 1 refinery runs `job`, with a storage building (60 m3). */
+/** Level 1, with a storage building (60 m3). */
 function refineryWith(job: FactoryJob, metals: number): StationState {
   return station([factoryBuilding('refinery', 3, 1, job), storageBuilding(9)], { metals })
 }
 
-/** Both rules, with and without the fast path of the cycle ends: they must agree. */
+/** With and without the fast path of the cycle ends, which must agree. */
 function wakes(state: StationState): [number | null, number | null] {
   return [nextWakeAt(state, rules), nextWakeAtWithTerms(REPLAY_TERMS, state, rules)]
 }
@@ -142,8 +141,8 @@ describe('nextWakeAt', () => {
   })
 
   it('skips the start of a job that unblocks, and wakes when a job blocks again', () => {
-    // ADR-0006, worked example 2: the assembler starts with the refinery's first output at
-    // 09:00:55.358 and the refinery blocks at 09:01:50.716.
+    // ADR-0006, worked example 2: the assembler starts at 09:00:55.358 and the refinery blocks at
+    // 09:01:50.716.
     const started = runStartPass(
       station(
         [
@@ -217,11 +216,10 @@ describe('nextWakeAt', () => {
   })
 
   it('skips the instant burning brings the station to capacity, and the start it allows', () => {
-    // Storage at level 1 holds 60 m3. 74 990 metals and 10 water take 2 000 cm3 more: a reactor
-    // and life support burn 0.08 water per second, so the station holds less than nine whole
-    // water, and fits, 12.501 s later, and the batch of two cycles that `storage_full` blocked
-    // starts then. The water runs dry at 08:02:05, during the batch, and the warning of the dry
-    // water (roadmap item `P4-07`) is the first entry, before the batch finishes.
+    // 74 990 metals and 10 water take 2 000 cm3 more than storage holds. Burning 0.08 water per
+    // second, the station fits 12.501 s later, and the batch of two cycles that `storage_full`
+    // blocked starts then. The water runs dry at 08:02:05, during the batch, so its warning is the
+    // first entry.
     const overFull = station(
       [
         stationBuilding('fusion_reactor', 1),
@@ -246,9 +244,7 @@ describe('nextWakeAt', () => {
   })
 
   it('wakes at the dry instant of the burn, which writes the warning of the dry resource', () => {
-    // A reactor and life support burn 100 water dry at 08:20:50 (ADR-0007, example 2), and
-    // nothing changes after it. Until roadmap item `P4-07` the dry instant wrote no entry and was
-    // no wake instant.
+    // 100 water run dry at 08:20:50 (ADR-0007, example 2), and nothing changes after it.
     const burning = station(
       [
         stationBuilding('fusion_reactor', 1),
@@ -266,7 +262,7 @@ describe('nextWakeAt', () => {
   })
 
   describe('with terms of a test', () => {
-    /** A term that reports one instant once and changes nothing but a marker there. */
+    /** Reports one instant once and changes nothing but a marker there. */
     function alarm(at: number, quiet: boolean): StationTerm {
       return {
         name: 'alarm',

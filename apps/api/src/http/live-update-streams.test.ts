@@ -14,7 +14,6 @@ const settings: LiveUpdateStreamsSettings = {
   heartbeatMs: 1_000,
 }
 
-/** A source of updates driven by the test. */
 function createFakeSource() {
   let handlers: LiveUpdateHandlers | null = null
   const source = {
@@ -36,7 +35,6 @@ function createFakeSource() {
   }
 }
 
-/** A response body that records what is written to it. */
 function createSink() {
   const messages: string[] = []
   let ended = false

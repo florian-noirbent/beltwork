@@ -9,16 +9,9 @@ import { stationButtonClassName, stationSectionTitleClassName } from '../../page
 import { awaySummarySections, isAwaySummaryEmpty } from './awaySummaryModel'
 
 /**
- * The "While you were away" dialog of the shell (roadmap item `P8-02`). When it mounts, which is
- * once the shell has loaded the catalog, it loads the summary that the API keeps waiting after an
- * absence (`GET /v1/journal/away-summary`). When there is one, it marks it seen at once
- * (`POST /v1/journal/away-summary/seen`), so the summary is shown once per return, even if the page
- * is reloaded before the dialog is closed, and it shows the dialog unless the absence left no
- * trace. A failed request shows nothing: the journal page still lists every entry. It sits inside
- * `CatalogProvider`, for the names.
- *
- * The dialog is modal for the keyboard (`useDialogFocus`, roadmap item `P8-03`): it takes the focus
- * when it opens, Tab stays inside it, Escape closes it, and the focus then returns where it was.
+ * The "While you were away" dialog of the shell. It marks the summary seen as soon as it loads, so
+ * it is shown once per return even if the page is reloaded. A failed request shows nothing: the
+ * journal page still lists every entry.
  */
 export function AwaySummaryDialog() {
   const catalog = useCatalog()

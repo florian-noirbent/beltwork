@@ -83,10 +83,8 @@ describe('isLifeSupportDry (ADR-0007, section 6)', () => {
 
 describe('dry life support in the simulation (D17)', () => {
   /**
-   * A reactor, storage, life support, radiators at level 3 and a refinery with a job. Supplied, the
-   * station runs at full speed: 4 300 mhps against 5 013, and 27 kW against 120. Dry, the reactor
-   * gives its baseline and power and heat are still covered, so only life support slows the
-   * factory.
+   * Supplied, the station runs at full speed. Dry, the reactor gives its baseline and power and
+   * heat are still covered, so only life support slows the factory.
    */
   function placed(job: FactoryJob, inventory: Record<string, number>): StationState {
     return station(
@@ -101,7 +99,7 @@ describe('dry life support in the simulation (D17)', () => {
     )
   }
 
-  /** The duration of the refinery's running cycle, or `null` when it runs none. */
+  /** `null` when the refinery runs none. */
   function refineryCycleMs(state: StationState): number | null {
     const job = state.buildings.find((building) => building.id === 'b-refinery')?.job
     return job?.status === 'running' ? job.cycle.durationMs : null
@@ -153,8 +151,8 @@ describe('dry life support in the simulation (D17)', () => {
   })
 
   it('holds the floor on the fast path when life support runs dry while the reactor is supplied', () => {
-    // Rules in which life support burns conductors, not water: its dry instant is not the
-    // reactor's, and power and heat stay covered after it.
+    // Life support burns conductors, not water: its dry instant is not the reactor's, and power and
+    // heat stay covered after it.
     const ownResource: StationRules = {
       ...rules,
       consumption: new Map([
@@ -175,8 +173,8 @@ describe('dry life support in the simulation (D17)', () => {
   })
 
   it('holds the floor on the fast path when the building that runs dry is a factory too', () => {
-    // Rules in which the refinery also scales the gate stat and burns conductors: a factory that
-    // is life support. The fast path must count it as the replay does.
+    // The refinery also scales the gate stat and burns conductors: a factory that is life support.
+    // The fast path must count it as the replay does.
     const factoryGate: StationRules = {
       ...rules,
       lifeSupport: {

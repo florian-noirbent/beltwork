@@ -5,7 +5,6 @@ import { expectNoAxeViolations } from '../../test/axe'
 import { ErrorBoundary } from './ErrorBoundary'
 import { AppErrorBoundary, RouteErrorBoundary } from './RouteErrorBoundary'
 
-/** Whether `Flaky` throws on its next render. */
 let shouldThrow = true
 
 function Flaky({ name }: { name: string }) {
@@ -15,7 +14,7 @@ function Flaky({ name }: { name: string }) {
   return <p>{name} content</p>
 }
 
-/** Two shell pages behind route boundaries, with a link between them, as `App` builds them. */
+/** With a link between them, as `App` builds them. */
 function renderShell(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>

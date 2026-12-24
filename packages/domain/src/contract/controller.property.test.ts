@@ -13,11 +13,8 @@ import {
 import { WEEK_MS } from './week.js'
 
 /**
- * A template as the config may give one: a reference value of at least 100 credits (`P6-10a`), a
- * price range around it, a step bound between 1.1 and 2 and a target between half the week and 90
- * percent of it. The seed lies in the range. The settling property needs the upper bound: a target
- * band much narrower than the 15 percent of the first value can fall between two whole rewards,
- * and the reward then swings around it (98.6 percent with rewards near 60 credits does).
+ * A template as the config may give one. The settling property needs the upper bound of the target:
+ * a much narrower band can fall between two whole rewards, and the reward then swings around it.
  */
 const templateArbitrary = fc
   .record({
@@ -184,10 +181,9 @@ describe('contractDemand properties', () => {
 
 describe('the controller settles', () => {
   /**
-   * A world whose players deliver `supply(p) = scale * (p / reference)^elasticity` units in a week
-   * without a limit, at an even pace, with `elasticity` below 1: the supply never falls when the
-   * reward rises and grows less than in proportion to it. The base budget buys at least 100 units
-   * at the top of the price range, so that the rounding to whole units stays small.
+   * The players deliver `supply(p) = scale * (p / reference)^elasticity` units in a week without a
+   * limit, at an even pace, with `elasticity` below 1. The base budget buys at least 100 units at
+   * the top of the price range, so that the rounding to whole units stays small.
    */
   const worldArbitrary = fc.record({
     template: templateArbitrary,

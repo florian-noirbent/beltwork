@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { botRemoteAddress, createInjectedGameApi } from './game-api.js'
 
-/** A game API over a stand-in server that keeps the requests and gives one answer. */
+/** Over a stand-in server that keeps the requests and gives one answer. */
 function apiAnswering(statusCode: number, body: unknown) {
   const requests: InjectOptions[] = []
   const inject = (options: InjectOptions) => {

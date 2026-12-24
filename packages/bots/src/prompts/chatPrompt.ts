@@ -7,13 +7,12 @@ import { gameDocumentation } from './documentation.js'
 import { contractSummary, stationSummary } from './stationReport.js'
 import { dataBlock, utcMinute } from './text.js'
 
-/** What the chat model answers: a message to send, and a line to remember, both optional. */
 export const chatAnswerSchema = z.strictObject({
   message: z.string().nullable().describe('The message to send, or null to stay silent.'),
   memory_note: z.string().nullable().describe('One line to remember, or null.'),
 })
 
-/** The stable part of the chat prompt: the task, the character, the rules and the game. */
+/** The stable part of the prompt. */
 export function chatSystemPrompt(catalog: GameCatalog): string {
   return [
     'You play the operator of one station in the game Beltwork. You read the world chat of the game and may write one message, in character.',
@@ -42,21 +41,19 @@ export function chatSystemPrompt(catalog: GameCatalog): string {
   ].join('\n')
 }
 
-/** What one chat call reads. */
 interface ChatPromptInput {
   readonly profile: BotProfileConfig
   readonly displayName: string
   /** `null` while the model has not written one. */
   readonly character: BotCharacter | null
   readonly view: GameView
-  /** The latest messages, oldest first. */
+  /** Oldest first. */
   readonly messages: readonly ChatMessage[]
-  /** Id of the last message the bot had read before, or `null`. */
+  /** The last message the bot had read before. */
   readonly lastReadId: number | null
   readonly memory: string
 }
 
-/** The part of the chat prompt that changes. */
 export function chatPrompt(input: ChatPromptInput): string {
   const { profile, displayName, character, view, messages, lastReadId, memory } = input
   // One JSON object per line: a message cannot fake a second one, nor its author.

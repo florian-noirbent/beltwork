@@ -8,19 +8,6 @@ import type { AppServices } from '../types/api.js'
 
 const routes = apiRoutes.health
 
-/**
- * Registers the probes and the metrics endpoint.
- *
- * - `GET /live`: the process answers.
- * - `GET /ready`: `services.checkReadiness` passes (by default the database answers and has every
- *   migration). Otherwise `503` with the reason: the reason of a `NotReadyError`, or
- *   `check_failed` for any other error. Each failure is logged with the request id.
- * - `GET /metrics`: the process's metrics (`services.metrics`) in the Prometheus text format,
- *   behind `METRICS_TOKEN` when it is set.
- *
- * @param app Fastify instance.
- * @param services App services.
- */
 export function registerHealthRoutes(app: FastifyInstance, services: AppServices): void {
   registerContractRoute(app, routes.ready, async (request, reply) => {
     try {

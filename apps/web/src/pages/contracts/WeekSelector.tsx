@@ -3,19 +3,15 @@ import { contractWeekParam, pastWeekOpenings } from '../../features/contracts/co
 import { stationFieldClassName, stationLabelClassName } from '../styles'
 
 type WeekSelectorProps = {
-  /** The UTC date of the week shown, or `null` for the current week. */
+  /** The UTC date of a past week, or `null` for the current week. */
   week: string | null
   nowMs: number
-  /** Called with the UTC date of a past week, or `null` for the current week. */
+  /** With the UTC date of a past week, or `null` for the current week. */
   onSelect: (week: string | null) => void
 }
 
 const CURRENT_WEEK_VALUE = 'current'
 
-/**
- * Chooses the week shown: the current one, or one of the weeks before it, each named by its
- * Monday. A past week shows its final boards and takes no delivery.
- */
 export function WeekSelector({ week, nowMs, onSelect }: WeekSelectorProps) {
   const id = useId()
   const pastWeeks = pastWeekOpenings(nowMs).map(contractWeekParam)

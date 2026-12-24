@@ -3,9 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { loadApiGameConfig, type ApiGameConfig } from './game-config.js'
 
 /**
- * The scanner rules of `@beltwork/domain` (decision D18, roadmap item `P5-03`) applied to the
- * repository's `gameconfig/`. The domain tests use fixed values; these read the real files, so a
- * config change that leaves a new station unable to scan fails here.
+ * The scanner rules on the real `gameconfig/`: a config change that leaves a new station unable to
+ * scan fails here.
  */
 describe('scanner rules on the repository config', () => {
   let config: ApiGameConfig

@@ -1,28 +1,24 @@
 import type { ShipKind } from './stationShips'
 
 /**
- * The separate images the station scene is composed of: the bare platform, the large elements that
- * stand on its outer ring, and the ships. Each element is its own image placed on the grid of
- * `slotLayout.ts`, so it can be moved, resized, swapped, animated or left out on its own. Pipes,
- * containers and berths are painted on the platform.
- *
- * The sources are the PNGs under `public/assets/station` (`build/optimizedImages.ts` serves them).
+ * The separate images the station scene is composed of. Each element is placed on the grid of
+ * `slotLayout.ts` on its own. Pipes, containers and berths are painted on the platform. The sources
+ * are the PNGs under `public/assets/station`.
  */
 
 const STATION_ART_ROOT = '/img/station'
 
 export const PLATFORM_PATH = `${STATION_ART_ROOT}/platform.webp`
 
-/** An image, and how it stands on the grid. */
 export type StationSprite = {
   path: string
-  /** Width of the image in grid units. */
+  /** In grid units. */
   widthUnits: number
   /** The point of the image that stands on the grid position, as shares of its width and height. */
   anchor: { x: number; y: number }
 }
 
-/** A lamp on an element: where it is on the image, and how it blinks. */
+/** Where the lamp is on the image, and how it blinks. */
 type SpriteLamp = {
   x: number
   y: number
@@ -34,7 +30,7 @@ type SpriteLamp = {
 
 type StationDecoration = StationSprite & {
   id: string
-  /** Where the element stands on the outer ring, in grid units. */
+  /** On the outer ring, in grid units. */
   position: { x: number; y: number }
   lamp?: SpriteLamp
 }
@@ -52,7 +48,7 @@ const AMBER = '#ffbf57'
 
 const solarRight = sprite('solar-right', 3.5, 0.5, 0.78)
 
-/** The elements of the outer ring, from back to front. */
+/** From back to front. */
 export const stationDecorations: readonly StationDecoration[] = [
   {
     id: 'tower',

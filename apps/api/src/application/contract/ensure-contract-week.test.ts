@@ -11,9 +11,8 @@ import type { ContractWeekRules } from './contract-rules.js'
 import { ensureContractWeekInTransaction, toPredecessorContract } from './ensure-contract-week.js'
 
 /**
- * Unit tests of the order of the steps of `ensureContractWeekInTransaction` against an in-memory
- * store. The Postgres adapters, the sizing and the concurrency are covered by
- * `services/contract-week.test.ts`.
+ * The order of the steps against an in-memory store. `services/contract-week.test.ts` covers the
+ * Postgres adapters, the sizing and the concurrency.
  */
 
 const WEEK = weekOf(Date.parse('2026-12-16T12:00:00.000Z'))
@@ -36,7 +35,7 @@ const RULES: ContractWeekRules = {
   ],
 }
 
-/** An in-memory store that records the calls it receives, in order. */
+/** Records its calls in order. */
 function fakeStore(weeks: StoredContractWeek[], countedPlayerDays = 0) {
   const calls: string[] = []
   const inserted: NewContract[] = []

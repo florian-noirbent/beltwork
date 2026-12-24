@@ -13,13 +13,6 @@ import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 
 const routes = apiRoutes.wallet
 
-/**
- * Decodes the `cursor` query parameter.
- *
- * @param rawCursor Value of the parameter, if sent.
- * @returns The cursor, or `null` for the first page.
- * @throws ApiError `invalid_payload` when the cursor cannot be decoded.
- */
 function parseWalletEntriesCursor(rawCursor: string | undefined): LedgerEntryCursor | null {
   if (!rawCursor) {
     return null
@@ -34,12 +27,6 @@ function parseWalletEntriesCursor(rawCursor: string | undefined): LedgerEntryCur
   return cursor
 }
 
-/**
- * Registers the wallet routes: `GET /v1/wallet` and `GET /v1/wallet/entries`.
- *
- * @param app Fastify instance.
- * @param services Services the handlers use.
- */
 export function registerWalletRoutes(app: FastifyInstance, services: AppServices): void {
   const handleWallet: ContractRouteHandler<typeof routes.getWallet, ResolvedAuthSession> = (
     _request,

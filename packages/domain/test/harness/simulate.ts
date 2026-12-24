@@ -5,18 +5,17 @@ import { economyReport } from './report.js'
 import { DAY_MS, runEconomy, type RunOptions } from './run.js'
 
 /**
- * The long run of the economy harness (roadmap item `P7-06`): `npm run economy:simulate` plays the
- * default bots on the repository's config and prints the report that `README.md` next to this file
- * documents. The CI test (`economy.test.ts`) plays a short run and asserts the rules; this script
- * asserts nothing beyond the checks of the world, and is for reading the numbers.
+ * The long run of the economy harness, for reading the numbers: `npm run economy:simulate` prints
+ * the report that `README.md` next to this file documents.
  *
  * Options, all optional:
+ *
  * - `--weeks <n>`: contract weeks to play, 26 by default.
  * - `--players <n>`: daily active players, 10 by default.
  * - `--players-change <week>:<n>`: from week `<week>` (counted from 1) on, `<n>` players.
  * - `--seed <text>`: the seed of the cycler paths, `cycler.seed` of the config by default.
- * - `--drift-half-life-days <days>`: a hub stock drift that the game does not have (D21), for owner
- *   question Q1 of `gameconfig/README.md`.
+ * - `--drift-half-life-days <days>`: a hub stock drift that the game does not have, for question Q1
+ *   of `gameconfig/README.md`.
  */
 
 const DEFAULT_WEEKS = 26
@@ -33,7 +32,7 @@ const { values } = parseArgs({
   strict: true,
 })
 
-/** A whole number of at least `min` from an option, or `fallback` when the option is absent. */
+/** `fallback` when the option is absent. */
 function wholeNumber(
   name: string,
   text: string | undefined,

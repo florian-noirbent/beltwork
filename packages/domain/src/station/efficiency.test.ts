@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { stationSlowdownReason, type StationEfficiency } from './efficiency.js'
 
-/** The factors of a station, with the station factor of ADR-0007, section 7, at a floor of 250. */
+/** At a floor of 250 (ADR-0007, section 7). */
 function factors(
   powerPermille: number,
   heatPermille: number,

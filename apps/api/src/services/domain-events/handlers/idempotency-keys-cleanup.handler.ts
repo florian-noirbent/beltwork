@@ -5,27 +5,15 @@ import type { AppServices } from '../../../types/api.js'
 import { IDEMPOTENCY_KEYS_CLEANUP_INTERVAL_MS } from '../../idempotency-keys-cleanup.service.js'
 import type { DomainEventHandlerDefinition } from '../types.js'
 
-/** The cleanup payload is an empty object: the event needs nothing but its due time. */
 const idempotencyKeysCleanupPayloadSchema = z.object({})
 
-/** Payload of `world.idempotency_keys.cleanup.v1`, which carries nothing. */
 type IdempotencyKeysCleanupPayload = Record<string, never>
 
 const MS_PER_HOUR = 60 * 60 * 1000
 
 /**
- * Handler of `world.idempotency_keys.cleanup.v1`, a world-scoped event: it holds no station lock
- * and takes none (ADR-0003, section 5). It deletes the idempotency keys created more than
- * `IDEMPOTENCY_KEY_RETENTION_HOURS` before the event's `due_at`, then moves its own row one
- * `IDEMPOTENCY_KEYS_CLEANUP_INTERVAL_MS` later and puts its processing columns back to their
- * initial values. Like every handler it reads no clock (`docs/architecture.md`, section 4.10):
- * after the worker was stopped for a while, the runs it missed follow one another on the next
- * polls, each a delete by `idempotency_keys_created_at_idx`, until the row is due in the future.
- *
- * The keys it deletes are locked by no command: a command reads a key without a lock and writes
- * only a key it found unused, and a key old enough to be deleted is no longer written. So the
- * delete waits for no command, and a command that reads a key while it is being deleted either
- * replays it or finds it gone.
+ * Deletes the keys older than `IDEMPOTENCY_KEY_RETENTION_HOURS` and moves its own row one interval
+ * later. No command locks a key that old, so the delete waits for none.
  */
 export const idempotencyKeysCleanupEventHandler: DomainEventHandlerDefinition<
   IdempotencyKeysCleanupPayload,

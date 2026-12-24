@@ -44,7 +44,7 @@ function station(buildings: readonly StationBuildingState[]): StationState {
   }
 }
 
-/** The station with a rig launched at `START` to a common chondrite 300 map units away. */
+/** With a rig launched at `START` to a common chondrite 300 map units away. */
 function launchedFrom(state: StationState, id = 'op-1'): StationState {
   const launch = launchMiningOperation({
     id,

@@ -1,16 +1,10 @@
 import { DrizzleQueryError } from 'drizzle-orm'
 import { stdSerializers, type SerializedError } from 'pino'
 
-/** What replaces the parameters of a failed query in a log line. */
+/** Replaces the parameters of a failed query in a log line. */
 export const REDACTED_QUERY_PARAMS = 'params: [redacted]'
 
-/**
- * The text a `DrizzleQueryError` puts in its message (and so in its stack) for the parameters of
- * the failed query, for the error and each error of its `cause` chain.
- *
- * @param error Logged error.
- * @returns One `params: ...` text per failed query found.
- */
+/** For the error and each error of its `cause` chain. */
 function queryParamTexts(error: unknown): string[] {
   const texts: string[] = []
   const seen = new Set<unknown>()
@@ -27,20 +21,10 @@ function queryParamTexts(error: unknown): string[] {
 }
 
 /**
- * Pino's error serializer, without the parameters of a failed query.
- *
- * A failed Drizzle query throws a `DrizzleQueryError` whose message, and so whose stack, ends
- * with the query's parameters, and which carries them as `params`. They can hold secrets: the
- * account settings update sends the new password hash as a parameter. This serializer keeps the
- * SQL text, which has only placeholders (`$1`), and replaces the parameters with
- * `REDACTED_QUERY_PARAMS` in `message` and `stack` and with `[redacted]` in `params`, also when
- * the query error is the `cause` of the logged error.
- *
- * PostgreSQL's own message and `detail`, carried by the `cause`, are kept: they name the failure
- * and can echo a value (a unique violation's detail names the duplicated key, such as an email).
- *
- * @param error Value logged under `err`.
- * @returns The serialized error. Pino returns a value that is not an error as it is.
+ * Pino's error serializer, without the parameters of a failed query. A `DrizzleQueryError` carries
+ * them in `message`, `stack` and `params`, and they can hold secrets such as a password hash. The
+ * SQL text and PostgreSQL's own message and `detail` are kept, and the `detail` can echo a value
+ * such as an email.
  */
 export function serializeLoggedError(error: Error): SerializedError {
   const serialized = stdSerializers.err(error)
@@ -54,10 +38,7 @@ export function serializeLoggedError(error: Error): SerializedError {
   return serialized
 }
 
-/**
- * Serializers of the API logger: Fastify's defaults, with `serializeLoggedError` for `err`.
- * Fastify merges them over its own `req` and `res` serializers.
- */
+/** Fastify merges them over its own `req` and `res` serializers. */
 export const logSerializers = {
   err: serializeLoggedError,
 }

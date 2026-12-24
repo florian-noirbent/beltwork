@@ -16,7 +16,6 @@ import { loadApiGameConfig } from './game-config.js'
 
 const START = Date.parse('2027-01-04T10:00:00.000Z')
 
-/** A building at a level, with a job or none and no upgrade. */
 function building(
   buildingType: string,
   slotIndex: number,
@@ -26,7 +25,6 @@ function building(
   return { id: `b-${slotIndex}`, buildingType, slotIndex, level, upgrade: null, job }
 }
 
-/** A job that the next start pass starts. */
 function pending(blueprintId: string): FactoryJob {
   return {
     status: 'pending',
@@ -37,7 +35,6 @@ function pending(blueprintId: string): FactoryJob {
   }
 }
 
-/** A rig away: an operation mining at an asteroid until a day after `START`. */
 function rigAway(index: number): MiningOperation {
   return {
     id: `away-${index}`,
@@ -84,7 +81,7 @@ function station(buildings: readonly StationBuildingState[], water = 1_000, rigs
   return state
 }
 
-/** The station of example 1 of ADR-0007 with a level per building type, before its start pass. */
+/** Example 1 of ADR-0007, before its start pass. */
 function exampleStation(levels: Record<string, number> = {}): StationBuildingState[] {
   const level = (type: string) => levels[type] ?? 1
   return [
@@ -98,22 +95,16 @@ function exampleStation(levels: Record<string, number> = {}): StationBuildingSta
   ]
 }
 
-/** The duration of the cycle that a building runs, or `null` when it runs none. */
+/** `null` when the building runs no cycle. */
 function cycleMs(state: StationState, slotIndex: number): number | null {
   const job = state.buildings.find((entry) => entry.slotIndex === slotIndex)?.job
   return job?.status === 'running' ? job.cycle.durationMs : null
 }
 
 /**
- * The heat rules and the station factor of `@beltwork/domain` built from the repository's
- * `gameconfig/`. The domain tests use fixed copies of the heat values, because the domain may not
- * load the config. These tests read the real files: a config change that moves the heat figures or
- * the factors of worked example 1 of ADR-0007 fails here. The situations are those of the record.
- * The dissipation is that of the constraint pass (roadmap item `P4-08`): radiators at level 1
- * dissipate 7.5 heat units per second instead of the record's 3.6, so every row with radiators
- * runs its refinery at full speed here, where the record's rows a to c are slowed by heat. The
- * balancing pass (roadmap item `P7-12`) then doubled every cycle time (Metal Plating lasts 120
- * seconds, 480 at the floor) and set the growth of the dissipation to 1.15 per level.
+ * The heat rules on the real `gameconfig/`: the domain tests use fixed copies, so a config change
+ * that moves the figures of example 1 of ADR-0007 fails here. The radiators and the cycle times
+ * have been rebalanced since the record, so the figures differ from it.
  */
 describe('heat rules and the station factor on the repository config', () => {
   let catalog: GameCatalog
@@ -146,8 +137,8 @@ describe('heat rules and the station factor on the repository config', () => {
     ])
   })
 
-  // Rows b and c add the 6 000 W of the rig away (P5-07) to the figures of the record: power is
-  // still covered, so the factors do not change.
+  // Rows b and c add the 6 000 W of the rig away: power is still covered, so the factors do not
+  // change.
   it.each([
     ['a', {}, 0, 35_000, 5_000, 7_500, 1000, 120_000],
     ['b', {}, 1, 55_000, 6_500, 7_500, 1000, 120_000],
@@ -208,8 +199,8 @@ describe('heat rules and the station factor on the repository config', () => {
       1,
     )
     const started = runStartPass(placed, rules).state
-    // The docks draw 61 393 W with the rig away (P5-07) instead of the record's 46 045 W, and the
-    // radiators at level 10 dissipate round(7 500 * 1.15^9) = 26 384 mhps (P7-12).
+    // The docks draw 61 393 W with the rig away instead of the record's 46 045 W, and the radiators
+    // at level 10 dissipate round(7 500 * 1.15^9) = 26 384 mhps.
     expect(stationEfficiency(started, rules)).toEqual({
       power: { generationW: 120_000, demandW: 203_954 },
       heat: { productionMhps: 18_099, dissipationMhps: 26_384 },

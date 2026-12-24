@@ -7,22 +7,18 @@ import {
 import { expectShellAboveCanvas } from './shell'
 
 /**
- * The station page (`/station`): a canvas of building slots and the panel of the selected slot.
- * The tests click a slot where the page draws it, from the page's own layout and first view
- * (`slotLayout.ts` of the web app).
+ * The station page (`/station`). The tests click a slot where the page draws it, from the page's
+ * own layout (`slotLayout.ts` of the web app).
  */
 export class StationScreen {
-  /** The canvas section, which also holds the panel of the selected slot. */
+  /** Also holds the panel of the selected slot. */
   readonly scene: Locator
 
   constructor(private readonly page: Page) {
     this.scene = page.getByRole('region', { name: 'Station page canvas' })
   }
 
-  /**
-   * Loads the page, so it shows the station as the API has it now, waits for the canvas, and
-   * checks that the canvas leaves the shell's credits and status bar visible above it.
-   */
+  /** Loads the page, so it shows the station as the API has it now. */
   async open(): Promise<void> {
     await this.page.goto('/station')
     const canvas = this.scene.locator('canvas:not([aria-hidden="true"])')
@@ -31,12 +27,6 @@ export class StationScreen {
     await expectShellAboveCanvas(this.page, canvas)
   }
 
-  /**
-   * Clicks a slot on the canvas and waits for its panel.
-   *
-   * @param slotIndex Slot number, from 1.
-   * @param label What the page then shows as selected, such as `Empty slot #5` or `Refinery (L1)`.
-   */
   async selectSlot(slotIndex: number, label: string): Promise<void> {
     const slot = stationSlotLayout.find((candidate) => candidate.slotIndex === slotIndex)
     if (slot === undefined) {
@@ -56,13 +46,7 @@ export class StationScreen {
     await expect(this.scene.getByText(`Selected: ${label}`)).toBeVisible()
   }
 
-  /**
-   * Builds a building in an empty slot with the button of its card, and waits until the slot
-   * shows the construction.
-   *
-   * @param slotIndex Empty slot to build in.
-   * @param buildingName Name of the building, as its card shows it.
-   */
+  /** Waits until the slot shows the construction. */
   async build(slotIndex: number, buildingName: string): Promise<void> {
     await this.selectSlot(slotIndex, `Empty slot #${slotIndex}`)
     await this.scene

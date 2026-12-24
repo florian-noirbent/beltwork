@@ -1,18 +1,13 @@
 import { iconFallbackPaths, type IconFamily } from '../../features/station/iconPaths'
 
 type CatalogIconProps = {
-  /** Path of the icon, such as `catalog.resources.iconPath(id)`. */
   src: string
-  /** Family of the icon, whose fallback replaces an icon that fails to load. */
   family: IconFamily
   alt: string
   className: string
 }
 
-/**
- * The icon of a catalog entry. An icon that fails to load is replaced once by the fallback icon of
- * its family, so a missing asset never leaves a broken image.
- */
+/** An icon that fails to load is replaced once by the fallback icon of its family. */
 export function CatalogIcon({ src, family, alt, className }: CatalogIconProps) {
   return (
     <img

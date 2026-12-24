@@ -6,19 +6,13 @@ import type { StationRules } from './rules.js'
 import { buildingCapacityCm3 } from './storage.js'
 
 /**
- * What a level of a building gives its station: the constraint stats (ADR-0007) that
- * `station_constraints` of `buildings.json` names and the cargo of the mining rigs, computed at a
- * level as the station rules and the launch count them. The station snapshot shows them on a building's next level, so that a panel can say what an
- * upgrade changes before the player orders it.
+ * What a level of a building gives its station, computed as the station rules count it.
  *
- * - `power_generation_w`: the generation of a generator while it is supplied with water, in whole
- *   watts (section 4). A dry generator gives its baseline whatever its level.
- * - `heat_dissipation_mhps`: the heat that the building dissipates, in whole mhps (section 5).
- * - `storage_capacity_cm3`: the storage capacity that it gives, in whole cm3 (section 8).
- * - `factory_level_gate`: the highest factory level that it allows, the life support gate
- *   (`P4-05`).
- * - `rig_cargo_units`: the units each mining rig that it sends out carries home at most
- *   (`miningRigCargoForLevel`), the stat that `asteroids.json` `mining_rules.rig_cargo_stat` names.
+ * - `power_generation_w`: the generation while supplied with water, in watts.
+ * - `heat_dissipation_mhps`: in mhps.
+ * - `storage_capacity_cm3`: in cm3.
+ * - `factory_level_gate`: the highest factory level it allows.
+ * - `rig_cargo_units`: the units each mining rig carries home at most.
  */
 export const BUILDING_LEVEL_EFFECT_KINDS = [
   'power_generation_w',
@@ -28,20 +22,15 @@ export const BUILDING_LEVEL_EFFECT_KINDS = [
   'rig_cargo_units',
 ] as const
 
-/** A kind from `BUILDING_LEVEL_EFFECT_KINDS`. */
 type BuildingLevelEffectKind = (typeof BUILDING_LEVEL_EFFECT_KINDS)[number]
 
-/** One stat that a building gives, at its current level and at the level after it. */
 interface BuildingLevelEffect {
-  /** The stat. */
   readonly kind: BuildingLevelEffectKind
-  /** Its value at the current level, 0 for a building under construction (level 0). */
+  /** 0 for a building under construction. */
   readonly current: number
-  /** Its value at the next level. */
   readonly next: number
 }
 
-/** Whether a building type gives a stat, and its value at a level, for each effect kind. */
 const EFFECT_RULES: Readonly<
   Record<
     BuildingLevelEffectKind,
@@ -79,25 +68,8 @@ const EFFECT_RULES: Readonly<
 }
 
 /**
- * The stats that a building type gives, at a current level and at the next one, in the
- * order of {@link BUILDING_LEVEL_EFFECT_KINDS}. A type that gives none of them, such as a factory,
- * has no effect. Each value is the one the station rules count: the generation of
- * `buildingGenerationW` while supplied, the dissipation of `buildingDissipationMhps`, the capacity
- * of `buildingCapacityCm3`, the gate of `buildingFactoryGate` and the cargo of
- * `miningRigCargoForLevel`.
- *
- * @example
- * // The fusion reactor, 120 kW at level 1 and 1.28 times more per level.
- * buildingLevelEffects('fusion_reactor', 1, 2, rules)
- * // [{ kind: 'power_generation_w', current: 120_000, next: 153_600 }]
- * buildingLevelEffects('storage', 0, 1, rules) // under construction
- * // [{ kind: 'storage_capacity_cm3', current: 0, next: 60_000_000 }]
- *
- * @param buildingType The building's type.
- * @param currentLevel Its level, 0 while it is under construction.
- * @param nextLevel The level after it, at least 1.
- * @param rules The station rules.
- * @returns One entry per stat that the type gives.
+ * In the order of {@link BUILDING_LEVEL_EFFECT_KINDS}. Empty for a type that gives none, such as a
+ * factory.
  */
 export function buildingLevelEffects(
   buildingType: string,

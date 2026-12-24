@@ -11,10 +11,9 @@ import { generateBotName } from './bot-names.js'
 import { isNameTaken } from './bot-store.js'
 import { drawInt, drawWeighted } from './random.js'
 
-/** Names tried before a creation gives up: far more than a world of any size needs. */
+/** Far more than a world of any size needs. */
 const MAX_NAME_ATTEMPTS = 100
 
-/** A bot that was created. */
 type CreatedBot = {
   readonly playerId: string
   readonly displayName: string
@@ -22,23 +21,10 @@ type CreatedBot = {
 }
 
 /**
- * Creates a bot player: a player with a station and a wallet made as every new player's
- * (`createStationForPlayer`), and its row in `bot_players`.
- *
- * The player has `auth_type` `local`, so it counts as registered, with no email, no password and
- * no Google identity, so that no sign-in route leads to it.
- *
- * The player and the bot row are written in one transaction, so a player without its bot row, who
- * would count as real, cannot exist. The station follows in the transaction of its own service: a
- * crash in between leaves a bot without a station, which plays no session until
- * `createStationForPlayer` runs again for it (`completeBots`).
- *
- * Its first session is due at once, like that of a player who has just pressed "Start now".
- *
- * @param services App services.
- * @param config `bots.json`.
- * @param random Random source.
- * @returns The bot.
+ * Creates a bot like any new player, with a row in `bot_players`. It has no email, password or
+ * Google identity, so no sign-in route leads to it. The player and the bot row are written in one
+ * transaction, so that no bot counts as real. A crash before the station follows is repaired later
+ * (`repairBots`).
  */
 export async function createBot(
   services: AppServices,
@@ -68,10 +54,7 @@ export async function createBot(
   return { playerId, displayName, profileId: profile.id }
 }
 
-/**
- * Draws a name that no player has, in any case. A share of the bots keeps the default name of a new
- * guest, as many players do.
- */
+/** Free in any case. A share of the bots keeps the default name of a new guest. */
 async function drawFreeName(
   services: Pick<AppServices, 'db'>,
   defaultNamePermille: number,
@@ -89,14 +72,8 @@ async function drawFreeName(
 }
 
 /**
- * Signs a bot in: takes its live session when one lasts until `validUntil`, and creates one
- * otherwise, so that a bot stays signed in for weeks like a browser does. There is no route for
- * this: only a process with the database and the cookie secret can do it.
- *
- * @param services App services.
- * @param playerId The bot.
- * @param validUntil How long the session must last.
- * @returns The `Cookie` header of its requests.
+ * Reuses the session that lasts until `validUntil`, so that a bot stays signed in for weeks like a
+ * browser does.
  */
 export async function signInBot(
   services: AppServices,

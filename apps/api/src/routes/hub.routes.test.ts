@@ -32,7 +32,6 @@ const HUB_ID = 'ares_depot'
 const RESOURCE_ID = 'water'
 const HOUR_MS = 3_600_000
 
-/** A server on a test clock, with one guest player and their station. */
 async function startPlayer(start?: Date) {
   const clock = createTestClock(start)
   const app = buildTestServer({ checkReadiness: async () => {}, clock })
@@ -65,7 +64,7 @@ async function startPlayer(start?: Date) {
   return { app, clock, cookie, station: { x, y }, listHubs, getHistory }
 }
 
-/** The response with the market statistics, which move as trades leave the 24-hour window, zeroed. */
+/** They move as trades leave the 24-hour window. */
 function withoutMarketStats(response: HubsResponse): HubsResponse {
   return {
     ...response,
@@ -241,7 +240,7 @@ describe('hub routes', () => {
       { resourceId: RESOURCE_ID, side: 'purchase', quantity },
     ]
 
-    /** Commits lines of water at `occurredAt` and returns the spot price stored with the row. */
+    /** Returns the spot price stored with the row. */
     async function trade(lines: readonly TradeLine[], occurredAt: Date): Promise<number> {
       const [line] = await commitTestHubTrade(HUB_ID, lines, occurredAt)
       return line.spotPriceAfter

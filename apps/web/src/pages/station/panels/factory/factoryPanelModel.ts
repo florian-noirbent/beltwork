@@ -3,27 +3,15 @@ import type { StationFactoryBlockedReason, StationFactorySlowdownReason } from '
 import type { CatalogBlueprintEntry } from '../../../../features/catalog/catalog'
 import type { FactoryJobRow, InventoryRow, ProductionOrder } from '../../../../types/app'
 
-/**
- * What the factory panel shows, computed from the station snapshot and the catalog. Pure
- * functions only: the components of this folder render their results.
- */
+/** What the factory panel shows, as pure functions of the station snapshot and the catalog. */
 
-/** A blueprint the building may list, and whether its level runs it yet. */
 export type BlueprintOption = {
   blueprint: CatalogBlueprintEntry
-  /** `true` while the building's level is below the blueprint's `minBuildingLevel`. */
+  /** Whether the building's level is below the blueprint's `minBuildingLevel`. */
   isLocked: boolean
 }
 
-/**
- * Lists the blueprints a building type runs, in catalog order, each locked while the building's
- * level is below its minimum. A building under construction (level 0) has every blueprint locked.
- *
- * @param blueprints Every blueprint of the catalog.
- * @param buildingType The building type id, such as `refinery`.
- * @param level The building's level.
- * @returns The options of the blueprint picker.
- */
+/** In catalog order. A building under construction (level 0) has every blueprint locked. */
 export function blueprintOptions(
   blueprints: readonly CatalogBlueprintEntry[],
   buildingType: string,
@@ -34,14 +22,7 @@ export function blueprintOptions(
     .map((blueprint) => ({ blueprint, isLocked: level < blueprint.minBuildingLevel }))
 }
 
-/**
- * The blueprint the picker selects first: the one the building's job runs, when the building
- * lists it, otherwise the first unlocked one.
- *
- * @param options The picker options.
- * @param job The building's job, or `null`.
- * @returns A blueprint id, or `null` when every option is locked or there is none.
- */
+/** The one the building's job runs, otherwise the first unlocked one. */
 export function defaultBlueprintId(
   options: readonly BlueprintOption[],
   job: FactoryJobRow | null,
@@ -52,14 +33,7 @@ export function defaultBlueprintId(
   return options.find((option) => !option.isLocked)?.blueprint.id ?? null
 }
 
-/**
- * Fraction of the running cycle that has elapsed at `nowMs`, between `cycleStartedAt` and
- * `cycleFinishAt`.
- *
- * @param job The job.
- * @param nowMs The time to draw for, in milliseconds since the epoch.
- * @returns A number from 0 to 1, and 0 when no cycle runs.
- */
+/** From 0 to 1. */
 export function cycleProgress(job: FactoryJobRow, nowMs: number): number {
   const window = cycleWindow(job)
   if (window === null) {
@@ -69,13 +43,7 @@ export function cycleProgress(job: FactoryJobRow, nowMs: number): number {
   return Math.max(0, Math.min(1, elapsedMs / Math.max(1, window.durationMs)))
 }
 
-/**
- * Whole seconds until the running cycle ends, rounded up, and never below 0.
- *
- * @param job The job.
- * @param nowMs The current time, in milliseconds since the epoch.
- * @returns The seconds left, or `null` when no cycle runs.
- */
+/** Rounded up, and never below 0. */
 export function cycleSecondsLeft(job: FactoryJobRow, nowMs: number): number | null {
   const window = cycleWindow(job)
   if (window === null) {
@@ -85,11 +53,8 @@ export function cycleSecondsLeft(job: FactoryJobRow, nowMs: number): number | nu
 }
 
 /**
- * Duration of the running cycle in whole seconds, rounded up. It includes the building's speed
- * and the station factor that the cycle started with (ADR-0007, section 7).
- *
- * @param job The job.
- * @returns The seconds, or `null` when no cycle runs.
+ * Rounded up. It includes the building's speed and the station factor that the cycle started with
+ * (ADR-0007, section 7).
  */
 export function cycleDurationSeconds(job: FactoryJobRow): number | null {
   const window = cycleWindow(job)
@@ -108,18 +73,15 @@ function cycleWindow(job: FactoryJobRow): { startedAtMs: number; durationMs: num
   return { startedAtMs, durationMs: finishAtMs - startedAtMs }
 }
 
-/** An input of one cycle that the station holds too little of. */
 export type InputShortage = {
   resourceId: string
-  /** Units one cycle takes. */
   needed: number
-  /** Units the station holds. */
   held: number
 }
 
 /**
- * One reason why a factory does not produce at full speed: a reason its job is blocked
- * (ADR-0006, section 5), or the reason the station runs its cycles slower (ADR-0007, section 7).
+ * A reason the job is blocked (ADR-0006, section 5), or the reason the station runs its cycles
+ * slower (ADR-0007, section 7).
  */
 export type FactorySpeedIssue =
   | { kind: 'blocked'; reason: 'missing_inputs'; shortages: InputShortage[] }
@@ -127,14 +89,8 @@ export type FactorySpeedIssue =
   | { kind: 'slowed'; reason: StationFactorySlowdownReason }
 
 /**
- * Lists why a job does not produce at full speed, the blocked reason first. A job blocked on
- * `missing_inputs` lists the inputs of one cycle that the inventory lacks; the list may be empty
- * when the inventory changed since the snapshot. A job without a reason gives an empty list.
- *
- * @param job The job.
- * @param blueprint Its blueprint from the catalog, or `undefined` when the catalog does not list it.
- * @param inventory The station inventory.
- * @returns The issues, possibly none.
+ * The blocked reason first. The list of missing inputs may be empty when the inventory changed
+ * since the snapshot.
  */
 export function factorySpeedIssues(
   job: FactoryJobRow,
@@ -173,29 +129,13 @@ function inputShortages(
     .filter((line) => line.held < line.needed)
 }
 
-/** The run mode a player picks for a new job. */
 export type ProductionMode = ProductionOrder['mode']
 
-/**
- * Reads the batch count the player typed.
- *
- * @param text The input's value.
- * @param maxBatchCycles The catalog's largest batch.
- * @returns The whole number from 1 to `maxBatchCycles`, or `null` for anything else.
- */
+/** `null` for a text that is not a whole number from 1 to the largest batch. */
 export function parseBatchCount(text: string, maxBatchCycles: number): number | null {
   return parseWholeNumberUpTo(text, maxBatchCycles)
 }
 
-/**
- * Builds the order the form sends, when it is complete.
- *
- * @param blueprintId The selected blueprint, or `null`.
- * @param mode The selected mode.
- * @param batchCountText The batch count input's value, read only in `batch` mode.
- * @param maxBatchCycles The catalog's largest batch.
- * @returns The order, or `null` without a blueprint or with an invalid batch count.
- */
 export function toProductionOrder(
   blueprintId: string | null,
   mode: ProductionMode,

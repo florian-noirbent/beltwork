@@ -18,17 +18,15 @@ import { buildTestServer } from '../test/testServer.js'
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const HOUR_MS = 3_600_000
 
-/** A player id whose order among the others the test chooses: `uuid(1)` sorts before `uuid(2)`. */
+/** `uuid(1)` sorts before `uuid(2)`. */
 function uuid(index: number): string {
   return `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
 }
 
-/** A server on a test clock, with one guest whose station exists, to read the board as. */
 async function startReader(): Promise<{
   app: FastifyInstance
   clock: TestClock
   stationId: string
-  /** The reader's session cookie pair. */
   cookie: string
   read: (cookie?: string) => Promise<NetWorthLeaderboardResponse>
   join: () => Promise<string>

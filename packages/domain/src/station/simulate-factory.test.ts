@@ -21,17 +21,16 @@ import type { StationBuildingState, StationState } from './state.js'
 
 const DAY = Date.UTC(2027, 0, 4)
 
-/** An instant of the test day. */
 function clock(hours: number, minutes: number, seconds: number, ms = 0): number {
   return DAY + ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms
 }
 
-/** The slot of the storage building of every test station, after the factories. */
+/** After the factories of every test station. */
 const STORAGE_SLOT = 9
 
 /**
- * A station with the given factories and a storage building at level 1 (60 m3) after them, so
- * that its small inventory is within capacity.
+ * With a storage building at level 1 (60 m3) after the factories, so that its small inventory is
+ * within capacity.
  */
 function station(
   buildings: readonly StationBuildingState[],
@@ -54,22 +53,19 @@ function station(
   }
 }
 
-/** The inventory as a plain record. */
 function amounts(state: StationState): Record<string, number> {
   return Object.fromEntries(state.inventory)
 }
 
-/** The job of the building of a type. */
 function jobOf(state: StationState, buildingType: string): FactoryJob | null | undefined {
   return state.buildings.find((building) => building.buildingType === buildingType)?.job
 }
 
-/** Simulates from the state's `lastSimulatedAt` to `to`. */
+/** From the state's `lastSimulatedAt`. */
 function settle(state: StationState, to: number): StationState {
   return simulateStation(state, state.lastSimulatedAt, to, rules).state
 }
 
-/** The journal entry of a job that became blocked. */
 function blockedEntry(
   buildingType: 'refinery' | 'assembler',
   blueprintId: string,
@@ -86,7 +82,6 @@ function blockedEntry(
   }
 }
 
-/** The journal entry of a batch that finished. */
 function batchFinishedEntry(
   buildingType: 'refinery' | 'assembler',
   blueprintId: string,
@@ -103,7 +98,7 @@ function batchFinishedEntry(
   }
 }
 
-/** A command that adds units at the station's `lastSimulatedAt`, then runs the start pass. */
+/** A command at the station's `lastSimulatedAt`, then the start pass. */
 function deliver(state: StationState, resourceKey: string, units: number): StationState {
   const inventory = quantityMap([
     ...state.inventory,
@@ -248,9 +243,8 @@ describe('ADR-0006 worked example 2: two chained factories', () => {
         outputRemainders: new Map([['polymer_parts', 280]]),
       }),
     )
-    // The record of the assembler's one wait, which cleared when its first cycle started at
-    // 09:00:55.358, closes at the end of its hold without an entry (P4-07). The refinery's wait
-    // still holds.
+    // The record of the assembler's wait closes at the end of its hold without an entry. The
+    // refinery's wait still holds.
     const closeAt = clock(9, 0, 55, 358) + STATION_CONDITION_HOLD_MS
     expect(nextChangeAt(state, rules)).toBe(closeAt)
     const closed = simulateStation(state, state.lastSimulatedAt, closeAt, rules)
@@ -295,7 +289,7 @@ describe('ADR-0006 worked example 3: contention at one instant', () => {
 describe('factory cycles in simulateStation', () => {
   const START = clock(8, 0, 0)
   const CYCLE = { startedAt: START, durationMs: 60_000, outputPermille: 1000 }
-  /** A level 1 refinery running Metal Plating (10 metals in, 6 plates out, 60 s). */
+  /** 10 metals in, 6 plates out, 60 s. */
   const refineryWith = (job: FactoryJob, metals: number, level = 1) =>
     station([factoryBuilding('refinery', 3, level, job)], { metals }, START)
 
@@ -447,7 +441,7 @@ describe('factory cycles in simulateStation', () => {
   })
 
   describe('the bound of the fast path', () => {
-    /** Both paths must agree, so each case checks the fast path and compares it with the replay. */
+    /** Checks the fast path and compares it with the replay. */
     function settleBothWays(state: StationState, to: number): StationState {
       const fast = simulateStation(state, state.lastSimulatedAt, to, rules)
       expect(fast).toEqual(
@@ -597,7 +591,7 @@ describe('factory journal entries', () => {
   const START = clock(8, 0, 0)
   const HOUR = 3_600_000
   const CYCLE = { startedAt: START, durationMs: 60_000, outputPermille: 1000 }
-  /** A level 1 refinery running Metal Plating (10 metals in, 6 plates out, 60 s). */
+  /** 10 metals in, 6 plates out, 60 s. */
   const refineryWith = (job: FactoryJob, metals: number) =>
     station([factoryBuilding('refinery', 3, 1, job)], { metals }, START)
 
@@ -663,12 +657,9 @@ describe('factory journal entries', () => {
   })
 
   it('summarises the waits of a factory that a slower one feeds in one entry when they stop', () => {
-    // A level 10 assembler takes polymer parts faster than a level 1 refinery makes them, so it
-    // blocks after most of its cycles and resumes at the refinery's next cycle end. Each wait
-    // comes back within the hold of the one before, so it continues the condition that the start
-    // pass opened, and the 8 hours write no entry per wait (P3-07 wrote 386 here). The last wait
-    // ends when the last cycle of the batch starts, 40 290 ms before it finishes, and the record
-    // closes at the end of the hold after it with the summary of the waits.
+    // A level 10 assembler blocks after most of its cycles and resumes at the refinery's next cycle
+    // end. Each wait comes back within the hold of the one before, so the 8 hours write no entry
+    // per wait. The record closes one hold after the last wait, with the summary of the waits.
     const placed = station(
       [
         factoryBuilding('refinery', 3, 1, pendingJob('refine_polymer_parts')),

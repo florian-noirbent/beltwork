@@ -11,10 +11,6 @@ type BuildableBuildingCardProps = {
   context: StationPanelContext
 }
 
-/**
- * One building the station can order in an empty slot: its name and icon, what its construction
- * takes, and the build action, which is enabled only when nothing blocks the order.
- */
 export function BuildableBuildingCard({
   building,
   slotIndex,

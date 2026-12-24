@@ -10,7 +10,7 @@ import { registerApiRoutes } from './index.js'
 
 const { method, path } = testRoutes.advanceClock
 
-/** A server of every route whose services carry a test clock, as with `TEST_CLOCK_ENABLED`. */
+/** As with `TEST_CLOCK_ENABLED`. */
 function serverWithTestClock() {
   const testClock = createOffsetClock(createTestClock())
   const services = createTestServices({ clock: testClock, testClock })

@@ -29,11 +29,7 @@ describe('mapCanvas entity drawing', () => {
     data: { id: 's-1', name: 'Base', x: 10, y: 20, tier: 1 },
   }
 
-  /**
-   * Wraps the real renderer access and records the selection style lookups it serves.
-   *
-   * @returns The wrapper and the spy that sees every `getSelectionStyle` call.
-   */
+  /** And records the selection style lookups it serves. */
   function spyOnSelectionStyle() {
     const getSelectionStyle = vi.fn()
     const withRenderer: WithMapEntityRenderer = <TResult>(

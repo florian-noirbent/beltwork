@@ -1,8 +1,4 @@
-/**
- * @param since When the station was last updated.
- * @param nowMs The current time.
- * @returns How long ago that was, in words: `just now`, `4 min ago`, `2 h ago`.
- */
+/** `just now`, `4 min ago`, `2 h ago`. */
 export function formatSince(since: Date, nowMs: number): string {
   const seconds = Math.max(0, Math.round((nowMs - since.getTime()) / 1000))
   if (seconds < 45) {

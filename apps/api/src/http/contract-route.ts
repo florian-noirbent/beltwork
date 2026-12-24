@@ -15,82 +15,49 @@ import { idempotentRequest, readIdempotencyKey, type IdempotencyInput } from './
 import { parseRouteInputs } from './validation.js'
 
 /**
- * Typed Fastify routes built from the route contracts of `@beltwork/contracts`.
+ * Typed Fastify routes built from the route contracts of `@beltwork/contracts`. Before the handler,
+ * `registerContractRoute` authenticates the request, then validates `params`, `query`, `body` and
+ * the `Idempotency-Key`. The value a handler returns is the `200` body.
  *
- * `registerContractRoute` serves a handler at the method and path of its contract (and, for a `GET`
- * that is not a `stream` route, the `HEAD` Fastify adds) and runs, before the handler, the steps
- * every route shares:
- *
- * 1. Authentication, for a route registered with `authenticate`: no session throws
- *    `ApiError('unauthorized')`, before any input is read.
- * 2. Input validation: the contract's `params`, `query` and `body`, in that order, then, on an
- *    `idempotent` route, the `Idempotency-Key` header (`http/idempotency.ts`). Any invalid input
- *    throws `ApiError('invalid_payload')`, with the issues of every invalid input as `details`.
- *
- * The handler then gets the parsed inputs, and on an `idempotent` route the request's key as
- * `input.idempotency`, which it hands to the command. What it returns is sent as the `200` body, so its
- * return type is the contract's `200` body. Errors are thrown as `ApiError` and answered by
- * the error handler (`http/error-handler.ts`) with the status of their code. A `DomainError` of
- * `@beltwork/domain` is first turned into the `ApiError` its code maps to
- * (`errors/domain-error.ts`); one whose code maps to nothing stays a `DomainError`, which the
- * error handler logs and answers `500 internal_error`. An `ApiError` whose
- * body the contract does not declare under its status is a bug: it is rethrown as an
- * `UndeclaredApiError`, which the error handler logs and answers `500 internal_error`, so a route
- * never sends an error its contract does not list. A status whose body is not the error
- * envelope (the `503` of `/ready`) goes through `reply.code(status).send(body)`, which only
- * accepts the body the contract declares for that status. Returning an error body without its
- * status does not compile.
+ * A thrown `ApiError` that the contract does not declare is a bug and answers `500 internal_error`.
+ * A `DomainError` is first mapped by `errors/domain-error.ts`. A status whose body is not the error
+ * envelope is sent with `reply.code(status).send(body)`.
  */
 
-/**
- * Fastify route generic for a contract: the reply body type of each status code comes from the
- * contract's response schemas. Request inputs stay `unknown` on `request`; handlers read them,
- * parsed, from their `input` argument.
- */
 type ContractRouteGeneric<Route extends RouteContract> = {
   Reply: RouteResponses<Route>
 }
 
-/** Fastify request of a contract route. */
 type ContractRouteRequest<Route extends RouteContract> = FastifyRequest<ContractRouteGeneric<Route>>
 
-/** Fastify reply of a contract route, typed by status code. */
 type ContractRouteReply<Route extends RouteContract> = FastifyReply<ContractRouteGeneric<Route>>
 
-/**
- * What a contract route handler returns: the `200` body, or the reply it already sent with
- * another status.
- */
+/** The `200` body, or the reply already sent with another status. */
 type ContractRouteResult<Route extends RouteContract> =
   RouteSuccessResponse<Route> | ContractRouteReply<Route>
 
 /**
- * Third argument of a handler: the parsed inputs of the request, the session found by
- * `authenticate` (`undefined` for a route registered without it), and the idempotency key of the
- * request (`IdempotencyInput`: `undefined` unless the route is `idempotent`).
+ * `auth` is `undefined` for a route registered without `authenticate`, and `idempotency` unless the
+ * route is `idempotent`.
  */
 type ContractRouteInput<Route extends RouteContract, Auth = undefined> = RouteInputs<Route> & {
   auth: Auth
   idempotency: IdempotencyInput<Route>
 }
 
-/** Handler of a contract route. */
 export type ContractRouteHandler<Route extends RouteContract, Auth = undefined> = (
   request: ContractRouteRequest<Route>,
   reply: ContractRouteReply<Route>,
   input: ContractRouteInput<Route, Auth>,
 ) => ContractRouteResult<Route> | Promise<ContractRouteResult<Route>>
 
-/** Finds the session of a request, or `null` when it has none. */
+/** `null` when the request has no session. */
 type Authenticate<Auth> = (request: FastifyRequest) => Promise<Auth | null>
 
 /** A type no route contract matches, named after the reason. */
 type MissingUnauthorized = { 'the contract must declare 401 unauthorized': never }
 
-/**
- * `unknown` when the route declares `401 unauthorized`, so it can be registered with
- * `authenticate`; otherwise a type no route matches, which fails the call.
- */
+/** `unknown` when the route declares `401 unauthorized`, otherwise a type that fails the call. */
 type DeclaresUnauthorized<Route extends RouteContract> = Route['responses'] extends {
   readonly 401: infer Schema extends z.ZodType
 }
@@ -99,26 +66,12 @@ type DeclaresUnauthorized<Route extends RouteContract> = Route['responses'] exte
     : MissingUnauthorized
   : MissingUnauthorized
 
-/** Options of a route that needs a session. */
 export type ContractRouteOptions<Auth> = {
-  /**
-   * Called before the inputs are validated. `null` throws `ApiError('unauthorized')`; any
-   * other value is passed to the handler as `input.auth`.
-   */
+  /** Called before the inputs are validated. The handler gets the result as `input.auth`. */
   authenticate: Authenticate<Auth>
 }
 
-/**
- * Registers a handler at the method and path of a route contract, so the served routes and
- * `apiRoutes` in `@beltwork/contracts` cannot drift apart, and validates the contract's inputs
- * before the handler runs.
- *
- * @param app Fastify instance, with `registerErrorHandler` installed so the errors thrown here and
- * by the handler are answered with their status.
- * @param route Contract of the route, from `apiRoutes`.
- * @param handler Handler typed with the contract's inputs and responses.
- * @param options `authenticate`, for a route that needs a session.
- */
+/** Serves a handler at the method and path of its contract and validates its inputs first. */
 export function registerContractRoute<Route extends RouteContract>(
   app: FastifyInstance,
   route: Route,
@@ -136,8 +89,7 @@ export function registerContractRoute(
   handler: (...args: never[]) => unknown,
   options?: ContractRouteOptions<unknown>,
 ): void {
-  // The overloads type the handler against the contract; this body only forwards to it the
-  // request and reply Fastify gives, and the inputs parsed with the same contract.
+  // The overloads type the handler against the contract. This body only forwards to it.
   const forward = handler as (
     request: FastifyRequest,
     reply: FastifyReply,
@@ -147,8 +99,7 @@ export function registerContractRoute(
   app.route({
     method: route.method,
     url: route.path,
-    // Fastify serves a `HEAD` beside every `GET` by running its handler. A `HEAD` of a stream would
-    // open a stream for nothing, outside the origin check and the rate limit of stream routes.
+    // Fastify serves a `HEAD` by running the `GET` handler, which would open a stream for nothing.
     exposeHeadRoute: route.stream !== true,
     handler: async (request, reply) => {
       try {
@@ -188,22 +139,13 @@ export function registerContractRoute(
   })
 }
 
-/**
- * Checks whether a route contract declares the response of an `ApiError`: the schema of its
- * status accepts its body.
- *
- * @param route Contract of the route.
- * @param error Error thrown while handling a request of the route.
- * @returns `true` when the contract declares the error.
- */
 function declaresError(route: RouteContract, error: ApiError): boolean {
   return route.responses[error.status]?.safeParse(error.body).success === true
 }
 
 /**
- * An `ApiError` thrown by a route whose contract does not declare it. It is not an `ApiError`, so
- * the error handler treats it as unexpected: it logs it, with the original error as `cause`, and
- * answers `500 internal_error`.
+ * An `ApiError` that the route's contract does not declare. It is not an `ApiError`, so the error
+ * handler logs it and answers `500 internal_error`.
  */
 class UndeclaredApiError extends Error {
   constructor(route: RouteContract, cause: ApiError) {

@@ -19,7 +19,6 @@ import { reconcilePopulation } from './population-loop.js'
 const MINUTE_MS = 60_000
 const DAY_MS = 24 * 60 * MINUTE_MS
 
-/** A world of a few bots that never skip a day, and its population loop. */
 async function world(population: Parameters<typeof testBotsConfig>[0] = {}) {
   await clearTestDatabase()
   const clock = createTestClock()
@@ -44,7 +43,7 @@ async function world(population: Parameters<typeof testBotsConfig>[0] = {}) {
     restart: () => {
       deps = testBotsDeps({ services, config, random: seededRandom(99) })
     },
-    /** Runs the loop once a day, as the bots process does. */
+    /** As the bots process does. */
     runDays: async (days: number) => {
       for (let day = 0; day < days; day += 1) {
         await reconcilePopulation(deps, new AbortController().signal)

@@ -8,7 +8,6 @@ import {
   type SignalTarget,
 } from './process-lifecycle.js'
 
-/** A stand-in for `process`: signals are emitted by the test, and `exit` is a mock. */
 function createSignalTarget() {
   const emitter = new EventEmitter()
   const exit = vi.fn<(code: number) => void>()
@@ -23,7 +22,6 @@ function createSignalTarget() {
   }
 }
 
-/** Lets the shutdown's pending promise callbacks run. */
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 describe('exitOnShutdownSignal', () => {

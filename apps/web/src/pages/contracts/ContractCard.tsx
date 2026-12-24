@@ -20,9 +20,8 @@ type ContractCardProps = {
   contract: ContractView
   week: ContractWeekView
   nowMs: number
-  /** Whether the "Deliver" link is offered: the contract and the station can take a delivery now. */
+  /** Whether the "Deliver" link is offered. */
   canDeliver: boolean
-  /** The address of the contract's full board. */
   boardPath: string
 }
 
@@ -32,12 +31,6 @@ const DIRECTION_WORDS: Record<ChangeDirection, string> = {
   same: 'unchanged from',
 }
 
-/**
- * One contract: its resource, its reward per unit, a progress bar of the units delivered against
- * the demand, the time left, the player's own contribution, how it changed from the week before,
- * and the top of its leaderboard with the player's own row and a link to the full board. "Deliver"
- * opens the trip builder for the cycler with a line for this contract.
- */
 export function ContractCard({ contract, week, nowMs, canDeliver, boardPath }: ContractCardProps) {
   const { resources } = useCatalog()
   const resourceName = resources.name(contract.resourceId)
@@ -139,7 +132,6 @@ export function ContractCard({ contract, week, nowMs, canDeliver, boardPath }: C
   )
 }
 
-/** The time left of an open contract, or when it was filled, or that its week is over. */
 function stateText(
   state: ReturnType<typeof contractState>,
   contract: ContractView,

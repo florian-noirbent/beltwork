@@ -8,33 +8,22 @@ import {
   type MiningTransition,
 } from './transitions.js'
 
-/**
- * The game config that the phase ends of a mining operation read. It is part of the station rules
- * (`StationRules.mining`), built once from the catalog.
- */
 export interface MiningRules {
   /**
-   * The composition of every asteroid template of `asteroids.json`, by template id: the ratio of
-   * each resource in a rig's cargo. A template that the config no longer has is absent, and the
-   * cargo of a rig that mined such an asteroid is lost at its return.
+   * The composition by asteroid template. The cargo of a template that the config no longer has is
+   * lost at the return.
    */
   readonly compositions: ReadonlyMap<string, Readonly<Record<string, number>>>
 }
 
-/** What `endDueMiningPhases` did to one operation. */
 interface MiningPhaseEnds {
-  /** The operation after every phase end that was due. The same object when none was. */
   readonly operation: MiningOperation
-  /** The journal entries of those phase ends, in the order they were applied. */
+  /** In the order in which they were applied. */
   readonly journal: readonly MiningJournalEntry[]
-  /** The cargo to credit to the station: empty unless the rig came home with some. */
+  /** Empty unless the rig came home with some. */
   readonly cargo: ReadonlyMap<string, Quantity>
 }
 
-/**
- * Applies the transition that ends the operation's current phase: the arrival, the end of mining or
- * the return, each at its own instant.
- */
 function endPhase(operation: MiningOperation, at: number, rules: MiningRules): MiningTransition {
   switch (operation.phase) {
     case 'flying_to_destination':
@@ -47,26 +36,8 @@ function endPhase(operation: MiningOperation, at: number, rules: MiningRules): M
 }
 
 /**
- * Ends every phase of an operation that finishes at or before `at`, in order, each at its own
- * `phaseFinishAt` (`miningPhaseEndsAt`): the arrival (`arriveAtAsteroid`), the end of mining
- * (`completeMining`) and the return (`returnHome`). It is what the mining term of the station
- * simulation applies at an instant, so the outcome of a trip is the same however late, and in
- * however many settles, the station is brought up to date.
- *
- * None of these transitions reads a shared row (ADR-0010), so the result depends only on the
- * operation, the instant and the rules.
- *
- * @example
- * // A rig that arrived at 50 000, mines 100 units at 60 per minute and flies 50 s home.
- * endDueMiningPhases(flyingOut, 300_000, rules)
- * // operation: completed at 250 000; cargo: the 100 units split by composition;
- * // journal: mining_rig_arrived at 50 000, mining_rig_returned at 250 000
- *
- * @param operation A mining operation, active or not.
- * @param at The instant up to which phase ends apply, included.
- * @param rules The asteroid compositions.
- * @returns The operation after its due phase ends, their journal entries and the cargo of a
- *   return. A completed operation, or one whose phase ends after `at`, is returned as it is.
+ * Ends every phase that is due at `at`, each at its own `phaseFinishAt`, so the outcome does not
+ * depend on when the station is settled.
  */
 export function endDueMiningPhases(
   operation: MiningOperation,

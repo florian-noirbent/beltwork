@@ -2,36 +2,22 @@ import { DomainError } from '../errors.js'
 import { isPlayerAccountKind, type LedgerAccount } from './accounts.js'
 import { isAllowedMovement, ledgerEntryTag, type LedgerEntryKind } from './entry-kinds.js'
 
-/**
- * Ledger transactions (ADR-0008, section 3). A transaction is the set of postings written for one
- * cause: one starting grant, one trip commit, the release of one trip. It is given as movements,
- * and every movement becomes two postings of its kind: its amount taken from one account and the
- * same amount added to another. So the postings of every transaction sum to zero by construction.
- */
-
-/** One movement of credits from one account to another. */
 export interface LedgerMovement {
   readonly kind: LedgerEntryKind
-  /** Account the credits leave. */
   readonly fromAccountId: string
-  /** Account the credits reach. */
   readonly toAccountId: string
-  /** Credits moved: a whole number of at least 1. */
   readonly amount: number
 }
 
-/** One row of the ledger: a signed amount on one account. */
 export interface LedgerPosting {
   readonly accountId: string
   readonly kind: LedgerEntryKind
-  /** Negative on the account the credits leave, positive on the one they reach. Never zero. */
+  /** Negative on the account the credits leave, positive on the one they reach. */
   readonly amount: number
 }
 
-/** The net change of one account's balance in a transaction. */
 interface AccountBalanceChange {
   readonly accountId: string
-  /** Sum of the transaction's postings on the account. May be zero. */
   readonly change: number
 }
 
@@ -52,30 +38,10 @@ function accountOf(
 }
 
 /**
- * Checks a transaction and turns its movements into postings, two per movement, in the order of
- * the movements.
- *
- * A transaction is refused when:
- *
- * - it has no movement;
- * - an amount is not a whole number from 1 to `Number.MAX_SAFE_INTEGER`;
- * - a movement leaves and reaches the same account, or names an account that `accounts` lacks;
- * - a movement leaves or reaches an account kind that the rule of its entry kind does not list
- *   (`LEDGER_ENTRY_KIND_RULES`), so a faucet always goes from a system account to a player and a
- *   sink always the other way;
- * - a player account has no owner any more (its player was deleted);
- * - the player accounts of the transaction belong to more than one player. Credits never move from
- *   one player to another (ADR-0008, section 4), and one transaction has one cause, so it touches
- *   the accounts of one player at most. A transfer therefore stays within one player too.
- *
- * Whether a player account would go below zero is not checked here: the caller checks it against
- * the balances it holds under its lock, and the database refuses it in any case.
- *
- * @param movements Movements of the transaction.
- * @param accounts Every account the movements name, by id.
- * @returns The postings, which sum to zero.
- * @throws DomainError `invalid_ledger_transaction` for any of the reasons above. The callers build
- *   their movements from the rules of their feature, so this is a bug.
+ * Turns the movements of one transaction into postings, two per movement, so they sum to zero
+ * (ADR-0008, section 3). It refuses a movement that its entry kind does not allow, an account whose
+ * player was deleted, and a transaction that touches more than one player. The caller checks that
+ * no player account goes below zero.
  */
 export function ledgerPostings(
   movements: readonly LedgerMovement[],
@@ -123,18 +89,9 @@ export function ledgerPostings(
 }
 
 /**
- * The net change of each account that postings touch, in ascending account id: the order in which
- * a transaction locks the accounts (ADR-0003, section 5, step 6). Ids are compared by UTF-16 code
- * units, the order of PostgreSQL's `uuid` comparison for the lowercase ids it returns.
- *
- * The amounts are added as `bigint`: a sum of safe integers may pass through a value above
- * `Number.MAX_SAFE_INTEGER`, where adding numbers rounds, and the balance would then differ from
- * the sum of its entries.
- *
- * @param postings Postings of one transaction.
- * @returns One change per account, in ascending account id.
- * @throws DomainError `invalid_ledger_transaction` when the net change of an account is not a safe
- *   integer, which no balance could take.
+ * The net change of each account, in ascending account id: the order in which a transaction locks
+ * them (ADR-0003, section 5). Ids compare by code unit, PostgreSQL's order for lowercase uuids. The amounts are added as `bigint`, since a sum of safe integers may
+ * pass through an unsafe one.
  */
 export function accountBalanceChanges(postings: readonly LedgerPosting[]): AccountBalanceChange[] {
   const changes = new Map<string, bigint>()

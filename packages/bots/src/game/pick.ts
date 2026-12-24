@@ -2,12 +2,7 @@ import type { Random01 } from '@beltwork/domain'
 import { permille } from './units.js'
 
 /**
- * Picks at random among the options that score close to the best, so that two bots with the same
- * choice do not always make it alike.
- *
- * @param scoreOf The score of an option. Only options above zero are picked.
- * @param slackPermille How far below the best a score may lie, in thousandths of it.
- * @returns The option, or `null` when none scores above zero.
+ * Picks at random among the options close to the best, so that two bots do not always choose alike.
  */
 export function pickNearBest<Option>(
   options: readonly Option[],
@@ -23,7 +18,6 @@ export function pickNearBest<Option>(
   return close[Math.floor(random() * close.length)]?.option ?? null
 }
 
-/** A whole number of a range, both ends included. */
 export function drawInteger(
   range: { readonly min: number; readonly max: number },
   random: Random01,

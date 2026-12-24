@@ -4,14 +4,11 @@ import { useWallet } from '../../features/wallet/useWallet'
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber'
 import { UiIcon } from '../icons/UiIcon'
 
-/** The account page, which lists the ledger entries. */
 const LEDGER_PATH = '/account'
 
 /**
- * The player's credits in the shell header (roadmap item `P7-05`): the balance the player can
- * spend and the credits in transit, which a freighter releases when it arrives at its hub. It
- * links to the ledger on the account page. Credits pay for hub trades only, never for a building
- * (decision D8). The values come from `WalletProvider`, which reloads them with the station.
+ * Credits pay for hub trades only, never for a building. The values come from `WalletProvider`,
+ * which reloads them with the station.
  */
 export function WalletBalance() {
   const { status, wallet } = useWallet()
@@ -64,8 +61,7 @@ export function WalletBalance() {
 }
 
 /**
- * A credit amount that counts to each new value and flashes mint when it grows, coral when it
- * shrinks. Screen readers get the final value only.
+ * Counts to each new value and flashes when it changes. Screen readers get the final value only.
  */
 function AnimatedCredits({ credits, className }: { credits: number; className: string }) {
   const { value, direction, changeCount } = useAnimatedNumber(credits)

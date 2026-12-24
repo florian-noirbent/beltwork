@@ -1,49 +1,34 @@
 import { DomainError } from '../errors.js'
 
 /**
- * Pricing parameters of one commodity at one hub (section 12 of the roadmap, "Hub market design",
- * point 1). The config gives them per hub and commodity, so one commodity has a different price at
- * each hub. The current stock is not a parameter: it is runtime state, passed beside them.
+ * Pricing parameters of one commodity at one hub. The current stock is runtime state, passed beside
+ * them.
  */
 export interface HubCommodityParameters {
-  /** `target_stock` (S0): the stock at which the spot price equals `basePrice`. Whole, at least 1. */
+  /** `S0`: the stock at which the spot price equals `basePrice`. */
   readonly targetStock: number
-  /** `max_stock` (S_max): the hub buys nothing that would take its stock above it. Whole, at least 1. */
+  /** The hub buys nothing that would take its stock above it. */
   readonly maxStock: number
-  /** `base_price` (P0): spot price at `targetStock`, in credits per unit. Finite, above zero. */
+  /** `P0`, in credits per unit. */
   readonly basePrice: number
-  /** `elasticity` (k): how fast the spot price moves with the stock. Finite, above zero. */
+  /** `k`: how fast the spot price moves with the stock. */
   readonly elasticity: number
-  /** `spread`: `ask - bid` as a fraction of the spot price. Finite, in `[0, 2)`. */
+  /** `ask - bid` as a fraction of the spot price, in `[0, 2)`. */
   readonly spread: number
   /**
-   * `hub_buys`: whether the hub buys the commodity. Absent means true. False makes it a good that
-   * the hub sells and never buys (ADR-0009, section 1, amendment of 2026-12-15): the hub can still
-   * buy nothing of it (`tradableQuantities`), and `quoteTrip` refuses a sale line of it with
-   * `commodity_not_traded`. It does not change any price.
+   * False makes it a good that the hub sells and never buys (ADR-0009, section 1). Absent means
+   * true.
    */
   readonly hubBuys?: boolean
 }
 
-/**
- * Whether the hub buys a commodity: `hubBuys`, true when absent.
- *
- * @param parameters Parameters of the commodity at this hub.
- * @returns `false` only when `hubBuys` is `false`.
- */
 export function hubBuysCommodity(parameters: HubCommodityParameters): boolean {
   return parameters.hubBuys !== false
 }
 
 /**
- * Checks that each parameter of a hub commodity is in its range. `maxStock` may lie below
- * `targetStock`: the pricing is defined for it, and the config schema is what requires
- * `target_stock < max_stock`. The ranges do not bound the size of a price: with an elasticity, a
- * base price or a stock hundreds of times the target stock, far beyond any config, the evaluation
- * overflows, and a quote then throws.
- *
- * @param parameters Parameters to check.
- * @throws DomainError `invalid_hub_parameters` when one is out of range.
+ * `maxStock` may lie below `targetStock`: the pricing is defined for it, and the config schema
+ * forbids it.
  */
 export function assertHubCommodityParameters(parameters: HubCommodityParameters): void {
   const { targetStock, maxStock, basePrice, elasticity, spread } = parameters
@@ -71,25 +56,13 @@ export function assertHubCommodityParameters(parameters: HubCommodityParameters)
   }
 }
 
-/**
- * Checks a hub stock: a whole number of units, at least zero. A stock above `maxStock` is valid
- * (a retune can lower `maxStock` below the stock, and the stock is never cut).
- *
- * @param stock Stock to check.
- * @throws DomainError `invalid_hub_parameters` when it is not a whole number of at least zero.
- */
+/** A stock above `maxStock` is valid: a retune can lower `maxStock` and never cuts the stock. */
 export function assertHubStock(stock: number): void {
   if (!Number.isSafeInteger(stock) || stock < 0) {
     throw invalidParameter('stock must be a whole number of at least zero', stock)
   }
 }
 
-/**
- * Checks the quantity of a trade line: a whole number of units, at least 1.
- *
- * @param quantity Quantity to check.
- * @throws DomainError `invalid_trade_input` when it is not a whole number of at least 1.
- */
 export function assertTradeQuantity(quantity: number): void {
   if (!Number.isSafeInteger(quantity) || quantity < 1) {
     throw new DomainError(

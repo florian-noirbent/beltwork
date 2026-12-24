@@ -66,12 +66,6 @@ export class LiveUpdateStreams {
   private checking = false
   private readonly source: LiveUpdateSource
 
-  /**
-   * @param settings Limits and timings.
-   * @param createSource Builds the source of updates with the handlers it must call.
-   * @param findActiveSessions Checks the sessions of the open streams at each heartbeat.
-   * @param logger Logger of the process.
-   */
   constructor(
     private readonly settings: LiveUpdateStreamsSettings,
     createSource: (handlers: LiveUpdateHandlers) => LiveUpdateSource,
@@ -92,10 +86,6 @@ export class LiveUpdateStreams {
   /**
    * Opens a stream for a session, once the source listens: an update committed after the stream
    * opened is pushed to it.
-   *
-   * @param request The player, the session and the response to write to.
-   * @returns The stream's `close`, or `opened: false` when a limit is reached.
-   * @throws The error of the source when it cannot listen.
    */
   async open(request: OpenStreamRequest): Promise<OpenStreamResult> {
     if (!this.hasRoomFor(request.playerId)) {
