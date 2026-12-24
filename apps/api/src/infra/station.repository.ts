@@ -6,7 +6,7 @@ import {
   type StationBuildingState,
   type StationState,
 } from '@beltwork/domain'
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { Ledger } from '../application/ports/ledger.js'
 import type { StationRepository } from '../application/ports/station-repository.js'
 import type { Tx } from '../db/client.js'
@@ -374,14 +374,26 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
           ),
         )
     }
-    for (const [resourceKey, columns] of updated) {
+    if (updated.length > 0) {
+      const changes = sql.join(
+        updated.map(
+          ([resourceKey, { amount, consumptionRemainder }]) =>
+            sql`(${resourceKey}::text, ${amount}::bigint, ${consumptionRemainder}::integer)`,
+        ),
+        sql`, `,
+      )
       await tx
         .update(stationInventory)
-        .set({ ...columns, updatedAt: writtenAt })
+        .set({
+          amount: sql`changes.amount`,
+          consumptionRemainder: sql`changes.consumption_remainder`,
+          updatedAt: writtenAt,
+        })
+        .from(sql`(values ${changes}) as changes (resource_key, amount, consumption_remainder)`)
         .where(
           and(
             eq(stationInventory.stationId, next.id),
-            eq(stationInventory.resourceKey, resourceKey),
+            eq(stationInventory.resourceKey, sql`changes.resource_key`),
           ),
         )
     }

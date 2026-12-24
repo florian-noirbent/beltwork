@@ -1,7 +1,6 @@
 import {
   STATION_SLOT_COUNT,
   type ActiveMiningOperation,
-  type MiningOperationStatus,
   type StationSnapshotResponse,
 } from '@beltwork/contracts'
 import { randomUUID } from 'node:crypto'
@@ -13,9 +12,10 @@ import {
   travelDurationMs,
   upgradeStationBuilding,
   type BuildOrder,
+  type MiningOperation,
   type StationState,
 } from '@beltwork/domain'
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import {
   settleStationOfPlayerIdempotently,
   type IdempotentRequest,
@@ -30,7 +30,6 @@ import { openPlayerWallet } from '../application/wallet.js'
 import type { Tx } from '../db/client.js'
 import {
   asteroid,
-  miningOperations,
   scannedAsteroids,
   stationBuildings,
   stationInventory,
@@ -218,111 +217,80 @@ export async function createStationForPlayer(
   return insertedStationId
 }
 
-/** Oldest first. The settle has saved the operations before this read. */
+/**
+ * The active mining operations of a settled station in the form of the snapshot, oldest first. It
+ * reads only what the aggregate does not hold: the asteroid positions, for the progress of a
+ * return, and the player's latest scan of each asteroid, for its estimated remaining units.
+ */
 async function readActiveMiningOperations(
   tx: Tx,
   station: StationState,
   rigConfig: MiningDockRigConfig,
 ): Promise<ActiveMiningOperation[]> {
-  const activeMiningOperations = await tx
-    .select({
-      id: miningOperations.id,
-      asteroid_id: miningOperations.asteroidId,
-      status: miningOperations.status,
-      phase_started_at: miningOperations.phaseStartedAt,
-      phase_finish_at: miningOperations.phaseFinishAt,
-      quantity: miningOperations.quantity,
-      quantity_target: miningOperations.quantityTarget,
-      cargo_capacity: miningOperations.cargoCapacity,
-      estimated_asteroid_remaining_units: miningOperations.estimatedAsteroidRemainingUnits,
-      asteroid_remaining_units_at_launch: miningOperations.asteroidRemainingUnitsAtLaunch,
-      mining_rate_units_per_min: miningOperations.miningRateUnitsPerMin,
-      travel_ms: miningOperations.travelMs,
-    })
-    .from(miningOperations)
-    .where(and(eq(miningOperations.stationId, station.id), isNull(miningOperations.completedAt)))
-    .orderBy(asc(miningOperations.startedAt), asc(miningOperations.id))
-
-  const activeOperationAsteroidIds = activeMiningOperations.map(
-    (operation) => operation.asteroid_id,
-  )
-  const operationAsteroidRows =
-    activeOperationAsteroidIds.length === 0
-      ? []
-      : await tx
-          .select({
-            id: asteroid.id,
-            x: asteroid.x,
-            y: asteroid.y,
-          })
-          .from(asteroid)
-          .where(inArray(asteroid.id, activeOperationAsteroidIds))
-  const operationAsteroidById = new Map(
-    operationAsteroidRows.map((asteroidRow) => [asteroidRow.id, asteroidRow]),
-  )
-  const scanRows =
-    activeOperationAsteroidIds.length === 0
-      ? []
-      : await tx
-          .select({
-            asteroidId: scannedAsteroids.asteroidId,
-            remainingUnits: scannedAsteroids.remainingUnits,
-          })
-          .from(scannedAsteroids)
-          .where(
-            and(
-              eq(scannedAsteroids.playerId, station.playerId),
-              inArray(scannedAsteroids.asteroidId, activeOperationAsteroidIds),
-            ),
-          )
-  const scannedRemainingByAsteroidId = new Map(
-    scanRows.map((scanRow) => [scanRow.asteroidId, scanRow.remainingUnits]),
-  )
-
-  const resolveReturnOriginProgress = (operation: (typeof activeMiningOperations)[number]) => {
-    if (operation.status !== 'returning') {
-      return null
-    }
-
-    const asteroidCoordinates = operationAsteroidById.get(operation.asteroid_id)
-    if (!asteroidCoordinates) {
-      return 1
-    }
-
-    const fullTravelMs = travelDurationMs(
-      distanceUnits(station.position, asteroidCoordinates),
-      rigConfig.moveSpeedUnitsPerMin,
-    )
-    if (fullTravelMs <= 0) {
-      return 1
-    }
-
-    const returnPhaseFinishAtMs = operation.phase_finish_at?.getTime()
-    if (typeof returnPhaseFinishAtMs !== 'number' || Number.isNaN(returnPhaseFinishAtMs)) {
-      return 1
-    }
-
-    const currentReturnMs = returnPhaseFinishAtMs - operation.phase_started_at.getTime()
-    return clampUnitInterval(currentReturnMs / fullTravelMs)
+  const operations = station.miningOperations
+    .filter((operation) => operation.completedAt === null)
+    .sort((a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1))
+  if (operations.length === 0) {
+    return []
   }
 
-  return activeMiningOperations.map((operation) => ({
+  const asteroidRows = await tx
+    .select({
+      id: asteroid.id,
+      x: asteroid.x,
+      y: asteroid.y,
+      scannedRemainingUnits: scannedAsteroids.remainingUnits,
+    })
+    .from(asteroid)
+    .leftJoin(
+      scannedAsteroids,
+      and(
+        eq(scannedAsteroids.asteroidId, asteroid.id),
+        eq(scannedAsteroids.playerId, station.playerId),
+      ),
+    )
+    .where(
+      inArray(
+        asteroid.id,
+        operations.map((operation) => operation.asteroidId),
+      ),
+    )
+  const asteroidById = new Map(asteroidRows.map((row) => [row.id, row]))
+
+  const returnOriginProgress = (operation: MiningOperation) => {
+    if (operation.phase !== 'returning') {
+      return null
+    }
+    const target = asteroidById.get(operation.asteroidId)
+    if (!target || operation.phaseFinishAt === null) {
+      return 1
+    }
+    const fullTravelMs = travelDurationMs(
+      distanceUnits(station.position, target),
+      rigConfig.moveSpeedUnitsPerMin,
+    )
+    return fullTravelMs <= 0
+      ? 1
+      : clampUnitInterval((operation.phaseFinishAt - operation.phaseStartedAt) / fullTravelMs)
+  }
+
+  return operations.map((operation) => ({
     id: operation.id,
-    asteroid_id: operation.asteroid_id,
-    status: operation.status as MiningOperationStatus,
-    phase_started_at: operation.phase_started_at.toISOString(),
-    phase_finish_at: operation.phase_finish_at ? operation.phase_finish_at.toISOString() : null,
-    return_origin_progress: resolveReturnOriginProgress(operation),
+    asteroid_id: operation.asteroidId,
+    status: operation.phase,
+    phase_started_at: new Date(operation.phaseStartedAt).toISOString(),
+    phase_finish_at:
+      operation.phaseFinishAt === null ? null : new Date(operation.phaseFinishAt).toISOString(),
+    return_origin_progress: returnOriginProgress(operation),
     quantity: operation.quantity,
-    quantity_target: operation.quantity_target,
-    cargo_capacity: operation.cargo_capacity,
+    quantity_target: operation.quantityTarget,
+    cargo_capacity: operation.cargoCapacity,
     estimated_asteroid_remaining_units:
-      scannedRemainingByAsteroidId.get(operation.asteroid_id) ??
-      operation.estimated_asteroid_remaining_units ??
-      null,
-    asteroid_remaining_units_at_launch: operation.asteroid_remaining_units_at_launch,
-    mining_rate_units_per_min: operation.mining_rate_units_per_min,
-    travel_ms: operation.travel_ms,
+      asteroidById.get(operation.asteroidId)?.scannedRemainingUnits ??
+      operation.estimatedAsteroidRemainingUnits,
+    asteroid_remaining_units_at_launch: operation.asteroidRemainingUnitsAtLaunch,
+    mining_rate_units_per_min: operation.miningRateUnitsPerMin,
+    travel_ms: operation.travelMs,
   }))
 }
 

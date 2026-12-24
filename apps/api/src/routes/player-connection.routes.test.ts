@@ -1,8 +1,9 @@
 import type { AuthenticatedSessionResponse } from '@beltwork/contracts'
 import { asc, eq } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
-import { db } from '../db/client.js'
+import { describe, expect, it, vi } from 'vitest'
+import { db, pool } from '../db/client.js'
 import { playerConnectionDays, players, stations } from '../db/schema.js'
+import { resolveAuth } from '../services/auth.service.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { createTestClock } from '../test/testClock.js'
@@ -78,6 +79,38 @@ describe.runIf(runDbTests)('the connection of an authenticated request (D32)', (
     await app.inject({ method: 'GET', url: '/v1/wallet', headers: { cookie } })
 
     expect(await connectionState(playerId)).toEqual({ lastSeenAt: START, days: ['2026-12-09'] })
+  })
+
+  it('costs one query to authenticate a request within the throttle', async () => {
+    await clearTestDatabase()
+    const { services, clock, cookie } = await startPlayer()
+    const queries = vi.spyOn(pool, 'query')
+    const queriesToAuthenticate = async () => {
+      queries.mockClear()
+      expect(await resolveAuth(services, { headers: { cookie } })).not.toBeNull()
+      return queries.mock.calls.length
+    }
+
+    expect(await queriesToAuthenticate()).toBeGreaterThan(1)
+    clock.advance(60_000)
+    expect(await queriesToAuthenticate()).toBe(1)
+    clock.advance(services.env.LAST_SEEN_THROTTLE_SECONDS * 1000)
+    expect(await queriesToAuthenticate()).toBeGreaterThan(1)
+    queries.mockRestore()
+  })
+
+  it('is recorded at the first request of a UTC day, even within the throttle', async () => {
+    await clearTestDatabase()
+    const { services, clock, cookie, playerId } = await startPlayer()
+    clock.set(new Date('2026-12-09T23:59:00.000Z'))
+    await resolveAuth(services, { headers: { cookie } })
+    clock.advance(60_000)
+    await resolveAuth(services, { headers: { cookie } })
+
+    expect(await connectionState(playerId)).toEqual({
+      lastSeenAt: new Date('2026-12-10T00:00:00.000Z'),
+      days: ['2026-12-09', '2026-12-10'],
+    })
   })
 
   it('is not recorded for a request without a valid session', async () => {

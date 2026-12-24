@@ -62,6 +62,26 @@ describe('AwaySummaryDialog', () => {
     expect(seen).toHaveLength(1)
   })
 
+  it('reads the summary again when the player returns to a tab left open', async () => {
+    stubAwaySummary(null)
+    renderDialog()
+    await waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1))
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(window.fetch).toHaveBeenCalledTimes(1)
+
+    stubAwaySummary(
+      buildEmptyAwaySummary({
+        entry_count: 1,
+        resources_mined: [{ resource_key: 'metals', amount: 10 }],
+      }),
+    )
+    visibility.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(await screen.findByRole('dialog', { name: 'While you were away' })).toBeInTheDocument()
+  })
+
   it('takes the focus, keeps Tab inside, closes on Escape and gives the focus back', async () => {
     stubAwaySummary(
       buildEmptyAwaySummary({
