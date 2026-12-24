@@ -1,47 +1,66 @@
-import type { ReactNode, SubmitEvent } from 'react'
-import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Suspense, type SubmitEvent, useEffect } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
 import { AmbientBackdrop } from './components/canvas/AmbientBackdrop'
+import { lazyPage } from './components/errors/lazyPage'
 import { AppErrorBoundary, RouteErrorBoundary } from './components/errors/RouteErrorBoundary'
 import { LoadingState } from './components/feedback/StateMessages'
-import { AwaySummaryDialog } from './components/station/AwaySummaryDialog'
-import { StationLayout } from './components/station/StationLayout'
 import { AuthSessionProvider } from './features/auth/AuthSessionProvider'
-import { JournalNotificationsProvider } from './features/journal/JournalNotificationsProvider'
 import { useAuthSession } from './features/auth/useAuthSession'
-import { CatalogProvider } from './features/catalog/CatalogProvider'
-import { LiveUpdatesProvider } from './features/liveUpdates/LiveUpdatesProvider'
-import { StationProvider } from './features/station/StationProvider'
-import { WalletProvider } from './features/wallet/WalletProvider'
-import { AccountPage } from './pages/AccountPage'
-import { ContractsPage } from './pages/ContractsPage'
-import { JournalPage } from './pages/JournalPage'
-import { LeaderboardPage } from './pages/LeaderboardPage'
 import { LoginPage } from './pages/LoginPage'
-import { MapPage } from './pages/MapPage'
-import { MarketPage } from './pages/MarketPage'
-import { StationPage } from './pages/StationPage'
 
-/** A page of the authenticated shell: its route path, its name for the error fallback, the page. */
-type ShellPage = {
-  path: string
-  name: string
-  element: ReactNode
-}
+/** The providers and the layout around the shell pages. */
+const authenticatedShell = lazyPage(() =>
+  import('./components/station/AuthenticatedShell').then((module) => module.AuthenticatedShell),
+)
 
 /**
- * The pages of the authenticated shell. Each one renders inside its own error boundary
- * (`RouteErrorBoundary`), and a path under one of them shows the station background.
+ * The pages of the authenticated shell: the route path, the name for the loading and error states,
+ * and the lazy page. Each one renders inside its own error boundary (`RouteErrorBoundary`), and a
+ * path under one of them shows the station background.
  */
-const SHELL_PAGES: readonly ShellPage[] = [
-  { path: '/station/*', name: 'station', element: <StationPage /> },
-  { path: '/journal', name: 'journal', element: <JournalPage /> },
-  { path: '/map', name: 'map', element: <MapPage /> },
-  { path: '/market', name: 'market', element: <MarketPage /> },
-  { path: '/contracts', name: 'contracts', element: <ContractsPage /> },
-  { path: '/leaderboard', name: 'leaderboard', element: <LeaderboardPage /> },
-  { path: '/account', name: 'account', element: <AccountPage /> },
+const SHELL_PAGES = [
+  {
+    path: '/station/*',
+    name: 'station',
+    ...lazyPage(() => import('./pages/StationPage').then((module) => module.StationPage)),
+  },
+  {
+    path: '/journal',
+    name: 'journal',
+    ...lazyPage(() => import('./pages/JournalPage').then((module) => module.JournalPage)),
+  },
+  {
+    path: '/map',
+    name: 'map',
+    ...lazyPage(() => import('./pages/MapPage').then((module) => module.MapPage)),
+  },
+  {
+    path: '/market',
+    name: 'market',
+    ...lazyPage(() => import('./pages/MarketPage').then((module) => module.MarketPage)),
+  },
+  {
+    path: '/contracts',
+    name: 'contracts',
+    ...lazyPage(() => import('./pages/ContractsPage').then((module) => module.ContractsPage)),
+  },
+  {
+    path: '/leaderboard',
+    name: 'leaderboard',
+    ...lazyPage(() => import('./pages/LeaderboardPage').then((module) => module.LeaderboardPage)),
+  },
+  {
+    path: '/account',
+    name: 'account',
+    ...lazyPage(() => import('./pages/AccountPage').then((module) => module.AccountPage)),
+  },
 ]
+
+type ShellPage = (typeof SHELL_PAGES)[number]
+
+/** How long after the current page the other pages are downloaded. */
+const PRELOAD_DELAY_MS = 2_000
 
 /** The path prefix of a shell page: its path without the trailing `/*`. */
 function shellPathPrefix(page: ShellPage): string {
@@ -50,8 +69,6 @@ function shellPathPrefix(page: ShellPage): string {
 
 /**
  * Root web application shell and route composition.
- *
- * @returns App-level route tree and page layout container.
  */
 function AppRoutes() {
   const navigate = useNavigate()
@@ -59,9 +76,22 @@ function AppRoutes() {
   const { hasSession, isBootstrapping, startNowAsGuest, signIn, signInWithGoogleToken } =
     useAuthSession()
 
-  const screen = SHELL_PAGES.some((page) => location.pathname.startsWith(shellPathPrefix(page)))
-    ? 'station'
-    : 'login'
+  const shellPage = SHELL_PAGES.find((page) => location.pathname.startsWith(shellPathPrefix(page)))
+  const screen = shellPage ? 'station' : 'login'
+
+  // The current page downloads with the shell, not after the catalog. The others follow, so that a
+  // navigation shows them at once, even in a tab older than the last deployment.
+  useEffect(() => {
+    if (!hasSession) {
+      return
+    }
+    shellPage?.preload()
+    const timer = window.setTimeout(
+      () => SHELL_PAGES.forEach((page) => page.preload()),
+      PRELOAD_DELAY_MS,
+    )
+    return () => window.clearTimeout(timer)
+  }, [hasSession, shellPage])
 
   /**
    * Starts a guest session and routes to station view.
@@ -75,8 +105,6 @@ function AppRoutes() {
 
   /**
    * Handles login form submission and routes to station view.
-   *
-   * @param event Login form submit event.
    */
   async function handleSignIn(event: SubmitEvent<HTMLFormElement>) {
     const didSignIn = await signIn(event)
@@ -133,20 +161,15 @@ function AppRoutes() {
               !hasSession ? (
                 <Navigate replace to="/login" />
               ) : (
-                <LiveUpdatesProvider>
-                  <StationProvider>
-                    <WalletProvider>
-                      <JournalNotificationsProvider>
-                        <StationLayout>
-                          <CatalogProvider>
-                            <AwaySummaryDialog />
-                            <Outlet />
-                          </CatalogProvider>
-                        </StationLayout>
-                      </JournalNotificationsProvider>
-                    </WalletProvider>
-                  </StationProvider>
-                </LiveUpdatesProvider>
+                <Suspense
+                  fallback={
+                    <div className="grid h-full place-items-center">
+                      <LoadingState>Starting Beltwork...</LoadingState>
+                    </div>
+                  }
+                >
+                  <authenticatedShell.Component />
+                </Suspense>
               )
             }
           >
@@ -156,7 +179,11 @@ function AppRoutes() {
                 path={page.path}
                 element={
                   <RouteErrorBoundary pageName={page.name} homePath="/station">
-                    {page.element}
+                    <Suspense
+                      fallback={<LoadingState>Loading the {page.name} page...</LoadingState>}
+                    >
+                      <page.Component />
+                    </Suspense>
                   </RouteErrorBoundary>
                 }
               />

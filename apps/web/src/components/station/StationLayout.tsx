@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuthSession } from '../../features/auth/useAuthSession'
 import { CONTRACTS_PATH } from '../../features/contracts/contractLinks'
 import { useContractsUnlocked } from '../../features/contracts/useContractsUnlocked'
@@ -51,7 +51,6 @@ export function StationLayout({ children }: StationLayoutProps) {
   const showsContracts = useContractsUnlocked()
   const closeSidebar = () => setIsSidebarOpen(false)
   const nowMs = useNowMs(true, 30_000)
-  const pageKey = useLocation().pathname.split('/')[1] ?? ''
   // From `lg` up the menu is always shown, and the button that opens the drawer is hidden.
   const drawerFocusProps = useDialogFocus<HTMLElement>({
     isOpen: isSidebarOpen,
@@ -272,13 +271,7 @@ export function StationLayout({ children }: StationLayoutProps) {
       <WalletBalance />
       <StationStatusBar status={stationStatus} />
 
-      {/* Keyed by the page, so a new page fades in and moves inside one page keep it mounted. */}
-      <div
-        key={pageKey}
-        className="min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden animate-fade-in"
-      >
-        {children}
-      </div>
+      <div className="min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden">{children}</div>
 
       <WorldChat />
     </section>

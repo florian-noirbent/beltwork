@@ -9,9 +9,9 @@ import { stationButtonClassName, stationSectionTitleClassName } from '../../page
 import { awaySummarySections, isAwaySummaryEmpty } from './awaySummaryModel'
 
 /**
- * The "While you were away" dialog of the shell. It marks the summary seen as soon as it loads, so
- * it is shown once per return even if the page is reloaded. A failed request shows nothing: the
- * journal page still lists every entry.
+ * The "While you were away" dialog of the shell, read when it mounts and when the tab becomes
+ * visible again. It marks the summary seen as soon as it loads, so it is shown once per return even
+ * if the page is reloaded. A failed request shows nothing: the journal page still lists every entry.
  */
 export function AwaySummaryDialog() {
   const catalog = useCatalog()
@@ -21,20 +21,28 @@ export function AwaySummaryDialog() {
 
   useEffect(() => {
     let isMounted = true
-    fetchAwaySummary().then(
-      (loaded) => {
-        if (!isMounted || loaded === null) {
-          return
-        }
-        markAwaySummarySeen(loaded.since).catch(() => undefined)
-        if (!isAwaySummaryEmpty(loaded)) {
-          setSummary(loaded)
-        }
-      },
-      () => undefined,
-    )
+    const load = () => {
+      if (document.visibilityState === 'hidden') {
+        return
+      }
+      fetchAwaySummary().then(
+        (loaded) => {
+          if (!isMounted || loaded === null) {
+            return
+          }
+          markAwaySummarySeen(loaded.since).catch(() => undefined)
+          if (!isAwaySummaryEmpty(loaded)) {
+            setSummary(loaded)
+          }
+        },
+        () => undefined,
+      )
+    }
+    load()
+    document.addEventListener('visibilitychange', load)
     return () => {
       isMounted = false
+      document.removeEventListener('visibilitychange', load)
     }
   }, [])
 

@@ -2,7 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 
 type ErrorBoundaryProps = {
   children: ReactNode
-  fallback: (reset: () => void) => ReactNode
+  fallback: (reset: () => void, error: unknown) => ReactNode
   /**
    * When it changes, the boundary renders the children again, so leaving a page that failed shows
    * the next page.
@@ -13,6 +13,7 @@ type ErrorBoundaryProps = {
 
 type ErrorBoundaryState = {
   hasError: boolean
+  error: unknown
 }
 
 /**
@@ -20,10 +21,10 @@ type ErrorBoundaryState = {
  * and it does not catch an error thrown in an event handler or a promise.
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { hasError: false }
+  state: ErrorBoundaryState = { hasError: false, error: null }
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true }
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    return { hasError: true, error }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -37,10 +38,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   reset = () => {
-    this.setState({ hasError: false })
+    this.setState({ hasError: false, error: null })
   }
 
   render() {
-    return this.state.hasError ? this.props.fallback(this.reset) : this.props.children
+    return this.state.hasError
+      ? this.props.fallback(this.reset, this.state.error)
+      : this.props.children
   }
 }
