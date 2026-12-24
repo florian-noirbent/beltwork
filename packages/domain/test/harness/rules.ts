@@ -22,26 +22,22 @@ import {
 } from '../scenarios/first-hour.js'
 
 /**
- * The rules of the economy harness (roadmap item `P7-06`), read once from a game config: the station
- * rules of the scenarios, the Trade Dock, the hubs with their pricing parameters,
- * the contract templates with their price ranges, and the nearest asteroid of every template. Every
- * value comes from the config; the harness adds no game number of its own.
+ * The rules of the economy harness, read once from a game config. The harness adds no game number
+ * of its own.
  */
 
-/** The game config the harness runs on. */
 export type HarnessConfig = DeepReadonly<GameConfig>
 
-/** One hub of `hubs.json`, with its commodities in the domain's units. */
+/** In the domain's units. */
 interface HarnessHub {
   readonly id: string
   readonly position: Point
-  /** The pricing parameters of every commodity the hub lists, defaults applied, by resource id. */
+  /** By resource id, defaults applied. */
   readonly commodities: ReadonlyMap<string, HubCommodityParameters>
 }
 
-/** One contract template of `contracts.json`, in the domain's units. */
 export interface HarnessContractTemplate {
-  /** The issuing hub, whose contract account pays the rewards. */
+  /** Its contract account pays the rewards. */
   readonly hubId: string
   readonly resourceId: string
   readonly baseBudgetCredits: number
@@ -49,49 +45,37 @@ export interface HarnessContractTemplate {
   readonly controller: ContractControllerParameters
 }
 
-/** The contract rules of `contracts.json` that the harness reads. */
 interface HarnessContractRules {
   readonly templates: readonly HarnessContractTemplate[]
   readonly cyclerSeed: string
   readonly edgeMarginPermille: number
   readonly worldBounds: WorldBounds
   readonly minDailyActivePlayers: number
-  /** `min_trade_dock_level`: the gate of contracts (D30). */
   readonly minTradeDockLevel: number
-  /** `sink_faucet_target` in thousandths, or `null` when the config sets none. */
+  /** In thousandths, or `null` when the config sets none. */
   readonly sinkFaucetTarget: { readonly minPermille: number; readonly maxPermille: number } | null
 }
 
-/** An asteroid template with the nearest asteroid of it that a station can expect. */
+/** With the nearest asteroid of the template that a station can expect. */
 export interface HarnessAsteroid extends ScenarioAsteroid {
-  /** The share of each raw resource in a load (`composition`), by resource id. */
+  /** By resource id. */
   readonly composition: ReadonlyMap<string, number>
 }
 
-/** Everything the harness reads from the config. */
 export interface HarnessRules {
   readonly config: HarnessConfig
-  /** The rig dock, the station rules and the scanner rules of the scenarios. */
   readonly scenario: ScenarioRules
   readonly tradeDock: TradeDockRules
-  /** The construction definition of every building type, by building id. */
+  /** By building id. */
   readonly buildings: ReadonlyMap<string, BuildingConstruction>
   readonly hubs: readonly HarnessHub[]
   readonly contracts: HarnessContractRules
-  /** The reference value of every resource (`base_value_credits`), by resource id. */
+  /** `base_value_credits`, by resource id. */
   readonly referenceValues: ReadonlyMap<string, number>
-  /** Every asteroid template, in config order. */
+  /** In config order. */
   readonly asteroids: readonly HarnessAsteroid[]
 }
 
-/**
- * Reads the harness rules from a config.
- *
- * @param config The game config.
- * @returns The rules.
- * @throws Error when the config lacks a rig dock or a Trade Dock, or a contract template names a
- *   resource that does not exist, which validation refuses.
- */
 export function harnessRules(config: HarnessConfig): HarnessRules {
   const referenceValues = new Map(
     config.resources.resources.map((resource) => [resource.id, resource.base_value_credits]),
@@ -174,14 +158,6 @@ function contractRules(
   }
 }
 
-/**
- * The template a contract resource belongs to.
- *
- * @param rules The harness rules.
- * @param resourceId A resource that a template requests.
- * @returns The template.
- * @throws Error when no template requests it.
- */
 export function templateOf(rules: HarnessRules, resourceId: string): HarnessContractTemplate {
   const template = rules.contracts.templates.find(
     (candidate) => candidate.resourceId === resourceId,
@@ -192,11 +168,6 @@ export function templateOf(rules: HarnessRules, resourceId: string): HarnessCont
   return template
 }
 
-/**
- * A hub of the rules.
- *
- * @throws Error when the rules have no such hub.
- */
 export function hubOf(rules: HarnessRules, hubId: string): HarnessHub {
   const hub = rules.hubs.find((candidate) => candidate.id === hubId)
   if (hub === undefined) {

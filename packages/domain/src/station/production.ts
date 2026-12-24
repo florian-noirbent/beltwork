@@ -3,72 +3,35 @@ import { factoryJobRules, type PendingFactoryJob } from './factory.js'
 import type { StationRules } from './rules.js'
 import type { StationBuildingState, StationInventory, StationState } from './state.js'
 
-/**
- * What a player orders when starting a job (ADR-0006, section 4): a blueprint, run continuously
- * or for a number of cycles.
- */
 export interface FactoryJobOrder {
-  /** Blueprint id in `blueprints.json`. */
   readonly blueprintId: string
-  /**
-   * Number of cycles of a batch job, a whole number from 1 to `StationRules.maxBatchCycles`, or
-   * `null` for a continuous job.
-   */
+  /** From 1 to `StationRules.maxBatchCycles`, or `null` for a continuous job. */
   readonly targetCycles: number | null
 }
 
-/** Why a start is refused. A start is never refused for missing inputs (ADR-0006, section 7). */
+/** A start is never refused for missing inputs (ADR-0006, section 7). */
 export type FactoryJobStartRefusal =
-  /** The station has no building with this id. */
   | { readonly code: 'building_not_found' }
-  /** The config has no blueprint with this id. */
+  /** It runs in another building type. */
   | { readonly code: 'blueprint_not_found' }
-  /** The blueprint runs in another building type, or the building runs no blueprint. */
+  /** A building at level 0 cannot hold a job. */
   | { readonly code: 'blueprint_not_runnable_in_building' }
-  /** The building is under construction, at level 0 (`P2-02`): it cannot hold a job. */
   | { readonly code: 'building_under_construction' }
   /** The building's level is below the blueprint's `building_level_min`. */
   | { readonly code: 'building_level_too_low' }
-  /** The batch target is not a whole number from 1 to `StationRules.maxBatchCycles`. */
   | { readonly code: 'invalid_batch_count' }
 
-/** Why a stop is refused. */
 export type FactoryJobStopRefusal =
-  /** The station has no building with this id. */
-  | { readonly code: 'building_not_found' }
-  /** The building has no job to stop. */
-  | { readonly code: 'factory_job_not_found' }
+  { readonly code: 'building_not_found' } | { readonly code: 'factory_job_not_found' }
 
-/** A changed station, or why the command is refused. */
 type FactoryJobCommandResult<Refusal> =
   | { readonly ok: true; readonly state: StationState }
   | { readonly ok: false; readonly refusal: Refusal }
 
 /**
- * Starts a job in a factory building (`PUT .../production`, ADR-0006, section 7). The building
- * must be one of the station's, built (at level 1 or more), of the type that runs the blueprint,
- * and at no less than the blueprint's `building_level_min`; a running upgrade does not matter, since
- * the building keeps its level until the upgrade completes. A batch target must lie from 1 to
- * `rules.maxBatchCycles`.
- *
- * Any job the building has is replaced as if it were stopped first ({@link stopFactoryJob}): the
- * inputs of its running cycle come back, and its remainders are dropped. The new job is placed as
- * `pending`, with no completed cycle and no remainder. The caller then runs the start pass
- * (`runStartPass`), which starts its first cycle or blocks it: a start is never refused for
- * missing inputs.
- *
- * @example
- * const started = startFactoryJob(settled, 'b-refinery', { blueprintId: 'refine_metal_plates', targetCycles: null }, rules)
- * if (started.ok) {
- *   const { state } = runStartPass(started.state, rules) // the refinery job is running or blocked
- * }
- *
- * @param state The station, settled to the command's instant.
- * @param buildingId The factory building.
- * @param order Blueprint and batch target.
- * @param rules The station rules. The state's jobs must all be runnable under them
- *   (`removeUnrunnableFactoryJobs`).
- * @returns The station with the pending job, or the refusal.
+ * Places a new job as `pending` (ADR-0006, section 7). The job the building has is stopped first,
+ * as by {@link stopFactoryJob}. The caller then runs the start pass, which starts the first cycle
+ * or blocks it.
  */
 export function startFactoryJob(
   state: StationState,
@@ -116,19 +79,9 @@ export function startFactoryJob(
 }
 
 /**
- * Stops the job of a building (`DELETE .../production`, ADR-0006, section 7): the job is removed.
- * If a cycle was running, its inputs are returned to the inventory in full and its outputs are not
- * produced. The remainders are dropped. Stopping a `blocked` job only removes it, and stopping a
- * `completed` one only clears it.
- *
- * The inputs that come back may let another blocked job start, so the caller then runs the start
- * pass (`runStartPass`), like after every command.
- *
- * @param state The station, settled to the command's instant.
- * @param buildingId The factory building.
- * @param rules The station rules, for the inputs of a running cycle. The state's jobs must all be
- *   runnable under them (`removeUnrunnableFactoryJobs`).
- * @returns The station without the job, or the refusal.
+ * Removes the job of a building (ADR-0006, section 7). The inputs of a running cycle come back in
+ * full, and the remainders are dropped. The caller then runs the start pass, since the inputs may
+ * let another job start.
  */
 export function stopFactoryJob(
   state: StationState,
@@ -149,10 +102,7 @@ function refuse<Code extends string>(code: Code) {
   return { ok: false, refusal: { code } } as const
 }
 
-/**
- * Gives a building a new job, or none, after stopping the one it has: the inputs of a running
- * cycle go back to the inventory.
- */
+/** Stops the job the building has, so its running cycle gives its inputs back. */
 function replaceJob(
   state: StationState,
   building: StationBuildingState,
@@ -168,7 +118,6 @@ function replaceJob(
   }
 }
 
-/** The inventory with the inputs of the building's running cycle added back, if it runs one. */
 function withRunningCycleInputsReturned(
   inventory: StationInventory,
   building: StationBuildingState,

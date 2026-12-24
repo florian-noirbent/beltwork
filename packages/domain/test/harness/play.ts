@@ -15,18 +15,9 @@ import { rigCargoUnits } from '../scenarios/first-hour.js'
 import type { HarnessAsteroid, HarnessRules } from './rules.js'
 import { add, type EconomyWorld, type Units } from './world.js'
 
-/**
- * The decisions the bots of the economy harness (roadmap item `P7-06`) share: what a station needs
- * to reach a goal, which blueprint a factory runs, which asteroid a rig mines, and which lines a
- * freighter sells. They read the station and the rules only and change nothing.
- */
+/** The decisions the bots share. They read the station and the rules only and change nothing. */
 
-/**
- * The blueprint that makes a resource and that the station can run now: the first of the config,
- * in its order, whose building the station has built at the blueprint's level or above.
- *
- * @returns The blueprint, or `null` for a raw resource or one the station cannot make yet.
- */
+/** The first of the config that the station has built at the blueprint's level or above. */
 export function producerOf(
   rules: HarnessRules,
   station: StationState,
@@ -45,15 +36,9 @@ export function producerOf(
 }
 
 /**
- * What a station lacks to hold a goal: the goal's units it does not hold, and through the
- * blueprints it can run, the inputs of the cycles that would make them, down to the raw resources.
- * The cargo its rigs bring home counts as held (`incomingCargo`). Every unit held is counted once,
- * against the first need that reaches it.
- *
- * @param rules The harness rules.
- * @param station The station.
- * @param goal The units to hold, by resource.
- * @returns The units lacking, by resource, every one above zero.
+ * The goal's units the station does not hold, and through the blueprints it can run, the inputs
+ * that would make them, down to the raw resources. Rig cargo on its way counts as held. Every unit
+ * held is counted once, against the first need that reaches it.
  */
 export function demandFor(
   rules: HarnessRules,
@@ -88,14 +73,13 @@ export function demandFor(
   return demand
 }
 
-/** Whether the station holds the inputs of one cycle of a blueprint. */
 function canRunCycle(station: StationState, blueprint: FactoryBlueprint): boolean {
   return blueprint.inputs.every(
     (input) => (station.inventory.get(input.resourceKey) ?? 0) >= input.amount,
   )
 }
 
-/** The blueprints a built factory of the station can run at its level, in config order. */
+/** In config order. */
 function blueprintsOf(
   rules: HarnessRules,
   station: StationState,
@@ -112,10 +96,8 @@ function blueprintsOf(
 }
 
 /**
- * The blueprint a factory should run for a demand: among those it can run with the inputs of one
- * cycle held, the one whose outputs lack the most reference value.
- *
- * @returns The blueprint, or `null` when no runnable blueprint makes anything lacking.
+ * Among those with the inputs of one cycle held, the one whose outputs lack the most reference
+ * value.
  */
 function blueprintForDemand(
   rules: HarnessRules,
@@ -144,10 +126,8 @@ function blueprintForDemand(
 }
 
 /**
- * Gives a factory the blueprint a demand asks for. The job it has is kept while it runs and its
- * outputs are still lacking; otherwise the factory switches to `blueprintForDemand`, and keeps its
- * job when that finds none or the same blueprint (a blocked continuous job retries by itself at
- * every instant of the station).
+ * The job is kept while it runs and its outputs are still lacking, and when `blueprintForDemand`
+ * finds nothing better: a blocked continuous job retries by itself.
  */
 export function steerFactory(
   world: EconomyWorld,
@@ -170,7 +150,7 @@ export function steerFactory(
   }
 }
 
-/** The asteroid templates whose nearest asteroid lies within the station's scan range. */
+/** Whose nearest asteroid lies within the station's scan range. */
 function reachableAsteroids(rules: HarnessRules, station: StationState): HarnessAsteroid[] {
   const area = stationScanArea(station, rules.scenario.scanner)
   if (area === null) {
@@ -179,7 +159,7 @@ function reachableAsteroids(rules: HarnessRules, station: StationState): Harness
   return rules.asteroids.filter((asteroid) => asteroid.distance <= area.rangeUnits)
 }
 
-/** The units of each raw resource in one full rig load that a station brings from an asteroid. */
+/** In one full rig load. */
 function loadOf(rules: HarnessRules, station: StationState, asteroid: HarnessAsteroid): Units {
   const cargo = rigCargoUnits(station, rules.scenario.docks)
   return new Map(
@@ -187,10 +167,7 @@ function loadOf(rules: HarnessRules, station: StationState, asteroid: HarnessAst
   )
 }
 
-/**
- * The cargo the station's rigs bring home: for every rig away, the units it holds on its asteroid
- * split by the template's composition. It is an estimate, as the cargo split rounds.
- */
+/** An estimate, as the cargo split rounds. */
 function incomingCargo(rules: HarnessRules, station: StationState): Units {
   const incoming = new Map<string, number>()
   for (const operation of station.miningOperations) {
@@ -207,19 +184,14 @@ function incomingCargo(rules: HarnessRules, station: StationState): Units {
   return incoming
 }
 
-/** The share of the station's storage capacity that its inventory takes, 1 without storage. */
+/** 1 without storage. */
 export function storageShare(rules: HarnessRules, station: StationState): number {
   const storage = rules.scenario.station.storage
   const capacity = storageCapacityCm3(station.buildings, storage)
   return capacity === 0 ? 1 : storageUseCm3(station.inventory, storage) / capacity
 }
 
-/**
- * The asteroid a station mines for a demand: the reachable one whose load holds the most units
- * of what is lacking.
- *
- * @returns The asteroid, or `null` when none in range holds anything lacking.
- */
+/** The reachable one whose load holds the most units of what is lacking. */
 export function asteroidForDemand(
   rules: HarnessRules,
   station: StationState,
@@ -241,10 +213,8 @@ export function asteroidForDemand(
 }
 
 /**
- * The asteroid a station mines to sell: the reachable one whose load the hubs would pay the most
- * for now, each resource at the best bid of a hub that has room for a whole load of it.
- *
- * @returns The asteroid, or `null` when no hub has room for any load in range.
+ * The reachable one whose load the hubs would pay the most for now, counting only hubs with room
+ * for a whole load.
  */
 export function asteroidForSale(
   world: EconomyWorld,
@@ -267,10 +237,9 @@ export function asteroidForSale(
 }
 
 /**
- * Whether a bot sends its rigs out: while its storage is below `STORAGE_HIGH_SHARE` of its
- * capacity, and above it only when it lacks water for its reactor and life support. A full storage
- * refuses launches (`storage_full`) until the station sells or uses goods, and a hub that is full
- * buys nothing, so a sensible player keeps room for water.
+ * Above `STORAGE_HIGH_SHARE` only when the station lacks water for its reactor and life support: a
+ * full storage refuses launches and a full hub buys nothing, so a sensible player keeps room for
+ * water.
  */
 export function mayMine(rules: HarnessRules, station: StationState, waterReserve: number): boolean {
   if (storageShare(rules, station) < STORAGE_HIGH_SHARE) {
@@ -281,10 +250,10 @@ export function mayMine(rules: HarnessRules, station: StationState, waterReserve
   return water < waterReserve
 }
 
-/** The share of its storage above which a bot stops mining and sells what it does not need. */
+/** Above it a bot stops mining and sells what it does not need. */
 export const STORAGE_HIGH_SHARE = 0.7
 
-/** Sends every free rig of the bot to an asteroid, until a launch is refused. */
+/** Until a launch is refused. */
 export function launchFreeRigs(
   world: EconomyWorld,
   botId: string,
@@ -301,10 +270,7 @@ export function launchFreeRigs(
   }
 }
 
-/**
- * The best bid for a resource now among the hubs that have room for `units` more of it, zero when
- * none has.
- */
+/** Zero when no hub has room for `units` more. */
 function bestBid(world: EconomyWorld, at: number, resourceId: string, units: number): number {
   let best = 0
   for (const hub of world.rules.hubs) {
@@ -320,12 +286,7 @@ function bestBid(world: EconomyWorld, at: number, resourceId: string, units: num
   return best
 }
 
-/**
- * The hub that pays the most for a unit of a resource now: the highest bid among the hubs that
- * buy it and have room for a unit.
- *
- * @returns The hub id, or `null` when no hub takes it.
- */
+/** Among the hubs that have room for a unit. */
 function bestBidHub(world: EconomyWorld, at: number, resourceId: string): string | null {
   let best: string | null = null
   let bestBid = 0
@@ -348,17 +309,8 @@ function bestBidHub(world: EconomyWorld, at: number, resourceId: string): string
 }
 
 /**
- * The sale lines of one freighter to a hub: the offered units of every resource the hub buys, in
- * the order offered, each, when `withinRoom`, within the room the hub has left, all together within
- * the freighter's cargo.
- *
- * @param world The world.
- * @param at The instant.
- * @param hubId The hub.
- * @param offer The units the bot is ready to sell, by resource, in its order of preference.
- * @param withinRoom Whether to keep each line within the hub's room. A bot that does not is refused
- *   with `hub_stock_limit` once a commodity is full.
- * @returns The lines, possibly none.
+ * In the order offered, within the freighter's cargo and, when `withinRoom`, the room the hub has
+ * left.
  */
 export function saleLines(
   world: EconomyWorld,
@@ -388,14 +340,8 @@ export function saleLines(
 }
 
 /**
- * Sells goods to the hubs that pay the most for them, one freighter per hub while freighters are
- * free: the resources are grouped by their best hub, and the hub whose group is worth the most at
- * reference value goes first.
- *
- * @param world The world.
- * @param botId The bot.
- * @param at The instant, to which the bot is settled.
- * @param offer The units to sell, by resource.
+ * One freighter per hub while freighters are free. The hub whose group of resources is worth the
+ * most at reference value goes first.
  */
 export function sellToBestHubs(
   world: EconomyWorld,
@@ -439,7 +385,6 @@ export function sellToBestHubs(
   }
 }
 
-/** The reference value of some units. */
 function valueOf(rules: HarnessRules, units: ReadonlyMap<string, number>): number {
   let value = 0
   for (const [resourceId, held] of units) {

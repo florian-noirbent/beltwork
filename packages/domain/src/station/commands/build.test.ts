@@ -7,7 +7,7 @@ import { assertStationState, type StationBuildingState, type StationState } from
 import { buildStationBuilding, type BuildingConstruction } from './build.js'
 import { resourceShortfall } from './cost.js'
 
-// The fusion reactor and the refinery of gameconfig/buildings.json.
+// From gameconfig/buildings.json.
 const fusionReactor: BuildingConstruction = {
   max_level: 10,
   unlock_prereqs: { buildings_required: [] },

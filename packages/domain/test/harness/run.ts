@@ -8,47 +8,41 @@ import { harnessRules, type HarnessConfig } from './rules.js'
 import { EconomyWorld } from './world.js'
 
 /**
- * The run loop of the economy harness (roadmap item `P7-06`): it opens the contract weeks one after
- * the other, lets every bot act at its instants in time order, settling its station before each
- * act, and samples the hubs every hour and the money supply every day. Nothing in it reads a clock
- * or a random source: the same config and options always give the same run.
+ * The run loop of the economy harness. Nothing in it reads a clock or a random source: the same
+ * config and options always give the same run.
  */
 
 export const HOUR_MS = 3_600_000
 export const DAY_MS = 24 * HOUR_MS
 
-/** The first instant of every run: the Monday 00:00 UTC after `SCENARIO_START_MS`. */
+/** The Monday 00:00 UTC after `SCENARIO_START_MS`. */
 const RUN_START_MS = weekOf(SCENARIO_START_MS).closesAt
 
-/** The hours of the day (UTC) at which every bot's sessions start, before its own offset. */
+/** UTC, before each bot's own offset. */
 const SESSION_HOURS: readonly number[] = [7, 13, 20]
 
-/** How long a session lasts. A bot acts at its start and at its end. */
+/** A bot acts at its start and at its end. */
 const SESSION_MS = 15 * 60_000
 
-/** What a run plays. */
 export interface RunOptions {
-  /** Contract weeks to run, at least 1. */
   readonly weeks: number
-  /** The daily active players the contract budgets count. */
+  /** Counted by the contract budgets. */
   readonly players: DailyActivePlayers
-  /** The seed of the cycler paths; `cycler.seed` of the config when absent. */
+  /** `cycler.seed` of the config when absent. */
   readonly cyclerSeed?: string
-  /** A drift of the hub stocks, which the game does not have, for owner question Q1; none when absent. */
+  /** None when absent. */
   readonly drift?: HubStockDrift | null
-  /** How the delivering bots fill the contracts. */
   readonly policy: DeliveryPolicy
-  /** The bots; {@link DEFAULT_BOTS} when absent. */
+  /** {@link DEFAULT_BOTS} when absent. */
   readonly bots?: readonly BotProfile[]
 }
 
-/** The hub stocks of one hourly sample, by `hub/resource`. */
+/** By `hub/resource`. */
 interface HubSample {
   readonly at: number
   readonly stocks: ReadonlyMap<string, number>
 }
 
-/** The money supply at the start of a day. */
 interface MoneySample {
   readonly at: number
   readonly moneySupply: number
@@ -56,7 +50,6 @@ interface MoneySample {
   readonly players: number
 }
 
-/** A finished run. */
 export interface EconomyRun {
   readonly options: RunOptions
   readonly bots: readonly Bot[]
@@ -67,7 +60,6 @@ export interface EconomyRun {
   readonly moneySamples: readonly MoneySample[]
 }
 
-/** The three places of the map at which the contractors stand. */
 export const CONTRACTOR_POSITIONS = {
   centre: { x: 5000, y: 5000 },
   edge: { x: 5000, y: 150 },
@@ -76,7 +68,7 @@ export const CONTRACTOR_POSITIONS = {
 
 const CONTRACT_RESOURCES = ['station_parts', 'rig_kits'] as const
 
-/** The developed station of a large contractor: every building at its highest level. */
+/** Every building at its highest level. */
 const LARGE_STATION = {
   fusion_reactor: 10,
   storage: 12,
@@ -89,7 +81,6 @@ const LARGE_STATION = {
   trade_dock: 10,
 }
 
-/** The developed station of a medium contractor. */
 const MEDIUM_STATION = {
   fusion_reactor: 4,
   storage: 6,
@@ -102,7 +93,6 @@ const MEDIUM_STATION = {
   trade_dock: 6,
 }
 
-/** The developed station of a small contractor. */
 const SMALL_STATION = {
   fusion_reactor: 3,
   storage: 5,
@@ -116,14 +106,10 @@ const SMALL_STATION = {
 }
 
 /**
- * The bots of a default run: the miner, the refiner, the hauler, the dumper, four contractors and
- * the latecomer of the roadmap item. The contractors stand at the centre, at the middle of an edge
- * and in a corner; the two medium ones differ only in position and wait for the cycler's closest
- * approach; the large one and the small one deliver as soon as they have a full freighter. The large
- * one has every building at its last level: it delivers the most units over a run and leads most
- * boards, though not every one, since a medium contractor delivers a whole week of its production
- * at once at the closest approach. The latecomer joins in the third week with a new station and
- * builds up to the Trade Dock level of the gate before it delivers.
+ * The contractors stand at the centre, at the middle of an edge and in a corner. The two medium
+ * ones differ only in position and wait for the cycler's closest approach; the large one and the
+ * small one deliver as soon as they have a full freighter. The latecomer joins in the third week
+ * with a new station.
  */
 export const DEFAULT_BOTS: readonly BotProfile[] = [
   {
@@ -261,20 +247,10 @@ export const DEFAULT_BOTS: readonly BotProfile[] = [
   },
 ]
 
-/** The bots that deliver to contracts. */
 export function isDeliveringBot(profile: BotProfile): boolean {
   return profile.role === 'contractor' || profile.role === 'latecomer'
 }
 
-/**
- * Plays a run.
- *
- * @param config The game config.
- * @param options What to play.
- * @returns The finished run, with its world.
- * @throws Error when a check of the world fails: a trade that changes the goods of the world, a
- *   station whose balances leave the ledger's, or a rule of the domain refusing a value.
- */
 export function runEconomy(config: HarnessConfig, options: RunOptions): EconomyRun {
   if (!Number.isSafeInteger(options.weeks) || options.weeks < 1) {
     throw new Error(`a run needs at least one week, got ${String(options.weeks)}`)
@@ -333,18 +309,14 @@ export function runEconomy(config: HarnessConfig, options: RunOptions): EconomyR
   return { options, bots, world, startAt: RUN_START_MS, endAt, hubSamples, moneySamples }
 }
 
-/** An instant at which something happens in a week of the run. */
 type Wake =
   | { readonly kind: 'sample'; readonly at: number }
   | { readonly kind: 'join' | 'session' | 'extra'; readonly at: number; readonly bot: Bot }
 
-/** The order of wakes at one instant: samples first, then joins, sessions and extra acts. */
+/** At one instant: samples first, then joins, sessions and extra acts. */
 const WAKE_ORDER: Record<Wake['kind'], number> = { sample: 0, join: 1, session: 2, extra: 3 }
 
-/**
- * Every wake of a week, in time order: the hourly samples, the joins, the two acts of every session
- * of every bot that has joined and the extra acts of the bots, each within the week.
- */
+/** In time order, each within the week. */
 function weekWakes(
   bots: readonly Bot[],
   opensAt: number,
@@ -389,7 +361,7 @@ function weekWakes(
     .sort((left, right) => left.at - right.at || WAKE_ORDER[left.kind] - WAKE_ORDER[right.kind])
 }
 
-/** The station of a bot when it joins: a new station at its place, with its buildings' levels. */
+/** A new station with its buildings' levels. */
 function stationOf(config: HarnessConfig, profile: BotProfile, at: number): StationState {
   const fresh = newScenarioStation(config)
   const placed: StationState = {
@@ -405,7 +377,6 @@ function stationOf(config: HarnessConfig, profile: BotProfile, at: number): Stat
   return station
 }
 
-/** The stock of every hub commodity at an instant. */
 function sampleHubs(world: EconomyWorld, at: number): HubSample {
   const stocks = new Map<string, number>()
   for (const hub of world.rules.hubs) {

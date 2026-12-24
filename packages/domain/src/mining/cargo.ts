@@ -1,21 +1,9 @@
 import { toQuantity, type Quantity } from '../quantity.js'
 
 /**
- * Splits a rig's cargo into whole units per resource, in proportion to an asteroid composition,
- * with the largest remainder method:
- *
- * 1. Each resource gets the whole part of `quantity * ratio / sum of ratios`.
- * 2. The units left over go one each to the resources with the largest fractional parts. Ties go
- *    to the resource key that sorts first by UTF-16 code unit (`<` on strings), on every machine.
- *
- * Resources with a ratio of zero or less are ignored, and resources that end with zero units are
- * left out of the result.
- *
- * @param quantity Whole units carried by the rig.
- * @param composition Ratio per resource key, such as `{ "iron_ore": 0.7, "water_ice": 0.3 }`. The
- *   ratios need not sum to 1.
- * @returns Units per resource key. Their sum is `quantity` when `quantity` is a whole number above
- *   zero and at least one ratio is above zero, and the map is empty otherwise.
+ * Splits a cargo into whole units in proportion to a composition, with the largest remainder
+ * method. Ties go to the resource key that sorts first by code unit. Resources that end with zero
+ * units are left out.
  */
 export function allocateResourceBreakdown(
   quantity: number,
@@ -25,8 +13,8 @@ export function allocateResourceBreakdown(
     return new Map()
   }
 
-  // Sorted by UTF-16 code unit, not with localeCompare: the order must not depend on the locale of
-  // the machine. It comes before the sum, whose rounding depends on the order of its terms.
+  // By UTF-16 code unit, not with localeCompare, so the order does not depend on the machine. It
+  // comes before the sum, whose rounding depends on the order of its terms.
   const entries = Object.entries(composition)
     .filter(([, ratio]) => ratio > 0)
     .sort(([left], [right]) => (left < right ? -1 : 1))

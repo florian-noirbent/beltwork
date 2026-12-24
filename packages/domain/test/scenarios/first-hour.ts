@@ -37,116 +37,67 @@ import {
 } from '../../src/index.js'
 
 /**
- * The first-hour scenario of roadmap item `P2-07`: a new player who plays sensibly, scripted on
- * the pure station rules with the repository's config. The player starts with the station of
- * `gameconfig/new-station.json` (its startup buildings and starting kit) and, at every instant the
- * station changes, does two things in this order:
+ * The first-hour scenario: a new player who plays sensibly, scripted on the station rules with the
+ * repository's config. At every instant the station changes, the player:
  *
- * 1. builds the next building of its plan as soon as the station can pay for it and its queue is
- *    free. The plan is each target building in turn, after every building it requires that the
- *    station lacks, prerequisites first (`buildPlan`). Roadmap item `P6-07` added the list of
- *    targets, so that one run can reach the refinery and then the Trade Dock;
- * 2. scans the asteroid it mines (`ScenarioAsteroid`) with the station's scanner, which the
- *    starter station has, and sends every free rig to it. A launch needs a scan, and a scan needs
- *    the asteroid within the scanner's range (decision D18, roadmap item `P5-03`), so an asteroid
- *    out of range shows as refused launches with `scan_required`.
+ * 1. builds the next building of its plan (`buildPlan`) as soon as the station can pay for it and
+ *    its queue is free;
+ * 2. scans the asteroid it mines and sends every free rig to it. An asteroid out of the scanner's
+ *    range shows as launches refused with `scan_required`.
  *
- * Time then runs to the station's next change (`nextChangeAt`) with `simulateStation`, which flies
- * and empties the rigs, completes the constructions and burns the water, exactly as a settle does.
- * Mining income is therefore the round trips of the mining state machine (`P5-01`), with the
- * duration, capacity and cargo split functions of `P1-02` that it calls. Each launch stores its
- * mining rate (`P5-02`): the rig's speed times the docks' rate multiplier at their level times the
- * asteroid's yield multiplier (`miningRateUnitsPerMin`), and the mining phase lasts as that rate
- * gives. The scenario does not
- * trade and does not upgrade: it measures how soon the plan completes with mining alone. It also
- * records the first instant at which the station has run dry of a resource it burns (roadmap item
- * `P4-08`), so that a test can check that this play keeps the reactor fed.
+ * The player does not trade and does not upgrade: the scenario measures how soon the plan completes
+ * with mining alone.
  */
 
 /**
- * The buildings a new player aims for in the first session: the refinery, then the Trade Dock. The
- * refinery is the first factory, and the Trade Dock is reached in the first session (roadmap
- * decision D22, item `P6-07`). The starter station of D14 has no radiators, and a factory without
- * them runs at the efficiency floor (ADR-0007, example 1, row e). The constraint pass (`P4-08`)
- * made radiators one of the first steps, and the balancing pass (`P7-12`) made them a prerequisite
- * of the refinery, so the plan (`buildPlan`) builds life support and the radiators before it and
- * no refinery ever starts at the floor: the radiators at level 1 cool one running factory
- * (`constraints.test.ts`).
+ * The refinery is the first factory. Its prerequisites include the radiators, since a factory
+ * without them runs at the efficiency floor (ADR-0007, example 1, row e).
  */
 export const FIRST_SESSION_TARGETS: readonly string[] = ['refinery', 'trade_dock']
 
-/**
- * The instant the scenario starts at, in milliseconds since the Unix epoch (2026-01-01T00:00:00Z).
- * Any value works.
- */
+/** 2026-01-01T00:00:00Z. Any value works. */
 export const SCENARIO_START_MS = 1_767_225_600_000
 
 /**
- * The asteroid the player mines: one of the most frequent template of `asteroids.json`, at the
- * distance a player can expect to its nearest one, with the template's full units. When it is
- * emptied the player moves on to a fresh asteroid of the same template at the same distance: the
- * belt holds `target_non_depleted_asteroids` of them, and the first hour empties a few at most.
+ * At the distance a player can expect to the nearest one of the most frequent template. When it is
+ * emptied the player moves on to a fresh one at the same distance: the first hour empties a few at
+ * most.
  */
 export interface ScenarioAsteroid {
   readonly templateId: string
-  /** Distance from the station, in map units. */
+  /** From the station, in map units. */
   readonly distance: number
-  /** Units of a fresh asteroid (`depletion_units`). */
+  /** `depletion_units`. */
   readonly units: number
-  /** The template's `yield_multiplier`, which scales the mining rate (`P5-02`). */
+  /** It scales the mining rate. */
   readonly yieldMultiplier: number
 }
 
-/** One action of the player, for the scenario's report. */
+/** For the scenario's report. */
 type ScenarioAction =
   | { readonly kind: 'build'; readonly at: number; readonly buildingType: string }
   | { readonly kind: 'launch'; readonly at: number; readonly units: number }
 
-/** How a scenario run ended. */
 export interface ScenarioResult {
-  /**
-   * Milliseconds from the start until every target building is built (reaches level 1), or `null`
-   * when one is not built within the horizon.
-   */
+  /** `null` when a target is not built within the horizon. */
   readonly targetBuiltAfterMs: number | null
-  /**
-   * Milliseconds from the start until each building of the plan was built, by building id. A
-   * building that was not built within the horizon is missing.
-   */
+  /** By building id. A building that was not built within the horizon is missing. */
   readonly builtAfterMs: ReadonlyMap<string, number>
-  /** The player's actions, in time order. */
+  /** In time order. */
   readonly actions: readonly ScenarioAction[]
-  /** Launches the station refused, by code, for a report that explains a slow run. */
+  /** By code, for a report that explains a slow run. */
   readonly refusedLaunches: readonly MiningLaunchRefusal['code'][]
-  /**
-   * Milliseconds from the start until the first station change at which a resource that the
-   * station burns was dry (`burnedResources`), so its reactor gave only its baseline, or `null`
-   * when that never happened within the run.
-   */
+  /** The first station change at which a resource that the station burns was dry, or `null`. */
   readonly firstDryAfterMs: number | null
-  /** The station at the end of the run. */
   readonly station: StationState
 }
 
-/** What one scenario run plays. */
 interface ScenarioOptions {
-  /** Buildings to reach, in order, such as `['refinery', 'trade_dock']`. */
   readonly targets: readonly string[]
-  /** Simulated time after which the run stops, in milliseconds. */
   readonly horizonMs: number
 }
 
-/**
- * The rig of the building that has one (`operational_rules.rig`, the mining docks), with the
- * stepped scaling of its rig slot stat (`asteroids.json` `mining_rules.rig_slot_stat`) and the
- * scalings of its mining rate stat (`mining_rules.mining_rate_stat`) and of its rig cargo stat
- * (`mining_rules.rig_cargo_stat`).
- *
- * @param config The game config.
- * @returns The rig dock's id, the speeds of its rig, and its slot, rate and cargo scalings.
- * @throws Error when no building has a rig, its slot stat is not stepped or it lacks the rate
- *   or the cargo stat, which the API refuses at boot too.
- */
+/** With the scalings of its rig slots, mining rate and rig cargo. */
 function scenarioRigDock(config: DeepReadonly<GameConfig>): {
   readonly buildingType: string
   readonly rig: Omit<MiningRig, 'cargoUnits'>
@@ -186,23 +137,12 @@ function scenarioRigDock(config: DeepReadonly<GameConfig>): {
   }
 }
 
-/** The rules the scripted player plays by, built once from the config. */
 export interface ScenarioRules {
-  /** The rig dock, its rig and its scalings (`scenarioRigDock`). */
   readonly docks: ReturnType<typeof scenarioRigDock>
-  /** The station rules (`stationRulesFromCatalog`). */
   readonly station: StationRules
-  /** The scanner rules (`scannerRulesFromCatalog`). */
   readonly scanner: ScannerRules
 }
 
-/**
- * The rules of a scenario, from the config.
- *
- * @param config The game config.
- * @returns The rig dock, the station rules and the scanner rules.
- * @throws Error when the config has no rig dock (`scenarioRigDock`).
- */
 export function scenarioRules(config: DeepReadonly<GameConfig>): ScenarioRules {
   return {
     docks: scenarioRigDock(config),
@@ -211,19 +151,7 @@ export function scenarioRules(config: DeepReadonly<GameConfig>): ScenarioRules {
   }
 }
 
-/**
- * Sends a rig of the station to an asteroid, as the mining command does: the station scans the
- * asteroid first, which succeeds only within the range of its scanner (decision D18), and the
- * launch reads the station's rig slots, the docks' rate and rig cargo at their level, its storage use and its
- * power (ADR-0007, sections 8 and 10).
- *
- * @param rules The scenario's rules.
- * @param station The station, settled to `at`.
- * @param asteroid The asteroid, with the units it holds at `at`.
- * @param at The instant of the launch.
- * @param id The id of the new mining operation.
- * @returns The launch, or the refusal.
- */
+/** The station scans the asteroid first, as the mining command requires. */
 export function launchRig(
   rules: ScenarioRules,
   station: StationState,
@@ -248,33 +176,14 @@ export function launchRig(
 }
 
 /**
- * Whether a resource that the station burns is dry (ADR-0007, section 6): its reactor then gives
- * only its baseline and its life support holds the factories at the floor.
- *
- * @param station The station.
- * @param rules The station rules.
- * @returns `true` when a burned resource is dry, `false` when every one is supplied or nothing
- *   burns.
+ * ADR-0007, section 6: the reactor then gives only its baseline and life support holds the
+ * factories at the floor.
  */
 export function isStationDry(station: StationState, rules: StationRules): boolean {
   return burnedResources(station, rules).some((resource) => resource.dry)
 }
 
-/**
- * The asteroid a sensible player mines: the template with the largest `spawn_weight`, at the
- * expected distance from a point to the nearest asteroid of that template. The belt spreads its
- * `target_non_depleted_asteroids` over the world, each of the template with probability
- * `spawn_weight / total weight`. For points spread at random with density `λ` per square map unit,
- * the expected distance to the nearest one is `1 / (2 √λ)`. Placement keeps every asteroid at least
- * `min_station_to_asteroid_distance` from a station, so the distance is never below that.
- *
- * @example
- * // 200 asteroids on 10 000 x 10 000, common chondrite at weight 40 of 100:
- * // λ = 200 * 0.4 / 1e8 = 8e-7, distance = 1 / (2 √8e-7) ≈ 559 map units.
- *
- * @param config The game config.
- * @returns The asteroid.
- */
+/** The template with the largest `spawn_weight`, at the expected distance to the nearest one. */
 export function sensibleAsteroid(config: DeepReadonly<GameConfig>): ScenarioAsteroid {
   const [template] = [...config.asteroids.asteroid_templates].sort(
     (left, right) => right.spawn_weight - left.spawn_weight,
@@ -286,15 +195,10 @@ export function sensibleAsteroid(config: DeepReadonly<GameConfig>): ScenarioAste
 }
 
 /**
- * The nearest asteroid of one template that a station can expect, by the reasoning of
- * `sensibleAsteroid`: the expected distance from a point to the nearest of the belt's asteroids of
- * that template, never below `min_station_to_asteroid_distance`. A rarer template is farther away.
- * The economy harness (`P7-06`) mines every template with it.
- *
- * @param config The game config.
- * @param templateId An asteroid template of `asteroids.json`.
- * @returns The asteroid.
- * @throws Error when the config has no such template.
+ * The belt spreads its `target_non_depleted_asteroids` over the world, each of the template with
+ * probability `spawn_weight / total weight`. For points spread at random with density `λ` per
+ * square map unit, the expected distance to the nearest one is `1 / (2 √λ)`. Placement keeps it at
+ * least `min_station_to_asteroid_distance`.
  */
 export function nearestAsteroidOf(
   config: DeepReadonly<GameConfig>,
@@ -322,14 +226,7 @@ export function nearestAsteroidOf(
   }
 }
 
-/**
- * The station of a new player at `SCENARIO_START_MS`, as `createStationForPlayer` creates it: the
- * startup buildings built and idle in their slots, the starting kit, the starting credits, and
- * nothing in flight. The station stands at the origin of the map.
- *
- * @param config The game config.
- * @returns A valid station state.
- */
+/** As `createStationForPlayer` creates it, at the origin of the map. */
 export function newScenarioStation(config: DeepReadonly<GameConfig>): StationState {
   const { newStation } = config
   const station: StationState = {
@@ -362,17 +259,8 @@ export function newScenarioStation(config: DeepReadonly<GameConfig>): StationSta
 }
 
 /**
- * The buildings to build, in order, to reach each target from a station: for each target in turn,
- * every building that it requires and that neither the station nor the plan so far has, each after
- * its own missing prerequisites, then the target. Only level 1 prerequisites are supported: the
- * scenario does not upgrade.
- *
- * @param config The game config.
- * @param station The station at the start.
- * @param targets Buildings to reach, in order.
- * @returns Building ids, prerequisites first, the last target last. Empty when the station has
- *   every target.
- * @throws Error for an unknown building or a prerequisite above level 1.
+ * For each target in turn, every building it requires that the station lacks, prerequisites first.
+ * Only level 1 prerequisites are supported: the scenario does not upgrade.
  */
 export function buildPlan(
   config: DeepReadonly<GameConfig>,
@@ -406,14 +294,7 @@ export function buildPlan(
   return plan
 }
 
-/**
- * Plays the scenario: the player of this module, on a new station, until every target building is
- * built or the horizon passes.
- *
- * @param config The game config.
- * @param options The targets and the horizon.
- * @returns How the run ended.
- */
+/** Until every target building is built or the horizon passes. */
 export function playFirstHour(
   config: DeepReadonly<GameConfig>,
   options: ScenarioOptions,
@@ -503,13 +384,7 @@ export function playFirstHour(
   }
 }
 
-/**
- * A fresh asteroid of the scenario's template, at its distance east of the station.
- *
- * @param asteroid The scenario's asteroid.
- * @param index A number that makes the asteroid's id unique within a run.
- * @returns The asteroid with the template's full units.
- */
+/** At its distance east of the station. */
 export function freshAsteroid(asteroid: ScenarioAsteroid, index: number): MiningLaunchTarget {
   return {
     id: `scenario-asteroid-${index}`,
@@ -521,7 +396,7 @@ export function freshAsteroid(asteroid: ScenarioAsteroid, index: number): Mining
   }
 }
 
-/** Rigs the station can have out: those of its built rig dock, 0 without one. */
+/** 0 without a built rig dock. */
 function rigSlots(
   station: StationState,
   docks: { readonly buildingType: string; readonly slotScaling: DeepReadonly<SteppedLevelScaling> },
@@ -530,7 +405,7 @@ function rigSlots(
   return built ? miningRigCapacityForLevel(built.level, docks.slotScaling) : 0
 }
 
-/** The units a rig of the station's built rig dock carries home at most, 0 without one. */
+/** 0 without a built rig dock. */
 export function rigCargoUnits(
   station: StationState,
   docks: { readonly buildingType: string; readonly cargoScaling: DeepReadonly<LevelScaling> },
@@ -539,7 +414,7 @@ export function rigCargoUnits(
   return built ? miningRigCargoForLevel(built.level, docks.cargoScaling) : 0
 }
 
-/** The rate multiplier of the station's built rig dock at its level, 1 without one. */
+/** 1 without a built rig dock. */
 function docksRateMultiplier(
   station: StationState,
   docks: { readonly buildingType: string; readonly rateScaling: DeepReadonly<LevelScaling> },
@@ -548,11 +423,7 @@ function docksRateMultiplier(
   return built ? miningRateMultiplierForLevel(built.level, docks.rateScaling) : 1
 }
 
-/**
- * Builds a building in the first free slot when the station accepts the order.
- *
- * @returns The new station, or `null` when the build is refused (unaffordable or queue full).
- */
+/** In the first free slot, when the station accepts the order. */
 function tryBuild(
   config: DeepReadonly<GameConfig>,
   station: StationState,

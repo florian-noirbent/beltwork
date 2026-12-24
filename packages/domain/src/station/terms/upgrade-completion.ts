@@ -3,11 +3,8 @@ import type { StationBuildingState, StationState } from '../state.js'
 import type { StationTerm } from '../term.js'
 
 /**
- * Upgrade completion: a building with a running construction or upgrade (its `upgrade` timer)
- * reaches its next level at the timer's `finishAt`, and the timer ends. Each completion writes a
- * journal entry dated at `finishAt`, also when the station is settled later: a building under
- * construction goes from level 0 to level 1 with a `building_construction_completed` entry, and a
- * built building goes up one level with a `building_upgrade_completed` entry.
+ * A building reaches its next level at the `finishAt` of its construction or upgrade, which also
+ * dates the journal entry.
  */
 export const upgradeCompletionTerm: StationTerm = {
   name: 'upgrade_completion',

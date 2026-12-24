@@ -2,18 +2,10 @@ import type { EconomyRun } from './run.js'
 import type { EconomyReport } from './report.js'
 
 /**
- * The text form of the report of the economy harness (roadmap item `P7-06`): plain tables, one
- * section per part of the report, in the order and with the columns that `README.md` next to this
- * file documents. Credits are whole credits, times are hours or minutes, and shares are percent.
+ * Plain tables, one section per part of the report, as `README.md` next to this file documents
+ * them.
  */
 
-/**
- * Formats the report of a run.
- *
- * @param run The run, for its options and bots.
- * @param report Its report.
- * @returns The text, ending with a line break.
- */
 export function formatReport(run: EconomyRun, report: EconomyReport): string {
   return [
     header(run),
@@ -360,7 +352,6 @@ function section(title: string, body: string): string {
   return `\n## ${title}\n\n${body}\n`
 }
 
-/** A table with a header row, its columns padded to their widest cell. */
 function table(head: readonly string[], rows: readonly (readonly string[])[]): string {
   const widths = head.map((cell, column) =>
     Math.max(cell.length, ...rows.map((row) => (row[column] ?? '').length)),

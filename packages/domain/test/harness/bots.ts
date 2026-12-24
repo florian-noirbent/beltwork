@@ -33,106 +33,84 @@ import type { HarnessRules } from './rules.js'
 import { add, type EconomyWorld, type Units } from './world.js'
 
 /**
- * The scripted players of the economy harness (roadmap item `P7-06`). Each bot owns one station
- * and plays in sessions: it acts at the start and at the end of each session, and some bots at
- * instants of the contract week as well (`Bot.extraActs`). Before each act the world settles the
- * station to the instant, as a request of the API does. The bots play by simple rules that a
- * sensible player would follow; the harness measures the economy their play makes, not the best
- * play.
+ * The scripted players of the economy harness. Each bot owns one station and acts at the start and
+ * at the end of each session, and some at instants of the contract week as well (`Bot.extraActs`).
+ * They play by simple rules that a sensible player would follow, not the best play.
  */
 
-/** What a bot does in the economy. */
 type BotRole = 'miner' | 'refiner' | 'hauler' | 'dumper' | 'contractor' | 'latecomer'
 
 /**
- * When a delivering bot sends its goods to the cycler: as soon as it has a full freighter (or the
- * goods that fill what the contracts still take), or from the cycler's closest approach to its
- * station on.
+ * `full_freighter` sends as soon as it has a full freighter, or the goods that fill what the
+ * contracts still take.
  */
 type DeliveryTiming = 'full_freighter' | 'closest_approach'
 
-/** A bot of a run: who it is, where its station stands and how developed it is when it joins. */
 export interface BotProfile {
   readonly id: string
   readonly role: BotRole
-  /** A short description of its size or place, for the report. */
+  /** Its size or place, for the report. */
   readonly label: string
   readonly position: Point
   /**
-   * The levels of the buildings of its station when it joins, on top of the startup buildings of
-   * `new-station.json`, or `null` for a new station. A developed station starts with the starting
-   * kit and grant of a new one: everything else it has, it mines, makes or earns in the run.
+   * On top of the startup buildings, or `null` for a new station. A developed station still starts
+   * with the starting kit and grant of a new one.
    */
   readonly buildingLevels: Readonly<Record<string, number>> | null
-  /** The index of the week in which it joins. */
+  /** Index of the week. */
   readonly joinsAtWeek: number
-  /** Minutes after the hour at which its sessions start, so bots do not all act at once. */
+  /** So that bots do not all act at once. */
   readonly sessionOffsetMinutes: number
-  /** For a delivering bot: when it delivers. */
   readonly timing?: DeliveryTiming
-  /** For a delivering bot: the contract resources it makes, in order. */
+  /** For a delivering bot, in order. */
   readonly products?: readonly string[]
-  /**
-   * For the latecomer: the buildings to reach, in order, as `[building, level]`, before it
-   * delivers.
-   */
+  /** For the latecomer: the levels to reach before it delivers. */
   readonly plan?: readonly (readonly [string, number])[]
 }
 
 /**
- * How the delivering bots fill the contracts: each on its own (`compete`), or as a group that holds
- * back (`hold_back`): it stops before a contract is full while the reward can still rise, and fills
- * it only after the target time once the reward is at the top of its range (`deliverableUnits`).
+ * `hold_back` stops before a contract is full while the reward can still rise (`deliverableUnits`).
  */
 export type DeliveryPolicy = 'compete' | 'hold_back'
 
-/** One act of a bot. */
 interface BotTurn {
   readonly world: EconomyWorld
   readonly botId: string
   readonly at: number
-  /** The contract week open at `at`. */
+  /** Open at `at`. */
   readonly week: HarnessWeek
   readonly policy: DeliveryPolicy
-  /** Whether this act is one of the bot's extra acts of the week, not a session act. */
+  /** One of the bot's extra acts of the week, not a session act. */
   readonly extra: boolean
 }
 
-/** A bot: its profile and its rules of play. */
 export interface Bot {
   readonly profile: BotProfile
-  /** Plays one act. The station is settled to `turn.at`. */
+  /** The station is settled to `turn.at`. */
   act(turn: BotTurn): void
-  /** The instants of a week, outside its sessions, at which the bot acts too. */
+  /** Outside its sessions. */
   extraActs(week: HarnessWeek, world: EconomyWorld, policy: DeliveryPolicy): number[]
 }
 
-/** Water every bot keeps for its reactor and life support, beyond what it needs for recipes. */
+/** For the reactor and life support, beyond what recipes need. */
 const WATER_RESERVE = 300
 /**
- * How far ahead a delivering bot plans its production: the longest gap between two of its
- * sessions, from the last session of a day to the first of the next.
+ * The longest gap between two sessions of a bot, from the last of a day to the first of the next.
  */
 const PRODUCTION_HORIZON_MS = 11 * 3_600_000
 /** Units of each component a refiner aims to hold ahead of what it sells. */
 const COMPONENT_BATCH = 200
 /** Units of a resource a bot keeps when it sells a surplus. */
 const SURPLUS_KEEP = 200
-/** The least margin, as a share of the ask, for which the hauler buys. */
+/** As a share of the ask. */
 const HAUL_MIN_MARGIN = 0.05
-/** The share of the hauler's wallet it spends on one purchase, for room against price moves. */
+/** Per purchase, for room against price moves. */
 const HAUL_WALLET_SHARE = 0.8
 /** The smallest haul worth a freighter. */
 const HAUL_MIN_UNITS = 50
-/** Milliseconds after the target time at which a group that holds back fills a contract. */
+/** After the target time, when a group that holds back fills a contract. */
 const HOLD_BACK_DELAY_MS = 60_000
 
-/**
- * Builds the bot of a profile.
- *
- * @param profile The profile.
- * @returns The bot.
- */
 export function botOf(profile: BotProfile): Bot {
   const act = ACTS[profile.role]
   return {
@@ -151,10 +129,6 @@ const ACTS: Record<BotRole, (profile: BotProfile, turn: BotTurn) => void> = {
   latecomer: actLatecomer,
 }
 
-/**
- * The miner: mines the asteroid in range whose load is worth the most and sells every raw
- * resource, but its water reserve, where it pays the most.
- */
 function actMiner(_profile: BotProfile, { world, botId, at }: BotTurn): void {
   mineToSell(world, botId, at)
   sellToBestHubs(
@@ -166,8 +140,8 @@ function actMiner(_profile: BotProfile, { world, botId, at }: BotTurn): void {
 }
 
 /**
- * Sends the rigs of a bot that mines to sell: to the asteroid with the most water while it lacks
- * its reserve, and otherwise to the one whose load the hubs pay the most for now (`asteroidForSale`).
+ * To the asteroid with the most water while the bot lacks its reserve, otherwise to the one whose
+ * load the hubs pay the most for.
  */
 function mineToSell(world: EconomyWorld, botId: string, at: number): void {
   const station = world.station(botId)
@@ -180,7 +154,6 @@ function mineToSell(world: EconomyWorld, botId: string, at: number): void {
   launchFreeRigs(world, botId, at, asteroid)
 }
 
-/** Sends the rigs of a bot that mines for a demand, while it may mine (`mayMine`). */
 function mineForDemand(
   world: EconomyWorld,
   botId: string,
@@ -193,10 +166,6 @@ function mineForDemand(
   }
 }
 
-/**
- * The refiner: keeps its refinery on the component that lacks the most value, mines for the raw
- * resources that lacks, and sells every component where it pays the most.
- */
 function actRefiner(_profile: BotProfile, { world, botId, at }: BotTurn): void {
   const station = world.station(botId)
   const components = refineryOutputs(world.rules)
@@ -217,11 +186,7 @@ function actRefiner(_profile: BotProfile, { world, botId, at }: BotTurn): void {
   sellSurplusWhenFull(world, botId, at, demand, new Set(components))
 }
 
-/**
- * The hauler: buys a commodity at the hub where it is cheapest and sells it on a second trip at
- * the hub that pays the most for it, when the gap leaves a margin after the spread and the
- * commission. It also mines and sells its raw resources, which pay for its first hauls.
- */
+/** It also mines and sells its raw resources, which pay for its first hauls. */
 function actHauler(_profile: BotProfile, { world, botId, at }: BotTurn): void {
   mineToSell(world, botId, at)
   sellToBestHubs(
@@ -240,7 +205,6 @@ function actHauler(_profile: BotProfile, { world, botId, at }: BotTurn): void {
   }
 }
 
-/** A purchase worth hauling: where to buy, what and how much. */
 interface Haul {
   readonly fromHubId: string
   readonly resourceId: string
@@ -249,9 +213,8 @@ interface Haul {
 }
 
 /**
- * The haul with the largest margin now: for every commodity listed at two hubs, the ask at one
- * against the bid at the other less the commission, for as many units as the freighter, the stock,
- * the room at the other hub and the wallet allow.
+ * The largest margin now, after the spread and the commission, for as many units as the freighter,
+ * the stock, the room at the other hub and the wallet allow.
  */
 function bestHaul(world: EconomyWorld, botId: string, at: number): Haul | null {
   const station = world.station(botId)
@@ -296,9 +259,8 @@ function bestHaul(world: EconomyWorld, botId: string, at: number): Haul | null {
 }
 
 /**
- * The dumper: mines the most frequent asteroid and sells everything it holds, but its water
- * reserve, at the nearest hub that buys each resource, full loads, without looking at the room the
- * hub has left. When a hub refuses a line with `hub_stock_limit`, it sends the other lines alone.
+ * It sells full loads at the nearest hub without looking at the room the hub has left. When a hub
+ * refuses a line with `hub_stock_limit`, it sends the other lines alone.
  */
 function actDumper(_profile: BotProfile, { world, botId, at }: BotTurn): void {
   if (mayMine(world.rules, world.station(botId), WATER_RESERVE)) {
@@ -338,7 +300,7 @@ function actDumper(_profile: BotProfile, { world, botId, at }: BotTurn): void {
   }
 }
 
-/** The most frequent asteroid template, the one a player meets most. */
+/** The one a player meets most. */
 function mostFrequent(rules: HarnessRules): HarnessRules['asteroids'][number] | null {
   const weights = new Map(
     rules.config.asteroids.asteroid_templates.map((template) => [
@@ -353,7 +315,7 @@ function mostFrequent(rules: HarnessRules): HarnessRules['asteroids'][number] | 
   )
 }
 
-/** The hub nearest to a point that buys a resource, or `null` for none. */
+/** `null` when no hub buys the resource. */
 function nearestBuyer(rules: HarnessRules, position: Point, resourceId: string): string | null {
   let best: string | null = null
   let bestDistance = Number.POSITIVE_INFINITY
@@ -371,11 +333,6 @@ function nearestBuyer(rules: HarnessRules, position: Point, resourceId: string):
   return best
 }
 
-/**
- * A contractor: makes its contract resources, alternating between them, mines what they lack and
- * delivers them to the cycler as its timing says. It sells what it does not need when its storage
- * runs full.
- */
 function actContractor(profile: BotProfile, turn: BotTurn): void {
   const { world, botId, at } = turn
   const products = profile.products ?? []
@@ -388,10 +345,9 @@ function actContractor(profile: BotProfile, turn: BotTurn): void {
 }
 
 /**
- * The latecomer: joins in a later week with a new station and reaches the buildings of its plan
- * one after the other, making and mining what each next level costs. Until its Trade Dock reaches
- * the gate of contracts it tries one delivery a session, which is refused with `contract_locked`;
- * from then on it plays as a contractor.
+ * It joins with a new station and builds its plan. Until its Trade Dock reaches the gate of
+ * contracts it tries one delivery a session, which is refused with `contract_locked`; from then on
+ * it plays as a contractor.
  */
 function actLatecomer(profile: BotProfile, turn: BotTurn): void {
   const { world, botId, at } = turn
@@ -428,9 +384,8 @@ function actLatecomer(profile: BotProfile, turn: BotTurn): void {
 }
 
 /**
- * What a delivering bot lacks: of each product, as many units beyond the product it holds least of
- * as its assembler makes in `PRODUCTION_HORIZON_MS` at full speed, shared between the products, so
- * it makes them in turn and mines and refines for a whole absence; and the water reserve.
+ * Enough of each product for `PRODUCTION_HORIZON_MS` at full speed, shared between the products so
+ * that it makes them in turn, and the water reserve.
  */
 function productDemand(world: EconomyWorld, botId: string, products: readonly string[]): Units {
   const station = world.station(botId)
@@ -446,10 +401,7 @@ function productDemand(world: EconomyWorld, botId: string, products: readonly st
   return demandFor(world.rules, station, goal)
 }
 
-/**
- * The units of a resource the station's maker of it turns out in `PRODUCTION_HORIZON_MS` at full
- * speed, at the maker's level; zero when the station cannot make it yet.
- */
+/** Zero when the station cannot make the resource yet. */
 function horizonUnits(world: EconomyWorld, station: StationState, resourceId: string): number {
   const blueprint = producerOf(world.rules, station, resourceId)
   const level = blueprint
@@ -465,12 +417,9 @@ function horizonUnits(world: EconomyWorld, station: StationState, resourceId: st
 }
 
 /**
- * Delivers the bot's products to the week's contracts as its timing and the policy allow: one
- * freighter after the other, each with the units the contracts may still take of every product,
- * within the freighter's cargo. With `full_freighter` it sends only full freighters or the units
- * that fill what may still be taken; with `closest_approach` it delivers nothing before the cycler's
- * closest approach to its station, at which it has an act of its own, and from then on everything
- * it may, as its freighters come home.
+ * With `full_freighter` it sends only full freighters or the units that fill what may still be
+ * taken. With `closest_approach` it delivers nothing before the cycler's closest approach, and from
+ * then on everything it may.
  */
 function deliver(profile: BotProfile, turn: BotTurn): void {
   const { world, botId, at, week, policy } = turn
@@ -510,12 +459,11 @@ function deliver(profile: BotProfile, turn: BotTurn): void {
 }
 
 /**
- * The units a contract may still take from a bot under a policy. Competing bots deliver up to the
- * demand. A group that holds back stops, while the reward is below the top of the template's price
- * range, at the share of the demand below which the next reward rises by the whole step bound
- * (`1000 / max_step_permille` of it: 80 percent with a step of 1.25), since a partial fill raises
- * the reward by the demand over the units delivered, up to that step. At the top of the range it
- * fills the contract, but only after the target time, so the reward stays there.
+ * Competing bots deliver up to the demand.
+ *
+ * A group that holds back stops, below the top of the price range, at the share of the demand that
+ * still raises the next reward by the whole step bound (`1000 / max_step_permille`). At the top of
+ * the range it fills the contract, but only after the target time, so the reward stays there.
  */
 function deliverableUnits(
   contract: HarnessContract,
@@ -537,12 +485,11 @@ function deliverableUnits(
   return afterTarget ? open : Math.max(0, open - 1)
 }
 
-/** The instant of the week at which the cycler is nearest to the station. */
+/** When the cycler is nearest to the station. */
 function closestApproachOf(week: HarnessWeek, station: StationState): number {
   return closestApproach(week.path, week, station.position)
 }
 
-/** The extra acts of a bot in a week. */
 function extraActsOf(
   profile: BotProfile,
   week: HarnessWeek,
@@ -565,7 +512,6 @@ function extraActsOf(
   return acts
 }
 
-/** The resources the refinery makes. */
 function refineryOutputs(rules: HarnessRules): string[] {
   const outputs = new Set<string>()
   for (const blueprint of rules.scenario.station.blueprints.values()) {
@@ -578,7 +524,7 @@ function refineryOutputs(rules: HarnessRules): string[] {
   return [...outputs]
 }
 
-/** Everything the station holds, less the units to keep of some resources. */
+/** Everything the station holds, less the units to keep. */
 function offerAllBut(station: StationState, keep: ReadonlyMap<string, number>): Units {
   const offer = new Map<string, number>()
   for (const [resourceId, held] of station.inventory) {
@@ -591,8 +537,8 @@ function offerAllBut(station: StationState, keep: ReadonlyMap<string, number>): 
 }
 
 /**
- * Sells, when the station's storage is more than `STORAGE_HIGH_SHARE` full, what it holds beyond
- * `SURPLUS_KEEP` units of every resource it does not lack and does not deliver.
+ * When storage is more than `STORAGE_HIGH_SHARE` full: what it holds beyond `SURPLUS_KEEP` and
+ * neither lacks nor delivers.
  */
 function sellSurplusWhenFull(
   world: EconomyWorld,
