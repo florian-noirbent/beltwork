@@ -5,6 +5,7 @@ import type { StationNetWorthRow } from '../application/ports/station-net-worths
 import {
   asteroid,
   domainEvents,
+  miningOperations,
   stationBuildings,
   stationInventory,
   stations,
@@ -66,7 +67,12 @@ function createFakeDb(options: FakeDbOptions) {
           }
 
           if (table === asteroid && 'x' in selection && 'y' in selection) {
-            return Promise.resolve(options.asteroidPoints)
+            return { where: () => Promise.resolve(options.asteroidPoints) }
+          }
+
+          // The subquery of `isOnMap`, which this fake never runs.
+          if (table === miningOperations) {
+            return { where: () => null }
           }
 
           if (table === stations && 'id' in selection) {

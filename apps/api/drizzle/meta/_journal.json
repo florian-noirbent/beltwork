@@ -236,8 +236,15 @@
     {
       "idx": 33,
       "version": "7",
-      "when": 1798154914059,
-      "tag": "0033_commander_portraits",
+      "when": 1798153865729,
+      "tag": "0033_retention_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798156737588,
+      "tag": "0034_commander_portraits",
       "breakpoints": true
     }
   ]

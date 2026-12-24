@@ -264,6 +264,9 @@ export const asteroid = pgTable(
   (table) => [
     index('asteroid_depleted_template_idx').on(table.isDepleted, table.templateId),
     index('asteroid_x_y_idx').on(table.x, table.y),
+    index('asteroid_depleted_updated_idx')
+      .on(table.updatedAt)
+      .where(sql`${table.isDepleted}`),
     check('asteroid_remaining_units_non_negative_chk', sql`${table.remainingUnits} >= 0`),
   ],
 )
@@ -321,6 +324,7 @@ export const miningOperations = pgTable(
   },
   (table) => [
     index('mining_operations_station_completed_idx').on(table.stationId, table.completedAt),
+    index('mining_operations_asteroid_idx').on(table.asteroidId),
     index('mining_operations_active_asteroid_idx')
       .on(table.asteroidId)
       .where(sql`${table.completedAt} is null`),
@@ -551,6 +555,12 @@ export const playerJournalEntries = pgTable(
   },
   (table) => [
     index('player_journal_entries_player_occurred_idx').on(table.playerId, table.occurredAt),
+    index('player_journal_entries_player_type_occurred_idx').on(
+      table.playerId,
+      table.eventType,
+      table.occurredAt,
+    ),
+    index('player_journal_entries_occurred_idx').on(table.occurredAt),
     index('player_journal_entries_station_occurred_idx').on(table.stationId, table.occurredAt),
   ],
 )
@@ -571,6 +581,9 @@ export const sessions = pgTable(
     uniqueIndex('sessions_session_token_unique_idx').on(table.sessionToken),
     index('sessions_player_id_idx').on(table.playerId),
     index('sessions_expires_revoked_idx').on(table.expiresAt, table.revokedAt),
+    index('sessions_revoked_idx')
+      .on(table.revokedAt)
+      .where(sql`${table.revokedAt} is not null`),
   ],
 )
 

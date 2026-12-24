@@ -10,7 +10,7 @@
   and 3); 2026-12-16 (the belt top-up, a world-scoped event, `P5-04`, section 5; the net worth
   leaderboard reads stations without settling them, `P7-08`, section 3; the constraint entries of
   `P4-07`, section 3); 2026-12-17 (the stored net worth of each station, ADR-0012, sections 3
-  and 4)
+  and 4); 2026-12-24 (the cleanup of old rows, section 5)
 - **Roadmap decision:** D2 (station locking). It also states the rule from which D15 and D19
   follow. D15 itself is closed by roadmap item `P5-08`, and D19 by `P6-01`.
 - **Supersedes:** none
@@ -451,10 +451,17 @@ transaction holds, because the only row it holds is its own event row, which no 
 waits for (another worker skips it), so the two cannot form a cycle. A deletion that committed stays
 when the handler fails afterwards; the retry finds the guests that are left.
 
+Old rows are deleted by the world-scoped event `world.old_rows.cleanup.v1`: ended sessions, old journal
+entries, and old depleted asteroids with their finished operations. It holds no station lock and takes
+none, although a station owns its journal entries and operations: no settle or command writes these
+rows again. Only the deletion of a player also deletes them. The cleanup deletes only the rows it can
+lock at once (`FOR UPDATE SKIP LOCKED`) and leaves the others for its next run, so it waits for
+nobody and cannot be part of a cycle.
+
 **Belt top-up.** The world-scoped event `world.asteroid_belt.top_up.v1` (roadmap item `P5-04`)
 claims its own row, holds no station lock and takes none. It then takes the `asteroidBeltTopUp`
 advisory lock, which only the top-up and the return of a hidden station (below) take, reads the
-stations and the asteroids without a lock, and inserts new asteroid rows. It locks no asteroid row, so it waits for no mining command, and a
+stations and the asteroids of the map without a lock, and inserts new asteroid rows. It locks no asteroid row, so it waits for no mining command, and a
 mining command never waits for it. A mining launch that takes the last units of an asteroid, and
 the creation of a station, insert a new row of that event in their own transaction. The row is
 new, so the insert waits for nobody, and it takes no place in the order.

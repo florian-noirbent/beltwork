@@ -1,5 +1,5 @@
 {
-  "id": "8c1c2c3b-be12-442f-8064-e2fe7df1bd2e",
+  "id": "5e4135a1-7c41-42ee-9cec-743fe195a04f",
   "prevId": "450e46fe-153a-418b-ae68-042bcf083796",
   "version": "7",
   "dialect": "postgresql",
@@ -258,6 +258,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "asteroid_depleted_updated_idx": {
+          "name": "asteroid_depleted_updated_idx",
+          "columns": [
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"asteroid\".\"is_depleted\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2447,6 +2463,21 @@
           "method": "btree",
           "with": {}
         },
+        "mining_operations_asteroid_idx": {
+          "name": "mining_operations_asteroid_idx",
+          "columns": [
+            {
+              "expression": "asteroid_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "mining_operations_active_asteroid_idx": {
           "name": "mining_operations_active_asteroid_idx",
           "columns": [
@@ -2784,6 +2815,48 @@
           "method": "btree",
           "with": {}
         },
+        "player_journal_entries_player_type_occurred_idx": {
+          "name": "player_journal_entries_player_type_occurred_idx",
+          "columns": [
+            {
+              "expression": "player_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "event_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "player_journal_entries_occurred_idx": {
+          "name": "player_journal_entries_occurred_idx",
+          "columns": [
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "player_journal_entries_station_occurred_idx": {
           "name": "player_journal_entries_station_occurred_idx",
           "columns": [
@@ -2889,12 +2962,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "portrait": {
-          "name": "portrait",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2932,12 +2999,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "players_portrait_range_chk": {
-          "name": "players_portrait_range_chk",
-          "value": "\"players\".\"portrait\" is null or \"players\".\"portrait\" between 1 and 16"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.scanned_asteroids": {
@@ -3159,6 +3221,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sessions_revoked_idx": {
+          "name": "sessions_revoked_idx",
+          "columns": [
+            {
+              "expression": "revoked_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"sessions\".\"revoked_at\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

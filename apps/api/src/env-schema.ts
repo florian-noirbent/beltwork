@@ -160,6 +160,10 @@ const envSchema = z
     CHAT_BAN_FORGET_DAYS: z.coerce.number().int().positive().default(7),
     CHAT_MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
     /**
+     * Older entries are deleted, except those that complete an objective.
+     */
+    JOURNAL_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
+    /**
      * Whether Jev, TypeSafe's decision model, checks each chat message before it is stored. Off by
      * default in test, where no request may leave the machine. When it is on without a
      * `CHAT_MODERATION_API_KEY`, no chat message can be posted.

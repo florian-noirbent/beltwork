@@ -4,6 +4,7 @@ import { ASTEROID_BELT_TOP_UP_EVENT_TYPE } from '../asteroid-belt.service.js'
 import { CHAT_CLEANUP_EVENT_TYPE } from '../chat-cleanup.service.js'
 import { IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE } from '../idempotency-keys-cleanup.service.js'
 import { GUEST_CLEANUP_EVENT_TYPE } from '../guest-cleanup.service.js'
+import { OLD_ROWS_CLEANUP_EVENT_TYPE } from '../old-rows-cleanup.service.js'
 import { CONTRACT_WEEK_OPEN_EVENT_TYPE } from '../contract.service.js'
 import {
   registerStationDomainEventHandler,
@@ -15,6 +16,7 @@ import { chatCleanupEventHandler } from './handlers/chat-cleanup.handler.js'
 import { contractWeekOpenEventHandler } from './handlers/contract-week-open.handler.js'
 import { guestCleanupEventHandler } from './handlers/guest-cleanup.handler.js'
 import { idempotencyKeysCleanupEventHandler } from './handlers/idempotency-keys-cleanup.handler.js'
+import { oldRowsCleanupEventHandler } from './handlers/old-rows-cleanup.handler.js'
 import { stationWakeEventHandler } from './handlers/station-wake.handler.js'
 
 /**
@@ -29,6 +31,7 @@ export function buildGameDomainEventHandlerRegistry(): DomainEventHandlerRegistr
     ),
     [GUEST_CLEANUP_EVENT_TYPE]: registerWorldDomainEventHandler(guestCleanupEventHandler),
     [CHAT_CLEANUP_EVENT_TYPE]: registerWorldDomainEventHandler(chatCleanupEventHandler),
+    [OLD_ROWS_CLEANUP_EVENT_TYPE]: registerWorldDomainEventHandler(oldRowsCleanupEventHandler),
     [ASTEROID_BELT_TOP_UP_EVENT_TYPE]: registerWorldDomainEventHandler(
       asteroidBeltTopUpEventHandler,
     ),

@@ -339,8 +339,8 @@ erDiagram
   `target_stock`), creates the `contract` row of `accounts` of each issuing hub of
   `gameconfig/contracts.json`, the contract week of the current time with its contracts, and the
   row of the world-scoped event that opens the next week, creates the row of the world-scoped
-  event that deletes old `idempotency_keys`, and creates the row of the world-scoped event that
-  deletes abandoned guests. Last, it counts the row of `station_net_worth` of every station again
+  event that deletes old `idempotency_keys`, and creates the rows of the world-scoped events that
+  delete abandoned guests, old chat messages and old rows (`world.old_rows.cleanup.v1`). Last, it counts the row of `station_net_worth` of every station again
   from the station's stored rows at the config's values, creating the rows that are missing
   (section `station_net_worth`). It only adds what is missing, so it is safe to run
   again; each run replaces the asteroids depleted since the last top-up. It never changes a hub
@@ -401,6 +401,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0030_bot_characters.sql`               | Adds `bot_players.character`, empty for the bots that exist: the model writes it at the start of their next session. No wipe is needed.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `0031_chat_standings.sql`               | Creates `chat_standings`, the pace limit and the bans of each player in the world chat (section `chat_standings`). It creates no row: a player gets one with their next message, and nobody starts banned. The previous release does not read the table. No wipe is needed.                                                                                                                                                                                                                                                                                                             |
 | `0032_drop_unused_columns.sql`          | Drops what no code reads: `asteroid.seed` and `asteroid.spawned_at`, `domain_events.processed_at`, `mining_operations.due_at`, `sessions.last_seen_at`, and five unused indexes of `mining_operations`, `player_journal_entries` and `scanned_asteroids`. No row changes otherwise. The previous release cannot run on this schema, which is accepted because no server is deployed yet.                                                                                                                                                                                                |
+| `0033_retention_indexes.sql`            | Adds the indexes of the hourly cleanup of old rows (`asteroid_depleted_updated_idx`, `mining_operations_asteroid_idx`, `player_journal_entries_occurred_idx`, `sessions_revoked_idx`) and `player_journal_entries_player_type_occurred_idx` for the objectives. Changes no row.                                                                                                                                                                                                                                                                                                         |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -472,7 +473,9 @@ clause.
   the creation of a station, which inserts its starting rows and opens its player's accounts
   without the lock, the deletion of a player, which removes everything by cascade, and the cleanup
   of old idempotency keys, a world-scoped event that deletes keys no command writes any more
-  (section `idempotency_keys`), and the net worth recount of the world bootstrap (below). The
+  (section `idempotency_keys`), the cleanup of old rows, which deletes old journal entries and
+  finished operations with `deleteUnlockedRows` (`FOR UPDATE SKIP LOCKED`, so it waits for no one),
+  and the net worth recount of the world bootstrap (below). The
   database does not enforce the rule for inserts; the code and
   the concurrency tests do.
 - **Lock order.** A transaction takes its locks in this order and never goes back up the list:
@@ -881,11 +884,15 @@ reserves and sets `is_depleted` when it reaches zero; a recall adds back the uni
 mine and clears `is_depleted` when units are left ([ADR-0010](adr/0010-mining-reservation.md)).
 `GET /v1/map` lists the asteroids that are not depleted, and a depleted one while an operation
 that has not completed targets it, so the asteroid stays on the map for the trip that emptied it.
+The world-scoped event `world.old_rows.cleanup.v1` deletes a depleted asteroid that no active
+operation targets once its `updated_at` is 7 days old, with its scans and its finished
+`mining_operations`.
 
 Key constraints:
 
 - Primary key: `id`
-- Indexes: `(is_depleted, template_id)`, `(x, y)`
+- Indexes: `(is_depleted, template_id)`, `(x, y)`, and `(updated_at)` where `is_depleted`
+  (`asteroid_depleted_updated_idx`), for the cleanup
 - Non-negative units check: `remaining_units >= 0`
 
 | Column            | Type          | Description                |
@@ -951,7 +958,10 @@ Key constraints:
 
 - Primary key: `id`
 - Foreign keys: `station_id -> stations.id` (cascade), `asteroid_id -> asteroid.id` (no action)
-- Indexes: `(station_id, completed_at)`, and `(asteroid_id)` where `completed_at is null` (`mining_operations_active_asteroid_idx`)
+- Indexes: `(station_id, completed_at)`,
+  `(asteroid_id)` where `completed_at is null` (`mining_operations_active_asteroid_idx`), and
+  `(asteroid_id)` over every row (`mining_operations_asteroid_idx`), for the deletion of an asteroid
+  and the check of the foreign key
 - Several rigs may work one asteroid at once; an asteroid accepts launches until its
   `remaining_units` reach zero ([ADR-0010](adr/0010-mining-reservation.md)).
 - Checks: `cargo_capacity >= 0`, `travel_ms >= 0`, `mining_operations_mining_rate_positive_chk`
@@ -1166,7 +1176,7 @@ Current runtime behavior:
   station has no next change, the settle deletes the row. The existing unique index on
   `idempotency_key` is what keeps a station to one wake row; no other index exists for it. The
   payload is `{}`.
-- The world-scoped rows are of five types. `world.idempotency_keys.cleanup.v1` has one row, whose
+- The world-scoped rows are of six types. `world.idempotency_keys.cleanup.v1` has one row, whose
   `idempotency_key` is its event type. The world bootstrap inserts it with `ON CONFLICT DO NOTHING`,
   due at once. Its handler deletes the old `idempotency_keys` and moves the row one hour after its
   `due_at` (section `idempotency_keys`). Its payload is `{}`.
@@ -1176,6 +1186,10 @@ Current runtime behavior:
 - `world.chat_messages.cleanup.v1` has one row too, inserted the same way, with the payload `{}`. Its
   handler deletes the old `chat_messages` (section `chat_messages`) and moves the row one hour after
   its `due_at`.
+- `world.old_rows.cleanup.v1` has one row too, inserted the same way, with the payload `{}`. Its
+  handler deletes a batch of ended `sessions`, old `player_journal_entries` and old depleted
+  `asteroid` rows with their finished `mining_operations`, and moves the row one hour after its
+  `due_at` (`docs/architecture.md`, section 4.8).
 - `world.asteroid_belt.top_up.v1` tops the asteroid belt up at the row's `due_at` (section
   `asteroid`). Its repeating row, `idempotency_key` the event type and payload
   `{ "trigger": "schedule" }`, is inserted by the world bootstrap like the cleanup row, and its
@@ -1217,13 +1231,17 @@ Current runtime behavior:
 
 ### `player_journal_entries`
 
-Purpose: retained player-facing history of completed gameplay events.
+Purpose: player-facing history of completed gameplay events. The world-scoped event
+`world.old_rows.cleanup.v1` deletes the entries older than `JOURNAL_RETENTION_DAYS` (90 by default)
+before its `due_at`, except the first entry of each player that completes each objective.
 
 Key constraints:
 
 - Primary key: `id`
 - Foreign keys: `player_id -> players.id`, `station_id -> stations.id`
-- Indexes: `(player_id, occurred_at)`, `(station_id, occurred_at)`
+- Indexes: `(player_id, occurred_at)`, `(station_id, occurred_at)`,
+  `(player_id, event_type, occurred_at)` (`player_journal_entries_player_type_occurred_idx`), for the
+  objectives, and `occurred_at` (`player_journal_entries_occurred_idx`), for the cleanup
 
 | Column          | Type                 | Description                                          |
 | --------------- | -------------------- | ---------------------------------------------------- |
@@ -1717,14 +1735,16 @@ Current runtime behavior:
 
 ### `sessions`
 
-Purpose: server-side auth sessions.
+Purpose: server-side auth sessions. The world-scoped event `world.old_rows.cleanup.v1` deletes a
+session one day after it expired or was revoked.
 
 Key constraints:
 
 - Primary key: `id`
 - Foreign key: `player_id -> players.id`
 - Unique `session_token`
-- Indexes: `player_id`, `(expires_at, revoked_at)`
+- Indexes: `player_id`, `(expires_at, revoked_at)`, and `(revoked_at)` where it is not null
+  (`sessions_revoked_idx`), both for the cleanup
 
 | Column          | Type                  | Description                                                                                                                                                 |
 | --------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
