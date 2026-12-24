@@ -19,7 +19,6 @@ import {
 
 type Holdings = StoredStationHoldings['holdings']
 
-/** Adds `units` of a resource to the quantities of a station, creating its record if needed. */
 function addUnits(
   byStation: Map<string, Record<string, number>>,
   stationId: string,
@@ -31,28 +30,8 @@ function addUnits(
   byStation.set(stationId, quantities)
 }
 
-/**
- * `StationNetWorthRecount` over Drizzle.
- *
- * `lockNextBatch` runs three statements: it takes the next stations in ascending id with a key
- * share lock (`keyShareStationBatch`), inserts their missing rows of `station_net_worth` (`ON
- * CONFLICT DO NOTHING`), and locks the rows of the batch in ascending station id
- * (`lockStationNetWorthRows`).
- *
- * `readHoldings` runs four statements, whatever the number of stations:
- *
- * - `stations` joined to the player's `wallet` and `transit` rows of `accounts`;
- * - the rows of `station_inventory` with units;
- * - the `purchase` lines of `trade_trip_lines` whose trip is not `completed`: goods bought at a hub
- *   that are on a freighter;
- * - the rows of `station_buildings`.
- *
- * It holds the client whose transactions `run` opens, and no state of its own.
- */
+/** `readHoldings` runs four statements, whatever the number of stations. */
 export class DrizzleStationNetWorthRecount implements StationNetWorthRecount<Tx> {
-  /**
-   * @param db Client whose transactions `run` opens.
-   */
   constructor(private readonly db: Database) {}
 
   run<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
@@ -92,8 +71,8 @@ export class DrizzleStationNetWorthRecount implements StationNetWorthRecount<Tx>
 
     return {
       stationIds: locked,
-      // A station deleted while the select waited for it is skipped, so a short batch does not
-      // mean the end: only an empty one does.
+      // A station deleted while the select waited for it is skipped, so only an empty batch means
+      // the end.
       lastStationId: batch.at(-1)?.stationId ?? null,
     }
   }

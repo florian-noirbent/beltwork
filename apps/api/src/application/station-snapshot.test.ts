@@ -76,7 +76,7 @@ const operation: ActiveMiningOperation = {
   travel_ms: 240_000,
 }
 
-/** A buildable entry of the context, with the construction values of `buildings.json`. */
+/** With the construction values of `buildings.json`. */
 function buildable(
   id: string,
   name: string,
@@ -121,7 +121,7 @@ const context: StationSnapshotContext = {
   stationTiers: testGameConfig.catalog.config.buildings.station_tiers,
 }
 
-/** A built building of a test station, idle and without a job. */
+/** Idle and without a job. */
 function built(buildingType: string, slotIndex: number, level: number): StationBuildingState {
   return { id: `b-${buildingType}`, buildingType, slotIndex, level, upgrade: null, job: null }
 }
@@ -318,7 +318,7 @@ describe('toStationSnapshot', () => {
       expect(stationStatusSchema.safeParse(snapshot.status).success).toBe(true)
       return snapshot.status.burned_resources.map((resource) => [resource.dry, resource.dry_at])
     }
-    // At 3 millionths per ms (P7-12), three units of water last 1 000 000 ms.
+    // At 3 millionths per ms, three units of water last 1 000 000 ms.
     const lastInstant = Date.UTC(9999, 11, 31, 23, 59, 59, 999)
     const lastSpans = Math.floor((lastInstant - station.lastSimulatedAt) / 1_000_000)
     const lastUnits = 3 * lastSpans
@@ -424,7 +424,7 @@ describe('toStationSnapshot', () => {
   })
 
   describe('next level', () => {
-    /** The next level of the refinery when it is idle at `level` under these definitions. */
+    /** When it is idle at `level` under these definitions. */
     function nextLevelOfRefinery(
       level: number,
       definitions: StationSnapshotContext['buildingDefinitions'] = context.buildingDefinitions,
@@ -461,10 +461,7 @@ describe('toStationSnapshot', () => {
       expect(nextLevelOfRefinery(1, new Map())).toBeNull()
     })
 
-    /**
-     * The next level of each building of a station with these buildings, by building type, with
-     * the definitions of `buildings.json`.
-     */
+    /** By building type. */
     function nextLevels(buildings: StationBuildingState[]) {
       const snapshot = toStationSnapshot(
         { ...station, buildings },
@@ -481,10 +478,8 @@ describe('toStationSnapshot', () => {
         built('refinery', 2, 2),
         built('assembler', 3, 1),
       ])
-      // Life support at level 2 allows level 2: the refinery is at it, the assembler below it.
       expect(levels.get('refinery')?.life_support_gate).toEqual({ allowed_level: 2 })
       expect(levels.get('assembler')?.life_support_gate).toBeNull()
-      // Life support caps factories, not itself.
       expect(levels.get('life_support')?.life_support_gate).toBeNull()
     })
 

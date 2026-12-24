@@ -19,15 +19,8 @@ import { commitDeliveryTrip } from './contract.service.js'
 import { hubPorts } from './hub.service.js'
 import { idempotentSettleDeps, settleStationDeps } from './station-settlement.js'
 
-/** The trade reads of trips and stations; stateless, so one instance serves every request. */
 const tradeTripQueries = new DrizzleTradeTripQueries()
 
-/**
- * The game config of the trade use cases, from the service container.
- *
- * @param services App services.
- * @returns The hubs, the Trade Dock and the storage rules.
- */
 function tradeConfig(
   services: Pick<AppServices, 'catalog' | 'tradeDock' | 'stationRules'>,
 ): TradeConfig {
@@ -38,13 +31,6 @@ function tradeConfig(
   }
 }
 
-/**
- * Counts a committed trip in the trade throughput metrics: one trip for its hub, and its units by
- * side.
- *
- * @param metrics Metrics of the process.
- * @param trip The trip, as committed.
- */
 function countCommittedTrip(metrics: AppMetrics, trip: HubTradeTrip): void {
   metrics.tradeTripsCommitted.inc({ hub_id: trip.hubId })
   for (const line of trip.lines) {
@@ -52,15 +38,6 @@ function countCommittedTrip(metrics: AppMetrics, trip: HubTradeTrip): void {
   }
 }
 
-/**
- * `POST /v1/hubs/:hubId/quotes` (`quoteTrade`).
- *
- * @param services App services.
- * @param playerId The player.
- * @param hubId The hub of the path.
- * @param body The lines.
- * @returns The quote.
- */
 export function quoteTradeForPlayer(
   services: AppServices,
   playerId: string,
@@ -77,17 +54,6 @@ export function quoteTradeForPlayer(
   )
 }
 
-/**
- * `POST /v1/trade/trips`, at the clock time: a trip to the cycler is a delivery
- * (`commitDeliveryTripForPlayer`), and a trip to a hub a trade (`commitTradeTripForPlayer`),
- * counted in the trade throughput metrics.
- *
- * @param services App services.
- * @param playerId The player.
- * @param body The destination and the lines.
- * @param idempotency The idempotency key of the request, or `null`.
- * @returns The trip and the balances after the commit.
- */
 export function commitTradeTrip(
   services: AppServices,
   playerId: string,
@@ -117,13 +83,6 @@ export function commitTradeTrip(
   )
 }
 
-/**
- * `GET /v1/trade/trips` (`listTradeTripsForPlayer`), settled at the clock time.
- *
- * @param services App services.
- * @param playerId The player.
- * @returns The trips.
- */
 export function listTradeTrips(
   services: AppServices,
   playerId: string,

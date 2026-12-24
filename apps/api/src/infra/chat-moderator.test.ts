@@ -16,7 +16,6 @@ const TEXT = 'Selling 40 water at Ceres'
 
 let stopJev: (() => Promise<void>) | undefined
 
-/** Starts a stand-in for the API of Jev, which gives each request to `answer`. */
 async function startJev(answer: (response: ServerResponse) => void) {
   const requests: JevRequest[] = []
   const server = createServer((request, response) => {
@@ -51,7 +50,6 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
   response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 }
 
-/** Answers with these probabilities. */
 function probabilities(abuse: number, sexual: number, promotion: number) {
   const noul = (value: number) => ({ type: 'noul', noul: value })
   return (response: ServerResponse) =>

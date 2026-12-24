@@ -8,10 +8,7 @@ import type { miningOperations } from '../db/schema.js'
 
 type MiningOperationRow = typeof miningOperations.$inferSelect
 
-/**
- * The columns of a `mining_operations` row that the station repository reads, with the template
- * of the operation's asteroid, which it joins from `asteroid`.
- */
+/** With the template of the operation's asteroid, joined from `asteroid`. */
 type StoredMiningOperation = Pick<
   MiningOperationRow,
   | 'id'
@@ -31,13 +28,6 @@ type StoredMiningOperation = Pick<
   | 'asteroidRemainingUnitsAtLaunch'
 > & { readonly asteroidTemplateId: string }
 
-/**
- * Turns a stored operation into an operation of the domain.
- *
- * @param row Stored operation and its asteroid's template.
- * @returns The operation, its invariants checked.
- * @throws DomainError `invalid_mining_operation` for a row that breaks one.
- */
 export function miningOperationFromRow(row: StoredMiningOperation): MiningOperation {
   const operation: MiningOperation = {
     id: row.id,
@@ -61,12 +51,6 @@ export function miningOperationFromRow(row: StoredMiningOperation): MiningOperat
   return operation
 }
 
-/**
- * The columns of an operation that a phase end or a recall may change.
- *
- * @param operation An operation of the domain.
- * @returns The values of those columns.
- */
 export function miningOperationChangingColumns(operation: MiningOperation) {
   return {
     status: operation.phase,
@@ -79,12 +63,6 @@ export function miningOperationChangingColumns(operation: MiningOperation) {
   }
 }
 
-/**
- * The columns of a new operation's row, its station and dates aside.
- *
- * @param operation The operation a launch created.
- * @returns The values of the row.
- */
 export function miningOperationInsertColumns(operation: MiningOperation) {
   return {
     id: operation.id,
@@ -99,14 +77,7 @@ export function miningOperationInsertColumns(operation: MiningOperation) {
   }
 }
 
-/**
- * Checks whether a later state of an operation changes a stored column. The columns a launch fixes
- * never change, so only the changing ones are compared.
- *
- * @param before Operation as loaded.
- * @param after Operation to store, with the same id.
- * @returns `true` when at least one stored column differs.
- */
+/** Only the columns that can change are compared. */
 export function miningOperationChanged(before: MiningOperation, after: MiningOperation): boolean {
   return (
     before.phase !== after.phase ||

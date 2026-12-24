@@ -23,7 +23,6 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('buildBotsServer', () => {
     review.mockReset().mockResolvedValue('refused')
   })
 
-  /** Posts a chat message as a new bot through a server. */
   async function postAsBot({ app, services }: ReturnType<typeof buildServerWithServices>) {
     const bot = await createBot(services, testBotsConfig(), seededRandom(3))
     const api = createInjectedGameApi({

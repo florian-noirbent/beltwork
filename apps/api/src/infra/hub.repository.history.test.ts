@@ -10,11 +10,6 @@ import { db, pool } from '../db/client.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { DrizzleHubRepository } from './hub.repository.js'
 
-/**
- * The reads of the hub history (`HubPriceHistory`) on the real database: the opening price and the
- * rows of a range, the market windows, and the index that serves them.
- */
-
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const repository = new DrizzleHubRepository()
 const HUB_ID = 'ares_depot'
@@ -30,12 +25,12 @@ const PARAMETERS: StoredHubParameters = {
   hubBuys: true,
 }
 
-/** The parameters the retunes below replaced: the seed of a retuned commodity had base price 80. */
+/** The seed of a retuned commodity had base price 80. */
 const SEED_PARAMETERS: StoredHubParameters = { ...PARAMETERS, basePrice: 80 }
 
 const at = (iso: string) => new Date(`2026-12-16T${iso}:00.000Z`)
 
-/** Creates the hub with the given commodities at target stock, as the bootstrap does. */
+/** At target stock, as the bootstrap does. */
 async function seedHub(resourceIds: readonly string[]): Promise<void> {
   await db.transaction(async (tx) => {
     await repository.ensureHub(tx, HUB_ID)
@@ -50,7 +45,7 @@ async function seedHub(resourceIds: readonly string[]): Promise<void> {
   })
 }
 
-/** A history row: a trade of `quantity` units, or a retune from `SEED_PARAMETERS`. */
+/** A trade of `quantity` units, or a retune from `SEED_PARAMETERS`. */
 function row(
   resourceId: string,
   kind: HubTradeKind,
@@ -241,8 +236,7 @@ describe.runIf(runDbTests)('DrizzleHubRepository history reads', () => {
           expect(text).toContain(RETUNE_INDEX)
         }
         expect(text).not.toMatch(/Seq Scan on hub_trades/)
-        // The index gives the order and bounds the time: no read sorts, and none filters the time
-        // after reading every row of the commodity.
+        // No read sorts, and none filters the time after reading every row of the commodity.
         expect(text).not.toMatch(/Sort/)
         expect(text).not.toMatch(/Filter:.*occurred_at/)
       }

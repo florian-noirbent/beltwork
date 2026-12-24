@@ -4,29 +4,6 @@ import type { JournalEntryMatch, ObjectiveJournalReader } from '../ports/objecti
 
 const NO_METADATA = {}
 
-/**
- * The journal entries that complete a goal of `gameconfig/objectives.json` (roadmap item `P8-01`).
- * Each goal kind names one journal event type, and the metadata that the station's journal records
- * write for it (`application/station-journal-records.ts` and `factory-journal-records.ts`):
- *
- * - `rig_reaches_asteroid`: `station.mining.rig.arrived.v1`, whatever the asteroid.
- * - `building_built`: `station.building.construction.completed.v1` with that `building_type`.
- * - `building_upgraded`: `station.building.upgrade.finalize.v1` with a `level` of at least the
- *   goal's, and that `building_type` when the goal names one.
- * - `factory_batch_finished`: `station.factory.batch.finished.v1` with that `blueprint_id`.
- * - `hub_sale`: `station.trade.trip.arrived.v1` with `released_credits` of at least 1, so a trip
- *   that only buys does not count.
- *
- * No goal kind matches a contract entry (decision D30).
- *
- * @example
- * journalEntryMatchOfGoal({ kind: 'building_upgraded', level: 3 })
- * // { eventType: 'station.building.upgrade.finalize.v1', metadataEquals: {},
- * //   metadataAtLeast: { level: 3 } }
- *
- * @param goal A goal of the config.
- * @returns The match the journal read model looks for.
- */
 export function journalEntryMatchOfGoal(goal: DeepReadonly<ObjectiveGoal>): JournalEntryMatch {
   switch (goal.kind) {
     case 'rig_reaches_asteroid':
@@ -63,22 +40,12 @@ export function journalEntryMatchOfGoal(goal: DeepReadonly<ObjectiveGoal>): Jour
   }
 }
 
-/** What `readObjectiveProgress` needs. */
 interface ObjectiveProgressDeps {
   readonly journal: ObjectiveJournalReader
-  /** The objectives of `gameconfig/objectives.json`, in the order of the file. */
   readonly objectives: DeepReadonly<ObjectiveDefinition[]>
 }
 
-/**
- * `GET /v1/objectives` for one player: every objective of the config, in its order, with the
- * instant of the earliest journal entry that completes it. An objective is done whatever the order
- * in which the player did them, and stays done: the journal is never rewritten.
- *
- * @param deps The journal read model and the objectives.
- * @param playerId The caller.
- * @returns The response body.
- */
+/** The instant of an objective is that of the earliest journal entry that completes it. */
 export async function readObjectiveProgress(
   deps: ObjectiveProgressDeps,
   playerId: string,

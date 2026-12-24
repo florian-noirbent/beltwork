@@ -32,68 +32,27 @@ import {
 import { tradeTripCommittedJournalRecord } from './trade-journal.js'
 import { toTradeTripResponse } from './trade-responses.js'
 
-/** What `commitTradeTripForPlayer` needs beside the settle ports and the key store. */
 type CommitTradeTripDeps<TTx> = IdempotentSettleDeps<TTx> & {
   readonly hubRepository: HubRepository<TTx>
   readonly ledger: Pick<Ledger<TTx>, 'findPlayerAccounts'>
   readonly config: TradeConfig
-  /** Gives the id of a new trip, a UUID. */
   readonly newTripId: () => string
-  /**
-   * Called once for each trip this call committed, after its transaction committed: never for a
-   * refused trip or for a replayed idempotency key.
-   */
+  /** Called after the transaction committed, never for a refused trip or a replayed key. */
   readonly observeCommittedTrip: (trip: HubTradeTrip) => void
 }
 
-/** A trip commit request. */
 type CommitTradeTripInput = {
   readonly playerId: string
-  /** The instant of the commit, the clock time read once for the request. */
   readonly effectiveAt: number
   readonly hubId: string
-  /**
-   * The lines, each with its `limitTotalCredits`, each commodity at most once. A delivery line
-   * refuses the trip with `trip_mixed_destination`.
-   */
+  /** Each commodity at most once. */
   readonly lines: readonly TripLine[]
   readonly idempotency: IdempotentRequest<TradeTripCommitResponse> | null
 }
 
 /**
- * `POST /v1/trade/trips` to a hub: commits a trip to a hub, in one transaction, in the order of
- * ADR-0009, section 8 and the lock order of ADR-0003. A request with a delivery line is refused
- * with `trip_mixed_destination` before anything is read (ADR-0011, section 7). Then it:
- *
- * 1. locks the player's station and settles it to the clock time (the settle sequence, with the
- *    idempotency key checked under the station lock, `settleStationOfPlayerIdempotently`);
- * 2. checks the settled station (`tradeTripStationRefusal`): Trade Dock, free freighter, cargo per
- *    leg, inventory and storage;
- * 3. locks the hub row (`HubRepository.lockHub`);
- * 4. reads the hub's commodity rows, in a statement that starts after the lock was granted, so it
- *    sees the stock the previous holder committed, and prices every line (`quoteTrip`, with the
- *    commission rate of the station's Trade Dock level and its floor): the commodity must be
- *    traded, the stock limits must hold, no sale may pay nothing and no line may be worse than its limit;
- * 5. adds the trip to the station (`commitTradeTrip`, which checks the wallet), and the settle
- *    saves it: the goods sold leave the inventory, the trip and its lines are inserted and the
- *    ledger transaction of the commit is posted (`StationRepository.save`), and the wake row moves
- *    to the trip's arrival when that is the station's wake instant (`nextWakeAt`: the arrival is
- *    a change of a term that is not quiet);
- * 6. then, still under both locks, stores each commodity's new stock, appends one `hub_trades` row
- *    per line, dated at the commit, and writes the journal row of the commit.
- *
- * A refusal at any step throws, and the transaction rolls back with the settle: no row changes, and
- * the key is not stored. The price of each line is final at commit (D19): the stock moves now, so
- * the next quote or commit at this hub, by anyone, is priced on it, long before the freighter
- * arrives. A request repeated with the same key answers with the stored response of the first, and
- * commits nothing.
- *
- * @param deps Ports, config and the metrics callback.
- * @param input Player, instant, hub, lines and idempotency key.
- * @returns The trip as committed and the balances after the commit.
- * @throws TradeError `trip_mixed_destination`, `hub_not_found`, `station_not_found`, `wallet_not_found` (a player created
- *   before the ledger), a refusal of the station or of the wallet, or `commodity_not_traded`;
- *   ApiError `hub_stock_limit`, `zero_proceeds` or `price_moved` with their details; `IdempotencyKeyReusedError`.
+ * Commits a trip to a hub in one transaction, in the order of ADR-0009, section 8. The stock moves
+ * at the commit, so the next trade at this hub is priced on it long before the freighter arrives.
  */
 export async function commitTradeTripForPlayer<TTx>(
   deps: CommitTradeTripDeps<TTx>,
@@ -137,7 +96,7 @@ export async function commitTradeTripForPlayer<TTx>(
   return response
 }
 
-/** The trip a command committed and the quote it was priced with, kept for the writes after the settle. */
+/** Kept for the writes after the settle. */
 type Commit = { readonly trip: HubTradeTrip; readonly quote: TripQuote }
 
 function commitHolder() {
@@ -157,9 +116,8 @@ function commitHolder() {
 }
 
 /**
- * Steps 2 to 4 of the commit, in the settle's transaction: the checks of the station, then the hub
- * lock, the hub's stocks and the prices. It writes nothing; the command it returns decides, and
- * throws the first refusal.
+ * The checks of the station, then the hub lock, the stocks and the prices. It writes nothing. A
+ * refusal is returned as a command that throws it.
  */
 function prepareTripCommit<TTx>(
   deps: CommitTradeTripDeps<TTx>,
@@ -207,14 +165,14 @@ function prepareTripCommit<TTx>(
   }
 }
 
-/** A command that refuses: the settle records it as rejected and rolls back. */
+/** The settle records it as rejected and rolls back. */
 function refuse(error: Error): StationCommand {
   return () => {
     throw error
   }
 }
 
-/** Step 6: the new stock of each commodity and one `hub_trades` row per line, under the hub lock. */
+/** Runs under the hub lock. */
 async function writeHubTrades<TTx>(
   hubRepository: HubRepository<TTx>,
   tx: TTx,

@@ -112,12 +112,6 @@ function encodeJournalCursor(cursor: JournalEventsCursor): string {
   ).toString('base64url')
 }
 
-/**
- * Decodes a cursor made by `encodeJournalCursor`.
- *
- * @param rawCursor Cursor sent by the client.
- * @returns The cursor, or `null` when it is not one `encodeJournalCursor` could have made.
- */
 export function decodeJournalCursor(rawCursor: string): JournalEventsCursor | null {
   let payload: unknown
 
@@ -162,10 +156,7 @@ function resolveJournalDateRangeStart(dateRange: JournalDateRange, now: Date): D
   return new Date(now.getTime() - durationMs)
 }
 
-/**
- * The journal event types that the away summary adds up (roadmap item `P8-02`). Each is a type of
- * the journal event type registry, so a renamed type fails the typecheck here.
- */
+/** The journal event types that the away summary adds up. */
 const AWAY_EVENT_TYPES = {
   rigReturned: 'station.mining.rig.returned.v1',
   constructionCompleted: 'station.building.construction.completed.v1',
@@ -177,32 +168,18 @@ const AWAY_EVENT_TYPES = {
   cyclerMet: 'station.contract.reward.received.v1',
 } as const satisfies Record<string, JournalEventType>
 
-/** An absence: after `since`, the player's last connection before it, and up to `until`. */
+/** After `since`, up to and including `until`. */
 type AwayPeriod = {
   readonly since: Date
   readonly until: Date
 }
 
-/** What `summariseJournalPeriod` adds up: the journal part of an away summary. */
 type JournalPeriodSummary = Omit<AwaySummary, 'since' | 'until' | 'contracts'>
 
 /**
- * `GET /v1/journal/away-summary`: the "While you were away" summary waiting for the player
- * (roadmap item `P8-02`), or `null` when none is waiting.
- *
- * A summary waits while `players.away_since` is set: the authentication step sets it when a
- * request comes more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` after the player's last connection
- * (`recordPlayerConnection`), and `markAwaySummarySeen` clears it. Before it reads, the route
- * settles the player's station up to the clock's time, as `GET /v1/station` does, so the entries
- * of changes that came due during the absence and that no wake event has written yet are in the
- * journal. It then reads, in one transaction, the journal entries dated after `away_since` and at
- * or before that time (`summariseJournalPeriod`) and the contracts the player delivered to whose
- * week closed in the same period (`readClosedContractResults`). Reading changes nothing: the summary
- * waits until the client marks it seen.
- *
- * @param services App services.
- * @param playerId The player.
- * @returns The summary, or `{ summary: null }`.
+ * `null` when no summary is waiting. A summary waits from a return after an absence
+ * (`recordPlayerConnection`) until `markAwaySummarySeen`. The station is settled first, so the
+ * journal holds the changes that no wake event has written yet.
  */
 export async function getAwaySummaryForPlayer(
   services: AppServices,
@@ -236,17 +213,7 @@ export async function getAwaySummaryForPlayer(
   }))
 }
 
-/**
- * `POST /v1/journal/away-summary/seen`: clears the waiting summary, so it is shown once per
- * return. Only the summary of the given `since` is cleared: a request that arrives after the
- * player left and came back again leaves the newer one waiting. Sending it twice is harmless, so
- * the route needs no idempotency key.
- *
- * @param services App services.
- * @param playerId The player.
- * @param since The `since` of the summary the client showed.
- * @returns Whether a waiting summary was cleared.
- */
+/** Clears only the summary of the given `since`, so a late request leaves a newer one waiting. */
 export async function markAwaySummarySeen(
   services: AppServices,
   playerId: string,
@@ -261,27 +228,9 @@ export async function markAwaySummarySeen(
 }
 
 /**
- * Adds up a player's journal entries dated after `period.since` and at or before `period.until`,
- * from the metadata that the settle sequence and the trip commits store with each entry:
- *
- * - `resources_mined`: the `resources` of each mining rig that came home;
- * - `buildings_completed`: the highest level each building type reached, a construction being
- *   level 1;
- * - `factory_batches`: per blueprint, the batches that finished and their `cycles_completed`;
- * - `hub_trips`: the freighters that reached a hub and the `released_credits` of their sales, and
- *   the `resources` of the freighters that came home from one;
- * - `deliveries`: the freighters that met the cycler and their `reward_credits`, and the `lines` of
- *   the commits of those same trips (matched by `trip_id`, whenever the commit was), which hold the
- *   goods delivered;
- * - `warnings`: the number of `warning` entries and the newest `AWAY_SUMMARY_WARNING_LIMIT`.
- *
- * Production that is not a finished batch writes no entry (ADR-0006), so it is not counted. An
- * entry whose metadata lacks a field (an older row) adds nothing for it.
- *
- * @param tx Transaction of the caller.
- * @param playerId The player.
- * @param period The absence.
- * @returns The journal part of the summary, every list sorted by its key.
+ * Adds up the player's journal entries from their metadata. An entry that lacks a field (an older
+ * row) adds nothing for it. The goods of a delivery come from the entry of its commit, matched by
+ * `trip_id`, whenever the commit was.
  */
 async function summariseJournalPeriod(
   tx: Tx,
@@ -433,16 +382,8 @@ async function summariseJournalPeriod(
 }
 
 /**
- * The final results of the contracts a player delivered to whose week closed after `period.since`
- * and at or before `period.until`, read from the contract rows: a contract's close writes nothing
- * to a station's journal, because that would be a write from outside the station. A closed week
- * takes no delivery, so the rows are final and are read without a lock.
- *
- * @param tx Transaction of the caller.
- * @param repository The contract reads.
- * @param playerId The player.
- * @param period The absence.
- * @returns One result per contract, in the order of the close, then of the hub and the resource.
+ * Read from the contract rows, since the close of a contract writes nothing to a journal. A closed
+ * week takes no delivery, so the rows are final and need no lock.
  */
 async function readClosedContractResults<TTx>(
   tx: TTx,
@@ -478,13 +419,7 @@ async function readClosedContractResults<TTx>(
   return results
 }
 
-/**
- * A JSON value as an array for `jsonb_array_elements`: the value itself when it is an array, and an
- * empty array otherwise (a missing key, or an older row).
- *
- * @param value The JSON value.
- * @returns SQL of a `jsonb` array.
- */
+/** An empty array when the value is not an array (a missing key, or an older row). */
 function jsonArray(value: SQL): SQL {
   return sql`case when jsonb_typeof(${value}) = 'array' then ${value} else '[]'::jsonb end`
 }

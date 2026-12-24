@@ -71,7 +71,6 @@ describe('startMetricsServer', () => {
     const { url } = await start('scrape-token')
     const { port } = new URL(url)
 
-    // `fetch` normalises its URL, so the raw request line is written to a socket.
     const answer = await new Promise<string>((resolve, reject) => {
       const socket = connect(Number(port), '127.0.0.1', () => {
         socket.write('GET // HTTP/1.1\r\nHost: metrics\r\nConnection: close\r\n\r\n')

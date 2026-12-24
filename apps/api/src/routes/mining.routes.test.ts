@@ -43,8 +43,8 @@ async function selectJournalEntries(): Promise<JournalEntryRow[]> {
 }
 
 /**
- * The due times of the queued `station.wake.v1` rows. Mining ends its phases in the station
- * simulation (roadmap item `P5-09`), so a station's next phase end is the due time of its wake row.
+ * The station simulation ends the phases of a rig, so its next phase end is the due time of the
+ * wake row.
  */
 async function selectWakeDueTimes(): Promise<number[]> {
   const queryResult = await pool.query<{ due_at: Date }>(
@@ -54,8 +54,8 @@ async function selectWakeDueTimes(): Promise<number[]> {
 }
 
 /**
- * The instant at which the reactor of the only station runs dry: its water and consumption
- * remainder burned at 2 millionths of a unit per millisecond from `last_simulated_at`.
+ * The water and the consumption remainder burn at 2 millionths of a unit per millisecond from
+ * `last_simulated_at`.
  */
 async function reactorDryAt(): Promise<number> {
   const queryResult = await pool.query<{ last_simulated_at: Date; fuel: string }>(
@@ -70,7 +70,6 @@ async function reactorDryAt(): Promise<number> {
   return row.last_simulated_at.getTime() + Math.ceil(Number(row.fuel) / 2)
 }
 
-/** Counts the queued events of the three mining event types that nothing schedules any more. */
 async function countOldMiningEvents(): Promise<number> {
   const queryResult = await pool.query<{ count: number }>(
     `select count(*)::integer as count from domain_events where event_type like 'station.mining.%'`,
@@ -78,10 +77,6 @@ async function countOldMiningEvents(): Promise<number> {
   return queryResult.rows[0]?.count ?? 0
 }
 
-/**
- * Records the scan of an asteroid by the player of a session (`recordScan`), which a launch needs
- * (decision D18).
- */
 async function recordPlayerScan(app: FastifyInstance, cookie: string, asteroidId: string) {
   await recordScan(await readTestStationId(app, cookie), asteroidId)
 }
@@ -622,10 +617,8 @@ describe('mining routes', () => {
       // The launch reserved the cargo and the recall gave it back; the scan saw both.
       expect(scanAfterRecall?.remainingUnits).toBe(600)
 
-      // No rig of the station is out any more: it changes next when the reactor has burned its
-      // water, at 2 millionths of a unit per millisecond (P4-03, rate of P7-12). The burn is quiet
-      // (roadmap item P3-08) and writes the warning of the dry water (P4-07), so a read names that
-      // instant as its next change and the one wake row waits for it, none for the recalled rig.
+      // No rig is out any more: the station changes next when its reactor has burned its water,
+      // whose warning a wake writes.
       const afterRecall = await app.inject({
         method: 'GET',
         url: '/v1/station',
@@ -956,8 +949,8 @@ describe('mining routes', () => {
         description: 'Mining rig arrived at destination',
       })
 
-      // The wake settled the station at its due time, the arrival, and moved to the next phase end,
-      // the return 100 seconds later (the asteroid lies on the station), which is due too.
+      // The wake settled the station at the arrival and moved to the return 100 seconds later,
+      // which is due too.
       expect(await selectWakeDueTimes()).toHaveLength(1)
       await processDueDomainEventsOnce(services)
 
@@ -999,8 +992,8 @@ describe('mining routes', () => {
       expect(scanAfterMining?.remainingUnits).toBe(0)
 
       // One event row is left: the station's next change is the instant its reactor runs dry of
-      // water, which is quiet (roadmap item P3-08) but lies beyond the wake look-ahead
-      // (`wakeWindowEnd`), so the station's wake waits for it.
+      // water, which is quiet but lies beyond the wake look-ahead (`wakeWindowEnd`), so the
+      // station's wake waits for it.
       const eventsResult = await pool.query<{ event_type: string }>(
         'select event_type from domain_events',
       )

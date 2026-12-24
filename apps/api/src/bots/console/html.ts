@@ -1,9 +1,9 @@
-/** A piece of HTML that is safe to send: built by `html`, or escaped. */
+/** Built by `html`, or escaped. */
 export class Html {
   constructor(readonly text: string) {}
 }
 
-/** What an `html` template takes: text is escaped, `Html` is kept, lists are joined. */
+/** Text is escaped, `Html` is kept, lists are joined. */
 export type HtmlValue = Html | string | number | null | readonly Html[]
 
 const ENTITIES: Readonly<Record<string, string>> = {
@@ -28,8 +28,8 @@ function render(value: HtmlValue): string {
 }
 
 /**
- * Template tag that escapes every value put into it. The console shows prompts, model answers and
- * chat of players, so nothing reaches a page without it.
+ * Escapes every value. The console shows prompts and chat of players, so nothing reaches a page
+ * without it.
  */
 export function html(strings: TemplateStringsArray, ...values: readonly HtmlValue[]): Html {
   return new Html(

@@ -3,7 +3,6 @@ import type { factoryJobs } from '../db/schema.js'
 
 type FactoryJobRow = typeof factoryJobs.$inferSelect
 
-/** The columns of a `factory_jobs` row that store the job itself, without its keys and dates. */
 export type FactoryJobColumns = Pick<
   FactoryJobRow,
   | 'blueprintKey'
@@ -17,7 +16,7 @@ export type FactoryJobColumns = Pick<
   | 'outputRemainder'
 >
 
-/** Orders remainder entries by resource key, so a row and a map list them alike. */
+/** So that a row and a map list the entries alike. */
 function byResourceKey([a]: [string, number], [b]: [string, number]): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
@@ -29,16 +28,7 @@ function invalidRow(buildingId: string, message: string): DomainError<'invalid_s
   )
 }
 
-/**
- * Turns the columns of a `factory_jobs` row into the job of a building. The checks of the table
- * make every branch that throws unreachable; they are kept so that the types need no assertion.
- *
- * @param buildingId Building of the job, for the error message.
- * @param row Stored job.
- * @returns The job: `running` with its cycle, `blocked` with its reason, or `completed`.
- * @throws DomainError `invalid_station_state` when a running job lacks a cycle column or a blocked
- *   job its reason.
- */
+/** The checks of the table make every branch that throws unreachable. */
 export function factoryJobFromRow(buildingId: string, row: FactoryJobColumns): FactoryJob {
   const fields = {
     blueprintId: row.blueprintKey,
@@ -73,14 +63,8 @@ export function factoryJobFromRow(buildingId: string, row: FactoryJobColumns): F
 }
 
 /**
- * Turns the job of a building into the columns of its `factory_jobs` row. The cycle columns are
- * set for a `running` job only, and `blocked_reason` for a `blocked` job only, as the checks of the
- * table require. The remainders are written as a JSON object in ascending key order.
- *
- * @param buildingId Building of the job, for the error message.
- * @param job A job of a state that `assertStationState` accepted.
- * @returns The columns.
- * @throws DomainError `invalid_station_state` for a `pending` job, which is never stored.
+ * The cycle columns are set for a `running` job only, and `blocked_reason` for a `blocked` job
+ * only.
  */
 export function factoryJobToColumns(buildingId: string, job: FactoryJob): FactoryJobColumns {
   if (job.status === 'pending') {
@@ -103,13 +87,6 @@ export function factoryJobToColumns(buildingId: string, job: FactoryJob): Factor
   }
 }
 
-/**
- * Checks whether two jobs of one building store the same columns.
- *
- * @param before Job as loaded.
- * @param after Job to store.
- * @returns `true` when the rows of both jobs would be equal.
- */
 export function factoryJobsEqual(before: FactoryJob, after: FactoryJob): boolean {
   if (
     before.status !== after.status ||

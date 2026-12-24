@@ -15,22 +15,19 @@ import { finishSession, saveBotState, type DueBot } from './bot-store.js'
 import { botRemoteAddress, createInjectedGameApi } from './game-api.js'
 import { createSessionTimer } from './session-timer.js'
 
-/** What the bots process works with. */
 export type BotsDeps = {
   readonly services: AppServices
-  /** The API's server, which need not listen: the bots' requests are injected into it. */
+  /** It need not listen. */
   readonly app: Pick<FastifyInstance, 'inject'>
   readonly config: BotsConfig
   readonly metrics: BotMetrics
   /** `null` when no model is configured. */
   readonly model: LanguageModel | null
   readonly takeAiCall: TakeAiCall
-  /** `runBotSession` of `@beltwork/bots`, or a stand-in in tests. */
   readonly runSession: (input: BotSessionInput) => Promise<BotSessionResult>
   readonly random: Random01
 }
 
-/** A session that has its row in `bot_sessions`. */
 type StartedSession = {
   readonly id: string
   readonly bot: DueBot
@@ -39,20 +36,11 @@ type StartedSession = {
   readonly plannedEndAt: Date
 }
 
-/** Longest error text kept in `bot_sessions.error`. */
 const MAX_ERROR_LENGTH = 1000
 
 /**
- * Plays one started session to its end and stores the outcome: signs the bot in, runs the
- * behaviour with the ports of this process, and writes the bot's state and the session's status.
- *
- * It never throws. An error of the behaviour ends the session as `failed`, and the state is then
- * the last one that the behaviour saved. When the outcome cannot be stored, the row stays
- * `running` until `interruptAbandonedSessions` marks it.
- *
- * @param deps What the bots process works with.
- * @param session The session.
- * @param stop Aborts when the session must end early.
+ * Plays one started session and stores the outcome. It never throws. When the outcome cannot be
+ * stored, the row stays `running` until `interruptAbandonedSessions` marks it.
  */
 export async function playSession(
   deps: BotsDeps,

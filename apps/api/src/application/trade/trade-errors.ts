@@ -14,16 +14,7 @@ import {
 } from '@beltwork/domain'
 import { ApiError } from '../../errors/api-error.js'
 
-/**
- * The refusals of the trade routes (`POST /v1/hubs/:hubId/quotes`, `POST /v1/trade/trips`,
- * `GET /v1/trade/trips`, and `GET /v1/hubs/:hubId/commodities/:resource/history` for its
- * `hub_not_found` and `commodity_not_traded`) as `ApiError`s, which the error handler answers
- * with their code. The domain says why a trip is refused (`tradeTripStationRefusal`,
- * `quoteTrip`, `commitTradeTrip`); this module turns its refusal into the envelope of the route
- * contract.
- */
-
-/** A code of the trade routes that is sent without `details`. */
+/** Sent without `details`. */
 type PlainTradeErrorCode =
   | 'station_not_found'
   | 'hub_not_found'
@@ -37,34 +28,14 @@ type PlainTradeErrorCode =
   | 'storage_full'
   | 'trip_mixed_destination'
 
-/** Failure of a trade route without details, answered by the error handler with its code. */
 export class TradeError extends ApiError<PlainTradeErrorCode> {}
 
-/**
- * The error of a refusal of the station or of the wallet (`commitTradeTrip`). These codes carry
- * no details: the station's inventory and balances are the player's own, which the client reads.
- *
- * @param refusal The refusal.
- * @returns The error to throw.
- */
+/** No details: the client reads the station's inventory and balances itself. */
 export function commitRefusalError(refusal: TradeTripCommitRefusal): TradeError {
   return new TradeError(refusal.code)
 }
 
-/**
- * The error of a refusal of the hub (`quoteTrip`): `commodity_not_traded`; `hub_stock_limit` with
- * one detail per refused line (its index in the request and the largest quantity of its side that
- * fits); `zero_proceeds` with one
- * detail per sale line that would pay nothing; or `price_moved` with one detail per line of the
- * trip (its fresh price, and whether it is worse than the line's limit).
- *
- * @param refusal The refusal.
- * @param lines The lines of the request, in its order, for the paths of the details.
- * @returns The error to throw.
- * @throws Error for `trip_mixed_destination`: the trip commit refuses a delivery line before it
- *   quotes (`requireTradeLines`), and the quote's request schema has none, so the domain cannot
- *   return it here.
- */
+/** The details name each line by its index in the request. */
 export function hubRefusalError(refusal: TripRefusal, lines: readonly TradeLine[]): ApiError {
   switch (refusal.code) {
     case 'commodity_not_traded':
@@ -107,7 +78,6 @@ export function hubRefusalError(refusal: TripRefusal, lines: readonly TradeLine[
   }
 }
 
-/** The detail of one line of a `price_moved` refusal; `moved` is the domain's verdict. */
 function priceMovedDetail(
   quoted: QuotedTradeLine,
   lines: readonly TradeLine[],
@@ -130,19 +100,11 @@ function priceMovedDetail(
   }
 }
 
-/** The index of a resource's line in the request; each resource has one line. */
 function lineIndex(lines: readonly TradeLine[], resourceId: string): number {
   return lines.findIndex((line) => line.resourceId === resourceId)
 }
 
-/**
- * The trade lines of a trip to a hub, or the refusal of a request that mixes in a delivery line
- * (ADR-0011, section 7). It runs before anything is read, so the refusal changes no row.
- *
- * @param lines The request's lines.
- * @returns The trade lines, in the request's order.
- * @throws TradeError `trip_mixed_destination` when a line is a delivery.
- */
+/** Runs before anything is read, so the refusal changes no row. */
 export function requireTradeLines(lines: readonly TripLine[]): TradeLine[] {
   const trades = lines.filter((line): line is TradeLine => !isDeliveryLine(line))
   if (trades.length !== lines.length) {

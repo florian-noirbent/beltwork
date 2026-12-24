@@ -14,7 +14,6 @@ const settings: LiveUpdateStreamsSettings = {
   heartbeatMs: 1_000,
 }
 
-/** A source of updates driven by the test. */
 function createFakeSource() {
   let handlers: LiveUpdateHandlers | null = null
   const source = {
@@ -36,7 +35,6 @@ function createFakeSource() {
   }
 }
 
-/** A response body that records what is written to it. */
 function createSink() {
   const messages: string[] = []
   let ended = false
@@ -62,11 +60,7 @@ let fake: ReturnType<typeof createFakeSource>
 let streams: LiveUpdateStreams
 const logger = createTestLogger()
 
-/**
- * Opens a stream of a player whose session stays valid unless `isAuthorized` says otherwise.
- *
- * @returns The sink and the result of `open`.
- */
+/** The session stays valid unless `isAuthorized` says otherwise. */
 async function openStream(
   playerId: string,
   isAuthorized: OpenStreamRequest['isAuthorized'] = () => Promise.resolve(true),

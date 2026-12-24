@@ -22,7 +22,7 @@ describe('buildServer', () => {
   })
 
   /**
-   * The two documented exceptions to the error envelope that come from CORS (docs/route.md,
+   * The two documented exceptions to the error envelope that come from CORS (`docs/route.md`,
    * section 3.2). These tests fail if they change, so the documentation can be updated.
    */
   describe('CORS', () => {

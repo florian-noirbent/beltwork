@@ -14,9 +14,8 @@ import { buildTestServerWithServices } from '../test/testServer.js'
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
 /**
- * The mining rate of roadmap item `P5-02` through the routes: the station snapshot shows the
- * docks' rate, the map shows the asteroid's yield multiplier, and a launch stores their product on
- * the operation, which then times the mining phase whatever happens to the docks.
+ * A launch stores the product of the docks' rate and the asteroid's yield multiplier, which then
+ * times the mining phase whatever happens to the docks.
  */
 describe.runIf(runDbTests)('mining rate', () => {
   it('stores the docks rate times the yield multiplier shown on the map, and keeps it through an upgrade', async () => {

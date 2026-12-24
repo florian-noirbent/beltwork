@@ -3,32 +3,18 @@ import { fileURLToPath } from 'node:url'
 
 const apiRoot = fileURLToPath(new URL('../..', import.meta.url))
 
-/** How a process ended, and everything it wrote. */
 export type ProcessResult = { code: number | null; stdout: string; stderr: string }
 
-/** A running entry point of the API workspace. */
 export type EntryPointProcess = {
-  /** Standard output and standard error so far, in the order they arrived. */
+  /** Standard output and standard error in the order they arrived. */
   output: () => string
-  /**
-   * Resolves once the output contains `text`. Rejects if the process exits first or `timeoutMs`
-   * passes.
-   */
+  /** Rejects if the process exits first or `timeoutMs` passes. */
   waitForOutput: (text: string, timeoutMs?: number) => Promise<void>
-  /** Sends a signal, such as `SIGTERM`. */
   kill: (signal: NodeJS.Signals) => void
-  /** Resolves when the process exits. */
   exited: Promise<ProcessResult>
 }
 
-/**
- * Starts an entry point of the API workspace (`src/index.ts` or `src/worker.ts`) as a child
- * process, on the TypeScript sources through tsx, as `npm run dev` does without the watcher.
- *
- * @param entry Path of the entry point, relative to `apps/api`.
- * @param env Variables added to this process's environment.
- * @returns The running process.
- */
+/** `src/index.ts` or `src/worker.ts`, as a child process on the TypeScript sources through tsx. */
 export function startEntryPoint(entry: string, env: NodeJS.ProcessEnv): EntryPointProcess {
   const child = spawn(
     process.execPath,

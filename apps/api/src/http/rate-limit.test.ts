@@ -10,11 +10,6 @@ const open = { method: 'GET', path: '/open' } as const
 
 let app: FastifyInstance | undefined
 
-/**
- * Fastify instance with `/limited-a` and `/limited-b/:id` on the `auth` budget of `max` requests
- * per minute, `/traded` on the `trade` budget of `tradeMax`, and `/open` not limited. The plugin
- * is registered without `await`, then the routes, as in `buildServer`.
- */
 function buildLimitedApp(max: number, tradeMax = 10): FastifyInstance {
   app = Fastify()
   void app.register(rateLimitPlugin, {

@@ -1,10 +1,9 @@
 import type { Random01 } from '@beltwork/bots'
 import type { BotsConfig } from '@beltwork/game-config'
 
-/** The state of the world that the population plan depends on, all read from the database. */
 export type PopulationState = {
   readonly now: Date
-  /** Real players, guests included, with a connection in the last 24 hours. */
+  /** In the last 24 hours, guests included. */
   readonly realActivePlayers: number
   readonly activeBots: number
   /**
@@ -14,29 +13,18 @@ export type PopulationState = {
   readonly lastReplacementAt: Date | null
 }
 
-/** What one run of the population loop does. */
 type PopulationPlan = {
-  /** How many active bots the world needs now. */
   readonly target: number
   readonly create: number
-  /** Bots to retire because real players joined. */
+  /** Because real players joined. */
   readonly retireSurplus: number
-  /** Bots to retire for the daily replacement. */
   readonly replace: number
 }
 
 /**
- * How many active bots the world needs: enough that the bots expected to play on a day fill the gap
- * between the real players and the floor. A bot skips some days (`skip_day_permille`), so it counts
- * for the share of days on which its profile plays, averaged over the profiles by their weight: a
- * gap of 50 with a tenth of the days skipped needs 56 active bots.
- *
- * The count is of the active bots and not of the bots seen today, because the bots seen today are
- * few in the morning and would call for more bots every night.
- *
- * @param config `bots.json`.
- * @param realActivePlayers Real players seen in the last 24 hours.
- * @returns The number of active bots, 0 when the real players reach the floor alone.
+ * Enough bots that those expected to play on a day fill the gap to the floor. A bot counts for the
+ * share of days on which its profile plays: a gap of 50 with a tenth of the days skipped needs 56.
+ * It counts active bots, not bots seen today, which would call for more every night.
  */
 export function targetBotCount(
   config: Pick<BotsConfig, 'population' | 'profiles'>,
@@ -52,20 +40,16 @@ export function targetBotCount(
   return playedPermille === 0 ? gap : Math.ceil((gap * 1000) / playedPermille)
 }
 
-/** A replacement closer than this to the last one is left out, so that a restart repeats none. */
+/** So that a restart repeats none. */
 const MIN_TIME_BETWEEN_REPLACEMENTS_MS = 20 * 60 * 60 * 1000
 
 /**
- * Decides how many bots to create and to retire in one run of the population loop, which runs once
- * a day.
+ * Decides how many bots to create and to retire in the daily run.
  *
- * - Below the target, the missing bots are created. Above it by more than `surplus_tolerance`, bots
- *   retire down to that margin, which keeps a daily count that moves by a few players from retiring
- *   and creating stations every day. With a target of 0 there is no margin: every bot retires.
+ * - `surplus_tolerance` keeps a daily count that moves by a few players from retiring and creating
+ *   stations every day. With a target of 0 every bot retires.
  * - `daily_replacement_permille` of the bots that stay are replaced, the fraction of a bot by
  *   chance. The caller creates a new bot for each one that left.
- *
- * @returns What to do now.
  */
 export function planPopulation(
   config: Pick<BotsConfig, 'population' | 'profiles'>,

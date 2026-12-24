@@ -13,10 +13,8 @@ import type { AppServices } from '../types/api.js'
 import { runDueEvents } from '../test/dueEvents.js'
 
 /**
- * Acceptance tests of trade trips in the station settle (roadmap item P6-13, ADR-0009, section 5):
- * with trip rows inserted by the test, as the trip commit of P6-05 writes them, the proceeds
- * reach the wallet at `arrive_at` and the goods the inventory at `return_at`, on the first read or
- * by the wake event, each once, dated at its instant, and the ledger stays balanced.
+ * With trip rows inserted by the test: the proceeds reach the wallet at `arrive_at` and the goods
+ * the inventory at `return_at`, each once, dated at its instant (ADR-0009, section 5).
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -60,7 +58,6 @@ type World = {
   clock: TestClock
 }
 
-/** A server whose agent does not run, with the hubs of the config, at `TEST_CLOCK_START`. */
 async function startWorld(): Promise<World> {
   await clearTestDatabase()
   await bootstrapTestHubs()
@@ -72,7 +69,6 @@ async function startWorld(): Promise<World> {
   return { app, services, clock }
 }
 
-/** A guest with a station and a committed trip launched at `T0`. */
 async function joinWithTrip(world: World): Promise<Player> {
   const startNow = await world.app.inject({ method: 'POST', url: '/v1/session/start-now' })
   const cookie = getSessionCookiePair(startNow.headers['set-cookie'])
@@ -120,7 +116,6 @@ async function water(world: World, player: Player): Promise<number | undefined> 
     .inventory.find((item) => item.resource_key === 'water')?.amount
 }
 
-/** The journal rows of trade trips. */
 async function tripJournal(stationId: string) {
   const result = await pool.query<{ event_type: string; description: string; occurred_at: Date }>(
     `select event_type, description, occurred_at from player_journal_entries
@@ -130,7 +125,7 @@ async function tripJournal(stationId: string) {
   return result.rows
 }
 
-/** The player's ledger entries, oldest first, without ids. */
+/** Oldest first, without ids. */
 async function playerEntries(playerId: string) {
   const result = await pool.query<{
     account: string
@@ -146,7 +141,6 @@ async function playerEntries(playerId: string) {
   return result.rows
 }
 
-/** The station's trade trips with their phase. */
 async function tripPhases(stationId: string): Promise<string[]> {
   const result = await pool.query<{ phase: string }>(
     'select phase from trade_trips where station_id = $1',
@@ -155,10 +149,7 @@ async function tripPhases(stationId: string): Promise<string[]> {
   return result.rows.map((row) => row.phase)
 }
 
-/**
- * Checks that the ledger is balanced: the balances of all accounts sum to zero, and every
- * balance is the sum of its account's entries.
- */
+/** The balances of all accounts sum to zero, and every balance is the sum of its entries. */
 async function expectLedgerBalanced(): Promise<void> {
   const result = await pool.query<{ total: string; mismatched: string }>(
     `select (select coalesce(sum(balance), 0) from accounts)::text as total,

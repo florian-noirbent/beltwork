@@ -47,7 +47,6 @@ async function startServer() {
   return { app, services, clock }
 }
 
-/** Inserts a player who last connected at an instant, with a station at a position. */
 async function seedPlayer(
   name: string,
   position: { x: number; y: number },
@@ -65,7 +64,6 @@ async function seedPlayer(
   return { playerId, stationId: station?.id ?? '' }
 }
 
-/** Starts a player who watches the map, and gives their cookie. */
 async function watcherCookie(app: FastifyInstance): Promise<string> {
   const response = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
   expect(response.json<AuthenticatedSessionResponse>().profile.id).toBeTruthy()

@@ -27,16 +27,13 @@ import type { AppServices } from '../types/api.js'
 import { processDueDomainEventById, processDueDomainEventsOnce } from './domain-events.service.js'
 
 /**
- * Acceptance tests of the haul fixed at launch (roadmap item `P5-08`, ADR-0010) against the
- * database: the outcome of a trip does not depend on when or in which order the worker handles
- * its events, and a recall gives the unmined units back to the asteroid exactly once. The domain's
- * property tests (`transitions.property.test.ts`) check the same rules over random sessions;
- * `station-lock.test.ts` checks two launches at one asteroid at once.
+ * The outcome of a trip does not depend on when or in which order the worker handles its events,
+ * and a recall gives the unmined units back exactly once (ADR-0010).
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** The pending events of the given stations, by due time. */
+/** By due time. */
 async function pendingEvents(stationIds: readonly string[]) {
   const rows = await db
     .select({ id: domainEvents.id, stationId: domainEvents.stationId, dueAt: domainEvents.dueAt })
@@ -46,15 +43,12 @@ async function pendingEvents(stationIds: readonly string[]) {
   return rows.filter((row) => row.stationId !== null && stationIds.includes(row.stationId))
 }
 
-/**
- * The units of a list of inventory rows, water left out: the fusion reactor of a test station
- * burns water while the trip runs, so only the other resources count what a rig brought home.
- */
+/** Without water, which the reactor of the station burns while the trip runs. */
 function unitsWithoutWater(rows: readonly { resourceKey: string; amount: number }[]): number {
   return rows.filter((row) => row.resourceKey !== 'water').reduce((sum, row) => sum + row.amount, 0)
 }
 
-/** The units of a `common_chondrite` cargo of the given size, water left out. */
+/** Without water. */
 function cargoUnitsWithoutWater(cargoUnits: number): number {
   const composition = testAsteroidComposition('common_chondrite')
   return unitsWithoutWater(
@@ -65,7 +59,7 @@ function cargoUnitsWithoutWater(cargoUnits: number): number {
   )
 }
 
-/** What a trip left at one station: its inventory, its journal and its operation's times. */
+/** Its inventory, its journal and its operation's times. */
 async function stationOutcome(stationId: string) {
   const inventory = await db
     .select({ resourceKey: stationInventory.resourceKey, amount: stationInventory.amount })
@@ -93,9 +87,8 @@ async function stationOutcome(stationId: string) {
 }
 
 /**
- * How the worker gets to the events: `onTime` handles each one at its due time, earliest first;
- * `lateReversed` starts a day late and handles the latest due event first each time, so the
- * stations' events interleave in the opposite order.
+ * `lateReversed` starts a day late and handles the latest due event first, so the stations' events
+ * interleave in the opposite order.
  */
 type WorkerPace = 'onTime' | 'lateReversed'
 
@@ -122,8 +115,8 @@ async function drainEvents(
 }
 
 /**
- * Two stations at different distances launch at one asteroid that holds one full cargo and 150
- * units more, and the worker handles every event at the given pace.
+ * The asteroid holds one full cargo and 150 units more. The two stations are at different
+ * distances.
  */
 async function sharedAsteroidTrip(pace: WorkerPace) {
   await clearTestDatabase()

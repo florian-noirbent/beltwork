@@ -13,35 +13,19 @@ import { defaultGameConfigDir, loadGameCatalog } from '@beltwork/game-config/loa
 import { netWorthValuationFromCatalog } from './application/leaderboard/station-net-worth.js'
 import { miningDockRigConfig, type MiningDockRigConfig } from './services/mining-config.service.js'
 
-/**
- * The game config as the API uses it: the catalog, and the settings the API looks up by name,
- * read from it once.
- */
+/** The catalog and the settings the API looks up by name. */
 export type ApiGameConfig = {
-  /** Validated, immutable catalog. */
   catalog: GameCatalog
-  /** Rig speeds, cargo and slot scaling of the mining docks. */
   miningDockRig: MiningDockRigConfig
-  /** The game config that the station simulation reads (`stationRulesFromCatalog`). */
   stationRules: StationRules
-  /** The scanner buildings and their range scaling (`scannerRulesFromCatalog`, decision D18). */
   scannerRules: ScannerRules
-  /** The Trade Dock: its freighter, freighter slots and commission (`tradeDockRulesFromCatalog`). */
   tradeDock: TradeDockRules
-  /**
-   * The base values and building costs that a net worth is counted at
-   * (`netWorthValuationFromCatalog`, ADR-0012, section 2).
-   */
   netWorthValuation: NetWorthValuation
 }
 
 /**
- * Checks that every startup building of `new-station.json` stands in one of the station's slots.
  * The slot count is part of the HTTP contract (`STATION_SLOT_COUNT`), so `@beltwork/game-config`
- * checks only that a slot index is a whole number of at least 1.
- *
- * @param catalog Validated game catalog.
- * @throws GameConfigError listing every startup building whose slot is above the slot count.
+ * cannot check it.
  */
 function assertStartupBuildingSlots(catalog: GameCatalog): void {
   const issues = catalog.config.newStation.startup_buildings.flatMap((building, index) =>
@@ -60,16 +44,7 @@ function assertStartupBuildingSlots(catalog: GameCatalog): void {
   }
 }
 
-/**
- * Builds the game config of the API from a validated catalog: checks that the startup buildings
- * fit the station's slots, reads the settings the API looks up by name and builds the station
- * and scanner rules, so that a config without them fails here instead of on first use.
- *
- * @param catalog Validated game catalog.
- * @returns The catalog, the settings read from it, the station rules and the Trade Dock rules.
- * @throws GameConfigError naming a startup building outside the slots or a missing setting, such
- * as the mining docks rig. A config without a Trade Dock fails its reference checks before.
- */
+/** A catalog that lacks a setting the API needs fails here instead of on first use. */
 export function apiGameConfigFromCatalog(catalog: GameCatalog): ApiGameConfig {
   assertStartupBuildingSlots(catalog)
   const miningDockRig = miningDockRigConfig(catalog)
@@ -83,18 +58,7 @@ export function apiGameConfigFromCatalog(catalog: GameCatalog): ApiGameConfig {
   }
 }
 
-/**
- * Loads the game config for the API: reads and validates `gameconfig/` with
- * `@beltwork/game-config`, then builds the API's view of it (`apiGameConfigFromCatalog`).
- *
- * Called once per process (API boot, CLI scripts). The result is injected through `AppServices`;
- * no module reads the config files or recomputes these settings on its own.
- *
- * @param dir Directory of the config files. Defaults to the repository's `gameconfig/`.
- * @returns The catalog, the settings read from it and the station rules.
- * @throws GameConfigError listing every issue found, a startup building outside the slots, or
- * naming a missing setting such as the mining docks rig.
- */
+/** Called once per process. The result is injected through `AppServices`. */
 export async function loadApiGameConfig(
   dir: string = defaultGameConfigDir(),
 ): Promise<ApiGameConfig> {

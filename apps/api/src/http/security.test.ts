@@ -16,18 +16,12 @@ const productionEnv = parseEnv({
 
 let app: FastifyInstance | undefined
 
-/**
- * Fastify instance with the shared HTTP plugins of `env`, a `GET /probe` and a `POST /probe`.
- *
- * @param env Environment the plugins are registered with.
- * @returns The instance.
- */
+/** Fastify instance with the shared HTTP plugins of `env`, a `GET /probe` and a `POST /probe`. */
 function buildApp(env: Env): FastifyInstance {
   app = Fastify()
   registerHttpPlugins(app, env)
   app.get('/probe', () => ({ ok: true }))
   app.post('/probe', () => ({ ok: true }))
-  // Stands in for the live update stream: only its contract's method and path matter here.
   app.get(apiRoutes.stream.open.path, () => ({ ok: true }))
   return app
 }

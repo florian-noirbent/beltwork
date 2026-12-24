@@ -31,16 +31,14 @@ import type { PopulationState } from './bot-population.js'
 import { withoutNullCharacters } from './storable-text.js'
 
 /**
- * The SQL of the bots process over its own tables (`docs/database.md`, `bot_players`). Every
- * function takes the instant it works at: none reads a clock.
+ * The SQL of the bots process over its own tables. Every function takes the instant it works at:
+ * none reads a clock.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** Why a bot retired (`bot_players.retired_reason`). */
 export type RetirementReason = 'real_players_joined' | 'daily_replacement'
 
-/** An active bot whose session is due. */
 export type DueBot = {
   readonly playerId: string
   readonly displayName: string
@@ -53,7 +51,6 @@ export type DueBot = {
 
 const startOfUtcDay = (at: Date) => new Date(Math.floor(at.getTime() / DAY_MS) * DAY_MS)
 
-/** The condition that a bot has a session in progress. */
 function hasRunningSession(db: Database) {
   return exists(
     db
@@ -64,14 +61,8 @@ function hasRunningSession(db: Database) {
 }
 
 /**
- * Counts the real players active in the last 24 hours: the players without a row in
- * `bot_players`, guests included, whose `last_seen_at` lies after `now` less 24 hours. That column
- * lags a player's last request by at most `LAST_SEEN_THROTTLE_SECONDS`. A rolling day is read
- * rather than the UTC day, which would start every night at no player.
- *
- * @param db Database.
- * @param now The present.
- * @returns The number of players.
+ * Players without a row in `bot_players`, guests included, seen in the last 24 hours. The UTC day
+ * would start every night at no player.
  */
 export async function countRealActivePlayers(db: Database, now: Date): Promise<number> {
   const [row] = await db
@@ -84,13 +75,6 @@ export async function countRealActivePlayers(db: Database, now: Date): Promise<n
   return row?.count ?? 0
 }
 
-/**
- * Reads what the population plan depends on (`planPopulation`).
- *
- * @param db Database.
- * @param now The present.
- * @returns The state of the population.
- */
 export async function readPopulationState(db: Database, now: Date): Promise<PopulationState> {
   const activeBots = await db.$count(botPlayers, eq(botPlayers.status, 'active'))
   const [replaced] = await db
@@ -113,7 +97,6 @@ export async function readPopulationState(db: Database, now: Date): Promise<Popu
   }
 }
 
-/** Counts the active bots of each profile that has any. */
 export async function countActiveBotsByProfile(db: Database): Promise<Map<string, number>> {
   const rows = await db
     .select({ profileId: botPlayers.profileId, count: count() })
@@ -123,7 +106,6 @@ export async function countActiveBotsByProfile(db: Database): Promise<Map<string
   return new Map(rows.map((row) => [row.profileId, row.count]))
 }
 
-/** Lists the active bots whose profile is not one of the given ones. */
 export async function findBotsWithoutProfile(
   db: Database,
   profileIds: readonly string[],
@@ -135,7 +117,7 @@ export async function findBotsWithoutProfile(
   return rows.map((row) => row.playerId)
 }
 
-/** Lists the active bots without a station: a crash cut their creation short. */
+/** A crash cut their creation short. */
 export async function findBotsWithoutStation(db: Database): Promise<string[]> {
   const rows = await db
     .select({ playerId: botPlayers.playerId })
@@ -145,14 +127,7 @@ export async function findBotsWithoutStation(db: Database): Promise<string[]> {
   return rows.map((row) => row.playerId)
 }
 
-/**
- * Lists the bots that may retire now: active, with no session in progress. A bot in a session can
- * be drawn by a later run, once the session is over.
- *
- * @param db Database.
- * @param createdBefore Only bots created before this instant, when given.
- * @returns Their player ids.
- */
+/** Not in a session. A later run can draw such a bot. */
 export async function findRetirableBots(db: Database, createdBefore?: Date): Promise<string[]> {
   const rows = await db
     .select({ playerId: botPlayers.playerId })
@@ -168,14 +143,8 @@ export async function findRetirableBots(db: Database, createdBefore?: Date): Pro
 }
 
 /**
- * Retires a bot and revokes its sessions, in one transaction. Its station and its row in
- * `bot_players` stay, so it is still told apart from the real players.
- *
- * @param db Database.
- * @param playerId The bot.
- * @param reason Why.
- * @param now The present.
- * @returns `false` when it was retired already or is in a session.
+ * Also revokes its sessions. The rows of the bot stay, so it is still told apart from the real
+ * players.
  */
 export function retireBot(
   db: Database,
@@ -212,13 +181,6 @@ export function retireBot(
   })
 }
 
-/**
- * Lists the active bots whose next session was due before an instant, or that have none planned.
- *
- * @param db Database.
- * @param dueBefore The instant.
- * @returns Their ids and profiles.
- */
 export function findOverdueBots(
   db: Database,
   dueBefore: Date,
@@ -234,7 +196,6 @@ export function findOverdueBots(
     )
 }
 
-/** Stores the plan of a bot's next session. */
 export async function saveNextSession(
   db: Database,
   playerId: string,
@@ -246,7 +207,6 @@ export async function saveNextSession(
     .where(and(eq(botPlayers.playerId, playerId), eq(botPlayers.status, 'active')))
 }
 
-/** Gives a bot another profile. */
 export async function saveProfile(
   db: Database,
   playerId: string,
@@ -255,14 +215,7 @@ export async function saveProfile(
   await db.update(botPlayers).set({ profileId }).where(eq(botPlayers.playerId, playerId))
 }
 
-/**
- * Lists the active bots with a station whose session is due and not running, the longest due first.
- *
- * @param db Database.
- * @param now The present.
- * @param limit Most bots to return.
- * @returns What their sessions need.
- */
+/** The longest due first. */
 export async function findDueBots(db: Database, now: Date, limit: number): Promise<DueBot[]> {
   const rows = await db
     .select({
@@ -295,7 +248,6 @@ export async function findDueBots(db: Database, now: Date, limit: number): Promi
   }))
 }
 
-/** Counts the sessions a bot has started on the UTC day of an instant. */
 export async function countSessionsOfDay(
   db: Database,
   playerId: string,
@@ -308,23 +260,17 @@ export async function countSessionsOfDay(
   return row?.count ?? 0
 }
 
-/** What `claimSession` writes. */
 type SessionClaim = {
   readonly bot: Pick<DueBot, 'playerId' | 'nextSessionAt'>
   readonly startedAt: Date
   readonly plannedEndAt: Date
-  /** The session after this one, stored now so that a crash loses no plan. */
+  /** Stored now, so that a crash loses no plan. */
   readonly next: { readonly startsAt: Date; readonly minutes: number }
 }
 
 /**
- * Starts a session, in one transaction: moves the bot's next session on, only while it is still the
- * one that was read, and inserts the running session. Two processes can therefore never both start
- * the same session, even while a lost leader has not noticed yet.
- *
- * @param db Database.
- * @param claim The bot, the times and the next plan.
- * @returns The session id, or `null` when the session was taken or the bot retired.
+ * Moves the bot's next session on only while it is still the one that was read, so two processes
+ * can never both start the same session.
  */
 export function claimSession(db: Database, claim: SessionClaim): Promise<string | null> {
   return db.transaction(async (tx) => {
@@ -335,7 +281,7 @@ export function claimSession(db: Database, claim: SessionClaim): Promise<string 
         and(
           eq(botPlayers.playerId, claim.bot.playerId),
           eq(botPlayers.status, 'active'),
-          // To the millisecond: a `Date` does not hold the microseconds a hand-written row can.
+          // A `Date` does not hold the microseconds that a hand-written row can.
           sql`date_trunc('milliseconds', ${botPlayers.nextSessionAt}) = ${claim.bot.nextSessionAt}`,
         ),
       )
@@ -355,7 +301,6 @@ export function claimSession(db: Database, claim: SessionClaim): Promise<string 
   })
 }
 
-/** Stores what a bot carries to its next session. */
 export async function saveBotState(db: Database, playerId: string, state: BotState): Promise<void> {
   await db
     .update(botPlayers)
@@ -368,7 +313,6 @@ export async function saveBotState(db: Database, playerId: string, state: BotSta
     .where(eq(botPlayers.playerId, playerId))
 }
 
-/** Stores how a session ended. */
 export async function finishSession(
   db: Database,
   sessionId: string,
@@ -388,15 +332,7 @@ export async function finishSession(
     .where(eq(botSessions.id, sessionId))
 }
 
-/**
- * Marks as `interrupted` the `running` sessions that this process does not play: those a crashed
- * process left behind. Only the leader may call it.
- *
- * @param db Database.
- * @param ownSessionIds The sessions in progress in this process.
- * @param now The present. A session ends then, or at its planned end when that is earlier.
- * @returns How many sessions were marked.
- */
+/** Marks the sessions that a crashed process left `running`. Only the leader may call it. */
 export async function interruptAbandonedSessions(
   db: Database,
   ownSessionIds: readonly string[],
@@ -418,7 +354,6 @@ export async function interruptAbandonedSessions(
   return marked.length
 }
 
-/** Counts the calls to the language model that started on the UTC day of an instant. */
 export async function countAiCallsOfDay(db: Database, at: Date): Promise<number> {
   const [row] = await db
     .select({ count: count() })
@@ -428,13 +363,7 @@ export async function countAiCallsOfDay(db: Database, at: Date): Promise<number>
   return row?.count ?? 0
 }
 
-/**
- * Deletes the finished sessions that started before an instant, with their actions and calls.
- *
- * @param db Database.
- * @param before The instant.
- * @returns How many sessions were deleted.
- */
+/** With their actions and calls. */
 export async function deleteSessionsBefore(db: Database, before: Date): Promise<number> {
   const deleted = await db
     .delete(botSessions)
@@ -443,7 +372,6 @@ export async function deleteSessionsBefore(db: Database, before: Date): Promise<
   return deleted.length
 }
 
-/** Rows of `bot_actions` and `bot_ai_calls`, as the recorder inserts them. */
 type NewBotAction = typeof botActions.$inferInsert
 type NewBotAiCall = typeof botAiCalls.$inferInsert
 
@@ -455,7 +383,7 @@ export async function insertBotAiCall(db: Database, row: NewBotAiCall): Promise<
   await db.insert(botAiCalls).values(row)
 }
 
-/** Whether a name is some player's, whatever its case. */
+/** Whatever its case. */
 export async function isNameTaken(db: Pick<Database, 'select'>, name: string): Promise<boolean> {
   const rows = await db
     .select({ id: players.id })

@@ -2,16 +2,10 @@ import { and, asc, count, desc, eq, gte, max, sql } from 'drizzle-orm'
 import type { Database } from '../../db/client.js'
 import { botActions, botAiCalls, botPlayers, botSessions, players } from '../../db/schema.js'
 
-/**
- * What the operator console reads. It only reads, takes no lock and needs no session of a player.
- */
-
-/** Sessions that the page of a bot lists. */
 const SESSIONS_SHOWN = 60
-/** Model calls that the list of calls holds. */
 const CALLS_SHOWN = 100
 
-/** Every bot with its last session, the active ones first, then the ones seen last. */
+/** Active bots first, then the ones seen last. */
 export async function listBots(db: Database) {
   const last = db
     .select({ playerId: botSessions.playerId, startedAt: max(botSessions.startedAt).as('last_at') })
@@ -36,7 +30,6 @@ export async function listBots(db: Database) {
     .orderBy(asc(botPlayers.status), sql`${last.startedAt} desc nulls last`, players.displayName)
 }
 
-/** Model calls since an instant, counted by purpose, model and status, with their tokens. */
 export async function summariseAiCalls(db: Database, since: Date) {
   return db
     .select({
@@ -54,7 +47,6 @@ export async function summariseAiCalls(db: Database, since: Date) {
     .orderBy(botAiCalls.purpose, botAiCalls.model, botAiCalls.status)
 }
 
-/** Actions since an instant, counted by kind, outcome and code, the most frequent first. */
 export async function summariseActions(db: Database, since: Date) {
   return db
     .select({
@@ -70,7 +62,6 @@ export async function summariseActions(db: Database, since: Date) {
     .orderBy(desc(count()), botActions.kind)
 }
 
-/** The latest model calls of all bots, or only those of one purpose or status. */
 export async function listAiCalls(
   db: Database,
   filter: { readonly purpose: string | null; readonly status: string | null },
@@ -102,7 +93,6 @@ export async function listAiCalls(
     .limit(CALLS_SHOWN)
 }
 
-/** One bot with its memory and strategy, or `null`. */
 export async function readBot(db: Database, playerId: string) {
   const [bot] = await db
     .select({ bot: botPlayers, name: players.displayName, lastSeenAt: players.lastSeenAt })
@@ -112,7 +102,6 @@ export async function readBot(db: Database, playerId: string) {
   return bot ?? null
 }
 
-/** The latest sessions of a bot, with how many actions and calls each holds. */
 export async function listSessionsOfBot(db: Database, playerId: string) {
   return db
     .select({
@@ -130,7 +119,6 @@ export async function listSessionsOfBot(db: Database, playerId: string) {
     .limit(SESSIONS_SHOWN)
 }
 
-/** One session with everything recorded in it, or `null`. */
 export async function readSession(db: Database, sessionId: string) {
   const [session] = await db
     .select({ session: botSessions, name: players.displayName, profileId: botPlayers.profileId })

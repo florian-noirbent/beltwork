@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hashPassword, verifyPassword, verifySignInPassword } from './passwords.js'
 
-/** Runs `work` and gives the time it took, in milliseconds. */
+/** In milliseconds. */
 async function timed(work: () => Promise<unknown>): Promise<number> {
   const start = performance.now()
   await work()

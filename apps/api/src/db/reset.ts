@@ -3,28 +3,19 @@ import type { Env } from '../env-schema.js'
 import type { Database } from './client.js'
 import { runMigrations } from './migrate.js'
 
-/** Host names that reach a PostgreSQL server on this machine. */
+/** They reach a PostgreSQL server on this machine. */
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '::1'])
 
-/** Where a connection string points, as shown before a reset. It never holds the password. */
 export type DatabaseTarget = {
-  /** Host name or address, without IPv6 brackets. Empty when the string names no host. */
+  /** Without IPv6 brackets. Empty when the string names no host. */
   host: string
-  /** Port, empty when the string relies on the default (5432). */
+  /** Empty when the string relies on the default (5432). */
   port: string
-  /** Database name, empty when the string names none. */
+  /** Empty when the string names none. */
   database: string
 }
 
-/**
- * Reads the host, port and database of a PostgreSQL connection string
- * (`postgresql://user:password@host:port/database`). A `host` query parameter, which `pg` prefers
- * to the host of the URL, wins.
- *
- * @param connectionString Value of `DATABASE_URL` or `DATABASE_URL_TEST`.
- * @returns The target.
- * @throws Error when the string is not a URL.
- */
+/** A `host` query parameter wins, as in `pg`. */
 export function parseDatabaseTarget(connectionString: string): DatabaseTarget {
   let url: URL
   try {
@@ -40,38 +31,23 @@ export function parseDatabaseTarget(connectionString: string): DatabaseTarget {
   }
 }
 
-/**
- * Describes a target for the operator, such as `database "beltwork" on localhost:5433`.
- *
- * @param target Parsed target.
- * @returns The description.
- */
+/** `database "beltwork" on localhost:5433` */
 export function describeDatabaseTarget(target: DatabaseTarget): string {
   const host = target.host.includes(':') ? `[${target.host}]` : target.host
   const address = `${host || '(no host)'}${target.port ? `:${target.port}` : ''}`
   return `database "${target.database}" on ${address}`
 }
 
-/** Options of `assertDatabaseResetAllowed`. */
 type DatabaseResetGuard = {
   env: Pick<Env, 'NODE_ENV'>
-  /** Database that would be dropped. */
   target: DatabaseTarget
-  /** `--force` was given: reset a database that is not on a loopback host. */
+  /** Allows a host that is not a loopback host. */
   force: boolean
 }
 
 /**
- * Refuses a database reset that could hit a database worth keeping. Until the first public
- * deployment, development and test databases may be wiped (roadmap section 3.8); a production
- * database never is.
- *
- * - `NODE_ENV=production` is always refused, `--force` or not.
- * - A host other than `localhost`, `127.0.0.1` or `::1` (a remote server, a Unix socket, or no
- *   host at all) is refused unless `force` is set.
- *
- * @param guard Environment, target and `--force`.
- * @throws Error naming the refused target.
+ * Refuses a reset that could hit a database worth keeping: always with `NODE_ENV=production`, and
+ * for a host other than a loopback one unless `force` is set.
  */
 export function assertDatabaseResetAllowed({ env, target, force }: DatabaseResetGuard): void {
   if (env.NODE_ENV === 'production') {
@@ -86,14 +62,8 @@ export function assertDatabaseResetAllowed({ env, target, force }: DatabaseReset
 }
 
 /**
- * Drops every table, type and recorded migration (the `public` and `drizzle` schemas), then
- * applies all migrations again. The database is then empty and migrated; the caller runs the
- * world bootstrap to make it playable.
- *
- * @param db Database to reset. Every row in it is lost.
- * @param guard Checked with `assertDatabaseResetAllowed` before anything is dropped; `target` must
- *   describe `db`.
- * @returns Resolves when the schema is recreated and migrated.
+ * Drops everything and applies all migrations again. The caller runs the world bootstrap to make
+ * the database playable.
  */
 export async function resetDatabaseSchema(db: Database, guard: DatabaseResetGuard): Promise<void> {
   assertDatabaseResetAllowed(guard)
@@ -101,14 +71,7 @@ export async function resetDatabaseSchema(db: Database, guard: DatabaseResetGuar
   await runMigrations(db)
 }
 
-/**
- * Drops every table, type and recorded migration (the `public` and `drizzle` schemas) and creates
- * an empty `public` schema, in one transaction. It checks nothing: `resetDatabaseSchema` guards it
- * for the operator, and the migration tests call it on the test database only.
- *
- * @param db Database to empty. Every row in it is lost.
- * @returns Resolves when the database holds an empty `public` schema and no recorded migration.
- */
+/** It checks nothing: `resetDatabaseSchema` guards it for the operator. */
 export async function dropDatabaseSchemas(db: Database): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`drop schema if exists drizzle cascade`)

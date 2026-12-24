@@ -5,29 +5,12 @@ import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { buildTestServer } from '../test/testServer.js'
 
 /**
- * `GET /v1/station` must answer with exactly these bytes for the fixture below. The expected body
- * was recorded from the snapshot code before roadmap item `P1-06` moved it to the station
- * aggregate (`StationState`), its repository and the snapshot mapper, so any change in field
- * order, number format, sort order or derived value shows up here. Roadmap item `P1-09` changed
- * the inventory amounts of the fixture to whole units, since the column holds no other. Roadmap
- * item `P2-03` took the buildable list from the catalog, in config order, and gave each entry the
- * cost, duration and unmet prerequisites of its construction, roadmap item `P3-04` added the
- * `factory_job` of each building, `null` in this fixture, and roadmap item `P2-04` added the
- * `upgrade_started_at` and the `next_level` of each building. Roadmap item `P5-02` added the
- * docks' mining rate of the station and the mining rate of each operation, and roadmap item
- * `P6-07` added the Trade Dock to the buildable list. Roadmap item `P4-06` added the `effects` and
- * the `life_support_gate` of each next level and the station's `status`: the fixture has no
- * reactor, no radiators and no life support, so it runs at the floor for lack of power, and its
- * metals put it over capacity with a use beyond the safe integer range, which the status caps.
- * Roadmap item `P3-08` added the `next_change_at` of the station: the return of the third
- * operation, its first change. Roadmap item `P5-07` added the draw of each rig away to the
- * docks, so the `demand_w` of the three rigs away rose from 29 178 W to 51 356 W. The balancing
- * pass (roadmap item `P7-12`) changed four values of the body: the durations of the three next
- * levels (a time multiplier of 1.7 per level), the radiators among the unmet prerequisites of the
- * refinery, and the cost of the radiators (15 carbon materials instead of 55 metals). The rest of
- * the body is as recorded. The station's visual tier (`tier`, the art plan of December 2026) ends
- * the body: the fixture's few levels keep it at the first tier.
- * `<station-id>` stands for the id of the station that the guest start creates.
+ * `GET /v1/station` must answer with exactly these bytes for the fixture below, so any change in
+ * field order, number format, sort order or derived value shows up here.
+ *
+ * The fixture has no reactor, no radiators and no life support, so it runs at the floor for lack of
+ * power. Its metals put it over capacity with a use beyond the safe integer range, which the status
+ * caps. `<station-id>` stands for the id of the station that the guest start creates.
  */
 const EXPECTED_BODY = [
   '{"id":"<station-id>","x":1200,"y":-340,',
@@ -65,14 +48,9 @@ const EXPECTED_BODY = [
 ].join('')
 
 /**
- * Replaces the station that a guest start creates with a fixed fixture: position, inventory with
- * the largest safe amount and a zero amount, buildings that are idle and upgrading, and mining
- * operations in each phase, with and without a scan of their asteroid, plus a completed one that
- * the snapshot leaves out. Every active phase ends after the clock time, so the settle of the read
- * changes no operation.
- *
- * @param stationId Station of the guest.
- * @param playerId Owner of the station.
+ * Replaces the station of a guest with a fixed fixture: the largest safe amount and a zero amount,
+ * idle and upgrading buildings, and mining operations in each phase. Every active phase ends after
+ * the clock time, so the settle of the read changes no operation.
  */
 async function seedSnapshotFixture(stationId: string, playerId: string): Promise<void> {
   await pool.query('update stations set x = 1200, y = -340 where id = $1', [stationId])

@@ -15,67 +15,36 @@ import type { PlayerActivity } from '../ports/player-activity.js'
 import type { Transactions } from '../ports/transactions.js'
 import type { ContractWeekRules } from './contract-rules.js'
 
-/** What the creation of a week needs inside a transaction the caller opened. */
+/** For a transaction that the caller opened. */
 type ContractWeekStore<TTx> = {
   contractRepository: ContractRepository<TTx>
   playerActivity: PlayerActivity<TTx>
 }
 
-/** What `ensureContractWeek` needs: the store and a transaction runner. */
 export type ContractWeekDeps<TTx> = ContractWeekStore<TTx> & {
   transactions: Transactions<TTx>
 }
 
-/** Outcome of the creation of a contract week. */
 export type EnsureContractWeekOutcome =
-  /** This call created the week with its path and its contracts. */
   | {
       readonly kind: 'created'
       readonly week: StoredContractWeek
       readonly contracts: StoredContract[]
     }
-  /** The week had a row already, or another caller created it meanwhile. */
   | { readonly kind: 'existing'; readonly week: StoredContractWeek }
   /**
-   * A later week has a row, so this one is never created: the later week was sized from the weeks
-   * that existed, and a week in which no caller ran stays without a row (ADR-0011, section 6). Only a
-   * caller whose clock is behind another's can meet this.
+   * A later week has a row, so this one is never created. Only a caller whose clock is behind
+   * another's can meet this.
    */
   | { readonly kind: 'superseded' }
 
 /**
- * `ensureContractWeek` inside a transaction that the caller opened, for the handler of
- * `contracts.week.open.v1`, which runs in the transaction that claimed its event row. The
- * transaction must hold no station lock and no hub lock (ADR-0003, section 5). Steps (ADR-0011,
- * section 6):
+ * `ensureContractWeek` in a transaction that the caller opened. It must hold no station lock and no
+ * hub lock (ADR-0003, section 5).
  *
- * 1. Read the week without a lock: when it has a row, return it.
- * 2. Read the predecessor week, the latest that opened before this one, and take its cycler lock,
- *    which every delivery to it takes too, so its progress is final from here on. The first week of a
- *    world has none, and the unique `opens_at` decides between two callers.
- * 3. When a later week has a row, stop (`superseded`).
- * 4. Insert the week with the path that `cyclerPath` draws from the config seed and `opens_at`, with
- *    `ON CONFLICT DO NOTHING`. When nothing was inserted, another caller created it: return that.
- * 5. Count the connection days of registered players over the seven UTC days before `opens_at`,
- *    once for all templates.
- * 6. For each template, read its predecessor (its latest contract in an earlier week), size the new
- *    contract with `sizeContract`, and insert it with the reward, the demand, the budget and the
- *    active player days. A template without a predecessor starts from its seed.
- *
- * The result depends only on the config, `opens_at`, the predecessors and the connection days, so it
- * is the same whoever calls it and whenever, with the two small exceptions of ADR-0011, section 6: a
- * guest who registered in between is then counted, and a connection of the last instant of Sunday
- * that commits after a creation at the boundary is missed. Nothing existing is changed.
- *
- * @param tx Transaction of the caller.
- * @param store The repository and the player activity.
- * @param rules The contract rules of the config.
- * @param week The week to ensure, from `weekOf`.
- * @returns What it did.
- * @throws Error when the predecessor week cannot be locked or a week that was found missing cannot
- *   be read after a conflict, which only a deletion could cause.
- * @throws DomainError `invalid_contract_input` when the config or a stored row breaks a rule of the
- *   domain, which validation and the table checks prevent.
+ * The cycler lock of the predecessor week makes its progress final. The result depends only on the
+ * config, `opens_at`, the predecessors and the connection days, so it is the same whoever calls it
+ * (ADR-0011, section 6).
  */
 export async function ensureContractWeekInTransaction<TTx>(
   tx: TTx,
@@ -136,16 +105,7 @@ export async function ensureContractWeekInTransaction<TTx>(
   return { kind: 'created', week: { id: weekId, ...week, path: newPath }, contracts }
 }
 
-/**
- * Creates a contract week when it does not exist yet, in a transaction of its own that holds no
- * station lock and no hub lock (`ensureContractWeekInTransaction`). The world bootstrap and the
- * read routes call it.
- *
- * @param deps Transactions, repository and player activity.
- * @param rules The contract rules of the config.
- * @param week The week to ensure.
- * @returns What it did.
- */
+/** In a transaction of its own that holds no station lock and no hub lock. */
 export function ensureContractWeek<TTx>(
   deps: ContractWeekDeps<TTx>,
   rules: ContractWeekRules,
@@ -154,13 +114,7 @@ export function ensureContractWeek<TTx>(
   return deps.transactions.run((tx) => ensureContractWeekInTransaction(tx, deps, rules, week))
 }
 
-/**
- * What the controller reads of a stored predecessor: its reward, demand and progress, and the time
- * from its week's `opens_at` to `filled_at` when it was filled.
- *
- * @param stored The predecessor with its week's `opens_at`.
- * @returns The domain's predecessor.
- */
+/** Of the week before. */
 export function toPredecessorContract(stored: StoredPredecessorContract): PredecessorContract {
   return {
     rewardPerUnit: stored.rewardPerUnit,
