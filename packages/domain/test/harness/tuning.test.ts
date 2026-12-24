@@ -135,7 +135,8 @@ describe('the contract budgets in the harness', () => {
           ...issuer,
           templates: issuer.templates.map((template) => ({
             ...template,
-            base_budget_credits: BUDGETS_OF_THE_PASS[template.resource_id] ?? 0,
+            base_budget_credits:
+              BUDGETS_OF_THE_PASS[template.resource_id] ?? template.base_budget_credits,
           })),
         })),
       },

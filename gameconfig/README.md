@@ -1155,8 +1155,8 @@ changed value, old and new, is in the description of the pull request of `P7-12`
   it processes what it sells.
 - **Credits come from the hubs first and from the contracts later.** The hubs pay a bounded total
   (about 83 million credits from their seed stocks to full), mostly to the first sellers, and
-  after that only what other players buy. The contracts are the income that renews, 8.1 million
-  credits per daily active player and week at most, open from Trade Dock level 5. They are sized
+  after that only what other players buy. The contracts are the income that renews, 5.0 million
+  credits per daily active player and week at most (8.1 million before 2026-12-24), open from Trade Dock level 5. They are sized
   to what a station handles in a week, not to what an assembler could make if it never stopped.
 - **What was not changed.** The rules, the ten resources, the nine buildings, the five asteroid
   templates and their compositions, the map, the starting kit and grant, the rig and the
@@ -1484,11 +1484,14 @@ chose on the same day to lower the budgets to what the live bots deliver: 2,300,
 station parts and 2,700,000 for rig kits, 5,000,000 in sum against 8,100,000. Station parts now pay
 0.97 times their reference value with 10 players and 1.25 with 14, rig kits 1.01 and 1.22, and no
 reward is at a limit of its range. `tuning.test.ts` holds the target on these budgets and shows
-that those of the pass miss it. Three targets of `balance.test.ts` moved with the budgets: the
+that those of the pass miss it. Two targets of `balance.test.ts` moved with the budgets, and a third is at its limit: the
 floor of `SEED_DEMAND_SHARE_OF_FACTORY_WEEK` from a tenth to 7 percent, the top of
 `RAW_SUPPLY_TO_DEMAND` from 1.5 to 1.6 (rig kits take no water and are now the larger half of the
 demand), and the budgets are at the bottom of `WEEKLY_BUDGET_IN_RIG_WEEKS`. The other figures of
-this section are those of the pass, not of the harness as it is now.
+this section, the table below and its "Kept" for the sum of the budgets among them, are those of
+the pass and its bots, not of the harness as it is now. The multiples are means over the twelve
+weeks: with 10 players the rewards end constant at 0.76 times the reference value for station
+parts and 0.84 for rig kits, 7 and 13 percent over the inputs of a unit.
 
 ### What the pass measured and kept
 

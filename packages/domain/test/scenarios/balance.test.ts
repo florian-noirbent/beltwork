@@ -267,7 +267,7 @@ describe('balance scenarios: the raw resources', () => {
 
   it('misses the target with the rig kit recipe of before the review: the belt held over twice the carbon', () => {
     // 8 plates, 6 wire spools and 4 polymer parts: carbon materials were 27 percent of a haul and
-    // 9 percent of what the contract resources took.
+    // 11 percent of what the contract resources took.
     const changed = configCopy()
     withRigKitInputs(changed, RIG_KIT_INPUTS_BEFORE_REVIEW)
 
