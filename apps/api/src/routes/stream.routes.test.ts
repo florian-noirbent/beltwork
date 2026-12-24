@@ -207,12 +207,6 @@ describe.runIf(runDbTests)('stream routes', () => {
         .where(eq(players.id, trader.playerId))
       return row
     }
-    const readSessionLastSeen = async () => {
-      const result = await db.execute<{ last_seen_at: string }>(
-        sql`select last_seen_at from sessions where player_id = ${trader.playerId}`,
-      )
-      return result.rows.map((row) => new Date(row.last_seen_at))
-    }
     const readDays = async () => {
       const rows = await db
         .select({ day: playerConnectionDays.day })
@@ -229,7 +223,6 @@ describe.runIf(runDbTests)('stream routes', () => {
 
     expect(stream.ended()).toBe(false)
     expect(await readPlayer()).toEqual({ lastSeenAt: openedAt, awaySince: null })
-    expect(await readSessionLastSeen()).toEqual([openedAt])
     expect(await readDays()).toEqual(['2026-03-11'])
 
     // The next request of the browser is the connection: a new day (D32), after an absence (P8-02).

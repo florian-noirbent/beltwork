@@ -44,7 +44,7 @@ export type DeliveryTripStationRefusal =
   | { readonly code: 'insufficient_inventory'; readonly missing: ResourceQuantities }
 
 /** What the delivery commit needs beside the station: the new trip's id, week and quote. */
-export interface DeliveryTripOrder {
+interface DeliveryTripOrder {
   /** Id of the new trip. The caller generates it. */
   readonly id: string
   /** The contract week whose cycler the freighter meets. */
@@ -57,7 +57,7 @@ export interface DeliveryTripOrder {
 }
 
 /** A committed delivery trip, or why the station refuses it. */
-export type DeliveryTripCommitResult =
+type DeliveryTripCommitResult =
   | {
       readonly ok: true
       /** The station with the trip added, the goods delivered taken and the reward in transit. */

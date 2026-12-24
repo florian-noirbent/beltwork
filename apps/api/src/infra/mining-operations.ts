@@ -12,20 +12,8 @@ import { asteroid, scannedAsteroids } from '../db/schema.js'
  * outcome: the transitions of `@beltwork/domain` do.
  */
 
-// The three event types below ended the phases of an operation before mining joined the station
-// simulation (roadmap item `P5-09`). Nothing schedules them any more; rows of these types that are
-// still queued are handled by settling their station at their due time. The journal keeps the
-// first and the last as the event types of its arrival and return entries.
-
-/** Event that ended the outbound flight, and journal event type of an arrival. */
-export const STATION_MINING_RIG_ARRIVED_EVENT_TYPE = 'station.mining.rig.arrived.v1'
-/** Event that ended the mining phase. */
-export const STATION_MINING_COMPLETED_EVENT_TYPE = 'station.mining.completed.v1'
-/** Event that ended the flight home, and journal event type of a return. */
-export const STATION_MINING_RIG_RETURNED_EVENT_TYPE = 'station.mining.rig.returned.v1'
-
 /** An asteroid row, as the mining commands read it. */
-export type MiningAsteroidRow = {
+type MiningAsteroidRow = {
   readonly id: string
   readonly templateId: string
   readonly position: Point

@@ -42,7 +42,7 @@ export function stationPoint(x: number, y: number, z = 0): { x: number; y: numbe
 }
 
 /** Width of a pad from its left corner to its right one, in grid units. */
-export const PAD_UNITS = 6
+const PAD_UNITS = 6
 
 export type StationSlotLayout = {
   slotIndex: number

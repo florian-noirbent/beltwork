@@ -11,7 +11,7 @@ import type { StationState } from '../state.js'
 export type DiscardRefusal = { readonly code: 'insufficient_inventory' }
 
 /** A discard, or why it is refused. */
-export type DiscardResult =
+type DiscardResult =
   | {
       readonly ok: true
       /** The station without the discarded units. */

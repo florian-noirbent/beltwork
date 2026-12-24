@@ -33,7 +33,7 @@ import { tradeTripCommittedJournalRecord } from './trade-journal.js'
 import { toTradeTripResponse } from './trade-responses.js'
 
 /** What `commitTradeTripForPlayer` needs beside the settle ports and the key store. */
-export type CommitTradeTripDeps<TTx> = IdempotentSettleDeps<TTx> & {
+type CommitTradeTripDeps<TTx> = IdempotentSettleDeps<TTx> & {
   readonly hubRepository: HubRepository<TTx>
   readonly ledger: Pick<Ledger<TTx>, 'findPlayerAccounts'>
   readonly config: TradeConfig
@@ -47,7 +47,7 @@ export type CommitTradeTripDeps<TTx> = IdempotentSettleDeps<TTx> & {
 }
 
 /** A trip commit request. */
-export type CommitTradeTripInput = {
+type CommitTradeTripInput = {
   readonly playerId: string
   /** The instant of the commit, the clock time read once for the request. */
   readonly effectiveAt: number

@@ -40,7 +40,7 @@ export type Database = typeof db
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 /** What `handlePoolErrors` needs from a pool, so tests can pass a stand-in. */
-export type PoolErrorSource = {
+type PoolErrorSource = {
   on(event: 'error', listener: (error: Error, client: PoolClient) => void): unknown
   on(event: 'connect', listener: (client: PoolClient) => void): unknown
 }

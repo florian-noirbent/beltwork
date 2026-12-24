@@ -5,7 +5,7 @@ import type { GameRules, StationLack } from './rules.js'
 import { buildingOf, inventoryOf, plannedLevels, type GameView } from './view.js'
 
 /** A building level to reach, and the rule that wants it. */
-export interface WantedLevel {
+interface WantedLevel {
   readonly building: string
   readonly level: number
   readonly reason: string

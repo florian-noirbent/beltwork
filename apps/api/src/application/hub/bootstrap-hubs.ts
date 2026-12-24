@@ -10,7 +10,7 @@ export type BootstrapHubsDeps<TTx> = {
 }
 
 /** What `bootstrapHubs` brings the hub state to. */
-export type BootstrapHubsInput = {
+type BootstrapHubsInput = {
   /** `gameconfig/hubs.json`. */
   hubs: HubsConfig
   /** Effective time of the run, stored on the `retune` rows it writes. */
@@ -18,7 +18,7 @@ export type BootstrapHubsInput = {
 }
 
 /** One commodity whose parameters a run changed. */
-export type RetunedHubCommodity = {
+type RetunedHubCommodity = {
   hubId: string
   resourceId: string
   /** The spot price at the unchanged stock under the old parameters, and under the new ones. */

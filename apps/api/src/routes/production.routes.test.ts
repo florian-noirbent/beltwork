@@ -531,7 +531,6 @@ describe('production routes', () => {
           x: station.x,
           y: station.y,
           remainingUnits: 300,
-          seed: 'production-seed',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })

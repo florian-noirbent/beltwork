@@ -29,7 +29,7 @@ export type LedgerEntryKind = (typeof LEDGER_ENTRY_KINDS)[number]
 export const LEDGER_ENTRY_TAGS = ['faucet', 'sink', 'transfer'] as const
 
 /** A tag from `LEDGER_ENTRY_TAGS`. */
-export type LedgerEntryTag = (typeof LEDGER_ENTRY_TAGS)[number]
+type LedgerEntryTag = (typeof LEDGER_ENTRY_TAGS)[number]
 
 /** The accounts a faucet movement may leave and reach. */
 interface FaucetRule {

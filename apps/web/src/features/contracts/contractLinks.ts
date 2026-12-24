@@ -27,7 +27,7 @@ export const MARKET_CONTRACT_PARAM = 'contract'
  * How many past weeks the week selector offers. A setting of the page, not a game rule: older
  * weeks stay readable by their address.
  */
-export const PAST_WEEKS_OFFERED = 8
+const PAST_WEEKS_OFFERED = 8
 
 /**
  * The address that opens the trip builder for the cycler with a delivery line for a contract.

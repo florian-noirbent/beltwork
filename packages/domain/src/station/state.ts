@@ -24,7 +24,7 @@ import { assertFactoryJob, type FactoryJob } from './factory.js'
  * level 1 when it is under construction (at level 0). Instants are whole milliseconds since the
  * Unix epoch, and `startedAt < finishAt`.
  */
-export interface BuildingUpgrade {
+interface BuildingUpgrade {
   /** Instant the construction or the upgrade was ordered. */
   readonly startedAt: number
   /** Instant the building reaches its next level. */

@@ -16,7 +16,7 @@ import {
  */
 
 /** The estimate of a delivery trip, or why the cycler would refuse it. */
-export type DeliveryEstimate =
+type DeliveryEstimate =
   | { readonly kind: 'empty' }
   | { readonly kind: 'priced'; readonly quote: DeliveryTripQuote }
   /** Lines over the demand left, each with the largest quantity that fits, by contract id. */

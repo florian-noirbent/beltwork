@@ -1,10 +1,10 @@
 import { CHAT_MESSAGE_MAX_LENGTH } from '@beltwork/contracts'
 
 /** Why a message that the model wrote is not sent. */
-export type MessageProblem = 'empty' | 'too_long' | 'link' | 'claims_human' | 'real_life'
+type MessageProblem = 'empty' | 'too_long' | 'link' | 'claims_human' | 'real_life'
 
 /** What the guard makes of a message: the text to send, or the problem that stops it. */
-export type GuardedMessage =
+type GuardedMessage =
   | { readonly ok: true; readonly body: string }
   | { readonly ok: false; readonly problem: MessageProblem }
 

@@ -20,7 +20,7 @@ const QUANTITY_LIMIT_SCHEMAS = {
 export type QuantityLimitCode = keyof typeof QUANTITY_LIMIT_SCHEMAS
 
 /** A refusal by a quantity cap: the cap, and the lines it refused. */
-export type QuantityLimitRefusal = {
+type QuantityLimitRefusal = {
   readonly code: QuantityLimitCode
   readonly details: QuantityLimitDetail[]
 }

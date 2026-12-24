@@ -41,7 +41,6 @@ describe.runIf(runDbTests)('mining rate', () => {
         x: station.x + 30,
         y: station.y + 40,
         remainingUnits: 5_000,
-        seed: 'mining-rate-1',
         isDepleted: false,
       })
       .returning({ id: asteroid.id })

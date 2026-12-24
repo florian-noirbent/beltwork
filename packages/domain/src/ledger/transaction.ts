@@ -29,7 +29,7 @@ export interface LedgerPosting {
 }
 
 /** The net change of one account's balance in a transaction. */
-export interface AccountBalanceChange {
+interface AccountBalanceChange {
   readonly accountId: string
   /** Sum of the transaction's postings on the account. May be zero. */
   readonly change: number

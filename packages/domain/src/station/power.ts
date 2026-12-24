@@ -14,7 +14,7 @@ import { isBuildingSupplied, type FuelHolder } from './water.js'
  */
 
 /** Watts in one kilowatt: config gives power in kW, the rules count whole watts. */
-export const WATTS_PER_KILOWATT = 1000
+const WATTS_PER_KILOWATT = 1000
 
 /**
  * What decides the draw and the generation of a building type (ADR-0007, section 2).

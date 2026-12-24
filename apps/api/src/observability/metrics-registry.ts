@@ -10,7 +10,7 @@
  */
 
 /** Values of the labels of one series, by label name. */
-export type LabelValues<Label extends string> = Readonly<Record<Label, string>>
+type LabelValues<Label extends string> = Readonly<Record<Label, string>>
 
 /** Content type of the text exposition format, for the `Content-Type` of a scrape answer. */
 export const PROMETHEUS_CONTENT_TYPE = 'text/plain; version=0.0.4; charset=utf-8'
@@ -292,7 +292,7 @@ export class Histogram<Label extends string = never> extends Metric<Label, Histo
  * them. When `collect` throws, the registry removes every series of `gauges`, so a value that
  * could not be read is absent rather than stale.
  */
-export type MetricsCollector = {
+type MetricsCollector = {
   /** Name of the collector, the `collector` label of the failure counter. */
   name: string
   /** The gauges that `collect` sets. */

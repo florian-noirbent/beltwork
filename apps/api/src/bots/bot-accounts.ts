@@ -15,7 +15,7 @@ import { drawInt, drawWeighted } from './random.js'
 const MAX_NAME_ATTEMPTS = 100
 
 /** A bot that was created. */
-export type CreatedBot = {
+type CreatedBot = {
   readonly playerId: string
   readonly displayName: string
   readonly profileId: string

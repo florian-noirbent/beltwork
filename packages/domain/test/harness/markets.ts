@@ -29,7 +29,7 @@ export interface HubStockDrift {
 }
 
 /** One line of a committed trip to a hub, as the trade log keeps it. */
-export interface HubTradeRecord {
+interface HubTradeRecord {
   readonly at: number
   readonly botId: string
   readonly hubId: string
@@ -53,7 +53,7 @@ interface StockAnchor {
 }
 
 /** The key of a commodity of a hub in the maps of this module. */
-export function commodityKey(hubId: string, resourceId: string): string {
+function commodityKey(hubId: string, resourceId: string): string {
   return `${hubId}/${resourceId}`
 }
 

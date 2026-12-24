@@ -6,7 +6,7 @@ import type { FactoryBlockedReason } from './factory.js'
 /**
  * A building finished an upgrade and reached its next level.
  */
-export interface BuildingUpgradeCompletedEntry {
+interface BuildingUpgradeCompletedEntry {
   readonly kind: 'building_upgrade_completed'
   /** Instant of the change: the upgrade's `finishAt`, in whole milliseconds since the epoch. */
   readonly occurredAt: number
@@ -22,7 +22,7 @@ export interface BuildingUpgradeCompletedEntry {
  * A building finished its construction and reached level 1. It is the entry of a construction,
  * as `BuildingUpgradeCompletedEntry` is the entry of an upgrade.
  */
-export interface BuildingConstructionCompletedEntry {
+interface BuildingConstructionCompletedEntry {
   readonly kind: 'building_construction_completed'
   /** Instant of the change: the construction's `finishAt`, in whole milliseconds since the epoch. */
   readonly occurredAt: number

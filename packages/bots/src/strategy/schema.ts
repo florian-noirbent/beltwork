@@ -2,7 +2,7 @@ import type { GameCatalog } from '@beltwork/game-config'
 import { z } from 'zod'
 
 /** The ids that a strategy may name, from the catalog. */
-export interface StrategyIds {
+interface StrategyIds {
   readonly buildings: readonly string[]
   readonly resources: readonly string[]
   readonly products: readonly string[]

@@ -28,7 +28,7 @@ const tradeTripQueries = new DrizzleTradeTripQueries()
  * @param services App services.
  * @returns The hubs, the Trade Dock and the storage rules.
  */
-export function tradeConfig(
+function tradeConfig(
   services: Pick<AppServices, 'catalog' | 'tradeDock' | 'stationRules'>,
 ): TradeConfig {
   return {
@@ -45,7 +45,7 @@ export function tradeConfig(
  * @param metrics Metrics of the process.
  * @param trip The trip, as committed.
  */
-export function countCommittedTrip(metrics: AppMetrics, trip: HubTradeTrip): void {
+function countCommittedTrip(metrics: AppMetrics, trip: HubTradeTrip): void {
   metrics.tradeTripsCommitted.inc({ hub_id: trip.hubId })
   for (const line of trip.lines) {
     metrics.tradeUnits.inc({ hub_id: trip.hubId, side: line.side }, line.quantity)

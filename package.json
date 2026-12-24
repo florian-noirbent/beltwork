@@ -19,6 +19,7 @@
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "test": "npm run test --workspaces --if-present",
+    "coverage": "vitest run --coverage",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run config:validate && npm run test && npm run build",
     "e2e:stack": "npm run e2e:compose -- up --build --detach --wait",
     "e2e": "npm run e2e --workspace @beltwork/e2e --",
@@ -49,6 +50,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",

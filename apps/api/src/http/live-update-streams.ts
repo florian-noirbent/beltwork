@@ -20,7 +20,7 @@ export type LiveUpdateStreamsSettings = {
 }
 
 /** Where a stream writes its messages: the body of the HTTP response. */
-export type StreamSink = {
+type StreamSink = {
   write(message: string): void
   /** Ends the response. Called once, when the stream closes. */
   end(): void
@@ -36,7 +36,7 @@ export type OpenStreamRequest = {
 }
 
 /** The outcome of `LiveUpdateStreams.open`. */
-export type OpenStreamResult =
+type OpenStreamResult =
   | {
       opened: true
       /** Closes the stream: the client went away. Closing twice does nothing. */

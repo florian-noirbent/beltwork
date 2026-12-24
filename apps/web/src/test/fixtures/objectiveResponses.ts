@@ -6,7 +6,7 @@ import type { Objective, ObjectivesResponse } from '@beltwork/contracts'
  * @param overrides Fields that replace the defaults.
  * @returns The objective.
  */
-export function buildObjective(overrides: Partial<Objective> = {}): Objective {
+function buildObjective(overrides: Partial<Objective> = {}): Objective {
   return {
     id: 'send_rig',
     title: 'Send a mining rig',

@@ -19,18 +19,14 @@ import type { RouteContract } from './route.js'
  * (a construction, a mining phase, a factory batch, a trade trip) writes one, so the client loads
  * the journal, the trips and the wallet again. The data is an empty object.
  */
-export const journalStreamEventSchema = z.strictObject({})
-
-export type JournalStreamEvent = z.infer<typeof journalStreamEventSchema>
+const journalStreamEventSchema = z.strictObject({})
 
 /**
  * `chat`: a message was posted to the world chat. Every stream receives it, one event per message,
  * in the order of their ids. The data is the message as `GET /v1/chat/messages` answers it to the
  * stream's player, with the id of the message before it.
  */
-export const chatStreamEventSchema = postedChatMessageSchema
-
-export type ChatStreamEvent = z.infer<typeof chatStreamEventSchema>
+const chatStreamEventSchema = postedChatMessageSchema
 
 /** The schema of the data of each event of the stream, by event name. */
 export const streamEventSchemas = {
@@ -54,7 +50,7 @@ export type StreamEventData<Name extends StreamEventName> = z.infer<
  * `retry:` field, then sends the events of `streamEventSchemas`, each as `event:` and one `data:`
  * line of JSON, and a comment line (`:`) as a heartbeat. It is text, not JSON.
  */
-export const streamResponseSchema = z.string()
+const streamResponseSchema = z.string()
 
 /**
  * `GET /v1/stream` body with status 429: the client used up its `stream` rate-limit budget

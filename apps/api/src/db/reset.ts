@@ -53,7 +53,7 @@ export function describeDatabaseTarget(target: DatabaseTarget): string {
 }
 
 /** Options of `assertDatabaseResetAllowed`. */
-export type DatabaseResetGuard = {
+type DatabaseResetGuard = {
   env: Pick<Env, 'NODE_ENV'>
   /** Database that would be dropped. */
   target: DatabaseTarget

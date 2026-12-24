@@ -18,13 +18,13 @@ export const HOUR_MS = 3_600_000
 export const DAY_MS = 24 * HOUR_MS
 
 /** The first instant of every run: the Monday 00:00 UTC after `SCENARIO_START_MS`. */
-export const RUN_START_MS = weekOf(SCENARIO_START_MS).closesAt
+const RUN_START_MS = weekOf(SCENARIO_START_MS).closesAt
 
 /** The hours of the day (UTC) at which every bot's sessions start, before its own offset. */
-export const SESSION_HOURS: readonly number[] = [7, 13, 20]
+const SESSION_HOURS: readonly number[] = [7, 13, 20]
 
 /** How long a session lasts. A bot acts at its start and at its end. */
-export const SESSION_MS = 15 * 60_000
+const SESSION_MS = 15 * 60_000
 
 /** What a run plays. */
 export interface RunOptions {
@@ -43,13 +43,13 @@ export interface RunOptions {
 }
 
 /** The hub stocks of one hourly sample, by `hub/resource`. */
-export interface HubSample {
+interface HubSample {
   readonly at: number
   readonly stocks: ReadonlyMap<string, number>
 }
 
 /** The money supply at the start of a day. */
-export interface MoneySample {
+interface MoneySample {
   readonly at: number
   readonly moneySupply: number
   /** Bots that had joined by then. */

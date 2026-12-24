@@ -43,7 +43,7 @@ export function chatSystemPrompt(catalog: GameCatalog): string {
 }
 
 /** What one chat call reads. */
-export interface ChatPromptInput {
+interface ChatPromptInput {
   readonly profile: BotProfileConfig
   readonly displayName: string
   /** `null` while the model has not written one. */

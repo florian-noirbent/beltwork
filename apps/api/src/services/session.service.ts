@@ -116,18 +116,6 @@ export async function replaceSession(
   return sessionToken
 }
 
-export async function touchSessionLastSeen(
-  services: AppServices,
-  sessionId: string,
-): Promise<void> {
-  await services.db
-    .update(sessions)
-    .set({
-      lastSeenAt: services.clock.now(),
-    })
-    .where(eq(sessions.id, sessionId))
-}
-
 /**
  * The condition that makes a player a guest without credentials: no sign-in route leads to them,
  * so only a live session reaches what they own. They are a guest (`auth_type = 'guest'`) with no

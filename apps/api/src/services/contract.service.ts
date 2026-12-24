@@ -56,7 +56,7 @@ export function contractPorts(services: Pick<AppServices, 'db' | 'catalog'>): Co
 }
 
 /** What `bootstrapContractWeeks` needs. */
-export type ContractBootstrapServices = Pick<AppServices, 'db' | 'catalog' | 'clock'>
+type ContractBootstrapServices = Pick<AppServices, 'db' | 'catalog' | 'clock'>
 
 /** Outcome of `bootstrapContractWeeks`. */
 export type ContractBootstrapReport = BootstrapContractsReport & {
@@ -127,9 +127,7 @@ const tradeTripQueries = new DrizzleTradeTripQueries()
  * @param services The catalog and the Trade Dock rules.
  * @returns The contract rules, the Trade Dock and the gate.
  */
-export function deliveryConfig(
-  services: Pick<AppServices, 'catalog' | 'tradeDock'>,
-): DeliveryConfig {
+function deliveryConfig(services: Pick<AppServices, 'catalog' | 'tradeDock'>): DeliveryConfig {
   return {
     weeks: contractWeekRulesFromCatalog(services.catalog),
     tradeDock: services.tradeDock,
@@ -190,7 +188,7 @@ export function getContractLeaderboard(
  * @param offset Rows from the top of the board, at least 1.
  * @returns Base64url of `{"offset": ...}`.
  */
-export function encodeLeaderboardCursor(offset: number): string {
+function encodeLeaderboardCursor(offset: number): string {
   return Buffer.from(JSON.stringify({ offset }), 'utf8').toString('base64url')
 }
 

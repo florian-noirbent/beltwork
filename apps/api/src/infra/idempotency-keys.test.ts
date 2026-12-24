@@ -134,7 +134,6 @@ describe.runIf(runDbTests)('world.idempotency_keys.cleanup.v1', () => {
       id: event?.id,
       scopeType: 'world',
       dueAt: new Date(T0 + IDEMPOTENCY_KEYS_CLEANUP_INTERVAL_MS),
-      processedAt: null,
       attempts: 0,
       lastError: null,
       nextAttemptAt: null,
