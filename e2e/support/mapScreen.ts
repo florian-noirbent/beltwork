@@ -10,23 +10,21 @@ import {
 } from '../../apps/web/src/pages/map/render/mapCamera'
 import { expectShellAboveCanvas } from './shell'
 
-/** Pixels kept between a clicked element and the edge of the canvas. */
+/** Between a clicked element and the edge of the canvas. */
 const CANVAS_MARGIN_PX = 40
 
-/** A wheel step away from the reader: the map zooms out by one step. */
+/** The map zooms out by one step. */
 const WHEEL_ZOOM_OUT_DELTA_Y = 100
 
-/** Wheel steps the tests may take before they give up on showing an element. */
+/** Before the tests give up on showing an element. */
 const MAX_ZOOM_OUT_STEPS = 20
 
 /**
- * The map page (`/map`): a canvas of the belt and the panel of the selected element. To click an
- * element where the page draws it, the tests follow the page's camera with its own functions
- * (`mapCamera.ts` of the web app): the first view centred on the player's station, then the zoom
- * steps of the wheel, each clamped to the world as the page does.
+ * The map page (`/map`). The tests follow the page's camera with its own functions (`mapCamera.ts`
+ * of the web app), to click an element where the page draws it.
  */
 export class MapScreen {
-  /** The canvas section, which also holds the panel of the selected element. */
+  /** Also holds the panel of the selected element. */
   readonly scene: Locator
 
   constructor(private readonly page: Page) {
@@ -34,14 +32,8 @@ export class MapScreen {
   }
 
   /**
-   * Loads the map, checks that the canvas leaves the shell's credits and status bar visible above
-   * it, zooms out around the canvas centre until the asteroid is on the canvas, and clicks it.
-   *
-   * @param asteroid The asteroid, from `GET /v1/map`.
-   * @param station Position of the player's station, where the page's first view is centred.
-   * @param worldBounds `world_bounds` of `GET /v1/map`.
-   * @param scanArea `scan_area` of `GET /v1/map`, which the first view frames.
-   * @returns The asteroid's panel.
+   * Loads the map, zooms out around the canvas centre until the asteroid is on the canvas, and
+   * clicks it.
    */
   async selectAsteroid(
     asteroid: MapPoint,
