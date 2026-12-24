@@ -12,6 +12,7 @@ import type { StationJournalRecord } from '../application/ports/station-journal.
 import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.js'
 import type { Database, Tx } from '../db/client.js'
 import { asteroid, players, stations } from '../db/schema.js'
+import { isOnMap } from '../infra/map-asteroids.js'
 import { recordPlayerConnection, type PlayerConnection } from '../infra/player-connections.js'
 import { isActiveStation } from '../infra/station-activity.js'
 import { mapRules, spawnDistances, type MapRules } from '../map/config.js'
@@ -35,8 +36,8 @@ export function stationArea(rules: MapRules): WorldBounds {
 
 /**
  * Reads what is on the map at an instant and gives the distances a station placed then must keep
- * (`stationSpawnRules`): from the hubs, the active stations and the asteroids. A hidden station
- * keeps no place, so a returning station's own row does not count either.
+ * (`stationSpawnRules`): from the hubs, the active stations and the asteroids of the map
+ * (`isOnMap`). A hidden station keeps no place, so a returning station's own row does not count either.
  *
  * @param db Database client or transaction.
  * @param rules Map settings from `mapRules`.
@@ -53,7 +54,10 @@ export async function readStationPlacementRules(
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
     .where(isActiveStation(at, rules))
-  const asteroidPoints = await db.select({ x: asteroid.x, y: asteroid.y }).from(asteroid)
+  const asteroidPoints = await db
+    .select({ x: asteroid.x, y: asteroid.y })
+    .from(asteroid)
+    .where(isOnMap(db))
   return stationSpawnRules(spawnDistances(rules), {
     hubs: rules.hubPoints,
     stations: stationPoints,

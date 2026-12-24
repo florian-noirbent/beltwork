@@ -656,7 +656,8 @@ Read model (`services/map.service.ts`):
   `stations` to `players` for the names and leaves out the hidden stations (`isActiveStation` of
   `infra/station-activity.ts`), `readMapAsteroidRows` reads the asteroids of the map
   (`isOnMap` of `infra/map-asteroids.ts`: not depleted, or depleted while an operation that has
-  not completed targets it, roadmap item `P5-09`) with a left join to the reader's own row of
+  not completed targets it, roadmap item `P5-09`; indexes find both kinds, so the other depleted
+  rows are never read) with a left join to the reader's own row of
   `scanned_asteroids`, and `readMapScanArea` reads the reader's station with its built scanner
   buildings (a left join to `station_buildings`) and computes the scan area with
   `stationScanArea` of `@beltwork/domain` (decision D18). Each reader selects only the columns it
@@ -875,12 +876,13 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   deletion at logout.
 - Belt replenishment (roadmap item `P5-04`): a top-up, `topUpAsteroidBeltInTransaction`
   (`services/asteroid-belt.service.ts`), takes the `asteroidBeltTopUp` advisory lock, so two
-  top-ups never overlap and cannot overfill the belt, reads the stations and the asteroids without
-  a lock, and inserts what `planAsteroidBeltTopUp` (`packages/domain/src/world/asteroid-generation.ts`)
+  top-ups never overlap and cannot overfill the belt, reads the stations and the asteroids of the
+  map (`isOnMap`) without a lock, and inserts what `planAsteroidBeltTopUp` (`packages/domain/src/world/asteroid-generation.ts`)
   plans: first, while the station scan guarantee of `map.json` is on, asteroids within the level 1
   scan range of each station that has fewer than `min_asteroids` asteroids that are not depleted
   there; then asteroids anywhere until the asteroids that are not depleted reach the target. Every
-  new asteroid keeps the spawn distances from the hubs, the stations and every asteroid. The draws
+  new asteroid keeps the spawn distances from the hubs, the stations and every asteroid of the map: a
+  depleted one keeps its place only while a rig is out for it. The draws
   come from `seededRandom01("<asteroid_spawn_rules.seed>:<instant>")`, so the same instant on the
   same map places the same asteroids, and the new rows are dated at that instant. When the
   guarantee is off and the belt is at its target, a top-up only counts. When the world has no room

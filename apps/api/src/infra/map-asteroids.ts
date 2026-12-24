@@ -1,4 +1,4 @@
-import { and, eq, exists, isNull, or } from 'drizzle-orm'
+import { eq, isNull, or, sql } from 'drizzle-orm'
 import type { Database, Tx } from '../db/client.js'
 import { asteroid, miningOperations } from '../db/schema.js'
 
@@ -13,22 +13,19 @@ import { asteroid, miningOperations } from '../db/schema.js'
  * target, its overlay and the panel with the recall button stay reachable for the whole trip, and
  * a recall that gives units back finds it in place. An operation is active until a settle of its
  * station records its return, so a depleted asteroid may stay a little after the rig is home,
- * until the station's wake event or a request settles it. The check uses the partial index
- * `mining_operations_active_asteroid_idx`.
+ * until the station's wake event or a request settles it.
+ *
+ * The active targets are read once into an array, not with a correlated `exists`, so that
+ * PostgreSQL combines `asteroid_depleted_template_idx` with the primary key and never reads the
+ * other depleted rows.
  *
  * @param db The database or a transaction, for the subquery on the active operations.
  * @returns The condition on a row of `asteroid`.
  */
 export function isOnMap(db: Database | Tx) {
-  return or(
-    eq(asteroid.isDepleted, false),
-    exists(
-      db
-        .select({ id: miningOperations.id })
-        .from(miningOperations)
-        .where(
-          and(eq(miningOperations.asteroidId, asteroid.id), isNull(miningOperations.completedAt)),
-        ),
-    ),
-  )
+  const activeTargets = db
+    .select({ asteroidId: miningOperations.asteroidId })
+    .from(miningOperations)
+    .where(isNull(miningOperations.completedAt))
+  return or(eq(asteroid.isDepleted, false), sql`${asteroid.id} = any(array${activeTargets})`)
 }
