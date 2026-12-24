@@ -24,6 +24,7 @@ export function useMapSnapshot() {
   const applyMapSnapshot = useCallback((snapshot: MapSnapshot) => {
     setMapSnapshot(snapshot)
     setSelectedElementRef((previous) => selectionOnMap(previous, snapshot))
+    setMapError(null)
   }, [])
 
   const refreshMapSnapshot = useCallback(async () => {

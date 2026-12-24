@@ -132,6 +132,21 @@ describe('useStationState', () => {
     expect(result.current.isMapLoading).toBe(false)
   })
 
+  it('clears the map error once a later load succeeds', async () => {
+    vi.mocked(fetchStationSnapshot).mockResolvedValue(
+      toStationSnapshot(buildStationSnapshotResponse()),
+    )
+    vi.mocked(fetchMapSnapshot).mockRejectedValueOnce(new Error('down'))
+    vi.mocked(fetchMapSnapshot).mockResolvedValue(toMapSnapshot(buildMapSnapshotResponse()))
+
+    const { result } = renderHook(() => useStationState())
+    await flushLoads()
+    expect(result.current.mapError).toBe('unavailable')
+
+    await act(() => result.current.refreshMapSnapshot())
+    expect(result.current.mapError).toBeNull()
+  })
+
   it('refreshes station snapshot at upgrade finish time', async () => {
     const now = new Date('2026-03-11T18:30:00.000Z')
     vi.setSystemTime(now)
