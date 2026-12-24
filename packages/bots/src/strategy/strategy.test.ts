@@ -18,8 +18,25 @@ const answer = {
   haul: true,
 }
 
+/** The strategy that an answer changes. */
+const current = {
+  plan: 'Before.',
+  build: [{ building: 'radiators', level: 3 }],
+  produce: [{ resource: 'wire_spools', units: 7 }],
+  sell: [{ resource: 'water', keep: 9 }],
+  buy: [{ resource: 'metals', units: 5, max_price: 0 }],
+  mine: ['carbon_materials'],
+  deliver: ['station_parts'],
+  haul: true,
+}
+
 const parse = (value: unknown, maxChars = 100) =>
-  parseStrategyAnswer(typeof value === 'string' ? value : JSON.stringify(value), catalog, maxChars)
+  parseStrategyAnswer(
+    typeof value === 'string' ? value : JSON.stringify(value),
+    catalog,
+    maxChars,
+    current,
+  )
 
 describe('parseStrategyAnswer', () => {
   it('reads a valid answer as it is', () => {
@@ -35,24 +52,63 @@ describe('parseStrategyAnswer', () => {
   it('drops every line with an unknown id, a resource its rule cannot use, or no number', () => {
     expect(
       parse({
-        build: [{ building: 'death_star', level: 1 }, { building: 'storage' }, 'storage', null],
+        build: [
+          { building: 'death_star', level: 1 },
+          { building: 'storage' },
+          'storage',
+          null,
+          { building: 'storage', level: 2 },
+        ],
+        mine: ['rig_kits', 'water', 7],
+      })?.strategy,
+    ).toMatchObject({ build: [{ building: 'storage', level: 2 }], mine: ['water'] })
+  })
+
+  it('keeps the current value of a field that is missing, null, of a wrong type or all wrong', () => {
+    expect(
+      parse({
+        plan: 'New.',
+        build: null,
         produce: [{ resource: 'metals', units: 5 }],
         sell: [{ resource: '__proto__', keep: 0 }],
-        buy: [{ resource: 'metals', units: 'many', max_price: 1 }],
-        mine: ['rig_kits', 'water', 7],
+        buy: 'nothing',
         deliver: ['water'],
         haul: 'yes',
       })?.strategy,
-    ).toEqual({
-      plan: '',
-      build: [],
-      produce: [],
-      sell: [],
-      buy: [],
-      mine: ['water'],
-      deliver: [],
-      haul: false,
+    ).toEqual({ ...current, plan: 'New.' })
+  })
+
+  it('empties a list that the answer empties, and reads a boolean written as text', () => {
+    const strategy = parse({ sell: [], buy: [], haul: 'false' })?.strategy
+    expect(strategy).toEqual({ ...current, sell: [], buy: [], haul: false })
+  })
+
+  it('reads an id written as a name', () => {
+    const strategy = parse({
+      sell: [{ resource: ' Metal Plates', keep: 1 }],
+      mine: ['Carbon-Materials'],
     })
+    expect(strategy?.strategy).toMatchObject({
+      sell: [{ resource: 'metal_plates', keep: 1 }],
+      mine: ['carbon_materials'],
+    })
+  })
+
+  it('skips text in braces before the answer', () => {
+    expect(parse('I use {building, level}. {"plan": "x"}')?.strategy.plan).toBe('x')
+  })
+
+  it('reads an answer with commas too many, and the complete fields of one that stops', () => {
+    expect(parse('{"plan": "a, }", "mine": ["water",], }')?.strategy).toEqual({
+      ...current,
+      plan: 'a, }',
+      mine: ['water'],
+    })
+    expect(
+      parse(
+        '{"plan": "say \\"hi\\"", "mine": ["water"], "build": [{"building": "storage", "level": 2}, {"bui',
+      )?.strategy,
+    ).toEqual({ ...current, plan: 'say "hi"', mine: ['water'] })
   })
 
   it('clamps numbers to what the game allows, and reads one written as text', () => {
@@ -96,12 +152,17 @@ describe('parseStrategyAnswer', () => {
     expect(parse(answer)?.memory).toBeNull()
   })
 
-  it.each(['', 'no json', '{"build": [', '[]', '42', '{}', '{"build": [], "haul": false}'])(
+  it.each(['', 'no json', '{"build": [', '[]', '42', '{}', '{"answer": 1}', '{"build": null}'])(
     'answers null for %j',
     (text) => {
       expect(parse(text)).toBeNull()
     },
   )
+})
+
+it('answers null when nothing would be left to do', () => {
+  const idle = { build: [], produce: [], sell: [], buy: [], mine: [], deliver: [], haul: false }
+  expect(parse(idle)).toBeNull()
 })
 
 describe('parseStoredStrategy', () => {

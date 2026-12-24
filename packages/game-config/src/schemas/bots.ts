@@ -59,7 +59,24 @@ const aiSchema = z.strictObject({
   log_retention_days: z.int().positive(),
 })
 
-/** What a profile's bots do for a living, the default when the strategy model gives no answer. */
+/** A text that a prompt holds. */
+const textSchema = z.string().min(1)
+
+/**
+ * What the model writes the character of a new bot from (its personality and backstory).
+ *
+ * - `lore`: the world of the game, as the prompt tells it.
+ * - `traits`: groups of traits. A new bot draws one value of each.
+ * - `personality_max_chars`, `backstory_max_chars`: the sizes of the two texts.
+ */
+const charactersSchema = z.strictObject({
+  personality_max_chars: z.int().positive(),
+  backstory_max_chars: z.int().positive(),
+  lore: textSchema,
+  traits: z.array(z.strictObject({ name: textSchema, values: z.array(textSchema).min(1) })).min(1),
+})
+
+/** What a profile's bots do for a living, which sets the strategy they start with. */
 export const botArchetypeSchema = z.enum(['miner', 'refiner', 'hauler', 'contractor', 'builder'])
 
 export type BotArchetype = z.infer<typeof botArchetypeSchema>
@@ -71,8 +88,8 @@ const unitsSchema = z.int().min(0)
 const idSchema = z.string().min(1)
 
 /**
- * What a bot wants in one session: the strategy model writes one, and a bot without a valid answer
- * plays the default of its archetype (`default_strategies`). The bot's fixed rules carry it out,
+ * What a bot wants in one session. A new bot starts with the default of its archetype
+ * (`default_strategies`), and the strategy model changes it from session to session. The bot's fixed rules carry it out,
  * so every list is a wish that they check against the station, the market and the reserves.
  *
  * - `plan`: the idea in a sentence or two, for the records.
@@ -169,6 +186,7 @@ export const botsConfigSchema = z
     population: populationSchema,
     ai: aiSchema,
     play: playSchema,
+    characters: charactersSchema,
     default_strategies: z.record(botArchetypeSchema, botStrategySchema),
     profiles: z.array(botProfileSchema).min(1),
   })

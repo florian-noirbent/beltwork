@@ -144,6 +144,13 @@ export function botPage(
       </dl>
       <h2>Memory</h2>
       <pre>${bot.memory === '' ? '(empty)' : bot.memory}</pre>
+      <h2>Character</h2>
+      ${
+        bot.character === null
+          ? html`<p>None yet.</p>`
+          : html`<p>${bot.character.personality}</p>
+              <p>${bot.character.backstory}</p>`
+      }
       <h2>Current strategy</h2>
       ${bot.strategy === null ? html`<p>None yet.</p>` : json(bot.strategy)}
       <h2>Sessions</h2>

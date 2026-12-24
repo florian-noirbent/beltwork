@@ -304,6 +304,15 @@ const envSchema = z
     BOTS_LLM_BASE_URL: z.preprocess(emptyAsUnset, z.url({ protocol: /^https?$/ }).optional()),
     /** Key of the endpoint. A local server usually needs none. */
     BOTS_LLM_API_KEY: z.preprocess(emptyAsUnset, z.string().optional()),
+    /**
+     * How much the model reasons before it answers. `openai_compatible` sends it as
+     * `reasoning_effort`; unset, it sends none, for servers that do not know the field. `anthropic`
+     * always asks for low effort.
+     */
+    BOTS_LLM_REASONING_EFFORT: z.preprocess(
+      emptyAsUnset,
+      z.enum(['none', 'minimal', 'low', 'medium', 'high']).optional(),
+    ),
     /** How long one call to the model may take, in milliseconds. */
     BOTS_LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
     /**

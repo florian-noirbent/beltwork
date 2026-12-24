@@ -8,6 +8,9 @@ import { strategyPrompt, strategySystemPrompt } from '../prompts/strategyPrompt.
 import { parseStoredStrategy, parseStrategyAnswer } from './parse.js'
 import { providerJsonSchema, strategyAnswerSchema } from './schema.js'
 
+/** How often the model is asked for the strategy of a session when its answer is of no use. */
+const STRATEGY_ATTEMPTS = 2
+
 /** Where the strategy of a session comes from. */
 export type StrategySource = 'model' | 'stored' | 'default'
 
@@ -19,8 +22,9 @@ export interface ChosenStrategy {
 }
 
 /**
- * Chooses the strategy of a session: the answer of the model, or else the last valid one the bot
- * stored, or else the default of its archetype. Without a model the bot plays the default.
+ * Chooses the strategy of a session: the last valid one the bot stored, or the default of its
+ * archetype for a new bot, with the changes that the model answers. Without a valid answer it stays
+ * as it is. Without a model the bot plays the default.
  */
 export async function chooseStrategy(input: {
   readonly context: Omit<PlayContext, 'strategy'>
@@ -34,6 +38,7 @@ export async function chooseStrategy(input: {
   const { rules, profile, fallback, actions } = context
   const { catalog } = rules
   const previous = parseStoredStrategy(input.stored, catalog)
+  const current = previous ?? fallback
   let chosen: ChosenStrategy =
     ask === null || previous === null
       ? { strategy: fallback, source: 'default', memory }
@@ -49,12 +54,14 @@ export async function chooseStrategy(input: {
         view,
         journal: await readJournal(context),
         memory,
+        defaultPlan: fallback,
         previous,
         endsAt,
       }),
       schema: providerJsonSchema(strategyAnswerSchema(catalog)),
       memory,
-      parse: (text) => parseStrategyAnswer(text, catalog, maxChars),
+      attempts: STRATEGY_ATTEMPTS,
+      parse: (text) => parseStrategyAnswer(text, catalog, maxChars, current),
       memoryAfter: (parsed) => parsed.memory ?? memory,
     })
     if (answer !== null) {

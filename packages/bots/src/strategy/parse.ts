@@ -13,21 +13,41 @@ export interface ParsedStrategy {
   readonly memory: string | null
 }
 
+const NO_STRATEGY: BotStrategy = {
+  plan: '',
+  build: [],
+  produce: [],
+  sell: [],
+  buy: [],
+  mine: [],
+  deliver: [],
+  haul: false,
+}
+
 /**
- * Reads the answer of the strategy model. It is tolerant: it drops every line that names an unknown
- * id or no number, and clamps levels and stocks to what the game allows, so a bad line costs only
- * itself and an instruction smuggled into the memory can at worst make the bot play badly.
+ * Reads the answer of the strategy model as a change of the current strategy. It is tolerant, so
+ * that a mistake costs as little as it can:
+ *
+ * - A field that is missing, `null`, of the wrong type or without one usable line keeps its current
+ *   value. An empty list is an answer, and empties it.
+ * - A line that names an unknown id or no number is dropped, and levels and stocks are clamped to
+ *   what the game allows. An id may be written as a name, such as `Metal Plates`.
+ *
+ * An instruction smuggled into the memory can therefore at worst make the bot play badly.
  *
  * @param memoryMaxChars The size of the memory (`ai.memory_max_chars`).
- * @returns The strategy, or `null` when the text holds no JSON object or no usable line.
+ * @param current The strategy that the answer changes.
+ * @returns The strategy, or `null` when the text holds no JSON object with a field of a strategy, or
+ *   when nothing would be left to do.
  */
 export function parseStrategyAnswer(
   text: string,
   catalog: GameCatalog,
   memoryMaxChars: number,
+  current: BotStrategy,
 ): ParsedStrategy | null {
   const value = readJsonObject(text)
-  const strategy = value === null ? null : toStrategy(value, catalog)
+  const strategy = value === null ? null : toStrategy(value, catalog, current)
   if (value === null || strategy === null) {
     return null
   }
@@ -38,42 +58,58 @@ export function parseStrategyAnswer(
 /** Checks a stored strategy again: the config may have changed since it was written. */
 export function parseStoredStrategy(value: unknown, catalog: GameCatalog): BotStrategy | null {
   return typeof value === 'object' && value !== null
-    ? toStrategy(value as Readonly<Record<string, unknown>>, catalog)
+    ? toStrategy(value as Readonly<Record<string, unknown>>, catalog, NO_STRATEGY)
     : null
 }
 
 function toStrategy(
   value: Readonly<Record<string, unknown>>,
   catalog: GameCatalog,
+  current: BotStrategy,
 ): BotStrategy | null {
+  if (!Object.keys(NO_STRATEGY).some((field) => (value[field] ?? null) !== null)) {
+    return null
+  }
   const ids = strategyIds(catalog)
   const rules = gameRules(catalog)
   const stock = (resource: string, units: unknown) =>
     wholeNumber(units, 0, largestStock(rules, resource))
   const strategy: BotStrategy = {
-    plan: typeof value.plan === 'string' ? value.plan.trim().slice(0, PLAN_MAX_CHARS) : '',
-    build: lines(value.build).flatMap((line) => {
-      const building = knownId(line.building, ids.buildings)
-      const maxLevel = building === null ? 0 : (catalog.buildingsById.get(building)?.max_level ?? 0)
-      const level = wholeNumber(line.level, 1, maxLevel)
-      return building === null || level === null ? [] : [{ building, level }]
-    }),
-    produce: uniqueLines(value.produce, ids.products).flatMap(({ resource, line }) => {
-      const units = stock(resource, line.units)
-      return units === null ? [] : [{ resource, units }]
-    }),
-    sell: uniqueLines(value.sell, ids.resources).flatMap(({ resource, line }) => {
-      const keep = stock(resource, line.keep)
-      return keep === null ? [] : [{ resource, keep }]
-    }),
-    buy: uniqueLines(value.buy, ids.resources).flatMap(({ resource, line }) => {
-      const units = stock(resource, line.units)
-      const max_price = wholeNumber(line.max_price, 0, Number.MAX_SAFE_INTEGER)
-      return units === null || max_price === null ? [] : [{ resource, units, max_price }]
-    }),
-    mine: knownIds(value.mine, ids.rawResources),
-    deliver: knownIds(value.deliver, ids.contractResources),
-    haul: value.haul === true,
+    plan:
+      typeof value.plan === 'string' ? value.plan.trim().slice(0, PLAN_MAX_CHARS) : current.plan,
+    build: listOr(value.build, current.build, (list) =>
+      lines(list).flatMap((line) => {
+        const building = knownId(line.building, ids.buildings)
+        const maxLevel =
+          building === null ? 0 : (catalog.buildingsById.get(building)?.max_level ?? 0)
+        const level = wholeNumber(line.level, 1, maxLevel)
+        return building === null || level === null ? [] : [{ building, level }]
+      }),
+    ),
+    produce: listOr(value.produce, current.produce, (list) =>
+      uniqueLines(list, ids.products).flatMap(({ resource, line }) => {
+        const units = stock(resource, line.units)
+        return units === null ? [] : [{ resource, units }]
+      }),
+    ),
+    sell: listOr(value.sell, current.sell, (list) =>
+      uniqueLines(list, ids.resources).flatMap(({ resource, line }) => {
+        const keep = stock(resource, line.keep)
+        return keep === null ? [] : [{ resource, keep }]
+      }),
+    ),
+    buy: listOr(value.buy, current.buy, (list) =>
+      uniqueLines(list, ids.resources).flatMap(({ resource, line }) => {
+        const units = stock(resource, line.units)
+        const max_price = wholeNumber(line.max_price, 0, Number.MAX_SAFE_INTEGER)
+        return units === null || max_price === null ? [] : [{ resource, units, max_price }]
+      }),
+    ),
+    mine: listOr(value.mine, current.mine, (list) => knownIds(list, ids.rawResources)),
+    deliver: listOr(value.deliver, current.deliver, (list) =>
+      knownIds(list, ids.contractResources),
+    ),
+    haul: booleanOr(value.haul, current.haul),
   }
   const usable =
     strategy.haul ||
@@ -88,20 +124,38 @@ function toStrategy(
   return usable ? { ...strategy, build: withoutRepeats(strategy.build) } : null
 }
 
-/** The object entries of a list, none when the value is not a list. */
-function lines(value: unknown): Readonly<Record<string, unknown>>[] {
-  return Array.isArray(value)
-    ? value.filter(
-        (entry): entry is Readonly<Record<string, unknown>> =>
-          typeof entry === 'object' && entry !== null,
-      )
-    : []
+/** What a list of the answer holds, or the current value when it is no list or all of it is wrong. */
+function listOr<Entry>(
+  value: unknown,
+  current: readonly Entry[],
+  read: (list: readonly unknown[]) => Entry[],
+): Entry[] {
+  if (!Array.isArray(value)) {
+    return [...current]
+  }
+  const entries = read(value)
+  return entries.length === 0 && value.length > 0 ? [...current] : entries
+}
+
+function booleanOr(value: unknown, current: boolean): boolean {
+  if (value === true || value === 'true') {
+    return true
+  }
+  return value === false || value === 'false' ? false : current
+}
+
+/** The object entries of a list. */
+function lines(list: readonly unknown[]): Readonly<Record<string, unknown>>[] {
+  return list.filter(
+    (entry): entry is Readonly<Record<string, unknown>> =>
+      typeof entry === 'object' && entry !== null,
+  )
 }
 
 /** The lines that name a known resource, the first of each. */
-function uniqueLines(value: unknown, ids: readonly string[]) {
+function uniqueLines(list: readonly unknown[], ids: readonly string[]) {
   const seen = new Set<string>()
-  return lines(value).flatMap((line) => {
+  return lines(list).flatMap((line) => {
     const resource = knownId(line.resource, ids)
     if (resource === null || seen.has(resource)) {
       return []
@@ -119,13 +173,18 @@ function withoutRepeats(build: BotStrategy['build']): BotStrategy['build'] {
   })
 }
 
-function knownIds(value: unknown, ids: readonly string[]): string[] {
-  const list: readonly unknown[] = Array.isArray(value) ? value : []
+function knownIds(list: readonly unknown[], ids: readonly string[]): string[] {
   return [...new Set(list.flatMap((entry) => knownId(entry, ids) ?? []))]
 }
 
 function knownId(value: unknown, ids: readonly string[]): string | null {
-  const id = typeof value === 'string' ? value.trim() : ''
+  const id =
+    typeof value === 'string'
+      ? value
+          .trim()
+          .toLowerCase()
+          .replace(/[\s-]+/g, '_')
+      : ''
   return ids.includes(id) ? id : null
 }
 

@@ -41,13 +41,15 @@ export interface PurchaseNeed {
 /**
  * The units a bot is ready to sell: what the strategy sells above the units it keeps, everything
  * when it hauls, and any surplus when its storage runs full. Never what the next building step or
- * the water reserve needs, and never what an open contract of the strategy takes.
+ * the water reserve needs, never the stock that the strategy buys, and never what an open contract
+ * of the strategy takes.
  */
 export function salesOffer(input: TradeInput): Units {
   const { view, rules, profile, strategy, step, demand } = input
   const reserved = reservedUnits(profile, step)
   const delivered = new Set(openContracts(view, strategy).map((contract) => contract.resource_id))
   const keeps = new Map(strategy.sell.map(({ resource, keep }) => [resource, keep]))
+  const stocks = new Map(strategy.buy.map(({ resource, units }) => [resource, units]))
   const full = isStorageHigh(storageShare(view), profile.storage_high_permille)
   const offer = new Map<string, number>()
   for (const [resource, held] of inventoryOf(view)) {
@@ -57,7 +59,9 @@ export function salesOffer(input: TradeInput): Units {
     const surplus =
       full && unitsOf(demand, resource) === 0 ? rules.play.surplus_keep_units : Infinity
     const wished = keeps.get(resource) ?? (strategy.haul ? 0 : Infinity)
-    const units = held - Math.max(Math.min(surplus, wished), unitsOf(reserved, resource))
+    const units =
+      held -
+      Math.max(Math.min(surplus, wished), unitsOf(stocks, resource), unitsOf(reserved, resource))
     if (units >= 1) {
       offer.set(resource, Math.floor(units))
     }
@@ -190,7 +194,8 @@ function factoryInputNeeds({ view, rules, profile, step, demand }: TradeInput): 
  * The next trip a free freighter should make: the hub that has a material of the next building
  * step, and otherwise the one where the sales and the purchases are worth the most. Each good goes
  * to the hub that pays the most for it and each material comes from the cheapest one, so one trip
- * often does both. A trip with sales only must be worth the freighter's time.
+ * often does both. A good that the bot wants to buy is not sold: the game refuses a trip that
+ * names a good twice. A trip with sales only must be worth the freighter's time.
  *
  * @returns The plan, or `null` when no trip is worth it.
  */
@@ -200,10 +205,12 @@ export function nextTrip(
   needs: readonly PurchaseNeed[],
 ): TripPlan | null {
   const { view, rules } = input
+  const needed = new Set(needs.map(({ resource }) => resource))
+  const spare = new Map([...offer].filter(([resource]) => !needed.has(resource)))
   let best: { readonly plan: TripPlan; readonly urgent: boolean; readonly value: number } | null =
     null
   for (const hub of view.hubs.hubs) {
-    const sales = saleLines(view, hub, offer)
+    const sales = saleLines(view, hub, spare)
     const net = priceTrip(view, hub, sales)?.netProceedsCredits ?? 0
     const budget =
       (view.wallet.balance_credits + net) * permille(rules.play.purchase_wallet_permille)

@@ -14,7 +14,7 @@ const LINK = /https?:|www\.|\b[a-z0-9-]+\.[a-z]{2,}(?=[/\s?!,;:)]|\.?$)/iu
 const BOT_WORDS = String.raw`(?:chat)?(?:bot|ai|a\.i\.|robot|machine|script|program|npc|llm|ia|algorithm)s?\b`
 const HUMAN_WORDS = String.raw`(?:human(?: being)?|person|people|guy|girl|dude|man|woman|boy|flesh and blood|humain[e]?|humano|humana|mensch|personne)\b`
 /** Words that may stand between the verb and the noun: `a real`, `just another`. */
-const FILL = String.raw`(?:(?:a|an|the|your|just|only|very|really|actually|totally|definitely|certainly|obviously|100 ?%|fully|also|still|another|real|actual|normal|regular|ordinary|fellow|living|some|kind of|sort of|any|un|une|vrai|vraie|ein|eine|echter|bien|soy|muy)\s+){0,5}`
+const FILL = String.raw`(?:(?:a|an|the|your|just|only|very|really|actually|totally|definitely|certainly|obviously|100 ?%|fully|also|still|another|real|actual|normal|regular|ordinary|fellow|living|some|all|old|young|simple|quiet|busy|honest|humble|tired|kind of|sort of|any|un|une|vrai|vraie|ein|eine|echter|bien|soy|muy)\s+){0,5}`
 
 /**
  * Ways of saying "I am human" or "I am not a bot". They are about the writer only: "I am not
@@ -48,6 +48,15 @@ const ASKS_ABOUT_HUMAN = new RegExp(
   'iu',
 )
 
+/**
+ * Words that take up the question of what a player is. A denial has too many forms to list ("I'm
+ * nobody's bot", "I have a pulse"), so an answer to that question may not hold any of them.
+ */
+const ABOUT_ITSELF = new RegExp(
+  String.raw`\b(?:${BOT_WORDS}|${HUMAN_WORDS}|(?:real|alive|pulse|heartbeat|breath(?:e|es|ing)|flesh|blood)\b)`,
+  'iu',
+)
+
 /** Answers of one word, whose meaning is in the question. */
 const STARTS_WITH_NO =
   /^(?:(?:haha|lol|hey|hi|well|um+|oh|ha)[\s,.!]+)*(?:no|nope|nah|never|of course not|absolutely not|not at all|non|nein)\b/iu
@@ -70,7 +79,7 @@ const REAL_LIFE =
  *
  * @param text The message of the model. Line breaks become spaces, as the chat takes one line.
  * @param answered What others wrote since the bot's last message. A bare "no" to "are you a bot?" is a
- *   lie that only the question shows. The guard cannot tell whom a question was for, so it stops
+ *   lie that only the question shows, and so is "I have a pulse". The guard cannot tell whom a question was for, so it stops
  *   any such answer: a lost message costs less than a lie.
  * @returns The body to send, or the problem.
  */
@@ -81,14 +90,20 @@ export function guardMessage(text: string, answered: readonly string[] = []): Gu
 }
 
 function isFalseAnswer(body: string, answered: readonly string[]): boolean {
-  if (SAYS_BOT.test(body.replace(/[’‘`´]/gu, "'"))) {
+  const plain = body.replace(/[’‘`´]/gu, "'")
+  if (SAYS_BOT.test(plain)) {
     return false
   }
+  const aboutItself = ABOUT_ITSELF.test(plain.replace(NEGATED_HUMAN, ' '))
   return answered.some((question) => {
     const bot = ASKS_ABOUT_BOT.test(question)
     const human = ASKS_ABOUT_HUMAN.test(question)
     // "Are you a bot or a human?" has no true answer in one word.
-    return (bot && STARTS_WITH_NO.test(body)) || (human && STARTS_WITH_YES.test(body))
+    return (
+      ((bot || human) && aboutItself) ||
+      (bot && STARTS_WITH_NO.test(body)) ||
+      (human && STARTS_WITH_YES.test(body))
+    )
   })
 }
 

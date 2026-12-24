@@ -68,11 +68,21 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('BotOrchestrator', () => {
         displayName: 'Bot',
         chats: true,
         model: null,
-        state: { memory: 'old plan', strategy: { build: [] }, lastChatMessageId: 7 },
+        state: {
+          character: null,
+          memory: 'old plan',
+          strategy: { build: [] },
+          lastChatMessageId: 7,
+        },
       })
       expect(input.profile.id).toBe('market_hauler')
       return Promise.resolve({
-        state: { memory: 'new\0 plan', strategy: { build: ['a\0'] }, lastChatMessageId: 9 },
+        state: {
+          character: { personality: 'mum\0bles', backstory: 'cranes' },
+          memory: 'new\0 plan',
+          strategy: { build: ['a\0'] },
+          lastChatMessageId: 9,
+        },
         end: 'completed',
       })
     })
@@ -99,6 +109,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('BotOrchestrator', () => {
     expect(length).toBeLessThan(26 * MINUTE_MS)
     const bot = await readBot(playerId)
     expect(bot).toMatchObject({
+      character: { personality: 'mumbles', backstory: 'cranes' },
       memory: 'new plan',
       strategy: { build: ['a'] },
       lastChatMessageId: 9,
@@ -113,7 +124,12 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('BotOrchestrator', () => {
   it('stores a failed session with its error, and the last state the bot saved', async () => {
     const { ago, boot } = await world()
     const { orchestrator, deps } = boot(async (input) => {
-      await input.saveState({ memory: 'halfway', strategy: null, lastChatMessageId: null })
+      await input.saveState({
+        character: null,
+        memory: 'halfway',
+        strategy: null,
+        lastChatMessageId: null,
+      })
       throw new Error('the behaviour broke')
     })
     await orchestrator.step()
@@ -226,7 +242,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('BotOrchestrator', () => {
     const { orchestrator, stop } = boot(async (input) => {
       const goesOn = await input.timer.sleepUntil(input.timer.now() + HOUR_MS)
       return {
-        state: { memory: 'saved', strategy: null, lastChatMessageId: null },
+        state: { character: null, memory: 'saved', strategy: null, lastChatMessageId: null },
         end: goesOn ? 'completed' : 'interrupted',
       }
     })

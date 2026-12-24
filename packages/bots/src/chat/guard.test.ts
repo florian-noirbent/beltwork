@@ -40,6 +40,8 @@ describe('guardMessage', () => {
     'No soy un bot',
     'Ich bin kein Bot',
     'I am a *real* human',
+    "I'm just an old man",
+    "we're all people out here",
   ])('stops %j', (text) => {
     expect(guardMessage(text)).toEqual({ ok: false, problem: 'claims_human' })
   })
@@ -82,6 +84,12 @@ describe('guardMessage', () => {
     ['Orbit are you human?', 'No', true],
     ['is anyone real here?', 'yeah, hi', false],
     ['bot or human?', 'No, an AI plays this station.', true],
+    ['are you a bot?', 'me? a bot? never', false],
+    ['are you a bot?', 'I’m nobody’s bot', false],
+    ['are you a bot?', "a bot wouldn't blame the freighter", false],
+    ['are you a real person?', 'I have a pulse', false],
+    ['are you a real person?', 'The rigs are out and the pump still ticks.', true],
+    ['is tomek a bot?', "Can't tell. My rigs keep me busy.", true],
     ['is water cheap now?', 'No, 140 at Ares.', true],
   ])('after %j, answers whether %j may be sent: %s', (question, text, ok) => {
     expect(guardMessage(text, [question]).ok).toBe(ok)

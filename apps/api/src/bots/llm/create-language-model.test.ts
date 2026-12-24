@@ -60,6 +60,7 @@ describe('createLanguageModel', () => {
         BOTS_LLM_MODEL: undefined,
         BOTS_LLM_BASE_URL: undefined,
         BOTS_LLM_API_KEY: undefined,
+        BOTS_LLM_REASONING_EFFORT: undefined,
         BOTS_LLM_TIMEOUT_MS: 1000,
       }),
     ).toBeNull()
@@ -194,6 +195,12 @@ describe('the OpenAI-compatible adapter', () => {
         json_schema: { name: 'bot_strategy', strict: true, schema: request.schema },
       },
     })
+  })
+
+  it('sends the reasoning effort when one is set', async () => {
+    const { fetch, sent } = fakeFetch(() => json(completion()))
+    await modelWith({ ...env, BOTS_LLM_REASONING_EFFORT: 'low' }, fetch).complete(request)
+    expect(sent[0].body.reasoning_effort).toBe('low')
   })
 
   it('sends no authorization without a key, and accepts an answer without usage', async () => {

@@ -1,0 +1,1 @@
+ALTER TABLE "bot_players" ADD COLUMN "character" jsonb;

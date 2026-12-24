@@ -186,8 +186,8 @@ documents that match the code matter as much as features.
   ([ADR-0015](docs/adr/0015-bot-players.md)). It creates and retires them, plans their sessions from
   the profiles of `gameconfig/bots.json`, and plays each session (`packages/bots`) through the public
   API, injected in process. `bot_players` is the only place that tells a bot from a player: never read
-  it in a route or show it to a player. Players get no notice that bots exist, and a bot tells the
-  truth about being driven by an AI when it is asked directly.
+  it in a route or show it to a player. Players get no notice that bots exist. A bot speaks as the
+  character that the model wrote for it, and never claims to be a human or denies being a bot.
 
 The map draws the week's cycler on its path from side to side, moved in the browser with
 `cyclerPosition` of the domain and no request, and the freighters of delivery trips on their way to

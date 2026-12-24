@@ -296,7 +296,7 @@ npm run dev:bots
 ```
 
 It creates bots over the next hours until 50 players are active a day (`gameconfig/bots.json`), in the
-database of `apps/api/.env`. Set `BOTS_LLM_MODEL` and its key there to let a language model choose
+database of `apps/api/.env`. Set `BOTS_LLM_MODEL=openai:gpt@6-luna` and a Runware key there to let the language model choose
 their strategies and chat, and `BOTS_CONSOLE_PORT` with `BOTS_CONSOLE_TOKEN` for the console that
 shows what each bot does and why.
 

@@ -768,7 +768,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `CHAT_MODERATION_BASE_URL`, `CHAT_MODERATION_MODEL` and `CHAT_MODERATION_THRESHOLD` (default
   `0.7`) set it. The `BOTS_*` variables are read by the bots process only (section 4.23):
   `BOTS_LLM_PROVIDER` (`anthropic` or `openai_compatible`), `BOTS_LLM_MODEL` (unset, no model is
-  called), `BOTS_LLM_BASE_URL`, `BOTS_LLM_API_KEY`, `BOTS_LLM_TIMEOUT_MS` (default 60000),
+  called), `BOTS_LLM_BASE_URL`, `BOTS_LLM_API_KEY`, `BOTS_LLM_REASONING_EFFORT` (for
+  `openai_compatible`; unset, not sent), `BOTS_LLM_TIMEOUT_MS` (default 60000),
   `BOTS_CONSOLE_PORT` (unset, no console) and `BOTS_CONSOLE_TOKEN` (required with a port, at least
   16 characters).
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
@@ -2562,7 +2563,7 @@ number of active players above a floor. `packages/bots` holds how a bot behaves;
 and inserts the `bot_sessions` row in one transaction, so a crash loses no plan. A session that has
 waited for more than 30 minutes, or fell due while no process ran, is planned again from the bot's
 profile instead of being played late, so a restart brings no crowd online. The behaviour stores its
-memory and strategy whenever they change, and an error in it ends the session as `failed`.
+character, memory and strategy whenever they change, and an error in it ends the session as `failed`.
 
 **Stopping.** On SIGTERM every wait of a session returns at once and tells the behaviour to end. The
 sessions are stored as `interrupted` and the lock is released. A request to the model that is in

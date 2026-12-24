@@ -211,6 +211,13 @@
       "when": 1797965140678,
       "tag": "0029_bot_players",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798057683787,
+      "tag": "0030_bot_characters",
+      "breakpoints": true
     }
   ]
 }
