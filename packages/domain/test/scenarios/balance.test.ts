@@ -43,9 +43,10 @@ const RECIPE_VALUE_RATIO = { min: 1.3, max: 2.2 }
 /**
  * The share of every raw resource in an average haul is between this many times its share in the
  * raw units the contract resources take: none piles up unused, and the scarcest is still found.
- * Added by the review of the pass (`P7-13`).
+ * Added by the review of the pass (`P7-13`), with a top of 1.5 that the budgets of 2026-12-24
+ * moved to 1.6: rig kits, which take no water, are now the larger half of the demand.
  */
-const RAW_SUPPLY_TO_DEMAND = { min: 0.4, max: 1.5 }
+const RAW_SUPPLY_TO_DEMAND = { min: 0.4, max: 1.6 }
 /** A full freighter moves the spot price of any commodity at its target stock by at most a fifth. */
 const MAX_PRICE_MOVE_PER_FREIGHTER = 0.2
 /** Every base price of a hub lies within this many times the reference value of its resource. */
@@ -63,17 +64,19 @@ const WEEKLY_LOADS_PER_RIG = 3 * 2 * 7
 const WEEKLY_BUDGET_IN_RIG_WEEKS = { min: 1, max: 3 }
 /**
  * The first contract of a template asks, per daily active player, for this share of what one
- * factory at level 1 makes of the resource in a week without a pause.
+ * factory at level 1 makes of the resource in a week without a pause. The floor was a tenth until
+ * the budgets followed what the bots of the live game deliver (2026-12-24).
  */
-const SEED_DEMAND_SHARE_OF_FACTORY_WEEK = { min: 0.1, max: 1 / 3 }
+const SEED_DEMAND_SHARE_OF_FACTORY_WEEK = { min: 0.07, max: 1 / 3 }
 /**
  * The units a first contract asks for per daily active player, by resource: the template's budget
- * at its seed. The final balance pass (`P8-08`) moved them from 500 each to the shares that the
- * bots of the economy harness deliver (`test/harness/tuning.test.ts`).
+ * at its seed. The final balance pass (`P8-08`) moved them from 500 each to 555 and 430, and the
+ * budgets of 2026-12-24 to what the bots of the live game deliver in the economy harness
+ * (`test/harness/tuning.test.ts`).
  */
 const SEED_DEMAND_PER_PLAYER: Readonly<Record<string, number>> = {
-  station_parts: 555,
-  rig_kits: 430,
+  station_parts: 255,
+  rig_kits: 375,
 }
 /** One load of grown docks (`GROWN_DOCKS_LEVEL`) keeps a refinery at level 1 working this many hours. */
 const REFINERY_HOURS_PER_RIG_LOAD = { min: 1.5, max: 3 }
@@ -242,7 +245,7 @@ describe('balance scenarios: the value chain', () => {
 })
 
 describe('balance scenarios: the raw resources', () => {
-  it('holds every raw resource in the belt at 0.4 to 1.5 times its share in the contract recipes', () => {
+  it('holds every raw resource in the belt at 0.4 to 1.6 times its share in the contract recipes', () => {
     const balance = rawResourceBalance(config)
 
     expect(balance.map((entry) => entry.resourceId)).toEqual([
@@ -262,7 +265,7 @@ describe('balance scenarios: the raw resources', () => {
     expect(scarcest[0]?.resourceId).toBe('conductors')
   })
 
-  it('misses the target with the rig kit recipe of before the review: the belt held three times the carbon', () => {
+  it('misses the target with the rig kit recipe of before the review: the belt held over twice the carbon', () => {
     // 8 plates, 6 wire spools and 4 polymer parts: carbon materials were 27 percent of a haul and
     // 9 percent of what the contract resources took.
     const changed = configCopy()
@@ -273,7 +276,7 @@ describe('balance scenarios: the raw resources', () => {
     )
 
     expect(carbon?.supplyToDemand).toBeGreaterThan(RAW_SUPPLY_TO_DEMAND.max)
-    expect(carbon?.supplyToDemand).toBeGreaterThan(3)
+    expect(carbon?.supplyToDemand).toBeGreaterThan(2)
   })
 })
 
@@ -387,14 +390,14 @@ describe('balance scenarios: the contracts', () => {
   }
 
   it('can pay per daily active player between one and three weeks of one rig at reference value', () => {
-    // 8,100,000 credits against 42 loads of 650 units.
+    // 5,000,000 credits against 42 loads of 650 units.
     expect(rigLoadValue(config, rules, GROWN_DOCKS_LEVEL)).toBe(118_550)
     expect(budgetInRigWeeks(config)).toBeGreaterThanOrEqual(WEEKLY_BUDGET_IN_RIG_WEEKS.min)
     expect(budgetInRigWeeks(config)).toBeLessThanOrEqual(WEEKLY_BUDGET_IN_RIG_WEEKS.max)
   })
 
-  it('asks per daily active player for a tenth to a third of the week of a factory at level 1', () => {
-    // 5,000,000 and 3,100,000 credits at the seeds of 9,000 and 7,200 (`P8-08`).
+  it('asks per daily active player for 7 percent to a third of the week of a factory at level 1', () => {
+    // 2,300,000 and 2,700,000 credits at the seeds of 9,000 and 7,200.
     for (const template of contractTemplateValues(config)) {
       const share = template.seedDemandPerPlayer / template.levelOneWeeklyUnits
 

@@ -19,10 +19,11 @@ the same run.
   hauling earns: those are measured, not asserted.
 - The same command runs `tuning.test.ts`, the figures of the contract budgets that only a run can
   measure. It plays twelve weeks with 10 and with 14 daily active players and asserts that more
-  players raise every reward, and which rewards stay inside their price range. It also states
-  that the target of the final balance pass (`P8-08`), the same multiple of the reference value for
-  every template within a factor of 1.1, is missed since the live bots play: the budgets were
-  tuned for other bots and have not been tuned again (the numbers are at the top of the file).
+  players raise every reward, that every reward stays inside its price range, and the target
+  of the final balance pass (`P8-08`): the same multiple of the reference value for every
+  template within a factor of 1.1. The budgets were tuned again on 2026-12-24 for the live bots;
+  the test shows that the budgets of the pass miss the target (the numbers are at the top of the
+  file). A change to the bots can move the multiples enough to fail it.
 - `npm run economy:simulate` plays a long run (26 weeks by default) and prints the report described
   below. Options, each optional, follow `--`, as in
   `npm run economy:simulate -- --weeks 8 --players 10 --players-change 5:14`:

@@ -15,7 +15,7 @@
       "templates": [
         {
           "resource_id": "station_parts",
-          "base_budget_credits": 5000000,
+          "base_budget_credits": 2300000,
           "seed_price_credits": 9000
         }
       ]
@@ -25,7 +25,7 @@
       "templates": [
         {
           "resource_id": "rig_kits",
-          "base_budget_credits": 3100000,
+          "base_budget_credits": 2700000,
           "seed_price_credits": 7200
         }
       ]

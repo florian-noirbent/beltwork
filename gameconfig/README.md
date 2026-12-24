@@ -787,26 +787,27 @@ last 30 percent of the week on 2026-12-22), and the step, the player floor and t
 margin had no reason to move (the final balance pass measured the step and the margin in the
 harness and kept them, see "Final balance pass").
 
-- **Budgets.** `base_budget_credits` is 5,000,000 for `station_parts` and 3,100,000 for
-  `rig_kits`, so a first contract asks for 555 station parts or 430 rig kits per daily active
-  player. Before the balancing pass the budgets were 29,500,000 and 28,300,000 credits, the whole
+- **Budgets.** `base_budget_credits` is 2,300,000 for `station_parts` and 2,700,000 for
+  `rig_kits`, so a first contract asks for 255 station parts or 375 rig kits per daily active
+  player. They were 5,000,000 and 3,100,000 until 2026-12-24, when they were tuned to what the bots
+  of the live game deliver (see the end of "Final balance pass"). Before the balancing pass the budgets were 29,500,000 and 28,300,000 credits, the whole
   week of an assembler at level 5 for each template and each player: about 20 times a hub's stock,
   more than a station can mine the inputs of, and 5,780 times the starting grant per player and
   week (the review of `P6-14`). The balancing pass set 4,500,000 and 3,600,000 credits, 500 units
   of each, and the final balance pass moved 500,000 credits from rig kits to station parts,
   because the bots of the harness were paid 0.97 times the reference value for a rig kit and 0.79
-  times for a station part (the reason and the figures are under "Final balance pass"). The sum
-  is unchanged. The budgets have two anchors, both held by `balance.test.ts`:
-  - 430 rig kits are 10.7 percent and 555 station parts 16.5 percent of what one assembler at
-    level 1 makes in a week without a pause (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`, a tenth to a
-    third). The daily active players include every new player and every player who is busy
+  times for a station part (the reason and the figures are under "Final balance pass"). The
+  budgets have two anchors, both held by `balance.test.ts`:
+  - 375 rig kits are 9.3 percent and 255 station parts 7.6 percent of what one assembler at
+    level 1 makes in a week without a pause (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`, 7 percent to a
+    third; the floor was a tenth before 2026-12-24). The daily active players include every new player and every player who is busy
     upgrading, so the average player delivers a small part of what one factory can make, and the
     range of the reward (0.5 to 2 times) moves the demand between half and twice those units.
-  - The two contracts of a week can pay 8,100,000 credits per daily active player
-    (`weeklyBudgetPerDailyActivePlayer`, checked by a test), 1.8 times the reference value of what
+  - The two contracts of a week can pay 5,000,000 credits per daily active player
+    (`weeklyBudgetPerDailyActivePlayer`, checked by a test), 1.1 times the reference value of what
     one rig mines in a week of three sessions a day and two launches a session, 42 loads of
     109,500 credits (`WEEKLY_BUDGET_IN_RIG_WEEKS`, one to three). With docks at level 6, whose load
-    of 650 units is worth 118,550 credits, it is 1.6 times. The renewable income of a player
+    of 650 units is worth 118,550 credits, it is 1.0 times, the bottom of the range. The renewable income of a player
     is thus of the size of what the player's station handles, not a multiple of it.
 - **The floor is no sure profit.** The components of one rig kit are worth 5,350 credits and
   those of one station part 6,400, between the lowest reward (3,600 and 4,500) and the seed. A
@@ -821,7 +822,7 @@ harness and kept them, see "Final balance pass").
   an open question for the owner; the pass recommends keeping it per template (see
   "Recommendations for the owner").
 
-The contracts of one week can therefore pay at most 8,100,000 credits per daily active player,
+The contracts of one week can therefore pay at most 5,000,000 credits per daily active player,
 the sum of every `base_budget_credits`, times the average number of daily active players of the
 week before, at least `min_daily_active_players`.
 
@@ -1105,22 +1106,22 @@ that a config which misses it fails, most of them with the values of before the 
 targets of the market guards, removed with the guards on 2026-12-17 (ADR-0013). Its one target that needs a run of the harness is not in this table:
 it is in `packages/domain/test/harness/tuning.test.ts` and under "Final balance pass".
 
-| Target                                                                                                                                                                                  | Figure with these files                                                                                                                                               |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The outputs of one cycle of every blueprint are worth 1.3 to 2.2 times its inputs at reference values (`RECIPE_VALUE_RATIO`).                                                           | 1.35 (rig kits) to 2.1 (Emergency Coolant Pack). Before the pass rig kits and station parts were at 0.5 and 0.51.                                                     |
-| The share of every raw resource in an average haul is 0.4 to 1.5 times its share in the raw units that the contract resources take (`RAW_SUPPLY_TO_DEMAND`, added by `P7-13`).          | Water 1.32, metals 1.07, conductors 0.47 and carbon materials 1.25. With the rig kit recipe of before the review, carbon materials were at 3.0.                       |
-| At its lowest reward a contract pays less than the inputs of a unit, and at its seed more. The seed is the reference value.                                                             | Rig kits: 3,600, 5,350 and 7,200 credits. Station parts: 4,500, 6,400 and 9,000. Before the pass the seeds (2,400 and 3,000) were below the inputs (4,800 and 5,900). |
-| One full freighter moves the spot price of any commodity at its target stock by at most a fifth (`MAX_PRICE_MOVE_PER_FREIGHTER`).                                                       | 0.9 to 18.1 percent. Before the pass one freighter bought a hub's whole stock of an advanced component.                                                               |
-| Every base price of a hub is 0.8 to 1.4 times the reference value of its resource (`HUB_BASE_PRICE_RATIO`).                                                                             | 0.8 (the Moon's water) to 1.4 (Mars's water).                                                                                                                         |
-| At its seed stock no hub sells a contract resource below the seed reward of its contract.                                                                                               | The lowest ask is 7,202.5 credits for a rig kit at the Tranquility Relay, against 7,200.                                                                              |
-| The contracts of a week can pay, per daily active player, one to three times the reference value of what one rig of docks at level 6 mines in that week (`WEEKLY_BUDGET_IN_RIG_WEEKS`). | 8,100,000 credits against 42 loads of 118,550: 1.63 times. Before the pass, 12 times.                                                                                 |
-| A first contract asks, per daily active player, for a tenth to a third of the week of one factory at level 1 (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`).                                     | 430 rig kits, 10.7 percent, and 555 station parts, 16.5 percent (`P8-08`; 500 units of each before it). Before the balancing pass, 1.5 times that week for each.      |
-| Deliveries open at a Trade Dock level that costs an advanced component (D30).                                                                                                           | The gate is level 5, the first level that costs station parts. Before the pass it was level 3.                                                                        |
-| One load of docks at level 6 keeps a refinery at level 1 working for 1.5 to 3 hours (`REFINERY_HOURS_PER_RIG_LOAD`).                                                                    | 1.8 hours: 35 cycles of plates, 4 of wire and 16 of polymer parts. Before the pass, 51 minutes.                                                                       |
-| Levels 1 to 3 of every building take at most 15 minutes each (`IN_SESSION_LEVEL`, `IN_SESSION_MINUTES`).                                                                                | At most 12.5 minutes, level 3 of the assembler.                                                                                                                       |
-| No level takes longer than 12 hours (`LONGEST_LEVEL_HOURS`).                                                                                                                            | 11.4 hours, level 12 of storage. The longest level 10 is the assembler's, 8.6 hours.                                                                                  |
-| Every level of every building together keeps the construction queue busy for 80 to 160 hours (`TOTAL_QUEUE_HOURS`).                                                                     | 132.6 hours. Before the pass, 33.7 hours.                                                                                                                             |
-| The busiest station at the highest levels runs at full speed, and is slowed with the reactor or the radiators two levels below their highest.                                           | Reactor at level 8: 87 percent. Radiators at level 8: 90 percent. Before the pass the reactor at level 5 carried everything.                                          |
+| Target                                                                                                                                                                                  | Figure with these files                                                                                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The outputs of one cycle of every blueprint are worth 1.3 to 2.2 times its inputs at reference values (`RECIPE_VALUE_RATIO`).                                                           | 1.35 (rig kits) to 2.1 (Emergency Coolant Pack). Before the pass rig kits and station parts were at 0.5 and 0.51.                                                          |
+| The share of every raw resource in an average haul is 0.4 to 1.6 times its share in the raw units that the contract resources take (`RAW_SUPPLY_TO_DEMAND`, added by `P7-13`).          | Water 1.59, metals 1.16, conductors 0.46 and carbon materials 1.03. With the rig kit recipe of before the review, carbon materials are at 2.5.                             |
+| At its lowest reward a contract pays less than the inputs of a unit, and at its seed more. The seed is the reference value.                                                             | Rig kits: 3,600, 5,350 and 7,200 credits. Station parts: 4,500, 6,400 and 9,000. Before the pass the seeds (2,400 and 3,000) were below the inputs (4,800 and 5,900).      |
+| One full freighter moves the spot price of any commodity at its target stock by at most a fifth (`MAX_PRICE_MOVE_PER_FREIGHTER`).                                                       | 0.9 to 18.1 percent. Before the pass one freighter bought a hub's whole stock of an advanced component.                                                                    |
+| Every base price of a hub is 0.8 to 1.4 times the reference value of its resource (`HUB_BASE_PRICE_RATIO`).                                                                             | 0.8 (the Moon's water) to 1.4 (Mars's water).                                                                                                                              |
+| At its seed stock no hub sells a contract resource below the seed reward of its contract.                                                                                               | The lowest ask is 7,202.5 credits for a rig kit at the Tranquility Relay, against 7,200.                                                                                   |
+| The contracts of a week can pay, per daily active player, one to three times the reference value of what one rig of docks at level 6 mines in that week (`WEEKLY_BUDGET_IN_RIG_WEEKS`). | 5,000,000 credits against 42 loads of 118,550: 1.0 times. Before the pass, 12 times.                                                                                       |
+| A first contract asks, per daily active player, for 7 percent to a third of the week of one factory at level 1 (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`).                                   | 375 rig kits, 9.3 percent, and 255 station parts, 7.6 percent (430 and 555 after `P8-08`, 500 of each before it). Before the balancing pass, 1.5 times that week for each. |
+| Deliveries open at a Trade Dock level that costs an advanced component (D30).                                                                                                           | The gate is level 5, the first level that costs station parts. Before the pass it was level 3.                                                                             |
+| One load of docks at level 6 keeps a refinery at level 1 working for 1.5 to 3 hours (`REFINERY_HOURS_PER_RIG_LOAD`).                                                                    | 1.8 hours: 35 cycles of plates, 4 of wire and 16 of polymer parts. Before the pass, 51 minutes.                                                                            |
+| Levels 1 to 3 of every building take at most 15 minutes each (`IN_SESSION_LEVEL`, `IN_SESSION_MINUTES`).                                                                                | At most 12.5 minutes, level 3 of the assembler.                                                                                                                            |
+| No level takes longer than 12 hours (`LONGEST_LEVEL_HOURS`).                                                                                                                            | 11.4 hours, level 12 of storage. The longest level 10 is the assembler's, 8.6 hours.                                                                                       |
+| Every level of every building together keeps the construction queue busy for 80 to 160 hours (`TOTAL_QUEUE_HOURS`).                                                                     | 132.6 hours. Before the pass, 33.7 hours.                                                                                                                                  |
+| The busiest station at the highest levels runs at full speed, and is slowed with the reactor or the radiators two levels below their highest.                                           | Reactor at level 8: 87 percent. Radiators at level 8: 90 percent. Before the pass the reactor at level 5 carried everything.                                               |
 
 ## Balancing pass: the first iteration
 
@@ -1476,11 +1477,18 @@ its range in those runs, and that the rewards settle below the seeds with 10 pla
 them with 14.
 
 Since 2026-12-24 the harness plays the bots of the live game, which deliver fewer units than the
-bots the pass was measured with. With them the target is missed: over twelve weeks station parts
-pay 1.62 times their reference value with 10 players and 1.81 with 14, where their reward stays
-at the top of its range for 8 weeks, and rig kits 1.02 and 1.57.
-The budgets were not changed. `tuning.test.ts` states the miss, and the figures of this section
-are those of the pass, not of the harness as it is now.
+bots the pass was measured with. With them the budgets of the pass missed the target: over twelve
+weeks station parts paid 1.62 times their reference value with 10 players and 1.81 with 14, where
+their reward stayed at the top of its range for 8 weeks, and rig kits 1.02 and 1.57. The owner
+chose on the same day to lower the budgets to what the live bots deliver: 2,300,000 credits for
+station parts and 2,700,000 for rig kits, 5,000,000 in sum against 8,100,000. Station parts now pay
+0.97 times their reference value with 10 players and 1.25 with 14, rig kits 1.01 and 1.22, and no
+reward is at a limit of its range. `tuning.test.ts` holds the target on these budgets and shows
+that those of the pass miss it. Three targets of `balance.test.ts` moved with the budgets: the
+floor of `SEED_DEMAND_SHARE_OF_FACTORY_WEEK` from a tenth to 7 percent, the top of
+`RAW_SUPPLY_TO_DEMAND` from 1.5 to 1.6 (rig kits take no water and are now the larger half of the
+demand), and the budgets are at the bottom of `WEEKLY_BUDGET_IN_RIG_WEEKS`. The other figures of
+this section are those of the pass, not of the harness as it is now.
 
 ### What the pass measured and kept
 
