@@ -1,17 +1,12 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { fetchJournalEvents } from './api'
+import { defaultJournalFilters } from './journalFilters'
 import { JournalNotificationsContext } from './journalNotificationsContext'
 import { useLiveUpdateEvent } from '../liveUpdates/useLiveUpdates'
 import { useStation } from '../station/useStation'
-import type { JournalBannerNotification, JournalEventRow, JournalFilters } from '../../types/app'
+import type { JournalBannerNotification, JournalEventRow } from '../../types/app'
 
 const COMPLETION_BANNER_VISIBLE_MS = 8_000
-
-const defaultJournalFilters: JournalFilters = {
-  dateRange: 'all',
-  importance: [],
-  eventTypes: [],
-}
 
 type JournalNotificationsProviderProps = {
   children: ReactNode

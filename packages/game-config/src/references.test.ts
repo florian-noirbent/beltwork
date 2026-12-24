@@ -48,7 +48,7 @@ import {
   tradeDockDefined,
   tradeDockScalesItsStats,
   type ReferenceRule,
-} from './references.js'
+} from './index.js'
 import { deleteAt, getAt, readRealConfig, setAt } from './test-support/fixtures.js'
 
 /** Runs one rule on the real config after `mutate`, and returns its issues as text. */

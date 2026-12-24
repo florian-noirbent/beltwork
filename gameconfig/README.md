@@ -1688,7 +1688,9 @@ The growth of the money supply (Q5) is not decided. The full storage (Q7), the s
   when the next world bootstrap stores it (a `retune`), not when the API restarts.
 - Adding a field: add it to the file's schema in `packages/game-config/src/schemas/`, describe it
   here, and run `npm run config:validate`. Adding a file: also register it in
-  `packages/game-config/src/files.ts`.
+  `packages/game-config/src/files.ts`. Adding a reference rule, a check across files or sections:
+  write it in the module of `packages/game-config/src/rules/` for its subject, and add it to
+  `REFERENCE_RULES` in `packages/game-config/src/references.ts`.
 
 ## Icon generation
 

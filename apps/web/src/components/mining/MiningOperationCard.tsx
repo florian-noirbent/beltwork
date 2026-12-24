@@ -1,3 +1,4 @@
+import { LIVE_PROGRESS_TICK_MS, useNowMs } from '../../hooks/useNowMs'
 import type { ActiveMiningOperationRow } from '../../types/app'
 import { ProgressBar } from '../ProgressBar'
 import { liveCargoAmount, operationProgress, statusLabel } from './miningOperationProgress'
@@ -6,7 +7,6 @@ import { formatArrival, operationHomeAtMs, phaseEndLabel } from './miningTrip'
 
 type MiningOperationCardProps = {
   operation: ActiveMiningOperationRow
-  uiNowMs: number
   isActionPending: boolean
   onRecall: (operationId: string) => void
   showAsteroidId?: boolean
@@ -19,12 +19,12 @@ type MiningOperationCardProps = {
  */
 export function MiningOperationCard({
   operation,
-  uiNowMs,
   isActionPending,
   onRecall,
   showAsteroidId = true,
 }: MiningOperationCardProps) {
-  const progress = operationProgress(operation, uiNowMs)
+  const nowMs = useNowMs(true, LIVE_PROGRESS_TICK_MS)
+  const progress = operationProgress(operation, nowMs)
   const displayCargo = liveCargoAmount(operation, progress)
   const canRecall = operation.status === 'flying_to_destination' || operation.status === 'mining'
   const phaseFinishAtMs =
@@ -46,11 +46,11 @@ export function MiningOperationCard({
       </p>
       {operation.status !== 'returning' && Number.isFinite(phaseFinishAtMs) ? (
         <p className="m-0 text-xs text-slate-300">
-          {phaseEndLabel(operation.status)} {formatArrival(phaseFinishAtMs, uiNowMs)}
+          {phaseEndLabel(operation.status)} {formatArrival(phaseFinishAtMs, nowMs)}
         </p>
       ) : null}
       {homeAtMs === null ? null : (
-        <p className="m-0 text-xs text-slate-300">Home {formatArrival(homeAtMs, uiNowMs)}</p>
+        <p className="m-0 text-xs text-slate-300">Home {formatArrival(homeAtMs, nowMs)}</p>
       )}
 
       {operation.status === 'flying_to_destination' || operation.status === 'returning' ? (

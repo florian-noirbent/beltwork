@@ -12,7 +12,12 @@ import type { MapCycler, MapSnapshot } from '../types/app'
 import { MapPage } from './MapPage'
 import { IN_RANGE_RING_RADIUS_PX } from './map/render/scanArea'
 import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
-import { routeResponse } from '../test/fixtures/apiResponses'
+import { toStationSnapshot } from '../features/station/snapshotMapping'
+import {
+  buildActiveMiningOperation,
+  buildStationSnapshotResponse,
+  routeResponse,
+} from '../test/fixtures/apiResponses'
 import { stubMarketApi } from '../test/fixtures/marketApi'
 import { buildDeliveryTrip, buildTradeTrip } from '../test/fixtures/marketResponses'
 import {
@@ -56,7 +61,6 @@ function buildBaseState() {
     mapSnapshot,
     mapEntities: toMapEntities(mapSnapshot),
     playerStation: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
-    playerAnchor: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
   })
 }
 
@@ -267,7 +271,7 @@ describe('MapPage camera', () => {
 
   it('keeps the view unset until the player position is known, then applies it once', () => {
     stubCanvasViewport({ width: 800, height: 600 })
-    const state = buildStationContextValue({ ...buildBaseState(), playerAnchor: null })
+    const state = buildStationContextValue({ ...buildBaseState(), playerStation: null })
     const view = renderWithState(state)
 
     clickMapAt(172, 7)
@@ -275,7 +279,7 @@ describe('MapPage camera', () => {
 
     const withPlayer = {
       ...state,
-      playerAnchor: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
+      playerStation: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
     }
     view.rerender(
       <StationContext.Provider value={withPlayer}>
@@ -293,7 +297,7 @@ describe('MapPage camera', () => {
     // A later player position does not move the camera again.
     const movedPlayer = {
       ...withPlayer,
-      playerAnchor: { id: 'station-1', x: 5000, y: 5000, tier: { tier: 1, name: 'Outpost' } },
+      playerStation: { id: 'station-1', x: 5000, y: 5000, tier: { tier: 1, name: 'Outpost' } },
     }
     view.rerender(
       <StationContext.Provider value={movedPlayer}>
@@ -408,6 +412,48 @@ describe('MapPage camera', () => {
       0,
       Math.PI * 2,
     )
+  })
+
+  it('moves a rig on its route four times a second, and runs no clock once it is home', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.parse('2026-03-12T17:01:00.000Z'))
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    const operation = buildActiveMiningOperation({
+      phase_started_at: '2026-03-12T17:00:00.000Z',
+      phase_finish_at: '2026-03-12T17:05:00.000Z',
+    })
+    const [rig] = toStationSnapshot(
+      buildStationSnapshotResponse({ active_mining_operations: [operation] }),
+    ).activeMiningOperations
+    const state = buildBaseState()
+    state.activeMiningOperations = [{ ...rig, asteroidId: 'asteroid-1' }]
+    const view = renderWithState(state)
+
+    // From the station at (140, -25) toward the asteroid at (300, 400).
+    const expectRigAt = (progress: number) => {
+      const { offsetX, offsetY, scale } = getDrawnCamera(spies)
+      const [x, y] = spies.arc.mock.lastCall ?? []
+      expect(x).toBeCloseTo((140 + 160 * progress) * scale + offsetX, 6)
+      expect(y).toBeCloseTo((-25 + 425 * progress) * scale + offsetY, 6)
+    }
+    expectRigAt(60_000 / 300_000)
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+    expectRigAt(60_250 / 300_000)
+
+    const timersWithRig = vi.getTimerCount()
+    view.rerender(
+      <MemoryRouter>
+        <StationContext.Provider value={{ ...state, activeMiningOperations: [] }}>
+          <CatalogTestProvider>
+            <MapPage />
+          </CatalogTestProvider>
+        </StationContext.Provider>
+      </MemoryRouter>,
+    )
+    expect(vi.getTimerCount()).toBe(timersWithRig - 1)
   })
 
   it('draws the freighter of a trip to a hub on its route, like a rig', async () => {
