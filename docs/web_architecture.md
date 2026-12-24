@@ -74,7 +74,7 @@ This app uses three practical levels of components:
 
 - Route/page components: `LoginPage`, `StationPage`, `JournalPage`, `MapPage`, `AccountPage`,
   `LeaderboardPage`
-- Layout components: `StationLayout`
+- Layout components: `AuthenticatedShell`, `StationLayout`
 - Feature/presentational components: map panels, station panels, building panel variants
 
 ### 4.2 Hooks
@@ -132,14 +132,15 @@ graph TD
 
     E --> F{hasSession}
     F -->|false| G["/login -> RouteErrorBoundary -> LoginPage"]
-    F -->|true| LU[LiveUpdatesProvider]
+    F -->|true| AS["AuthenticatedShell (lazy)"]
+    AS --> LU[LiveUpdatesProvider]
     LU --> H[StationProvider]
     H --> W[WalletProvider]
     W --> I[JournalNotificationsProvider]
     I --> J[StationLayout]
     J --> O[CatalogProvider]
     O --> AW[AwaySummaryDialog]
-    O --> RB[RouteErrorBoundary per page]
+    O --> RB["RouteErrorBoundary and Suspense per lazy page"]
     RB --> K["/station/* -> StationPage"]
     RB --> L["/journal -> JournalPage"]
     RB --> M["/map -> MapPage"]
@@ -159,7 +160,8 @@ completion banners are driven separately by journal polling after successful ref
 `journal` event of the live update stream. `LiveUpdatesProvider` wraps the whole shell, so one
 stream serves every page (section 7.11).
 `CatalogProvider` sits inside `StationLayout`, so the shell (navigation, logout, banners) shows
-at once and the catalog loads in parallel with the station; only the page waits for it.
+at once and the catalog loads in parallel with the station; only the page waits for it. It stays
+mounted from one page to the next, so the catalog loads once.
 `WalletProvider` sits inside `StationProvider`, because it loads the balances again each time the
 station's refresh revision rises (`snapshotRefreshRevision`, section 7.7).
 
@@ -172,11 +174,17 @@ Responsibilities:
 - Chooses route tree based on auth state
 - Shows "Starting Beltwork..." as a status line while the session bootstrap runs
 - Redirects `/` to `/station` or `/login`
-- Lists the shell pages in one table (`SHELL_PAGES`: path, name, page). Each one becomes a route
-  wrapped in its own `RouteErrorBoundary`, and a path under one of them gets the station
+- Lists the shell pages in one table (`SHELL_PAGES`: path, name, lazy page). Each one becomes a route
+  wrapped in its own `RouteErrorBoundary` and `Suspense`, and a path under one of them gets the station
   background instead of the login background
 - Wraps the login page in a `RouteErrorBoundary` and the whole app in `AppErrorBoundary`
 - Wires login actions (`startNowAsGuest`, `signIn`, `signInWithGoogleToken`)
+- Splits the code (`lazyPage`, `components/errors/lazyPage.ts`): each shell page is a chunk of its
+  own, and so is `components/station/AuthenticatedShell.tsx`, which holds the providers and the
+  layout around the pages. The login page is in the entry chunk and downloads none of them. With a
+  session, the current page downloads together with the shell, and the other pages two seconds later,
+  so a navigation usually shows its page at once. A page still downloading shows "Loading the <name>
+  page..." in its place, inside the shell. Section 10.1 says what a failed download shows
 
 ### 6.2 Station Route Surface
 
@@ -1196,8 +1204,13 @@ on the console in development. Two boundaries use it:
   displayed." with a "Try again" button and a "Back to the station" link (none on the station page
   itself), while the shell around it keeps working. The routes share one position in the outlet, so
   React keeps a boundary's state from one page to the next: the boundary takes the path as its
-  `resetKey`, and opening another page clears the error.
-- `AppErrorBoundary` wraps the whole app and catches an error of the shell or a provider. Nothing
+  `resetKey`, and opening another page clears the error. When the code of the page could not be
+  downloaded (`PageLoadError`, typically a tab older than the last deployment, whose chunks are gone
+  from the server), the fallback says "The <name> page could not be loaded." and offers "Reload the
+  page" instead of a retry, because React and some browsers keep a failed import. The reload fetches
+  the new `index.html`, which the browser revalidates on every load.
+- `AppErrorBoundary` wraps the whole app and catches an error of the shell or a provider, a failed
+  download of the shell's chunk included. Nothing
   of the app is left to show, so its fallback offers "Reload the page".
 
 An error thrown in an event handler or a promise is not caught by a boundary: the code that awaits
@@ -1702,8 +1715,8 @@ Typical tests include:
 ## 16.1 Add a New Authenticated Page
 
 1. Create a page component in `pages/`.
-2. Add an entry to `SHELL_PAGES` in `App.tsx` (path, name, page): the route, its error boundary
-   and the station background follow from it.
+2. Add an entry to `SHELL_PAGES` in `App.tsx` (path, name, `lazyPage` import): the route, its chunk,
+   its error boundary and the station background follow from it. Never import a page statically.
 3. Add nav link in `StationLayout` if user-facing.
 4. Reuse context hooks (`useAuthSession` / `useStation`) instead of duplicating fetch logic.
 5. Show its requests with `LoadingState`, `ErrorState` and `EmptyState` (section 10.1), and add a
