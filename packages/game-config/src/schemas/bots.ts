@@ -14,8 +14,6 @@ const rangeSchema = (min: number, max: number) =>
  *
  * - `min_daily_active_players`: the floor. Bots fill the gap between the real players active in
  *   the last 24 hours and this number; at or above it, every bot retires over time.
- * - `max_new_bots_per_hour`: how fast missing bots are created, so they do not appear at once.
- * - `max_retired_per_hour`: how fast surplus bots leave when real players join.
  * - `surplus_tolerance`: how many bots above the need are left alone, so that a count of real
  *   players that moves by a few every hour does not retire and create stations all day. Nothing is
  *   tolerated once no bot is needed.
@@ -30,8 +28,6 @@ const rangeSchema = (min: number, max: number) =>
  */
 const populationSchema = z.strictObject({
   min_daily_active_players: z.int().min(0),
-  max_new_bots_per_hour: z.int().positive(),
-  max_retired_per_hour: z.int().positive(),
   surplus_tolerance: z.int().min(0),
   daily_replacement_permille: permilleSchema,
   max_concurrent_sessions: z.int().positive(),

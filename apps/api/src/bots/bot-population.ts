@@ -1,8 +1,7 @@
 import type { Random01 } from '@beltwork/bots'
 import type { BotsConfig } from '@beltwork/game-config'
 
-const HOUR_MS = 60 * 60 * 1000
-const DAY_MS = 24 * HOUR_MS
+const DAY_MS = 24 * 60 * 60 * 1000
 
 /** The state of the world that the population plan depends on, all read from the database. */
 export type PopulationState = {
@@ -10,9 +9,6 @@ export type PopulationState = {
   /** Real players, guests included, with a connection in the last 24 hours. */
   readonly realActivePlayers: number
   readonly activeBots: number
-  readonly createdLastHour: number
-  /** Bots retired in the last hour, for any reason. */
-  readonly retiredLastHour: number
   /**
    * The last daily replacement, or the creation of the oldest active bot when there was none yet.
    * `null` without a bot.
@@ -27,7 +23,7 @@ export type PopulationPlan = {
   readonly create: number
   /** Bots to retire because real players joined. */
   readonly retireSurplus: number
-  /** Bots to retire for the daily replacement: 0 or 1. */
+  /** Bots to retire for the daily replacement. */
   readonly replace: number
 }
 
@@ -59,29 +55,21 @@ export function targetBotCount(
 }
 
 /**
- * Decides how many bots to create and to retire in one run of the population loop.
+ * Decides how many bots to create and to retire in one run of the population loop, which runs once
+ * a day.
  *
- * - Below the target, bots are created. Above it by more than `surplus_tolerance`, bots retire down
- *   to that margin, which keeps a daily count that moves by a few players from retiring and
- *   creating stations all day. With a target of 0 there is no margin: every bot retires.
- * - Both keep to their number per hour, counted from the database, so a restart changes nothing.
- *   Each run acts with a chance that makes the average pace twice the limit, so the changes fall at
- *   irregular moments and still reach the limit.
- * - `daily_replacement_permille` of the bots are replaced per day: with an interval between two
- *   replacements of one day divided by that number of bots, none happens in the first half of the
- *   interval, and afterwards it comes at a random moment, half an interval later on average. The
- *   next runs then create the new bot. There is none while bots are missing or in surplus.
+ * - Below the target, the missing bots are created. Above it by more than `surplus_tolerance`, bots
+ *   retire down to that margin, which keeps a daily count that moves by a few players from retiring
+ *   and creating stations every day. With a target of 0 there is no margin: every bot retires.
+ * - Otherwise `daily_replacement_permille` of the bots are replaced, the fraction of a bot by
+ *   chance. There is none within half a day of the last one, so a restart, which runs the loop
+ *   again, does not repeat it.
  *
- * @param config `bots.json`.
- * @param state The world now.
- * @param runIntervalMs Time between two runs of the loop.
- * @param random Random source.
  * @returns What to do now.
  */
 export function planPopulation(
   config: Pick<BotsConfig, 'population' | 'profiles'>,
   state: PopulationState,
-  runIntervalMs: number,
   random: Random01,
 ): PopulationPlan {
   const { population } = config
@@ -89,35 +77,18 @@ export function planPopulation(
   const kept = target === 0 ? 0 : target + population.surplus_tolerance
   const nothing = { target, create: 0, retireSurplus: 0, replace: 0 }
 
-  /** How many of `wanted` changes this run makes under a limit per hour. */
-  const paced = (wanted: number, perHour: number, lastHour: number) => {
-    const mean = (2 * perHour * runIntervalMs) / HOUR_MS
-    const now = Math.floor(mean) + (random() < mean % 1 ? 1 : 0)
-    return Math.max(0, Math.min(wanted, now, perHour - lastHour))
-  }
-
   if (state.activeBots < target) {
-    const missing = target - state.activeBots
-    return {
-      ...nothing,
-      create: paced(missing, population.max_new_bots_per_hour, state.createdLastHour),
-    }
+    return { ...nothing, create: target - state.activeBots }
   }
   if (state.activeBots > kept) {
-    const surplus = state.activeBots - kept
-    return {
-      ...nothing,
-      retireSurplus: paced(surplus, population.max_retired_per_hour, state.retiredLastHour),
-    }
+    return { ...nothing, retireSurplus: state.activeBots - kept }
   }
-
-  const replacedPerDay = (state.activeBots * population.daily_replacement_permille) / 1000
-  if (replacedPerDay === 0 || state.lastReplacementAt === null) {
+  if (
+    state.lastReplacementAt === null ||
+    state.now.getTime() - state.lastReplacementAt.getTime() < DAY_MS / 2
+  ) {
     return nothing
   }
-  const halfInterval = DAY_MS / replacedPerDay / 2
-  const isDue =
-    state.now.getTime() - state.lastReplacementAt.getTime() >= halfInterval &&
-    random() < runIntervalMs / halfInterval
-  return { ...nothing, replace: isDue ? 1 : 0 }
+  const wanted = (state.activeBots * population.daily_replacement_permille) / 1000
+  return { ...nothing, replace: Math.floor(wanted) + (random() < wanted % 1 ? 1 : 0) }
 }

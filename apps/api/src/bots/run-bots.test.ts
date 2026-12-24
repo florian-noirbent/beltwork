@@ -11,6 +11,9 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import { tryToLead } from './leader-lock.js'
 import { runBots } from './run-bots.js'
 
+// The population is left alone: the tests insert their own bots.
+vi.mock('./population-loop.js', () => ({ reconcilePopulation: () => Promise.resolve() }))
+
 const FAST = { connectionString: databaseUrl, stepIntervalMs: 20, leadRetryMs: 20 }
 
 /** Ends the connection that holds the bots' lock, as a restart of PostgreSQL does. */
@@ -28,8 +31,7 @@ async function terminateLeader() {
 function process() {
   const logger = createTestLogger()
   const services = createTestServices({ logger })
-  const config = testBotsConfig({ min_daily_active_players: 1000 })
-  config.population.max_new_bots_per_hour = 0
+  const config = testBotsConfig()
   const runSession = async (input: BotSessionInput) => {
     const goesOn = await input.timer.sleepUntil(input.endsAt)
     return { state: input.state, end: goesOn ? ('completed' as const) : ('interrupted' as const) }

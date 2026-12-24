@@ -1,8 +1,6 @@
 {
   "population": {
     "min_daily_active_players": 50,
-    "max_new_bots_per_hour": 6,
-    "max_retired_per_hour": 3,
     "surplus_tolerance": 2,
     "daily_replacement_permille": 30,
     "max_concurrent_sessions": 10,

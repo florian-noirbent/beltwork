@@ -34,8 +34,6 @@ describe('the population of bots.json', () => {
 
   it.each([
     ['min_daily_active_players', -1],
-    ['max_new_bots_per_hour', 0],
-    ['max_retired_per_hour', 0],
     ['surplus_tolerance', -1],
     ['surplus_tolerance', 1.5],
     ['max_concurrent_sessions', 0],

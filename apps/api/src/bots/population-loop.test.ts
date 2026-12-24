@@ -27,8 +27,6 @@ async function world(population: Parameters<typeof testBotsConfig>[0] = {}) {
   const config = {
     ...testBotsConfig({
       min_daily_active_players: 5,
-      max_new_bots_per_hour: 2,
-      max_retired_per_hour: 2,
       surplus_tolerance: 0,
       daily_replacement_permille: 0,
       ...population,
@@ -45,10 +43,11 @@ async function world(population: Parameters<typeof testBotsConfig>[0] = {}) {
     restart: () => {
       deps = testBotsDeps({ services, config, random: seededRandom(99) })
     },
-    runFor: async (minutes: number) => {
-      for (let minute = 0; minute < minutes; minute += 1) {
-        await reconcilePopulation(deps, MINUTE_MS)
-        clock.advance(MINUTE_MS)
+    /** Runs the loop once a day, as the bots process does. */
+    runDays: async (days: number) => {
+      for (let day = 0; day < days; day += 1) {
+        await reconcilePopulation(deps)
+        clock.advance(DAY_MS)
       }
     },
   }
@@ -59,25 +58,22 @@ async function countBots(status: 'active' | 'retired'): Promise<number> {
 }
 
 describe.runIf(process.env.RUN_DB_TESTS === '1')('reconcilePopulation', () => {
-  it('grows to the target at the hourly pace, which a restart does not reset', async () => {
-    const { runFor, restart, metrics } = await world()
+  it('creates the missing bots in one run, and no more after a restart', async () => {
+    const { runDays, restart, metrics } = await world()
 
-    await runFor(30)
+    await runDays(1)
     restart()
-    await runFor(29)
-    expect(await countBots('active')).toBe(2)
+    await runDays(1)
 
-    restart()
-    await runFor(240)
     expect(await countBots('active')).toBe(5)
     expect(metrics().activeBots.get({ profile: 'casual_miner' })).toBe(5)
     expect(metrics().populationTarget.get({ kind: 'target_bots' })).toBe(5)
     expect(metrics().populationTarget.get({ kind: 'real_daily_active' })).toBe(0)
-    expect(metrics().created.get({ profile: 'casual_miner' })).toBe(3)
+    expect(metrics().created.get({ profile: 'casual_miner' })).toBeUndefined()
   })
 
   it('counts the real players of the last 24 hours, guests included and bots left out', async () => {
-    const { runFor, ago, metrics } = await world()
+    const { runDays, ago, metrics } = await world()
     await insertRealPlayer(ago(MINUTE_MS))
     await insertRealPlayer(ago(DAY_MS - 10 * MINUTE_MS), 'local')
     await insertRealPlayer(ago(DAY_MS + MINUTE_MS))
@@ -85,14 +81,14 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('reconcilePopulation', () => {
     await insertBot({ createdAt: ago(DAY_MS), lastSeenAt: ago(MINUTE_MS) })
     await insertBot({ createdAt: ago(DAY_MS), lastSeenAt: ago(MINUTE_MS), status: 'retired' })
 
-    await runFor(1)
+    await runDays(1)
 
     expect(metrics().populationTarget.get({ kind: 'real_daily_active' })).toBe(2)
     expect(metrics().populationTarget.get({ kind: 'target_bots' })).toBe(3)
   })
 
-  it('retires bots at the hourly pace when real players join, but none in a session', async () => {
-    const { runFor, restart, clock, ago, metrics } = await world()
+  it('retires the surplus bots when real players join, but none in a session', async () => {
+    const { runDays, clock, ago, metrics } = await world()
     const busy = await insertBot({ createdAt: ago(DAY_MS), nextSessionAt: clock.now() })
     for (let index = 0; index < 4; index += 1) {
       await insertBot({ createdAt: ago(DAY_MS), nextSessionAt: clock.now() })
@@ -101,21 +97,21 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('reconcilePopulation', () => {
       .insert(botSessions)
       .values({ playerId: busy, startedAt: clock.now(), plannedEndAt: clock.now() })
       .returning()
-    for (let index = 0; index < 5; index += 1) {
-      await insertRealPlayer(clock.now())
+    const joinToday = async () => {
+      for (let index = 0; index < 5; index += 1) {
+        await insertRealPlayer(clock.now())
+      }
     }
 
-    await runFor(30)
-    restart()
-    await runFor(29)
-    expect(await countBots('retired')).toBe(2)
-    await runFor(180)
+    await joinToday()
+    await runDays(1)
     expect(await countBots('retired')).toBe(4)
-    expect(metrics().retired.get({ reason: 'real_players_joined' })).toBe(2)
+    expect(metrics().retired.get({ reason: 'real_players_joined' })).toBe(4)
     expect(await readBot(busy)).toMatchObject({ status: 'active' })
 
     await db.update(botSessions).set({ status: 'completed' }).where(eq(botSessions.id, session.id))
-    await runFor(60)
+    await joinToday()
+    await runDays(1)
     expect(await readBot(busy)).toMatchObject({
       status: 'retired',
       retiredReason: 'real_players_joined',
@@ -124,36 +120,43 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('reconcilePopulation', () => {
     })
   })
 
-  it('replaces some old bots by new ones every day, and keeps their number', async () => {
-    const { runFor, restart, ago } = await world({ daily_replacement_permille: 400 })
+  it('replaces some old bots by new ones in a run, and keeps their number', async () => {
+    const { runDays, ago } = await world({ daily_replacement_permille: 400 })
     const old: string[] = []
     for (let index = 0; index < 5; index += 1) {
       old.push(await insertBot({ createdAt: ago(3 * DAY_MS) }))
     }
 
-    for (let day = 0; day < 2; day += 1) {
-      await runFor(24 * 60)
-      restart()
-    }
+    await runDays(1)
 
-    // Two of the five bots a day, give or take the random moments.
+    // Two of the five bots.
     const retired = await db.select().from(botPlayers).where(eq(botPlayers.status, 'retired'))
-    expect(retired.length).toBeGreaterThanOrEqual(3)
-    expect(retired.length).toBeLessThanOrEqual(6)
+    expect(retired).toHaveLength(2)
     for (const bot of retired) {
       expect(bot.retiredReason).toBe('daily_replacement')
-      expect((bot.retiredAt?.getTime() ?? 0) - bot.createdAt.getTime()).toBeGreaterThan(DAY_MS)
+      expect(old).toContain(bot.playerId)
     }
-    expect(await countBots('active')).toBeGreaterThanOrEqual(4)
-    const replaced = await Promise.all(old.map(readBot))
-    expect(replaced.some((bot) => bot.status === 'active')).toBe(true)
-  }, 60_000)
+    expect(await countBots('active')).toBe(5)
+  })
+
+  it('replaces no bot of less than a day', async () => {
+    const { runDays, ago } = await world({ daily_replacement_permille: 400 })
+    await insertBot({ createdAt: ago(3 * DAY_MS) })
+    for (let index = 0; index < 4; index += 1) {
+      await insertBot({ createdAt: ago(DAY_MS / 2) })
+    }
+
+    await runDays(1)
+
+    expect(await countBots('retired')).toBe(1)
+    expect(await countBots('active')).toBe(5)
+  })
 
   it('gives a bot whose profile left the config another one', async () => {
-    const { runFor, ago } = await world()
+    const { runDays, ago } = await world()
     const playerId = await insertBot({ createdAt: ago(DAY_MS), profileId: 'gone' })
 
-    await runFor(1)
+    await runDays(1)
 
     expect((await readBot(playerId)).profileId).toBe('casual_miner')
   })
