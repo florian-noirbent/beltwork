@@ -48,7 +48,7 @@ export interface HubRepository<TTx> {
   /** Step 5 of the lock order of ADR-0003, held until the transaction ends. */
   lockHub(tx: TTx, hubId: string): Promise<boolean>
 
-  /** Ordered by hub and resource. Without the hub lock, the stocks are an estimate. */
+  /** `null` reads every hub. Without the hub lock, the stocks are an estimate. */
   listCommodities(tx: TTx, hubId: string | null): Promise<StoredHubCommodity[]>
 
   insertCommodity(tx: TTx, commodity: StoredHubCommodity): Promise<void>

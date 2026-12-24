@@ -64,7 +64,8 @@ export interface StationTerm {
    * Optional fast path over a run of this term's own instants before `before`. It must return
    * exactly what the simulation would reach instant by instant, with every step of every term at
    * each of them, and must stop before an instant of another term, also one that the skipped
-   * instants move earlier. The property tests compare the simulation with and without it.
+   * instants move earlier. The continuous part of the terms not in `skipAheadAdvances` then runs
+   * over the whole skipped span, so it must not depend on the skipped instants. The property tests compare the simulation with and without it.
    */
   skipAhead?(state: StationState, before: number, rules: StationRules): StationSimulation
   /**

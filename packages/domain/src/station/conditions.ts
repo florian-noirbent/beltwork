@@ -152,8 +152,8 @@ export function observedThrottle(
 }
 
 /**
- * In the order in which their warnings are written. `FactoryFloor` observes the same conditions on
- * its working copy.
+ * The conditions that hold, in warning order: the throttle, the storage, the dry resources by key,
+ * the blocked jobs by slot. `FactoryFloor` observes the same conditions on its working copy.
  */
 export function observeStationConditions(
   state: StationState,
@@ -391,7 +391,7 @@ function assertConditionSubject(condition: StationCondition): void {
   }
 }
 
-/** In strictly ascending key order, so no condition has two. */
+/** The records must be in strictly ascending key order, so no condition has two. */
 export function assertStationConditionRecords(
   records: StationConditionRecords,
   lastSimulatedAt: number,

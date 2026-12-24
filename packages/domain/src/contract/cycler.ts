@@ -141,8 +141,8 @@ export type CyclerMeetingResult =
 
 /**
  * Computes the trip of a freighter that flies straight to its meeting with the cycler (ADR-0011,
- * section 7). With `c = p(at) - station` and the velocities `u` and `v`, the meeting time `tau`
- * solves `a * tau^2 - 2 * b * tau - d = 0`, where `a = v^2 - |u|^2`, `b = c . u` and `d = |c|^2`.
+ * section 7). With `c = p(at) - station` and the velocities `u` and `v`, the meeting time `tau` is
+ * the non-negative root of `a * tau^2 - 2 * b * tau - d = 0`, where `a = v^2 - |u|^2`, `b = c . u` and `d = |c|^2`.
  * When `b < 0` the root is evaluated in the equal form `d / (sqrt(b^2 + a * d) - b)`, which loses
  * no digits to cancellation.
  */

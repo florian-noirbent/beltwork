@@ -63,10 +63,11 @@ type WorldBootstrapReport = {
 
 /**
  * Brings a migrated database to a playable state. Idempotent: each step creates only what is
- * missing. It never deletes or changes player data, a hub stock or an existing contract.
+ * missing. It never deletes or changes player data but the stored net worth, a hub stock or an
+ * existing contract.
  *
- * The contracts need the hub rows, so the hubs come first. The cleanup events must exist, or old
- * keys, guests and messages are never deleted. The net worth is recounted for every station, since
+ * The contracts need the hub rows, so the hubs come first. Without the cleanup events, old
+ * keys and messages would never be deleted. The net worth is recounted for every station, since
  * a change of the config changes every value (ADR-0012, section 6).
  */
 export async function bootstrapWorld(

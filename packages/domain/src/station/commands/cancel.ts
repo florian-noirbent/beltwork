@@ -4,7 +4,7 @@ import { stationBuildingStatus, type StationBuildingState, type StationState } f
 import type { BuildingConstruction } from './build.js'
 import { refundCost } from './cost.js'
 
-/** `construction_not_running` is also the answer for a job that finished by the settle instant. */
+/** `construction_not_running` is also the answer when it finished by the settle instant. */
 type CancelRefusal =
   { readonly code: 'building_not_found' } | { readonly code: 'construction_not_running' }
 

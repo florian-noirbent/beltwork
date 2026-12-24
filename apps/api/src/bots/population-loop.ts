@@ -21,9 +21,8 @@ type PopulationDeps = Pick<BotsDeps, 'services' | 'config' | 'metrics' | 'random
 
 /**
  * Brings the active bots towards the number the world needs (`planPopulation`). The caller never
- * runs it twice at once, nor while it starts sessions.
- *
- * @param stop Aborts when the process no longer leads: no further bot is created.
+ * runs it twice at once, nor while it starts sessions. `stop` aborts when the process no
+ * longer leads: no further bot is created.
  */
 export async function reconcilePopulation(deps: PopulationDeps, stop: AbortSignal): Promise<void> {
   const { services, config, metrics, random } = deps

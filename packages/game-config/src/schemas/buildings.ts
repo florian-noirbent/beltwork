@@ -245,8 +245,8 @@ const stationConstraintsSchema = z.strictObject({
   /** In heat units per second, summed over the station's buildings (ADR-0007, section 5). */
   heat_dissipation_stat: idSchema,
   /**
-   * The lowest efficiency factor, in whole thousandths (ADR-0007, section 7), so that a cycle
-   * always ends.
+   * The lowest efficiency factor, a fraction with at most three decimals (ADR-0007, section 7), so
+   * that a cycle always ends.
    */
   efficiency_floor: z
     .number()

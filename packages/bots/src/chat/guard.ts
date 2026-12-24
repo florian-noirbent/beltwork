@@ -51,7 +51,7 @@ const ABOUT_ITSELF = new RegExp(
   'iu',
 )
 
-/** Their meaning is in the question. */
+/** One-word answers, whose meaning is in the question. */
 const STARTS_WITH_NO =
   /^(?:(?:haha|lol|hey|hi|well|um+|oh|ha)[\s,.!]+)*(?:no|nope|nah|never|of course not|absolutely not|not at all|non|nein)\b/iu
 const STARTS_WITH_YES =

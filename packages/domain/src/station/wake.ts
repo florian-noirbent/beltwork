@@ -51,7 +51,7 @@ export function nextWakeAtWithTerms(
  * journal entry. Every read settles first, so skipped changes are still on time.
  *
  * It simulates ahead at most to the end of the wake window (`wakeWindowEnd`). Without such a change
- * before it, the wake is due at the first change after it.
+ * before it, the wake is due at the first change at or after it.
  */
 export function nextWakeAt(state: StationState, rules: StationRules): number | null {
   return nextWakeAtWithTerms(STATION_TERMS, state, rules)

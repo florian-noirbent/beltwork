@@ -12,10 +12,10 @@ export interface FactoryJobOrder {
 /** A start is never refused for missing inputs (ADR-0006, section 7). */
 export type FactoryJobStartRefusal =
   | { readonly code: 'building_not_found' }
-  /** It runs in another building type. */
   | { readonly code: 'blueprint_not_found' }
-  /** A building at level 0 cannot hold a job. */
+  /** The blueprint runs in another building type. */
   | { readonly code: 'blueprint_not_runnable_in_building' }
+  /** A building at level 0 cannot hold a job. */
   | { readonly code: 'building_under_construction' }
   /** The building's level is below the blueprint's `building_level_min`. */
   | { readonly code: 'building_level_too_low' }

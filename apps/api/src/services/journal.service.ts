@@ -156,7 +156,6 @@ function resolveJournalDateRangeStart(dateRange: JournalDateRange, now: Date): D
   return new Date(now.getTime() - durationMs)
 }
 
-/** The journal event types that the away summary adds up. */
 const AWAY_EVENT_TYPES = {
   rigReturned: 'station.mining.rig.returned.v1',
   constructionCompleted: 'station.building.construction.completed.v1',

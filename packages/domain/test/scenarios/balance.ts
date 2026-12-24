@@ -256,7 +256,7 @@ export function seedAskPrice(commodity: HubCommodity): number {
   return askPrice(commodity.parameters, commodity.parameters.targetStock)
 }
 
-/** Requested by contracts. */
+/** `null` when no level costs a component that contracts request. */
 export function firstTradeDockLevelWithAdvancedCost(config: Config): number | null {
   const dock = config.buildings.buildings.find((building) => building.operational_rules?.freighter)
   if (!dock) {

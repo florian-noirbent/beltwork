@@ -61,10 +61,10 @@ export interface StoredNetWorthStanding extends NetWorth {
 }
 
 export interface StoredNetWorthBoard {
-  /** The larger net worth first, then by player id. */
   readonly playerCount: number
-  /** `null` when the caller has no row. */
+  /** The larger net worth first, then by player id. */
   readonly top: readonly StoredNetWorthStanding[]
+  /** `null` when the caller has no row. */
   readonly own: (StoredNetWorthStanding & { readonly rank: number }) | null
 }
 

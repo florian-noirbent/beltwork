@@ -1,5 +1,5 @@
 /**
- * Players' first (ADR-0008, section 2):
+ * The account kinds, players' first (ADR-0008, section 2):
  *
  * - `wallet`: what a player can spend. One per player.
  * - `transit`: credited at a commit and not spendable yet. One per player.

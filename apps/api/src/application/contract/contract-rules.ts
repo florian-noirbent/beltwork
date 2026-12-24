@@ -12,10 +12,10 @@ export interface ContractTemplateRules {
   readonly resourceId: string
   readonly baseBudgetCredits: number
   readonly priceRange: ContractPriceRange
-  /** See ADR-0011, sections 2 to 5. */
   readonly controller: ContractControllerParameters
 }
 
+/** See ADR-0011, sections 2 to 5. */
 export interface ContractWeekRules {
   readonly cyclerSeed: string
   readonly edgeMarginPermille: number

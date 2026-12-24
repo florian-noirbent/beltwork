@@ -209,6 +209,11 @@ function isRunnable(building: StationBuildingState, job: FactoryJob, rules: Stat
   )
 }
 
+/**
+ * Removes the jobs whose blueprint left the config or moved to another building type. The settle
+ * calls it on every loaded state, so the simulation never meets such a job. The inputs of its
+ * running cycle are lost, since the recipe is gone.
+ */
 export function removeUnrunnableFactoryJobs(
   state: StationState,
   rules: StationRules,
@@ -230,11 +235,7 @@ export function removeUnrunnableFactoryJobs(
   }
 }
 
-/**
- * Removes the jobs whose blueprint left the config or moved to another building type. The settle
- * calls it on every loaded state, so the simulation never meets such a job. The inputs of its
- * running cycle are lost, since the recipe is gone.
- */
+/** Throws when the config cannot run the job: the state skipped {@link removeUnrunnableFactoryJobs}. */
 export function factoryJobRules(
   building: StationBuildingState,
   job: FactoryJob,

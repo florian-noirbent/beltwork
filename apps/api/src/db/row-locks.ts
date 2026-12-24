@@ -21,7 +21,8 @@ import {
  *
  * A transaction acquires its locks in this order and never goes back up the list:
  *
- * 1. the station row (`withStationLock`), at most one, which covers every row the station owns;
+ * 1. the station row (`withStationLock`), at most one, which covers every row the station owns
+ *    and its player's wallet and transit accounts;
  * 2. `domain_events` rows of that station (`claimDomainEventRow`);
  * 3. mining operation rows (none is locked on its own today);
  * 4. asteroid rows (`lockAsteroidRow`);
@@ -95,7 +96,8 @@ export type ClaimedDomainEventRow = {
  *
  * For a station-scoped event, the caller holds that station's lock. For a world-scoped event
  * (`null`), the claim is the first lock of the transaction, and `withStationLock` throws for `tx`
- * from then on. That guard does not see a savepoint opened from `tx`.
+ * from then on. That guard does not see a savepoint opened from `tx`, nor an `UPDATE` of a
+ * `stations` row, which locks it too.
  */
 export async function claimDomainEventRow(
   tx: Tx,

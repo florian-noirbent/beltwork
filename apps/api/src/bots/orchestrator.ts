@@ -108,7 +108,7 @@ export class BotOrchestrator {
     }
   }
 
-  /** From now on. */
+  /** Plans the overdue sessions again, from now on. */
   private async replanOverdue(dueBefore: number): Promise<void> {
     const { services } = this.deps
     const now = services.clock.now()

@@ -90,7 +90,7 @@ export function ledgerPostings(
 
 /**
  * The net change of each account, in ascending account id: the order in which a transaction locks
- * them (ADR-0003, section 5). The amounts are added as `bigint`, since a sum of safe integers may
+ * them (ADR-0003, section 5). Ids compare by code unit, PostgreSQL's order for lowercase uuids. The amounts are added as `bigint`, since a sum of safe integers may
  * pass through an unsafe one.
  */
 export function accountBalanceChanges(postings: readonly LedgerPosting[]): AccountBalanceChange[] {

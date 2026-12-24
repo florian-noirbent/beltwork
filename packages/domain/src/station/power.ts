@@ -123,7 +123,7 @@ export function buildingDrawW(
   return wholeWatts(power.idleKw)
 }
 
-/** `undefined` unless the building is an active factory. */
+/** Throws when the factory has no job: only a factory with a job can be active. */
 export function activeFactoryJob(
   building: StationBuildingState,
 ): NonNullable<StationBuildingState['job']> {

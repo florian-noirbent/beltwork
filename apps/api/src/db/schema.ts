@@ -444,7 +444,7 @@ export const stationConditions = pgTable(
     /** When the warning was written. */
     openedAt: timestamp('opened_at', { withTimezone: true }).notNull(),
     clearedAt: timestamp('cleared_at', { withTimezone: true }),
-    /** Since `opened_at`. */
+    /** Times the condition began since `opened_at`. */
     occurrences: integer('occurrences').notNull(),
   },
   (table) => [
@@ -562,6 +562,10 @@ export const sessions = pgTable(
   ],
 )
 
+/**
+ * `IDEMPOTENCY_KEY_MAX_LENGTH` of `@beltwork/contracts`, written out like `account_kind`.
+ * `idempotency-keys.test.ts` checks it.
+ */
 export const MAX_IDEMPOTENCY_KEY_LENGTH = 255
 
 /**
@@ -617,6 +621,7 @@ export const playerIdentities = pgTable(
   ],
 )
 
+/** Lets the API read every `bigint` amount of the ledger as an exact JavaScript number (ADR-0004). */
 export const MAX_CREDIT_AMOUNT = Number.MAX_SAFE_INTEGER
 
 const maxCreditAmount = sql.raw(String(MAX_CREDIT_AMOUNT))
@@ -835,7 +840,7 @@ export const tradeTrips = pgTable(
     meetX: doublePrecision('meet_x'),
     meetY: doublePrecision('meet_y'),
     phase: tradeTripPhaseEnum('phase').notNull(),
-    /** The commit. */
+    /** The commit's effective time. */
     launchedAt: timestamp('launched_at', { withTimezone: true }).notNull(),
     /** The freighter reaches the hub or meets the cycler. */
     arriveAt: timestamp('arrive_at', { withTimezone: true }).notNull(),

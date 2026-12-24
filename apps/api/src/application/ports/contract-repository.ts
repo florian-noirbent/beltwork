@@ -4,6 +4,7 @@ import type { CyclerPath } from '@beltwork/domain'
  * The contract state (ADR-0011). Every method runs in the caller's transaction, and the reads take
  * no lock. The rows of a week are inserted only under the cycler lock of its predecessor, and its
  * progress and contributions are written only under its own cycler lock. Rows are never deleted.
+ * Instants are epoch milliseconds.
  */
 
 export interface StoredContractWeek {

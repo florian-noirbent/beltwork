@@ -3,7 +3,6 @@ import type { Env } from '../env-schema.js'
 import type { Database } from './client.js'
 import { runMigrations } from './migrate.js'
 
-/** They reach a PostgreSQL server on this machine. */
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '::1'])
 
 export type DatabaseTarget = {

@@ -66,8 +66,8 @@ const trustProxySchema = z.preprocess(
 )
 
 /**
- * Anything but `true` and `false` is refused, rather than read as `true` the way `Boolean("false")`
- * would.
+ * Any other value but an empty one is refused, rather than read as `true` the way
+ * `Boolean("false")` would.
  */
 const booleanFlagSchema = z.preprocess(
   (value) => (typeof value === 'string' ? emptyAsUnset(value.trim().toLowerCase()) : value),
@@ -144,7 +144,7 @@ const envSchema = z
     /** The first ban from posting. Each further one doubles it, up to `CHAT_BAN_MAX_SECONDS`. */
     CHAT_BAN_BASE_SECONDS: z.coerce.number().int().positive().default(60),
     CHAT_BAN_MAX_SECONDS: z.coerce.number().int().positive().default(86_400),
-    /** After the end of a player's last ban, the next one starts at the base again. */
+    /** Days after the end of a player's last ban when the next one starts at the base again. */
     CHAT_BAN_FORGET_DAYS: z.coerce.number().int().positive().default(7),
     CHAT_MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
     /**
@@ -216,7 +216,7 @@ const envSchema = z
     BOTS_LLM_MODEL: z.preprocess(emptyAsUnset, z.string().optional()),
     /**
      * Such as `http://localhost:11434/v1`. Unset, the provider's own. `openai_compatible` requires
-     * it.
+     * it once a model is set.
      */
     BOTS_LLM_BASE_URL: z.preprocess(emptyAsUnset, z.url({ protocol: /^https?$/ }).optional()),
     /** A local server usually needs none. */

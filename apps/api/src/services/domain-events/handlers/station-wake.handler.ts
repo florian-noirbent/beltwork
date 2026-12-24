@@ -16,8 +16,8 @@ type StationWakePayload = Record<string, never>
  * already moved or deleted the row.
  *
  * For a hidden station (`isStationHidden`) it only deletes the row, so the worker spends nothing on
- * it. `returnHiddenStation` schedules the wake again, and that settle catches up on the whole
- * absence.
+ * it. When the player comes back, a settle catches up on the whole absence and
+ * `returnHiddenStation` schedules the wake again.
  */
 export const stationWakeEventHandler: DomainEventHandlerDefinition<
   StationWakePayload,

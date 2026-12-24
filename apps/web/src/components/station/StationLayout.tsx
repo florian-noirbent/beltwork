@@ -272,7 +272,7 @@ export function StationLayout({ children }: StationLayoutProps) {
       <WalletBalance />
       <StationStatusBar status={stationStatus} />
 
-      {}
+      {/* Keyed by the page, so a new page fades in and moves inside one page keep it mounted. */}
       <div
         key={pageKey}
         className="min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden animate-fade-in"

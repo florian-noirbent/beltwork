@@ -40,7 +40,7 @@ export class ReadRefusedError extends Error {
   }
 }
 
-/** `undefined` for a success. */
+/** `unknown` when the body carries no error code. */
 export function errorCodeOf(body: unknown): string {
   return typeof body === 'object' &&
     body !== null &&

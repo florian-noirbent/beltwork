@@ -127,7 +127,7 @@ export async function findBotsWithoutStation(db: Database): Promise<string[]> {
   return rows.map((row) => row.playerId)
 }
 
-/** Not in a session. A later run can draw such a bot. */
+/** Active bots with no session in progress. A later run can draw a bot that is in one. */
 export async function findRetirableBots(db: Database, createdBefore?: Date): Promise<string[]> {
   const rows = await db
     .select({ playerId: botPlayers.playerId })

@@ -10,6 +10,7 @@ export const EVENT_STREAM_HEADERS: Readonly<Record<string, string>> = {
   'x-accel-buffering': 'no',
 }
 
+/** The data is one line: `JSON.stringify` escapes every line break. */
 export function formatStreamEvent<Name extends StreamEventName>(
   name: Name,
   data: StreamEventData<Name>,

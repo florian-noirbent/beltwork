@@ -86,7 +86,7 @@ export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
   }
 }
 
-/** Then by id, descending, as the index of the completed trips. */
+/** Then by id, descending, as `trade_trips_station_launched_idx` orders them. */
 function newestLaunchFirst(left: StoredTradeTrip, right: StoredTradeTrip): number {
   const byLaunch = right.launchedAt.getTime() - left.launchedAt.getTime()
   if (byLaunch !== 0) {

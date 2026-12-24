@@ -126,7 +126,7 @@ export function createAppMetrics(options: AppMetricsOptions = {}) {
 export type AppMetrics = ReturnType<typeof createAppMetrics>
 
 export type DomainEventBacklog = {
-  /** Their next attempt is at or before the instant. */
+  /** Pending events whose next attempt is at or before the instant. */
   dueCount: number
   /** `0` when there is none. */
   oldestDueAgeSeconds: number

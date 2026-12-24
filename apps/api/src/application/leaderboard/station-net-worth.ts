@@ -61,7 +61,7 @@ type RecountStationNetWorthsDeps<TTx> = {
 }
 
 export type StationNetWorthRecountReport = {
-  /** Created or not. */
+  /** Whether their row existed or not. */
   readonly counted: number
 }
 

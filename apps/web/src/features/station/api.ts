@@ -39,7 +39,7 @@ export async function cancelStationConstruction(buildingId: string): Promise<Sta
   )
 }
 
-/** Nothing comes back for them. */
+/** Throws goods away. Nothing comes back for them. */
 export async function discardGoods(resourceKey: string, amount: number): Promise<StationSnapshot> {
   return toStationSnapshot(
     await callRoute(apiRoutes.station.discardGoods, {

@@ -114,7 +114,7 @@ export function ensureContractWeek<TTx>(
   return deps.transactions.run((tx) => ensureContractWeekInTransaction(tx, deps, rules, week))
 }
 
-/** Of the week before. */
+/** `filledAfterMs` runs from the `opensAt` of the predecessor's own week. */
 export function toPredecessorContract(stored: StoredPredecessorContract): PredecessorContract {
   return {
     rewardPerUnit: stored.rewardPerUnit,

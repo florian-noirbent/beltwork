@@ -24,6 +24,7 @@ export type MiningDockRigConfig = {
   rigSlotScaling: DeepReadonly<SteppedLevelScaling>
   /** Read it with `miningRateMultiplierForLevel`. */
   miningRateScaling: DeepReadonly<LevelScaling>
+  /** Read it with `miningRigCargoForLevel`. */
   rigCargoScaling: DeepReadonly<LevelScaling>
 }
 
