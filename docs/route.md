@@ -896,8 +896,7 @@ The response holds up to 20 `events` (`id`, `event_type`, `importance`, `descrip
 but not yet settled appears once the station is settled: by its wake event, or by the next read
 of `GET /v1/station` or command, with the change's own `occurred_at`. A completed construction has
 the event type `station.building.construction.completed.v1`. A completed upgrade keeps the event
-type `station.building.upgrade.finalize.v1`, although the event of that name no longer schedules
-it.
+type `station.building.upgrade.finalize.v1`.
 
 Factory jobs write an entry when they change, not at each cycle, so a long absence of a job
 that has its inputs gives a few entries however many cycles ran (ADR-0006). A batch that runs the last cycle of its target writes
@@ -1596,10 +1595,10 @@ and when the API shuts down. A client that opens it again should load its data a
 Contracts: `apiRoutes.chat` (`packages/contracts/src/chat.ts`). One conversation is shared by every
 player, guests included.
 
-| Method | Path                | Contract       | Purpose                                                                | Input schemas                       | 200 body                        | Errors                                                                                                                                                                  |
-| ------ | ------------------- | -------------- | ---------------------------------------------------------------------- | ----------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/chat/messages` | `listMessages` | A page of the chat: the newest messages, or those before or after one. | query `chatMessagesQuerySchema`     | `chatMessagesResponseSchema`    | `400 invalid_payload`, `401 unauthorized`                                                                                                                               |
-| `POST` | `/v1/chat/messages` | `postMessage`  | Post a message.                                                        | body `chatMessagePostRequestSchema` | `chatMessagePostResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 chat_message_refused`, `429 rate_limited \| chat_too_fast` (`chatPostRefusedErrorSchema`), `503 chat_check_unavailable` |
+| Method | Path                | Contract       | Purpose                                                                | Input schemas                       | 200 body                        | Errors                                                                                                                                                                                                                 |
+| ------ | ------------------- | -------------- | ---------------------------------------------------------------------- | ----------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/chat/messages` | `listMessages` | A page of the chat: the newest messages, or those before or after one. | query `chatMessagesQuerySchema`     | `chatMessagesResponseSchema`    | `400 invalid_payload`, `401 unauthorized`                                                                                                                                                                              |
+| `POST` | `/v1/chat/messages` | `postMessage`  | Post a message.                                                        | body `chatMessagePostRequestSchema` | `chatMessagePostResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 chat_message_refused \| chat_banned` (`chatPostConflictErrorSchema`), `429 rate_limited \| chat_too_fast` (`chatPostRefusedErrorSchema`), `503 chat_check_unavailable` |
 
 A message (`chatMessageSchema`) has `id`, `author_name`, `body`, `sent_at` and `is_own`, which marks
 the caller's messages. `author_name` is the display name the author had when they posted; no player
@@ -1616,13 +1615,19 @@ order of their ids.
   `previous_id` appends the message; any other client missed one and reads `after` the last id it
   has. The text is put on one line (each run of white space and control characters becomes one
   space), trimmed, and stripped of direction controls; it must then have 1 to 280 characters, one of
-  them visible. A player may post `CHAT_POST_MAX` messages (default 5) within
-  `CHAT_POST_WINDOW_SECONDS` (default 30), from any address; a further one answers `429
+  them visible. A player may send `CHAT_POST_MAX` messages (default 5) within
+  `CHAT_POST_WINDOW_SECONDS` (default 30), from any address, and those that were not posted count
+  too; a further one answers `429
 chat_too_fast`. It takes no `Idempotency-Key`: a post whose answer was lost may be there twice
   when it is sent again.
 - Before a message is posted, its text is checked (`docs/architecture.md`, section 4.22). A text with
-  abuse, sexual content, advertising or a scam answers `409 chat_message_refused`. When the check
-  fails, the message is not posted either: `503 chat_check_unavailable`, and the client may send it
+  abuse, sexual content, advertising or a scam answers `409 chat_message_refused`, and its author is
+  banned from posting. Until the ban ends, each post answers `409 chat_banned`, unchecked. Both carry
+  one entry in `details` with `retry_after_seconds`, the time left. The first ban lasts
+  `CHAT_BAN_BASE_SECONDS` (default 60), and each further one twice as long as the one before, up to
+  `CHAT_BAN_MAX_SECONDS` (default 86 400, one day). After `CHAT_BAN_FORGET_DAYS` (default 7) without
+  a ban, the next one is a first one again. A banned player still reads the chat. When the check
+  fails, the message is not posted either, but nobody is banned: `503 chat_check_unavailable`, and the client may send it
   again later.
 
 Each post sends the message in a `chat` event to every live update stream (section 1.15). Messages
@@ -1667,7 +1672,8 @@ Error responses, from a route or not, use one envelope, `apiErrorResponseSchema`
   (checked by `packages/contracts/src/routes.test.ts`).
 - `details` is present only with `400 invalid_payload` (`invalidPayloadErrorSchema`),
   `409 hub_stock_limit`, `409 zero_proceeds`,
-  `409 price_moved`, `409 contract_demand_limit` and `409 cycler_out_of_reach`
+  `409 price_moved`, `409 contract_demand_limit`, `409 cycler_out_of_reach`,
+  `409 chat_message_refused` and `409 chat_banned`
   (`DETAILED_ERROR_CODES`). With `invalid_payload` it
   lists the issues of the rejected input: each has a `message`, and usually a `code` and a `path`
   (`apiErrorDetailSchema`). For a contract input they are its Zod issues. The three trade refusals
@@ -1698,9 +1704,10 @@ table written out by hand, so moving a code to another status fails a test.
 | `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                                                 |
 | `invalid_google_token`               | `401`  | The Google ID token is rejected                                                                                   |
 | `google_email_not_verified`          | `401`  | The Google account's email is not verified                                                                        |
-| `chat_message_refused`               | `409`  | The check of a chat message found abuse, sexual content, advertising or a scam (section 1.16)                     |
+| `chat_message_refused`               | `409`  | The check of a chat message found abuse, sexual content, advertising or a scam (with details, section 1.16)       |
+| `chat_banned`                        | `409`  | The player is banned from posting to the chat for a while, after a refused message (with details, section 1.16)   |
 | `chat_check_unavailable`             | `503`  | A chat message could not be checked, so it was not posted (section 1.16)                                          |
-| `chat_too_fast`                      | `429`  | The player already posted `CHAT_POST_MAX` chat messages within `CHAT_POST_WINDOW_SECONDS` (section 1.16)          |
+| `chat_too_fast`                      | `429`  | The player already sent `CHAT_POST_MAX` chat messages within `CHAT_POST_WINDOW_SECONDS` (section 1.16)            |
 | `origin_not_allowed`                 | `403`  | A state-changing request or a stream opening comes from a browser origin the API does not serve (section 3.2)     |
 | `player_not_found`                   | `404`  | The player of the request no longer exists                                                                        |
 | `station_not_found`                  | `404`  | The player has no station                                                                                         |

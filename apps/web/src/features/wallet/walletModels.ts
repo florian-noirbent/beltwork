@@ -55,7 +55,7 @@ export function toWallet(wallet: WalletResponse): Wallet {
  * @param entry The parsed entry.
  * @returns The view model.
  */
-export function toWalletEntryRow(entry: WalletEntry): WalletEntryRow {
+function toWalletEntryRow(entry: WalletEntry): WalletEntryRow {
   return {
     id: entry.id,
     transactionId: entry.transaction_id,

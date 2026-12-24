@@ -30,8 +30,8 @@ export const MAP_MAX_SCALE = 4
 export const MAP_INITIAL_SCALE = 1
 
 /** Factor of one wheel step away from the reader (zoom out) and towards them (zoom in). */
-export const MAP_WHEEL_ZOOM_OUT_FACTOR = 0.9
-export const MAP_WHEEL_ZOOM_IN_FACTOR = 1.1
+const MAP_WHEEL_ZOOM_OUT_FACTOR = 0.9
+const MAP_WHEEL_ZOOM_IN_FACTOR = 1.1
 
 /**
  * Keeps the camera offset inside the world plus a small margin. A world narrower (or shorter) than

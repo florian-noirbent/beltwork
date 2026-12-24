@@ -5,19 +5,19 @@ import type { AsteroidScans, ScannableAsteroid } from './ports/asteroid-scans.js
 import { settleStationOfPlayer, type SettleStationDeps } from './settle-station.js'
 
 /** Failure of a scan, answered by the error handler with its code. */
-export class AsteroidScanError extends ApiError<
+class AsteroidScanError extends ApiError<
   'station_not_found' | 'asteroid_not_found' | 'scanner_required' | 'out_of_range'
 > {}
 
 /** What `scanAsteroid` needs: the settle sequence, the scan store and the scanner rules. */
-export type ScanAsteroidDeps<TTx> = SettleStationDeps<TTx> & {
+type ScanAsteroidDeps<TTx> = SettleStationDeps<TTx> & {
   readonly asteroidScans: AsteroidScans<TTx>
   /** The scanner rules, built once at boot (`scannerRulesFromCatalog`). */
   readonly scannerRules: ScannerRules
 }
 
 /** One scan request. */
-export type ScanAsteroidRequest = {
+type ScanAsteroidRequest = {
   readonly playerId: string
   readonly asteroidId: string
   /** The clock time of the request, in whole milliseconds since the Unix epoch. */

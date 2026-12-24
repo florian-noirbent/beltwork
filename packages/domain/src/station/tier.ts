@@ -6,7 +6,7 @@
  */
 
 /** A tier as the config defines it. */
-export type StationTierRule = {
+type StationTierRule = {
   tier: number
   min_total_levels: number
 }

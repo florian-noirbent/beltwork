@@ -284,8 +284,6 @@ export const asteroid = pgTable(
     x: integer('x').notNull(),
     y: integer('y').notNull(),
     remainingUnits: integer('remaining_units').notNull(),
-    seed: text('seed').notNull(),
-    spawnedAt: timestamp('spawned_at', { withTimezone: true }).defaultNow().notNull(),
     isDepleted: boolean('is_depleted').default(false).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -323,7 +321,6 @@ export const scannedAsteroids = pgTable(
       table.playerId,
       table.asteroidId,
     ),
-    index('scanned_asteroids_player_id_idx').on(table.playerId),
     index('scanned_asteroids_asteroid_id_idx').on(table.asteroidId),
     check('scanned_asteroids_remaining_units_non_negative_chk', sql`${table.remainingUnits} >= 0`),
   ],
@@ -347,7 +344,6 @@ export const miningOperations = pgTable(
     phaseStartedAt: timestamp('phase_started_at', { withTimezone: true }).defaultNow().notNull(),
     phaseFinishAt: timestamp('phase_finish_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
-    dueAt: timestamp('due_at', { withTimezone: true }),
     cargoCapacity: integer('cargo_capacity').default(0).notNull(),
     travelMs: integer('travel_ms').default(0).notNull(),
     miningRateUnitsPerMin: doublePrecision('mining_rate_units_per_min').notNull(),
@@ -361,9 +357,6 @@ export const miningOperations = pgTable(
   },
   (table) => [
     index('mining_operations_station_completed_idx').on(table.stationId, table.completedAt),
-    index('mining_operations_completed_at_idx').on(table.completedAt),
-    index('mining_operations_due_at_idx').on(table.dueAt),
-    index('mining_operations_status_completed_idx').on(table.status, table.completedAt),
     index('mining_operations_asteroid_idx').on(table.asteroidId),
     index('mining_operations_active_asteroid_idx')
       .on(table.asteroidId)
@@ -569,12 +562,6 @@ export const domainEvents = pgTable(
     payloadJson: jsonb('payload_json').default({}).notNull(),
     idempotencyKey: text('idempotency_key').notNull(),
     dueAt: timestamp('due_at', { withTimezone: true }).defaultNow().notNull(),
-    /**
-     * Never set today: a handler deletes its row instead. A row is pending only while this and
-     * `failed_at` are `null`, and ADR-0003, section 3, names it among the columns that the wake
-     * upsert resets.
-     */
-    processedAt: timestamp('processed_at', { withTimezone: true }),
     /** Failed runs of the handler so far. */
     attempts: integer('attempts').default(0).notNull(),
     /** Message of the last failure, or `null` before the first one. */
@@ -588,7 +575,7 @@ export const domainEvents = pgTable(
   (table) => [
     index('domain_events_pending_attempt_idx')
       .on(sql`coalesce(${table.nextAttemptAt}, ${table.dueAt})`)
-      .where(sql`${table.processedAt} is null and ${table.failedAt} is null`),
+      .where(sql`${table.failedAt} is null`),
     index('domain_events_station_id_idx').on(table.stationId),
     uniqueIndex('domain_events_idempotency_key_unique_idx').on(table.idempotencyKey),
     check(
@@ -626,7 +613,6 @@ export const playerJournalEntries = pgTable(
     ),
     index('player_journal_entries_occurred_idx').on(table.occurredAt),
     index('player_journal_entries_station_occurred_idx').on(table.stationId, table.occurredAt),
-    index('player_journal_entries_event_type_idx').on(table.eventType),
   ],
 )
 
@@ -644,7 +630,6 @@ export const sessions = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
-    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   },
   (table) => [
     uniqueIndex('sessions_session_token_unique_idx').on(table.sessionToken),
@@ -1324,13 +1309,33 @@ export const chatMessages = pgTable(
     sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
   },
   (table) => [
-    // The pace limit counts a player's recent messages, and the deletion of a player finds theirs.
+    // The deletion of a player finds their messages.
     index('chat_messages_player_sent_at_idx').on(table.playerId, table.sentAt),
     // The cleanup deletes the oldest messages.
     index('chat_messages_sent_at_idx').on(table.sentAt),
     check('chat_messages_body_chk', sql`char_length(${table.body}) between 1 and 280`),
   ],
 )
+
+/**
+ * Where each player who ever sent a chat message stands with the pace limit and the bans of the
+ * world chat (`services/chat-standing.service.ts`). The row is locked while it changes, so
+ * simultaneous posts of a player count one after the other.
+ */
+export const chatStandings = pgTable('chat_standings', {
+  playerId: uuid('player_id')
+    .references(() => players.id, { onDelete: 'cascade' })
+    .primaryKey(),
+  /** When the player's latest messages were sent, posted or not: `CHAT_POST_MAX` at most. */
+  recentAttempts: timestamp('recent_attempts', { withTimezone: true })
+    .array()
+    .default(sql`'{}'::timestamptz[]`)
+    .notNull(),
+  /** Bans in a row, which set the length of the next one. */
+  banCount: integer('ban_count').default(0).notNull(),
+  /** End of the last ban, `null` for a player who never had one. */
+  bannedUntil: timestamp('banned_until', { withTimezone: true }),
+})
 
 /**
  * The players that the bots process plays. A bot is an ordinary row of `players` with its own row

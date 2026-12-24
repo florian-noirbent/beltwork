@@ -35,8 +35,7 @@ import { withoutNullCharacters } from './storable-text.js'
  * function takes the instant it works at: none reads a clock.
  */
 
-const HOUR_MS = 60 * 60 * 1000
-const DAY_MS = 24 * HOUR_MS
+const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Why a bot retired (`bot_players.retired_reason`). */
 export type RetirementReason = 'real_players_joined' | 'daily_replacement'
@@ -93,14 +92,7 @@ export async function countRealActivePlayers(db: Database, now: Date): Promise<n
  * @returns The state of the population.
  */
 export async function readPopulationState(db: Database, now: Date): Promise<PopulationState> {
-  const hourAgo = new Date(now.getTime() - HOUR_MS)
-  const [row] = await db
-    .select({
-      active: sql<number>`count(*) filter (where ${botPlayers.status} = 'active')::integer`,
-      created: sql<number>`count(*) filter (where ${gt(botPlayers.createdAt, hourAgo)})::integer`,
-      retired: sql<number>`count(*) filter (where ${gt(botPlayers.retiredAt, hourAgo)})::integer`,
-    })
-    .from(botPlayers)
+  const activeBots = await db.$count(botPlayers, eq(botPlayers.status, 'active'))
   const [replaced] = await db
     .select({ at: botPlayers.retiredAt })
     .from(botPlayers)
@@ -116,9 +108,7 @@ export async function readPopulationState(db: Database, now: Date): Promise<Popu
   return {
     now,
     realActivePlayers: await countRealActivePlayers(db, now),
-    activeBots: row?.active ?? 0,
-    createdLastHour: row?.created ?? 0,
-    retiredLastHour: row?.retired ?? 0,
+    activeBots,
     lastReplacementAt: replaced?.at ?? oldest?.at ?? null,
   }
 }
@@ -319,7 +309,7 @@ export async function countSessionsOfDay(
 }
 
 /** What `claimSession` writes. */
-export type SessionClaim = {
+type SessionClaim = {
   readonly bot: Pick<DueBot, 'playerId' | 'nextSessionAt'>
   readonly startedAt: Date
   readonly plannedEndAt: Date
@@ -454,8 +444,8 @@ export async function deleteSessionsBefore(db: Database, before: Date): Promise<
 }
 
 /** Rows of `bot_actions` and `bot_ai_calls`, as the recorder inserts them. */
-export type NewBotAction = typeof botActions.$inferInsert
-export type NewBotAiCall = typeof botAiCalls.$inferInsert
+type NewBotAction = typeof botActions.$inferInsert
+type NewBotAiCall = typeof botAiCalls.$inferInsert
 
 export async function insertBotAction(db: Database, row: NewBotAction): Promise<void> {
   await db.insert(botActions).values(row)

@@ -48,7 +48,7 @@ export type GameCatalog = {
   readonly hubsById: ReadonlyMap<string, DeepReadonly<HubDefinition>>
 }
 
-export type GameCatalogResult =
+type GameCatalogResult =
   { success: true; catalog: GameCatalog } | { success: false; issues: GameConfigIssue[] }
 
 export type ParseGameCatalogOptions = {

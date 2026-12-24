@@ -144,6 +144,8 @@ describe.runIf(runDbTests)('old rows cleanup', () => {
 
     const kept = [
       await insertJournalEntry(ada, arrived, old(1)),
+      // Two entries of the same instant are both kept.
+      await insertJournalEntry(ada, arrived, old(1)),
       await insertJournalEntry(ada, upgraded, old(3), { building_type: 'storage', level: 2 }),
       await insertJournalEntry(ada, upgraded, old(5), { building_type: 'storage', level: 3 }),
       await insertJournalEntry(ada, sold, old(7), { released_credits: 50 }),

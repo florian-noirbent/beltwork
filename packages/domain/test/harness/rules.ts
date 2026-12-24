@@ -32,7 +32,7 @@ import {
 export type HarnessConfig = DeepReadonly<GameConfig>
 
 /** One hub of `hubs.json`, with its commodities in the domain's units. */
-export interface HarnessHub {
+interface HarnessHub {
   readonly id: string
   readonly position: Point
   /** The pricing parameters of every commodity the hub lists, defaults applied, by resource id. */
@@ -50,7 +50,7 @@ export interface HarnessContractTemplate {
 }
 
 /** The contract rules of `contracts.json` that the harness reads. */
-export interface HarnessContractRules {
+interface HarnessContractRules {
   readonly templates: readonly HarnessContractTemplate[]
   readonly cyclerSeed: string
   readonly edgeMarginPermille: number

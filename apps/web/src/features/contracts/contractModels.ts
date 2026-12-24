@@ -79,7 +79,7 @@ export type ContractView = {
 }
 
 /** An issuer of contracts: a hub, with the name and operator the market shows. */
-export type ContractIssuer = {
+type ContractIssuer = {
   hubId: string
   name: string
   operator: 'mars' | 'moon'
@@ -109,7 +109,7 @@ export type LeaderboardPage = {
  * @param entry The parsed row.
  * @returns The view model.
  */
-export function toLeaderboardRow(entry: LeaderboardEntry): LeaderboardRow {
+function toLeaderboardRow(entry: LeaderboardEntry): LeaderboardRow {
   return {
     rank: entry.rank,
     displayName: entry.display_name,
@@ -125,7 +125,7 @@ export function toLeaderboardRow(entry: LeaderboardEntry): LeaderboardRow {
  * @param contract The parsed contract.
  * @returns The view model.
  */
-export function toContractView(contract: ContractResponse): ContractView {
+function toContractView(contract: ContractResponse): ContractView {
   return {
     id: contract.id,
     hubId: contract.hub_id,

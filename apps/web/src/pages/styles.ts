@@ -20,9 +20,6 @@ export const stationButtonClassName =
 export const stationSecondaryButtonClassName =
   'cursor-pointer rounded-lg border border-slate-300/14 bg-slate-800/50 px-3 py-2 text-sm text-slate-100 transition duration-200 ease-out hover:border-slate-300/20 hover:bg-slate-700/60 active:bg-slate-800/80 disabled:cursor-not-allowed disabled:opacity-50'
 
-export const stationListRowClassName =
-  'flex items-center justify-between gap-3 border-b border-slate-400/12 pb-1'
-
 export const stationSectionWrapperClassName = `${stationCardClassName} grid min-w-0 gap-2 p-4`
 
 /**

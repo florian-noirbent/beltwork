@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defaultGameConfigDir } from '@beltwork/game-config/loader'
 import { afterEach, describe, expect, it } from 'vitest'
+import {
+  STATION_WAKE_EVENT_TYPE,
+  stationWakeIdempotencyKey,
+} from './application/ports/station-wake-schedule.js'
 import { pool } from './db/client.js'
 import { stationEventScope } from './services/domain-events/event-scope.js'
-import { STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE } from './services/station.service.js'
 import { startEntryPoint, type EntryPointProcess } from './test/entryPointProcess.js'
 import { clearTestDatabase } from './test/testDatabase.js'
 
@@ -18,7 +21,7 @@ const STATION_COUNT = 40
 const POLL_INTERVAL_MS = '200'
 
 /**
- * Seeds `count` stations, each with a storage building whose upgrade finalizes at `dueAt`.
+ * Seeds `count` stations, each with a storage building whose upgrade finishes at `dueAt`, and the wake event due then.
  *
  * @returns The building ids.
  */
@@ -46,17 +49,13 @@ async function seedUpgradesDueAt(count: number, dueAt: Date): Promise<string[]> 
     )
     await pool.query(
       `insert into domain_events (scope_type, scope_id, station_id, event_type, payload_json, idempotency_key, due_at)
-       values ($1, $2, $3, $4, $5::jsonb, $6, $7)`,
+       values ($1, $2, $3, $4, '{}'::jsonb, $5, $6)`,
       [
         scope.scopeType,
         scope.scopeId,
         scope.stationId,
-        STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE,
-        JSON.stringify({
-          building_id: buildingId,
-          upgrade_started_at: upgradeStartedAt.toISOString(),
-        }),
-        `worker-test-${buildingId}`,
+        STATION_WAKE_EVENT_TYPE,
+        stationWakeIdempotencyKey(stationId),
         dueAt,
       ],
     )
@@ -67,7 +66,7 @@ async function seedUpgradesDueAt(count: number, dueAt: Date): Promise<string[]> 
 
 async function pendingEventCount(): Promise<number> {
   const result = await pool.query<{ count: number }>(
-    `select count(*)::integer as count from domain_events where processed_at is null and failed_at is null`,
+    `select count(*)::integer as count from domain_events where failed_at is null`,
   )
   return result.rows[0]?.count ?? 0
 }
@@ -160,7 +159,7 @@ describe('worker entry point', () => {
   /**
    * Three agents race for every event: two workers and the API running its own agent. The events
    * fall due after all three have started, so each agent has queued all of them and fires at the
-   * same instant. The events are of the old upgrade type, which the handler still settles. Each
+   * same instant. Each
    * upgrade completes once, with one journal entry, and the metrics of the three processes (the
    * workers' metrics servers and the API's `/metrics`) add up to one processed run per event: an
    * event processed twice would count twice there. The settle itself is idempotent, so the
@@ -206,7 +205,7 @@ describe('worker entry point', () => {
       const journal = await pool.query<{ count: number }>(
         `select count(*)::integer as count from player_journal_entries
          where event_type = $1`,
-        [STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE],
+        ['station.building.upgrade.finalize.v1'],
       )
       expect(journal.rows[0]?.count).toBe(STATION_COUNT)
       for (const child of processes) {
@@ -219,9 +218,7 @@ describe('worker entry point', () => {
         `http://127.0.0.1:${apiPort}/metrics`,
       ]
       const processedCounts = await Promise.all(
-        metricsUrls.map((url) =>
-          processedEventsReportedAt(url, STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE),
-        ),
+        metricsUrls.map((url) => processedEventsReportedAt(url, STATION_WAKE_EVENT_TYPE)),
       )
       expect(processedCounts.reduce((sum, count) => sum + count, 0)).toBe(STATION_COUNT)
 

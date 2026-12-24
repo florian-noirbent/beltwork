@@ -187,6 +187,15 @@ describe('parseEnv', () => {
       expect(env.CHAT_MESSAGE_RETENTION_DAYS).toBe(30)
       expect(refusal({ CHAT_POST_MAX: '0' })).toMatch(/CHAT_POST_MAX/)
     })
+
+    it('defaults to bans from one minute to one day, forgotten after a week', () => {
+      expect(parseEnv({})).toMatchObject({
+        CHAT_BAN_BASE_SECONDS: 60,
+        CHAT_BAN_MAX_SECONDS: 86_400,
+        CHAT_BAN_FORGET_DAYS: 7,
+      })
+      expect(refusal({ CHAT_BAN_BASE_SECONDS: '0' })).toMatch(/CHAT_BAN_BASE_SECONDS/)
+    })
   })
 
   describe('journal retention', () => {

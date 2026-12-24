@@ -375,6 +375,20 @@ The test that asks the real Jev about chat messages is skipped unless `RUN_LIVE_
 API tests that need PostgreSQL are skipped unless `RUN_DB_TESTS=1` is set. See
 [Test database](#test-database) to run them.
 
+### Test coverage
+
+```bash
+NODE_ENV=test RUN_DB_TESTS=1 npm run coverage
+```
+
+It runs the tests of every workspace once, prints the totals and writes a report per file to
+`coverage/index.html`. It needs the [test database](#test-database): without `RUN_DB_TESTS=1` the
+API tests that use PostgreSQL are skipped and the numbers are far too low. A package's code counts
+as covered when any workspace's tests run it. The entry points of the API (`index.ts`, `worker.ts`,
+`bots.ts`) show 0%, because their tests start them in a process of their own, which is not measured.
+
+For one workspace, add `-- --project @beltwork/web`. No minimum is enforced.
+
 ### End-to-end tests
 
 The `e2e` workspace holds one Playwright spec, the golden path of the MVP

@@ -62,7 +62,7 @@ export function fixtureBuilder<Schema extends z.ZodType<object, object>>(
 }
 
 /** A guest profile. */
-export const buildAuthProfile = fixtureBuilder(authProfileSchema, {
+const buildAuthProfile = fixtureBuilder(authProfileSchema, {
   id: fixtureId(1),
   display_name: 'Calm Prospector 0421',
   auth_type: 'guest',

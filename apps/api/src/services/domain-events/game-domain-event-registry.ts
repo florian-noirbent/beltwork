@@ -1,11 +1,5 @@
 import { STATION_WAKE_EVENT_TYPE } from '../../application/ports/station-wake-schedule.js'
 import type { AppServices } from '../../types/api.js'
-import { STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE } from '../station.service.js'
-import {
-  STATION_MINING_COMPLETED_EVENT_TYPE,
-  STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-  STATION_MINING_RIG_RETURNED_EVENT_TYPE,
-} from '../mining.service.js'
 import { ASTEROID_BELT_TOP_UP_EVENT_TYPE } from '../asteroid-belt.service.js'
 import { CHAT_CLEANUP_EVENT_TYPE } from '../chat-cleanup.service.js'
 import { IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE } from '../idempotency-keys-cleanup.service.js'
@@ -23,8 +17,6 @@ import { contractWeekOpenEventHandler } from './handlers/contract-week-open.hand
 import { guestCleanupEventHandler } from './handlers/guest-cleanup.handler.js'
 import { idempotencyKeysCleanupEventHandler } from './handlers/idempotency-keys-cleanup.handler.js'
 import { oldRowsCleanupEventHandler } from './handlers/old-rows-cleanup.handler.js'
-import { stationBuildingUpgradeFinalizeEventHandler } from './handlers/station-building-upgrade-finalize.handler.js'
-import { stationMiningPhaseEndEventHandler } from './handlers/station-mining-phase-end.handler.js'
 import { stationWakeEventHandler } from './handlers/station-wake.handler.js'
 
 /**
@@ -44,18 +36,6 @@ import { stationWakeEventHandler } from './handlers/station-wake.handler.js'
 export function buildGameDomainEventHandlerRegistry(): DomainEventHandlerRegistry<AppServices> {
   return {
     [STATION_WAKE_EVENT_TYPE]: registerStationDomainEventHandler(stationWakeEventHandler),
-    [STATION_BUILDING_UPGRADE_FINALIZE_EVENT_TYPE]: registerStationDomainEventHandler(
-      stationBuildingUpgradeFinalizeEventHandler,
-    ),
-    [STATION_MINING_RIG_ARRIVED_EVENT_TYPE]: registerStationDomainEventHandler(
-      stationMiningPhaseEndEventHandler,
-    ),
-    [STATION_MINING_COMPLETED_EVENT_TYPE]: registerStationDomainEventHandler(
-      stationMiningPhaseEndEventHandler,
-    ),
-    [STATION_MINING_RIG_RETURNED_EVENT_TYPE]: registerStationDomainEventHandler(
-      stationMiningPhaseEndEventHandler,
-    ),
     [IDEMPOTENCY_KEYS_CLEANUP_EVENT_TYPE]: registerWorldDomainEventHandler(
       idempotencyKeysCleanupEventHandler,
     ),

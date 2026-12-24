@@ -100,7 +100,7 @@ export interface StationRules {
 }
 
 /** The part of the catalog that {@link stationRulesFromCatalog} reads. */
-export type StationRulesCatalog = {
+type StationRulesCatalog = {
   readonly config: Pick<
     GameCatalog['config'],
     'asteroids' | 'blueprints' | 'buildings' | 'resources'

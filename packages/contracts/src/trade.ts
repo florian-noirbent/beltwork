@@ -25,13 +25,13 @@ import { walletResponseSchema } from './wallet.js'
  */
 
 /** Direction of a trade line, seen from the player: a sale to the hub or a purchase from it. */
-export const TRADE_SIDES = ['sale', 'purchase'] as const
+const TRADE_SIDES = ['sale', 'purchase'] as const
 
 /** Where a trip is: flying to its destination, flying home, or home with its freighter free. */
-export const TRADE_TRIP_PHASE_VALUES = ['outbound', 'returning', 'completed'] as const
+const TRADE_TRIP_PHASE_VALUES = ['outbound', 'returning', 'completed'] as const
 
-export const tradeSideSchema = z.enum(TRADE_SIDES)
-export const tradeTripPhaseSchema = z.enum(TRADE_TRIP_PHASE_VALUES)
+const tradeSideSchema = z.enum(TRADE_SIDES)
+const tradeTripPhaseSchema = z.enum(TRADE_TRIP_PHASE_VALUES)
 
 export type TradeSideValue = z.infer<typeof tradeSideSchema>
 export type TradeTripPhaseValue = z.infer<typeof tradeTripPhaseSchema>
@@ -74,13 +74,11 @@ function refineOneLinePerResource(
 }
 
 /** One line of a quote request: a commodity, a side and a quantity. */
-export const tradeQuoteLineSchema = z.strictObject({
+const tradeQuoteLineSchema = z.strictObject({
   resource_id: resourceIdRequestSchema,
   side: tradeSideSchema,
   quantity: quantityRequestSchema,
 })
-
-export type TradeQuoteLine = z.infer<typeof tradeQuoteLineSchema>
 
 /** `POST /v1/hubs/:hubId/quotes` path parameters. */
 export const hubQuoteParamsSchema = z.object({
@@ -100,11 +98,9 @@ export type TradeQuoteRequest = z.infer<typeof tradeQuoteRequestSchema>
  * commit prices every line again under the hub lock and refuses the trip with `price_moved` when a
  * line is worse than its limit.
  */
-export const tradeTripLineRequestSchema = tradeQuoteLineSchema.extend({
+const tradeTripLineRequestSchema = tradeQuoteLineSchema.extend({
   limit_total_credits: creditsSchema,
 })
-
-export type TradeTripLineRequest = z.infer<typeof tradeTripLineRequestSchema>
 
 /**
  * One line of a trip commit: a trade line (`sale` or `purchase`) for a trip to a hub, or a delivery
@@ -112,12 +108,10 @@ export type TradeTripLineRequest = z.infer<typeof tradeTripLineRequestSchema>
  * that the route can refuse a trip that mixes them with `409 trip_mixed_destination` (ADR-0011,
  * section 7).
  */
-export const tripLineRequestSchema = z.discriminatedUnion('side', [
+const tripLineRequestSchema = z.discriminatedUnion('side', [
   tradeTripLineRequestSchema,
   deliveryLineRequestSchema,
 ])
-
-export type TripLineRequest = z.infer<typeof tripLineRequestSchema>
 
 /** The lines of a trip commit: at least one, each commodity and each contract at most once. */
 const tripLinesRequestSchema = z
@@ -127,14 +121,14 @@ const tripLinesRequestSchema = z
   .superRefine(refineOneLinePerContract)
 
 /** `POST /v1/trade/trips` body of a trip to a hub: the hub and its trade lines. */
-export const hubTripRequestSchema = z.strictObject({
+const hubTripRequestSchema = z.strictObject({
   destination: z.literal('hub').optional(),
   hub_id: hubIdRequestSchema,
   lines: tripLinesRequestSchema,
 })
 
 /** `POST /v1/trade/trips` body of a delivery trip to the week's cycler: its delivery lines. */
-export const cyclerTripRequestSchema = z.strictObject({
+const cyclerTripRequestSchema = z.strictObject({
   destination: z.literal('cycler'),
   lines: tripLinesRequestSchema,
 })
@@ -146,11 +140,9 @@ export const cyclerTripRequestSchema = z.strictObject({
 export const tradeTripRequestSchema = z.union([hubTripRequestSchema, cyclerTripRequestSchema])
 
 export type TradeTripRequest = z.infer<typeof tradeTripRequestSchema>
-export type HubTripRequest = z.infer<typeof hubTripRequestSchema>
-export type CyclerTripRequest = z.infer<typeof cyclerTripRequestSchema>
 
 /** One priced line of a quote. */
-export const tradeQuoteLineResponseSchema = z.strictObject({
+const tradeQuoteLineResponseSchema = z.strictObject({
   resource_id: z.string(),
   side: tradeSideSchema,
   quantity: z.int().positive(),
@@ -170,8 +162,6 @@ export const tradeQuoteLineResponseSchema = z.strictObject({
   /** The spot price at `stock_after_units`, in credits per unit. */
   spot_price_after_credits: z.number().nonnegative(),
 })
-
-export type TradeQuoteLineResponse = z.infer<typeof tradeQuoteLineResponseSchema>
 
 /**
  * `POST /v1/hubs/:hubId/quotes` body: an estimate for the lines, priced on the hub's stock read
@@ -198,7 +188,7 @@ export const tradeQuoteResponseSchema = z.strictObject({
 export type TradeQuoteResponse = z.infer<typeof tradeQuoteResponseSchema>
 
 /** One line of a committed trip, with the price that the commit fixed for good (D19). */
-export const tradeTripLineSchema = z.strictObject({
+const tradeTripLineSchema = z.strictObject({
   resource_id: z.string(),
   side: tradeSideSchema,
   quantity: z.int().positive(),
@@ -207,8 +197,6 @@ export const tradeTripLineSchema = z.strictObject({
   /** Commission of a sale; zero for a purchase. */
   commission_credits: creditsSchema,
 })
-
-export type TradeTripLineResponse = z.infer<typeof tradeTripLineSchema>
 
 /** A trip of one freighter from the player's station to one hub and back (ADR-0009, section 5). */
 export const tradeTripSchema = z.strictObject({
@@ -230,7 +218,7 @@ export const tradeTripSchema = z.strictObject({
 export type TradeTripResponse = z.infer<typeof tradeTripSchema>
 
 /** One line of a committed delivery trip, with the reward that the commit fixed. */
-export const deliveryTripLineSchema = z.strictObject({
+const deliveryTripLineSchema = z.strictObject({
   side: z.literal('deliver'),
   contract_id: entityIdSchema,
   /** The resource the contract asks for, which left the station for good at commit. */
@@ -239,8 +227,6 @@ export const deliveryTripLineSchema = z.strictObject({
   /** The reward: `quantity` times the contract's reward per unit. No commission is taken. */
   total_credits: creditsSchema,
 })
-
-export type DeliveryTripLineResponse = z.infer<typeof deliveryTripLineSchema>
 
 /**
  * A trip of one freighter from the player's station to the Aldrin Cycler of a contract week and
@@ -276,7 +262,7 @@ export const freighterTripSchema = z.discriminatedUnion('destination', [
 export type FreighterTripResponse = z.infer<typeof freighterTripSchema>
 
 /** `POST /v1/trade/trips` body: the trip as committed, and the balances after the commit. */
-export const tradeTripCommitResponseSchema = z.strictObject({
+const tradeTripCommitResponseSchema = z.strictObject({
   trip: freighterTripSchema,
   wallet: walletResponseSchema,
 })
@@ -287,7 +273,7 @@ export type TradeTripCommitResponse = z.infer<typeof tradeTripCommitResponseSche
  * `GET /v1/trade/trips` body: the player's active trips and the most recent completed ones, newest
  * launch first, to hubs and to the cycler alike: every trip uses a freighter of the Trade Dock.
  */
-export const tradeTripsResponseSchema = z.strictObject({
+const tradeTripsResponseSchema = z.strictObject({
   trips: z.array(freighterTripSchema),
 })
 
@@ -301,7 +287,7 @@ const linePathSchema = z.tuple([z.literal('lines'), z.int().nonnegative()])
  * the largest quantity of its side that the limit allows. The line is refused as a whole and never
  * filled in part.
  */
-export const quantityLimitDetailSchema = z.strictObject({
+const quantityLimitDetailSchema = z.strictObject({
   message: z.string(),
   path: linePathSchema,
   resource_id: z.string(),
@@ -316,15 +302,13 @@ export type QuantityLimitDetail = z.infer<typeof quantityLimitDetailSchema>
  * One entry of `details` of `409 hub_stock_limit`: a line that would take the hub's stock above
  * `max_stock` (a sale) or below zero (a purchase), with the largest quantity of its side that fits.
  */
-export const hubStockLimitDetailSchema = quantityLimitDetailSchema
-
-export type HubStockLimitDetail = QuantityLimitDetail
+const hubStockLimitDetailSchema = quantityLimitDetailSchema
 
 /**
  * One entry of `details` of `409 zero_proceeds`: a sale line whose proceeds, once the commission
  * is taken, would be zero credits (ADR-0013). The goods would leave the station for nothing.
  */
-export const zeroProceedsDetailSchema = z.strictObject({
+const zeroProceedsDetailSchema = z.strictObject({
   message: z.string(),
   path: linePathSchema,
   resource_id: z.string(),
@@ -338,7 +322,7 @@ export type ZeroProceedsDetail = z.infer<typeof zeroProceedsDetailSchema>
  * the line under the hub lock, and `moved` when it is worse than the line's `limit_total_credits`.
  * The client can commit again with new limits.
  */
-export const priceMovedDetailSchema = z.strictObject({
+const priceMovedDetailSchema = z.strictObject({
   message: z.string(),
   path: linePathSchema,
   resource_id: z.string(),

@@ -26,13 +26,12 @@ export const LEDGER_ENTRY_KIND_VALUES = [
 /** Tags of entry kinds, as `LEDGER_ENTRY_TAGS` of `@beltwork/domain`. */
 export const LEDGER_ENTRY_TAG_VALUES = ['faucet', 'sink', 'transfer'] as const
 
-export const walletAccountSchema = z.enum(WALLET_ACCOUNTS)
-export const ledgerEntryKindSchema = z.enum(LEDGER_ENTRY_KIND_VALUES)
-export const ledgerEntryTagSchema = z.enum(LEDGER_ENTRY_TAG_VALUES)
+const walletAccountSchema = z.enum(WALLET_ACCOUNTS)
+const ledgerEntryKindSchema = z.enum(LEDGER_ENTRY_KIND_VALUES)
+const ledgerEntryTagSchema = z.enum(LEDGER_ENTRY_TAG_VALUES)
 
 export type WalletAccount = z.infer<typeof walletAccountSchema>
 export type LedgerEntryKindValue = z.infer<typeof ledgerEntryKindSchema>
-export type LedgerEntryTagValue = z.infer<typeof ledgerEntryTagSchema>
 
 /**
  * `GET /v1/wallet` body: the player's balances, in whole credits. `balance_credits` is what the
@@ -53,8 +52,6 @@ export type WalletResponse = z.infer<typeof walletResponseSchema>
 export const walletEntriesQuerySchema = z.object({
   cursor: singleQueryValueSchema.optional(),
 })
-
-export type WalletEntriesQuery = z.infer<typeof walletEntriesQuerySchema>
 
 /**
  * One entry of the player's ledger: a signed amount on their wallet or transit account. The other
@@ -84,7 +81,7 @@ export const walletEntriesResponseSchema = z.strictObject({
 export type WalletEntriesResponse = z.infer<typeof walletEntriesResponseSchema>
 
 /** The player has no wallet: they were created before the ledger existed (roadmap section 3.8). */
-export const walletNotFoundErrorSchema = apiErrorSchema(['wallet_not_found'])
+const walletNotFoundErrorSchema = apiErrorSchema(['wallet_not_found'])
 
 export const walletRoutes = {
   getWallet: {

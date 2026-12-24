@@ -43,7 +43,6 @@ async function openEvent() {
   const [row] = await db
     .select({
       dueAt: domainEvents.dueAt,
-      processedAt: domainEvents.processedAt,
       attempts: domainEvents.attempts,
       failedAt: domainEvents.failedAt,
     })
@@ -82,7 +81,6 @@ describe.runIf(runDbTests)('contracts.week.open.v1', () => {
     ).toHaveLength(rules.templates.length)
     expect(await openEvent()).toEqual({
       dueAt: new Date(next.closesAt),
-      processedAt: null,
       attempts: 0,
       failedAt: null,
     })

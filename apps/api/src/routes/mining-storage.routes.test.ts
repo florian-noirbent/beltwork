@@ -7,7 +7,6 @@ import { db, pool } from '../db/client.js'
 import { asteroid, miningOperations, stationInventory } from '../db/schema.js'
 import { recordScan } from '../test/miningFixtures.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
-import { asteroidCompositionForTemplate } from '../services/mining-config.service.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import {
   buildLaunchSupport,
@@ -17,7 +16,7 @@ import {
 } from '../test/stationFixtures.js'
 import { createTestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-import { testGameCatalog, testRigCargoUnits } from '../test/testGameConfig.js'
+import { testAsteroidComposition, testRigCargoUnits } from '../test/testGameConfig.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 
 /**
@@ -45,7 +44,7 @@ async function buildDocks(app: FastifyInstance, pilot: Pilot): Promise<void> {
 }
 
 /** An asteroid of 300 units at the station's position, so a trip is short, scanned by the pilot. */
-async function insertAsteroidAt(pilot: Pilot, seed = 'storage-seed'): Promise<string> {
+async function insertAsteroidAt(pilot: Pilot): Promise<string> {
   const [target] = await db
     .insert(asteroid)
     .values({
@@ -53,7 +52,6 @@ async function insertAsteroidAt(pilot: Pilot, seed = 'storage-seed'): Promise<st
       x: pilot.station.x,
       y: pilot.station.y,
       remainingUnits: 300,
-      seed,
       isDepleted: false,
     })
     .returning({ id: asteroid.id })
@@ -190,10 +188,7 @@ describe('storage capacity on a mining launch', () => {
         .from(miningOperations)
         .where(eq(miningOperations.id, operationId ?? ''))
       expect(operation?.completedAt).not.toBeNull()
-      const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
-      if (!composition) {
-        throw new Error('missing_common_chondrite_composition')
-      }
+      const composition = testAsteroidComposition('common_chondrite')
       const cargo = allocateResourceBreakdown(operation?.quantity ?? 0, composition)
       expect(operation?.quantity).toBe(testRigCargoUnits())
 
@@ -208,7 +203,7 @@ describe('storage capacity on a mining launch', () => {
       }
 
       // The first asteroid is depleted now, so the next launch aims at another one.
-      const refused = await launch(app, pilot, await insertAsteroidAt(pilot, 'storage-seed-2'))
+      const refused = await launch(app, pilot, await insertAsteroidAt(pilot))
       expect(refused.statusCode).toBe(409)
       expect(refused.json()).toEqual({ error: 'storage_full' })
     },

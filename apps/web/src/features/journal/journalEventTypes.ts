@@ -5,7 +5,7 @@ import {
 } from '@beltwork/contracts'
 
 /** Label of an entry whose event type the journal registry does not know. */
-export const UNKNOWN_JOURNAL_EVENT_TYPE_LABEL = 'Archive'
+const UNKNOWN_JOURNAL_EVENT_TYPE_LABEL = 'Archive'
 
 /**
  * The `event_type` filter options of the journal page: every type of the journal registry, in its

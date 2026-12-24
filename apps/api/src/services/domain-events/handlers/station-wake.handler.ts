@@ -10,7 +10,7 @@ import type { DomainEventHandlerDefinition } from '../types.js'
 const stationWakePayloadSchema = z.object({})
 
 /** Payload of `station.wake.v1`, which carries nothing. */
-export type StationWakePayload = Record<string, never>
+type StationWakePayload = Record<string, never>
 
 /**
  * Handler of `station.wake.v1`, the one wake event of a station (ADR-0003, section 3). It settles

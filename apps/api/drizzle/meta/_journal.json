@@ -222,8 +222,22 @@
     {
       "idx": 31,
       "version": "7",
-      "when": 1798151440662,
-      "tag": "0031_retention_indexes",
+      "when": 1798149674408,
+      "tag": "0031_chat_standings",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798152329856,
+      "tag": "0032_drop_unused_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798153865729,
+      "tag": "0033_retention_indexes",
       "breakpoints": true
     }
   ]

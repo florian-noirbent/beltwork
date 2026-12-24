@@ -2,12 +2,12 @@ import { z } from 'zod'
 import { idSchema, outputBackgroundSchema, reportDuplicates, textSchema } from './common.js'
 
 /** Image size as `<width>x<height>` in pixels, such as `1024x1024`. */
-export const imageSizeSchema = z
+const imageSizeSchema = z
   .string()
   .regex(/^[1-9][0-9]*x[1-9][0-9]*$/, 'must have the form "<width>x<height>", such as "1024x1024"')
 
 /** Repository-relative POSIX path of a generated PNG, without `..` segments. */
-export const assetOutputPathSchema = z
+const assetOutputPathSchema = z
   .string()
   .regex(/^[a-z0-9_-]+(\/[a-z0-9_.-]+)*\.png$/i, 'must be a relative POSIX path to a .png file')
   .refine((path) => !path.split('/').includes('..'), 'must not contain ".." segments')
@@ -16,7 +16,7 @@ export const assetOutputPathSchema = z
  * A standalone generated image (not tied to a resource, building, blueprint or asteroid entry).
  * Read by `scripts/generate-assets.mjs`; the game does not read these files.
  */
-export const generatedAssetSchema = z.strictObject({
+const generatedAssetSchema = z.strictObject({
   id: idSchema,
   output_path: assetOutputPathSchema,
   size: imageSizeSchema,
@@ -67,6 +67,4 @@ export const pageAssetsConfigSchema = z
   .strictObject({ page_assets: z.array(generatedAssetSchema) })
   .superRefine((config, ctx) => reportDuplicateAssets(ctx, config.page_assets, 'page_assets'))
 
-export type GeneratedAsset = z.infer<typeof generatedAssetSchema>
-export type GameAssetsConfig = z.infer<typeof gameAssetsConfigSchema>
-export type PageAssetsConfig = z.infer<typeof pageAssetsConfigSchema>
+type GeneratedAsset = z.infer<typeof generatedAssetSchema>

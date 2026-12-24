@@ -91,6 +91,12 @@ async function renderChat() {
   }
 }
 
+/** The body of a refusal that comes with a ban from posting. */
+const banned = (error: 'chat_message_refused' | 'chat_banned', seconds: number) => ({
+  error,
+  details: [{ message: 'banned', retry_after_seconds: seconds }],
+})
+
 const bar = () => screen.getByRole('button', { name: /^World chat/ })
 const field = () => screen.getByRole('textbox', { name: 'Message to all players' })
 const log = () => screen.getByRole('log', { name: 'Messages' })
@@ -189,7 +195,7 @@ describe('WorldChat', () => {
       reason: /too fast/,
     },
     {
-      answer: () => routeResponse(postMessage, 409, { error: 'chat_message_refused' }),
+      answer: () => routeResponse(postMessage, 409, banned('chat_message_refused', 60)),
       reason: /does not follow the chat rules/,
     },
     {
@@ -209,6 +215,35 @@ describe('WorldChat', () => {
       expect(field()).toHaveValue('spam')
     },
   )
+
+  it('counts down a ban, and lets the player send again when it ends', async () => {
+    refusal = () => routeResponse(postMessage, 409, banned('chat_banned', 90))
+    await renderChat()
+    fireEvent.click(bar())
+    await within(log()).findByText('Anyone selling water?')
+    vi.useFakeTimers()
+    try {
+      sendDraft('hello')
+      await act(async () => vi.advanceTimersByTimeAsync(0))
+      // The countdown catches up with the clock on the next task.
+      await act(async () => vi.advanceTimersByTimeAsync(1))
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /an earlier one did not follow the chat rules/,
+      )
+      expect(screen.getByText('You can write again in 1 min 30 s.')).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+
+      await act(async () => vi.advanceTimersByTimeAsync(89_000))
+      expect(screen.getByText('You can write again in 1 s.')).toBeVisible()
+
+      await act(async () => vi.advanceTimersByTimeAsync(1000))
+      expect(screen.queryByText(/You can write again/)).not.toBeInTheDocument()
+      expect(field()).toHaveValue('hello')
+      expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 
   it('shows a message as text, never as markup', async () => {
     stored = [buildChatMessage({ body: '<img src=x onerror=alert(1)>' })]

@@ -37,11 +37,7 @@ import type {
   StationDomainEventContext,
   DomainEventHandlerRegistry,
 } from './domain-events/types.js'
-import {
-  recallMiningOperationForPlayer,
-  startMiningOperationForPlayer,
-  STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-} from './mining.service.js'
+import { recallMiningOperationForPlayer, startMiningOperationForPlayer } from './mining.service.js'
 import {
   createSessionForPlayer,
   revokeSessionAndDeleteEphemeralGuestIfNeeded,
@@ -189,7 +185,7 @@ async function selectArrivalOutcomes(stationId: string) {
     .where(
       and(
         eq(playerJournalEntries.stationId, stationId),
-        eq(playerJournalEntries.eventType, STATION_MINING_RIG_ARRIVED_EVENT_TYPE),
+        eq(playerJournalEntries.eventType, 'station.mining.rig.arrived.v1'),
       ),
     )
   return rows.map((row) => (row.metadataJson as { outcome?: string }).outcome)

@@ -11,7 +11,7 @@ import { idempotentSettleDeps } from './station-settlement.js'
 import { readStationSnapshot } from './station.service.js'
 
 /** Failure of an inventory command, answered by the error handler with its code. */
-export class InventoryCommandError extends ApiError<'station_not_found' | DiscardRefusal['code']> {}
+class InventoryCommandError extends ApiError<'station_not_found' | DiscardRefusal['code']> {}
 
 /** The goods a discard throws away. */
 type DiscardInput = {

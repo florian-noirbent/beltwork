@@ -27,7 +27,7 @@ import { tradedHubCommodities, type HubConfig, type HubsConfig } from './hub-com
  * What `readHubMarket` needs: a transaction runner, the hub repository, the hub history and the
  * read of the reader's station.
  */
-export type ReadHubMarketDeps<TTx> = {
+type ReadHubMarketDeps<TTx> = {
   transactions: Transactions<TTx>
   hubRepository: HubRepository<TTx>
   hubPriceHistory: HubPriceHistory<TTx>
@@ -35,7 +35,7 @@ export type ReadHubMarketDeps<TTx> = {
 }
 
 /** Who reads the hubs. */
-export type ReadHubMarketInput = {
+type ReadHubMarketInput = {
   /** `gameconfig/hubs.json`: the hubs, their names, operators, positions and commodity lists. */
   hubs: HubsConfig
   /** The Trade Dock rules: its building id, its freighter and its stats by level. */

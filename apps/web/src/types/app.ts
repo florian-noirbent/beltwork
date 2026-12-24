@@ -112,7 +112,7 @@ export type BuildingLevelEffectRow = {
 /**
  * The level after a placed building's current one, with what reaching it takes.
  */
-export type BuildingNextLevelRow = ConstructionLevelRow & {
+type BuildingNextLevelRow = ConstructionLevelRow & {
   level: number
   /** The constraint stats the building gives, now and at `level`; empty for most buildings. */
   effects: BuildingLevelEffectRow[]
@@ -237,17 +237,6 @@ export type MiningRigRow = {
   cargoUnits: number
   /** Flight speed in map units per minute. */
   moveSpeedUnitsPerMin: number
-}
-
-/**
- * Asteroid entry available for mining selection.
- */
-export type AsteroidRow = {
-  id: string
-  templateId: string
-  distanceFromStation: number
-  remainingUnits: number
-  isDepleted: boolean
 }
 
 export type MapStation = {
@@ -392,8 +381,6 @@ export type MapElement =
       type: 'cycler'
       data: PlacedMapCycler
     }
-
-export type MapSelection = MapElementRef
 
 export type MapCoordinates = {
   x: number

@@ -185,7 +185,6 @@ describe.runIf(runDbTests)('inactive stations', () => {
       x: HOME.x + 10,
       y: HOME.y,
       remainingUnits: 100,
-      seed: 'near-home',
       isDepleted: false,
     })
 

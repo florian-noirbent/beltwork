@@ -9,16 +9,16 @@ import { idSchema, positiveIntSchema, reportDuplicates, textSchema } from './com
 export const MAX_WHOLE_STOCK_COST_CREDITS = 1e10
 
 /** `elasticity` (k): how fast the spot price moves with the stock. Finite, above zero. */
-export const elasticitySchema = z.number().positive()
+const elasticitySchema = z.number().positive()
 
 /** `spread`: `ask - bid` as a fraction of the spot price. Finite, in `[0, 2)`. */
-export const spreadSchema = z.number().nonnegative().lt(2, 'must be below 2')
+const spreadSchema = z.number().nonnegative().lt(2, 'must be below 2')
 
 /** Who runs a hub: Mars or the Moon (roadmap decision D10). */
 export const hubOperatorSchema = z.enum(['mars', 'moon'])
 
 /** File-level values that a commodity uses when it does not give its own. */
-export const hubDefaultsSchema = z.strictObject({
+const hubDefaultsSchema = z.strictObject({
   elasticity: elasticitySchema,
   spread: spreadSchema,
 })
@@ -27,7 +27,7 @@ export const hubDefaultsSchema = z.strictObject({
  * One commodity that a hub trades, with its pricing parameters (ADR-0009, section 1). The stock is
  * not config: it is runtime state, seeded at `target_stock`.
  */
-export const hubCommoditySchema = z
+const hubCommoditySchema = z
   .strictObject({
     /** Resource id from `resources.json`. */
     resource_id: idSchema,
@@ -59,7 +59,7 @@ export const hubCommoditySchema = z
   })
 
 /** A trading hub: a fixed map entity run by Mars or the Moon. */
-export const hubDefinitionSchema = z
+const hubDefinitionSchema = z
   .strictObject({
     id: idSchema,
     name: textSchema,
@@ -78,10 +78,8 @@ export const hubDefinitionSchema = z
       'commodity',
     )
   })
-
-export type HubOperator = z.infer<typeof hubOperatorSchema>
-export type HubDefaults = z.infer<typeof hubDefaultsSchema>
-export type HubCommodity = z.infer<typeof hubCommoditySchema>
+type HubDefaults = z.infer<typeof hubDefaultsSchema>
+type HubCommodity = z.infer<typeof hubCommoditySchema>
 export type HubDefinition = z.infer<typeof hubDefinitionSchema>
 
 /**
@@ -161,7 +159,7 @@ export function wholeMaxStockCost(pricing: HubCommodityPricing): number {
  * 2026-12-15). A fraction in `[0, 1)`: the commission rate of a sale is the larger of the Trade Dock
  * level's rate and this floor, so 0 sets no floor.
  */
-export const minCommissionRateSchema = z.number().min(0).lt(1, 'must be below 1')
+const minCommissionRateSchema = z.number().min(0).lt(1, 'must be below 1')
 
 /**
  * `default_price_tolerance_permille`: the price tolerance a client applies by default to the
@@ -170,7 +168,7 @@ export const minCommissionRateSchema = z.number().min(0).lt(1, 'must be below 1'
  * `1 - tolerance`, a purchase a cost up to the estimate times `1 + tolerance`. It is a default of
  * the client, which the player can change; the API applies no tolerance of its own.
  */
-export const priceTolerancePermilleSchema = z.int().nonnegative().lt(1000, 'must be below 1000')
+const priceTolerancePermilleSchema = z.int().nonnegative().lt(1000, 'must be below 1000')
 
 /**
  * Schema of `gameconfig/hubs.json`: the NPC trading hubs on the map and what each trades, and the
@@ -216,5 +214,3 @@ export const hubsConfigSchema = z
       })
     })
   })
-
-export type HubsConfig = z.infer<typeof hubsConfigSchema>

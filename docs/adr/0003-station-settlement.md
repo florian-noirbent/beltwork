@@ -187,7 +187,7 @@ The row has the fixed idempotency key `station.wake.v1:<stationId>`, and the exi
 on `idempotency_key` is what limits a station to one row. No new index is needed. Step 5 either
 deletes the row with that key, or writes it with
 `INSERT ... ON CONFLICT (idempotency_key) DO UPDATE`. The update sets `due_at` and puts the
-processing columns back to their initial values (`processed_at`, and the attempt and failure
+processing columns back to their initial values (the attempt and failure
 columns that `P1-04` adds), so a wake that was parked after repeated failures is scheduled again
 by the next settle. The index covers rows in every state, so a processed or failed row cannot
 exist beside a pending one. A partial unique index on `station_id` for pending wake rows would
@@ -506,7 +506,7 @@ is what allows a settle to hold one station lock and nothing else.
   `simulateStation` and `nextChangeAt`, and a new term says whether its changes are quiet
   (section 3). `station.wake.v1` replaces
   `station.building.upgrade.finalize.v1` in `P1-07b` and the three mining event types in `P5-09`.
-  Events of the old types that are still queued are handled until they have drained.
+  The handlers of the old types are gone since migration `0032`.
 - **The worker is no longer needed for correctness** of anything inside `simulateStation`. With
   the worker stopped, the first request after a change is due applies it at its due time.
 - **D15 follows from the station-local rule.** Mining breaks the rule today, as described in the

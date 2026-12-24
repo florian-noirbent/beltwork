@@ -12,7 +12,7 @@ import type { DomainEventHandlerDefinition } from '../types.js'
 const contractWeekOpenPayloadSchema = z.object({})
 
 /** Payload of `contracts.week.open.v1`, which carries nothing. */
-export type ContractWeekOpenPayload = Record<string, never>
+type ContractWeekOpenPayload = Record<string, never>
 
 /**
  * Handler of `contracts.week.open.v1`, a world-scoped event (ADR-0011, section 6): it holds no
@@ -49,7 +49,6 @@ export const contractWeekOpenEventHandler: DomainEventHandlerDefinition<
       .update(domainEvents)
       .set({
         dueAt: nextDueAt,
-        processedAt: null,
         attempts: 0,
         lastError: null,
         nextAttemptAt: null,

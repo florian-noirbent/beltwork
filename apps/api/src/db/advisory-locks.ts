@@ -9,7 +9,7 @@ import { sql, type SQL } from 'drizzle-orm'
  * tool on the same database, and the second names the lock (`AdvisoryLockKey`). Add a new key
  * with the next unused number; never reuse or renumber one.
  */
-export const BELTWORK_ADVISORY_LOCK_NAMESPACE = 0x42_57_4b_00 // "BWK\0"
+const BELTWORK_ADVISORY_LOCK_NAMESPACE = 0x42_57_4b_00 // "BWK\0"
 
 /** Second integer of each advisory lock. */
 export const AdvisoryLockKey = {
@@ -21,8 +21,7 @@ export const AdvisoryLockKey = {
   asteroidBeltTopUp: 1,
   /**
    * Serializes the posts to the world chat, so message ids become visible in their order (a reader
-   * of the messages after an id misses none) and two posts of a player cannot both take the last
-   * place of their pace limit.
+   * of the messages after an id misses none).
    */
   chatPost: 2,
   /**

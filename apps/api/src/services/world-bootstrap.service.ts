@@ -58,10 +58,10 @@ import { hubPorts } from './hub.service.js'
  * contract week. Declared on its own, not as the services of one step, so a later step can need
  * more without changing the others.
  */
-export type WorldBootstrapServices = Pick<AppServices, 'db' | 'catalog' | 'clock'>
+type WorldBootstrapServices = Pick<AppServices, 'db' | 'catalog' | 'clock'>
 
 /** Outcome of each bootstrap step. */
-export type WorldBootstrapReport = {
+type WorldBootstrapReport = {
   asteroidBelt: AsteroidBeltReport
   asteroidBeltSchedule: AsteroidBeltScheduleReport
   systemAccounts: SystemAccountsReport

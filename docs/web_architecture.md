@@ -320,7 +320,7 @@ Files:
   Several entities have more than one image, and the helpers pick among the images that exist,
   from the list `build/optimizedImages.ts` serves as the module `virtual:beltwork-icons` (empty
   under Vitest): a built building shows the look of the highest stage at or below its level
-  (`getBuildingIconPath`, `<icon>_lv<level>`, the `icon_level_visuals` of `buildings.json`), drawn
+  (`getBuildingIcon`, `<icon>_lv<level>`, the `icon_level_visuals` of `buildings.json`), drawn
   at a scale that grows with the level its look starts at (`buildingIconScale`, from 0.5 for the
   base look to 1), on the painted pad, so every look keeps one scale on the station canvas, an
   asteroid one of its template's variants (`getAsteroidIconPath`, `<icon>_v<n>`), and a station one
@@ -742,6 +742,7 @@ The world chat (`docs/route.md`, section 1.16), which `components/chat/WorldChat
   adds a message that was just posted without a request, when the log holds the message before it
   (`previous_id`); otherwise it answers `false`, since a message was missed. The log is a store that
   the hook reads with `useSyncExternalStore`.
+- `chatBan.ts`: `chatBanSecondsOf(error)` reads the time left of a ban from a refused post.
 - `useWorldChat.ts`: the hook of the shell. It hands the message of each `chat` event, and the
   answer of the player's own post, to `receive`. It loads through `useLiveFeed` (section 8.3) when
   the stream opens, when `receive` answers `false`, and every `CHAT_POLL_MS` (10 s) while the stream
@@ -1106,7 +1107,8 @@ number of messages that arrived unread since the shell opened. It opens a panel 
 modal, so the page stays usable: it takes the focus in the message field, and Escape closes it.
 `ChatMessageList.tsx` is a `log` that follows new messages while it is scrolled to the end and stays
 in place otherwise; it renders each message as text. `ChatMessageForm.tsx` keeps the draft of a
-message that was refused and says why.
+message that was refused and says why. While the player is banned from posting, it counts down the time
+left and its button is disabled.
 
 `components/station/WalletBalance.tsx` (roadmap item `P7-05`) shows the `wallet` of `useWallet`
 (section 7.7): the balance the player can spend and the credits in transit, with a link to the

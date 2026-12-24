@@ -45,7 +45,7 @@ import { settleStationDeps } from './station-settlement.js'
  * - `at`: the injected clock's time of the request, whole epoch milliseconds, whose contract week
  *   gives the cycler.
  */
-export type MapReadScope = {
+type MapReadScope = {
   playerId: string
   area: MapBoundingBox | null
   at: number
@@ -55,7 +55,7 @@ export type MapReadScope = {
 export type MapReadServices = Pick<AppServices, 'db' | 'catalog' | 'scannerRules'>
 
 /** Loads one part of the map for a scope. */
-export type MapReader<Part> = (services: MapReadServices, scope: MapReadScope) => Promise<Part>
+type MapReader<Part> = (services: MapReadServices, scope: MapReadScope) => Promise<Part>
 
 /**
  * Condition that keeps the rows whose position lies in the area, bounds included. The `x` and
@@ -82,7 +82,7 @@ function inArea(position: { x: PgColumn; y: PgColumn }, area: MapBoundingBox | n
  * subquery (a building under construction is at level 0 and adds nothing). A station whose player
  * has not connected for a month is left out (`isActiveStation`).
  */
-export const readMapStations: MapReader<MapStation[]> = async ({ db, catalog }, { area, at }) => {
+const readMapStations: MapReader<MapStation[]> = async ({ db, catalog }, { area, at }) => {
   const rows = await db
     .select({
       id: stations.id,
@@ -184,10 +184,7 @@ export function toMapAsteroid(
  * in one query that joins the reader's own scans (`scanned_asteroids` holds at most one row per
  * player and asteroid). `toMapAsteroid` turns each row into its map entry.
  */
-export const readMapAsteroidRows: MapReader<MapAsteroidRow[]> = async (
-  { db },
-  { playerId, area },
-) => {
+const readMapAsteroidRows: MapReader<MapAsteroidRow[]> = async ({ db }, { playerId, area }) => {
   return db
     .select({
       id: asteroid.id,
@@ -221,10 +218,7 @@ export const readMapAsteroidRows: MapReader<MapAsteroidRow[]> = async (
  *
  * @returns The scan area, or `null` when the reader has no station or no built scanner.
  */
-export const readMapScanArea: MapReader<ScanArea | null> = async (
-  { db, scannerRules },
-  { playerId },
-) => {
+const readMapScanArea: MapReader<ScanArea | null> = async ({ db, scannerRules }, { playerId }) => {
   const rows = await db
     .select({
       x: stations.x,
@@ -309,7 +303,7 @@ export function toMapCycler(week: StoredContractWeek): MapCycler {
  * @returns The cycler, or `null` when the week has no row and a later week has one, which only a
  *   server whose clock is behind another's can meet.
  */
-export const readMapCycler: MapReader<MapCycler | null> = async (services, { at }) => {
+const readMapCycler: MapReader<MapCycler | null> = async (services, { at }) => {
   const week = await currentContractWeek(
     contractPorts(services),
     contractWeekRulesFromCatalog(services.catalog),

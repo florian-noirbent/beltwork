@@ -9,7 +9,7 @@ import { toDeliveryQuoteResponse } from './delivery-responses.js'
 import { quoteDeliveryFor, readDeliveryTarget } from './delivery-target.js'
 
 /** What `quoteDelivery` needs: a transaction runner, the contract and station reads, the config. */
-export type QuoteDeliveryDeps<TTx> = {
+type QuoteDeliveryDeps<TTx> = {
   readonly transactions: Transactions<TTx>
   readonly contractRepository: ContractRepository<TTx>
   readonly tradeTrips: Pick<TradeTripQueries<TTx>, 'findTradingStation'>
@@ -17,7 +17,7 @@ export type QuoteDeliveryDeps<TTx> = {
 }
 
 /** A delivery quote request: the player, the clock time and the delivery lines. */
-export type QuoteDeliveryInput = {
+type QuoteDeliveryInput = {
   readonly playerId: string
   /** The clock time of the request, whole milliseconds: the departure the quote is for. */
   readonly at: number

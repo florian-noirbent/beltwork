@@ -173,7 +173,7 @@ export interface CyclerMeeting {
  * map. It carries the last commit instant the station could still deliver at, or `null` when no
  * instant of the week is early enough (a freighter so slow that the station is never in reach).
  */
-export interface CyclerOutOfReach {
+interface CyclerOutOfReach {
   readonly code: 'cycler_out_of_reach'
   readonly lastDeliveryAt: number | null
   readonly closesAt: number

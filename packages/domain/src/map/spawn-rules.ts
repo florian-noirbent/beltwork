@@ -14,7 +14,7 @@ export type SpawnDistances = {
 }
 
 /** What is already on the map, which a new station or asteroid keeps its distance from. */
-export type OccupiedMap = {
+type OccupiedMap = {
   hubs: readonly Point[]
   stations: readonly Point[]
   asteroids: readonly Point[]

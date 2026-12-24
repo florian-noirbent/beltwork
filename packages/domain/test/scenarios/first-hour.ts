@@ -98,7 +98,7 @@ export interface ScenarioAsteroid {
 }
 
 /** One action of the player, for the scenario's report. */
-export type ScenarioAction =
+type ScenarioAction =
   | { readonly kind: 'build'; readonly at: number; readonly buildingType: string }
   | { readonly kind: 'launch'; readonly at: number; readonly units: number }
 
@@ -129,7 +129,7 @@ export interface ScenarioResult {
 }
 
 /** What one scenario run plays. */
-export interface ScenarioOptions {
+interface ScenarioOptions {
   /** Buildings to reach, in order, such as `['refinery', 'trade_dock']`. */
   readonly targets: readonly string[]
   /** Simulated time after which the run stops, in milliseconds. */
@@ -147,7 +147,7 @@ export interface ScenarioOptions {
  * @throws Error when no building has a rig, its slot stat is not stepped or it lacks the rate
  *   or the cargo stat, which the API refuses at boot too.
  */
-export function scenarioRigDock(config: DeepReadonly<GameConfig>): {
+function scenarioRigDock(config: DeepReadonly<GameConfig>): {
   readonly buildingType: string
   readonly rig: Omit<MiningRig, 'cargoUnits'>
   readonly slotScaling: DeepReadonly<SteppedLevelScaling>

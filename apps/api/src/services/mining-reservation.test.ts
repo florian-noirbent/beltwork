@@ -1,6 +1,6 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import { allocateResourceBreakdown } from '@beltwork/domain'
-import { and, asc, eq, isNull } from 'drizzle-orm'
+import { asc, eq, isNull } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
 import {
@@ -17,8 +17,7 @@ import {
   seedMiningStation,
   selectAsteroidUnits,
 } from '../test/miningFixtures.js'
-import { asteroidCompositionForTemplate } from './mining-config.service.js'
-import { testGameCatalog, testRigCargoUnits } from '../test/testGameConfig.js'
+import { testAsteroidComposition, testRigCargoUnits } from '../test/testGameConfig.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
@@ -42,7 +41,7 @@ async function pendingEvents(stationIds: readonly string[]) {
   const rows = await db
     .select({ id: domainEvents.id, stationId: domainEvents.stationId, dueAt: domainEvents.dueAt })
     .from(domainEvents)
-    .where(and(isNull(domainEvents.processedAt), isNull(domainEvents.failedAt)))
+    .where(isNull(domainEvents.failedAt))
     .orderBy(asc(domainEvents.dueAt), asc(domainEvents.id))
   return rows.filter((row) => row.stationId !== null && stationIds.includes(row.stationId))
 }
@@ -57,10 +56,7 @@ function unitsWithoutWater(rows: readonly { resourceKey: string; amount: number 
 
 /** The units of a `common_chondrite` cargo of the given size, water left out. */
 function cargoUnitsWithoutWater(cargoUnits: number): number {
-  const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
-  if (!composition) {
-    throw new Error('missing_common_chondrite_composition')
-  }
+  const composition = testAsteroidComposition('common_chondrite')
   return unitsWithoutWater(
     [...allocateResourceBreakdown(cargoUnits, composition)].map(([resourceKey, amount]) => ({
       resourceKey,

@@ -6,7 +6,7 @@ import { unitsOf, type Units } from './units.js'
 import { availableUnits, buildingOf, inventoryOf, type GameView } from './view.js'
 
 /** A factory job to start: a blueprint for a number of cycles. */
-export interface JobOrder {
+interface JobOrder {
   readonly buildingId: string
   readonly blueprint: FactoryBlueprint
   readonly cycles: number
