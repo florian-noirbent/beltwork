@@ -253,15 +253,14 @@ query parameter.
   live region (`aria-live="polite"`), so a screen reader announces each new banner, and each
   banner is a labelled group
 - The "While you were away" dialog (`components/station/AwaySummaryDialog.tsx`, roadmap item
-  `P8-02`). It sits inside `CatalogProvider`, next to the page, and on mount reads
-  `GET /v1/journal/away-summary`. When a summary waits, it marks it seen at once
+  `P8-02`). It sits inside `CatalogProvider`, next to the page, and on mount and each
+  time the tab becomes visible again reads `GET /v1/journal/away-summary`. When a summary waits, it marks it seen at once
   (`POST /v1/journal/away-summary/seen`), so it is shown once per return even if the page is
   reloaded, and shows a modal dialog with the time away, the number of journal entries, one section
   per kind (mining, construction, production, hub trips, deliveries, contracts closed, warnings,
   from `awaySummarySections` of `awaySummaryModel.ts`, in the catalog's names) and a link to the
   journal. An absence that left no journal entry and no closed contract shows nothing, and a failed
-  request shows nothing either. The dialog reads only on mount: an absence that a tab left open records
-  later is shown at the next load of the page. The completion banners seed their anchor with the
+  request shows nothing either. The completion banners seed their anchor with the
   newest entry when the shell mounts, so the entries of the absence already in the journal appear
   in the dialog and not as banners; an entry that the settle of the first reads writes after that
   seed can also appear as a banner. The dialog is modal for the keyboard (`useDialogFocus`,
