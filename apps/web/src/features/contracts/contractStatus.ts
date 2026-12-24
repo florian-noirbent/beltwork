@@ -43,7 +43,7 @@ export function weekTimeLeftMs(week: Pick<ContractWeekView, 'closesAtMs'>, nowMs
 export type ChangeDirection = 'up' | 'down' | 'same'
 
 /** How a contract changed from its predecessor, or `null` for one that has none. */
-export type ContractChange = {
+type ContractChange = {
   reward: { previous: number; direction: ChangeDirection }
   demand: { previous: number; direction: ChangeDirection }
 } | null
@@ -93,7 +93,7 @@ export function contractsUnlocked(tradeDockLevel: number, minTradeDockLevel: num
 }
 
 /** The station's standing at the gate of contracts. */
-export type StationGate = {
+type StationGate = {
   /** The Trade Dock level the page counts with. */
   tradeDockLevel: number
   minTradeDockLevel: number

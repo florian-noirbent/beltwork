@@ -7,7 +7,7 @@ import type { RouteContract } from './route.js'
  * One objective of the guided first session (roadmap item `P8-01`), from
  * `gameconfig/objectives.json`, with the caller's progress on it.
  */
-export const objectiveSchema = z.strictObject({
+const objectiveSchema = z.strictObject({
   /** The objective's id in the config. */
   id: z.string(),
   /** What the player should do, in a few words. */

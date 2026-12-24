@@ -69,7 +69,6 @@ export async function insertMiningAsteroid(
       x,
       y,
       remainingUnits,
-      seed: `mining-fixture-${x}-${y}`,
       isDepleted: false,
     })
     .returning({ id: asteroid.id })

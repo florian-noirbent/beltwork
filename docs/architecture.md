@@ -761,7 +761,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   unset by default) turns on the worker's metrics server (section 4.14).
   `STREAM_MAX_PER_PLAYER` (default 4), `STREAM_MAX_TOTAL` (default 1000) and
   `STREAM_HEARTBEAT_MS` (default 25000), whole positive numbers, set the limits and the heartbeat of
-  the live update streams (section 4.21). `CHAT_POST_MAX` (default 5), `CHAT_POST_WINDOW_SECONDS`
+  the live update streams (section 4.21). `CHAT_BAN_BASE_SECONDS` (default 60), `CHAT_BAN_MAX_SECONDS`
+  (default 86400) and `CHAT_BAN_FORGET_DAYS` (default 7) set the bans from the world chat (section
+  4.22). `CHAT_POST_MAX` (default 5), `CHAT_POST_WINDOW_SECONDS`
   (default 30) and `CHAT_MESSAGE_RETENTION_DAYS` (default 30) set the pace limit and the retention
   of the world chat (section 4.22). `CHAT_MODERATION_ENABLED` (default `true`, but `false` in test)
   turns on the check of its messages, which needs `CHAT_MODERATION_API_KEY`;
@@ -1072,8 +1074,7 @@ logged and deleted.
 never change. For a station-scoped event it opens the transaction, takes the station lock with
 `withStationLock` (below) and only then claims the row with `claimDomainEventRow`
 (`apps/api/src/db/row-locks.ts`, `SELECT ... FOR UPDATE SKIP LOCKED`). A world-scoped row is
-claimed directly. If the claim returns no row, or a row that is no longer pending (`processed_at`
-or `failed_at` set) or whose next attempt is now after the clock time, another transaction
+claimed directly. If the claim returns no row, or a row that is no longer pending (`failed_at` set) or whose next attempt is now after the clock time, another transaction
 handled, deleted or moved the event while this one waited: the result is `superseded`, the
 transaction commits and nothing runs. Two workers therefore never run one event: the second waits
 for the station lock and then finds the row gone, or, for a world-scoped event, skips the row the
@@ -1160,15 +1161,10 @@ and retries.
 
 ### 4.11 Domain Event Handlers and the Mining Flow
 
-The registry (`services/domain-events/game-domain-event-registry.ts`) holds a handler for each of
-five station event types, in `services/domain-events/handlers/`, and the two world-scoped events:
-the cleanup of idempotency keys and the belt top-up. Every station handler settles its station at
-the event's `due_at` (section 6), and the settle does all the work: since roadmap item `P5-09` a mining phase end is a term of the
-station simulation (`miningPhaseEndTerm`, section 4.12), like an upgrade completion. The wake
-handler does nothing else. The old upgrade event and the three old mining events, which nothing
-inserts any more, only delete their row after the settle (`settleEventStation` of
-`settle-before-handling.ts`, then `deleteDomainEvent`); they stay registered for the rows queued
-before their item. A rig's return
+The registry (`services/domain-events/game-domain-event-registry.ts`) holds the handler of
+the one station event type, `station.wake.v1`, and those of the world-scoped events, in
+`services/domain-events/handlers/`. The wake handler settles its station at the event's `due_at` (section 6), and the settle does all the work: since roadmap item `P5-09` a mining phase end is a term of the
+station simulation (`miningPhaseEndTerm`, section 4.12), like an upgrade completion. A rig's return
 credits its cargo in the mining term, before the factory start pass of the same instant
 (`STATION_TERMS`), so a factory job that the cargo lets start starts at the return (ADR-0006,
 section 6), and the dry and fits instants of the water that the cargo moves (`P4-03`) are part of
@@ -1176,13 +1172,9 @@ the next change that the same settle computes, with no settle of its own after t
 fits instant is quiet, so the wake row is not due at it (`nextWakeAt`, section 6). The dry instant
 writes a supply warning to the journal (`P4-07`), so the wake row is due at it.
 
-| Event type                             | Inserted by                                                          | Handler does                                                                                                    | Journal entry       |
-| -------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------- |
-| `station.wake.v1`                      | Every settle (step 5)                                                | Nothing beyond the settle, which completes what is due and moves or deletes this row (section 6).               | Those of the settle |
-| `station.building.upgrade.finalize.v1` | Nothing any more (the upgrade request before `P1-07b`)               | Deletes its row after the settle, which completed the upgrade unless an earlier settle did.                     | Those of the settle |
-| `station.mining.rig.arrived.v1`        | Nothing any more (the mining launch before `P5-09`)                  | Deletes its row after the settle, which ended the phase at its own `phase_finish_at` unless an earlier one did. | Those of the settle |
-| `station.mining.completed.v1`          | Nothing any more (the arrival handler before `P5-09`)                | The same.                                                                                                       | Those of the settle |
-| `station.mining.rig.returned.v1`       | Nothing any more (the recall and the mining handlers before `P5-09`) | The same.                                                                                                       | Those of the settle |
+| Event type        | Inserted by           | Handler does                                                                                      | Journal entry       |
+| ----------------- | --------------------- | ------------------------------------------------------------------------------------------------- | ------------------- |
+| `station.wake.v1` | Every settle (step 5) | Nothing beyond the settle, which completes what is due and moves or deletes this row (section 6). | Those of the settle |
 
 The settle writes these journal entries: `important`, `<building name> upgraded to level <N>!`,
 when an upgrade completes; `info` when a rig starts mining, `warning` when a rig reaches an
@@ -2510,14 +2502,15 @@ the shutdown, no connection recorded at a heartbeat); `routes/contracts.test.ts`
 
 One conversation shared by every player (`docs/route.md`, section 1.16).
 
-| Layer      | Where                                                                                | What                                                                                                                                                                                                                                                                                 |
-| ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Contracts  | `packages/contracts/src/chat.ts`                                                     | The two routes, the message, the limits of a text and its normalization (`chatMessageBodySchema`), which the web client shares.                                                                                                                                                      |
-| Route      | `routes/chat.routes.ts`                                                              | `GET` and `POST /v1/chat/messages`, for any session.                                                                                                                                                                                                                                 |
-| Service    | `services/chat.service.ts`                                                           | `listChatMessages` pages by message id. `postChatMessage` checks the player's pace, stores the message under their current display name and sends it as the `chat` live update, in one transaction under the `chatPost` advisory lock (`docs/database.md`, section `chat_messages`). |
-| Moderation | `application/ports/chat-moderator.ts`, `infra/chat-moderator.ts`                     | `AppServices.chatModerator`, which `postChatMessage` asks about each text: `JevChatModerator`, or `allowAllChatModerator` when the check is off.                                                                                                                                     |
-| Cleanup    | `services/chat-cleanup.service.ts`, `domain-events/handlers/chat-cleanup.handler.ts` | The bootstrap step that schedules `world.chat_messages.cleanup.v1`, and its handler, which deletes the messages older than `CHAT_MESSAGE_RETENTION_DAYS` every hour.                                                                                                                 |
-| Web        | `features/chat`, `components/chat`                                                   | The chat bar and panel of the shell (`docs/web_architecture.md`, section 7.12).                                                                                                                                                                                                      |
+| Layer      | Where                                                                                | What                                                                                                                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contracts  | `packages/contracts/src/chat.ts`                                                     | The two routes, the message, the limits of a text and its normalization (`chatMessageBodySchema`), which the web client shares.                                                                                                                                                                      |
+| Route      | `routes/chat.routes.ts`                                                              | `GET` and `POST /v1/chat/messages`, for any session.                                                                                                                                                                                                                                                 |
+| Service    | `services/chat.service.ts`                                                           | `listChatMessages` pages by message id. `postChatMessage` counts the attempt, has the text checked, stores the message under their current display name and sends it as the `chat` live update, in one transaction under the `chatPost` advisory lock (`docs/database.md`, section `chat_messages`). |
+| Standing   | `services/chat-standing.service.ts`                                                  | The pace limit (`admitChatAttempt`) and the bans (`banFromChat`, `requireNotBanned`) of each player, in `chat_standings`.                                                                                                                                                                            |
+| Moderation | `application/ports/chat-moderator.ts`, `infra/chat-moderator.ts`                     | `AppServices.chatModerator`, which `postChatMessage` asks about each text: `JevChatModerator`, or `allowAllChatModerator` when the check is off.                                                                                                                                                     |
+| Cleanup    | `services/chat-cleanup.service.ts`, `domain-events/handlers/chat-cleanup.handler.ts` | The bootstrap step that schedules `world.chat_messages.cleanup.v1`, and its handler, which deletes the messages older than `CHAT_MESSAGE_RETENTION_DAYS` every hour.                                                                                                                                 |
+| Web        | `features/chat`, `components/chat`                                                   | The chat bar and panel of the shell (`docs/web_architecture.md`, section 7.12).                                                                                                                                                                                                                      |
 
 **The check of a message.** `JevChatModerator` sends the text, and nothing about its author, to Jev,
 the decision model of TypeSafe, which Runware serves, with TypeSafe's SDK. Jev answers three yes or no questions with a
@@ -2527,12 +2520,19 @@ holds neither the `chatPost` lock nor a connection. A request may take 2.5 secon
 more after a failure. When both fail the verdict is `unavailable`, and the message is not posted:
 an unchecked message never appears. The same holds without an API key. A failure is logged as `chat_check_failed`, without the text.
 
+**The pace limit and the bans.** Every message counts against its author's pace limit before the
+check, so a player has at most `CHAT_POST_MAX` texts checked per `CHAT_POST_WINDOW_SECONDS`, whatever
+the verdicts. A refused text bans its author from posting, each time for twice as long
+(`docs/route.md`, section 1.16), and a banned player's messages are not checked at all. A check that
+fails bans nobody. The rules are the same for guests, registered players and bots, but the messages
+of bots are not checked, so bots are never banned.
+
 The check belongs to the server, not to the request. `buildServer` takes a `chatModerator` option,
 so a process that posts the game's own messages through a server of its own can pass
 `allowAllChatModerator`. The API process passes none, and gets the one its environment sets.
 
 **Tests.** `routes/chat.routes.test.ts` the routes on Postgres: paging, the pace limit under
-simultaneous posts, the verdicts of the check, a renamed and a deleted author, the event on another player's stream and the
+simultaneous posts, the bans, the verdicts of the check, a renamed and a deleted author, the event on another player's stream and the
 cleanup; `infra/chat-moderator.test.ts` the requests to Jev and its failures, against a local
 stand-in; `infra/chat-moderator.live.test.ts` the verdicts of the real Jev on sample messages, with
 `RUN_LIVE_TESTS=1` (not in CI); `packages/contracts/src/chat.test.ts` the normalization and the query.

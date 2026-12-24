@@ -1,10 +1,10 @@
 import type { MetricsRegistry } from './metrics-registry.js'
 
 /** Upper bounds, in seconds, of the length of a bot session: from one minute to two hours. */
-export const BOT_SESSION_BUCKETS_SECONDS = [60, 300, 600, 1200, 1800, 2700, 3600, 7200]
+const BOT_SESSION_BUCKETS_SECONDS = [60, 300, 600, 1200, 1800, 2700, 3600, 7200]
 
 /** Upper bounds, in seconds, of the time a language model takes to answer. */
-export const BOT_AI_LATENCY_BUCKETS_SECONDS = [0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]
+const BOT_AI_LATENCY_BUCKETS_SECONDS = [0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]
 
 /**
  * Adds the metrics of the bot players to the registry of the bots process, the only process that

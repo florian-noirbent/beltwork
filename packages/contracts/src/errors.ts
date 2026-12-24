@@ -5,7 +5,7 @@ import { z } from 'zod'
  * rejected input, which always have a `message` and usually a `code` and a `path`. Other keys
  * that Zod adds for some issue kinds (such as `expected`, `values` or `format`) are kept.
  */
-export const apiErrorDetailSchema = z.looseObject({
+const apiErrorDetailSchema = z.looseObject({
   message: z.string(),
   code: z.string().optional(),
   path: z.array(z.union([z.string(), z.number()])).optional(),
@@ -84,6 +84,7 @@ export const API_ERROR_CODES = [
   'cycler_out_of_reach',
   'idempotency_key_reused',
   'chat_message_refused',
+  'chat_banned',
   'chat_check_unavailable',
   'chat_too_fast',
   'stream_limit_reached',
@@ -172,6 +173,7 @@ export const API_ERROR_STATUS = {
   contract_demand_limit: 409,
   cycler_out_of_reach: 409,
   chat_message_refused: 409,
+  chat_banned: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
@@ -183,7 +185,7 @@ export const API_ERROR_STATUS = {
   chat_check_unavailable: 503,
 } as const satisfies Record<ApiErrorCode, ApiErrorStatus>
 
-export const apiErrorCodeSchema = z.enum(API_ERROR_CODES)
+const apiErrorCodeSchema = z.enum(API_ERROR_CODES)
 
 /**
  * The error envelope that every route uses for its own errors: a stable, machine-readable code
@@ -208,7 +210,8 @@ export const INVALID_PAYLOAD_ERROR_CODE = 'invalid_payload' satisfies ApiErrorCo
  * rejected input, and the trade and delivery refusals that tell the client what would be accepted
  * instead: `hub_stock_limit` (the largest quantity of each refused line), `zero_proceeds` (the sale lines that would pay nothing), `price_moved` (the
  * fresh price of every line), `contract_demand_limit` (the largest quantity each refused line's contract
- * can still take) and `cycler_out_of_reach` (the station's last instant for a delivery). Every
+ * can still take) and `cycler_out_of_reach` (the station's last instant for a delivery). The chat
+ * refusals `chat_message_refused` and `chat_banned` carry the time left of the player's ban. Every
  * other code is sent without `details`.
  */
 export const DETAILED_ERROR_CODES = [
@@ -218,6 +221,8 @@ export const DETAILED_ERROR_CODES = [
   'price_moved',
   'contract_demand_limit',
   'cycler_out_of_reach',
+  'chat_message_refused',
+  'chat_banned',
 ] as const satisfies readonly ApiErrorCode[]
 
 /** A code from `DETAILED_ERROR_CODES`. */
@@ -234,9 +239,16 @@ export const RATE_LIMITED_ERROR_CODE = 'rate_limited' satisfies ApiErrorCode
 
 /**
  * Error code returned with status 409 by `POST /v1/chat/messages` when the check of the text finds
- * that it does not belong in the chat (abuse, sexual content, advertising or a scam).
+ * that it does not belong in the chat (abuse, sexual content, advertising or a scam). The refusal
+ * also bans the player from posting for a while. See `chatMessageRefusedErrorSchema`.
  */
 export const CHAT_MESSAGE_REFUSED_ERROR_CODE = 'chat_message_refused' satisfies ApiErrorCode
+
+/**
+ * Error code returned with status 409 by `POST /v1/chat/messages` while the player is banned from
+ * posting, for a message that was refused before. See `chatBannedErrorSchema`.
+ */
+export const CHAT_BANNED_ERROR_CODE = 'chat_banned' satisfies ApiErrorCode
 
 /**
  * Error code returned with status 503 by `POST /v1/chat/messages` when the text could not be
@@ -245,8 +257,8 @@ export const CHAT_MESSAGE_REFUSED_ERROR_CODE = 'chat_message_refused' satisfies 
 export const CHAT_CHECK_UNAVAILABLE_ERROR_CODE = 'chat_check_unavailable' satisfies ApiErrorCode
 
 /**
- * Error code returned with status 429 by `POST /v1/chat/messages` when the player already posted
- * `CHAT_POST_MAX` messages within the last `CHAT_POST_WINDOW_SECONDS`. See
+ * Error code returned with status 429 by `POST /v1/chat/messages` when the player already sent
+ * `CHAT_POST_MAX` messages within the last `CHAT_POST_WINDOW_SECONDS`, posted or not. See
  * `chatPostRefusedErrorSchema`.
  */
 export const CHAT_TOO_FAST_ERROR_CODE = 'chat_too_fast' satisfies ApiErrorCode
@@ -269,7 +281,7 @@ export const ORIGIN_NOT_ALLOWED_ERROR_CODE = 'origin_not_allowed' satisfies ApiE
  * Error code returned with status 422 when a command reuses an idempotency key that the player
  * already sent with a different request. See `idempotencyKeyReusedErrorSchema`.
  */
-export const IDEMPOTENCY_KEY_REUSED_ERROR_CODE = 'idempotency_key_reused' satisfies ApiErrorCode
+const IDEMPOTENCY_KEY_REUSED_ERROR_CODE = 'idempotency_key_reused' satisfies ApiErrorCode
 
 /**
  * Error envelope narrowed to a fixed list of codes, for errors that carry no `details`.

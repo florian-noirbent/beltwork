@@ -4,7 +4,7 @@ import { EnvConfigError, type Env } from '../env-schema.js'
 import type { Database } from '../db/client.js'
 
 /** What a command-line script gets: the environment, the database, and a catalog loader. */
-export type ScriptContext = {
+type ScriptContext = {
   env: Env
   /** Database of `DATABASE_URL` (`DATABASE_URL_TEST` when `NODE_ENV` is `test`). */
   db: Database

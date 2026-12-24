@@ -78,7 +78,7 @@ export function blueprintValueRatios(config: Config): Map<string, number> {
 }
 
 /** One contract template next to what its resource costs to assemble. */
-export interface ContractTemplateValue {
+interface ContractTemplateValue {
   readonly hubId: string
   readonly resourceId: string
   /** The lowest and the highest reward per unit, in credits (`contractPriceRange`). */
@@ -175,7 +175,7 @@ export function rigLoadValue(config: Config, rules: ScenarioRules, docksLevel: n
 const RAW_TAG = 'raw'
 
 /** One raw resource in the belt against what the contract resources take of it. */
-export interface RawResourceBalance {
+interface RawResourceBalance {
   readonly resourceId: string
   /** The share of an average haul: the compositions of the templates, by spawn weight. */
   readonly supplyShare: number
@@ -260,7 +260,7 @@ export function rawResourceBalance(config: Config): RawResourceBalance[] {
 }
 
 /** A commodity of a hub with the parameters the pricing rules read. */
-export interface HubCommodity {
+interface HubCommodity {
   readonly hubId: string
   readonly resourceId: string
   readonly parameters: HubCommodityParameters
@@ -364,7 +364,7 @@ export function firstTradeDockLevelWithAdvancedCost(config: Config): number | nu
 }
 
 /** The construction times of one building, in hours. */
-export interface BuildingQueueHours {
+interface BuildingQueueHours {
   readonly buildingId: string
   /** The time of each level, from level 1 to `max_level`. */
   readonly levels: readonly number[]

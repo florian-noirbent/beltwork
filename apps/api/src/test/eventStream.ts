@@ -1,7 +1,7 @@
 import { apiRoutes } from '@beltwork/contracts'
 
 /** One event read from a stream: its `event:` name and its `data:` parsed as JSON. */
-export type ReadEvent = { readonly event: string; readonly data: unknown }
+type ReadEvent = { readonly event: string; readonly data: unknown }
 
 /** A live update stream opened over HTTP by a test, read as it arrives. */
 export type TestEventStream = {

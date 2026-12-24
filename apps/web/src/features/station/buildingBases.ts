@@ -1,7 +1,7 @@
 import measuredBases from './buildingBases.json'
 
 /** Where the base of a building is on its image, as shares of the image's width and height. */
-export type BuildingBase = {
+type BuildingBase = {
   left: number
   right: number
   bottom: number

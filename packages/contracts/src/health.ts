@@ -3,18 +3,14 @@ import { unauthorizedErrorSchema } from './errors.js'
 import type { RouteContract } from './route.js'
 
 /** `GET /live` body: the process is up. */
-export const livenessResponseSchema = z.strictObject({
+const livenessResponseSchema = z.strictObject({
   status: z.literal('ok'),
 })
 
-export type LivenessResponse = z.infer<typeof livenessResponseSchema>
-
 /** `GET /ready` body when the database answers and has every migration of the code. */
-export const readinessResponseSchema = z.strictObject({
+const readinessResponseSchema = z.strictObject({
   status: z.literal('ready'),
 })
-
-export type ReadinessResponse = z.infer<typeof readinessResponseSchema>
 
 /**
  * Why `GET /ready` answers `503`:
@@ -35,7 +31,7 @@ export type NotReadyReason = z.infer<typeof notReadyReasonSchema>
  * `GET /ready` body with status 503, when the readiness check fails. Probes read the status
  * code; unlike route errors, this body is not the `{ error }` envelope.
  */
-export const notReadyResponseSchema = z.strictObject({
+const notReadyResponseSchema = z.strictObject({
   status: z.literal('not_ready'),
   reason: notReadyReasonSchema,
 })
@@ -46,7 +42,7 @@ export type NotReadyResponse = z.infer<typeof notReadyResponseSchema>
  * `GET /metrics` body: the metrics of the API process in the Prometheus text exposition format
  * (`text/plain; version=0.0.4`), not JSON.
  */
-export const metricsResponseSchema = z.string()
+const metricsResponseSchema = z.string()
 
 export const healthRoutes = {
   live: {

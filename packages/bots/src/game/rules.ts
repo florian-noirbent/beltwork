@@ -1,11 +1,9 @@
 import {
   scannerRulesFromCatalog,
   stationRulesFromCatalog,
-  tradeDockRulesFromCatalog,
   type FactoryBlueprint,
   type ScannerRules,
   type StationRules,
-  type TradeDockRules,
 } from '@beltwork/domain'
 import type { BotPlayConfig, GameCatalog } from '@beltwork/game-config'
 
@@ -15,7 +13,6 @@ export interface GameRules {
   /** The numbers of the fixed rules (`play` of `bots.json`). */
   readonly play: BotPlayConfig
   readonly station: StationRules
-  readonly tradeDock: TradeDockRules
   readonly scanner: ScannerRules
   /** Reference value of one unit, in credits, by resource. */
   readonly values: ReadonlyMap<string, number>
@@ -45,7 +42,6 @@ export function gameRules(catalog: GameCatalog): GameRules {
     catalog,
     play: catalog.config.bots.play,
     station,
-    tradeDock: tradeDockRulesFromCatalog(catalog),
     scanner: scannerRulesFromCatalog(catalog),
     values: new Map(
       catalog.config.resources.resources.map((resource) => [

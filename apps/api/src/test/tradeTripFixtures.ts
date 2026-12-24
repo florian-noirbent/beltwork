@@ -22,7 +22,7 @@ import {
 const ledger = new DrizzleLedger()
 
 /** A trade trip to insert, as the trip commit of roadmap item `P6-05` writes it. */
-export type TestTradeTrip = {
+type TestTradeTrip = {
   readonly stationId: string
   /** Owner of the station, whose accounts the commit's ledger transaction moves. */
   readonly playerId: string

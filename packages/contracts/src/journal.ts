@@ -9,13 +9,13 @@ import type { RouteContract } from './route.js'
 import { resourceAmountSchema } from './station.js'
 
 /** Values of the `date_range` filter. `all` (the default) applies no time limit. */
-export const JOURNAL_DATE_RANGES = ['all', '24h', '7d', '30d'] as const
+const JOURNAL_DATE_RANGES = ['all', '24h', '7d', '30d'] as const
 
 /** Importance of a journal entry, from routine to needing attention. */
-export const JOURNAL_IMPORTANCES = ['info', 'important', 'warning'] as const
+const JOURNAL_IMPORTANCES = ['info', 'important', 'warning'] as const
 
 /** What the journal registry knows about one journal event type. */
-export interface JournalEventTypeDefinition {
+interface JournalEventTypeDefinition {
   /**
    * Short name of the type for the player: the label of its `event_type` filter chip on the
    * journal page, and the badge of its entries on that page and in the shell banners.
@@ -93,8 +93,8 @@ export const JOURNAL_EVENT_TYPES = Object.keys(
   JOURNAL_EVENT_TYPE_REGISTRY,
 ) as readonly JournalEventType[]
 
-export const journalDateRangeSchema = z.enum(JOURNAL_DATE_RANGES)
-export const journalImportanceSchema = z.enum(JOURNAL_IMPORTANCES)
+const journalDateRangeSchema = z.enum(JOURNAL_DATE_RANGES)
+const journalImportanceSchema = z.enum(JOURNAL_IMPORTANCES)
 export const journalEventTypeSchema = z.enum(JOURNAL_EVENT_TYPES)
 
 export type JournalDateRange = z.infer<typeof journalDateRangeSchema>
@@ -137,8 +137,6 @@ export const journalEventsQuerySchema = z.object({
   cursor: singleQueryValueSchema.optional(),
 })
 
-export type JournalEventsQuery = z.infer<typeof journalEventsQuerySchema>
-
 /**
  * One player-facing journal entry. `event_type` is a plain string, as the API has always typed
  * it (the column is free text); every entry written today uses a type of `JOURNAL_EVENT_TYPE_REGISTRY`.
@@ -169,7 +167,7 @@ export const AWAY_SUMMARY_WARNING_LIMIT = 5
  * during the absence, read from the contract rows, not from the journal: a contract's close writes
  * nothing to a station's journal.
  */
-export const awayContractResultSchema = z.strictObject({
+const awayContractResultSchema = z.strictObject({
   contract_id: entityIdSchema,
   /** The issuing hub. */
   hub_id: z.string(),
@@ -200,7 +198,7 @@ export type AwayContractResult = z.infer<typeof awayContractResultSchema>
  * entries dated after `since` and at or before `until`, added up, and the contracts of section
  * `contracts`. Every list is sorted by its key, and an empty list means nothing of that kind.
  */
-export const awaySummarySchema = z.strictObject({
+const awaySummarySchema = z.strictObject({
   /** The player's last connection before the absence. */
   since: isoDateTimeSchema,
   /** The instant the summary was read, up to which the station was settled. */
@@ -252,7 +250,7 @@ export const awaySummarySchema = z.strictObject({
 export type AwaySummary = z.infer<typeof awaySummarySchema>
 
 /** `GET /v1/journal/away-summary` body: the waiting summary, or `null` when none is waiting. */
-export const awaySummaryResponseSchema = z.strictObject({
+const awaySummaryResponseSchema = z.strictObject({
   summary: awaySummarySchema.nullable(),
 })
 
@@ -262,17 +260,15 @@ export type AwaySummaryResponse = z.infer<typeof awaySummaryResponseSchema>
  * `POST /v1/journal/away-summary/seen` body: the `since` of the summary the client showed, so that
  * a late request cannot clear a newer absence.
  */
-export const awaySummarySeenRequestSchema = z.strictObject({
+const awaySummarySeenRequestSchema = z.strictObject({
   since: isoDateTimeSchema,
 })
-
-export type AwaySummarySeenRequest = z.infer<typeof awaySummarySeenRequestSchema>
 
 /**
  * `POST /v1/journal/away-summary/seen` body: `cleared` is `true` when the summary of that `since`
  * was waiting and is now cleared, and `false` when none was waiting or it covers another absence.
  */
-export const awaySummarySeenResponseSchema = z.strictObject({
+const awaySummarySeenResponseSchema = z.strictObject({
   cleared: z.boolean(),
 })
 

@@ -86,11 +86,10 @@ NODE_ENV=test RUN_DB_TESTS=1 npm test --workspace @beltwork/api
 ```
 
 With `NODE_ENV=test` the API connects to `DATABASE_URL_TEST` and refuses to start when it equals
-`DATABASE_URL`. The API's `test` script runs Vitest with `--maxWorkers=1`: every test file uses the
-same database and truncates it, so two files must never run at the same time. Keep the flag when you
-call Vitest directly, for example
-`NODE_ENV=test RUN_DB_TESTS=1 npx vitest run src/routes/trade.routes.test.ts --maxWorkers=1` from
-`apps/api`. When several people or agents work on one machine, give each a pair of databases of
+`DATABASE_URL`. Every test file uses the same database and truncates it, so two files must never
+run at the same time: `apps/api/vitest.config.ts` allows one worker. To run one file, call Vitest from
+`apps/api`, for example
+`NODE_ENV=test RUN_DB_TESTS=1 npx vitest run src/routes/trade.routes.test.ts`. When several people or agents work on one machine, give each a pair of databases of
 their own (`DATABASE_URL` and `DATABASE_URL_TEST`) so that their tests never share one.
 
 ## What a change contains

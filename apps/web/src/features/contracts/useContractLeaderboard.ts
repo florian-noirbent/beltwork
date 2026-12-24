@@ -3,7 +3,7 @@ import { fetchLeaderboardPage } from './api'
 import type { LeaderboardRow } from './contractModels'
 
 /** The full participation leaderboard of one contract, a page at a time. */
-export type ContractLeaderboardState = {
+type ContractLeaderboardState = {
   /** `loading` until the first page, `error` when a load failed, `ready` otherwise. */
   status: 'loading' | 'ready' | 'error'
   /** The rows loaded so far, in the board's order. */

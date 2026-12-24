@@ -30,13 +30,13 @@ export interface ContractState {
 }
 
 /** The freighter that flies a delivery trip. */
-export interface DeliveryFreighter {
+interface DeliveryFreighter {
   /** Map units per minute, faster than any cycler (`P6-14` checks it in the config). */
   readonly speedUnitsPerMin: number
 }
 
 /** One delivery line, priced and counted. */
-export interface QuotedDeliveryLine {
+interface QuotedDeliveryLine {
   readonly contractId: string
   readonly resourceId: string
   readonly quantity: number
@@ -60,7 +60,7 @@ export interface DeliveryTripQuote {
 }
 
 /** A delivery line over the demand left, with the largest quantity that fits. */
-export interface DemandLimitBreach {
+interface DemandLimitBreach {
   readonly contractId: string
   readonly quantity: number
   readonly maxQuantity: number

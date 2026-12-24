@@ -73,7 +73,7 @@ type RouteCallIdempotencyKey<Route extends RouteContract> = Route extends {
  * by the input side of their schemas (what the API accepts before its own parsing), and the
  * idempotency key of an `idempotent` route.
  */
-export type RouteCallInputs<Route extends RouteContract> = RouteCallInput<Route, 'params'> &
+type RouteCallInputs<Route extends RouteContract> = RouteCallInput<Route, 'params'> &
   RouteCallInput<Route, 'query'> &
   RouteCallInput<Route, 'body'> &
   RouteCallIdempotencyKey<Route>

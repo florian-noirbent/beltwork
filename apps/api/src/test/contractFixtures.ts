@@ -163,7 +163,7 @@ export async function weekIdOf(week: ContractWeek): Promise<string> {
 }
 
 /** What a contract row inserted by a test has. */
-export type TestContractRow = {
+type TestContractRow = {
   contractWeekId: string
   template?: ContractTemplateRules
   rewardPerUnit: number

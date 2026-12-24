@@ -27,7 +27,7 @@ export const ASTEROID_BELT_TOP_UP_EVENT_TYPE = 'world.asteroid_belt.top_up.v1'
  * while the station scan guarantee is on, `station_returned` after the player of a hidden station
  * came back while it is on. The one row that repeats has the trigger `schedule`.
  */
-export type AsteroidBeltTopUpRequest =
+type AsteroidBeltTopUpRequest =
   | { readonly trigger: 'depletion'; readonly asteroidId: string; readonly at: Date }
   | {
       readonly trigger: 'station_created' | 'station_returned'
@@ -36,7 +36,7 @@ export type AsteroidBeltTopUpRequest =
     }
 
 /** What `topUpAsteroidBelt` needs: the database and the catalog. */
-export type AsteroidBeltServices = Pick<AppServices, 'db' | 'catalog'>
+type AsteroidBeltServices = Pick<AppServices, 'db' | 'catalog'>
 
 /** Outcome of a top-up. */
 export type AsteroidBeltReport = {
@@ -136,9 +136,9 @@ export async function topUpAsteroidBeltInTransaction(
         x: generated.position.x,
         y: generated.position.y,
         remainingUnits: generated.remainingUnits,
-        seed: generated.seed,
         isDepleted: false,
-        spawnedAt: at,
+        createdAt: at,
+        updatedAt: at,
       })),
     )
   }
@@ -191,7 +191,7 @@ export function describeAsteroidBeltReport(report: AsteroidBeltReport): string {
 }
 
 /** What `ensureAsteroidBeltTopUpScheduled` needs: the database. */
-export type AsteroidBeltScheduleServices = Pick<AppServices, 'db'>
+type AsteroidBeltScheduleServices = Pick<AppServices, 'db'>
 
 /** Outcome of `ensureAsteroidBeltTopUpScheduled`. */
 export type AsteroidBeltScheduleReport = {

@@ -10,7 +10,7 @@ import {
 } from './common.js'
 
 /** Tolerance on the sum of a composition, to absorb floating point error in the JSON values. */
-export const COMPOSITION_SUM_TOLERANCE = 1e-6
+const COMPOSITION_SUM_TOLERANCE = 1e-6
 
 /**
  * The building stats that mining reads by name. A rig mines at the rig's
@@ -18,7 +18,7 @@ export const COMPOSITION_SUM_TOLERANCE = 1e-6
  * asteroid template's `yield_multiplier` (roadmap item `P5-02`). It carries the `rig_cargo_stat` of
  * the docks at their level, rounded down to a whole unit.
  */
-export const miningRulesSchema = z.strictObject({
+const miningRulesSchema = z.strictObject({
   /** Building `level_scaling` stat that gives the number of rigs a station can run. */
   rig_slot_stat: idSchema,
   /** Building `level_scaling` stat that multiplies the mining speed of the docks' rig. */
@@ -28,7 +28,7 @@ export const miningRulesSchema = z.strictObject({
 })
 
 /** Fraction of each resource in an asteroid's haul. Fractions are in [0, 1] and sum to 1. */
-export const compositionSchema = z
+const compositionSchema = z
   .record(idSchema, z.number().min(0).max(1))
   .superRefine((composition, ctx) => {
     const entries = Object.values(composition)
@@ -42,7 +42,7 @@ export const compositionSchema = z
     }
   })
 
-export const asteroidTemplateSchema = z.strictObject({
+const asteroidTemplateSchema = z.strictObject({
   id: idSchema,
   name: textSchema,
   ...iconFieldsShape,
@@ -68,7 +68,7 @@ export const asteroidTemplateSchema = z.strictObject({
  * The building stat that scanning reads by name (decision D18, roadmap item `P5-03`). A station
  * scans the asteroids within this stat of its built scanner, at the scanner's level, in map units.
  */
-export const scanRulesSchema = z.strictObject({
+const scanRulesSchema = z.strictObject({
   /** Building `level_scaling` stat that gives a station its scan range, in map units. */
   scan_range_stat: idSchema,
 })
@@ -92,9 +92,4 @@ export const asteroidsConfigSchema = z
       'template id',
     )
   })
-
-export type MiningRules = z.infer<typeof miningRulesSchema>
-export type AsteroidComposition = z.infer<typeof compositionSchema>
 export type AsteroidTemplate = z.infer<typeof asteroidTemplateSchema>
-export type ScanRules = z.infer<typeof scanRulesSchema>
-export type AsteroidsConfig = z.infer<typeof asteroidsConfigSchema>

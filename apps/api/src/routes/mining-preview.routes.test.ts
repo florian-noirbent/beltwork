@@ -44,7 +44,6 @@ describe.runIf(runDbTests)('mining trip preview', () => {
         x: station.x + 500,
         y: station.y + 1_200,
         remainingUnits: 250,
-        seed: 'mining-preview-1',
         isDepleted: false,
       })
       .returning({ id: asteroid.id })

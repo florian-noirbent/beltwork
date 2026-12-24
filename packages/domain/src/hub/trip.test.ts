@@ -267,6 +267,19 @@ describe('quoteTrip', () => {
           expect(result).toMatchObject({ ok: false, refusal: { code: 'hub_stock_limit' } })
           return
         }
+        const paysNothing = lines.filter((line, index) => {
+          const single = singles[index]!
+          return (
+            line.side === 'sale' &&
+            single.ok &&
+            saleCommission(single.totalCredits, rate) === single.totalCredits
+          )
+        })
+        if (paysNothing.length > 0) {
+          const resourceIds = paysNothing.map(({ resourceId }) => resourceId)
+          expect(result).toEqual({ ok: false, refusal: { code: 'zero_proceeds', resourceIds } })
+          return
+        }
         const quote = quoteOf(result)
         let gross = 0
         let cost = 0
@@ -286,6 +299,8 @@ describe('quoteTrip', () => {
         expect(quote.netProceedsCredits).toBeGreaterThanOrEqual(0)
         expect(quoteTrip(HUB, lines, rate)).toEqual(result)
       }),
+      // The commission rounds up to the whole proceeds of this sale.
+      { examples: [[[[{ resourceId: 'iron_ore', side: 'sale', quantity: 1 }], 0.99]]] },
     )
   })
 })

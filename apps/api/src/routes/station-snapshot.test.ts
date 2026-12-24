@@ -91,10 +91,10 @@ async function seedSnapshotFixture(stationId: string, playerId: string): Promise
     [stationId],
   )
   await pool.query(
-    `insert into asteroid (id, template_id, x, y, remaining_units, seed) values
-       ('00000000-0000-4000-8000-000000000201', 'common_chondrite', 1500, -340, 800, 'a'),
-       ('00000000-0000-4000-8000-000000000202', 'common_chondrite', 1200, 0, 4000, 'b'),
-       ('00000000-0000-4000-8000-000000000203', 'common_chondrite', 2000, 260, 900, 'c')`,
+    `insert into asteroid (id, template_id, x, y, remaining_units) values
+       ('00000000-0000-4000-8000-000000000201', 'common_chondrite', 1500, -340, 800),
+       ('00000000-0000-4000-8000-000000000202', 'common_chondrite', 1200, 0, 4000),
+       ('00000000-0000-4000-8000-000000000203', 'common_chondrite', 2000, 260, 900)`,
   )
   await pool.query(
     `insert into scanned_asteroids (player_id, asteroid_id, remaining_units) values

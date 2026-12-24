@@ -111,7 +111,7 @@ export function isInScanArea(area: ScanArea, position: Point): boolean {
 }
 
 /** Why a scan is refused. */
-export type ScanRefusal =
+type ScanRefusal =
   /** The station has no built scanner. */
   | { readonly code: 'scanner_required' }
   /** The asteroid lies beyond the station's scan range. */

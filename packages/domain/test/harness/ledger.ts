@@ -17,7 +17,7 @@ import {
  */
 
 /** One posting of the harness ledger, with the instant of its transaction. */
-export interface HarnessPosting {
+interface HarnessPosting {
   readonly at: number
   readonly accountId: string
   readonly kind: LedgerEntryKind

@@ -89,7 +89,7 @@ describe('planAsteroidBeltTopUp', () => {
     ).toEqual(planAsteroidBeltTopUp(plan))
   })
 
-  it('fills the asteroids that are not depleted up to the target, with full deposits and indexed seeds', () => {
+  it('fills the asteroids that are not depleted up to the target, with full deposits', () => {
     const plan = planAsteroidBeltTopUp(
       input({
         asteroids: [
@@ -101,8 +101,7 @@ describe('planAsteroidBeltTopUp', () => {
 
     expect(plan).toMatchObject({ guaranteed: 0, stationsShort: 0, unplaced: 0 })
     expect(plan.asteroids).toHaveLength(49)
-    plan.asteroids.forEach((asteroid, index) => {
-      expect(asteroid.seed).toBe(`belt:0:${String(index)}`)
+    plan.asteroids.forEach((asteroid) => {
       const template = templates.find((candidate) => candidate.id === asteroid.templateId)
       expect(asteroid.remainingUnits).toBe(template?.depletion_units)
     })

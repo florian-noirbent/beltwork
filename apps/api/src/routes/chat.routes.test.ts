@@ -4,19 +4,21 @@ import {
   chatMessagesResponseSchema,
   type ChatMessage,
 } from '@beltwork/contracts'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
+import { randomUUID } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ChatModerator } from '../application/ports/chat-moderator.js'
+import type { ChatModerator, ChatVerdict } from '../application/ports/chat-moderator.js'
 import { env } from '../config.js'
 import { db } from '../db/client.js'
-import { chatMessages, domainEvents, players } from '../db/schema.js'
+import { chatMessages, chatStandings, domainEvents, players } from '../db/schema.js'
 import {
   CHAT_CLEANUP_EVENT_TYPE,
   CHAT_CLEANUP_INTERVAL_MS,
   ensureChatCleanupScheduled,
 } from '../services/chat-cleanup.service.js'
+import { admitChatAttempt } from '../services/chat-standing.service.js'
 import { processDueDomainEventById } from '../services/domain-events.service.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { openTestEventStream } from '../test/eventStream.js'
@@ -80,6 +82,14 @@ async function read(chatter: Chatter, query = '') {
   expect(response.statusCode).toBe(200)
   const page = chatMessagesResponseSchema.parse(response.json())
   return { bodies: page.messages.map(({ body }) => body), ...page }
+}
+
+/** The body of a refusal that comes with a ban. */
+function refusal(error: 'chat_message_refused' | 'chat_banned', seconds: number) {
+  return {
+    error,
+    details: [{ message: expect.any(String) as string, retry_after_seconds: seconds }],
+  }
 }
 
 /** Stores messages without the pace limit. */
@@ -195,8 +205,9 @@ describe.runIf(runDbTests)('chat routes', () => {
     review.mockResolvedValueOnce('refused')
     const refused = await send(author, ' something\nrude ')
     expect(refused.statusCode).toBe(409)
-    expect(refused.json()).toEqual({ error: 'chat_message_refused' })
+    expect(refused.json()).toMatchObject({ error: 'chat_message_refused' })
     expect(review).toHaveBeenLastCalledWith('something rude')
+    clock.advance(env.CHAT_BAN_BASE_SECONDS * 1000)
 
     review.mockResolvedValueOnce('unavailable')
     const unchecked = await send(author, 'hello')
@@ -209,17 +220,104 @@ describe.runIf(runDbTests)('chat routes', () => {
     expect((await read(author)).bodies).toEqual(['hello'])
   })
 
-  it('does not check the message of a player over the pace limit', async () => {
-    const review = vi.fn<ChatModerator['review']>().mockResolvedValue('allowed')
+  it('counts the messages that were not posted, and checks none over the pace limit', async () => {
+    const review = vi.fn<ChatModerator['review']>().mockResolvedValue('unavailable')
     await startServer({ review })
     const eager = await join()
-    await insertMessages(
-      eager,
-      Array.from({ length: env.CHAT_POST_MAX }, () => 'hello'),
+
+    const responses = await Promise.all(
+      Array.from({ length: env.CHAT_POST_MAX + 3 }, () => send(eager, 'hello')),
     )
 
+    expect(responses.filter(({ statusCode }) => statusCode === 503)).toHaveLength(env.CHAT_POST_MAX)
     expect((await send(eager, 'more')).json()).toEqual({ error: 'chat_too_fast' })
-    expect(review).not.toHaveBeenCalled()
+    expect(review).toHaveBeenCalledTimes(env.CHAT_POST_MAX)
+  })
+
+  it('bans the author of a refused message, twice as long each time, without checking what they send meanwhile', async () => {
+    const review = vi.fn<ChatModerator['review']>().mockResolvedValue('refused')
+    await startServer({ review })
+    const rude = await join()
+    const other = await join()
+    const base = env.CHAT_BAN_BASE_SECONDS
+
+    for (const seconds of [base, base * 2, base * 4]) {
+      expect((await send(rude, 'rude')).json()).toEqual(refusal('chat_message_refused', seconds))
+      clock.advance((seconds - 1) * 1000)
+      review.mockClear()
+      const banned = await send(rude, 'hello')
+      expect(banned.statusCode).toBe(409)
+      expect(banned.json()).toEqual(refusal('chat_banned', 1))
+      expect(review).not.toHaveBeenCalled()
+      clock.advance(1000)
+    }
+
+    review.mockResolvedValue('allowed')
+    await post(rude, 'sorry')
+    await post(other, 'hello')
+  })
+
+  it('answers unauthorized to a first message that waits for the deletion of its author', async () => {
+    await startServer()
+    const author = await join()
+    const services = createTestServices({ clock })
+
+    const attempt = await db.transaction(async (tx) => {
+      await tx.delete(players).where(eq(players.id, author.id))
+      const waiting = admitChatAttempt(services, author.id).catch((error: unknown) => error)
+      await vi.waitFor(async () => {
+        const { rows } = await db.execute(
+          sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        )
+        expect(rows).toHaveLength(1)
+      })
+      return { waiting }
+    })
+
+    expect(await attempt.waiting).toMatchObject({ code: 'unauthorized' })
+  })
+
+  it('refuses a player who was deleted since the request was authenticated', async () => {
+    await startServer()
+    const attempt = admitChatAttempt(createTestServices({ clock }), randomUUID())
+    await expect(attempt).rejects.toMatchObject({ code: 'unauthorized' })
+  })
+
+  it('caps a ban, and starts at the first one again after long enough without a ban', async () => {
+    await startServer({ review: () => Promise.resolve('refused') })
+    const rude = await join()
+    const forgetMs = env.CHAT_BAN_FORGET_DAYS * DAY_MS
+    const bannedUntil = new Date(clock.now().getTime() - forgetMs + 1)
+    await db.insert(chatStandings).values({ playerId: rude.id, banCount: 5000, bannedUntil })
+
+    const longest = env.CHAT_BAN_MAX_SECONDS
+    expect((await send(rude, 'rude')).json()).toEqual(refusal('chat_message_refused', longest))
+    clock.advance(longest * 1000 + forgetMs)
+    expect((await send(rude, 'rude')).json()).toEqual(
+      refusal('chat_message_refused', env.CHAT_BAN_BASE_SECONDS),
+    )
+  })
+
+  it('bans once for messages refused at the same time, and posts none that was allowed meanwhile', async () => {
+    const answers = new Map<string, (verdict: ChatVerdict) => void>()
+    await startServer({
+      review: (text) => new Promise((resolve) => answers.set(text, resolve)),
+    })
+    const author = await join()
+    const texts = ['rude', 'ruder', 'fine']
+    const [first, second, allowed] = texts.map((text) => send(author, text))
+    await vi.waitFor(() => expect([...answers.keys()].sort()).toEqual([...texts].sort()))
+
+    answers.get('rude')?.('refused')
+    const ban = env.CHAT_BAN_BASE_SECONDS
+    expect((await first)?.json()).toEqual(refusal('chat_message_refused', ban))
+    answers.get('ruder')?.('refused')
+    expect((await second)?.json()).toEqual(refusal('chat_message_refused', ban))
+    answers.get('fine')?.('allowed')
+    expect((await allowed)?.json()).toEqual(refusal('chat_banned', ban))
+
+    expect((await read(author)).messages).toEqual([])
+    expect(await db.select().from(chatStandings)).toMatchObject([{ banCount: 1 }])
   })
 
   it('keeps the messages of a renamed and of a deleted player under the name they posted with', async () => {
@@ -303,7 +401,6 @@ describe.runIf(runDbTests)('chat routes', () => {
       {
         id: event?.id,
         dueAt: new Date(TEST_CLOCK_START.getTime() + CHAT_CLEANUP_INTERVAL_MS),
-        processedAt: null,
       },
     ])
   })

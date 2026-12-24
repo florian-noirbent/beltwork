@@ -3,7 +3,7 @@ import type { AppLogger } from '../types/api.js'
 import { decodeLiveUpdate, LIVE_UPDATE_CHANNEL, type LiveUpdate } from './live-update-channel.js'
 
 /** A notification as `pg` gives it. */
-export type Notification = { channel: string; payload?: string }
+type Notification = { channel: string; payload?: string }
 
 /**
  * What the listener needs from a database connection: the part of `pg.Client` it uses, so tests
@@ -34,10 +34,10 @@ export type LiveUpdateHandlers = {
  * Milliseconds between two probes of the listening connection, and the time a probe may take. A
  * transport setting, not a game rule.
  */
-export const LIVE_UPDATE_LISTENER_PROBE_MS = 30_000
+const LIVE_UPDATE_LISTENER_PROBE_MS = 30_000
 
 /** The settings of `PgLiveUpdateListener`. */
-export type LiveUpdateListenerSettings = LiveUpdateHandlers & {
+type LiveUpdateListenerSettings = LiveUpdateHandlers & {
   /** Opens a new connection that is not yet connected. */
   createConnection: () => NotificationConnection
   logger: AppLogger

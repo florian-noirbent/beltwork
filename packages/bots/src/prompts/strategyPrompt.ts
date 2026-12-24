@@ -44,7 +44,7 @@ export function strategySystemPrompt(catalog: GameCatalog): string {
 }
 
 /** What one strategy call reads about the bot and its world. */
-export interface StrategyPromptInput {
+interface StrategyPromptInput {
   readonly rules: GameRules
   readonly profile: BotProfileConfig
   readonly view: GameView

@@ -7,7 +7,7 @@ import { PROMETHEUS_CONTENT_TYPE, type MetricsRegistry } from './metrics-registr
 /** Path at which a metrics server answers, the same as the API's `GET /metrics`. */
 export const METRICS_PATH = '/metrics'
 
-export type MetricsServerOptions = {
+type MetricsServerOptions = {
   registry: Pick<MetricsRegistry, 'render'>
   /** Port to listen on. `0` picks a free port (tests). */
   port: number

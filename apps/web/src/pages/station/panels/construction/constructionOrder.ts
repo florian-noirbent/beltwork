@@ -116,7 +116,7 @@ export function assessConstructionOrder(
 /**
  * How far a running construction or upgrade is at an instant.
  */
-export type ConstructionJobProgress = {
+type ConstructionJobProgress = {
   /** Fraction done, from 0 to 1. */
   progress: number
   /** Milliseconds left until the finish, 0 once it is past. */

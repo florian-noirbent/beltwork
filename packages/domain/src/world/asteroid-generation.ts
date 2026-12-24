@@ -14,7 +14,7 @@ import { isInScanArea } from '../scanner/range.js'
  */
 
 /** Random positions tried for one asteroid before the placement gives up on it. */
-export const MAX_POSITION_ATTEMPTS_PER_ASTEROID = 5_000
+const MAX_POSITION_ATTEMPTS_PER_ASTEROID = 5_000
 
 /** The template fields that generation reads, as `asteroids.json` names them. */
 export type AsteroidSpawnTemplate = {
@@ -29,18 +29,16 @@ export type GeneratedAsteroid = {
   readonly position: Point
   /** The template's `depletion_units`. */
   readonly remainingUnits: number
-  /** `<top-up seed>:<index>`, the index counting the asteroids of the top-up from 0. */
-  readonly seed: string
 }
 
 /** An asteroid already on the map. A depleted one still keeps new asteroids at a distance. */
-export type BeltAsteroid = {
+type BeltAsteroid = {
   readonly position: Point
   readonly isDepleted: boolean
 }
 
 /** A station on the map. */
-export type BeltStation = {
+type BeltStation = {
   /** Orders the stations, so the result does not depend on the order they were read in. */
   readonly id: string
   readonly position: Point
@@ -76,7 +74,7 @@ export type AsteroidBeltTopUpInput = {
 }
 
 /** The outcome of {@link planAsteroidBeltTopUp}. */
-export type AsteroidBeltTopUp = {
+type AsteroidBeltTopUp = {
   /** The new asteroids, those of the guarantee first, in the order they were placed. */
   readonly asteroids: readonly GeneratedAsteroid[]
   /** How many of them the station scan guarantee placed. */
@@ -167,7 +165,6 @@ export function planAsteroidBeltTopUp(input: AsteroidBeltTopUpInput): AsteroidBe
       templateId: template.id,
       position,
       remainingUnits: template.depletion_units,
-      seed: `${input.seed}:${String(placed.length)}`,
     })
     return true
   }

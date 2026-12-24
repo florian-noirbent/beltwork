@@ -21,7 +21,7 @@ type DialogFocusOptions = {
 }
 
 /** What the dialog element spreads on itself: the ref the hook reads, and the keyboard handling. */
-export type DialogFocusProps<T extends HTMLElement> = {
+type DialogFocusProps<T extends HTMLElement> = {
   ref: RefObject<T | null>
   tabIndex: -1
   onKeyDown: (event: KeyboardEvent<T>) => void

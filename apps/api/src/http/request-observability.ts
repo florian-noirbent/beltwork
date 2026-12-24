@@ -14,7 +14,7 @@ export const REQUEST_ID_HEADER = 'x-request-id'
 const ACCEPTED_REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/
 
 /** `route` label of a request that matched no route, so unknown paths do not each make a series. */
-export const UNMATCHED_ROUTE_LABEL = 'unmatched'
+const UNMATCHED_ROUTE_LABEL = 'unmatched'
 
 /** The methods the API serves or answers a preflight for: the values of the `method` label. */
 const LABELLED_METHODS: ReadonlySet<string> = new Set([
@@ -28,7 +28,7 @@ const LABELLED_METHODS: ReadonlySet<string> = new Set([
 ])
 
 /** `method` label of any other method (`PROPFIND`, `TRACE`), so the label has a fixed set. */
-export const OTHER_METHOD_LABEL = 'other'
+const OTHER_METHOD_LABEL = 'other'
 
 /**
  * Gives a request its id: the `X-Request-Id` the client or a proxy sent when it is acceptable
@@ -40,7 +40,7 @@ export const OTHER_METHOD_LABEL = 'other'
  * @param request Raw request.
  * @returns The request id.
  */
-export function requestIdOf(request: IncomingMessage): string {
+function requestIdOf(request: IncomingMessage): string {
   const sent = request.headers[REQUEST_ID_HEADER]
   return typeof sent === 'string' && ACCEPTED_REQUEST_ID.test(sent) ? sent : randomUUID()
 }

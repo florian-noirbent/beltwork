@@ -17,10 +17,10 @@ import { availableUnits, storageShare, type GameView } from './view.js'
 const MINUTE_MS = 60_000
 
 /** An asteroid the bot has scanned. */
-export type ScannedAsteroid = Extract<MapAsteroid, { readonly is_scanned: true }>
+type ScannedAsteroid = Extract<MapAsteroid, { readonly is_scanned: true }>
 
 /** A rig trip a bot could start now, with what it brings home. */
-export interface MiningOption {
+interface MiningOption {
   readonly asteroid: ScannedAsteroid
   readonly trip: MiningTripPreview
 }
@@ -66,7 +66,7 @@ export function isScanOld(asteroid: ScannedAsteroid, view: GameView, rules: Game
 }
 
 /** Whether the station holds, or awaits, less water than its reserve. */
-export function lacksWater(view: GameView, profile: BotProfileConfig): boolean {
+function lacksWater(view: GameView, profile: BotProfileConfig): boolean {
   return unitsOf(availableUnits(view), WATER) < profile.water_reserve_units
 }
 

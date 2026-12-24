@@ -34,7 +34,7 @@ export function miningRateMultiplierForLevel(
 }
 
 /** The three factors of a mining rate. */
-export interface MiningRateFactors {
+interface MiningRateFactors {
   /** The rig's mining speed from the config, in units per minute, greater than zero. */
   readonly rigSpeedUnitsPerMin: number
   /** The docks' rate multiplier at their level (`miningRateMultiplierForLevel`). */

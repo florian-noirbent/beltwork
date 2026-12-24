@@ -5,8 +5,12 @@ import { describe, expect, it } from 'vitest'
 import { formatJournalResourceList } from '../application/catalog-names.js'
 import { db, pool } from '../db/client.js'
 import { asteroid, miningOperations, scannedAsteroids, stations } from '../db/schema.js'
-import { asteroidCompositionForTemplate } from '../services/mining-config.service.js'
-import { testGameCatalog, testGameConfig, testRigCargoUnits } from '../test/testGameConfig.js'
+import {
+  testAsteroidComposition,
+  testGameCatalog,
+  testGameConfig,
+  testRigCargoUnits,
+} from '../test/testGameConfig.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
 import { recordScan } from '../test/miningFixtures.js'
@@ -146,7 +150,6 @@ describe('mining routes', () => {
           x: stationPosition.x + 30,
           y: stationPosition.y + 40,
           remainingUnits: 900,
-          seed: 'mining-seed-1',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -243,7 +246,6 @@ describe('mining routes', () => {
           x: 50,
           y: 80,
           remainingUnits: 900,
-          seed: 'mining-seed-constructing',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -308,7 +310,6 @@ describe('mining routes', () => {
           x: stationX,
           y: stationY,
           remainingUnits: 400,
-          seed: 'journal-arrival-seed',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -373,7 +374,6 @@ describe('mining routes', () => {
           x: 300,
           y: 300,
           remainingUnits: cargoUnits + 150,
-          seed: 'shared-asteroid-seed',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -469,7 +469,6 @@ describe('mining routes', () => {
           x: stationX + 100,
           y: stationY,
           remainingUnits: 80,
-          seed: 'journal-depleted-seed',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -501,10 +500,7 @@ describe('mining routes', () => {
       expect(journalEntries.map((entry) => entry.description)).toEqual([
         `Mining rig returned after depleting the asteroid with ${formatJournalResourceList(
           testGameCatalog,
-          allocateResourceBreakdown(
-            80,
-            asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite') ?? {},
-          ),
+          allocateResourceBreakdown(80, testAsteroidComposition('common_chondrite')),
         )}!`,
         'Mining rig arrived at destination',
       ])
@@ -546,7 +542,6 @@ describe('mining routes', () => {
           x: 120,
           y: 140,
           remainingUnits: 600,
-          seed: 'mining-seed-2',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -595,7 +590,6 @@ describe('mining routes', () => {
           status: miningOperations.status,
           quantity: miningOperations.quantity,
           completedAt: miningOperations.completedAt,
-          dueAt: miningOperations.dueAt,
         })
         .from(miningOperations)
         .where(eq(miningOperations.id, operationId))
@@ -603,7 +597,6 @@ describe('mining routes', () => {
       expect(operationAfterRecall?.status).toBe('returning')
       expect(operationAfterRecall?.quantity).toBe(0)
       expect(operationAfterRecall?.completedAt).not.toBeNull()
-      expect(operationAfterRecall?.dueAt).toBeNull()
 
       const [asteroidAfterRecall] = await db
         .select({
@@ -687,7 +680,6 @@ describe('mining routes', () => {
           x: 220,
           y: 260,
           remainingUnits: 900,
-          seed: 'mining-seed-5',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -713,7 +705,6 @@ describe('mining routes', () => {
         .set({
           phaseStartedAt: forcedPhaseStartedAt,
           phaseFinishAt: forcedPhaseFinishAt,
-          dueAt: forcedPhaseFinishAt,
         })
         .where(eq(miningOperations.id, operationId))
 
@@ -810,7 +801,6 @@ describe('mining routes', () => {
           x: stationX,
           y: stationY,
           remainingUnits: 700,
-          seed: 'mining-seed-4',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -939,7 +929,6 @@ describe('mining routes', () => {
           x: stationX,
           y: stationY,
           remainingUnits: 100,
-          seed: 'mining-seed-3',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -1018,10 +1007,7 @@ describe('mining routes', () => {
       expect(eventsResult.rows.map((row) => row.event_type)).toEqual(['station.wake.v1'])
       expect(await selectWakeDueTimes()).toEqual([await reactorDryAt()])
 
-      const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
-      if (!composition) {
-        throw new Error('missing_common_chondrite_composition')
-      }
+      const composition = testAsteroidComposition('common_chondrite')
 
       const expectedResourceList = formatJournalResourceList(
         testGameCatalog,
@@ -1080,7 +1066,6 @@ describe('mining routes', () => {
           x: stationX,
           y: stationY,
           remainingUnits: 900,
-          seed: 'mining-full-cargo-seed',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -1123,10 +1108,7 @@ describe('mining routes', () => {
         .limit(1)
       expect(asteroidAfterMining?.remainingUnits).toBe(900 - testRigCargoUnits())
 
-      const composition = asteroidCompositionForTemplate(testGameCatalog, 'common_chondrite')
-      if (!composition) {
-        throw new Error('missing_common_chondrite_composition')
-      }
+      const composition = testAsteroidComposition('common_chondrite')
 
       const expectedResourceList = formatJournalResourceList(
         testGameCatalog,
@@ -1182,7 +1164,6 @@ describe('mining routes', () => {
           x: stationX + 300,
           y: stationY + 400,
           remainingUnits: 25,
-          seed: 'journal-empty-return-seed',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })

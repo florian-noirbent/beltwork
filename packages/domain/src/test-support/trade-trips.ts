@@ -52,7 +52,7 @@ export const EXAMPLE_DELIVERY_LINES: readonly DeliveryTripLine[] = [
 export const EXAMPLE_DELIVERY_REWARD_CREDITS = 42_000
 
 /** The meeting point of ADR-0011, section 14. */
-export const EXAMPLE_MEETING_POINT: Point = { x: 3574.8, y: 4072.44 }
+const EXAMPLE_MEETING_POINT: Point = { x: 3574.8, y: 4072.44 }
 
 /**
  * Builds an outbound trade trip for test fixtures, with two legs of one duration.
