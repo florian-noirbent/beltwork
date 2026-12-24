@@ -150,7 +150,7 @@ export const chatPostRefusedErrorSchema = apiErrorSchema([
 ])
 
 /** The one entry of `details` of a refusal that comes with a ban from posting. */
-export const chatBanDetailSchema = z.strictObject({
+const chatBanDetailSchema = z.strictObject({
   message: z.string(),
   /** Whole seconds until the player may post again, rounded up. */
   retry_after_seconds: z.int().positive(),
@@ -162,16 +162,13 @@ export type ChatBanDetail = z.infer<typeof chatBanDetailSchema>
  * `409 chat_message_refused`: the text was checked and does not belong in the chat. The player is
  * now banned from posting, for the time in `details`.
  */
-export const chatMessageRefusedErrorSchema = apiErrorWithDetailsSchema(
+const chatMessageRefusedErrorSchema = apiErrorWithDetailsSchema(
   CHAT_MESSAGE_REFUSED_ERROR_CODE,
   chatBanDetailSchema,
 )
 
 /** `409 chat_banned`: the player is banned from posting, and the text was not checked. */
-export const chatBannedErrorSchema = apiErrorWithDetailsSchema(
-  CHAT_BANNED_ERROR_CODE,
-  chatBanDetailSchema,
-)
+const chatBannedErrorSchema = apiErrorWithDetailsSchema(CHAT_BANNED_ERROR_CODE, chatBanDetailSchema)
 
 /** `POST /v1/chat/messages` body with status 409. */
 export const chatPostConflictErrorSchema = z.union([

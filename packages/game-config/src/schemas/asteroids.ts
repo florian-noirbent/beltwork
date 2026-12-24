@@ -92,5 +92,4 @@ export const asteroidsConfigSchema = z
       'template id',
     )
   })
-export type AsteroidComposition = z.infer<typeof compositionSchema>
 export type AsteroidTemplate = z.infer<typeof asteroidTemplateSchema>
