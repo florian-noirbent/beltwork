@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 
 /** A stand-in of the browser's `EventSource`, driven by the test. */
-export type FakeEventSource = EventTarget & {
+type FakeEventSource = EventTarget & {
   readonly url: string
   readonly withCredentials: boolean
   readyState: number

@@ -10,12 +10,12 @@ import type {
   PlacedMapCycler,
 } from '../../../types/app'
 
-export type MapEntityPanelProps<TData> = {
+type MapEntityPanelProps<TData> = {
   data: TData
   context: MapPanelContext
 }
 
-export type MapEntityRenderer<TData> = {
+type MapEntityRenderer<TData> = {
   type: MapElementType
   getLabel: (data: TData) => string
   getCoordinates: (data: TData) => MapCoordinates

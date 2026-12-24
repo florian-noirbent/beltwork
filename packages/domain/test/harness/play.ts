@@ -89,23 +89,14 @@ export function demandFor(
 }
 
 /** Whether the station holds the inputs of one cycle of a blueprint. */
-export function canRunCycle(station: StationState, blueprint: FactoryBlueprint): boolean {
+function canRunCycle(station: StationState, blueprint: FactoryBlueprint): boolean {
   return blueprint.inputs.every(
     (input) => (station.inventory.get(input.resourceKey) ?? 0) >= input.amount,
   )
 }
 
-/** How many cycles of a blueprint the station's inventory pays for. */
-export function runnableCycles(station: StationState, blueprint: FactoryBlueprint): number {
-  return Math.min(
-    ...blueprint.inputs.map((input) =>
-      Math.floor((station.inventory.get(input.resourceKey) ?? 0) / input.amount),
-    ),
-  )
-}
-
 /** The blueprints a built factory of the station can run at its level, in config order. */
-export function blueprintsOf(
+function blueprintsOf(
   rules: HarnessRules,
   station: StationState,
   buildingType: string,
@@ -126,7 +117,7 @@ export function blueprintsOf(
  *
  * @returns The blueprint, or `null` when no runnable blueprint makes anything lacking.
  */
-export function blueprintForDemand(
+function blueprintForDemand(
   rules: HarnessRules,
   station: StationState,
   buildingType: string,
@@ -180,7 +171,7 @@ export function steerFactory(
 }
 
 /** The asteroid templates whose nearest asteroid lies within the station's scan range. */
-export function reachableAsteroids(rules: HarnessRules, station: StationState): HarnessAsteroid[] {
+function reachableAsteroids(rules: HarnessRules, station: StationState): HarnessAsteroid[] {
   const area = stationScanArea(station, rules.scenario.scanner)
   if (area === null) {
     return []
@@ -189,11 +180,7 @@ export function reachableAsteroids(rules: HarnessRules, station: StationState): 
 }
 
 /** The units of each raw resource in one full rig load that a station brings from an asteroid. */
-export function loadOf(
-  rules: HarnessRules,
-  station: StationState,
-  asteroid: HarnessAsteroid,
-): Units {
+function loadOf(rules: HarnessRules, station: StationState, asteroid: HarnessAsteroid): Units {
   const cargo = rigCargoUnits(station, rules.scenario.docks)
   return new Map(
     [...asteroid.composition].map(([resourceId, share]) => [resourceId, share * cargo]),
@@ -204,7 +191,7 @@ export function loadOf(
  * The cargo the station's rigs bring home: for every rig away, the units it holds on its asteroid
  * split by the template's composition. It is an estimate, as the cargo split rounds.
  */
-export function incomingCargo(rules: HarnessRules, station: StationState): Units {
+function incomingCargo(rules: HarnessRules, station: StationState): Units {
   const incoming = new Map<string, number>()
   for (const operation of station.miningOperations) {
     if (!isMiningOperationActive(operation)) {
@@ -318,12 +305,7 @@ export function launchFreeRigs(
  * The best bid for a resource now among the hubs that have room for `units` more of it, zero when
  * none has.
  */
-export function bestBid(
-  world: EconomyWorld,
-  at: number,
-  resourceId: string,
-  units: number,
-): number {
+function bestBid(world: EconomyWorld, at: number, resourceId: string, units: number): number {
   let best = 0
   for (const hub of world.rules.hubs) {
     const parameters = hub.commodities.get(resourceId)
@@ -344,7 +326,7 @@ export function bestBid(
  *
  * @returns The hub id, or `null` when no hub takes it.
  */
-export function bestBidHub(world: EconomyWorld, at: number, resourceId: string): string | null {
+function bestBidHub(world: EconomyWorld, at: number, resourceId: string): string | null {
   let best: string | null = null
   let bestBid = 0
   for (const hub of world.rules.hubs) {
@@ -458,7 +440,7 @@ export function sellToBestHubs(
 }
 
 /** The reference value of some units. */
-export function valueOf(rules: HarnessRules, units: ReadonlyMap<string, number>): number {
+function valueOf(rules: HarnessRules, units: ReadonlyMap<string, number>): number {
   let value = 0
   for (const [resourceId, held] of units) {
     value += held * (rules.referenceValues.get(resourceId) ?? 0)

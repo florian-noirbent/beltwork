@@ -15,7 +15,7 @@ import { idSchema, reportDuplicates, textSchema } from './common.js'
  */
 
 /** A mining rig reached its asteroid: the journal entry `station.mining.rig.arrived.v1`. */
-export const rigReachesAsteroidGoalSchema = z.strictObject({
+const rigReachesAsteroidGoalSchema = z.strictObject({
   kind: z.literal('rig_reaches_asteroid'),
 })
 
@@ -24,7 +24,7 @@ export const rigReachesAsteroidGoalSchema = z.strictObject({
  * `station.building.construction.completed.v1`. A reference rule keeps this off the startup
  * buildings of `new-station.json`, which a station never constructs.
  */
-export const buildingBuiltGoalSchema = z.strictObject({
+const buildingBuiltGoalSchema = z.strictObject({
   kind: z.literal('building_built'),
   /** Building id from `buildings.json`. */
   building_id: idSchema,
@@ -34,7 +34,7 @@ export const buildingBuiltGoalSchema = z.strictObject({
  * A building finished an upgrade to `level` or higher: the journal entry
  * `station.building.upgrade.finalize.v1`. Without `building_id`, any building counts.
  */
-export const buildingUpgradedGoalSchema = z.strictObject({
+const buildingUpgradedGoalSchema = z.strictObject({
   kind: z.literal('building_upgraded'),
   /** Building id from `buildings.json`. Optional: any building when absent. */
   building_id: idSchema.optional(),
@@ -47,7 +47,7 @@ export const buildingUpgradedGoalSchema = z.strictObject({
  * `station.factory.batch.finished.v1`. A continuous job writes no such entry, so the hint of the
  * objective tells the player to run a batch.
  */
-export const factoryBatchFinishedGoalSchema = z.strictObject({
+const factoryBatchFinishedGoalSchema = z.strictObject({
   kind: z.literal('factory_batch_finished'),
   /** Blueprint id from `blueprints.json`. */
   blueprint_id: idSchema,
@@ -58,12 +58,12 @@ export const factoryBatchFinishedGoalSchema = z.strictObject({
  * `station.trade.trip.arrived.v1` with more than zero credits released. A trip that only buys
  * releases nothing, so it does not count.
  */
-export const hubSaleGoalSchema = z.strictObject({
+const hubSaleGoalSchema = z.strictObject({
   kind: z.literal('hub_sale'),
 })
 
 /** What completes an objective. Each kind names one journal event type and how to match it. */
-export const objectiveGoalSchema = z.discriminatedUnion('kind', [
+const objectiveGoalSchema = z.discriminatedUnion('kind', [
   rigReachesAsteroidGoalSchema,
   buildingBuiltGoalSchema,
   buildingUpgradedGoalSchema,
@@ -85,7 +85,7 @@ const objectiveTextSchema = textSchema.refine(
 )
 
 /** One objective of the guided first session. */
-export const objectiveDefinitionSchema = z.strictObject({
+const objectiveDefinitionSchema = z.strictObject({
   /** Stable id: the web client and the API key the objective by it. */
   id: idSchema,
   /** What the player should do, in a few words. */
@@ -109,12 +109,5 @@ export const objectivesConfigSchema = z
       'objective id',
     )
   })
-
-export type RigReachesAsteroidGoal = z.infer<typeof rigReachesAsteroidGoalSchema>
-export type BuildingBuiltGoal = z.infer<typeof buildingBuiltGoalSchema>
-export type BuildingUpgradedGoal = z.infer<typeof buildingUpgradedGoalSchema>
-export type FactoryBatchFinishedGoal = z.infer<typeof factoryBatchFinishedGoalSchema>
-export type HubSaleGoal = z.infer<typeof hubSaleGoalSchema>
 export type ObjectiveGoal = z.infer<typeof objectiveGoalSchema>
 export type ObjectiveDefinition = z.infer<typeof objectiveDefinitionSchema>
-export type ObjectivesConfig = z.infer<typeof objectivesConfigSchema>

@@ -47,9 +47,9 @@ export const allowAllChatModerator: ChatModerator = {
 }
 
 /** The probability, from 0 to 1, that a message has each problem of `QUESTIONS`. */
-export type ChatAssessment = Record<keyof typeof QUESTIONS, number>
+type ChatAssessment = Record<keyof typeof QUESTIONS, number>
 
-export type JevChatModeratorOptions = {
+type JevChatModeratorOptions = {
   apiKey: string
   /** Root of the API that serves Jev, without `/v1/systemone`. */
   baseUrl: string

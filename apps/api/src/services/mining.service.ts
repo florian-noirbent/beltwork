@@ -31,12 +31,6 @@ import { readStationSnapshot } from './station.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 import type { AppServices } from '../types/api.js'
 
-export {
-  STATION_MINING_COMPLETED_EVENT_TYPE,
-  STATION_MINING_RIG_ARRIVED_EVENT_TYPE,
-  STATION_MINING_RIG_RETURNED_EVENT_TYPE,
-} from '../infra/mining-operations.js'
-
 /**
  * Time after its launch within which a recalled rig is home at once, with nothing mined
  * (`recallMiningOperation` of `@beltwork/domain`).
@@ -44,7 +38,7 @@ export {
 export const IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS = 10_000
 
 /** Failure of a mining command, answered by the error handler with its code. */
-export class MiningOperationError extends ApiError<
+class MiningOperationError extends ApiError<
   | 'station_not_found'
   | 'asteroid_not_found'
   | 'scan_required'

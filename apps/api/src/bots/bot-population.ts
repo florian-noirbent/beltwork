@@ -15,7 +15,7 @@ export type PopulationState = {
 }
 
 /** What one run of the population loop does. */
-export type PopulationPlan = {
+type PopulationPlan = {
   /** How many active bots the world needs now. */
   readonly target: number
   readonly create: number

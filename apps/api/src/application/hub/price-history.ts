@@ -20,7 +20,7 @@ import { tradedHubCommodities, type HubsConfig } from './hub-commodities.js'
  */
 
 /** The time span of a price history. */
-export interface PriceHistoryWindow {
+interface PriceHistoryWindow {
   readonly from: Date
   readonly to: Date
   /** Width of the buckets, in milliseconds. */
@@ -107,14 +107,14 @@ export function priceHistoryPoints(
 }
 
 /** What `readHubPriceHistory` needs: a transaction runner and the two hub ports. */
-export type ReadHubPriceHistoryDeps<TTx> = {
+type ReadHubPriceHistoryDeps<TTx> = {
   readonly transactions: Transactions<TTx>
   readonly hubRepository: HubRepository<TTx>
   readonly hubPriceHistory: HubPriceHistory<TTx>
 }
 
 /** Which history to read. */
-export type ReadHubPriceHistoryInput = {
+type ReadHubPriceHistoryInput = {
   /** `gameconfig/hubs.json`: which hubs exist and which commodities each trades. */
   readonly hubs: HubsConfig
   readonly hubId: string

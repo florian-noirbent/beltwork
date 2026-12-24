@@ -42,14 +42,14 @@ import { add, type EconomyWorld, type Units } from './world.js'
  */
 
 /** What a bot does in the economy. */
-export type BotRole = 'miner' | 'refiner' | 'hauler' | 'dumper' | 'contractor' | 'latecomer'
+type BotRole = 'miner' | 'refiner' | 'hauler' | 'dumper' | 'contractor' | 'latecomer'
 
 /**
  * When a delivering bot sends its goods to the cycler: as soon as it has a full freighter (or the
  * goods that fill what the contracts still take), or from the cycler's closest approach to its
  * station on.
  */
-export type DeliveryTiming = 'full_freighter' | 'closest_approach'
+type DeliveryTiming = 'full_freighter' | 'closest_approach'
 
 /** A bot of a run: who it is, where its station stands and how developed it is when it joins. */
 export interface BotProfile {
@@ -87,7 +87,7 @@ export interface BotProfile {
 export type DeliveryPolicy = 'compete' | 'hold_back'
 
 /** One act of a bot. */
-export interface BotTurn {
+interface BotTurn {
   readonly world: EconomyWorld
   readonly botId: string
   readonly at: number
@@ -517,7 +517,7 @@ function deliver(profile: BotProfile, turn: BotTurn): void {
  * the reward by the demand over the units delivered, up to that step. At the top of the range it
  * fills the contract, but only after the target time, so the reward stays there.
  */
-export function deliverableUnits(
+function deliverableUnits(
   contract: HarnessContract,
   week: HarnessWeek,
   at: number,

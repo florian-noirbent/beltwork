@@ -87,7 +87,6 @@ describe('map routes', () => {
           x: 100,
           y: 200,
           remainingUnits: 1234,
-          seed: 'seed-a',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -99,7 +98,6 @@ describe('map routes', () => {
           x: 300,
           y: 400,
           remainingUnits: 2222,
-          seed: 'seed-b',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })
@@ -109,7 +107,6 @@ describe('map routes', () => {
         x: 500,
         y: 600,
         remainingUnits: 0,
-        seed: 'seed-c',
         isDepleted: true,
       })
 
@@ -281,10 +278,10 @@ describe('map routes', () => {
       await db.insert(stations).values({ playerId: otherPlayer.id, x: -1050, y: 75 })
 
       const asteroidValues = [
-        { x: -1050, y: 75, seed: 'corner' },
-        { x: -1000, y: 0, seed: 'inside' },
-        { x: -949, y: 0, seed: 'outside-x' },
-        { x: -1000, y: -1, seed: 'outside-y' },
+        { x: -1050, y: 75 },
+        { x: -1000, y: 0 },
+        { x: -949, y: 0 },
+        { x: -1000, y: -1 },
       ]
       await db.insert(asteroid).values(
         asteroidValues.map((value) => ({
@@ -399,7 +396,6 @@ describe('map routes', () => {
           x: x + 12,
           y: y + 34,
           remainingUnits: 333,
-          seed: 'scan-seed',
           isDepleted: false,
         })
         .returning({ id: asteroid.id })

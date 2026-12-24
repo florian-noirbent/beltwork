@@ -9,7 +9,7 @@ import type { DomainEventHandlerDefinition } from '../types.js'
 const chatCleanupPayloadSchema = z.object({})
 
 /** Payload of `world.chat_messages.cleanup.v1`, which carries nothing. */
-export type ChatCleanupPayload = Record<string, never>
+type ChatCleanupPayload = Record<string, never>
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
@@ -37,7 +37,6 @@ export const chatCleanupEventHandler: DomainEventHandlerDefinition<
       .update(domainEvents)
       .set({
         dueAt: nextDueAt,
-        processedAt: null,
         attempts: 0,
         lastError: null,
         nextAttemptAt: null,

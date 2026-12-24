@@ -64,7 +64,7 @@ export function journalEntryMatchOfGoal(goal: DeepReadonly<ObjectiveGoal>): Jour
 }
 
 /** What `readObjectiveProgress` needs. */
-export interface ObjectiveProgressDeps {
+interface ObjectiveProgressDeps {
   readonly journal: ObjectiveJournalReader
   /** The objectives of `gameconfig/objectives.json`, in the order of the file. */
   readonly objectives: DeepReadonly<ObjectiveDefinition[]>

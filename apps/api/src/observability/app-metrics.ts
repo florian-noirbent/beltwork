@@ -6,19 +6,19 @@ import { MetricsRegistry, type CollectorErrorListener } from './metrics-registry
  * Upper bounds, in seconds, of the duration histograms (HTTP requests, event handlers, station
  * settles).
  */
-export const DURATION_BUCKETS_SECONDS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
+const DURATION_BUCKETS_SECONDS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
 
 /** Upper bounds, in seconds, of the event start lag histogram: from 100 ms to one hour. */
-export const LAG_BUCKETS_SECONDS = [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 300, 900, 3600]
+const LAG_BUCKETS_SECONDS = [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 300, 900, 3600]
 
 /** The connection counts of a `pg` pool that the pool gauge reads. */
-export type PoolStats = {
+type PoolStats = {
   readonly totalCount: number
   readonly idleCount: number
   readonly waitingCount: number
 }
 
-export type AppMetricsOptions = {
+type AppMetricsOptions = {
   /** Pool whose connections `beltwork_db_pool_connections` counts. Left out, no pool gauge. */
   pool?: PoolStats
   /** Called when a collector fails, to log it. */

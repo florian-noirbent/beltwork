@@ -9,7 +9,6 @@ import {
 import {
   GAME_CONFIG_FILES,
   GameConfigError,
-  type AsteroidComposition,
   type DeepReadonly,
   type GameCatalog,
   type LevelScaling,
@@ -133,7 +132,7 @@ export function miningDockRigConfig(catalog: GameCatalog): MiningDockRigConfig {
 }
 
 /** What the built mining docks of a station give its mining, at their level. */
-export type MiningDocksCapacity = {
+type MiningDocksCapacity = {
   /** Rigs the station can have out at once (`miningRigCapacityForLevel`). */
   readonly rigSlots: number
   /** The docks' mining rate multiplier (`miningRateMultiplierForLevel`). */
@@ -177,18 +176,4 @@ export function asteroidYieldMultiplierForTemplate(
   templateId: string,
 ): number | null {
   return catalog.asteroidTemplatesById.get(templateId)?.yield_multiplier ?? null
-}
-
-/**
- * Looks up the composition of an asteroid template.
- *
- * @param catalog Validated game catalog.
- * @param templateId Template id stored on the asteroid row.
- * @returns Resource fractions, or `undefined` for a template that is not in the config.
- */
-export function asteroidCompositionForTemplate(
-  catalog: GameCatalog,
-  templateId: string,
-): DeepReadonly<AsteroidComposition> | undefined {
-  return catalog.asteroidTemplatesById.get(templateId)?.composition
 }

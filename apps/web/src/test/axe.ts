@@ -23,7 +23,7 @@ const RULES_OFF_IN_JSDOM: RunOptions['rules'] = {
  * @param container The element to check, usually the `container` that `render` returns.
  * @returns One line per violated rule, empty when there is none.
  */
-export async function axeViolations(container: Element): Promise<string[]> {
+async function axeViolations(container: Element): Promise<string[]> {
   const results = await axe.run(container, {
     rules: RULES_OFF_IN_JSDOM,
     resultTypes: ['violations'],

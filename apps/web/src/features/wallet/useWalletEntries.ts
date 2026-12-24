@@ -3,7 +3,7 @@ import { fetchWalletEntries } from './api'
 import type { WalletEntryRow } from './walletModels'
 
 /** What the ledger list holds. */
-export type WalletEntries = {
+type WalletEntries = {
   /**
    * `loading` until the first page answers, `ready` once it has, `no_wallet` for a player created
    * before the ledger, and `error` when the first page failed.

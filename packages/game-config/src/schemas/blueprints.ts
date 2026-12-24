@@ -12,12 +12,12 @@ import {
 } from './common.js'
 
 /** One input or output line of a blueprint. */
-export const blueprintItemSchema = z.strictObject({
+const blueprintItemSchema = z.strictObject({
   resource_id: idSchema,
   amount: positiveIntSchema,
 })
 
-export const blueprintDefinitionSchema = z.strictObject({
+const blueprintDefinitionSchema = z.strictObject({
   id: idSchema,
   name: textSchema,
   ...iconFieldsShape,
@@ -39,13 +39,13 @@ export const blueprintDefinitionSchema = z.strictObject({
  * Largest value of a PostgreSQL `integer` (`int4`), the type of the cycle counts of
  * `factory_jobs` (`target_cycles`, `cycles_completed`).
  */
-export const MAX_INT4 = 2_147_483_647
+const MAX_INT4 = 2_147_483_647
 
 /**
  * Production rules that apply to every blueprint (ADR-0006). The player chooses continuous or
  * batch mode when starting a job, so a blueprint has no mode of its own.
  */
-export const blueprintGlobalRulesSchema = z.strictObject({
+const blueprintGlobalRulesSchema = z.strictObject({
   /** Building `level_scaling` stat that shortens a cycle. Every factory building scales it. */
   speed_scaling_stat: idSchema,
   /**
@@ -88,8 +88,4 @@ export const blueprintsConfigSchema = z
       }
     })
   })
-
-export type BlueprintItem = z.infer<typeof blueprintItemSchema>
 export type BlueprintDefinition = z.infer<typeof blueprintDefinitionSchema>
-export type BlueprintGlobalRules = z.infer<typeof blueprintGlobalRulesSchema>
-export type BlueprintsConfig = z.infer<typeof blueprintsConfigSchema>

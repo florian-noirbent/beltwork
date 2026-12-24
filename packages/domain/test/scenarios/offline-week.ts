@@ -24,13 +24,13 @@ import { scenarioRules } from './first-hour.js'
  */
 
 /** How long the player stays away. */
-export const OFFLINE_MS = 7 * 24 * 3_600_000
+const OFFLINE_MS = 7 * 24 * 3_600_000
 
 /** The blueprint of the continuous job the player leaves running: the first one of the refinery. */
 export const OFFLINE_BLUEPRINT = 'refine_metal_plates'
 
 /** How the offline week went. */
-export interface OfflineWeekResult {
+interface OfflineWeekResult {
   /** The station at the end of the first session, before the job. */
   readonly session: StationState
   /** The station when the player leaves, its job just started. */

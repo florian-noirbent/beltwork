@@ -40,7 +40,7 @@ import { isApiError } from '../errors/api-error.js'
  */
 
 /** Status and body of an error response. */
-export type ErrorResponse = {
+type ErrorResponse = {
   status: ApiErrorStatus
   body: ApiErrorResponse
 }
@@ -60,10 +60,10 @@ function errorResponse(code: ApiErrorCode, details?: ApiErrorDetail[]): ErrorRes
 }
 
 /** Response to an unexpected error. */
-export const INTERNAL_ERROR_RESPONSE = errorResponse('internal_error')
+const INTERNAL_ERROR_RESPONSE = errorResponse('internal_error')
 
 /** Response to a request no route matches. */
-export const NOT_FOUND_RESPONSE = errorResponse('not_found')
+const NOT_FOUND_RESPONSE = errorResponse('not_found')
 
 /** Content type of every error response. */
 const JSON_CONTENT_TYPE = 'application/json; charset=utf-8'

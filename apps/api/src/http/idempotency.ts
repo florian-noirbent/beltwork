@@ -33,7 +33,7 @@ export type IdempotencyInput<Route extends RouteContract> = Route extends {
   : undefined
 
 /** Result of reading the key of a request. */
-export type IdempotencyKeyParseResult =
+type IdempotencyKeyParseResult =
   { success: true; key: string | null } | { success: false; details: ApiErrorDetail[] }
 
 /**

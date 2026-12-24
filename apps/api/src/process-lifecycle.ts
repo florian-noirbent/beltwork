@@ -6,10 +6,10 @@ import type { AppLogger } from './types/api.js'
  * The long-running processes of the API workspace: the HTTP API (`index.ts`), the worker
  * (`worker.ts`) and the bots (`bots.ts`). The name starts their boot error message.
  */
-export type ProcessName = 'API' | 'Worker' | 'Bots'
+type ProcessName = 'API' | 'Worker' | 'Bots'
 
 /** Signals that start a graceful shutdown: `docker stop` sends SIGTERM, Ctrl+C sends SIGINT. */
-export const SHUTDOWN_SIGNALS = ['SIGTERM', 'SIGINT'] as const
+const SHUTDOWN_SIGNALS = ['SIGTERM', 'SIGINT'] as const
 
 export type ShutdownSignal = (typeof SHUTDOWN_SIGNALS)[number]
 

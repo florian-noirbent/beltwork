@@ -18,7 +18,7 @@ const asteroidBeltTopUpPayloadSchema = z.discriminatedUnion('trigger', [
 ])
 
 /** Payload of `world.asteroid_belt.top_up.v1`. */
-export type AsteroidBeltTopUpPayload = z.infer<typeof asteroidBeltTopUpPayloadSchema>
+type AsteroidBeltTopUpPayload = z.infer<typeof asteroidBeltTopUpPayloadSchema>
 
 /**
  * Handler of `world.asteroid_belt.top_up.v1`, a world-scoped event: it holds no station lock and
@@ -55,7 +55,6 @@ export const asteroidBeltTopUpEventHandler: DomainEventHandlerDefinition<
         .update(domainEvents)
         .set({
           dueAt: nextDueAt,
-          processedAt: null,
           attempts: 0,
           lastError: null,
           nextAttemptAt: null,

@@ -33,7 +33,7 @@ type DomainEventsAgentOptions = {
  * database, where a running agent finds them on its next poll. Calling it again returns the same
  * promise.
  */
-export type StopDomainEventsAgent = () => Promise<void>
+type StopDomainEventsAgent = () => Promise<void>
 
 /**
  * Starts the domain event agent, in the calling process (the worker, or the API when

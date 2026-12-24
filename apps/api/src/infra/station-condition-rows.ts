@@ -9,7 +9,7 @@ import type { stationConditions } from '../db/schema.js'
 type StationConditionRow = typeof stationConditions.$inferSelect
 
 /** The columns of a `station_conditions` row that store a record, without its keys. */
-export type StationConditionColumns = Pick<
+type StationConditionColumns = Pick<
   StationConditionRow,
   | 'kind'
   | 'buildingId'

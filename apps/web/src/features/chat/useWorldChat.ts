@@ -9,7 +9,7 @@ import { createChatLog } from './chatLog'
  * Milliseconds between two polls of the chat while the page is visible and the live update stream
  * is not open. A transport setting of the client, not a game rule.
  */
-export const CHAT_POLL_MS = 10_000
+const CHAT_POLL_MS = 10_000
 
 /** The world chat as the shell shows it. */
 export type WorldChatFeed = {

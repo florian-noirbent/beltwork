@@ -24,7 +24,7 @@ import { ApiError } from '../../errors/api-error.js'
  */
 
 /** A code of the trade routes that is sent without `details`. */
-export type PlainTradeErrorCode =
+type PlainTradeErrorCode =
   | 'station_not_found'
   | 'hub_not_found'
   | 'wallet_not_found'

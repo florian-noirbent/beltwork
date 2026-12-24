@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { idSchema, nonNegativeIntSchema, positiveIntSchema, reportDuplicates } from './common.js'
 
 /** One line of the starting inventory. */
-export const startupResourceSchema = z.strictObject({
+const startupResourceSchema = z.strictObject({
   resource_key: idSchema,
   amount: nonNegativeIntSchema,
 })
@@ -14,7 +14,7 @@ export const startupResourceSchema = z.strictObject({
  * that `slot_index` is one of the station's slots, whose count is part of the HTTP contract
  * (`STATION_SLOT_COUNT`), not of the config.
  */
-export const startupBuildingSchema = z.strictObject({
+const startupBuildingSchema = z.strictObject({
   building_id: idSchema,
   slot_index: positiveIntSchema,
   level: positiveIntSchema,
@@ -52,7 +52,3 @@ export const newStationConfigSchema = z
       'resource key',
     )
   })
-
-export type StartupBuilding = z.infer<typeof startupBuildingSchema>
-export type StartupResource = z.infer<typeof startupResourceSchema>
-export type NewStationConfig = z.infer<typeof newStationConfigSchema>

@@ -12,7 +12,7 @@ import { sendErrorCode } from './error-handler.js'
 import { requestRouteKey, routeKey } from './route-keys.js'
 
 /** The size of one rate-limit budget, per client. */
-export type RateLimitBudgetSettings = {
+type RateLimitBudgetSettings = {
   /** Requests one client (IP address) may send to the routes of the budget per window. */
   max: number
   /** Length of the window, in milliseconds. */
@@ -20,7 +20,7 @@ export type RateLimitBudgetSettings = {
 }
 
 /** The budgets of the rate limit, and the routes that draw on each. */
-export type RateLimitSettings = {
+type RateLimitSettings = {
   /** The size of every budget of `RATE_LIMIT_BUDGETS`. */
   budgets: Readonly<Record<RateLimitBudget, RateLimitBudgetSettings>>
   /** The budget of each limited route, by route key. Defaults to `rateLimitedRoutes()`. */

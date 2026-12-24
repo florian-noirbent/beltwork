@@ -14,7 +14,7 @@ import { stationEventScope } from '../services/domain-events/event-scope.js'
  * `domain_events_idempotency_key_unique_idx` keeps it to one. No other index is needed.
  *
  * `schedule` with an instant is one statement, `INSERT ... ON CONFLICT (idempotency_key) DO
- * UPDATE`: the update sets `due_at` and puts `processed_at`, `attempts`, `last_error`,
+ * UPDATE`: the update sets `due_at` and puts `attempts`, `last_error`,
  * `next_attempt_at` and `failed_at` back to their defaults. Its `WHERE` skips the update when the
  * row already has exactly those values, so a settle that does not move the wake writes nothing.
  * PostgreSQL still locks the row in that case, which is the second lock of the order of ADR-0003,
@@ -50,14 +50,12 @@ export class DrizzleStationWakeSchedule implements StationWakeSchedule<Tx> {
         target: domainEvents.idempotencyKey,
         set: {
           dueAt: due,
-          processedAt: null,
           attempts: 0,
           lastError: null,
           nextAttemptAt: null,
           failedAt: null,
         },
         setWhere: sql`${domainEvents.dueAt} is distinct from excluded.due_at
-          or ${domainEvents.processedAt} is not null
           or ${domainEvents.attempts} <> 0
           or ${domainEvents.lastError} is not null
           or ${domainEvents.nextAttemptAt} is not null
