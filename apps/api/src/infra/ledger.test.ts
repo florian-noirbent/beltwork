@@ -433,8 +433,8 @@ describe.runIf(runDbTests)('DrizzleLedger', () => {
       holder.catch((error: unknown) => posted.reject(error))
       const holderPid = await posted.promise
 
-      // The second lists them the other way round. It must wait for the low account, the first in
-      // ascending order, and hold no lock on the high one meanwhile.
+      // It must wait for the low account, the first in ascending order, and hold no lock on the
+      // high one meanwhile.
       const waiter = post(delivery(second.transit.id, [low, high]))
       const [waiterPid] = await waitUntilBlockedBy(holderPid)
       const tupleLocks = await pool.query<{ page: number; tuple: number }>(

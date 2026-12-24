@@ -10,7 +10,7 @@ function distanceSq(a: Point, b: Point): number {
   return (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 }
 
-/** The smallest squared distance from the origin to a valid position, by trying every position. */
+/** By trying every position. */
 function bruteForceDistanceSq(origin: Point, rules: readonly DistanceRule[]): number | null {
   let best: number | null = null
   for (let x = bounds.minX; x <= bounds.maxX; x += 1) {

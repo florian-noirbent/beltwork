@@ -8,29 +8,16 @@ import type {
 import type { QuantityLimitCode } from '../../features/market/tradeErrors'
 import { formatDurationMs, formatUnits } from './marketFormat'
 
-/** Texts of the market page that depend on its data. */
-
 const HUB_OPERATOR_NAMES: Readonly<Record<HubOperator, string>> = {
   mars: 'Mars',
   moon: 'Moon',
 }
 
-/**
- * The name of who runs a hub.
- *
- * @param operator The operator of the hub.
- * @returns `Mars` or `Moon`.
- */
 export function hubOperatorName(operator: HubOperator): string {
   return HUB_OPERATOR_NAMES[operator]
 }
 
-/**
- * Why the hub buys none of a commodity: it never buys it, or its stock is full.
- *
- * @param commodity The commodity.
- * @returns The mark, or `null` when the hub buys it.
- */
+/** It never buys the commodity, or its stock is full. */
 export function notBoughtMark(commodity: MarketCommodity): string | null {
   if (!commodity.hubBuys) {
     return 'Not bought here'
@@ -38,25 +25,12 @@ export function notBoughtMark(commodity: MarketCommodity): string | null {
   return commodity.maxSaleUnits === 0 ? 'Stock full: not buying' : null
 }
 
-/**
- * Why the hub sells none of a commodity: its stock is empty.
- *
- * @param commodity The commodity.
- * @returns The mark, or `null` when the hub sells it.
- */
+/** Its stock is empty. */
 export function notSoldMark(commodity: MarketCommodity): string | null {
   return commodity.maxPurchaseUnits === 0 ? 'Stock empty: not selling' : null
 }
 
-/**
- * Why a line does not fit, and the largest quantity that does: the text beside a line that a
- * quantity cap refused. The only cap is the hub's stock limits: the player waits for the stock to
- * move (ADR-0013).
- *
- * @param cap The cap that refused the line: the code of the refusal.
- * @param maxQuantity The largest quantity the cap allows, which may be zero.
- * @returns The text to show.
- */
+/** With the largest quantity that fits. */
 export function quantityLimitMessage(cap: QuantityLimitCode, maxQuantity: number): string {
   switch (cap) {
     case 'hub_stock_limit':
@@ -84,31 +58,19 @@ const ERROR_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   trip_mixed_destination: 'A trip goes to a hub or to the cycler, never both.',
   wallet_not_found: 'Your account has no wallet.',
   // The same confirmation sent again with other limits, after a commit whose answer was lost: the
-  // API ran the first one (docs/route.md, section 1.10).
+  // API ran the first one (`docs/route.md`, section 1.10).
   idempotency_key_reused:
     'This trip was already sent with other limits. Check your trips before you send it again.',
 }
 
-/**
- * The message of a failed quote or commit.
- *
- * @param error Anything caught from the request.
- * @returns The text to show.
- */
 export function tradeErrorMessage(error: unknown): string {
   const code = apiErrorCodeOf(error)
   return (code === null ? undefined : ERROR_MESSAGES[code]) ?? 'The request failed. Try again.'
 }
 
-/** The name of the destination of a delivery trip (ADR-0011). */
+/** The destination of a delivery trip. */
 export const CYCLER_NAME = 'Aldrin Cycler'
 
-/**
- * The verb of a committed trip line.
- *
- * @param side The side of the line.
- * @returns `Sold`, `Bought` or `Delivered`.
- */
 export function tripLineVerb(side: MarketTripLine['side']): string {
   switch (side) {
     case 'sale':
@@ -121,12 +83,8 @@ export function tripLineVerb(side: MarketTripLine['side']): string {
 }
 
 /**
- * Where a trip is at a time, from its fixed times: the phase the API gave may be older than the
- * countdown, and is only used once the trip is completed.
- *
- * @param trip The trip.
- * @param nowMs The time shown.
- * @returns The text of its state.
+ * From the trip's fixed times: the phase the API gave may be older than the countdown, and is only
+ * used once the trip is completed.
  */
 export function tripCountdownText(trip: MarketTrip, nowMs: number): string {
   if (trip.phase === 'completed') {

@@ -15,7 +15,7 @@ import {
   valueErrorBound,
 } from './pricing.js'
 
-/** The worked example of the hub market design (roadmap section 12, point 2). */
+/** The worked example of the hub market design. */
 const EXAMPLE: HubCommodityParameters = {
   targetStock: 10_000,
   maxStock: 20_000,

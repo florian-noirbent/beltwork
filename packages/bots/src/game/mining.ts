@@ -16,21 +16,17 @@ import { availableUnits, storageShare, type GameView } from './view.js'
 
 const MINUTE_MS = 60_000
 
-/** An asteroid the bot has scanned. */
 type ScannedAsteroid = Extract<MapAsteroid, { readonly is_scanned: true }>
 
-/** A rig trip a bot could start now, with what it brings home. */
 interface MiningOption {
   readonly asteroid: ScannedAsteroid
   readonly trip: MiningTripPreview
 }
 
-/** The asteroid chosen for a rig, and why. */
 export interface MiningChoice extends MiningOption {
   readonly reason: string
 }
 
-/** Every trip that a rig launched now can make: the scanned asteroids in range with units left. */
 export function miningOptions(view: GameView): MiningOption[] {
   const { mining_rig: rig, docks_mining_rate_units_per_min: rate } = view.station
   if (rig === null || rate === null) {
@@ -52,7 +48,6 @@ export function miningOptions(view: GameView): MiningOption[] {
   })
 }
 
-/** The asteroids in range that the bot has never scanned, the nearest first. */
 export function asteroidsToScan(view: GameView, limit: number): MapAsteroid[] {
   return view.map.asteroids
     .filter((asteroid) => !asteroid.is_scanned && asteroid.in_scan_range)
@@ -60,19 +55,18 @@ export function asteroidsToScan(view: GameView, limit: number): MapAsteroid[] {
     .slice(0, limit)
 }
 
-/** Whether what the bot knows of an asteroid is too old to send a rig on it. */
 export function isScanOld(asteroid: ScannedAsteroid, view: GameView, rules: GameRules): boolean {
   return view.at - Date.parse(asteroid.scanned_at) > rules.play.scan_refresh_minutes * MINUTE_MS
 }
 
-/** Whether the station holds, or awaits, less water than its reserve. */
+/** Units on their way count as held. */
 function lacksWater(view: GameView, profile: BotProfileConfig): boolean {
   return unitsOf(availableUnits(view), WATER) < profile.water_reserve_units
 }
 
 /**
- * Whether a bot sends its rigs out: while its storage is below the share of its profile, and above
- * it only for water. A full storage refuses launches, so a sensible player keeps room.
+ * Above the storage share of its profile, a bot mines only for water, since a full storage refuses
+ * launches.
  */
 export function mayMine(view: GameView, profile: BotProfileConfig): boolean {
   return (
@@ -81,12 +75,8 @@ export function mayMine(view: GameView, profile: BotProfileConfig): boolean {
 }
 
 /**
- * The asteroid for the next rig. The first of these that any asteroid serves decides: water below
- * the reserve, what the station lacks, the resources of the strategy, and the load that the hubs
- * pay the most for. Asteroids compare by the value per minute of the trip.
- *
- * @param demand What the station lacks (`demandFor`).
- * @returns The choice, or `null` when no asteroid in range is worth a trip.
+ * The first of these that any asteroid serves decides: water below the reserve, what the station
+ * lacks, the resources of the strategy, and the load that the hubs pay the most for.
  */
 export function asteroidFor(
   view: GameView,
@@ -149,12 +139,7 @@ function loadValue(
   return value
 }
 
-/**
- * How long the station's rigs need to bring units of a resource, all of them on the asteroid that
- * brings it fastest.
- *
- * @returns Milliseconds, `Infinity` when no asteroid in range holds the resource.
- */
+/** With all rigs on the asteroid that brings the resource fastest. */
 export function miningMs(view: GameView, resource: string, units: number): number {
   const rigs = Math.max(1, view.station.mining_rig_capacity)
   return Math.min(

@@ -8,7 +8,7 @@ import {
   type ContinuousStock,
 } from './quantity.js'
 
-/** Reactor water: 0.05 units per second, which is 50 thousandths per second (ADR-0007). */
+/** 0.05 units per second (ADR-0007). */
 const REACTOR_RATE = 50
 
 describe('consumeContinuously properties', () => {

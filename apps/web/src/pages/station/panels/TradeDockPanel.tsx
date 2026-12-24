@@ -7,14 +7,7 @@ import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
 import { ErrorState, LoadingState } from '../../../components/feedback/StateMessages'
 
-/**
- * Panel of the Trade Dock, the station building that trades with the NPC hubs (decision D22): the
- * commission its level sets, its freighters away out of how many, the cargo of one leg, the
- * station's trips with their countdowns (`TripList` of the market page) and a link to the market.
- * The figures are those of the API (`trade_dock` of `GET /v1/hubs`), loaded by `useMarketFeed`
- * when the panel opens. A Trade Dock under construction
- * does not trade yet.
- */
+/** A Trade Dock under construction does not trade yet. */
 export function TradeDockPanel({ data, context }: BuildingPanelProps) {
   return (
     <BuildingPanelShell data={data} context={context}>
@@ -23,7 +16,6 @@ export function TradeDockPanel({ data, context }: BuildingPanelProps) {
   )
 }
 
-/** The figures and trips of the Trade Dock, with their loading and error states. */
 function TradeDockFigures() {
   const feed = useMarketFeed()
 

@@ -25,16 +25,7 @@ import {
   unvalidatedJsonResponse,
 } from './test/fixtures/apiResponses'
 
-/**
- * Covers login/station routing and session flow behavior.
- */
 describe('Login page', () => {
-  /**
-   * Renders the app at a specific browser path for route assertions.
-   *
-   * @param path Initial browser pathname to test.
-   * @returns Testing Library render result.
-   */
   function renderAppAt(path: string) {
     window.history.replaceState(null, '', path)
     return render(
@@ -48,7 +39,7 @@ describe('Login page', () => {
   let journalCallCount = 0
   let bootstrapBody: unknown = null
   let catalogFailuresLeft = 0
-  /** The level of the station's Trade Dock, or `null` for a station without one. */
+  /** `null` for a station without one. */
   let tradeDockLevel: number | null = null
   /** The `next_change_at` of the next station snapshot only, so the shell reloads once then. */
   let nextChangeAtOnce: string | null = null
@@ -74,13 +65,7 @@ describe('Login page', () => {
     buildInventoryItem({ resource_key: 'carbon_materials', amount: 15 }),
   ]
 
-  /**
-   * Answers each API route the app calls with a body built from its contract schema.
-   *
-   * @param pathname The requested path.
-   * @param method The request method.
-   * @returns The response of the matching route, or a `404 not_found`.
-   */
+  /** With a body built from its contract schema. */
   function answer(pathname: string, method: string | undefined): Response {
     if (pathname.endsWith('/v1/session/bootstrap')) {
       if (bootstrapBody !== null) {
@@ -309,9 +294,9 @@ describe('Login page', () => {
     expect(await screen.findByLabelText(/map page canvas/i)).toBeInTheDocument()
   })
 
-  // jsdom has no layout, so these check what the layout follows from: the canvas section is in the
-  // shell's flow, after the credits and the status bar, and is not lifted out of it by `fixed`,
-  // which made it paint over both.
+  // jsdom has no layout, so these check what it follows from: the canvas section is in the shell's
+  // flow, and is not lifted out of it by `fixed`, which made it paint over the credits and the
+  // status bar.
   it.each([
     { path: '/station', canvasName: 'Station page canvas' },
     { path: '/map', canvasName: 'Map page canvas' },

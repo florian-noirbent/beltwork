@@ -56,15 +56,13 @@ import type { BuildServerOptions, GoogleIdentityClaims } from '../types/api.js'
 import { registerApiRoutes } from './index.js'
 
 /**
- * Contract test: every route is served from its contract in `@beltwork/contracts`, and every
- * real response, success and error, parses with the schema the contract declares for its
- * status. The last test checks that each declared response, one per status and error code, was
- * exercised, or is listed with the reason HTTP cannot produce it today.
+ * Every real response, success and error, parses with the schema its contract declares. The last
+ * test checks that each declared response was exercised, or is listed with the reason HTTP cannot
+ * produce it.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** The `Idempotency-Key` header with a key, or no header. */
 function idempotencyHeader(key: string | undefined): Record<string, string> {
   return key === undefined ? {} : { 'idempotency-key': key }
 }
@@ -73,20 +71,12 @@ function routeKey(route: RouteContract): string {
   return `${route.method} ${route.path}`
 }
 
-/**
- * Key of one declared response: the status, plus the error code for an error envelope.
- *
- * @example responseKey(apiRoutes.map.scanAsteroid, 404, 'asteroid_not_found')
- * // 'POST /v1/asteroids/:id/scan -> 404 asteroid_not_found'
- */
+/** The status, plus the error code for an error envelope. */
 function responseKey(route: RouteContract, status: number, code?: ApiErrorCode): string {
   return `${routeKey(route)} -> ${status}${code ? ` ${code}` : ''}`
 }
 
-/**
- * Error codes a response schema accepts, found by parsing an envelope for each code of
- * `API_ERROR_CODES`. Empty for a body that is not the error envelope.
- */
+/** Found by parsing an envelope for each code. Empty for a body that is not the error envelope. */
 function acceptedErrorCodes(schema: z.ZodType): ApiErrorCode[] {
   return API_ERROR_CODES.filter(
     (code) =>
@@ -95,7 +85,6 @@ function acceptedErrorCodes(schema: z.ZodType): ApiErrorCode[] {
   )
 }
 
-/** Every declared response of every route, as `responseKey` values. */
 function declaredResponseKeys(): string[] {
   return listApiRoutes().flatMap(({ route }) =>
     Object.entries(route.responses).flatMap(([statusText, schema]) => {
@@ -108,13 +97,6 @@ function declaredResponseKeys(): string[] {
   )
 }
 
-/**
- * Path of a route with its parameters filled in.
- *
- * @param route Contract of the route.
- * @param params Value of each `:name` segment.
- * @returns The path to request.
- */
 function fillPath(route: RouteContract, params: Record<string, string> = {}): string {
   return route.path.replace(/:(\w+)/g, (_segment, name: string) => {
     const value = params[name]
@@ -151,18 +133,9 @@ const UNREACHABLE_RESPONSES = new Map<string, string>([
   ],
 ])
 
-/** Responses checked against their contract so far, as `responseKey` values. */
+/** As `responseKey` values. */
 const exercisedResponses = new Set<string>()
 
-/**
- * Asserts the status of a response and parses its body with the contract schema of that
- * status, then records the response (status, and error code if any) as exercised.
- *
- * @param route Contract of the route that answered.
- * @param status Expected status code.
- * @param response Response of `app.inject`.
- * @returns The parsed body, typed by the contract.
- */
 function expectContractResponse<
   Route extends RouteContract,
   Status extends keyof Route['responses'] & number,
@@ -174,9 +147,6 @@ function expectContractResponse<
     throw new Error(`${responseKey(route, status)} is not declared in the contract`)
   }
 
-  // A response without a body (a `304`) is checked as `undefined`, which is what its schema
-  // (`notModifiedResponseSchema`) accepts. A body that is not JSON (the text of `/metrics`) is
-  // checked as a string.
   const isJson = String(response.headers['content-type'] ?? '').startsWith('application/json')
   const body: unknown = response.body === '' ? undefined : isJson ? response.json() : response.body
   const result = schema.safeParse(body)
@@ -194,13 +164,8 @@ function expectContractResponse<
 }
 
 /**
- * Asserts that a response of a `stream` route, injected with `payloadAsStream`, opened an event
- * stream, parses its first chunk with the contract's `200` schema, and records the `200` as
- * exercised. The stream stays open: the caller closes the server.
- *
- * @param route Contract of the stream route.
- * @param response Response of `app.inject` with `payloadAsStream: true`.
- * @returns The first chunk of the stream.
+ * Parses the first chunk with the contract's `200` schema. The stream stays open: the caller closes
+ * the server.
  */
 async function expectContractStream(
   route: RouteContract,
@@ -223,20 +188,14 @@ async function expectContractStream(
   return chunk
 }
 
-/**
- * Every test of a file or suite, nested suites included.
- *
- * @param task File or suite to walk.
- * @returns The test cases, in declaration order.
- */
+/** Nested suites included. */
 function listTests(task: RunnerTask): RunnerTask[] {
   return task.type === 'suite' ? task.tasks.flatMap(listTests) : [task]
 }
 
 /**
- * Google verifier for tests: `bad` is rejected, `unverified` is an account whose email Google
- * has not verified, and any other token is the Google account `google-<token>` with the email
- * `<token>@example.com`.
+ * `bad` is rejected, `unverified` is an account whose email Google has not verified, and any other
+ * token is the account `google-<token>` with the email `<token>@example.com`.
  */
 function fakeVerifyGoogleIdToken(idToken: string): Promise<GoogleIdentityClaims> {
   if (idToken === 'bad' || idToken === 'unverified') {
@@ -265,25 +224,12 @@ function buildContractTestServer(
   })
 }
 
-/**
- * Starts a guest session.
- *
- * @param app Server under test.
- * @returns The `cookie` header value of the new session.
- */
 async function startGuestSession(app: FastifyInstance): Promise<string> {
   const response = await app.inject({ method: 'POST', url: apiRoutes.auth.startNow.path })
   expectContractResponse(apiRoutes.auth.startNow, 200, response)
   return getSessionCookiePair(response.headers['set-cookie'])
 }
 
-/**
- * Inserts an asteroid that is not depleted.
- *
- * @param x Map coordinate.
- * @param y Map coordinate.
- * @returns Id of the new asteroid.
- */
 async function insertAsteroid(x: number, y: number): Promise<string> {
   const [row] = await db
     .insert(asteroid)
@@ -457,7 +403,7 @@ describe('route contracts', () => {
   })
 
   describe('rate-limited requests', () => {
-    /** A route of a budget, and the status a request without session or body gets from it. */
+    /** The status a request without session or body gets from the route. */
     type BudgetProbe = { route: RouteContract; status: 400 | 401; max: number }
     const login: BudgetProbe = {
       route: apiRoutes.auth.login,
@@ -575,7 +521,6 @@ describe('route contracts', () => {
       const accountCookie = getSessionCookiePair(saved.headers['set-cookie'])
       const otherCookie = await startGuestSession(app)
 
-      // Login and its alias.
       for (const route of [routes.login, routes.loginAlias]) {
         expectContractResponse(
           route,
@@ -641,7 +586,6 @@ describe('route contracts', () => {
         }),
       )
 
-      // Google link: validation, a rejected token, success, then an identity already linked.
       expectContractResponse(
         routes.googleLink,
         400,
@@ -839,14 +783,13 @@ describe('route contracts', () => {
       )
       expect(upgrading.buildings[0]?.status).toBe('upgrading')
       expect(await upgradeRefusal(buildingId)).toEqual({ error: 'building_already_upgrading' })
-      // Scanner and Survey at its max_level; a refinery at the level of life support, which keeps
-      // level 1 while it upgrades; the assembler without the refinery it requires; idle storage
-      // while life support upgrades.
+      // Scanner and Survey at its max_level; the assembler without the refinery it requires; idle
+      // storage while life support upgrades.
       const scannerId = await insertBuilding(built.id, 'scanner_survey', 4, 8)
       const refineryId = await insertBuilding(built.id, 'refinery', 7)
       const assemblerId = await insertBuilding(built.id, 'assembler', 5)
       const storageId = await insertBuilding(built.id, 'storage', 6)
-      // The radiators that the refinery requires (P7-12), so that only the gate refuses it.
+      // The radiators that the refinery requires, so that only the gate refuses it.
       await insertBuilding(built.id, 'radiators', 8)
       expect(await upgradeRefusal(scannerId)).toEqual({ error: 'max_level_reached' })
       expect(await upgradeRefusal(refineryId)).toEqual({ error: 'life_support_level_too_low' })
@@ -1166,7 +1109,7 @@ describe('route contracts', () => {
       ).toEqual({ error: 'insufficient_power' })
       await placeBuilding(app, cookie, 'fusion_reactor', 3)
       expectContractResponse(routes.startOperation, 404, await start({ asteroid_id: unknownUuid }))
-      // The player has not scanned this asteroid (decision D18).
+      // The player has not scanned this asteroid.
       const unscannedAsteroidId = await insertAsteroid(70, 100)
       expect(
         expectContractResponse(
@@ -1410,7 +1353,7 @@ describe('route contracts', () => {
         { code: 'custom', path: ['cursor'], message: 'Invalid wallet entries cursor' },
       ])
 
-      // A player created before the ledger existed has no wallet (roadmap section 3.8).
+      // A player created before the ledger existed has no wallet.
       await pool.query('truncate table ledger_entries, accounts')
       expect(
         expectContractResponse(routes.getWallet, 404, await get(routes.getWallet.path)),
@@ -1666,7 +1609,6 @@ describe('route contracts', () => {
         app.inject({ method: 'POST', url: commitTrip.path, headers: { cookie }, payload })
       const toCycler = (lines: unknown) => ({ destination: 'cycler', lines })
 
-      // Reads.
       const listed = expectContractResponse(listContracts, 200, await read(trader.cookie))
       expect(listed.contracts.map((contract) => contract.id)).toContain(marsContractId)
       expectContractResponse(listContracts, 400, await read(trader.cookie, '?week=monday'))
@@ -1865,8 +1807,7 @@ describe('route contracts', () => {
       }
     })
 
-    // Must stay the last test of the file. It reads `exercisedResponses`, which every other test
-    // fills, and relies on Vitest running the tests of a file in order, in one worker.
+    // Must stay the last test of the file: every other test fills `exercisedResponses`.
     it('exercised every declared response that HTTP can produce', ({ task, skip }) => {
       const otherTests = listTests(task.file).filter((test) => test !== task)
       const notPassed = otherTests.filter((test) => test.result?.state !== 'pass')

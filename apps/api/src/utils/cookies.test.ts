@@ -7,7 +7,7 @@ import {
   serializeSessionCookie,
 } from './cookies.js'
 
-/** Cookie settings of a mode, with a secret long enough for production. */
+/** With a secret long enough for production. */
 function cookieEnv(mode: 'development' | 'test' | 'production') {
   return {
     NODE_ENV: mode,
@@ -16,7 +16,7 @@ function cookieEnv(mode: 'development' | 'test' | 'production') {
   }
 }
 
-/** The attributes of a serialized cookie, without its `name=value` pair. */
+/** Without its `name=value` pair. */
 function attributesOf(cookie: string): string[] {
   return cookie.split('; ').slice(1)
 }

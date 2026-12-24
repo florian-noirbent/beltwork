@@ -5,34 +5,26 @@ import type { HarnessConfig } from './rules.js'
 import { runEconomy } from './run.js'
 
 /**
- * What only a run of the economy harness can measure about the contract budgets of
- * `contracts.json`, on the repository's config. `economy.test.ts` asserts the rules of the design;
- * this file holds the figures of the balance.
- *
- * The final balance pass (roadmap item `P8-08`) tuned the budgets so that every template paid the
- * same multiple of its reference value, with bots that played by rules written for the harness.
- * The harness now plays the bots of the live game, which supply fewer units, and they miss that
- * target: measured on 2026-12-24 over 12 weeks, station parts paid 1.62 times their reference
- * value with 10 players and 1.81 with 14, where their reward stayed at the top of its range for 8
- * weeks (rig kits for 1), and rig kits 1.02 and 1.57. The budgets were left as they are, so this file states the
- * miss until they are tuned again.
+ * What only a run of the economy harness can measure about the contract budgets, on the
+ * repository's config. The budgets were tuned with scripted bots that supplied more units than the
+ * live bots the harness now plays, which miss the target. This file states the miss until the
+ * budgets are tuned again.
  */
 
-/** The weeks of every run of this file: long enough for the rewards to leave their seeds. */
+/** Long enough for the rewards to leave their seeds. */
 const WEEKS = 12
-/** The two numbers of daily active players that the main run of `economy.test.ts` plays. */
+/** As in the main run of `economy.test.ts`. */
 const PLAYER_COUNTS = [10, 14] as const
 /**
- * The target of the balance pass: the mean reward of a template over a run, as a multiple of its
- * reference value, is the same for every template within this factor, so that no template is the
- * better one to make.
+ * The mean reward of a template over a run, as a multiple of its reference value, should be the
+ * same for every template within this factor, so that no template is the better one to make.
  */
 const MAX_SETTLE_MULTIPLE_RATIO = 1.1
 
 const catalog = await loadGameCatalog()
 const config = catalog.config
 
-/** The report of a run of the default bots, with a fixed number of players. */
+/** The default bots, with a fixed number of players. */
 async function reportOf(played: HarnessConfig, players: number): Promise<EconomyReport> {
   return economyReport(
     await runEconomy(played, {
@@ -45,11 +37,6 @@ async function reportOf(played: HarnessConfig, players: number): Promise<Economy
 /**
  * The mean reward of every template over a run, as a multiple of the reference value of its
  * resource.
- *
- * @param played The config the run played.
- * @param report The report of the run.
- * @returns The multiple, by resource id.
- * @throws Error when a contract requests a resource the config does not have.
  */
 function settleMultiples(played: HarnessConfig, report: EconomyReport): Map<string, number> {
   const rewards = new Map<string, number[]>()
@@ -75,14 +62,14 @@ function settleMultiples(played: HarnessConfig, report: EconomyReport): Map<stri
   )
 }
 
-/** The largest multiple of a run divided by its smallest. */
+/** The largest divided by the smallest. */
 function multipleRatio(multiples: ReadonlyMap<string, number>): number {
   const values = [...multiples.values()]
   return Math.max(...values) / Math.min(...values)
 }
 
 describe('the contract budgets in the harness', () => {
-  /** The settle multiples of the runs on the repository's config, by number of players. */
+  /** By number of players. */
   const multiples = new Map<number, Map<string, number>>()
   const reports = new Map<number, EconomyReport>()
 
@@ -95,9 +82,8 @@ describe('the contract budgets in the harness', () => {
   }, 120_000)
 
   it('keeps every reward inside its price range with 10 players, and not with 14', () => {
-    // A template whose reward stays at a limit of its range has the wrong budget (`P8-08`). With
-    // 14 players the rewards reach the top, station parts for most weeks: the bots deliver too few
-    // for the budgets.
+    // A template whose reward stays at a limit of its range has the wrong budget. With 14 players
+    // the bots deliver too few units for the budgets.
     expect(reports.get(10)?.weeksAtLimit.size).toBeGreaterThan(0)
     for (const [resourceId, weeks] of reports.get(10)?.weeksAtLimit ?? []) {
       expect(weeks, resourceId).toBe(0)

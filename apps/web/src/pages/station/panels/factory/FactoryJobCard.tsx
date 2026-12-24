@@ -45,11 +45,7 @@ function RunningCycle({ job }: { job: FactoryJobRow }) {
   )
 }
 
-/**
- * The building's current job: its blueprint, status, mode and cycle count, the progress of the
- * running cycle from `cycleStartedAt` to `cycleFinishAt`, and the button that stops it (or clears
- * a completed batch). Without a job it says the factory is idle.
- */
+/** Without a job it says the factory is idle. */
 export function FactoryJobCard({ job, isActionPending, onStop }: FactoryJobCardProps) {
   const { blueprints } = useCatalog()
 

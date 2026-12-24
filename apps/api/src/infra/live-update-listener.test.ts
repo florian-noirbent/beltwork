@@ -12,13 +12,10 @@ import {
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** A connection driven by the test: it records its queries and emits what the test asks. */
 class FakeConnection extends EventEmitter implements NotificationConnection {
   readonly queries: string[] = []
   connectError: Error | null = null
-  /** What the next queries do, in order, instead of answering at once. */
   readonly queryResults: (() => Promise<unknown>)[] = []
-  /** Called by each query, before it answers. */
   onQuery: (text: string) => void = () => {}
   ended = false
 
@@ -42,11 +39,6 @@ class FakeConnection extends EventEmitter implements NotificationConnection {
   }
 }
 
-/**
- * A listener over fake connections, with its handlers as mocks.
- *
- * @param connectErrors Errors of the first connections to open, in order.
- */
 function createFakeListener(connectErrors: Error[] = [], probeMs?: number) {
   const connections: FakeConnection[] = []
   const onUpdate = vi.fn<(update: LiveUpdate) => void>()
@@ -141,7 +133,6 @@ describe('PgLiveUpdateListener', () => {
       createConnection: () => {
         const connection = new FakeConnection()
         if (connections.length === 0) {
-          // The server ends the first connection while it answers the LISTEN.
           connection.onQuery = () => connection.emit('end')
         }
         connections.push(connection)

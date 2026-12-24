@@ -17,18 +17,15 @@ import type { AppServices } from '../types/api.js'
 import { processDueDomainEventById, processDueDomainEventsOnce } from './domain-events.service.js'
 
 /**
- * Acceptance tests of settling on request (roadmap item P1-07b, ADR-0003): every read and command
- * settles the station, keeps one wake row at its wake instant (`nextWakeAt`, roadmap item `P3-08`:
- * the next change, unless the changes before it are seen by no one outside the station), and a
- * rejected command leaves everything as it was. The worker never runs unless a test calls the
- * processor itself.
+ * Every read and command settles the station and keeps one wake row at its wake instant, and a
+ * rejected command leaves everything as it was (ADR-0003). The worker never runs unless a test
+ * calls the processor.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const T0 = TEST_CLOCK_START.getTime()
-/** How long upgrading storage to level 2 takes. */
 const STORAGE_UPGRADE_MS = testConstruction('storage', 2).durationMs
-/** How long upgrading the refinery to level 2 takes: longer than storage. */
+/** Longer than the storage upgrade. */
 const REFINERY_UPGRADE_MS = testConstruction('refinery', 2).durationMs
 
 type Game = {
@@ -43,7 +40,6 @@ type Game = {
   ) => Promise<{ statusCode: number; json: () => unknown }>
 }
 
-/** Starts a guest session at `TEST_CLOCK_START`, on a server whose agent does not run. */
 async function startGame(): Promise<Game> {
   await clearTestDatabase()
   const clock = createTestClock()
@@ -65,10 +61,7 @@ async function snapshot(game: Game): Promise<StationSnapshotResponse> {
   return response.json() as StationSnapshotResponse
 }
 
-/**
- * Gives the station a built building at level 1 with no settle ({@link insertBuilding}): these
- * tests are about the settle sequence, and the build route has its own tests.
- */
+/** At level 1, with no settle. */
 function place(game: Game, buildingType: string, slotIndex: number): Promise<string> {
   return insertBuilding(game.stationId, buildingType, slotIndex)
 }
@@ -77,15 +70,14 @@ async function upgrade(game: Game, buildingId: string) {
   return game.inject('PATCH', `/v1/station/buildings/${buildingId}`, { action: 'upgrade' })
 }
 
-/** Gives the station the resources of every upgrade these tests make ({@link TEST_UPGRADE_FUNDS}). */
+/** The resources of every upgrade these tests make. */
 function fund(game: Game): Promise<void> {
   return setStationInventory(game.stationId, TEST_UPGRADE_FUNDS)
 }
 
 /**
- * Stores a running upgrade of a building, without the upgrade command. The construction queue
- * lets a station run one job at a time (D4), so a test that needs a second timed change while an
- * upgrade runs writes it here, as an upgrade stored before the queue existed would be.
+ * Without the upgrade command: a station runs one construction job at a time, so a test that needs
+ * a second timed change writes it here.
  */
 async function storeUpgrade(buildingId: string, startedAt: Date, finishAt: Date): Promise<void> {
   await pool.query(
@@ -105,7 +97,6 @@ type WakeRow = {
   xmin: string
 }
 
-/** Every event row of the station, by type. */
 async function eventTypes(stationId: string): Promise<string[]> {
   const result = await pool.query<{ event_type: string }>(
     'select event_type from domain_events where station_id = $1 order by due_at',
@@ -114,7 +105,7 @@ async function eventTypes(stationId: string): Promise<string[]> {
   return result.rows.map((row) => row.event_type)
 }
 
-/** The station's wake rows; there is never more than one. */
+/** There is never more than one. */
 async function wakeRows(stationId: string): Promise<WakeRow[]> {
   const result = await pool.query<WakeRow>(
     `select id, due_at, attempts, last_error, next_attempt_at, failed_at, xmin::text
@@ -125,9 +116,8 @@ async function wakeRows(stationId: string): Promise<WakeRow[]> {
 }
 
 /**
- * The journal of the station's timed changes. The funds of {@link fund} put a station far over its
- * storage capacity, which writes the warning of roadmap item `P4-07` at the first command; these
- * tests are about the settle sequence, so they leave the constraint entries out.
+ * Without the constraint entries: the funds of {@link fund} put the station over its storage
+ * capacity.
  */
 async function journal(stationId: string) {
   const result = await pool.query<{ event_type: string; description: string; occurred_at: Date }>(
@@ -147,7 +137,7 @@ async function lastSimulatedAt(stationId: string): Promise<Date | undefined> {
   return result.rows[0]?.last_simulated_at
 }
 
-/** The stored rows of the station aggregate, with their `xmin`, to show that nothing was written. */
+/** With their `xmin`, to show that nothing was written. */
 async function aggregateRows(stationId: string) {
   const result = await pool.query<{ kind: string; key: string; xmin: string; value: string }>(
     `select 'station' as kind, id::text as key, xmin::text, last_simulated_at::text as value
@@ -335,7 +325,6 @@ describe('settle on request', () => {
         expect.objectContaining({ occurred_at: finishAt }),
       ])
       expect(await eventTypes(game.stationId)).toEqual([])
-      // `startGame` made the first read; the wallet read is the second.
       expect(
         game.services.metrics.stationSettleDuration.count({ trigger: 'read', result: 'settled' }),
       ).toBe(2)
@@ -424,7 +413,7 @@ describe('settle on request', () => {
     )
   })
   describe('stored factory jobs (roadmap item P3-03)', () => {
-    /** Stores a running job of `blueprintKey` in the building, with its cycle started at `T0`. */
+    /** With its cycle started at `T0`. */
     async function storeRunningJob(
       game: Game,
       buildingId: string,
@@ -497,8 +486,7 @@ describe('settle on request', () => {
           throw new Error('the test config has no refine_metal_plates blueprint with one input')
         }
         // Storage gives the station the capacity for the outputs (ADR-0007, section 8). Nothing
-        // burns and nothing else changes, so every cycle has the duration of the first. Inputs
-        // for the first cycle only, for now.
+        // else changes, so every cycle has the duration of the first.
         await place(game, 'storage', 1)
         const refineryId = await place(game, 'refinery', 5)
         await setStationInventory(game.stationId, { [input.resourceKey]: input.amount })

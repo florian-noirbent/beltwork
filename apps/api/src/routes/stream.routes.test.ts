@@ -22,10 +22,8 @@ import { joinTrader, type TestTrader } from '../test/tradeTripFixtures.js'
 import type { AppServices } from '../types/api.js'
 
 /**
- * `GET /v1/stream` against real Postgres, over a listening server, since the stream stays open:
- * the session cookie, the events a commit sends, the limits, and what ends a stream (the browser
- * leaving, the session ending, the lost `LISTEN` connection, the server closing). The origin check
- * and the rate limit are covered by `http/security.test.ts` and `contracts.test.ts`.
+ * Over a listening server, since the stream stays open. `http/security.test.ts` and
+ * `contracts.test.ts` cover the origin check and the rate limit.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -40,12 +38,6 @@ type World = {
 let world: World | null = null
 const openStreams: TestEventStream[] = []
 
-/**
- * A listening server with the hubs bootstrapped, whose streams beat every 50 milliseconds and allow
- * two streams per player.
- *
- * @param clock The clock of the server, for a test that moves time.
- */
 async function startWorld(clock: TestClock = createTestClock()): Promise<World> {
   await clearTestDatabase()
   await bootstrapTestHubs(testHubsConfig)
@@ -67,7 +59,6 @@ async function startWorld(clock: TestClock = createTestClock()): Promise<World> 
   return world
 }
 
-/** Opens a stream with a session cookie, and closes it after the test. */
 async function open(cookie: string, headers: Record<string, string> = {}) {
   if (world === null) {
     throw new Error('no world')
@@ -77,7 +68,7 @@ async function open(cookie: string, headers: Record<string, string> = {}) {
   return stream
 }
 
-/** Sells metals at the hub: one journal row for the trader. */
+/** One journal row for the trader. */
 async function sellMetals(trader: TestTrader): Promise<void> {
   if (world === null) {
     throw new Error('no world')
@@ -225,7 +216,7 @@ describe.runIf(runDbTests)('stream routes', () => {
     expect(await readPlayer()).toEqual({ lastSeenAt: openedAt, awaySince: null })
     expect(await readDays()).toEqual(['2026-03-11'])
 
-    // The next request of the browser is the connection: a new day (D32), after an absence (P8-02).
+    // The next request of the browser is the connection: a new day, after an absence.
     expect(env.AWAY_SUMMARY_MIN_ABSENCE_SECONDS).toBeLessThan(60 * 60)
     const station = await world!.app.inject({
       method: 'GET',

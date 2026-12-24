@@ -22,14 +22,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** Old enough for the cleanup at `T0`. */
 const OLD = new Date(T0 - ABANDONED_GUEST_MIN_AGE_MS - DAY_MS)
 
-/** The kinds of session a test player can hold, judged at `T0`. */
+/** Judged at `T0`. */
 type SessionState = 'live' | 'expired' | 'revoked'
 
-/**
- * Seeds a player with a station, created at `createdAt`, with one session of each given state.
- *
- * @returns The player's id.
- */
+/** With a station, and one session of each given state. */
 async function seedPlayer(options: {
   createdAt?: Date
   sessionStates?: SessionState[]

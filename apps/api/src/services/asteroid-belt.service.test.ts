@@ -22,10 +22,6 @@ import {
 import { processDueDomainEventById } from './domain-events.service.js'
 import { createStationForPlayer } from './station.service.js'
 
-/**
- * Tests of roadmap item `P5-04`: the belt top-up, its world-scoped event and what triggers it.
- */
-
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
 const T0 = TEST_CLOCK_START.getTime()
@@ -33,7 +29,7 @@ const mapConfig = mapRules(testGameCatalog)
 const target = mapConfig.asteroidSpawnRules.targetNonDepletedAsteroids
 const intervalMs = mapConfig.asteroidSpawnRules.topUpIntervalMs
 
-/** Every asteroid, without its id, in a stable order. */
+/** Without its id, in a stable order. */
 function snapshotGeneratedAsteroids() {
   return db
     .select({
@@ -55,7 +51,7 @@ async function countNonDepleted(): Promise<number> {
   return row?.count ?? 0
 }
 
-/** The rows of the top-up event, oldest due first. */
+/** Oldest due first. */
 function selectBeltEvents() {
   return db
     .select()
@@ -64,17 +60,14 @@ function selectBeltEvents() {
     .orderBy(asc(domainEvents.dueAt), asc(domainEvents.idempotencyKey))
 }
 
-/** Marks some asteroids depleted, as launches that took their last units would. */
+/** As launches that took their last units would. */
 async function depleteAsteroids(count: number): Promise<void> {
   await db.execute(
     sql`update asteroid set is_depleted = true, remaining_units = 0 where id in (select id from asteroid where is_depleted = false order by id limit ${count})`,
   )
 }
 
-/**
- * Fills the belt to its target with asteroids on a grid in the corner around (0, 0), far from the
- * point (9000, 9000), without the placement rules.
- */
+/** Around (0, 0), far from the point (9000, 9000), without the placement rules. */
 async function fillCornerBelt(): Promise<void> {
   await db.insert(asteroid).values(
     Array.from({ length: target }, (_, index) => ({
@@ -156,7 +149,6 @@ describe.runIf(runDbTests)('topUpAsteroidBelt', () => {
 })
 
 describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
-  /** Services at the clock start, with the given catalog. */
   function servicesWith(catalog = testGameCatalog): AppServices {
     return createTestServices({ clock: createTestClock(TEST_CLOCK_START), catalog })
   }

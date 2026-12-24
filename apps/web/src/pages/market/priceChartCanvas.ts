@@ -2,32 +2,24 @@ import type { HubPriceHistoryResponse } from '@beltwork/contracts'
 import { formatUnitPrice } from './marketFormat'
 
 /**
- * Drawing of the price chart of the market page on a 2D canvas: the spot price of one hub
- * commodity over a range, as the step function the price history describes (the price changes
- * only at a trade or a change of parameters, and holds between two points).
+ * The price chart of the market page: a step function, since the price changes only at a trade or a
+ * change of parameters.
  */
 
-/** Size of the drawing, in canvas pixels. */
 export type ChartSize = {
   width: number
   height: number
 }
 
-/** Room left around the plot for the price labels, in canvas pixels. */
+/** Room for the price labels, in canvas pixels. */
 export const CHART_PADDING = { left: 72, right: 12, top: 12, bottom: 12 } as const
 
-/** A point of the history, with its time in epoch milliseconds. */
 type ChartPoint = {
   atMs: number
   price: number
 }
 
-/**
- * The points of a price history response, in time order.
- *
- * @param history The parsed body of the price history route.
- * @returns The points, and the range they cover.
- */
+/** In time order. */
 export function chartPointsOf(history: HubPriceHistoryResponse): {
   points: ChartPoint[]
   fromMs: number
@@ -43,13 +35,7 @@ export function chartPointsOf(history: HubPriceHistoryResponse): {
   }
 }
 
-/**
- * The price bounds of the plot: the lowest and highest price, with a margin of a tenth of their
- * gap, or of a tenth of the price when it never moved.
- *
- * @param points The points, at least one.
- * @returns The bottom and top of the plot, in credits per unit.
- */
+/** With a margin of a tenth of their gap, or of a tenth of the price when it never moved. */
 export function chartPriceBounds(points: readonly ChartPoint[]): { low: number; high: number } {
   const prices = points.map((point) => point.price)
   const min = Math.min(...prices)
@@ -58,13 +44,7 @@ export function chartPriceBounds(points: readonly ChartPoint[]): { low: number; 
   return { low: Math.max(0, min - margin), high: max + margin }
 }
 
-/**
- * The chart in words, for a reader who cannot see the canvas: the price at the start of the range,
- * the price at its end, and the lowest and highest price in between.
- *
- * @param points The points, in time order.
- * @returns The text, or `null` for an empty history.
- */
+/** For a reader who cannot see the canvas. */
 export function chartSummary(points: readonly ChartPoint[]): string | null {
   const first = points[0]
   const last = points[points.length - 1]
@@ -76,14 +56,8 @@ export function chartSummary(points: readonly ChartPoint[]): string | null {
 }
 
 /**
- * The vertices of the step line, in canvas pixels: from each point, a horizontal segment to the
- * time of the next point, then a vertical one to its price.
- *
- * @param points The points, in time order, at least one.
- * @param fromMs Start of the range.
- * @param toMs End of the range, after `fromMs`.
- * @param size Size of the drawing.
- * @returns The vertices, in drawing order.
+ * From each point, a horizontal segment to the time of the next point, then a vertical one to its
+ * price.
  */
 export function stepLineVertices(
   points: readonly ChartPoint[],
@@ -113,14 +87,6 @@ export function stepLineVertices(
   return vertices
 }
 
-/**
- * Draws the chart: the frame, the highest and lowest price of the plot as labels, and the step
- * line of the spot price.
- *
- * @param context The 2D context of the canvas.
- * @param size Size of the drawing.
- * @param chart The points and their range.
- */
 export function drawPriceChart(
   context: CanvasRenderingContext2D,
   size: ChartSize,

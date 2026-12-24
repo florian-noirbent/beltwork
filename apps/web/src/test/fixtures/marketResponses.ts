@@ -11,12 +11,9 @@ import {
 import { askPrice, bidPrice, priceRange, spotPrice, tradableQuantities } from '@beltwork/domain'
 import { fixtureBuilder, fixtureId } from './apiResponses'
 
-/**
- * API response fixtures of the market page (`GET /v1/hubs`, the price history, quotes and trips),
- * built from the schemas of `@beltwork/contracts` like those of `apiResponses.ts`.
- */
+/** API response fixtures of the market page. */
 
-/** The pricing parameters of the default commodity: a base price of 100 at a stock of 1,000. */
+/** A base price of 100 at a stock of 1,000. */
 const WATER_PARAMETERS = {
   targetStock: 1_000,
   maxStock: 2_000,
@@ -25,14 +22,7 @@ const WATER_PARAMETERS = {
   spread: 0.1,
 }
 
-/**
- * A commodity priced with the domain from its parameters and stock, as the API prices it.
- *
- * @param resourceId The commodity.
- * @param stock The hub's stock.
- * @param overrides Fields to replace, such as `hub_buys`.
- * @returns The parsed commodity.
- */
+/** With the domain, as the API prices it. */
 export function buildPricedHubCommodity(
   resourceId: string,
   stock: number,

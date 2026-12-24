@@ -14,12 +14,10 @@ import { isStationDry, scenarioRules } from './first-hour.js'
 import { OFFLINE_BLUEPRINT, playOfflineWeek } from './offline-week.js'
 
 /**
- * The offline scenario of roadmap item `P4-08` on the repository's config (`gameconfig/`): a
- * station left alone for a week with a continuous job comes back with nothing lost, its reactor
- * on its baseline (decision D17), and one rig launch restores full power within one trip, for two
- * hours: many times the trip that brings the next load, since the first rigs are small and fast. The
- * scenario fails when the baseline is zero: the dry station cannot launch the rig that would bring
- * water home (ADR-0007, section 10).
+ * A station left alone for a week with a continuous job comes back with nothing lost and its
+ * reactor on its baseline, and one rig launch restores full power. The scenario fails when the
+ * baseline is zero: the dry station cannot launch the rig that would bring water home (ADR-0007,
+ * section 10).
  */
 
 const catalog = await loadGameCatalog()
@@ -27,12 +25,11 @@ const config = catalog.config as GameConfig
 const rules = scenarioRules(config).station
 const week = playOfflineWeek(config)
 
-/** A deep, mutable copy of the repository's config (plain JSON), for runs that change a value. */
+/** Plain JSON, for runs that change a value. */
 function configCopy(): GameConfig {
   return JSON.parse(JSON.stringify(catalog.config)) as GameConfig
 }
 
-/** The refinery's job of a station. */
 function refineryJob(station: StationState) {
   const job = station.buildings.find((building) => building.buildingType === 'refinery')?.job
   if (!job) {
@@ -41,7 +38,7 @@ function refineryJob(station: StationState) {
   return job
 }
 
-/** The reactor's `dry_power_kw` in a config, in whole watts. */
+/** `dry_power_kw`, in whole watts. */
 function baselineW(changed: GameConfig): number {
   const reactor = changed.buildings.buildings.find((building) => building.id === 'fusion_reactor')
   return (reactor?.operational_rules?.dry_power_kw ?? 0) * 1000

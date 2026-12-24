@@ -19,41 +19,32 @@ import { modelAsker } from './play/askModel.js'
 import { scheduleSession } from './play/schedule.js'
 import { chooseStrategy } from './strategy/choose.js'
 
-/** One play session of one bot. */
 export interface BotSessionInput {
   readonly profile: BotProfileConfig
   readonly displayName: string
   readonly catalog: GameCatalog
   readonly state: BotState
-  /** Whether this bot chats, drawn once from its profile's `chat_permille`. */
+  /** Drawn once from `chat_permille` of the profile. */
   readonly chats: boolean
-  /** When the session ends, in epoch milliseconds. */
   readonly endsAt: number
   readonly api: GameApi
-  /** `null` when no model is configured: the bot plays its archetype's default strategy. */
+  /** `null` when no model is configured: the bot then plays the default strategy. */
   readonly model: LanguageModel | null
   readonly takeAiCall: TakeAiCall
   readonly recorder: BotSessionRecorder
   readonly timer: SessionTimer
   readonly random: Random01
-  /** Stores the state whenever it changes, so that a stopped process loses nothing. */
+  /** Called at every change, so that a stopped process loses nothing. */
   readonly saveState: (state: BotState) => Promise<void>
 }
 
-/** How a session ended. */
 export interface BotSessionResult {
   readonly state: BotState
-  /** `interrupted` when `sleepUntil` said that the process is stopping. */
+  /** `interrupted` when the process is stopping. */
   readonly end: 'completed' | 'interrupted'
 }
 
-/**
- * Plays one session: has the model write the character of a bot that has none, asks it for the
- * strategy, acts on the strategy with the deterministic rules several times until `endsAt`, and
- * chats in between when the bot does.
- *
- * A refused command or a failed model call never ends a session.
- */
+/** Plays one session until `endsAt`. A refused command or a failed model call never ends it. */
 export async function runBotSession(input: BotSessionInput): Promise<BotSessionResult> {
   const { profile, catalog, api, timer, random, recorder, endsAt, saveState } = input
   const rules = gameRules(catalog)

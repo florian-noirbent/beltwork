@@ -7,9 +7,8 @@ import { blueprintOptions, defaultBlueprintId, factorySpeedIssues } from './fact
 import { ProductionOrderForm } from './ProductionOrderForm'
 
 /**
- * Panel of every factory building (refinery, assembler; `buildingPanels.tsx`): the current job with its cycle progress and
- * stop button, why the factory is not at full speed, and the order of a new job. One blueprint
- * runs at a time (roadmap section 2.2), so starting a new job replaces the current one.
+ * Panel of every factory building. One blueprint runs at a time, so starting a new job replaces the
+ * current one.
  */
 export function FactoryPanel({ data, context }: BuildingPanelProps) {
   const catalog = useCatalog()

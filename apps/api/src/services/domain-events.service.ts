@@ -19,7 +19,6 @@ import type {
   RegisteredDomainEventHandler,
 } from './domain-events/types.js'
 
-/** An event the agent may run, and the instant of its next attempt. */
 type DomainEventDueRow = {
   id: string
   /** `next_attempt_at` after a failed attempt, otherwise `due_at`. */
@@ -27,44 +26,37 @@ type DomainEventDueRow = {
 }
 
 /**
- * Outcome of one call of `processDueDomainEventById`:
- *
- * - `processed`: the handler ran and committed, or the row was invalid and was deleted;
- * - `not_due`: the next attempt is still after the clock time, and nothing changed;
- * - `superseded`: the row was gone, no longer pending, moved to a later time or claimed by another
- *   worker by the time this one reached it, and nothing ran;
- * - `retry_scheduled`: the handler threw, its changes rolled back and the event runs again later;
+ * - `processed`: the handler committed, or the row was invalid and was deleted;
+ * - `superseded`: another transaction handled, deleted, moved or claimed the row first;
+ * - `retry_scheduled`: the handler threw and the event runs again later;
  * - `failed`: the handler threw on its last allowed attempt, and the event is parked.
  */
 export type ProcessDomainEventResult =
   'processed' | 'not_due' | 'superseded' | 'retry_scheduled' | 'failed'
 
 type ProcessDomainEventOptions = {
-  /** How a failing handler is retried. Defaults to `DEFAULT_DOMAIN_EVENT_RETRY_POLICY`. */
   retryPolicy?: DomainEventRetryPolicy
 }
 
-/** Longest `last_error` stored, in characters. */
+/** In characters. */
 const MAX_LAST_ERROR_LENGTH = 2_000
 
-/** Log message of a row that is deleted because it cannot run, by reason. */
+/** For a row that is deleted because it cannot run. */
 const UNRUNNABLE_EVENT_LOG = {
   unsupported: 'domain_event_unsupported_type',
   scope_mismatch: 'domain_event_scope_mismatch',
   invalid_payload: 'domain_event_invalid_payload',
 } as const
 
-/** `coalesce(next_attempt_at, due_at)`: the expression of `domain_events_pending_attempt_idx`. */
+/** The expression of `domain_events_pending_attempt_idx`. */
 const attemptAtColumn = sql<Date>`coalesce(${domainEvents.nextAttemptAt}, ${domainEvents.dueAt})`
 
-/** The processing columns of an event row, as read without a lock or claimed. */
 type EventState = Pick<ClaimedDomainEventRow, 'dueAt' | 'nextAttemptAt' | 'attempts' | 'failedAt'>
 
 function resolveHandlerRegistry(services: AppServices): DomainEventHandlerRegistry<AppServices> {
   return services.domainEventHandlers ?? {}
 }
 
-/** Whether the row still waits to be processed: not parked. */
 function isPending(event: EventState): boolean {
   return event.failedAt === null
 }
@@ -73,7 +65,6 @@ function attemptAtOf(event: EventState): Date {
   return event.nextAttemptAt ?? event.dueAt
 }
 
-/** Whether an event's next attempt is still after the services' clock time. */
 function isNotDueYet(services: AppServices, event: EventState): boolean {
   return attemptAtOf(event).getTime() > services.clock.now().getTime()
 }
@@ -83,15 +74,7 @@ function errorMessage(error: unknown): string {
   return message.slice(0, MAX_LAST_ERROR_LENGTH)
 }
 
-/**
- * Lists the pending events whose next attempt is at or before `dueBefore`, oldest attempt first.
- * Parked events and events whose type has no registered handler are left out.
- *
- * @param services App services.
- * @param dueBefore Latest attempt time to include.
- * @param limit Most rows to return, clamped to 1 to 1000.
- * @returns Event ids with the time of their next attempt.
- */
+/** Oldest attempt first. Parked events and events whose type has no handler are left out. */
 export async function prefetchDueEventsWindow(
   services: AppServices,
   dueBefore: Date,
@@ -121,22 +104,14 @@ export async function prefetchDueEventsWindow(
     .limit(clampedLimit)
 }
 
-/**
- * Takes the locks of one event in the order of ADR-0003, section 5: the station lock first for a
- * station-scoped event, then the event row with `claimDomainEventRow`.
- *
- * @param tx Transaction that does the work.
- * @param eventId Event to claim.
- * @param stationId The event's station, or `null` for a world-scoped event.
- * @returns The claimed row, or `undefined` when the station or the row is gone or the row is held.
- */
+/** In the order of ADR-0003, section 5: the station lock first, then the event row. */
 async function lockAndClaimEvent(
   tx: Tx,
   eventId: string,
   stationId: string | null,
 ): Promise<ClaimedDomainEventRow | undefined> {
-  // A deleted station takes its events with it (`ON DELETE CASCADE`), so a missing station means
-  // a missing event.
+  // A deleted station takes its events with it (`ON DELETE CASCADE`), so a missing station means a
+  // missing event.
   if (stationId !== null && !(await withStationLock(tx, stationId))) {
     return undefined
   }
@@ -144,12 +119,6 @@ async function lockAndClaimEvent(
   return claimDomainEventRow(tx, eventId, stationId)
 }
 
-/**
- * Binds the handler of a claimed row to its payload and context.
- *
- * @returns The bound handler, or why the row cannot run: its handler has the other scope, or its
- *   payload is invalid.
- */
 function bindHandler(
   handler: RegisteredDomainEventHandler<AppServices>,
   input: { tx: Tx; services: AppServices; event: ClaimedDomainEventRow; stationId: string | null },
@@ -173,9 +142,8 @@ function bindHandler(
 }
 
 /**
- * Runs the handler of a claimed event, or deletes the row when it cannot run (no handler, a
- * handler of the other scope, an invalid payload). The handler itself deletes or reschedules its
- * row.
+ * Deletes the row when it cannot run (no handler, a handler of the other scope, an invalid
+ * payload). Otherwise the handler deletes or reschedules its row.
  */
 async function runClaimedEvent(
   services: AppServices,
@@ -199,13 +167,9 @@ async function runClaimedEvent(
 }
 
 /**
- * Records a failed attempt, in a transaction of its own that runs after the handler's transaction
- * has rolled back. It takes the same locks in the same order as the attempt (the station lock,
- * then the event row) before it writes the row. If the row changed in between (deleted, moved or
- * reset by another transaction), the failure belongs to a schedule that no longer exists and is
- * not recorded.
- *
- * @returns `retry_scheduled`, `failed` when the event is parked, or `superseded`.
+ * Runs in a transaction of its own after the handler's has rolled back, with the same locks in the
+ * same order. When the row changed in between, the failure belongs to a schedule that no longer
+ * exists and is not recorded.
  */
 async function recordFailedAttempt(
   services: AppServices,
@@ -263,35 +227,18 @@ async function recordFailedAttempt(
 }
 
 /**
- * Runs the handler of one domain event in its own transaction. The handler gets the event's
- * `due_at` as `effectiveAt`, whatever the time is when it runs, and on every attempt; the
- * services' clock is read only to check that the event is due and to date a failure.
+ * Runs the handler of one event in its own transaction.
  *
- * Lock order (ADR-0003, section 5). The event's scope and `station_id` never change, so they are
- * read without a lock. For a station-scoped event the transaction then takes the station lock
- * with `withStationLock`, and only after it claims the event row with `claimDomainEventRow`. A
- * command for the same station, a recall that deletes this event for example, therefore runs
- * strictly before or after the handler, and the two cannot deadlock. A world-scoped event has no
- * station: its row is claimed directly, and its handler must not lock a station.
+ * The handler gets the event's `due_at` as `effectiveAt`, however late it runs and on every
+ * attempt.
  *
- * If the claimed row is gone, no longer pending or now due after the clock time, another
- * transaction handled, deleted or moved it while this one waited: the event is superseded, the
- * transaction commits and nothing runs.
+ * The scope and `station_id` never change, so they are read without a lock. The station lock then
+ * comes before the claim of the event row (ADR-0003, section 5), so a command for the same station
+ * runs strictly before or after the handler.
  *
- * If the handler throws, its transaction rolls back, and a second transaction takes the same locks
- * again and records the failure: `attempts`, `last_error` and a `next_attempt_at` after a delay
- * that grows with each attempt, or `failed_at` once the policy's last attempt has failed. A parked
- * event is never selected again. An error before the row is claimed (the database is unreachable,
- * for example) is not an attempt and is thrown to the caller.
- *
- * Each call is counted in `beltwork_domain_event_runs_total` by event type and result. When the
- * handler ran, its start lag and duration are recorded too, and a processed event is logged
- * (`recordEventRun`).
- *
- * @param services App services.
- * @param eventId Event to process.
- * @param options Retry policy.
- * @returns What happened, as described on `ProcessDomainEventResult`.
+ * When the handler throws, a second transaction records the failure and the next attempt, or parks
+ * the event after the last one. An error before the row is claimed is not an attempt and is thrown
+ * to the caller.
  */
 export async function processDueDomainEventById(
   services: AppServices,
@@ -304,30 +251,19 @@ export async function processDueDomainEventById(
   return run.result
 }
 
-/** What one call of the processor did, for its metrics and its log line. */
 type EventRun = {
   result: ProcessDomainEventResult
-  /** Type of the event, or `null` when its row was gone before it was read. */
+  /** `null` when its row was gone before it was read. */
   eventType: string | null
   /** Set when the row was claimed and its handler started. */
   started: {
-    /** Seconds from the time the attempt fell due to the claim, by the services' clock. */
+    /** From the time the attempt fell due to the claim. */
     lagSeconds: number
-    /** Failed attempts recorded before this one. */
     previousAttempts: number
   } | null
 }
 
-/**
- * Counts a call of the processor in the metrics. When the handler ran, it also records the
- * duration and the start lag, and a processed event is logged as `domain_event_processed`, with
- * its lag and duration in milliseconds. A retry or a park is logged by `recordFailedAttempt`.
- *
- * @param services App services.
- * @param eventId Event processed.
- * @param run What the call did.
- * @param durationSeconds Time the call took.
- */
+/** A retry or a park is logged by `recordFailedAttempt`. */
 function recordEventRun(
   services: AppServices,
   eventId: string,
@@ -360,11 +296,6 @@ function recordEventRun(
   }
 }
 
-/**
- * The work of `processDueDomainEventById`, without its metrics.
- *
- * @returns The result, the event type and, when the handler ran, its start lag.
- */
 async function attemptDomainEvent(
   services: AppServices,
   eventId: string,
@@ -434,14 +365,6 @@ async function attemptDomainEvent(
   }
 }
 
-/**
- * Processes, once, the events that are due at the services' clock time, oldest attempt first.
- *
- * @param services App services.
- * @param limit Most events to process.
- * @param options Retry policy.
- * @returns Number of events processed.
- */
 export async function processDueDomainEventsOnce(
   services: AppServices,
   limit = 50,
@@ -460,14 +383,7 @@ export async function processDueDomainEventsOnce(
   return processedCount
 }
 
-/**
- * Reads the domain event backlog for the metrics: the pending events whose next attempt is at or
- * before the services' clock time, the age of the oldest of them, and the parked events. Every
- * event type counts, also one without a handler, which no agent ever selects.
- *
- * @param services App services.
- * @returns The backlog at the clock time.
- */
+/** Every event type counts, also one without a handler, which no agent ever selects. */
 export async function readDomainEventBacklog(services: AppServices): Promise<DomainEventBacklog> {
   const now = services.clock.now()
   const [due] = await services.db

@@ -6,14 +6,10 @@ type StationPanelProps = {
   selectedEntity: StationSlotEntity | null
   context: StationPanelContext
   onClose: () => void
-  /** Called when a pointer goes down on the backdrop, before `onClose` (`SidePanel`). */
+  /** Called before `onClose` (`SidePanel`). */
   onBackdropPointerDown?: () => void
 }
 
-/**
- * The details panel of the station page: the panel of the selected slot's renderer, inside the
- * shared `SidePanel`, which is named after the slot.
- */
 export function StationPanel({
   selectedEntity,
   context,

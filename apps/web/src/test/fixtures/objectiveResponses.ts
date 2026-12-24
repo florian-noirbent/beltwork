@@ -1,11 +1,5 @@
 import type { Objective, ObjectivesResponse } from '@beltwork/contracts'
 
-/**
- * Builds one objective of `GET /v1/objectives`, not done by default.
- *
- * @param overrides Fields that replace the defaults.
- * @returns The objective.
- */
 function buildObjective(overrides: Partial<Objective> = {}): Objective {
   return {
     id: 'send_rig',
@@ -16,12 +10,7 @@ function buildObjective(overrides: Partial<Objective> = {}): Objective {
   }
 }
 
-/**
- * Builds a `GET /v1/objectives` body of three objectives, of which the ids in `doneIds` are done.
- *
- * @param doneIds Ids of the objectives that are done.
- * @returns The response body.
- */
+/** Three objectives, of which the ids in `doneIds` are done. */
 export function buildObjectivesResponse(doneIds: readonly string[] = []): ObjectivesResponse {
   return {
     objectives: [

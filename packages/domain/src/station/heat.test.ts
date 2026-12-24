@@ -45,7 +45,7 @@ function station(
   }
 }
 
-/** A factory running a cycle of a blueprint at its level, started at `START` at full speed. */
+/** Started at `START` at full speed. */
 function runningFactory(
   buildingType: 'refinery' | 'assembler',
   slotIndex: number,
@@ -66,20 +66,19 @@ function runningFactory(
   )
 }
 
-/** The job of the building with the given id. */
 function jobOf(state: StationState, buildingId: string): FactoryJob | null {
   return state.buildings.find((building) => building.id === buildingId)?.job ?? null
 }
 
-/** The duration of the running cycle of a building, or `null` when it runs none. */
+/** `null` when the building runs none. */
 function cycleMsOf(state: StationState, buildingId: string): number | null {
   const job = jobOf(state, buildingId)
   return job?.status === 'running' ? job.cycle.durationMs : null
 }
 
 /**
- * The station of example 1 of ADR-0007: a reactor, storage, life support, scanner, docks and
- * radiators at level 1 unless `levels` says otherwise, and a refinery with the given job.
+ * The station of example 1 of ADR-0007, with a refinery that has the given job. Levels are 1 unless
+ * `levels` says otherwise.
  */
 function exampleStation(
   refineryJob: FactoryJob,
@@ -306,7 +305,6 @@ describe('example 1 of ADR-0007: the factors and the cycle of each situation', (
 })
 
 describe('the station factor in the simulation', () => {
-  /** A reactor, storage, radiators at a level, and a refinery and an assembler with jobs. */
   function twoFactories(
     radiatorLevel: number,
     refineryJob: FactoryJob | null,
@@ -509,7 +507,7 @@ describe('the station factor in the simulation', () => {
     ).toMatchObject({ status: 'completed' })
     // With the assembler idle, 4 500 mhps: a factor of 944.
     expect(cycleMsOf(settled.state, 'b-refinery')).toBe(63_560)
-    // The batch entry is dated at the end of its fifth slowed cycle (P3-07).
+    // The batch entry is dated at the end of its fifth slowed cycle.
     expect(settled.journal).toEqual([
       {
         kind: 'factory_batch_finished',
@@ -524,10 +522,8 @@ describe('the station factor in the simulation', () => {
 
   it('writes the same journal entries with and without the fast path at the floor, wherever the settle stops', () => {
     // No reactor and no radiators: every cycle runs at the floor of 250. A level 10 assembler
-    // takes polymer parts faster than the level 1 refinery makes them, so it blocks and resumes
-    // again and again, and the refinery's batch finishes and the carbon runs out (P3-07). Its
-    // waits come back within the hold, so they continue the condition that the start pass opened
-    // and write no entry (P4-07).
+    // blocks and resumes again and again behind the level 1 refinery. Its waits come back within
+    // the hold, so they continue the condition that the start pass opened and write no entry.
     const placed = station(
       [
         storageBuilding(2),

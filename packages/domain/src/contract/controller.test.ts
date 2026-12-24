@@ -179,9 +179,8 @@ describe('four weeks of one template (ADR-0011, section 17)', () => {
 })
 
 /**
- * The two worlds of the roadmap, section 12, "Delivery contracts design", point 4. The players
- * would deliver `k * sqrt(p / 3000)` units in a week without a limit, rounded to the nearest unit,
- * at an even pace: a contract they can fill is full after `demand / supply` of the week.
+ * The players would deliver `k * sqrt(p / 3000)` units in a week without a limit, at an even pace:
+ * a contract they can fill is full after `demand / supply` of the week.
  */
 describe('the two simulated worlds of the roadmap, point 4', () => {
   interface WeekRow {

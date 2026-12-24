@@ -19,12 +19,10 @@ import { loadApiGameConfig } from './game-config.js'
 
 const START = Date.parse('2027-01-04T10:00:00.000Z')
 
-/** A building at a level, with no job and no upgrade. */
 function building(buildingType: string, slotIndex: number, level = 1): StationBuildingState {
   return { id: `b-${slotIndex}`, buildingType, slotIndex, level, upgrade: null, job: null }
 }
 
-/** A factory running a cycle of a blueprint, started at `START`. */
 function runningFactory(
   buildingType: string,
   slotIndex: number,
@@ -42,7 +40,6 @@ function runningFactory(
   return { ...building(buildingType, slotIndex, level), job }
 }
 
-/** A rig away: an operation mining at an asteroid until a day after `START`. */
 function rigAway(index: number): MiningOperation {
   return {
     id: `away-${index}`,
@@ -85,7 +82,7 @@ function station(
   }
 }
 
-/** The station of example 1 of ADR-0007, row a, with a level per building type. */
+/** Example 1 of ADR-0007, row a. */
 function exampleStation(levels: Record<string, number> = {}): StationBuildingState[] {
   const level = (type: string) => levels[type] ?? 1
   return [
@@ -100,15 +97,9 @@ function exampleStation(levels: Record<string, number> = {}): StationBuildingSta
 }
 
 /**
- * The water and power rules of `@beltwork/domain` built from the repository's `gameconfig/`. The
- * domain tests use fixed copies of the burn rates, draws and generation, because the domain may
- * not load the config. These tests read the real files: a config change that moves the power
- * figures of worked example 1 or the water figures of worked example 2 of ADR-0007 fails here.
- * The power figures are those of the record, and the rows with a rig away include the draw per rig
- * that roadmap item `P5-07` added after the record, as its section 12 states. The burn rates are
- * those of the balancing pass (roadmap item `P7-12`): 0.002 water per second in the reactor and
- * 0.001 in life support, 3 millionths per millisecond together against the record's 80, so example
- * 2 lasts about 27 times as long here.
+ * The water and power rules on the real `gameconfig/`: the domain tests use fixed copies, so a
+ * config change that moves the figures of examples 1 and 2 of ADR-0007 fails here. The burn rates
+ * have been rebalanced since the record, so example 2 lasts about 27 times as long.
  */
 describe('water and power rules on the repository config', () => {
   let catalog: GameCatalog
@@ -161,7 +152,7 @@ describe('water and power rules on the repository config', () => {
     )
     expect(figures).toEqual({
       a: { generationW: 120_000, demandW: 35_000, power: 1000 },
-      // The docks draw 18 000 W and 6 000 W for the rig away (P5-07).
+      // The docks draw 18 000 W and 6 000 W for the rig away.
       b: { generationW: 120_000, demandW: 55_000, power: 1000 },
       e: { generationW: 120_000, demandW: 32_000, power: 1000 },
       f: { generationW: 80_000, demandW: 35_000, power: 1000 },
@@ -183,7 +174,7 @@ describe('water and power rules on the repository config', () => {
       1_000,
       1,
     )
-    // The docks draw round((18 + 6) * 1.11^9 * 1000) = 61 393 W with the rig away (P5-07).
+    // The docks draw round((18 + 6) * 1.11^9 * 1000) = 61 393 W with the rig away.
     const balance = stationPowerBalance(rowG, rules)
     expect(balance).toEqual({ generationW: 120_000, demandW: 203_954 })
     expect(powerPermille(balance)).toBe(588)
@@ -230,10 +221,9 @@ describe('water and power rules on the repository config', () => {
   })
 
   it('runs the reactor and life support dry at the instant of example 2 of ADR-0007, at the retuned rates', () => {
-    // 100 units burn at 3 millionths per millisecond: dry after ceil(100 000 000 / 3) =
-    // 33 333 334 ms, against the 1 250 000 ms of the record. The settle of the example burns
-    // 3 * 420 123 = 1 260 369 millionths: two units leave the inventory, and 739 631 millionths of
-    // the second are left.
+    // 100 units burn at 3 millionths per millisecond: dry after 33 333 334 ms. The settle burns 1
+    // 260 369 millionths: two units leave the inventory, and 739 631 millionths of the second are
+    // left.
     const supplied = station(
       [building('fusion_reactor', 1), building('storage', 2), building('life_support', 3)],
       100,

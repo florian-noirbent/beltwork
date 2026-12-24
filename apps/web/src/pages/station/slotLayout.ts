@@ -1,11 +1,9 @@
 /**
- * The geometry of the station scene: one isometric grid that the platform, the building slots, the
- * decorations and the ships are all placed on, and the first view of the canvas. The station page
- * (`StationHomePage`) uses it, and so do the end-to-end tests (`e2e/`), which click a slot where
- * the page draws it. The module imports nothing, so both can load it.
+ * The geometry of the station scene: one isometric grid (a true 30 degree one, like the building
+ * art). `x` runs to the right and `y` down the deck, in units of a sixth of a pad; `z` rises.
  *
- * The grid is a true 30 degree isometric one, like the building art. Grid `x` runs to the right and
- * `y` down the deck, in units of a sixth of a pad; `z` rises.
+ * The end-to-end tests (`e2e/`) also use it, to click a slot where the page draws it. The module
+ * imports nothing, so both can load it.
  */
 
 export type StationImageSize = {
@@ -13,7 +11,7 @@ export type StationImageSize = {
   height: number
 }
 
-/** Size of the platform image, which is also the coordinate space of the scene. */
+/** Also the coordinate space of the scene. */
 export const stationImageSize: StationImageSize = {
   width: 1536,
   height: 1024,
@@ -28,12 +26,7 @@ export const ISO_RATIO = Math.tan(Math.PI / 6)
 const ORIGIN_X = stationImageSize.width / 2
 const ORIGIN_Y = stationImageSize.height / 2 + 0.45 * STATION_UNIT_PX
 
-/**
- * @param x Grid units to the right of the middle of the deck.
- * @param y Grid units down the deck from its middle.
- * @param z Grid units above the building deck; the outer ring lies at -0.6.
- * @returns The point in scene pixels.
- */
+/** In scene pixels. */
 export function stationPoint(x: number, y: number, z = 0): { x: number; y: number } {
   return {
     x: ORIGIN_X + x * STATION_UNIT_PX,
@@ -41,7 +34,7 @@ export function stationPoint(x: number, y: number, z = 0): { x: number; y: numbe
   }
 }
 
-/** Width of a pad from its left corner to its right one, in grid units. */
+/** From its left corner to its right one, in grid units. */
 const PAD_UNITS = 6
 
 export type StationSlotLayout = {
@@ -54,7 +47,7 @@ export type StationSlotLayout = {
   height: number
 }
 
-/** Centre of each pad on the grid, in slot order. They match the pads painted on the platform. */
+/** In slot order. They match the pads painted on the platform. */
 const SLOT_GRID_POSITIONS: ReadonlyArray<readonly [x: number, y: number]> = [
   [-7, -4.5],
   [0, -4.5],
@@ -68,7 +61,7 @@ const SLOT_GRID_POSITIONS: ReadonlyArray<readonly [x: number, y: number]> = [
   [7, 4.5],
 ]
 
-/** The slots, from the back of the deck to its front. */
+/** From the back of the deck to its front. */
 export const stationSlotLayout: StationSlotLayout[] = SLOT_GRID_POSITIONS.map(([x, y], index) => ({
   slotIndex: index + 1,
   ...stationPoint(x, y),
@@ -76,13 +69,7 @@ export const stationSlotLayout: StationSlotLayout[] = SLOT_GRID_POSITIONS.map(([
   height: PAD_UNITS * ISO_RATIO * STATION_UNIT_PX,
 }))
 
-/**
- * Scale at which the scene just covers the canvas.
- *
- * @param canvasSize Size of the canvas, in pixels.
- * @param imageSize Size of the scene.
- * @returns Canvas pixels per scene pixel.
- */
+/** The scale at which the scene just covers the canvas. */
 export function getCoverScale(
   canvasSize: { width: number; height: number },
   imageSize: StationImageSize,
@@ -90,13 +77,7 @@ export function getCoverScale(
   return Math.max(canvasSize.width / imageSize.width, canvasSize.height / imageSize.height)
 }
 
-/**
- * Scale at which the whole scene just fits in the canvas.
- *
- * @param canvasSize Size of the canvas, in pixels.
- * @param imageSize Size of the scene.
- * @returns Canvas pixels per scene pixel.
- */
+/** The scale at which the whole scene just fits in the canvas. */
 export function getFitScale(
   canvasSize: { width: number; height: number },
   imageSize: StationImageSize,
@@ -104,14 +85,7 @@ export function getFitScale(
   return Math.min(canvasSize.width / imageSize.width, canvasSize.height / imageSize.height)
 }
 
-/**
- * The first view of the station canvas: centred, with the whole station in view. Space fills what
- * the scene leaves free.
- *
- * @param canvasSize Size of the canvas, in pixels.
- * @param imageSize Size of the scene.
- * @returns The scale, and where the scene's top left corner is drawn.
- */
+/** Centred, with the whole station in view. */
 export function getFittingView(
   canvasSize: { width: number; height: number },
   imageSize: StationImageSize,

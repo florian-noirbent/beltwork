@@ -280,9 +280,8 @@ async function loadIconSpecsFromConfig() {
 }
 
 /**
- * Builds the positive prompt of one icon. A master prompt with a `{subject}` slot (the cel-shaded
- * paragraph template of gameconfig/README.md) gets the description in that slot; an older master
- * prompt without one gets it appended.
+ * A master prompt with a `{subject}` slot gets the description in that slot; one without gets it
+ * appended.
  */
 function buildPrompt(masterPrompt, description) {
   if (masterPrompt.includes('{subject}')) {
@@ -410,7 +409,7 @@ function createProvider(opts) {
       backgroundRemoval: opts.comfyBgRemoval,
       size: opts.size,
       steps: opts.comfySteps,
-      // Icons historically used cfg 7 with SDXL/SD3.5 checkpoints; other workflows use their preset.
+      // Icons use cfg 7 with SDXL/SD3.5 checkpoints; other workflows use their preset.
       cfg:
         opts.comfyCfg ??
         (resolveComfyWorkflow(opts.comfyCheckpoint, opts.comfyWorkflow, opts.comfyStyleRef) ===

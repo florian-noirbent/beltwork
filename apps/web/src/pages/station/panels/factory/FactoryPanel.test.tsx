@@ -14,12 +14,7 @@ import type { BuildingPanelData, StationPanelContext } from '../types'
 
 const CYCLE_START_MS = Date.parse('2026-03-12T17:00:00.000Z')
 
-/**
- * Panel data of a refinery (by default) of the station snapshot fixture, mapped as the app maps it.
- *
- * @param overrides Fields of the `stationBuildingSchema` body of the building.
- * @returns The data a building panel receives.
- */
+/** A refinery by default, mapped as the app maps it. */
 function panelData(overrides: Partial<StationBuilding> = {}): BuildingPanelData {
   const building = buildBuildingRow({
     id: fixtureId(202),

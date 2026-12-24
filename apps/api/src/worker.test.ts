@@ -14,17 +14,12 @@ import { stationEventScope } from './services/domain-events/event-scope.js'
 import { startEntryPoint, type EntryPointProcess } from './test/entryPointProcess.js'
 import { clearTestDatabase } from './test/testDatabase.js'
 
-/** Stations seeded by the concurrency test, each with one upgrade to finalize. */
 const STATION_COUNT = 40
 
-/** Fast polls, so every agent queues the events well before they fall due. */
+/** Fast, so every agent queues the events well before they fall due. */
 const POLL_INTERVAL_MS = '200'
 
-/**
- * Seeds `count` stations, each with a storage building whose upgrade finishes at `dueAt`, and the wake event due then.
- *
- * @returns The building ids.
- */
+/** Each has a storage building whose upgrade finishes at `dueAt`, and the wake event due then. */
 async function seedUpgradesDueAt(count: number, dueAt: Date): Promise<string[]> {
   const upgradeStartedAt = new Date(dueAt.getTime() - 60_000)
   const buildingIds: string[] = []
@@ -81,7 +76,7 @@ async function waitForNoPendingEvents(timeoutMs: number) {
   }
 }
 
-/** A port no process listens on now, found by letting the system pick one and closing it. */
+/** Lets the system pick one and closes it. */
 async function freePort(): Promise<number> {
   const server = createServer()
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -93,11 +88,7 @@ async function freePort(): Promise<number> {
   return address.port
 }
 
-/**
- * Reads, from a `GET /metrics` answer, how many events of one type the process processed.
- *
- * @returns The value of `beltwork_domain_event_runs_total{event_type,result="processed"}`, or `0`.
- */
+/** From a `GET /metrics` answer. */
 async function processedEventsReportedAt(url: string, eventType: string): Promise<number> {
   const response = await fetch(url)
   expect(response.status).toBe(200)
@@ -158,12 +149,9 @@ describe('worker entry point', () => {
 
   /**
    * Three agents race for every event: two workers and the API running its own agent. The events
-   * fall due after all three have started, so each agent has queued all of them and fires at the
-   * same instant. Each
-   * upgrade completes once, with one journal entry, and the metrics of the three processes (the
-   * workers' metrics servers and the API's `/metrics`) add up to one processed run per event: an
-   * event processed twice would count twice there. The settle itself is idempotent, so the
-   * journal alone would not show a second run.
+   * fall due after all three have queued them, so all fire at the same instant. The settle is
+   * idempotent, so the journal alone would not show a second run: the metrics of the three
+   * processes must add up to one run per event.
    */
   it.runIf(process.env.RUN_DB_TESTS === '1')(
     'runs beside a second worker and the API without processing an event twice',

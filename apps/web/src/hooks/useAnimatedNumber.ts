@@ -1,17 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 
 /**
- * A number that glides to each new value instead of jumping, for figures the player watches
- * change, such as their credits.
- *
- * The first value shows at once. Each later value is reached over `durationMs` on an ease-out
- * curve, from wherever the shown value is. Under `prefers-reduced-motion`, and where
- * `requestAnimationFrame` is missing (tests), the value is shown at once.
- *
- * @param target The value to show.
- * @param durationMs How long a change takes.
- * @returns The value to render now, and the direction of the last change (`up`, `down` or `null`
- *   before any change), with a counter that grows on each change so a flash can replay.
+ * A number that glides to each new value. The first value shows at once, and so does every value
+ * under `prefers-reduced-motion`.
  */
 export function useAnimatedNumber(
   target: number,

@@ -32,10 +32,8 @@ import { insertTestHub } from '../test/tradeTripFixtures.js'
 import { deletePlayerUnderStationLock } from './session.service.js'
 
 /**
- * The net worth step of the world bootstrap (`recountStationNetWorths`, ADR-0012, section 6)
- * against Postgres: it counts every station from its stored rows, settling none, creates the rows
- * that are missing, replaces the stale ones, and loses nothing to a settle that runs at the same
- * time.
+ * It settles no station, creates the missing rows, replaces the stale ones, and loses nothing to a
+ * settle that runs at the same time (ADR-0012, section 6).
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -63,13 +61,9 @@ async function storedRowOf(stationId: string) {
 }
 
 /**
- * Runs `work` while the cascade of a player's deletion reaches `station_net_worth` before
- * `stations`. PostgreSQL runs the cascades of one delete in the order of the names of their
- * triggers, which end with an object id, so the order differs from one database to another: in the
- * test database the cascade to `stations` comes first. The trigger is renamed for the time of
- * `work`, and gets its name back afterwards.
- *
- * @param work What to run under that order.
+ * PostgreSQL runs the cascades of one delete in the order of the names of their triggers, which end
+ * with an object id, so the order differs between databases. Here the cascade to `stations` comes
+ * first, so the trigger is renamed for the time of `work`.
  */
 async function withNetWorthCascadeFirst(work: () => Promise<void>): Promise<void> {
   const found = await db.execute<{ name: string }>(sql`
@@ -96,7 +90,7 @@ async function withNetWorthCascadeFirst(work: () => Promise<void>): Promise<void
   }
 }
 
-/** A fixed data set with every kind of holding, and the rows that must not count. */
+/** Every kind of holding, and the rows that must not count. */
 const RICH: TestHoldings = {
   name: 'Rich',
   wallet: 10_000_000,
@@ -105,8 +99,7 @@ const RICH: TestHoldings = {
   buildings: [
     { type: 'storage', level: 3 },
     { type: 'fusion_reactor', level: 1 },
-    // An upgrade to level 3, which adds a rig slot and so costs rig kits, and a construction: both
-    // have paid the level they are reaching.
+    // An upgrade to level 3 and a construction: both have paid the level they are reaching.
     { type: 'mining_docks', level: 2, job: 'upgrading' },
     { type: 'assembler', level: 0, job: 'constructing' },
   ],
@@ -205,7 +198,7 @@ describe.runIf(runDbTests)('net worth recount', () => {
     await clearTestDatabase()
     const twin = await insertHoldings(TWIN, await insertTestHub())
     await recount()
-    // Stands for a settle that changed the station's rows and wrote its row, not committed yet.
+    // Stands for a settle that wrote the station's row and is not committed yet.
     const settle = await beginHeldTransaction()
     await settle.query(
       `update station_inventory set amount = 5 where station_id = $1 and resource_key = 'metals'`,

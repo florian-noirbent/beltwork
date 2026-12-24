@@ -3,8 +3,7 @@ import { defineConfig } from 'vitest/config'
 
 /**
  * Workspace packages export their TypeScript sources under the `@beltwork/source` condition, so
- * tests run against `packages/*` without building them first. Vite's default server conditions
- * are kept after it, so other dependencies resolve as usual.
+ * tests need no build. Vite's default server conditions are kept after it.
  */
 const conditions = ['@beltwork/source', ...defaultServerConditions]
 

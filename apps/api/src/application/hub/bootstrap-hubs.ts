@@ -3,61 +3,35 @@ import type { HubRepository, HubTradeRecord } from '../ports/hub-repository.js'
 import type { Transactions } from '../ports/transactions.js'
 import { configuredHubParameters, sameHubParameters, type HubsConfig } from './hub-commodities.js'
 
-/** What `bootstrapHubs` needs: a transaction runner and the hub repository. */
 export type BootstrapHubsDeps<TTx> = {
   transactions: Transactions<TTx>
   hubRepository: HubRepository<TTx>
 }
 
-/** What `bootstrapHubs` brings the hub state to. */
 type BootstrapHubsInput = {
-  /** `gameconfig/hubs.json`. */
   hubs: HubsConfig
-  /** Effective time of the run, stored on the `retune` rows it writes. */
   effectiveAt: Date
 }
 
-/** One commodity whose parameters a run changed. */
 type RetunedHubCommodity = {
   hubId: string
   resourceId: string
-  /** The spot price at the unchanged stock under the old parameters, and under the new ones. */
+  /** At the unchanged stock. */
   spotPriceBefore: number
   spotPriceAfter: number
 }
 
-/** Outcome of `bootstrapHubs`. */
 export type BootstrapHubsReport = {
-  /** Config ids of the hubs this run created, with their account. */
   createdHubs: string[]
-  /** Number of commodity rows this run created, each at its `target_stock`. */
   createdCommodities: number
-  /** The commodities whose stored parameters this run replaced. */
   retunedCommodities: RetunedHubCommodity[]
 }
 
 /**
- * Brings the hub state in line with `hubs.json`, the hub step of the world bootstrap (ADR-0009,
- * sections 1 and 4). For each configured hub, in one transaction of its own:
- *
- * 1. create the hub row and its `hub` ledger account when they are missing (`ensureHub`);
- * 2. take the hub lock (`withHubLock`): the transaction holds no station lock, and locks no other
- *    hub, so it stands first in the lock order of ADR-0003;
- * 3. read the stored commodities of the hub under the lock;
- * 4. insert each configured commodity that is missing, with its stock at `target_stock`;
- * 5. for each stored commodity whose parameters differ from the config, store the new parameters,
- *    leave the stock as it is, and append one `retune` row to `hub_trades` with the spot price at
- *    that stock before and after and the parameters it replaced.
- *
- * It never changes a stock and never deletes anything: a hub or a commodity removed from the config
- * keeps its rows and is no longer traded. Running it again with the same config changes nothing, and
- * two runs at once serialize on the hub row, so the second finds the work done.
- *
- * @param deps Transaction runner and hub repository.
- * @param input The config and the effective time of the run.
- * @returns What the run created and retuned.
- * @throws Error when a hub row cannot be locked right after it was ensured, which only a concurrent
- *   deletion could cause.
+ * Brings the hub state in line with `hubs.json` (ADR-0009, sections 1 and 4), one transaction per
+ * hub under its lock. It creates what is missing and retunes changed parameters. It never changes a
+ * stock and never deletes: a hub or a commodity removed from the config keeps its rows and is no
+ * longer traded.
  */
 export async function bootstrapHubs<TTx>(
   deps: BootstrapHubsDeps<TTx>,
@@ -130,12 +104,6 @@ export async function bootstrapHubs<TTx>(
   return report
 }
 
-/**
- * One-line summary of the hub step, for command-line output.
- *
- * @param report Outcome of `bootstrapHubs`.
- * @returns For example `Hubs: created 2 hubs and 15 commodities, retuned 0 commodities.`
- */
 export function describeBootstrapHubsReport(report: BootstrapHubsReport): string {
   const { createdHubs, createdCommodities, retunedCommodities } = report
   if (createdHubs.length === 0 && createdCommodities === 0 && retunedCommodities.length === 0) {

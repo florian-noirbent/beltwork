@@ -4,24 +4,19 @@ import { stationButtonClassName, stationSectionWrapperClassName } from '../../pa
 import { ErrorBoundary } from './ErrorBoundary'
 
 type RouteErrorBoundaryProps = {
-  /** The page, as the fallback names it: "The market page could not be displayed." */
+  /** As the fallback names it: "The market page could not be displayed." */
   pageName: string
   /**
-   * Where the fallback's link leads. Without it, or on a page under that path, the fallback shows
-   * no link.
+   * Where the fallback's link leads. Without it, or on a page under that path, there is no link.
    */
   homePath?: string
   children: ReactNode
 }
 
 /**
- * The error boundary of one route (roadmap item `P8-03`). A page that throws while rendering shows
- * this fallback in its place, and the shell around it (the menu, the credits, the status bar) keeps
- * working, so the player can open another page. Opening another address clears the error: the
- * boundary uses the path as its `resetKey`, because the routes share one boundary position in the
- * outlet and React keeps its state from one page to the next.
- *
- * @param props The page name, the link of the fallback and the page.
+ * The error boundary of one route: the shell around it keeps working. It uses the path as its
+ * `resetKey`, because the routes share one boundary position in the outlet and React keeps its
+ * state from one page to the next.
  */
 export function RouteErrorBoundary({ pageName, homePath, children }: RouteErrorBoundaryProps) {
   const { pathname } = useLocation()
@@ -55,11 +50,8 @@ export function RouteErrorBoundary({ pageName, homePath, children }: RouteErrorB
 }
 
 /**
- * The last boundary, around every route and the shell (roadmap item `P8-03`). It catches what the
- * route boundaries do not: an error in the shell or in a provider. Nothing of the app is left to
+ * The last boundary, for an error in the shell or in a provider. Nothing of the app is left to
  * show, so it offers a reload of the whole page.
- *
- * @param props The app.
  */
 export function AppErrorBoundary({ children }: { children: ReactNode }) {
   return (

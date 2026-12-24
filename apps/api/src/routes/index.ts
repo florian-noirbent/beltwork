@@ -18,15 +18,7 @@ import { registerTestClockRoutes } from './test-clock.routes.js'
 import { registerTradeRoutes } from './trade.routes.js'
 import { registerWalletRoutes } from './wallet.routes.js'
 
-/**
- * Registers every API route. Each handler is registered at the method and path of its contract
- * in `apiRoutes` (`@beltwork/contracts`), through `registerContractRoute`. When the services carry
- * a `testClock` (`TEST_CLOCK_ENABLED`), it also registers the test clock route of `testRoutes`
- * (roadmap item `P8-04`), which no other API serves.
- *
- * @param app Fastify instance.
- * @param services Services the handlers use.
- */
+/** Also registers the test clock route when the services carry a `testClock`. */
 export function registerApiRoutes(app: FastifyInstance, services: AppServices): void {
   registerHealthRoutes(app, services)
   registerAuthRoutes(app, services)

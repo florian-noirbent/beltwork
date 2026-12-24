@@ -21,7 +21,7 @@ const repository = new DrizzleContractRepository()
 const WEEK = weekAt('2026-12-16T12:00:00.000Z')
 const PATH = { entry: { x: 0, y: 1234.5 }, exit: { x: 10_000, y: 8765.25 } }
 
-/** Expects a statement to be refused by the database with a constraint of the given name. */
+/** By a constraint of the given name. */
 async function expectRefusedBy(constraint: string, statement: () => Promise<unknown>) {
   await expect(statement()).rejects.toMatchObject({ cause: { constraint } })
 }
@@ -298,7 +298,6 @@ describe.runIf(runDbTests)('DrizzleContractRepository', () => {
       { contractId: contractIds.later, playerId: me, units: 5, reachedAt },
     ])
 
-    // Only the week that closes after `after` and at or before `until` counts.
     const listed = await db.transaction((tx) =>
       repository.listDeliveredContractsClosedIn(tx, me, {
         after: earlier.closesAt,

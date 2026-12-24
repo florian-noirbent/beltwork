@@ -24,16 +24,13 @@ import { loadApiGameConfig } from './game-config.js'
 import { mapRules } from './map/config.js'
 
 /**
- * The contract rules of `@beltwork/domain` applied to `gameconfig/contracts.json`. The config
- * package may not import the domain, so it bounds the config with its own copies of the price
- * range and of the cycler's path extremes (`templatePriceRange`, `cyclerPathExtremes`). These
- * tests are the one place that may import both: they check that the copies agree with the domain
- * and that the domain accepts what the config's reference rules accept.
+ * The contract rules of `@beltwork/domain` on the real `gameconfig/contracts.json`. The config
+ * package may not import the domain, so it has its own copies of the price range and the path
+ * extremes: these tests check that they agree.
  */
 
 const MS_PER_MINUTE = 60_000
 
-/** A random source that returns the given draws in order. */
 function draws(...values: number[]): () => number {
   let index = 0
   return () => {
@@ -46,7 +43,6 @@ function draws(...values: number[]): () => number {
   }
 }
 
-/** The draw that picks direction `index` of {@link CYCLER_DIRECTIONS}. */
 function directionDraw(index: number): number {
   return (index + 0.5) / CYCLER_DIRECTIONS.length
 }

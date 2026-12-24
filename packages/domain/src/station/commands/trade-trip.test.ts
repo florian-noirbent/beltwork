@@ -19,7 +19,7 @@ import {
   type TradeTripRules,
 } from './trade-trip.js'
 
-/** The Trade Dock of `gameconfig/buildings.json` at the date of roadmap item `P6-07`. */
+/** A copy of `gameconfig/buildings.json`. */
 const TRADE_DOCK: TradeDockRules = {
   buildingType: 'trade_dock',
   freighter: { cargoUnits: 500, moveSpeedUnitsPerMin: 300 },

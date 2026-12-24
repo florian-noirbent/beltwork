@@ -14,13 +14,6 @@ import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 
 const routes = apiRoutes.journal
 
-/**
- * Decodes the `cursor` query parameter.
- *
- * @param rawCursor Value of the parameter, if sent.
- * @returns The cursor, or `null` for the first page.
- * @throws ApiError `invalid_payload` when the cursor cannot be decoded.
- */
 function parseJournalCursor(rawCursor: string | undefined): JournalEventsCursor | null {
   if (!rawCursor) {
     return null

@@ -10,13 +10,12 @@ import { MetricsRegistry } from '../observability/metrics-registry.js'
 import { createTestServices } from './createTestServices.js'
 import { testGameCatalog } from './testGameConfig.js'
 
-/** The repository's `bots.json`, as a copy that a test may change. */
+/** A copy that a test may change. */
 export function testBotsConfig(population: Partial<BotsConfig['population']> = {}): BotsConfig {
   const config = structuredClone(testGameCatalog.config.bots) as BotsConfig
   return { ...config, population: { ...config.population, ...population } }
 }
 
-/** The first profile of the test config, with some values changed. */
 export function testBotProfile(change: Partial<BotProfileConfig> = {}): BotProfileConfig {
   return { ...testBotsConfig().profiles[0], ...change }
 }
@@ -32,12 +31,11 @@ export function seededRandom(seed: number): Random01 {
   }
 }
 
-/** A session function that ends at once, with the state it was given. */
 export function finishAtOnce(input: BotSessionInput): Promise<BotSessionResult> {
   return Promise.resolve({ state: input.state, end: 'completed' })
 }
 
-/** The parts of the bots process, on the test database, without a model. */
+/** On the test database, without a model. */
 export function testBotsDeps(overrides: Partial<BotsDeps> = {}): BotsDeps {
   const services = overrides.services ?? createTestServices()
   const config = overrides.config ?? testBotsConfig()
@@ -54,7 +52,7 @@ export function testBotsDeps(overrides: Partial<BotsDeps> = {}): BotsDeps {
   }
 }
 
-/** Inserts a real player, a guest by default. */
+/** A guest by default. */
 export async function insertRealPlayer(
   lastSeenAt: Date | null,
   authType: 'guest' | 'local' = 'guest',
@@ -68,7 +66,6 @@ export async function insertRealPlayer(
 
 let stationCount = 0
 
-/** Inserts a bot with an empty station, without the work of `createBot`. */
 export async function insertBot(
   values: Partial<typeof botPlayers.$inferInsert> & { createdAt: Date; lastSeenAt?: Date },
 ): Promise<string> {
@@ -85,7 +82,6 @@ export async function insertBot(
   return player.id
 }
 
-/** Reads the row of a bot. */
 export async function readBot(playerId: string) {
   const [bot] = await db.select().from(botPlayers).where(eq(botPlayers.playerId, playerId))
   return bot

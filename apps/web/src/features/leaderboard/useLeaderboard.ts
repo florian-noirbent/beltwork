@@ -2,18 +2,14 @@ import type { NetWorthLeaderboardResponse } from '@beltwork/contracts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchLeaderboard } from './api'
 
-/** What the leaderboard page shows: the request's state and, once loaded, the board. */
 type LeaderboardState =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
   | { readonly status: 'ready'; readonly board: NetWorthLeaderboardResponse }
 
 /**
- * Loads the net worth leaderboard when the page mounts, and again on `reload`. The hook does not
- * poll: a ranking of long-run wealth changes slowly, and the player reloads it when they want.
- * A response that arrives after a newer request started, or after the page unmounted, is dropped.
- *
- * @returns The state and a function that loads the board again.
+ * It does not poll: a ranking of long-run wealth changes slowly. A response that arrives after a
+ * newer request started is dropped.
  */
 export function useLeaderboard(): { state: LeaderboardState; reload: () => void } {
   const [state, setState] = useState<LeaderboardState>({ status: 'loading' })

@@ -1,9 +1,8 @@
 import type { FactoryBlockedReason, FactoryCycle, FactoryJob } from '../station/factory.js'
 import type { StationBuildingState } from '../station/state.js'
 
-/** Optional fields of a test job. */
 interface TestJobOptions {
-  /** Cycles of a batch job, or `null` (the default) for a continuous job. */
+  /** `null` (the default) for a continuous job. */
   readonly targetCycles?: number | null
   readonly cyclesCompleted?: number
   readonly outputRemainders?: ReadonlyMap<string, number>
@@ -18,12 +17,11 @@ function fields(blueprintId: string, options: TestJobOptions) {
   }
 }
 
-/** A job that a command has just placed, before the start pass. */
+/** Just placed by a command, before the start pass. */
 export function pendingJob(blueprintId: string, options: TestJobOptions = {}): FactoryJob {
   return { ...fields(blueprintId, options), status: 'pending' }
 }
 
-/** A job running the given cycle. */
 export function runningJob(
   blueprintId: string,
   cycle: FactoryCycle,
@@ -32,7 +30,7 @@ export function runningJob(
   return { ...fields(blueprintId, options), status: 'running', cycle }
 }
 
-/** A blocked job, on missing inputs unless `blockedReason` says otherwise. */
+/** On missing inputs unless `blockedReason` says otherwise. */
 export function blockedJob(
   blueprintId: string,
   options: TestJobOptions = {},
@@ -41,7 +39,6 @@ export function blockedJob(
   return { ...fields(blueprintId, options), status: 'blocked', blockedReason }
 }
 
-/** A factory building of a test station. */
 export function factoryBuilding(
   buildingType: 'refinery' | 'assembler',
   slotIndex: number,
@@ -51,10 +48,7 @@ export function factoryBuilding(
   return { id: `b-${buildingType}`, buildingType, slotIndex, level, upgrade: null, job }
 }
 
-/**
- * A building of a test station that runs no job, such as a reactor or the mining docks. Its id is
- * `b-<buildingType>`.
- */
+/** A building that runs no job. Its id is `b-<buildingType>`. */
 export function stationBuilding(
   buildingType: string,
   slotIndex: number,
@@ -63,15 +57,11 @@ export function stationBuilding(
   return { id: `b-${buildingType}`, buildingType, slotIndex, level, upgrade: null, job: null }
 }
 
-/**
- * A storage building of a test station. Its capacity under `testStationRules` is 60 m3 plus 40 m3
- * per level above 1, so level 1 holds 60 000 000 cm3.
- */
+/** Under `testStationRules`, 60 m3 plus 40 m3 per level above 1. */
 export function storageBuilding(slotIndex: number, level = 1): StationBuildingState {
   return stationBuilding('storage', slotIndex, level)
 }
 
-/** A batch job that ran all its cycles. */
 export function completedJob(
   blueprintId: string,
   targetCycles: number,

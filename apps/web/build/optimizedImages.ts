@@ -5,31 +5,19 @@ import type { Plugin } from 'vite'
 /**
  * Serves the generated art at the size the game draws it.
  *
- * The source PNGs under `public/assets` are 1024 px squares (and larger page backgrounds) kept in
- * Git LFS, about 45 MB in all. The web client never draws an icon larger than a few hundred
- * pixels, so before the dev server starts and before a build, this plugin writes a WebP copy of
- * each source at the width of its family into `public/img` (git-ignored), with the same folders
- * and names. `iconPaths.ts` and the page backgrounds point at those copies.
- *
- * A copy is written again only when its source is newer. A source that is not a PNG yet (a Git LFS
- * pointer in a checkout without LFS) is skipped with a warning, and the client falls back as it
- * does for a missing icon.
- *
- * Vite copies the whole `public` folder into the build. The client never loads the sources, so
- * after a build the plugin removes their folders from the output, which keeps about 45 MB of PNG
- * out of the web image.
+ * The source PNGs under `public/assets` are 1024 px squares kept in Git LFS. Before the dev server
+ * or a build starts, this plugin writes a WebP copy of each into `public/img` (git-ignored). A
+ * source that is not a PNG yet (a Git LFS pointer) is skipped with a warning. After a build, the
+ * sources are removed from the output, which keeps about 45 MB of PNG out of the web image.
  */
 
-/** Where the sources are, under the web app's `public` folder. */
 const SOURCE_ROOT = 'assets'
 
-/** Where the copies go, under the web app's `public` folder. */
 const OUTPUT_ROOT = 'img'
 
 /**
- * Width in pixels of the copy of each folder under `public/assets`. The widths cover the largest
- * size each family is drawn at on a 2x screen: buildings fill a slot of the station canvas, the
- * station's own art is panned and zoomed, and every other icon stays under 128 CSS pixels.
+ * In pixels, for each folder under `public/assets`: the largest size the family is drawn at on a 2x
+ * screen.
  */
 const OUTPUT_WIDTHS: Readonly<Record<string, number>> = {
   'icons/buildings': 512,
@@ -48,11 +36,7 @@ const OUTPUT_WIDTHS: Readonly<Record<string, number>> = {
 const WEBP_QUALITY = 82
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47])
 
-/**
- * @param relativePath Path of a source under `public/assets`, with `/` separators.
- * @returns The width of its copy: the entry of its file (without extension) if there is one,
- *   else the entry of its folder.
- */
+/** The entry of the file (without extension) if there is one, else the entry of its folder. */
 function outputWidthFor(relativePath: string): number {
   const withoutExtension = relativePath.replace(/\.png$/i, '')
   const folder = path.posix.dirname(relativePath)
@@ -82,13 +66,7 @@ async function isNewer(source: string, target: string): Promise<boolean> {
   }
 }
 
-/**
- * Writes the WebP copies that are missing or older than their source.
- *
- * @param publicDirectory The web app's `public` folder.
- * @param log Where to report what was written and skipped.
- * @returns How many copies were written and how many sources were skipped.
- */
+/** Writes the copies that are missing or older than their source. */
 async function writeOptimizedImages(
   publicDirectory: string,
   log: { info: (message: string) => void; warn: (message: string) => void },
@@ -128,19 +106,10 @@ async function writeOptimizedImages(
   return { written, skipped }
 }
 
-/** Id of the virtual module that lists the icons that exist (`virtual:beltwork-icons`). */
 const ICON_MANIFEST_MODULE = 'virtual:beltwork-icons'
 const RESOLVED_ICON_MANIFEST_MODULE = `\0${ICON_MANIFEST_MODULE}`
 
-/**
- * Lists the icons whose source is a real PNG, so the client only asks for images that exist: a
- * building look, an asteroid variant or a station tier that is not generated yet falls back to
- * an image that is (`features/station/iconPaths.ts`).
- *
- * @param publicDirectory The web app's `public` folder.
- * @returns Paths under `public/assets/icons` without extension, such as `asteroids/ast_icy_rare_v2`,
- *   sorted.
- */
+/** Lists the icons whose source is a real PNG, so the client only asks for images that exist. */
 async function listAvailableIcons(publicDirectory: string): Promise<string[]> {
   const iconRoot = path.join(publicDirectory, SOURCE_ROOT, 'icons')
   let relatives: string[]
@@ -165,9 +134,8 @@ async function listAvailableIcons(publicDirectory: string): Promise<string[]> {
 }
 
 /**
- * The Vite plugin: writes the copies once, before the dev server or the build starts, and serves
- * the list of icons that exist as the module `virtual:beltwork-icons`. Under Vitest the list is
- * empty, so tests see the base icons whatever art the checkout holds.
+ * Also serves the list of icons that exist as the module `virtual:beltwork-icons`. Under Vitest the
+ * list is empty, so tests see the base icons whatever art the checkout holds.
  */
 export function optimizedImagesPlugin(): Plugin {
   let publicDirectory = ''

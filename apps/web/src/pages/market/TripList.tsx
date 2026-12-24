@@ -12,14 +12,9 @@ type TripListProps = {
   hubs: readonly MarketHub[]
 }
 
-/** How often the countdowns move, in milliseconds. */
 const COUNTDOWN_TICK_MS = 1_000
 
-/**
- * The player's trips, newest first: active ones with live countdowns to the arrival and the
- * return, and the latest completed ones, each with the prices the commit fixed. Delivery trips to
- * the Aldrin Cycler are listed too, because each one takes a freighter.
- */
+/** Newest first. Delivery trips are listed too, because each one takes a freighter. */
 export function TripList({ trips, hubs }: TripListProps) {
   const { resources } = useCatalog()
   const hasActiveTrip = trips.some((trip) => trip.phase !== 'completed')

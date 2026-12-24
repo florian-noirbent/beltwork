@@ -4,10 +4,7 @@ import type { NotReadyReason } from '@beltwork/contracts'
 import { z } from 'zod'
 import { MIGRATIONS_FOLDER } from './migrate.js'
 
-/**
- * The readiness check found the process not ready. `reason` is what `GET /ready` reports.
- * `GET /ready` answers any other error with `check_failed`.
- */
+/** `reason` is what `GET /ready` reports. Any other error is reported as `check_failed`. */
 export class NotReadyError extends Error {
   constructor(
     readonly reason: Exclude<NotReadyReason, 'check_failed'>,
@@ -19,32 +16,20 @@ export class NotReadyError extends Error {
   }
 }
 
-/** What the readiness check needs from the database: one query. */
 export type ReadinessQueryable = {
   query<Row extends object>(text: string): Promise<{ rows: Row[] }>
 }
 
-/** SQLSTATE of "relation does not exist": no migration has run, so the table is missing. */
+/** "relation does not exist": no migration has run. */
 const UNDEFINED_TABLE = '42P01'
 
-/**
- * The part of Drizzle's migration journal (`drizzle/meta/_journal.json`) the check reads: each
- * migration's tag and its `when`, which Drizzle's migrator stores as `created_at` once the
- * migration is applied.
- */
+/** Drizzle's migrator stores `when` as `created_at`. */
 const migrationJournalSchema = z.object({
   entries: z.array(z.object({ tag: z.string(), when: z.number().int() })).min(1),
 })
 
-/** The latest migration the code ships. */
 type ExpectedMigration = { tag: string; createdAt: number }
 
-/**
- * Reads the latest migration of the journal of a migrations folder.
- *
- * @param migrationsFolder Folder of the migrations (`MIGRATIONS_FOLDER`).
- * @returns Its tag and the `created_at` Drizzle records for it.
- */
 export async function readExpectedMigration(migrationsFolder: string): Promise<ExpectedMigration> {
   const text = await readFile(join(migrationsFolder, 'meta', '_journal.json'), 'utf8')
   const { entries } = migrationJournalSchema.parse(JSON.parse(text))
@@ -55,8 +40,6 @@ export async function readExpectedMigration(migrationsFolder: string): Promise<E
 /**
  * Reads the `created_at` of the latest migration applied to the database, from the table where
  * Drizzle's migrator records them (`drizzle.__drizzle_migrations`).
- *
- * @returns It, or `null` when no migration was ever applied.
  */
 async function readAppliedMigrationCreatedAt(db: ReadinessQueryable): Promise<number | null> {
   try {
@@ -76,18 +59,12 @@ async function readAppliedMigrationCreatedAt(db: ReadinessQueryable): Promise<nu
 
 /**
  * Creates the readiness check of `GET /ready`: the database answers, and it has every migration
- * this code ships. The latest migration of the journal is read once, on the first check, and
- * kept; the database is queried on every check.
+ * this code ships. The latest migration of the journal is read once, on the first check, and kept;
+ * the database is queried on every check.
  *
- * A database that has a later migration than the code knows passes: during a release the
- * migration runs before the new code starts, and migrations are additive, so the old code keeps
- * serving meanwhile.
- *
- * @param db Database to check (the pool).
- * @param migrationsFolder Folder of the migrations. Defaults to the one `db:migrate` applies.
- * @returns A check that resolves when ready, and otherwise throws `NotReadyError` with
- *   `database_unreachable` or `migrations_pending`, or another error when the journal cannot be
- *   read.
+ * A database that has a later migration than the code knows passes: during a release the migration
+ * runs before the new code starts, and migrations are additive, so the old code keeps serving
+ * meanwhile.
  */
 export function createDatabaseReadinessCheck(
   db: ReadinessQueryable,

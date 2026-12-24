@@ -31,18 +31,15 @@ const SESSION_PATH = new RegExp(`^/sessions/(${UUID})$`)
 
 type BotsConsoleOptions = {
   services: AppServices
-  /** Port to listen on. `0` picks a free port (tests). */
+  /** `0` picks a free port. */
   port: number
-  /** `BOTS_CONSOLE_TOKEN`: the password of every page. */
+  /** The password of every page. */
   token: string
   logger: AppLogger
 }
 
-/** A running operator console. */
 export type BotsConsole = {
-  /** The port it listens on. */
   port: number
-  /** Stops listening and closes its connections. */
   close: () => Promise<void>
 }
 
@@ -55,8 +52,7 @@ function digest(value: string): Buffer {
 }
 
 /**
- * Whether a request carries the console's password: HTTP Basic, whatever the user name. The time of
- * the comparison does not depend on the sent value.
+ * HTTP Basic, whatever the user name. The time of the comparison does not depend on the sent value.
  */
 function hasPassword(authorization: string | undefined, token: string): boolean {
   const encoded = /^Basic (\S+)$/i.exec(authorization ?? '')?.[1]
@@ -69,16 +65,9 @@ function hasPassword(authorization: string | undefined, token: string): boolean 
 }
 
 /**
- * Starts the operator console of the bots process (ADR-0015): read-only pages that show every bot
- * with its memory, strategy and sessions, and for each session its actions and its model calls with
- * the full prompt and answer. `GET /metrics` serves the metrics of the process behind
- * `METRICS_TOKEN`, like the worker's metrics server; every other page needs the console's password.
- *
- * It names the accounts that are bots, so its port must stay private. Its pages hold no script, and
- * everything they show is escaped, since prompts quote what players write in the chat.
- *
- * @param options Services, port, password and logger.
- * @returns The console, once it listens.
+ * The operator console (ADR-0015): read-only pages with every bot, its sessions and its model
+ * calls. `GET /metrics` uses `METRICS_TOKEN`, every other page the console's password. It names the
+ * accounts that are bots, so its port must stay private.
  */
 export async function startBotsConsole(options: BotsConsoleOptions): Promise<BotsConsole> {
   const { services, token, logger } = options
@@ -121,7 +110,7 @@ export async function startBotsConsole(options: BotsConsoleOptions): Promise<Bot
     const base = 'http://console'
     const url = URL.canParse(target, base) ? new URL(target, base) : null
     const { authorization } = request.headers
-    // A scraper sends the metrics token; a browser signed in to the console sends its password.
+    // A scraper sends the metrics token, a signed-in browser its password.
     const asksMetrics = request.method === 'GET' && url?.pathname === METRICS_PATH
     const mayRead =
       hasPassword(authorization, token) ||

@@ -8,10 +8,8 @@ type ContractBoardRowsProps = {
 const rowClassName = 'grid grid-cols-[3rem_1fr_auto] gap-3 border-b border-slate-400/20 px-2 py-1'
 
 /**
- * Rows of a contract's participation leaderboard (ADR-0011, section 9) in the order the API gives
- * them: more units first, and equal units by the earlier delivery. The player's own row, the one
- * the API marks (`is_own`), is marked (`aria-current`) and named "(you)"; an own row given without
- * a name reads "You". Another row without a name is a deleted player's.
+ * In the order the API gives. An own row without a name reads "You", and another one is a deleted
+ * player's.
  */
 export function ContractBoardRows({ rows }: ContractBoardRowsProps) {
   return (

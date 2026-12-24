@@ -16,17 +16,6 @@ import type {
   StationStatusRow,
 } from '../../types/app'
 
-/**
- * Maps the parsed API bodies of the station feature (types from `@beltwork/contracts`) to the
- * camelCase view models of `types/app.ts` that hooks and components use.
- */
-
-/**
- * Maps a station snapshot body to the station view model.
- *
- * @param payload `GET /v1/station` body, or the body of any station command.
- * @returns The station view model.
- */
 export function toStationSnapshot(payload: StationSnapshotResponse): StationSnapshot {
   return {
     id: payload.id,
@@ -89,12 +78,6 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
   }
 }
 
-/**
- * Maps the constraint figures of the station body.
- *
- * @param status The `status` of the station body.
- * @returns The status view model.
- */
 function toStationStatusRow(status: StationStatus): StationStatusRow {
   return {
     power: {
@@ -125,12 +108,6 @@ function toStationStatusRow(status: StationStatus): StationStatusRow {
   }
 }
 
-/**
- * Maps the factory job of a building of the station body.
- *
- * @param job The `factory_job` of a building.
- * @returns The factory job view model.
- */
 function toFactoryJobRow(job: StationFactoryJob): FactoryJobRow {
   return {
     blueprintId: job.blueprint_id,
@@ -144,12 +121,6 @@ function toFactoryJobRow(job: StationFactoryJob): FactoryJobRow {
   }
 }
 
-/**
- * Maps what reaching one level takes, shared by a buildable entry and a building's next level.
- *
- * @param level A buildable entry or the `next_level` of a building.
- * @returns Its cost, duration and unmet prerequisites.
- */
 function toConstructionLevel(
   level: BuildableBuildingResponse | BuildingNextLevelResponse,
 ): ConstructionLevelRow {
@@ -164,12 +135,6 @@ function toConstructionLevel(
   }
 }
 
-/**
- * Maps a map snapshot body to the map view model.
- *
- * @param payload `GET /v1/map` body.
- * @returns The map view model.
- */
 export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
   return {
     worldBounds: {
@@ -216,12 +181,7 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
   }
 }
 
-/**
- * Maps one asteroid of the map body. An unscanned asteroid has its position only.
- *
- * @param asteroid A scanned or unscanned asteroid of `GET /v1/map`.
- * @returns The asteroid view model.
- */
+/** An unscanned asteroid has its position only. */
 function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroid {
   if (!asteroid.is_scanned) {
     return {

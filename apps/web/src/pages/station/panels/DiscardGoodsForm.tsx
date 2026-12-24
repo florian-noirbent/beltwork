@@ -3,21 +3,18 @@ import { parseWholeNumberUpTo } from '../../../components/parseWholeNumber'
 
 type DiscardGoodsFormProps = {
   resourceName: string
-  /** Units the station holds, at least 1. */
+  /** At least 1. */
   heldUnits: number
   isActionPending: boolean
   formatAmount: (amount: number) => string
-  /** Called with the units to discard once the player confirms them. */
+  /** Called once the player confirms. */
   onDiscard: (amount: number) => void
-  /** Called when the player keeps the goods. */
   onKeep: () => void
 }
 
 /**
- * The confirmation of a discard, under a resource of the storage panel: how many units to throw
- * away, everything the station holds at first, and a button that names them. Nothing comes back
- * for discarded goods, so the form says so and its other button keeps them. Until the player types
- * an amount, the field follows what the station holds, which burning and factories change.
+ * The confirmation of a discard. Until the player types an amount, the field follows what the
+ * station holds, which burning and factories change.
  */
 export function DiscardGoodsForm({
   resourceName,

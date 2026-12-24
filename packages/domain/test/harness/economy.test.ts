@@ -26,19 +26,17 @@ import {
 } from './run.js'
 
 /**
- * The CI test of the economy harness (roadmap item `P7-06`): eight simulated weeks of the default
- * bots on the repository's config, with the contracts of the first week at their seed, and the
- * rules of the design asserted on what they did. The harness asserts no target for the ratio of
- * sinks to faucets, for the growth of the money supply or for what hauling earns: it reports them.
+ * Asserts the rules of the design on eight simulated weeks. It sets no target for the ratio of
+ * sinks to faucets, for the growth of the money supply or for what hauling earns: the harness only
+ * reports them.
  */
 
 const WEEKS = 8
-/** The daily active players of the main run: 10, then 14 from the fifth week on. */
 const PLAYERS = { initial: 10, changesAtWeek: 4, changed: 14 }
-/** The last weeks of a run, in which the controller must have settled. */
+/** At the end of a run, in which the controller must have settled. */
 const SETTLED_WEEKS = 3
 
-/** The weeks of the run from a seed too high, whose reward falls more slowly than it climbs. */
+/** From a seed too high, the reward falls more slowly than it climbs. */
 const HIGH_SEED_WEEKS = 12
 /** Slack for the floating-point distance of a meeting against the freighter's reach. */
 const REACH_EPSILON = 1e-6
@@ -46,12 +44,12 @@ const REACH_EPSILON = 1e-6
 const catalog = await loadGameCatalog()
 const config = catalog.config
 
-/** A deep, mutable copy of the repository's config (plain JSON). */
+/** Plain JSON, so a test may change it. */
 function configCopy(): GameConfig {
   return JSON.parse(JSON.stringify(config)) as GameConfig
 }
 
-/** The config with every contract seed at a share of its resource's reference value. */
+/** Every contract seed at a share of its resource's reference value. */
 function withSeeds(share: number): GameConfig {
   const copy = configCopy()
   for (const issuer of copy.contracts.issuers) {
@@ -73,7 +71,7 @@ beforeAll(async () => {
   mainReport = economyReport(main)
 }, 120_000)
 
-/** A station with a Trade Dock that trades by the script of a test. */
+/** It trades by the script of a test. */
 const SELLER: BotProfile = {
   id: 'seller',
   role: 'dumper',
@@ -106,9 +104,8 @@ describe('economy harness: hub stocks and goods', () => {
   })
 
   it('creates and removes no unit with a hub trade: goods change only by mining, production, construction and deliveries', () => {
-    // The world checks every trip commit and every delivery as it happens, and throws when one
-    // changes the goods otherwise, which ends the run; the run getting here is that check. The identity of the whole
-    // run is checked here, resource by resource.
+    // The world checks every trip commit and every delivery as it happens. This checks the identity
+    // of the whole run, resource by resource.
     for (const line of mainReport.goods) {
       expect(line.drift).toBe(0)
       expect(line.end).toBe(
@@ -134,8 +131,7 @@ describe('economy harness: hub stocks and goods', () => {
   })
 
   it('accounts for every unit of a run with the hub stock drift that the game does not have', async () => {
-    // The drift is a run option for owner question Q1 of gameconfig/README.md, not a rule (D21):
-    // its units must still be accounted for, so that a run with it reports goods that balance.
+    // The drift is a run option, not a rule: its units must still be accounted for.
     const drifting = await runEconomy(config, {
       weeks: 2,
       players: PLAYERS,
@@ -491,10 +487,9 @@ describe('economy harness: the contract controller', () => {
   })
 
   it('settles at a limit of the price range, from a seed too low and from a seed too high', async () => {
-    // Below the equilibrium: many players for the bots' supply, so the reward climbs to the top.
-    // Above it: few players, so it falls to the bottom, more slowly, since the bots fill the small
-    // contracts of some weeks on target. In both the reward ends at a limit, and the contract is
-    // then repeated unchanged.
+    // Below the equilibrium the reward climbs to the top; above it, it falls to the bottom, more
+    // slowly, since the bots fill the small contracts of some weeks on target. At the limit the
+    // contract is then repeated unchanged.
     const low = economyReport(
       await runEconomy(withSeeds(0.7), {
         weeks: WEEKS,
@@ -649,7 +644,7 @@ describe('economy harness: the ledger', () => {
   })
 
   it('reports each week against sink_faucet_target when the config sets one, and the ratio alone otherwise, failing neither', async () => {
-    // The repository's config sets none: credits are only for trading with the hubs (2026-12-22).
+    // Credits are only for trading with the hubs.
     expect(main.world.rules.contracts.sinkFaucetTarget).toBeNull()
     for (const week of mainReport.weeks) {
       expect(week.targetCheck).toBeNull()
@@ -670,7 +665,6 @@ describe('economy harness: the ledger', () => {
   }, 60_000)
 })
 
-/** The station position of a default bot. */
 function positionOf(botId: string): Point {
   const profile = DEFAULT_BOTS.find((candidate) => candidate.id === botId)
   if (profile === undefined) {

@@ -45,7 +45,7 @@ function launch(input: MiningLaunchInput): MiningOperation {
   return result.transition.operation
 }
 
-/** The instant the operation is home, by applying the transitions that end each phase. */
+/** By applying the transitions that end each phase. */
 function homeByTransitions(operation: MiningOperation): number {
   let current = operation
   if (current.phase === 'flying_to_destination') {

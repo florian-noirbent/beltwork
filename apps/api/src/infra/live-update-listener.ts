@@ -2,13 +2,8 @@ import { Client } from 'pg'
 import type { AppLogger } from '../types/api.js'
 import { decodeLiveUpdate, LIVE_UPDATE_CHANNEL, type LiveUpdate } from './live-update-channel.js'
 
-/** A notification as `pg` gives it. */
 type Notification = { channel: string; payload?: string }
 
-/**
- * What the listener needs from a database connection: the part of `pg.Client` it uses, so tests
- * can pass a stand-in.
- */
 export interface NotificationConnection {
   connect(): Promise<unknown>
   query(text: string): Promise<unknown>
@@ -18,72 +13,44 @@ export interface NotificationConnection {
   on(event: 'end', listener: () => void): unknown
 }
 
-/** What `PgLiveUpdateListener` calls back. */
 export type LiveUpdateHandlers = {
-  /** Called for each notification of `LIVE_UPDATE_CHANNEL` whose payload decodes. */
+  /** For each notification whose payload decodes. */
   onUpdate: (update: LiveUpdate) => void
   /**
-   * Called once when the connection that listened is lost, after the listener has forgotten it.
-   * The notifications sent while no connection listens are lost, so the caller must assume that
-   * anything may have changed.
+   * Called once when the connection is lost. Notifications sent while no connection listens are
+   * lost too, so the caller must assume that anything may have changed.
    */
   onLost: () => void
 }
 
-/**
- * Milliseconds between two probes of the listening connection, and the time a probe may take. A
- * transport setting, not a game rule.
- */
+/** Between two probes of the listening connection, and the most that one may take. */
 const LIVE_UPDATE_LISTENER_PROBE_MS = 30_000
 
-/** The settings of `PgLiveUpdateListener`. */
 type LiveUpdateListenerSettings = LiveUpdateHandlers & {
-  /** Opens a new connection that is not yet connected. */
   createConnection: () => NotificationConnection
   logger: AppLogger
-  /**
-   * Milliseconds between two probes of the connection, and the time one may take. Defaults to
-   * `LIVE_UPDATE_LISTENER_PROBE_MS`.
-   */
+  /** `LIVE_UPDATE_LISTENER_PROBE_MS` by default. */
   probeMs?: number
 }
 
-/** The source of live updates that `LiveUpdateStreams` reads. */
 export interface LiveUpdateSource {
   /**
-   * Resolves once the source listens. It connects on the first call, and again after the
-   * connection was lost; calls made while it connects share that attempt.
-   *
-   * @throws The error of the connection when it cannot listen.
+   * Connects on the first call and again after the connection was lost. Calls made while it
+   * connects share that attempt.
    */
   ensureListening(): Promise<void>
-  /** Stops listening and closes the connection, if any. */
   close(): Promise<void>
 }
 
-/**
- * Creates the connection of `PgLiveUpdateListener` for a database: a `pg.Client` of its own,
- * outside the shared pool, since it stays checked out for as long as it listens.
- *
- * @param connectionString The database URL of the process (`activeDatabaseUrl`).
- * @returns A factory of new connections.
- */
+/** Outside the shared pool, since it stays checked out for as long as it listens. */
 export function pgNotificationConnection(connectionString: string): () => NotificationConnection {
   return () => new Client({ connectionString })
 }
 
 /**
- * Listens to `LIVE_UPDATE_CHANNEL` on a dedicated PostgreSQL connection (ADR-0014). It connects
- * lazily, on the first `ensureListening`, and holds the connection until `close`. A lost
- * connection (PostgreSQL restarted, the backend terminated) is logged as
- * `live_update_listener_lost` and reported once through `onLost`; the next `ensureListening`
- * connects again. A notification whose payload does not decode is logged and dropped.
- *
- * A connection that only listens sends nothing, so one that died without a word (a network
- * device dropped the idle connection, the database host vanished) would look alive for ever while
- * no notification arrives. The listener therefore probes it: every `probeMs` after the last answer
- * it runs `SELECT 1`, and a probe that fails or takes longer than `probeMs` loses the connection
- * like an error does.
+ * Listens to `LIVE_UPDATE_CHANNEL` on a connection of its own (ADR-0014), from the first
+ * `ensureListening` until `close`. A connection that only listens sends nothing, so one that died
+ * without a word would look alive for ever: the listener probes it with `SELECT 1`.
  */
 export class PgLiveUpdateListener implements LiveUpdateSource {
   private connection: NotificationConnection | null = null
@@ -181,7 +148,7 @@ export class PgLiveUpdateListener implements LiveUpdateSource {
     }
   }
 
-  /** Probes `connection` after `probeMs`, and again after each probe it answers. */
+  /** Repeats after each answered probe. */
   private scheduleProbe(
     connection: NotificationConnection,
     loseConnection: (error?: Error) => void,

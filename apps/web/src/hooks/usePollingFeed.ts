@@ -1,44 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-/** What a polled feed holds. */
 export type PollingFeed<T> = {
-  /** `loading` until the first answer, then `ready`, or `error` when no snapshot was ever loaded. */
+  /** `error` when no snapshot was ever loaded. */
   status: 'loading' | 'ready' | 'error'
-  /** The last snapshot loaded, kept while a later poll fails. */
+  /** Kept while a later poll fails. */
   snapshot: T | null
-  /** Whether the last poll failed. A failed poll keeps the last snapshot on screen. */
+  /** Whether the last poll failed. */
   isStale: boolean
   /**
-   * Loads a snapshot now, for example after a commit, and restarts the poll interval from now.
-   * It does nothing while the page is hidden: the feed loads when it becomes visible again.
+   * Loads now and restarts the poll interval. Does nothing while the page is hidden: the feed loads
+   * when it becomes visible again.
    */
   refresh: () => void
 }
 
-/**
- * Whether the page is visible, from the Page Visibility API.
- *
- * @returns `true` unless the document is hidden.
- */
 function isDocumentVisible(): boolean {
   return document.visibilityState !== 'hidden'
 }
 
 /**
- * Polls a snapshot while the page is visible (decision D12: polling behind one hook, so the
- * transport can change). It loads at once and then every `pollMs`, or only once when `pollMs` is
- * `null`, for data that does not change. While the page is hidden it sends no request; when it
- * becomes visible again it loads at once and polls again, unless `pollMs` is `null` and the one
- * load was already started. A failed poll keeps the last snapshot and marks it stale; the next
- * poll tries again. An answer older than the last load started is dropped.
+ * Polls a snapshot while the page is visible. It loads at once and then every `pollMs`, or only
+ * once when `pollMs` is `null`.
  *
- * `load` must be stable (wrapped in `useCallback` or defined at module level): a new function
- * starts the feed over, with a load at once. The snapshot of the previous function stays until the
- * new one answers, so a caller whose data changes with `load` mounts the hook with a key instead.
- *
- * @param load Loads one snapshot.
- * @param pollMs Milliseconds between two polls, or `null` to load once (and again on `refresh`).
- * @returns The feed.
+ * `load` must be stable: a new function starts the feed over. The snapshot of the previous function
+ * stays until the new one answers, so a caller whose data changes with `load` mounts the hook with
+ * a key instead.
  */
 export function usePollingFeed<T>(load: () => Promise<T>, pollMs: number | null): PollingFeed<T> {
   const [snapshot, setSnapshot] = useState<T | null>(null)
@@ -69,7 +55,7 @@ export function usePollingFeed<T>(load: () => Promise<T>, pollMs: number | null)
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null
-    /** Whether this run of the effect started a load: a feed that does not poll loads once. */
+    /** A feed that does not poll loads once. */
     let hasLoaded = false
 
     const stop = () => {

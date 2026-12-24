@@ -15,7 +15,7 @@ import { buildBuildableBuildingRow } from '../../test/fixtures/stationRows'
 import { ApiRequestError } from '../../api/errors'
 import { apiRoutes } from '@beltwork/contracts'
 
-/** A next level that costs nothing and has no prerequisite, so its upgrade is always allowed. */
+/** So its upgrade is always allowed. */
 const FREE_NEXT_LEVEL = {
   level: 2,
   cost: [],
@@ -25,7 +25,7 @@ const FREE_NEXT_LEVEL = {
   lifeSupportGateLevel: null,
 }
 
-/** Where the first view of a canvas of this size draws the middle of slot 1. */
+/** In the first view of a canvas of this size. */
 function firstSlotPoint(canvasSize = { width: 800, height: 600 }) {
   const { scale, offset } = getFittingView(canvasSize, stationImageSize)
   const [slot] = stationSlotLayout
@@ -81,7 +81,7 @@ function renderWithState(state: StationContextValue) {
   )
 }
 
-/** A storage building under construction in slot 1, half way through a one-hour build. */
+/** Half way through a one-hour build. */
 function buildConstructingStorage() {
   return {
     id: 'building-1',
@@ -96,12 +96,7 @@ function buildConstructingStorage() {
   }
 }
 
-/**
- * Renders the page over a station whose cancel applies a snapshot without the cancelled building,
- * as `useStationState` does with the snapshot the API answers.
- *
- * @returns The cancel spy.
- */
+/** The cancel applies a snapshot without the cancelled building, as `useStationState` does. */
 function renderWithCancellableConstruction() {
   const cancelConstructionById = vi.fn<(buildingId: string) => Promise<void>>()
 
@@ -478,11 +473,7 @@ describe('StationHomePage camera', () => {
     vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(1024)
   }
 
-  /**
-   * Reads the camera of the latest draw from where the station image was drawn.
-   *
-   * @returns Offset and drawn size of the station image.
-   */
+  /** From where the station image was drawn. */
   function getDrawnBackground(spies: CanvasContextSpies) {
     const backgroundDraws = spies.drawImage.mock.calls.filter(
       ([image]) => image instanceof HTMLImageElement && image.src.endsWith(PLATFORM_PATH),
@@ -496,10 +487,7 @@ describe('StationHomePage camera', () => {
   }
 
   /**
-   * Reads the latest upgrade progress bar: its track and its fill are the last two rectangles
-   * filled in a draw of an upgrading building.
-   *
-   * @returns Fraction of the track that the fill covers.
+   * Its track and its fill are the last two rectangles filled in a draw of an upgrading building.
    */
   function getDrawnUpgradeProgress(spies: CanvasContextSpies) {
     const [track, fill] = spies.fillRect.mock.calls.slice(-2)

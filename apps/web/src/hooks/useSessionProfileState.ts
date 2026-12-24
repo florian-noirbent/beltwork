@@ -79,8 +79,8 @@ export function useSessionProfileState() {
         setProfile(nextProfile)
         setSettingsForm(settingsFormOf(nextProfile))
       } catch {
-        // The session could not be resolved (network failure, or a body that breaks the
-        // contract): show the sign-in page, from which the player can start again.
+        // The session could not be resolved: show the sign-in page, from which the player can start
+        // again.
         if (isMounted) {
           showSignedOut()
         }

@@ -26,7 +26,6 @@ const buildChatMessage = fixtureBuilder(chatMessageSchema, {
   is_own: false,
 })
 
-/** The messages the API holds. */
 let stored: ChatMessage[] = []
 /** Answers the next post instead of storing it. */
 let refusal: (() => Response) | null = null
@@ -68,7 +67,7 @@ function stubApi() {
   )
 }
 
-/** Renders the chat with an open live update stream. */
+/** With an open live update stream. */
 async function renderChat() {
   const sources = stubEventSource()
   const view = render(
@@ -79,7 +78,7 @@ async function renderChat() {
   await act(async () => sources.latest().open())
   return {
     ...view,
-    /** Another player posts a message, which the stream brings unless it is `missed`. */
+    /** The stream brings the message unless it is `missed`. */
     receive: async (fields: Partial<ChatMessage>, { missed = false } = {}) => {
       const previousId = stored.at(-1)?.id ?? null
       const message = buildChatMessage({ id: (previousId ?? 0) + 1, ...fields })

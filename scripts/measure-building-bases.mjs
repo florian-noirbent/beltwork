@@ -1,6 +1,6 @@
-// Measures where each building image stands: the left, right and bottom ends of its base, and how
-// much it must be flattened to lie on the 30 degree grid of the station. The generated art varies
-// by a few degrees, and the station scene corrects it with these numbers.
+// Measures where each building image stands: the ends of its base, and how much it must be
+// flattened to lie on the 30 degree grid of the station. The generated art varies by a few degrees,
+// and the station scene corrects it with these numbers.
 //
 // Run it after a building image is added or changed: npm run assets:measure
 
@@ -13,15 +13,15 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sourceFolder = path.join(root, 'apps/web/public/assets/icons/buildings')
 const outputFile = path.join(root, 'apps/web/src/features/station/buildingBases.json')
 
-/** The images are measured at this size: enough for the edges, and quick. */
+/** Enough for the edges, and quick. */
 const SIZE = 1024
 const OPAQUE = 128
 const GRID_DEGREES = 30
 
 /**
  * The angle of the image's long parallel edges that fall to one side, in degrees. For each angle,
- * the strong edges that run at about that angle are projected across it: at the true angle they
- * pile up in a few sharp lines, which makes the profile the most uneven.
+ * the strong edges near it are projected across it: at the true angle they pile up in a few sharp
+ * lines, which makes the profile the most uneven.
  */
 function edgeAngle(edges, sign) {
   let best = { score: -1, degrees: GRID_DEGREES }

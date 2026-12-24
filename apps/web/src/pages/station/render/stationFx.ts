@@ -8,11 +8,10 @@ import { spriteRect } from './spriteRect'
 import type { StationCameraState } from './stationScene'
 
 /**
- * What moves on the station, drawn on its own canvas over the scene: the ships at the berths, the
- * lamps, the lit windows and a ring around the pad under the pointer and the selected one. Each
- * building has a status lamp at the front of its pad: amber and blinking while it is constructed or
- * upgraded, red while its factory is blocked, bright cyan while it produces, faint cyan otherwise.
- * The panels say the same in words, so nothing depends on this layer.
+ * What moves on the station, drawn on its own canvas over the scene. The status lamp of a building
+ * is amber while it is constructed or upgraded, red while its factory is blocked, bright cyan while
+ * it produces and faint cyan otherwise. The panels say the same in words, so nothing depends on
+ * this layer.
  */
 
 export type StationFxFrame = {
@@ -20,9 +19,8 @@ export type StationFxFrame = {
   entities: readonly StationSlotEntity[]
   hoveredSlotIndex: number | null
   selectedSlotIndex: number | null
-  /** The ships at, coming to or leaving the berths. */
   visits: readonly BerthVisit[]
-  /** Milliseconds since the layer started; frozen at 0 when motion is reduced. */
+  /** Since the layer started; frozen at 0 when motion is reduced. */
   timeMs: number
 }
 
@@ -31,13 +29,13 @@ const AMBER = '#ffbf57'
 const RED = '#ff5d5d'
 const GREEN = '#54e39a'
 
-/** The middle of each berth's landing pad, in grid units. */
+/** The middle of each landing pad, in grid units. */
 const BERTHS: Readonly<Record<BerthSide, { x: number; y: number; z: number }>> = {
   left: { x: -13.6, y: 6.4, z: -0.95 },
   right: { x: 13.6, y: 6.4, z: -0.95 },
 }
 
-/** How high above the berths ships fly, in grid units: they settle on the pad as they stop. */
+/** In grid units: ships settle on the pad as they stop. */
 const MAX_LIFT = 1
 
 /** The windows painted on the platform's wall: grid x, drop below the middle, size, colour. */
@@ -51,7 +49,7 @@ const WINDOWS: ReadonlyArray<readonly [x: number, drop: number, size: number, co
   [11.4, 5.71, 0.32, AMBER],
 ]
 
-/** Whether a lamp with this period is lit, for `duty` of each period. */
+/** Lit for the share `duty` of each period. */
 function isLit(timeMs: number, periodMs: number, duty: number, phase = 0): boolean {
   return (timeMs / periodMs + phase) % 1 < duty
 }
@@ -76,7 +74,7 @@ export function drawStationFxFrame(
     drawGlow(context, point, unit * (0.4 + size * 1.6), color, flicker)
   })
 
-  // Navigation lights, as on a ship: red to port, green to starboard, in a slow double blink.
+  // As on a ship: red to port, green to starboard, in a slow double blink.
   const navigation = isLit(timeMs, 4000, 0.05) || isLit(timeMs, 4000, 0.05, 0.9) ? 1 : 0.1
   lamp(-16, 2.6, -0.5, RED, navigation)
   lamp(16, 2.6, -0.5, GREEN, navigation)
@@ -108,7 +106,6 @@ export function drawStationFxFrame(
   }
 }
 
-/** The status lamp of a building. */
 export function buildingLamp(
   building: Pick<BuildingRow, 'status' | 'factoryJob'>,
   timeMs: number,
@@ -149,7 +146,7 @@ function drawDecorationLamps(
   })
 }
 
-/** Rings the pad under the pointer, and the selected one with dashes that run around it. */
+/** The selected pad has dashes that run around it. */
 function drawPadRing(
   context: CanvasRenderingContext2D,
   { slot }: StationSlotEntity,
@@ -194,8 +191,8 @@ function drawShip(
     return
   }
   const berth = BERTHS[visit.berth]
-  // Every line crosses its berth at 30 degrees. The freighter climbs to the right; the others come
-  // down past the station's side, so at the right berth they are drawn mirrored.
+  // The freighter climbs to the right; the others come down past the station's side, so at the
+  // right berth they are drawn mirrored.
   const isFreighter = visit.ship === 'freighter'
   const isMirrored = visit.berth === 'right' && !isFreighter
   const directionX = isMirrored ? -1 : 1
@@ -245,7 +242,6 @@ function drawLamp(
   drawGlow(context, point, unit * 0.6, color, power * 0.75)
 }
 
-/** Adds a soft round light. */
 function drawGlow(
   context: CanvasRenderingContext2D,
   point: { x: number; y: number },

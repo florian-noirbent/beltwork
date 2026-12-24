@@ -15,17 +15,13 @@ const runDbTests = process.env.RUN_DB_TESTS === '1'
 const T0 = TEST_CLOCK_START.getTime()
 
 /**
- * Level 1 of life support in gameconfig/buildings.json: the one building the starting kit of
- * gameconfig/new-station.json (water 200, metals 50, conductors 25, carbon materials 15) pays for.
- * The test server's new station starts bare, without the startup buildings (test/testGameConfig.ts).
+ * Level 1 of life support in `gameconfig/buildings.json`: the one building the starting kit pays
+ * for. The test station starts bare (`test/testGameConfig.ts`).
  */
 const LIFE_SUPPORT_COST = { metals: 35, conductors: 20, water: 80 }
 const LIFE_SUPPORT_DURATION_MS = 140_000
 const STARTING_KIT = { carbon_materials: 15, conductors: 45, metals: 50, water: 200 }
-/**
- * How long built life support takes to burn the 120 water the build leaves, at 0.001 units per
- * second (`operational_rules.consumes_per_sec`, ADR-0007, section 6): 120 000 seconds.
- */
+/** The build leaves 120 water, which burns at 0.001 units per second (ADR-0007, section 6). */
 const LIFE_SUPPORT_DRY_AFTER_MS = 120_000_000
 
 type Pilot = {
@@ -68,12 +64,10 @@ async function snapshot(pilot: Pilot): Promise<StationSnapshotResponse> {
   return response.json<StationSnapshotResponse>()
 }
 
-/** The inventory of a snapshot as one record, by resource key. */
 function inventoryOf(station: StationSnapshotResponse): Record<string, number> {
   return Object.fromEntries(station.inventory.map((line) => [line.resource_key, line.amount]))
 }
 
-/** Every amount of `held` less the cost. */
 function minus(held: Record<string, number>, cost: Record<string, number>): Record<string, number> {
   return Object.fromEntries(
     Object.entries(held).map(([key, amount]) => [key, amount - (cost[key] ?? 0)]),
@@ -89,8 +83,8 @@ async function wakeDueAt(stationId: string): Promise<Date[]> {
 }
 
 /**
- * The journal of the station without the constraint entries of roadmap item `P4-07`: the funds of
- * these tests take the station over its storage capacity, which is not what they are about.
+ * Without the constraint entries: the funds of these tests take the station over its storage
+ * capacity.
  */
 async function journal(stationId: string) {
   const result = await pool.query<{
@@ -211,14 +205,13 @@ describe('POST /v1/station/buildings', () => {
           metadata_json: { building_type: 'life_support', level: 1 },
         },
       ])
-      // The construction's wake is used. The next change is the instant life support runs dry,
-      // which the snapshot names. That instant writes a supply warning to the journal (roadmap
-      // item P4-07), so a wake waits for it.
+      // The next change is the instant life support runs dry, which writes a supply warning, so a
+      // wake waits for it.
       const dryAt = new Date(finishAt.getTime() + LIFE_SUPPORT_DRY_AFTER_MS)
       expect(station.next_change_at).toBe(dryAt.toISOString())
       expect(await wakeDueAt(pilot.stationId)).toEqual([dryAt])
       // The refinery requires life support at level 1, which the station now meets, and the
-      // radiators (P7-12), which it still lacks.
+      // radiators, which it still lacks.
       expect(
         station.buildable_buildings.find((building) => building.id === 'refinery')
           ?.unmet_prerequisites,
@@ -254,7 +247,7 @@ describe('POST /v1/station/buildings', () => {
       ])
       expect(byId.get('storage')).toMatchObject({ duration_sec: 120, unmet_prerequisites: [] })
       expect(byId.has('refinery')).toBe(false)
-      // Every cost line names a resource: credits are never a building cost (D8).
+      // Every cost line names a resource: credits are never a building cost.
       const resourceIds = new Set(testGameCatalog.config.resources.resources.map((r) => r.id))
       for (const building of station.buildable_buildings) {
         for (const line of building.cost) {

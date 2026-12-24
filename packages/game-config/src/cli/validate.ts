@@ -3,21 +3,17 @@ import { GameConfigError } from '../issues.js'
 import type { GameCatalog } from '../catalog.js'
 import { defaultGameConfigDir, loadGameCatalog } from '../loader.js'
 
-/** How many templates the issuing hubs of `contracts.json` list together. */
 function contractTemplateCount(catalog: GameCatalog): number {
   return catalog.config.contracts.issuers.reduce((sum, issuer) => sum + issuer.templates.length, 0)
 }
 
 /**
- * `npm run config:validate [-- <dir>]`: validates the game config and exits non-zero on error.
- *
- * With no argument it checks the repository's `gameconfig/` directory. A relative `<dir>` is
- * resolved from the repository root.
+ * `npm run config:validate [-- <dir>]`. A relative `<dir>` is resolved from the repository root.
  */
 async function main(): Promise<void> {
   const argument = process.argv[2]
   // npm runs workspace scripts from the package folder. INIT_CWD is the folder npm was started
-  // from, which is the repository root for `npm run config:validate`.
+  // from.
   const baseDir = process.env.INIT_CWD ?? process.cwd()
   const dir = argument === undefined ? defaultGameConfigDir() : resolve(baseDir, argument)
   try {

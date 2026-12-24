@@ -18,16 +18,14 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { loadApiGameConfig } from './game-config.js'
 
 /**
- * The construction rules of `@beltwork/domain` applied to the repository's `gameconfig/`. The
- * domain tests use fixed curves, because the domain may not load the config, so they keep passing
- * when `buildings.json` changes. These tests read the real file: a config change that the rules
- * cannot work with fails here.
+ * The construction rules of `@beltwork/domain` on the real `gameconfig/`. The domain tests use
+ * fixed curves, so a config change that the rules cannot work with fails here.
  */
 describe('construction rules on the repository config', () => {
   let catalog: GameCatalog
   let rules: StationRules
 
-  /** The resources that the extra level costs a level has reached add, in config order. */
+  /** The resources that the extra level costs of a level add, in config order. */
   function extraResourcesAt(building: DeepReadonly<BuildingDefinition>, level: number): string[] {
     const base = new Set(Object.keys(building.base_build_cost))
     const added = (building.level_extra_costs ?? [])
@@ -37,10 +35,7 @@ describe('construction rules on the repository config', () => {
     return [...new Set(added)]
   }
 
-  /**
-   * Whether a level of a building raises a stat, and so pays the stat's `stat_increase_costs`
-   * (roadmap item `P5-07`).
-   */
+  /** Such a level pays the stat's `stat_increase_costs`. */
   function raisesStat(
     building: DeepReadonly<BuildingDefinition>,
     stat: string,
@@ -54,7 +49,7 @@ describe('construction rules on the repository config', () => {
     )
   }
 
-  /** The resources that only the stat increase costs of a level add, in config order. */
+  /** In config order. */
   function statIncreaseResourcesAt(
     building: DeepReadonly<BuildingDefinition>,
     level: number,
@@ -71,9 +66,8 @@ describe('construction rules on the repository config', () => {
   }
 
   /**
-   * The highest level of each building that a station builds on its way to a level of one
-   * building: every level of it up to that one, the levels its prerequisites ask for and, for a
-   * factory, the level of life support that the gate needs, each with what it needs in turn.
+   * The highest level of each building that a station builds on its way: the prerequisites and, for
+   * a factory, the life support that the gate needs, each with what it needs in turn.
    */
   function levelsToReach(
     buildingId: string,
@@ -110,10 +104,8 @@ describe('construction rules on the repository config', () => {
   }
 
   /**
-   * Whether a station can make a resource without paying any of another one, `unpaid`, for a
-   * building level: a raw resource comes from mining, and any other needs one blueprint whose
-   * building reaches the blueprint's level through levels that cost no `unpaid`, and whose inputs
-   * can each be made the same way.
+   * Whether a station can make a resource for a building level without paying any of `unpaid`: it
+   * is mined, or a blueprint makes it from such inputs in a building whose levels cost no `unpaid`.
    */
   function canMakeWithout(
     resourceId: string,
@@ -191,8 +183,8 @@ describe('construction rules on the repository config', () => {
 
         if (level > 1) {
           const lowerCost = constructionCost(building, level - 1)
-          // Only the levels that raise a stat pay its increase cost (P5-07), so a resource that an
-          // increase cost names may cost less than at the level below.
+          // Only the levels that raise a stat pay its increase cost, so a resource that an increase
+          // cost names may cost less than at the level below.
           const increaseResources = new Set(
             (building.stat_increase_costs ?? []).flatMap((increaseCost) =>
               Object.keys(increaseCost.cost),

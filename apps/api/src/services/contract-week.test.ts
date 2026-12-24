@@ -23,11 +23,7 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import { contractPorts } from './contract.service.js'
 
-/**
- * The creation of a contract week (`ensureContractWeek`, `currentContractWeek`) on the Postgres
- * adapters, with rows inserted by the test. The world-scoped event that calls it is covered by
- * `contract-week-open.test.ts`.
- */
+/** `contract-week-open.test.ts` covers the event that calls it. */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const WEEK = weekAt('2026-12-16T12:00:00.000Z')
@@ -36,13 +32,12 @@ const DAY_MS = 86_400_000
 const rules = testContractRules
 const floorDays = 7 * rules.minDailyActivePlayers
 
-/** A world with the issuing hubs and nothing else. */
 async function emptyWorld() {
   await clearTestDatabase()
   await insertIssuingHubs()
 }
 
-/** The terms the domain gives the first template for a predecessor and a count. */
+/** For a predecessor and a count. */
 function expectedTerms(
   previous: Parameters<typeof sizeContract>[0]['previous'],
   countedPlayerDays: number,
@@ -57,10 +52,7 @@ function expectedTerms(
   })
 }
 
-/**
- * Inserts last week's contract of the first template with the seed reward and the budget of the
- * floor, and the given progress.
- */
+/** With the seed reward and the budget of the floor. */
 async function insertPredecessor(progress: { committedUnits: number; filledAfterMs?: number }) {
   const weekId = await insertWeekRow(PREVIOUS)
   const terms = expectedTerms(null, 0)
@@ -86,7 +78,7 @@ async function createdContract(week: ContractWeek = WEEK) {
   return contractOf(outcome.week.id)
 }
 
-/** What a stored contract was created with and its progress, without its ids, to compare two databases. */
+/** Without its ids, to compare two databases. */
 function termsOf(contract: StoredContract) {
   return {
     hubId: contract.hubId,

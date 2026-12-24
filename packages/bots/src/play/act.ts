@@ -52,13 +52,12 @@ import {
 import type { GameApi, Random01, SessionTimer } from '../ports.js'
 import type { Actions } from './actions.js'
 
-/** What the acts of a session share. */
 export interface PlayContext {
   readonly api: GameApi
   readonly rules: GameRules
   readonly profile: BotProfileConfig
   readonly strategy: BotStrategy
-  /** The default strategy of the archetype, whose build list follows the strategy's. */
+  /** The default strategy of the archetype. Its build list follows the strategy's. */
   readonly fallback: BotStrategy
   readonly actions: Actions
   readonly timer: SessionTimer
@@ -73,7 +72,6 @@ const LACK_OF_REFUSAL: Readonly<Record<string, StationLack>> = {
   storage_full: 'storage',
 }
 
-/** Reads the game, and records a read that fails. */
 export async function look(context: PlayContext): Promise<GameView | null> {
   const { api, rules, actions, timer } = context
   try {
@@ -94,9 +92,8 @@ async function recordReadFailure(actions: Actions, error: unknown): Promise<void
 }
 
 /**
- * One look of a bot at its station: it reads the game, then scans, builds, sets its factories,
- * sends rigs, delivers and trades, as its strategy and the fixed rules say. It never throws for
- * something the API answers: a refusal ends that kind of action until the next look.
+ * One look of a bot at its station. A refusal of the API ends that kind of action until the next
+ * look and never throws.
  */
 export async function act(context: PlayContext): Promise<void> {
   const { actions } = context
@@ -113,12 +110,10 @@ export async function act(context: PlayContext): Promise<void> {
     view = await deliver(context, view)
     await trade(context, view)
   } catch (error) {
-    // Only a read between two commands throws: the commands record their own failures.
     await recordReadFailure(actions, error)
   }
 }
 
-/** Scans asteroids in range that the bot does not know yet, a few at a time. */
 async function scan(context: PlayContext, view: GameView): Promise<GameView> {
   const { api, rules, actions } = context
   let scanned = 0
@@ -145,13 +140,11 @@ function scanAsteroid(
   )
 }
 
-/** The next building step of the station as it is now. */
 function stepOf(context: PlayContext, view: GameView): BuildStep | null {
   const { rules, strategy, fallback, lacks } = context
   return nextBuildStep(view, rules, wantedLevels(view, rules, strategy, fallback, lacks))
 }
 
-/** Starts the next building step when the queue is free and the station holds its cost. */
 async function build(context: PlayContext, view: GameView): Promise<GameView> {
   const { api, rules, actions, lacks, random } = context
   const step = stepOf(context, view)
@@ -210,7 +203,6 @@ function demandOf(context: PlayContext, view: GameView, step: BuildStep | null):
   return demandFor(view, rules, stationNeeds(view, rules, profile, strategy, step))
 }
 
-/** Gives every factory the job that the station's demand asks for. */
 async function produce(context: PlayContext, view: GameView): Promise<GameView> {
   const { api, rules, profile, actions } = context
   let current = view
@@ -246,7 +238,6 @@ async function produce(context: PlayContext, view: GameView): Promise<GameView> 
   return current
 }
 
-/** Sends the free rigs out, each to the asteroid that the demand left asks for. */
 async function mine(context: PlayContext, view: GameView): Promise<GameView> {
   const { api, rules, profile, strategy, actions, lacks, random } = context
   if (freeRigs(view) === 0) {
@@ -331,7 +322,6 @@ function withoutAsteroid(view: GameView, { asteroid }: MiningChoice): GameView {
   return { ...view, map: { ...view.map, asteroids } }
 }
 
-/** The view with a newer count of the units of an asteroid. */
 function withScan(view: GameView, scan: Omit<AsteroidScanResponse, 'scanned'>): GameView {
   const asteroids = view.map.asteroids.map((asteroid) =>
     asteroid.id === scan.asteroid_id && asteroid.is_scanned
@@ -351,7 +341,6 @@ function tradeInput(context: PlayContext, view: GameView): TradeInput {
   return { view, rules, profile, strategy, step, demand: demandOf(context, view, step) }
 }
 
-/** Delivers the goods of the strategy's contracts to the cycler, while a freighter is free. */
 async function deliver(context: PlayContext, view: GameView): Promise<GameView> {
   const { api, actions } = context
   let current = view
@@ -389,7 +378,6 @@ async function deliver(context: PlayContext, view: GameView): Promise<GameView> 
   return current
 }
 
-/** Sells, buys and hauls, one freighter after the other, while one is free. */
 async function trade(context: PlayContext, view: GameView): Promise<void> {
   const { api, strategy, profile, lacks } = context
   let current = view
@@ -412,7 +400,6 @@ async function trade(context: PlayContext, view: GameView): Promise<void> {
   }
 }
 
-/** Commits a trip to a hub at the price the bot sees, within the default tolerance. */
 async function commitTrip(
   { api, rules, actions }: PlayContext,
   now: GameView,

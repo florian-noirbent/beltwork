@@ -2,21 +2,12 @@ import type { DeepReadonly, LevelScaling } from '@beltwork/game-config'
 import { assertBuildingLevel } from './level.js'
 
 /**
- * Value of a building stat at a level, from one `level_scaling` entry of `buildings.json`. Level 1
- * has the `base` value, and each form grows from there:
+ * Value of a building stat at a level, from one `level_scaling` entry of `buildings.json`.
  *
  * - `per_level_multiplier`: `base * per_level_multiplier ^ (level - 1)`.
  * - `per_level_add`: `base + per_level_add * (level - 1)`.
- * - `per_level_add_every_n_levels` with `add_value`:
- *   `base + add_value * floor((level - 1) / per_level_add_every_n_levels)`.
- *
- * The value is not rounded. A stepped stat counts whole things and its config values are whole
- * numbers, so its value is whole too.
- *
- * @param scaling One `level_scaling` entry.
- * @param level Building level, a whole number of at least 1.
- * @returns The stat value at that level.
- * @throws DomainError `invalid_level` when `level` is not a whole number of at least 1.
+ * - `per_level_add_every_n_levels` with `add_value`: `base + add_value * floor((level - 1) /
+ *   per_level_add_every_n_levels)`.
  */
 export function evaluateStat(scaling: DeepReadonly<LevelScaling>, level: number): number {
   assertBuildingLevel(level)
@@ -34,13 +25,6 @@ export function evaluateStat(scaling: DeepReadonly<LevelScaling>, level: number)
   )
 }
 
-/**
- * Finds a building's `level_scaling` entry for a stat.
- *
- * @param levelScaling The building's `level_scaling` list.
- * @param stat Stat name, such as `max_active_rigs`.
- * @returns The entry, or `undefined` when the building does not scale that stat.
- */
 export function findLevelScaling<Scaling extends DeepReadonly<LevelScaling>>(
   levelScaling: readonly Scaling[],
   stat: string,

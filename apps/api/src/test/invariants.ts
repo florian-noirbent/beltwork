@@ -24,15 +24,11 @@ import { stationNetWorth, stations } from '../db/schema.js'
 import { DrizzleStationNetWorthRecount } from '../infra/station-net-worth-recount.js'
 
 /**
- * Invariants of roadmap section 3.2 read from the rows of the test database: the ledger
- * (ADR-0008), the hub stocks and their history (ADR-0009), the contracts and the delivery trips
- * (ADR-0011), the stored net worth of every station (ADR-0012) and the conservation of goods. Each check returns the violations it found, one
- * sentence each, so that one failure names every broken rule at once. The concurrency suite
- * (`routes/trade.concurrency.test.ts`) runs them all; route tests run the ledger check after their
- * own concurrent commits.
+ * Invariants read from the rows of the test database. Each check returns the violations it found,
+ * one sentence each, so that one failure names every broken rule at once.
  */
 
-/** Credits and units are `bigint` columns; every query below casts them to text and reads them here. */
+/** Credits and units are `bigint` columns, cast to text by every query below. */
 function whole(value: string | number | null | undefined): number {
   const parsed = Number(value)
   if (!Number.isSafeInteger(parsed)) {
@@ -42,19 +38,12 @@ function whole(value: string | number | null | undefined): number {
 }
 
 /**
- * The ledger of ADR-0008, sections 3, 4 and 7, and the bounds of roadmap section 3.2:
+ * The ledger (ADR-0008, sections 3, 4 and 7):
  *
- * - every ledger transaction sums to zero, and so does every entry kind inside it (each movement is
- *   two entries of one kind);
- * - every stored balance equals the sum of its account's entries;
- * - no wallet or transit balance is below zero (system accounts are exempt);
- * - every entry has a kind of `LEDGER_ENTRY_KINDS`, and moves credits only between the account
- *   kinds its tag allows (`isAllowedMovement`): so credits leave a player only through
- *   `hub_purchase` and `commission`, and a transfer stays with one player;
- * - the money supply, the sum of all wallet and transit balances, equals the faucet entries minus
- *   the sink entries.
- *
- * @returns The violations.
+ * - every transaction sums to zero, and so does every entry kind inside it;
+ * - every balance equals the sum of its entries, and no wallet or transit balance is below zero;
+ * - every entry moves credits only between the account kinds its tag allows;
+ * - the money supply equals the faucet entries minus the sink entries.
  */
 export async function ledgerViolations(): Promise<string[]> {
   const violations: string[] = []
@@ -145,7 +134,6 @@ export async function ledgerViolations(): Promise<string[]> {
   return violations
 }
 
-/** One row of `hub_trades`, as the replay reads it. */
 type HistoryRow = {
   id: number
   kind: 'sale' | 'purchase' | 'retune'
@@ -159,25 +147,16 @@ type HistoryRow = {
 }
 
 /**
- * The hub stocks of ADR-0009, sections 2 and 4, and roadmap section 3.2. For every commodity row it
- * replays the `hub_trades` rows in commit order (`id`) through the domain's `quoteSale` and
- * `quotePurchase`, from the seed and with the parameters of each period: those a `retune` row
- * replaced until that row, and the commodity row's own after the last one, and the seed is the
- * `target_stock` of the first period (`P6-12`). Then:
+ * The hub stocks (ADR-0009, sections 2 and 4). It replays the `hub_trades` rows of each commodity
+ * in commit order, from the seed and with the parameters of each period.
  *
- * - every trade row has the total, the stock after and the spot price after the replay gives, and
- *   no sale took the stock above the `max_stock` of its period;
- * - a `retune` moves no stock, and its spot prices before and after are those of the two periods;
- * - the stored stock is a whole number of at least zero, equals the end of the replay, and equals
- *   the seed plus the units sold minus the units bought;
- * - the rows of a commodity are in time order in commit order;
- * - the sale and purchase lines of the trips to each hub are exactly its trade rows: as many, the
- *   same units and the same credits, per commodity and side;
- * - each hub's account paid, in `hub_sale` entries, the credits of the sale lines of the trips to
- *   it, and received their commissions and the credits of their purchase lines, so the ledger
- *   moved what the trades were priced at.
- *
- * @returns The violations.
+ * - Every trade row has the total, stock and price that the replay gives, within the `max_stock` of
+ *   its period.
+ * - A `retune` moves no stock.
+ * - The stored stock equals the end of the replay.
+ * - The rows of a commodity are in time order in commit order.
+ * - The trip lines to each hub are exactly its trade rows, and its account moved what they were
+ *   priced at.
  */
 export async function hubViolations(): Promise<string[]> {
   const violations: string[] = []
@@ -315,7 +294,7 @@ export async function hubViolations(): Promise<string[]> {
   return violations
 }
 
-/** Replays the history of one commodity; see {@link hubViolations}. */
+/** See {@link hubViolations}. */
 function replayCommodity(
   key: string,
   current: HubCommodityParameters,
@@ -323,7 +302,7 @@ function replayCommodity(
   rows: readonly HistoryRow[],
 ): string[] {
   const violations: string[] = []
-  // The parameters in force before each row: a retune names those it replaced.
+  // A retune names the parameters it replaced.
   const retunes = rows.filter((row) => row.kind === 'retune')
   let periodIndex = 0
   const parametersOfPeriod = (index: number): HubCommodityParameters =>
@@ -391,34 +370,21 @@ function replayCommodity(
   return violations
 }
 
-/** What a test knows a contract was created with. */
 export type ExpectedContractTerms = Pick<
   ContractTerms,
   'rewardPerUnit' | 'demandUnits' | 'budgetCredits' | 'activePlayerDays'
 >
 
 /**
- * The contracts and their weeks, ADR-0011 and roadmap section 3.2:
+ * The contracts and their weeks (ADR-0011):
  *
- * - every week's path is the one the config draws for it (`cyclerPath`), so it never changed;
- * - every contract's `committed_units` equals the sum of its contributions and the sum of its
- *   delivery lines, and never exceeds its demand;
- * - `filled_at` is set exactly when the contract is full, and is then the commit time of its last
- *   delivery, before `closes_at`;
- * - its reward lies in the price range of its template;
- * - its reward, demand, budget and active player days are the terms it was created with, for every
- *   contract that `expected` names;
- * - the credits of its delivery lines are its `committed_units` times its reward, never more than
- *   its budget, and each line pays its quantity times the reward; the credits of a week never
- *   exceed the sum of its budgets;
- * - the `contract_reward` entries of each contract account pay out exactly the credits of the
- *   contracts of its hub;
- * - nothing counted after `closes_at`: every contribution was reached and every delivery committed
- *   before it.
- *
- * @param rules The contract rules of the config, for the paths and the price ranges.
- * @param expected The terms of the contracts whose creation the test knows, by id.
- * @returns The violations.
+ * - every week's path is the one the config draws for it;
+ * - `committed_units` equals the sum of the contributions and of the delivery lines, and never
+ *   exceeds the demand;
+ * - `filled_at` is set exactly when the contract is full, at its last delivery;
+ * - the reward lies in the price range, and the terms are those of `expected`;
+ * - the credits paid match the units, within the budgets, and match the `contract_reward` entries;
+ * - nothing counted after `closes_at`.
  */
 export async function contractViolations(
   rules: ContractWeekRules,
@@ -560,7 +526,6 @@ export async function contractViolations(
   return violations
 }
 
-/** A contract week as stored, with its path. */
 async function readWeeks(): Promise<(ContractWeek & { id: string; path: CyclerPath })[]> {
   const result = await pool.query<{
     id: string
@@ -580,20 +545,12 @@ async function readWeeks(): Promise<(ContractWeek & { id: string; path: CyclerPa
 }
 
 /**
- * The trips, ADR-0009, section 5 and ADR-0011, section 7:
+ * The trips (ADR-0009, section 5 and ADR-0011, section 7):
  *
- * - a trip has a hub and only sale and purchase lines, or a contract week and only delivery
- *   lines, never both;
- * - a delivery trip left inside its week and meets the cycler before `closes_at`, at the meeting
- *   point it stores, which is the cycler's position at `arrive_at` (`cyclerPosition`), and a
- *   freighter that left the station at the commit time covers the distance to it by `arrive_at`;
- * - every transit balance is what the player's trips on their outbound leg hold: for a trip to a
- *   hub its sale proceeds less their commissions and its purchases, if that is above zero, and
- *   for a delivery trip its rewards. A trip releases them when its arrival is settled, so a
- *   player with no trip on its way out has nothing in transit.
- *
- * @param freighterSpeedUnitsPerMin The freighter's speed of the config.
- * @returns The violations.
+ * - a trip has a hub and trade lines, or a contract week and delivery lines, never both;
+ * - a delivery trip meets the cycler inside its week, at the cycler's position at `arrive_at`,
+ *   which its freighter can reach in time;
+ * - every transit balance is what the player's outbound trips hold.
  */
 export async function tripViolations(freighterSpeedUnitsPerMin: number): Promise<string[]> {
   const violations: string[] = []
@@ -670,12 +627,9 @@ export async function tripViolations(freighterSpeedUnitsPerMin: number): Promise
 }
 
 /**
- * The units of each resource that the trades and the deliveries keep track of: those in station
- * inventories, in hub stocks, on their way home on a trip that has not returned, and delivered to
- * a contract. A trade moves units between these places and a delivery moves them to the last, so
- * the totals do not change while nothing else (a factory, a rig, a burn) changes an inventory.
- *
- * @returns Units per resource, the resources in alphabetical order.
+ * In inventories, in hub stocks, on their way home, and delivered to a contract. A trade or a
+ * delivery only moves units between these places, so the totals do not change while nothing else
+ * changes an inventory.
  */
 export async function trackedUnits(): Promise<Record<string, number>> {
   const result = await pool.query<{ resource_id: string; units: string }>(
@@ -692,11 +646,8 @@ export async function trackedUnits(): Promise<Record<string, number>> {
 }
 
 /**
- * The domain events: no handler failed. A handler that met a deadlock or any other error records it
- * on its row (`attempts`, `last_error`, `failed_at`) and is retried later, so a failure would not
- * reach the test otherwise.
- *
- * @returns The violations.
+ * A handler that met a deadlock or any other error records it on its row and is retried later, so
+ * the failure would not reach the test otherwise.
  */
 export async function eventViolations(): Promise<string[]> {
   const failed = await pool.query<{ event_type: string; last_error: string | null }>(
@@ -709,14 +660,9 @@ export async function eventViolations(): Promise<string[]> {
 }
 
 /**
- * The stored net worth of ADR-0012, section 4: every station has one row of `station_net_worth`,
- * for its player, whose net worth and parts equal what `netWorthCalculator` counts from the
- * station's stored rows now, and whose `updated_at` is the station's `last_simulated_at`. It holds
- * after every settle and command, since the settle writes the row from the state it saves; a test
- * that writes a station's rows directly breaks it until the next settle of that station.
- *
- * @param valuation The values to count at: those of the services that wrote the rows.
- * @returns The violations.
+ * Every station has one row, equal to what `netWorthCalculator` counts from its stored rows
+ * (ADR-0012, section 4). A test that writes a station's rows directly breaks it until the next
+ * settle.
  */
 export async function netWorthViolations(valuation: NetWorthValuation): Promise<string[]> {
   const netWorth = netWorthCalculator(valuation)
@@ -758,14 +704,11 @@ export async function netWorthViolations(valuation: NetWorthValuation): Promise<
   return violations
 }
 
-/** Asserts that a list of violations is empty, naming each one. */
+/** Names each violation. */
 export function expectNoViolations(violations: readonly string[]): void {
   expect(violations, violations.join('\n')).toEqual([])
 }
 
-/**
- * The ledger invariants that every concurrent commit must keep ({@link ledgerViolations}).
- */
 export async function expectLedgerConsistent(): Promise<void> {
   expectNoViolations(await ledgerViolations())
 }
