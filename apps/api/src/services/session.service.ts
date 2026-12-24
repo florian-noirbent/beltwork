@@ -1,4 +1,4 @@
-import { gt, and, eq, exists, isNull, ne, not, sql, type SQL } from 'drizzle-orm'
+import { gt, and, eq, exists, inArray, isNull, ne, not, sql, type SQL } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
 import { playerIdentities, sessions, players } from '../db/schema.js'
 import { lockStationRowForDeletion } from '../db/row-locks.js'
@@ -22,6 +22,11 @@ export async function createSessionForPlayer(
   return sessionToken
 }
 
+/** The condition of a session that is neither revoked nor expired at the clock's time. */
+function isActiveSession(services: Pick<AppServices, 'clock'>): SQL | undefined {
+  return and(isNull(sessions.revokedAt), gt(sessions.expiresAt, services.clock.now()))
+}
+
 export async function findActiveSessionByToken(services: AppServices, sessionToken: string) {
   const [sessionRow] = await services.db
     .select({
@@ -29,16 +34,22 @@ export async function findActiveSessionByToken(services: AppServices, sessionTok
       playerId: sessions.playerId,
     })
     .from(sessions)
-    .where(
-      and(
-        eq(sessions.sessionToken, sessionToken),
-        isNull(sessions.revokedAt),
-        gt(sessions.expiresAt, services.clock.now()),
-      ),
-    )
+    .where(and(eq(sessions.sessionToken, sessionToken), isActiveSession(services)))
     .limit(1)
 
   return sessionRow ?? null
+}
+
+/** Those of the given sessions that are neither revoked, expired nor deleted. */
+export async function findActiveSessionIds(
+  services: Pick<AppServices, 'db' | 'clock'>,
+  sessionIds: string[],
+): Promise<ReadonlySet<string>> {
+  const rows = await services.db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(and(inArray(sessions.id, sessionIds), isActiveSession(services)))
+  return new Set(rows.map((row) => row.id))
 }
 
 /** Its player is kept. */

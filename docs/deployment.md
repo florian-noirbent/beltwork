@@ -194,8 +194,12 @@ limits and timings of the live update stream (section above, and `docs/architect
 and `CHAT_POST_WINDOW_SECONDS` (30), bans the author of a refused message for
 `CHAT_BAN_BASE_SECONDS` (60), doubled each time up to `CHAT_BAN_MAX_SECONDS` (86400) and forgotten
 after `CHAT_BAN_FORGET_DAYS` (7), and keeps messages for `CHAT_MESSAGE_RETENTION_DAYS` (30), which
-the worker reads. `.env` does not reach them: to change one, add it to the
-`environment` of the `api` service (of the `worker` service for the retention) in `compose.yml`.
+the worker reads. The database timeouts of the API, the worker and the bots are
+`DB_STATEMENT_TIMEOUT_MS` (30000), `DB_LOCK_TIMEOUT_MS` (10000), `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`
+(30000) and `DB_CONNECTION_TIMEOUT_MS` (10000); `migrate` and `bootstrap` have none, so while a
+migration locks a table for longer, the old release answers `500` instead of waiting. `.env` does
+not reach these variables: to change one, add it to the `environment` of the `api` service (of the
+`worker` service for the retention, of each process for the timeouts) in `compose.yml`.
 
 The web image reads no variable at run time. Its `VITE_*` values are compiled in by the release
 workflow: an empty `VITE_API_URL`, and the repository variable `VITE_GOOGLE_CLIENT_ID` (Settings,
