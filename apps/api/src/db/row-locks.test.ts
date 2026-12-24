@@ -42,8 +42,8 @@ async function seedStation(playerId: string, stationId: string) {
 }
 
 /**
- * Inserts rows that reference the station (an event, an inventory row and a journal entry) in a
- * transaction that gives up after one second of waiting for a lock.
+ * An event, an inventory row and a journal entry, in a transaction that gives up after one second
+ * of waiting for a lock.
  */
 async function insertRowsReferencingStation(stationId: string, playerId: string) {
   const inserter = await beginHeldTransaction()

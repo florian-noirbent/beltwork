@@ -17,9 +17,8 @@ import {
 } from './pricing.js'
 
 /**
- * Parameters in a range wider than any config will use. `maxStock` is at least `targetStock`, as
- * a hub that starts at target stock needs. The changed-parameters test also lowers the `maxStock`
- * of its new parameters, to below the target stock too.
+ * In a range wider than any config will use. `maxStock` is at least `targetStock`, as a hub that
+ * starts at target stock needs.
  */
 function parametersArbitrary(maxTargetStock: number): fc.Arbitrary<HubCommodityParameters> {
   return fc
@@ -39,7 +38,7 @@ function parametersArbitrary(maxTargetStock: number): fc.Arbitrary<HubCommodityP
 
 const parameters = parametersArbitrary(1_000_000)
 
-/** Parameters with small stocks, so that random sequences of trades reach both stock limits. */
+/** Small stocks, so that random sequences of trades reach both stock limits. */
 const smallParameters = parametersArbitrary(2_000)
 
 function accepted(result: LineQuoteResult): Extract<LineQuoteResult, { ok: true }> {
@@ -155,9 +154,8 @@ describe('stock limits', () => {
 describe('path independence', () => {
   /**
    * Share of runs in which a real-valued total lies within its evaluation error of a whole number.
-   * Each such run may round one credit to either side, so the test allows one more credit. The
-   * error is about 1e-13 of the total, so these runs should almost never happen: more than one in
-   * a hundred means the bound is wrong or the evaluation lost precision.
+   * Each such run may round one credit to either side. More than one in a hundred means the bound
+   * is wrong or the evaluation lost precision.
    */
   const MAX_NEAR_WHOLE_SHARE = 0.01
   const runs = { total: 0, nearWhole: 0 }

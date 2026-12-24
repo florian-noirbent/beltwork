@@ -29,8 +29,8 @@ import {
 } from './error-handler.js'
 
 /**
- * The status each code answers, written out by hand: a change to `API_ERROR_STATUS` that moves
- * a code to another status fails here, since clients rely on these statuses.
+ * Written out by hand, since clients rely on these statuses: moving a code to another status fails
+ * here.
  */
 const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['invalid_payload', 400],
@@ -104,18 +104,16 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['internal_error', 500],
 ]
 
-/** Whether a code is sent with `details` (`DETAILED_ERROR_CODES`). */
 function isDetailed(code: ThrowableErrorCode): code is DetailedErrorCode {
   return (DETAILED_ERROR_CODES as readonly string[]).includes(code)
 }
 
-/** Text that only appears in the messages of errors thrown below, never in a response body. */
+/** Only appears in the messages of the errors thrown below, never in a response body. */
 const SECRET = 'secret-7f3a'
 
-/** Password hash sent as a query parameter. */
 const PASSWORD_HASH = `$argon2id$v=19$${SECRET}-hash`
 
-/** A failed Drizzle query: the SQL and its parameters in the message, the driver error as cause. */
+/** The SQL and its parameters in the message, the driver error as cause. */
 const queryError = new DrizzleQueryError(
   'update "players" set "password_hash" = $1 where "players"."id" = $2',
   [PASSWORD_HASH, '7b0f1f8e'],
@@ -126,7 +124,6 @@ function isThrowable(code: ApiErrorCode): code is ThrowableErrorCode {
   return !(RESERVED_ERROR_CODES as readonly ApiErrorCode[]).includes(code)
 }
 
-/** Expects an error response with no trace of the error behind it. */
 function expectNoLeak(response: LightMyRequestResponse): void {
   expect(response.body).not.toContain(SECRET)
   expect(response.body).not.toContain('password_hash')
@@ -134,10 +131,8 @@ function expectNoLeak(response: LightMyRequestResponse): void {
 }
 
 /**
- * A server with the error handler, the API's log serializers, a small body limit, and routes that
- * fail in each way the handler must answer.
- *
- * @returns The server and the log lines it writes.
+ * With the API's log serializers, a small body limit, and routes that fail in each way the handler
+ * must answer.
  */
 function buildServer(): { app: FastifyInstance; logLines: Array<Record<string, unknown>> } {
   const logLines: Array<Record<string, unknown>> = []
@@ -208,7 +203,6 @@ function buildServer(): { app: FastifyInstance; logLines: Array<Record<string, u
   return { app, logLines }
 }
 
-/** Log lines at level `error`. */
 function errorLines(logLines: Array<Record<string, unknown>>) {
   return logLines.filter((line) => line.level === 50)
 }
@@ -244,9 +238,8 @@ describe('toErrorResponse', () => {
     const requestCodes = API_ERROR_CODES.filter((code) =>
       Object.values(requestErrorResponses).some((schema) => accepts(schema, code)),
     )
-    // Sent by the rate-limit hook, on the routes whose contract declares a 429. The stream route
-    // also declares `stream_limit_reached` there and the chat route `chat_too_fast`, which their
-    // handlers throw.
+    // Sent by the rate-limit hook. `stream_limit_reached` and `chat_too_fast` are thrown by their
+    // handlers.
     const tooManyCodes = API_ERROR_CODES.filter((code) =>
       listApiRoutes().some(({ route }) => accepts(route.responses[429], code)),
     )
@@ -441,9 +434,8 @@ describe('error handler', () => {
   })
 
   /**
-   * The documented limit of the error handler (`sendErrorResponse`): when an onSend hook fails on
-   * the response it sends, Fastify answers with its default error handler. These tests fail if a
-   * Fastify upgrade changes that, so the documentation can be updated.
+   * The documented limit of `sendErrorResponse`. These tests fail if a Fastify upgrade changes it,
+   * so the documentation can be updated.
    */
   it.each([
     { name: 'every response', url: '/hooked', status: 500 },
@@ -465,10 +457,7 @@ describe('client errors', () => {
     app = undefined
   })
 
-  /**
-   * Sends raw bytes to a listening server and reads what it writes until it closes the
-   * connection.
-   */
+  /** Reads what the server writes until it closes the connection. */
   async function sendRaw(request: string): Promise<string> {
     app = buildServer().app
     await app.listen({ host: '127.0.0.1', port: 0 })
@@ -484,7 +473,6 @@ describe('client errors', () => {
     })
   }
 
-  /** Status line and JSON body of a raw HTTP response. */
   function parseRaw(response: string): { statusLine: string; body: unknown } {
     const [head = '', body = ''] = response.split('\r\n\r\n')
     return { statusLine: head.split('\r\n')[0] ?? '', body: JSON.parse(body) }

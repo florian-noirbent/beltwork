@@ -9,14 +9,8 @@ type JournalEntry = { tag: string }
 type Journal = { entries: JournalEntry[] }
 
 /**
- * Applies the migrations of `apps/api/drizzle` in order up to and including the one named `tag`,
- * and no later one, so that a test can seed rows in the schema a migration starts from. It copies
- * those migrations and a shortened journal to a temporary folder and runs Drizzle's migrator on it,
- * which records them as `runMigrations` would. `runMigrations` applies the rest afterwards.
- *
- * @param db Database to migrate, usually emptied with `dropDatabaseSchemas` first.
- * @param tag Tag of the last migration to apply, such as `0009_event_scheduler_hardening`.
- * @throws Error when no migration has that tag.
+ * Applies the migrations up to and including `tag`, so that a test can seed rows in the schema a
+ * migration starts from. `runMigrations` applies the rest afterwards.
  */
 export async function migrateUpTo(db: Database, tag: string): Promise<void> {
   const journal = JSON.parse(

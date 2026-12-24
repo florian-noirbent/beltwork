@@ -33,10 +33,6 @@ type AuthRequest = {
 /**
  * Reads the session token of a request: the value of the session cookie, if its signature is
  * valid. The token is not looked up: it may be unknown, revoked or expired.
- *
- * @param services App services, for the cookie's name and secret.
- * @param request The request's headers.
- * @returns The token, or `null`.
  */
 export function sessionTokenOfRequest(services: AppServices, request: AuthRequest): string | null {
   const cookies = parseCookies(request.headers.cookie)
@@ -62,10 +58,6 @@ export function sessionTokenOfRequest(services: AppServices, request: AuthReques
  *   transaction (`returnHiddenStation`), so the request already sees it there.
  *
  * A request without a valid session writes nothing.
- *
- * @param services App services.
- * @param request The request's headers.
- * @returns The session and its player, or `null`.
  */
 export async function resolveAuth(
   services: AppServices,
@@ -246,12 +238,6 @@ export async function resolvePlayerForGoogleSignIn(
 
 /**
  * Links a Google identity to a player.
- *
- * @param services App services.
- * @param playerId Player to link.
- * @param claims Verified claims of the Google ID token.
- * @returns `linked`, or `already_linked` when the identity was already the player's.
- * @throws ApiError `google_identity_in_use` when another player has the identity.
  */
 export async function linkGoogleIdentityToPlayer(
   services: AppServices,

@@ -11,7 +11,6 @@ const request: LanguageModelRequest = {
   schema: { type: 'object', properties: {}, required: [], additionalProperties: false },
 }
 
-/** Answers every request alike and keeps what was sent. */
 function fakeFetch(answer: () => Response | Promise<Response>) {
   const sent: { url: string; headers: Headers; body: Record<string, unknown> }[] = []
   const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -25,7 +24,7 @@ function fakeFetch(answer: () => Response | Promise<Response>) {
   return { fetch, sent }
 }
 
-/** A JSON answer. The header stops the SDK from retrying, so that no test waits. */
+/** The header stops the SDK from retrying, so that no test waits. */
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,

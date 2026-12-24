@@ -7,7 +7,7 @@ import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { buildBuildingRow } from '../../test/fixtures/stationRows'
 import { useContractsUnlocked } from './useContractsUnlocked'
 
-/** Renders the hook for a station with a Trade Dock at a level, or none. */
+/** For a station with a Trade Dock at a level, or none. */
 function renderWithTradeDock(level: number | null) {
   const station = buildStationContextValue({
     buildings: level === null ? [] : [buildBuildingRow({ building_type: 'trade_dock', level })],

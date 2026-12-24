@@ -18,14 +18,12 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import { buildTestServer } from '../test/testServer.js'
 
 /**
- * Route tests of the `Idempotency-Key` header (roadmap item `P1-10`) on the idempotent commands,
- * against the database. The use case is unit-tested in `application/idempotent-command.test.ts`
- * and the header parsing in `http/contract-route.test.ts`.
+ * `application/idempotent-command.test.ts` covers the use case and `http/contract-route.test.ts`
+ * the header parsing.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** A signed-in player with a station. */
 type Pilot = { cookie: string; playerId: string; stationId: string }
 
 async function startPilot(app: FastifyInstance): Promise<Pilot> {
@@ -44,10 +42,7 @@ async function startPilot(app: FastifyInstance): Promise<Pilot> {
   }
 }
 
-/**
- * Places mining docks and storage on the pilot's station and adds one asteroid to mine, which the
- * pilot has scanned.
- */
+/** Mining docks, storage and one scanned asteroid. */
 async function prepareLaunch(app: FastifyInstance, pilot: Pilot): Promise<string> {
   await placeBuilding(app, pilot.cookie, 'mining_docks', 1)
   await buildLaunchSupport(app, pilot.cookie)
@@ -114,8 +109,8 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
   })
 
   it('answers 500 for a key stored before the response gained a required field', async () => {
-    // `next_change_at` joined the station snapshot in roadmap item `P3-08`: a body stored before
-    // that deploy is no response of the route any more (`docs/route.md`, section on the header).
+    // `next_change_at` joined the station snapshot later: a body stored before that is no response
+    // of the route any more (`docs/route.md`, section on the header).
     await clearTestDatabase()
     const app = buildTestServer({ clock: createTestClock() })
     const pilot = await startPilot(app)
@@ -227,7 +222,6 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
     // Without the key the second build is refused: the type exists.
     expect(buildAgain.statusCode).toBe(200)
     expect(buildAgain.body).toBe(build.body)
-    // The replay took the cost once.
     const afterReplay = await app.inject({
       method: 'GET',
       url: '/v1/station',
@@ -240,8 +234,8 @@ describe.runIf(runDbTests)('Idempotency-Key on the command routes', () => {
     const lifeSupport = build
       .json<StationSnapshotResponse>()
       .buildings.find((building) => building.building_type === 'life_support')
-    // The construction finishes first: a building under construction cannot be upgraded. The
-    // station then gets the resources of level 2, water included.
+    // A building under construction cannot be upgraded. The station then gets the resources of
+    // level 2, water included.
     clock.advance(10 * 60_000)
     await setStationInventory(pilot.stationId, { ...TEST_UPGRADE_FUNDS, water: 1_000 })
     const upgradeRequest: InjectOptions = {

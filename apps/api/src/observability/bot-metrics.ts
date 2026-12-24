@@ -1,21 +1,10 @@
 import type { MetricsRegistry } from './metrics-registry.js'
 
-/** Upper bounds, in seconds, of the length of a bot session: from one minute to two hours. */
 const BOT_SESSION_BUCKETS_SECONDS = [60, 300, 600, 1200, 1800, 2700, 3600, 7200]
 
-/** Upper bounds, in seconds, of the time a language model takes to answer. */
 const BOT_AI_LATENCY_BUCKETS_SECONDS = [0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]
 
-/**
- * Adds the metrics of the bot players to the registry of the bots process, the only process that
- * has them: the API must not tell that there are bots. The population gauges appear once this
- * process leads (`leader-lock.ts`) and has read the population.
- *
- * `docs/architecture.md`, section 4.14, lists every metric.
- *
- * @param registry Registry of the process.
- * @returns The metrics.
- */
+/** Only the bots process has these metrics: the API must not tell that there are bots. */
 export function createBotMetrics(registry: MetricsRegistry) {
   return {
     activeBots: registry.gauge('beltwork_bots_active', 'Active bot players, by profile.', [
@@ -71,5 +60,4 @@ export function createBotMetrics(registry: MetricsRegistry) {
   }
 }
 
-/** The metrics of the bot players (`createBotMetrics`). */
 export type BotMetrics = ReturnType<typeof createBotMetrics>

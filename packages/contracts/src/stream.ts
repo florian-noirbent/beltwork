@@ -8,55 +8,41 @@ import {
 } from './errors.js'
 import type { RouteContract } from './route.js'
 
-/**
- * The live update stream (roadmap item `P8-10`, decision D12, ADR-0014): one Server-Sent Events
- * stream per signed-in browser tab. The `journal` event tells the web app to load the journal again
- * and carries no game state; the `chat` event carries the message.
- */
+/** The live update stream (ADR-0014): one Server-Sent Events stream per browser tab. */
 
 /**
- * `journal`: rows were added to the player's journal. Every change of the player's station
- * (a construction, a mining phase, a factory batch, a trade trip) writes one, so the client loads
- * the journal, the trips and the wallet again. The data is an empty object.
+ * Every change of the station writes a journal entry, so the client loads the journal, the trips
+ * and the wallet again. The data is an empty object.
  */
 const journalStreamEventSchema = z.strictObject({})
 
-/**
- * `chat`: a message was posted to the world chat. Every stream receives it, one event per message,
- * in the order of their ids. The data is the message as `GET /v1/chat/messages` answers it to the
- * stream's player, with the id of the message before it.
- */
+/** One event per message, in the order of their ids. */
 const chatStreamEventSchema = postedChatMessageSchema
 
-/** The schema of the data of each event of the stream, by event name. */
+/** By event name. */
 export const streamEventSchemas = {
   journal: journalStreamEventSchema,
   chat: chatStreamEventSchema,
 } as const
 
-/** The name of an event of the stream (the `event:` field). */
+/** The `event:` field. */
 export type StreamEventName = keyof typeof streamEventSchemas
 
-/** Every event name of the stream. */
 export const STREAM_EVENT_NAMES = Object.keys(streamEventSchemas) as StreamEventName[]
 
-/** The data of an event, by event name. */
 export type StreamEventData<Name extends StreamEventName> = z.infer<
   (typeof streamEventSchemas)[Name]
 >
 
 /**
- * `GET /v1/stream` body with status 200: a `text/event-stream` that stays open. It starts with a
- * `retry:` field, then sends the events of `streamEventSchemas`, each as `event:` and one `data:`
- * line of JSON, and a comment line (`:`) as a heartbeat. It is text, not JSON.
+ * A `text/event-stream` that stays open: a `retry:` field, then the events of `streamEventSchemas`,
+ * with a comment line as heartbeat.
  */
 const streamResponseSchema = z.string()
 
 /**
- * `GET /v1/stream` body with status 429: the client used up its `stream` rate-limit budget
- * (`rate_limited`, with a `retry-after` header), or the player, or the whole API process, already
- * has as many open streams as allowed (`stream_limit_reached`). The web app keeps polling in both
- * cases.
+ * `stream_limit_reached` when the player or the API process has as many open streams as allowed.
+ * The web app keeps polling in both cases.
  */
 export const streamRefusedErrorSchema = apiErrorSchema([
   RATE_LIMITED_ERROR_CODE,

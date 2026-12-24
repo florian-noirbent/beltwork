@@ -5,11 +5,6 @@ import {
 } from '@beltwork/contracts'
 import { fixtureBuilder, fixtureId } from './apiResponses'
 
-/**
- * API response fixtures of the wallet (`GET /v1/wallet` and `GET /v1/wallet/entries`), built from
- * the schemas of `@beltwork/contracts` like those of `apiResponses.ts`.
- */
-
 /** The balances of a new player: 5,000 credits, nothing in transit. */
 export const buildWalletResponse = fixtureBuilder(walletResponseSchema, {
   balance_credits: 5_000,

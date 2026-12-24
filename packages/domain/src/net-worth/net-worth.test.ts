@@ -156,7 +156,6 @@ describe('netWorthCalculator', () => {
 })
 
 describe('net worth across the construction commands', () => {
-  // The storage of `storage` above, with a cap and no prerequisite, as the commands take it.
   const storageDefinition: BuildingConstruction = {
     ...storage,
     max_level: 12,

@@ -11,11 +11,8 @@ type ChatMessageListProps = {
 }
 
 /**
- * The messages of the world chat, the newest at the bottom, with a button for older ones at the
- * top. The list follows new messages while it is scrolled to the end, and always follows the
- * player's own; it stays in place when the player reads further up or loads older messages.
- *
- * It is a `log`, so a screen reader announces the messages that arrive while it is open.
+ * The list follows new messages while it is scrolled to the end, and always follows the player's
+ * own. It is a `log`, so a screen reader announces the messages that arrive.
  */
 export function ChatMessageList({ chat }: ChatMessageListProps) {
   const { messages, hasOlder } = chat
@@ -39,7 +36,6 @@ export function ChatMessageList({ chat }: ChatMessageListProps) {
     }
   }, [oldestId])
 
-  // A message arrived at the end.
   useLayoutEffect(() => {
     const list = listRef.current
     if (list !== null && (isAtEndRef.current || isNewestOwn)) {

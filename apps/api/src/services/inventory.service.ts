@@ -10,31 +10,15 @@ import type { AppServices } from '../types/api.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 import { readStationSnapshot } from './station.service.js'
 
-/** Failure of an inventory command, answered by the error handler with its code. */
 class InventoryCommandError extends ApiError<'station_not_found' | DiscardRefusal['code']> {}
 
-/** The goods a discard throws away. */
 type DiscardInput = {
   resourceKey: string
-  /** The most units to discard: the station discards what it holds when that is less. */
+  /** The station discards what it holds when that is less. */
   amount: number
 }
 
-/**
- * Discards goods of the player's station (`POST /v1/station/inventory/discard`): settles the
- * station and applies `discardGoods` at the settle instant, in one transaction, under the station
- * lock. The settle then runs the factory start pass, which the freed storage may unblock, and the
- * same transaction writes the journal row of the discard (`discardJournalRecord`).
- *
- * @param services Application services.
- * @param playerId Owner of the station.
- * @param input Resource and units to discard.
- * @param idempotency The idempotency key of the request, or `null`. A repeated key discards
- *   nothing more and gets the stored snapshot of the first request.
- * @returns The snapshot after the discard, or the stored one of the key's first request.
- * @throws InventoryCommandError for a station that holds none of the resource, or a player without
- *   a station.
- */
+/** The settle then runs the factory start pass, which the freed storage may unblock. */
 export async function discardGoodsForPlayer(
   services: AppServices,
   playerId: string,

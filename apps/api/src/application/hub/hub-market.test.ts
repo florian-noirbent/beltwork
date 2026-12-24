@@ -68,12 +68,10 @@ const TRADE_DOCK: TradeDockRules = {
 
 const READER = 'player-1'
 
-/** The reader's station at the origin, with a Trade Dock of `tradeDockLevel`. */
 function stationAt(tradeDockLevel: number): TradingStation {
   return { stationId: 'station-1', position: { x: 0, y: 0 }, tradeDockLevel }
 }
 
-/** The input of a read by {@link READER} at {@link NOW}. */
 const INPUT = { hubs: HUBS, tradeDock: TRADE_DOCK, playerId: READER, now: NOW }
 
 /** A quiet window: the price did not move and nothing was traded. */
@@ -83,7 +81,7 @@ function commodity(overrides: Partial<StoredHubCommodity> = {}): StoredHubCommod
   return { hubId: HUB.id, resourceId: 'water', stock: 12_000, parameters: PARAMETERS, ...overrides }
 }
 
-/** The window of a stored commodity, quiet unless `overrides` says otherwise. */
+/** Quiet unless `overrides` says otherwise. */
 function windowOf(
   stored: StoredHubCommodity,
   overrides: Partial<HubMarketWindow> = {},
@@ -92,8 +90,8 @@ function windowOf(
 }
 
 /**
- * Ports that serve `rows` and `windows` and record each call, to show that the read writes
- * nothing. Without `windows`, every row has a quiet window.
+ * They record each call, to show that the read writes nothing. Without `windows`, every row has a
+ * quiet window.
  */
 function readOnlyPorts(
   rows: readonly StoredHubCommodity[],

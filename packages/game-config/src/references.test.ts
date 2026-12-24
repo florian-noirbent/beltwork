@@ -48,10 +48,10 @@ import {
   tradeDockDefined,
   tradeDockScalesItsStats,
   type ReferenceRule,
-} from './references.js'
+} from './index.js'
 import { deleteAt, getAt, readRealConfig, setAt } from './test-support/fixtures.js'
 
-/** Runs one rule on the real config after `mutate`, and returns its issues as text. */
+/** On the real config after `mutate`, as text. */
 function issuesAfter(rule: ReferenceRule, mutate: (config: GameConfig) => void): string[] {
   const config = readRealConfig()
   mutate(config)
@@ -365,7 +365,6 @@ describe(statReferencesExist.name, () => {
 })
 
 describe(factoryLevelsWithinGate.name, () => {
-  /** The index of a building of the real config. */
   function indexOf(config: GameConfig, id: string): number {
     return config.buildings.buildings.findIndex((building) => building.id === id)
   }
@@ -599,7 +598,6 @@ describe(blueprintBuildingsScaleSpeed.name, () => {
   })
 })
 
-/** Index of the Trade Dock in the real `buildings.json`. */
 function tradeDockIndex(config: GameConfig): number {
   return config.buildings.buildings.findIndex((building) => building.id === 'trade_dock')
 }
@@ -708,7 +706,7 @@ describe(tradeDockDefined.name, () => {
 })
 
 describe(tradeDockScalesItsStats.name, () => {
-  /** Path of the Trade Dock's `level_scaling` entry at `index`. */
+  /** In the Trade Dock's definition. */
   const dockScaling = (config: GameConfig, index: number): PropertyKey[] => [
     'buildings',
     'buildings',
@@ -843,7 +841,7 @@ describe(stationScanGuaranteeFits.name, () => {
 })
 
 describe(scanRangeGrows.name, () => {
-  /** Path of the scanner's `level_scaling` entry of the scan range. */
+  /** Of the scan range. */
   const rangeScaling = (config: GameConfig): PropertyKey[] => [
     'buildings',
     'buildings',
@@ -1166,7 +1164,7 @@ describe(contractIssuersExist.name, () => {
   })
 })
 
-/** Path of the first template of the issuer at `issuerIndex` in the config, plus `rest`. */
+/** Of the issuer at `issuerIndex`. */
 const templatePath = (issuerIndex: number, ...rest: PropertyKey[]): PropertyKey[] => [
   'contracts',
   'issuers',
@@ -1391,7 +1389,6 @@ describe(freighterOutrunsCycler.name, () => {
   })
 })
 
-/** Path of the goal of the objective at `index` of `objectives.json`. */
 const goalAt = (index: number) => ['objectives', 'objectives', index, 'goal'] as const
 
 describe(objectiveReferencesExist.name, () => {
@@ -1484,7 +1481,6 @@ describe(objectiveGoalsReachable.name, () => {
 })
 
 describe(objectivesFollowPrerequisites.name, () => {
-  /** The real objectives without the one at `index`. */
   const without = (config: GameConfig, index: number) =>
     config.objectives.objectives.splice(index, 1)
 

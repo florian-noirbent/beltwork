@@ -8,21 +8,18 @@ import { spriteRect } from './spriteRect'
 
 /** Width of the base of a full-size building against the width of its pad. */
 const BUILDING_PAD_SHARE = 0.95
-/** Height of a ring element's ground, in grid units: the outer ring lies below the deck. */
+/** In grid units: the outer ring lies below the deck. */
 const RING_HEIGHT = -0.6
 /** Share of a building's width that is solid at any height, for the pointer. */
 const BUILDING_BODY_SHARE = 0.7
 /** How far below the top of its image a building's body starts, for the pointer. */
 const BUILDING_BODY_TOP_SHARE = 0.15
-/** Width of a progress bar against the width of a pad. */
+/** Against the width of a pad. */
 const BAR_PAD_SHARE = 0.55
 /** How far a building under the pointer rises, in scene pixels. */
 const HOVER_LIFT_PX = 6
 
-/**
- * How a building under construction (level 0) is drawn, so it reads apart from a built one: its
- * icon faded and desaturated inside a dashed amber outline, with an amber progress bar.
- */
+/** Level 0 must read apart from a built building. */
 const UNDER_CONSTRUCTION_STYLE = {
   iconAlpha: 0.45,
   iconFilter: 'grayscale(0.8)',
@@ -39,16 +36,8 @@ export type StationCameraState = {
 }
 
 /**
- * Keeps the scene covering the viewport where it is larger than the viewport, and centred
- * on each axis where it is smaller.
- *
- * @param offsetX Requested horizontal offset of the scene, in screen pixels.
- * @param offsetY Requested vertical offset of the scene, in screen pixels.
- * @param scale Current zoom.
- * @param viewportWidth Canvas width in pixels.
- * @param viewportHeight Canvas height in pixels.
- * @param imageSize Unscaled size of the scene.
- * @returns The clamped offset.
+ * Keeps the scene covering the viewport where it is larger, and centred on each axis where it is
+ * smaller.
  */
 export function clampCameraOffset(
   offsetX: number,
@@ -97,9 +86,8 @@ type StationImages = {
 type Rect = { x: number; y: number; width: number; height: number }
 
 /**
- * Draws the station: the platform, the elements of its outer ring, then the slots from back to
- * front. What is not the station stays transparent, because space is drawn on a canvas below
- * (`stationSpace.ts`).
+ * The slots are drawn from back to front. What is not the station stays transparent, because space
+ * is drawn on a canvas below (`stationSpace.ts`).
  */
 export function drawStationScene(
   context: CanvasRenderingContext2D,
@@ -142,13 +130,12 @@ export function drawStationScene(
   progressBars.forEach((draw) => draw())
 }
 
-/** The image once it is loaded, or `null` while it loads and when it does not exist. */
+/** `null` while the image loads and when it does not exist. */
 function loadedImage(path: string, { cache, onImageReady }: StationImages) {
   const image = loadImage(path, cache, onImageReady)
   return image.complete && image.naturalWidth > 0 ? image : null
 }
 
-/** Outlines the diamond of a slot's pad. */
 function tracePad(
   context: CanvasRenderingContext2D,
   slot: StationSlotEntity['slot'],
@@ -182,8 +169,8 @@ function drawEmptyPad(
 }
 
 /**
- * Where a building's image goes, in scene pixels: the base of the building, as measured on its
- * image, is centred on the pad and takes the share of it that its level gives.
+ * In scene pixels. The base of the building, as measured on its image, is centred on the pad and
+ * takes the share of it that its level gives.
  */
 function buildingRect(entity: Extract<StationSlotEntity, { kind: 'building_slot' }>): Rect {
   const { slot, presentation } = entity
@@ -259,7 +246,6 @@ function drawBuilding(
   return rect
 }
 
-/** Dashes the edge of the pad a building is being constructed on. */
 function drawUnderConstructionOutline(
   context: CanvasRenderingContext2D,
   { slot }: StationSlotEntity,
@@ -274,10 +260,7 @@ function drawUnderConstructionOutline(
   context.restore()
 }
 
-/**
- * Draws the progress of a building's running construction or upgrade at `nowMs`: amber for a
- * construction, blue for an upgrade. An idle building gets no bar.
- */
+/** Amber for a construction, blue for an upgrade. An idle building gets no bar. */
 function drawConstructionProgressBar(
   context: CanvasRenderingContext2D,
   entity: Extract<StationSlotEntity, { kind: 'building_slot' }>,
@@ -307,7 +290,6 @@ function drawConstructionProgressBar(
   context.fillRect(barX, barY, barWidth * progress, barHeight)
 }
 
-/** Whether a point is on the diamond of a slot's pad. */
 function isOnPad(slot: StationSlotEntity['slot'], sceneX: number, sceneY: number): boolean {
   return (
     Math.abs(sceneX - slot.x) / (slot.width / 2) + Math.abs(sceneY - slot.y) / (slot.height / 2) <=
@@ -315,7 +297,7 @@ function isOnPad(slot: StationSlotEntity['slot'], sceneX: number, sceneY: number
   )
 }
 
-/** Whether a point is on the part of a building that stands up from its pad. */
+/** The part of a building that stands up from its pad. */
 function isOnBuildingBody(entity: StationSlotEntity, sceneX: number, sceneY: number): boolean {
   if (entity.kind !== 'building_slot') {
     return false
@@ -328,14 +310,7 @@ function isOnBuildingBody(entity: StationSlotEntity, sceneX: number, sceneY: num
   )
 }
 
-/**
- * The slot under a point: the pad it is on, or the building that stands in front of it.
- *
- * @param sceneX Horizontal position, in scene pixels.
- * @param sceneY Vertical position, in scene pixels.
- * @param entities The slots, from back to front.
- * @returns The slot index, or `null` when the point is on none.
- */
+/** The pad under the point, or the building that stands in front of it. */
 export function findStationSlotAt(
   sceneX: number,
   sceneY: number,

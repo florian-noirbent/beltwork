@@ -11,38 +11,34 @@ import type { GameRules } from './rules.js'
 import { permille, unitsOf, type Units } from './units.js'
 import { availableUnits, inventoryOf, lackingUnits, storageShare, type GameView } from './view.js'
 
-/** Everything a decision about a trade reads. */
 export interface TradeInput {
   readonly view: GameView
   readonly rules: GameRules
   readonly profile: BotProfileConfig
   readonly strategy: BotStrategy
   readonly step: BuildStep | null
-  /** What the station lacks (`demandFor`). */
+  /** From `demandFor`. */
   readonly demand: Units
 }
 
-/** A trip to one hub that a bot wants to make. */
 export interface TripPlan {
   readonly hub: Hub
   readonly lines: readonly TradeLine[]
   readonly reason: string
 }
 
-/** A resource to buy, and the rule that wants it. */
 interface PurchaseNeed {
   readonly resource: string
   readonly units: number
   readonly reason: string
-  /** Whether a part of the units is of no use before the rest is there. */
+  /** A part of the units is of no use before the rest is there. */
   readonly whole: boolean
 }
 
 /**
- * The units a bot is ready to sell: what the strategy sells above the units it keeps, everything
- * when it hauls, and any surplus when its storage runs full. Never what the next building step or
- * the water reserve needs, never the stock that the strategy buys, and never what an open contract
- * of the strategy takes.
+ * What the strategy sells above the units it keeps, everything when it hauls, and any surplus when
+ * the storage runs full. Never what the next building step, the water reserve or an open contract
+ * needs.
  */
 export function salesOffer(input: TradeInput): Units {
   const { view, rules, profile, strategy, step, demand } = input
@@ -70,12 +66,8 @@ export function salesOffer(input: TradeInput): Units {
 }
 
 /**
- * The materials worth buying, the most important first:
- *
- * - what the next building step and the water reserve lack, when a freighter brings it sooner than
- *   the rigs or the factories, or they cannot make it at all;
- * - the inputs of an idle factory, when its products sell for more than the inputs cost;
- * - the stocks that the strategy buys, at its price or below.
+ * The most important first: what the building step and the water reserve lack, the inputs of an
+ * idle factory when its products sell for more, and the stocks that the strategy buys.
  */
 export function purchaseNeeds(input: TradeInput): PurchaseNeed[] {
   const { view, rules, profile, strategy, step } = input
@@ -108,7 +100,6 @@ export function purchaseNeeds(input: TradeInput): PurchaseNeed[] {
   return needs.filter(({ resource }) => !seen.has(resource) && seen.add(resource))
 }
 
-/** Whether a freighter brings units of a resource sooner than the station can get them itself. */
 function buyingIsFaster(
   view: GameView,
   rules: GameRules,
@@ -127,11 +118,7 @@ function buyingIsFaster(
   return 2 * leg < ownMs
 }
 
-/**
- * The inputs to buy for factories that have none for any blueprint in demand: those of the
- * blueprint with the best margin of its products, sold at the best bid, over its inputs, bought at
- * the best ask, when that margin is large enough.
- */
+/** The inputs of the blueprint with the best margin, when that margin is large enough. */
 function factoryInputNeeds({ view, rules, profile, step, demand }: TradeInput): PurchaseNeed[] {
   const available = availableUnits(view)
   const reserved = reservedUnits(profile, step)
@@ -191,13 +178,9 @@ function factoryInputNeeds({ view, rules, profile, step, demand }: TradeInput): 
 }
 
 /**
- * The next trip a free freighter should make: the hub that has a material of the next building
- * step, and otherwise the one where the sales and the purchases are worth the most. Each good goes
- * to the hub that pays the most for it and each material comes from the cheapest one, so one trip
- * often does both. A good that the bot wants to buy is not sold: the game refuses a trip that
- * names a good twice. A trip with sales only must be worth the freighter's time.
- *
- * @returns The plan, or `null` when no trip is worth it.
+ * The hub that has a material of the next building step, and otherwise the one where the sales and
+ * the purchases are worth the most. A good to buy is not sold, since the game refuses a trip that
+ * names a good twice.
  */
 export function nextTrip(
   input: TradeInput,
@@ -237,7 +220,7 @@ export function nextTrip(
   return best?.plan ?? null
 }
 
-/** The sales of one trip to a hub: the goods it pays the most for, the dearest first. */
+/** The dearest goods first. */
 function saleLines(view: GameView, hub: Hub, offer: Units): TradeLine[] {
   let cargo = view.hubs.trade_dock?.cargo_units ?? 0
   const lines: TradeLine[] = []
@@ -258,7 +241,6 @@ function saleLines(view: GameView, hub: Hub, offer: Units): TradeLine[] {
   return lines
 }
 
-/** The purchases of one trip to a hub, within the cargo, the storage and the budget. */
 function purchaseLines(
   { view, rules }: TradeInput,
   hub: Hub,
@@ -304,13 +286,7 @@ function purchaseLines(
   return { lines, reasons: [...reasons], whole }
 }
 
-/**
- * The haul with the largest margin now: for every commodity that two hubs trade, the ask at one
- * against the bid at the other less the commission, for as many units as the freighter, the stock,
- * the room at the other hub and the wallet allow.
- *
- * @returns The purchase that starts the haul, or `null` when no gap leaves enough margin.
- */
+/** The largest margin between the ask at one hub and the bid at another, less the commission. */
 export function bestHaul({ view, rules }: TradeInput): TripPlan | null {
   const { play } = rules
   const commission = view.hubs.trade_dock?.commission_rate ?? 0

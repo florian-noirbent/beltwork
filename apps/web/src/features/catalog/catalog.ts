@@ -8,16 +8,10 @@ import {
 } from '../station/iconPaths'
 
 /**
- * The game catalog as the web app reads it: the resources, building types and blueprints of
- * `GET /v1/catalog`, with each icon id turned into an image path, and lookups by id, the largest
- * batch of a production order and the default price tolerance of a trade line.
- *
- * The lookups never fail. An id the catalog does not list (an inventory line of a resource that a
- * later config removed, for example) gets its id as name and the fallback icon of its family, so a
- * stale id shows as itself instead of breaking the page.
+ * The game catalog as the web app reads it. The lookups never fail: an id the catalog does not list
+ * gets its id as name and the fallback icon of its family.
  */
 
-/** A resource of the catalog. */
 type CatalogResourceEntry = {
   id: string
   name: string
@@ -25,11 +19,9 @@ type CatalogResourceEntry = {
   tags: readonly string[]
 }
 
-/** A building type of the catalog. */
 type CatalogBuildingEntry = {
   id: string
   name: string
-  /** The icon id, such as `bld_refinery`, from which `getBuildingIcon` picks a level's look. */
   icon: string
   iconPath: string
   description: string
@@ -37,13 +29,11 @@ type CatalogBuildingEntry = {
   enabled: boolean
 }
 
-/** One input or output line of a blueprint. */
 export type CatalogRecipeLine = {
   resourceId: string
   amount: number
 }
 
-/** A blueprint of the catalog. */
 export type CatalogBlueprintEntry = {
   id: string
   name: string
@@ -56,46 +46,30 @@ export type CatalogBlueprintEntry = {
   baseDurationSec: number
 }
 
-/** What every kind of entry has: an id, a name and an icon. */
 type NamedEntry = {
   id: string
   name: string
   iconPath: string
 }
 
-/** Lookups of one kind of entry, by id. */
 type CatalogSection<Entry extends NamedEntry> = {
-  /** Every entry, in the order of the config file. */
+  /** In the order of the config file. */
   readonly all: readonly Entry[]
-  /** The entry with this id, or `undefined` when the catalog does not list it. */
   get(id: string): Entry | undefined
-  /** The display name of the entry, or the id itself when the catalog does not list it. */
   name(id: string): string
-  /** The icon path of the entry, or the fallback icon of its family when it is not listed. */
   iconPath(id: string): string
 }
 
-/** The game catalog of the web app. */
 export type Catalog = {
   readonly resources: CatalogSection<CatalogResourceEntry>
   readonly buildings: CatalogSection<CatalogBuildingEntry>
   readonly blueprints: CatalogSection<CatalogBlueprintEntry>
-  /** The largest number of cycles a batch production order may ask for. */
+  /** Of a batch production order. */
   readonly maxBatchCycles: number
-  /**
-   * The price tolerance, in thousandths, that the trip builder of the market page starts each
-   * trade line with (`default_price_tolerance_permille` of `gameconfig/hubs.json`).
-   */
+  /** In thousandths. The trip builder starts each trade line with it. */
   readonly defaultPriceTolerancePermille: number
 }
 
-/**
- * Builds the lookups of one kind of entry.
- *
- * @param entries The entries, in config order.
- * @param family The icon family of the entries, for the fallback icon.
- * @returns The section.
- */
 function createSection<Entry extends NamedEntry>(
   entries: readonly Entry[],
   family: IconFamily,
@@ -109,12 +83,6 @@ function createSection<Entry extends NamedEntry>(
   }
 }
 
-/**
- * Builds the web catalog from the `GET /v1/catalog` body.
- *
- * @param response The parsed body.
- * @returns The catalog, with icon paths and lookups by id.
- */
 export function createCatalog(response: CatalogResponse): Catalog {
   const toRecipeLine = (line: CatalogResponse['blueprints'][number]['inputs'][number]) => ({
     resourceId: line.resource_id,
@@ -162,14 +130,7 @@ export function createCatalog(response: CatalogResponse): Catalog {
   }
 }
 
-/**
- * @param catalog The web catalog.
- * @param buildingId A building type id, such as `refinery`.
- * @param level The building's built level, 0 while it is under construction.
- * @returns The icon of the building at that level (`getBuildingIcon`) and the scale to draw it at
- *   on its pad (`buildingIconScale`), or the fallback building icon at full scale for a type the
- *   catalog does not list.
- */
+/** The icon and the scale to draw it at on its pad. */
 export function buildingLevelIcon(
   catalog: Catalog,
   buildingId: string,

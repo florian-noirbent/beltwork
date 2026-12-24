@@ -3,37 +3,17 @@ import type { Catalog } from '../../features/catalog/catalog'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { formatUnits } from '../../pages/market/marketFormat'
 
-/** One titled group of lines of the "While you were away" dialog. */
 type AwaySummarySection = {
   readonly title: string
   readonly lines: readonly string[]
 }
 
-/**
- * Whether an away summary has nothing to show: no journal entry and no closed contract. The shell
- * shows no dialog for it, and still marks it seen.
- *
- * @param summary The summary.
- * @returns `true` when the absence left no trace.
- */
+/** The shell shows no dialog for an empty summary, and still marks it seen. */
 export function isAwaySummaryEmpty(summary: AwaySummary): boolean {
   return summary.entry_count === 0 && summary.contracts.length === 0
 }
 
-/**
- * Turns an away summary into the sections of its dialog, in the catalog's names, leaving out the
- * sections with nothing in them: resources mined, construction, production, hub trips, deliveries,
- * closed contracts and warnings.
- *
- * @example
- * awaySummarySections(summary, catalog)
- * // [{ title: 'Mining', lines: ['120 Metals', '31 Water Ice'] },
- * //  { title: 'Hub trips', lines: ['1 freighter reached a hub: 420 cr of sales.'] }, ...]
- *
- * @param summary The summary.
- * @param catalog The game catalog, for names.
- * @returns The sections, in that order.
- */
+/** Leaves out the sections with nothing in them. */
 export function awaySummarySections(summary: AwaySummary, catalog: Catalog): AwaySummarySection[] {
   const amounts = (lines: readonly ResourceAmount[]) =>
     lines.map((line) => `${formatUnits(line.amount)} ${catalog.resources.name(line.resource_key)}`)
@@ -102,14 +82,6 @@ export function awaySummarySections(summary: AwaySummary, catalog: Catalog): Awa
   return sections.filter((section) => section.lines.length > 0)
 }
 
-/**
- * The final result of a closed contract, in one sentence.
- *
- * @param contract The result.
- * @param catalog The game catalog, for the resource's name.
- * @returns The text, such as `Metal Plates: filled, 20 / 20 units. You delivered 4 units (rank 2
- *   of 3) for 1,600 cr.`
- */
 function contractLine(contract: AwayContractResult, catalog: Catalog): string {
   const progress = `${formatUnits(contract.committed_units)} / ${formatUnits(contract.demand_units)} units`
   return (
@@ -118,14 +90,6 @@ function contractLine(contract: AwayContractResult, catalog: Catalog): string {
   )
 }
 
-/**
- * A count with its noun.
- *
- * @param count The count.
- * @param one The noun for one.
- * @param many The noun for any other count.
- * @returns The text, such as `1 batch` or `1,204 batches`.
- */
 function plural(count: number, one: string, many: string): string {
   return `${formatUnits(count)} ${count === 1 ? one : many}`
 }

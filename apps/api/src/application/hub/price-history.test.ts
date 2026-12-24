@@ -174,7 +174,6 @@ describe('readHubPriceHistory', () => {
     parameters: PARAMETERS,
   })
 
-  /** Read-only ports over the stored commodities, which record the history reads. */
   function ports(commodities: readonly StoredHubCommodity[], history: HubPriceSteps | null) {
     const reads: string[] = []
     const refuse = (name: string) => () => Promise.reject(new Error(`${name} is a write`))

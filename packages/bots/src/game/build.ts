@@ -4,29 +4,24 @@ import { permille, unitsOf, type Units } from './units.js'
 import type { GameRules, StationLack } from './rules.js'
 import { buildingOf, inventoryOf, plannedLevels, type GameView } from './view.js'
 
-/** A building level to reach, and the rule that wants it. */
 interface WantedLevel {
   readonly building: string
   readonly level: number
   readonly reason: string
 }
 
-/** The next construction or upgrade: one level of one building. */
 export interface BuildStep {
   readonly building: string
   readonly level: number
-  /** The placed building to upgrade, or `null` to place it. */
+  /** `null` to place it. */
   readonly buildingId: string | null
   readonly cost: Units
   readonly reason: string
 }
 
 /**
- * The levels a station works towards, in order: what holds it back now, the strategy, the default
- * plan of the archetype, then one more level of every building of that plan, the lowest first, so
- * that a station never stops growing.
- *
- * @param lacks What refusals of this session showed that the station lacks.
+ * In order: what holds the station back now, the strategy, the default plan of the archetype, then
+ * one more level of every building of that plan, so that a station never stops growing.
  */
 export function wantedLevels(
   view: GameView,
@@ -57,7 +52,6 @@ export function wantedLevels(
   ]
 }
 
-/** What slows the factories of a station below the efficiency that a bot accepts. */
 function stationLacks(view: GameView, rules: GameRules): StationLack[] {
   const { efficiency_permille, slowdown_reason } = view.station.status
   if (efficiency_permille >= rules.play.low_efficiency_permille) {
@@ -70,11 +64,8 @@ function stationLacks(view: GameView, rules: GameRules): StationLack[] {
 }
 
 /**
- * The next step towards the wanted levels: the first one not reached, or what it requires first (a
- * prerequisite, or the life support level that allows a factory's). A level that a running
+ * The first wanted level that is not reached, or what it requires first. A level that a running
  * construction reaches counts as reached.
- *
- * @returns The step, or `null` when every wanted level is reached or beyond the maximum.
  */
 export function nextBuildStep(
   view: GameView,
@@ -139,7 +130,6 @@ function stepTowards(
   }
 }
 
-/** The part of a step's cost that the station does not hold yet. */
 export function missingForStep(view: GameView, step: BuildStep): Units {
   const held = inventoryOf(view)
   return new Map(
@@ -149,7 +139,6 @@ export function missingForStep(view: GameView, step: BuildStep): Units {
   )
 }
 
-/** Whether the storage use is above the share at which a profile stops mining. */
 export function isStorageHigh(share: number, highPermille: number): boolean {
   return share >= permille(highPermille)
 }

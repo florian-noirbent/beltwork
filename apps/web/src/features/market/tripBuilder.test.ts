@@ -13,7 +13,7 @@ import {
   type TripBuilderState,
 } from './tripBuilder'
 
-/** Applies actions one after the other from the first state, with a tolerance of 1 percent. */
+/** From the first state, with a tolerance of 1 percent. */
 function run(...actions: TripBuilderAction[]): TripBuilderState {
   return actions.reduce(tripBuilderReducer, initialTripBuilderState(10))
 }

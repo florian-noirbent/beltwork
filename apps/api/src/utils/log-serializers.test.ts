@@ -6,14 +6,10 @@ import { REDACTED_QUERY_PARAMS, logSerializers, serializeLoggedError } from './l
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** A password hash, as the account settings update sends it as a query parameter. */
+/** As the account settings update sends it as a query parameter. */
 const PASSWORD_HASH = '$argon2id$v=19$m=19456,t=2,p=1$c2VjcmV0LXNhbHQ$secret-hash'
 
-/**
- * Logs `{ err: error }` at level error through a Fastify logger with the API's serializers.
- *
- * @returns The log line, as written.
- */
+/** At level error, through a Fastify logger with the API's serializers. */
 function logLine(error: unknown): string {
   const lines: string[] = []
   const app = Fastify({

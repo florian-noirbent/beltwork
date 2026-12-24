@@ -3,10 +3,6 @@ import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
 import { EmptyState } from '../../../components/feedback/StateMessages'
 
-/**
- * The mining docks: how many rigs are out of how many, and a card for each rig out with its
- * phase, its cargo and when it arrives (`MiningOperationCard`).
- */
 export function MiningDocksPanel({ data, context }: BuildingPanelProps) {
   const activeCount = context.activeMiningOperations.length
   const dockedCount = Math.max(0, context.miningRigCapacity - activeCount)
@@ -29,7 +25,6 @@ export function MiningDocksPanel({ data, context }: BuildingPanelProps) {
               <MiningOperationCard
                 key={operation.id}
                 operation={operation}
-                uiNowMs={context.uiNowMs}
                 isActionPending={context.isActionPending}
                 onRecall={(operationId) => {
                   void context.onRecallMiningOperation(operationId)

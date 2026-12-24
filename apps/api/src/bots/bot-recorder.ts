@@ -5,14 +5,8 @@ import { insertBotAction, insertBotAiCall } from './bot-store.js'
 import { withoutNullCharacters } from './storable-text.js'
 
 /**
- * Records what a session does in `bot_actions` and `bot_ai_calls`, and counts it in the metrics.
- * A failed insert is logged and never reaches the session: a bot plays on without its records. A
- * failed call to the model is logged without its prompt or answer, which hold what players wrote.
- *
- * @param services Database and logger.
- * @param metrics Metrics of the bots.
- * @param session The session, and the bot that plays it.
- * @returns The recorder.
+ * A failed insert is logged and never reaches the session. A failed model call is logged without
+ * its prompt or answer, which hold what players wrote.
  */
 export function createBotRecorder(
   services: Pick<AppServices, 'db' | 'logger'>,

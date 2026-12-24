@@ -13,10 +13,8 @@ import { buildTestServerWithServices } from '../test/testServer.js'
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
 /**
- * The trip preview of roadmap item `P5-06` through the routes: the web client previews a launch
- * with `previewMiningTrip` of the domain from what `GET /v1/station` and `GET /v1/map` show, and
- * dates the rig's return with `miningOperationHomeAt` from the operation in the snapshot. The
- * launch must then reserve the previewed haul and bring the rig home at the previewed instant.
+ * The web client previews a launch with `previewMiningTrip` from what the station and map routes
+ * show. The launch must reserve the previewed haul and bring the rig home at the previewed instant.
  */
 describe.runIf(runDbTests)('mining trip preview', () => {
   it('equals the launch the server makes from the same inputs', async () => {
@@ -26,9 +24,8 @@ describe.runIf(runDbTests)('mining trip preview', () => {
     const startNowResponse = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
     const cookie = getSessionCookiePair(startNowResponse.headers['set-cookie'])
     const stationId = await readTestStationId(app, cookie)
-    // Docks at level 5: their rate, 84.694897, is a rounded figure, so the product of the exact
-    // factors and the product a client makes from the snapshot differ unless both go through
-    // `miningRateAtAsteroid`.
+    // At docks level 5 the shown rate is a rounded figure, so the client's product differs from the
+    // exact one unless both go through `miningRateAtAsteroid`.
     await placeBuilding(app, cookie, 'mining_docks', 1, 5)
     await buildLaunchSupport(app, cookie)
 

@@ -1,6 +1,7 @@
 import type { StationFactoryJobStatus } from '@beltwork/contracts'
 import { ProgressBar } from '../../../../components/ProgressBar'
 import { useCatalog } from '../../../../features/catalog/useCatalog'
+import { LIVE_PROGRESS_TICK_MS, useNowMs } from '../../../../hooks/useNowMs'
 import type { FactoryJobRow } from '../../../../types/app'
 import { formatDuration } from '../../../../components/formatDuration'
 import { cycleDurationSeconds, cycleProgress, cycleSecondsLeft } from './factoryPanelModel'
@@ -19,18 +20,33 @@ const statusClassName: Record<StationFactoryJobStatus, string> = {
 
 type FactoryJobCardProps = {
   job: FactoryJobRow | null
-  /** The time the cycle progress is drawn for, in milliseconds since the epoch. */
-  nowMs: number
   isActionPending: boolean
   onStop: () => void
 }
 
-/**
- * The building's current job: its blueprint, status, mode and cycle count, the progress of the
- * running cycle from `cycleStartedAt` to `cycleFinishAt`, and the button that stops it (or clears
- * a completed batch). Without a job it says the factory is idle.
- */
-export function FactoryJobCard({ job, nowMs, isActionPending, onStop }: FactoryJobCardProps) {
+/** Its own component, so the clock runs only while a cycle does. */
+function RunningCycle({ job }: { job: FactoryJobRow }) {
+  const nowMs = useNowMs(true, LIVE_PROGRESS_TICK_MS)
+  const durationSeconds = cycleDurationSeconds(job)
+  const secondsLeft = cycleSecondsLeft(job, nowMs)
+
+  return (
+    <>
+      <ProgressBar
+        progress={cycleProgress(job, nowMs)}
+        colorClassName="bg-teal-400"
+        label="Cycle progress"
+      />
+      <p className="m-0 text-xs text-slate-300">
+        {durationSeconds === null ? null : `Cycle time: ${formatDuration(durationSeconds)}`}
+        {secondsLeft === null ? null : `, ends in ${formatDuration(secondsLeft)}`}
+      </p>
+    </>
+  )
+}
+
+/** Without a job it says the factory is idle. */
+export function FactoryJobCard({ job, isActionPending, onStop }: FactoryJobCardProps) {
   const { blueprints } = useCatalog()
 
   if (job === null) {
@@ -43,9 +59,6 @@ export function FactoryJobCard({ job, nowMs, isActionPending, onStop }: FactoryJ
       </section>
     )
   }
-
-  const durationSeconds = cycleDurationSeconds(job)
-  const secondsLeft = cycleSecondsLeft(job, nowMs)
 
   return (
     <section
@@ -65,19 +78,7 @@ export function FactoryJobCard({ job, nowMs, isActionPending, onStop }: FactoryJ
           : `Batch: ${job.cyclesCompleted} of ${job.targetCycles} cycles completed`}
       </p>
 
-      {job.status === 'running' ? (
-        <>
-          <ProgressBar
-            progress={cycleProgress(job, nowMs)}
-            colorClassName="bg-teal-400"
-            label="Cycle progress"
-          />
-          <p className="m-0 text-xs text-slate-300">
-            {durationSeconds === null ? null : `Cycle time: ${formatDuration(durationSeconds)}`}
-            {secondsLeft === null ? null : `, ends in ${formatDuration(secondsLeft)}`}
-          </p>
-        </>
-      ) : null}
+      {job.status === 'running' ? <RunningCycle job={job} /> : null}
 
       <button
         type="button"

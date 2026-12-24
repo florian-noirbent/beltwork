@@ -5,37 +5,27 @@ import { useLiveUpdateEvent } from '../liveUpdates/useLiveUpdates'
 import { postChatMessage } from './api'
 import { createChatLog } from './chatLog'
 
-/**
- * Milliseconds between two polls of the chat while the page is visible and the live update stream
- * is not open. A transport setting of the client, not a game rule.
- */
+/** While the page is visible and the live update stream is not open. */
 const CHAT_POLL_MS = 10_000
 
-/** The world chat as the shell shows it. */
 export type WorldChatFeed = {
-  /** `loading` until the first answer, then `ready`, or `error` when nothing was ever loaded. */
+  /** `error` when nothing was ever loaded. */
   status: 'loading' | 'ready' | 'error'
-  /** Oldest first. */
   messages: readonly ChatMessage[]
-  /** Whether older messages can be loaded. */
   hasOlder: boolean
-  /** The newest message when the chat first loaded; a message after it is news. */
+  /** The newest message when the chat first loaded. A later one is news. */
   firstLoadedId: number
-  /** Loads the new messages now. */
   refresh: () => void
-  /** Loads the page before the oldest message. Rejects when the request fails. */
+  /** Rejects when the request fails. */
   loadOlder: () => Promise<void>
-  /** Posts a message and shows it. Rejects when the API refuses it. */
+  /** Rejects when the API refuses the message. */
   send: (body: string) => Promise<void>
 }
 
 /**
- * The world chat: the newest messages, then what is posted while the shell is open. The `chat`
- * events of the live update stream (ADR-0014) bring the new messages, so an open stream needs no
- * request for them. The chat loads when the stream opens, when a message shows that an earlier one
- * was missed, and every `CHAT_POLL_MS` while the stream is not open (`useLiveFeed`).
- *
- * @returns The messages and the actions on them.
+ * The `chat` events of the live update stream bring the new messages (ADR-0014). The chat loads
+ * when the stream opens, when a message shows that an earlier one was missed, and every
+ * `CHAT_POLL_MS` while the stream is not open.
  */
 export function useWorldChat(): WorldChatFeed {
   const [log] = useState(createChatLog)

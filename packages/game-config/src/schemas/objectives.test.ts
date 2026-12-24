@@ -3,12 +3,12 @@ import { formatIssuePath } from '../issues.js'
 import { readRealRawConfig, setAt } from '../test-support/fixtures.js'
 import { CONTRACT_TERMS, objectivesConfigSchema, type ObjectiveGoal } from './objectives.js'
 
-/** A fresh copy of the real `objectives.json`, as parsed JSON. */
+/** A fresh copy, as parsed JSON. */
 function realObjectives(): object {
   return readRealRawConfig().objectives as object
 }
 
-/** The real file with the value at `path` replaced, validated: each issue as `path: message`. */
+/** Each issue as `path: message`. */
 function issuesWith(path: readonly PropertyKey[], value: unknown): string[] {
   const file = realObjectives()
   setAt(file, path, value)

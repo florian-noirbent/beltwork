@@ -23,10 +23,6 @@ import type { TradeTripQueries, TradingStation } from '../ports/trade-trips.js'
 import type { Transactions } from '../ports/transactions.js'
 import { tradedHubCommodities, type HubConfig, type HubsConfig } from './hub-commodities.js'
 
-/**
- * What `readHubMarket` needs: a transaction runner, the hub repository, the hub history and the
- * read of the reader's station.
- */
 type ReadHubMarketDeps<TTx> = {
   transactions: Transactions<TTx>
   hubRepository: HubRepository<TTx>
@@ -34,33 +30,17 @@ type ReadHubMarketDeps<TTx> = {
   tradeTrips: Pick<TradeTripQueries<TTx>, 'findTradingStation'>
 }
 
-/** Who reads the hubs. */
 type ReadHubMarketInput = {
-  /** `gameconfig/hubs.json`: the hubs, their names, operators, positions and commodity lists. */
   hubs: HubsConfig
-  /** The Trade Dock rules: its building id, its freighter and its stats by level. */
   tradeDock: TradeDockRules
-  /** The reader. */
   playerId: string
-  /** The time of the read: the market statistics cover the 24 hours before it. */
+  /** The market statistics cover the 24 hours before it. */
   now: Date
 }
 
 /**
- * The body of `GET /v1/hubs`: every configured hub with its position, its distance and the leg of
- * a trip from the reader's station and, for each commodity it trades (`tradedHubCommodities`), its
- * pricing parameters, the estimates of the stored stock under the parameters last applied and the
- * market statistics of the 24 hours before `now` (`HUB_MARKET_STATS_WINDOW_MS`); and what the
- * reader's Trade Dock gives at its stored level. It reads the station, the commodity rows and then
- * their history in one transaction, without a lock and without a write (ADR-0009, section 3), so it
- * never waits for a trade and the prices it shows bind nobody. The prices stay exact for as long as
- * nobody trades the commodity at that hub: no time enters them. Only the statistics move with time,
- * as trades leave the 24-hour window. Like a quote, it does not settle the station: a Trade Dock
- * whose construction or upgrade finished after the station's last settle counts from that settle on.
- *
- * @param deps Transaction runner, hub repository, hub history and station read.
- * @param input The config, the Trade Dock rules, the reader and the time of the read.
- * @returns The hubs, in the order of the config, and the reader's Trade Dock.
+ * Reads without a lock, so it never waits for a trade and its prices bind nobody (ADR-0009, section
+ * 3). It does not settle the station: a Trade Dock level counts from the last settle on.
  */
 export async function readHubMarket<TTx>(
   deps: ReadHubMarketDeps<TTx>,
@@ -94,14 +74,6 @@ export async function readHubMarket<TTx>(
   }
 }
 
-/**
- * What the reader's Trade Dock gives at its stored level, or `null` when the reader has no station
- * or no built Trade Dock.
- *
- * @param station The reader's station, or `null`.
- * @param rules The Trade Dock rules.
- * @returns The `trade_dock` of `GET /v1/hubs`.
- */
 export function toTradeDockResponse(
   station: TradingStation | null,
   rules: TradeDockRules,
@@ -142,16 +114,7 @@ function toHubResponse(
   }
 }
 
-/**
- * The pricing parameters of one commodity, its estimates and its market statistics. A commodity the hub does not buy shows
- * no bid and no lowest bid, and nothing the hub can still buy; its purchase side is priced as usual.
- * The 24-hour change is the spot price now minus the stored price in force at the start of the
- * window.
- *
- * @param commodity The stored commodity.
- * @param window The commodity's opening price and traded units in the 24-hour window.
- * @returns Its entry in `GET /v1/hubs`.
- */
+/** A commodity the hub does not buy shows no bid. */
 export function toHubCommodityResponse(
   commodity: StoredHubCommodity,
   window: Pick<HubMarketWindow, 'openingSpotPrice' | 'tradedUnits'>,

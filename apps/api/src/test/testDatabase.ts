@@ -44,9 +44,8 @@ function assertUsingTestDatabase() {
 }
 
 /**
- * Empties every table of the test database, then creates the system accounts as the world
- * bootstrap does (`ensureSystemAccounts`), so that a test can create players, whose starting grant
- * the treasury pays. The asteroid belt and the hubs are left empty.
+ * Then creates the system accounts, whose treasury pays the starting grant. The asteroid belt and
+ * the hubs are left empty.
  */
 export async function clearTestDatabase() {
   assertUsingTestDatabase()

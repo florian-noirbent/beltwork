@@ -35,7 +35,7 @@ async function insertStation(x: number): Promise<Owner> {
   return { id: station.id, playerId: player.id }
 }
 
-/** Writes the journal rows of `entries` as the settle sequence does, with the same records. */
+/** As the settle sequence does, with the same records. */
 async function writeJournal(owner: Owner, entries: readonly StationJournalEntry[]): Promise<void> {
   const journal = new DrizzleStationJournal()
   await db.transaction((tx) =>
@@ -47,7 +47,7 @@ async function writeJournal(owner: Owner, entries: readonly StationJournalEntry[
   )
 }
 
-/** When each goal was first met in the journal of `playerId`, in minutes after `T0`. */
+/** In minutes after `T0`. */
 async function minutesOf(playerId: string, goals: readonly ObjectiveGoal[]) {
   const found = await reader.firstMatchedAt(playerId, goals.map(journalEntryMatchOfGoal))
   return found.map((at) => (at === null ? null : (at - T0) / MINUTE_MS))

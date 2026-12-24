@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 
+/** The tick of what moves between two snapshots: mining and factory progress, craft on the map. */
+export const LIVE_PROGRESS_TICK_MS = 250
+
 /**
- * The current time, re-read every `tickMs` while `isActive`, for a component that shows a live
- * countdown. While inactive it keeps the last value and runs no timer.
- *
- * @param isActive Whether the clock should advance.
- * @param tickMs Milliseconds between two reads.
- * @returns The time of the last read, in epoch milliseconds.
+ * Re-read every `tickMs` while `isActive`. While inactive it keeps the last value and runs no
+ * timer.
  */
 export function useNowMs(isActive: boolean, tickMs: number): number {
   const [nowMs, setNowMs] = useState(() => Date.now())

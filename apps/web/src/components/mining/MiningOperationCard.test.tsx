@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { MiningOperationCard } from './MiningOperationCard'
 
 describe('MiningOperationCard', () => {
   it('shows the units the launch left and interpolated cargo while mining', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.parse('2026-03-11T12:00:05.000Z'))
     render(
       <ul>
         <MiningOperationCard
@@ -22,7 +24,6 @@ describe('MiningOperationCard', () => {
             miningRateUnitsPerMin: 75.21,
             travelMs: 300_000,
           }}
-          uiNowMs={Date.parse('2026-03-11T12:00:05.000Z')}
           isActionPending={false}
           onRecall={vi.fn()}
         />
@@ -30,7 +31,7 @@ describe('MiningOperationCard', () => {
     )
 
     expect(screen.getByText('Cargo: 50/500')).toBeInTheDocument()
-    // The rate the launch fixed (roadmap item `P5-02`).
+    // The rate the launch fixed.
     expect(screen.getByText('Mining rate: 75.21 units/min')).toBeInTheDocument()
     // The haul left the asteroid at launch, so mining does not lower the units shown.
     expect(screen.getByText('Units left after launch: 900')).toBeInTheDocument()
@@ -38,9 +39,16 @@ describe('MiningOperationCard', () => {
     // The end of the mining, then the flight home of 5 minutes.
     expect(screen.getByText(/^Done mining in 5 s \(/)).toBeInTheDocument()
     expect(screen.getByText(/^Home in 5 min 5 s \(/)).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(2_000)
+    })
+    expect(screen.getByText('Cargo: 70/500')).toBeInTheDocument()
   })
 
   it('dates the arrival at the asteroid and the return home of a rig flying out', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.parse('2026-03-11T12:01:00.000Z'))
     render(
       <ul>
         <MiningOperationCard
@@ -59,7 +67,6 @@ describe('MiningOperationCard', () => {
             miningRateUnitsPerMin: 60,
             travelMs: 240_000,
           }}
-          uiNowMs={Date.parse('2026-03-11T12:01:00.000Z')}
           isActionPending={false}
           onRecall={vi.fn()}
         />
@@ -74,6 +81,8 @@ describe('MiningOperationCard', () => {
   })
 
   it('dates only the return home of a rig flying home', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.parse('2026-03-11T12:03:30.000Z'))
     render(
       <ul>
         <MiningOperationCard
@@ -92,7 +101,6 @@ describe('MiningOperationCard', () => {
             miningRateUnitsPerMin: 60,
             travelMs: 240_000,
           }}
-          uiNowMs={Date.parse('2026-03-11T12:03:30.000Z')}
           isActionPending={false}
           onRecall={vi.fn()}
         />

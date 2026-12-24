@@ -5,80 +5,61 @@ import type { QuantityLimitCode } from './tradeErrors'
 import { limitTotalCredits } from './tripEstimate'
 
 /**
- * State of the trip builder of the market page, as a reducer: the lines the player fills in, the
- * price tolerance, and the steps of a trip.
+ * State of the trip builder of the market page, as a reducer.
  *
- * 1. `editing`: the player fills in lines; the page shows the live estimate of the browser.
- * 2. `quoting`: the quote route prices the lines (`POST /v1/hubs/:hubId/quotes`).
- * 3. `confirming`: the page shows the quote, still an estimate, with the limit of each line (the
- *    quote's total adjusted by the tolerance), and asks the player to confirm.
- * 4. `committing`: the commit route prices the lines again under the hub lock.
- * 5. `committed`: the trip is sent at the prices the commit fixed.
- *
- * A refusal by a quantity cap of the quote or the commit (`409 hub_stock_limit`) goes back to
- * `editing`, with the largest quantity that the cap allows for each refused line. A `409 price_moved` of the commit stays in `confirming`
- * with the fresh prices of the refusal, flagged as moved, and asks again.
+ * A refusal by a quantity cap goes back to `editing` with the largest quantity that fits. A
+ * `price_moved` of the commit stays in `confirming` with the fresh prices and asks again.
  */
 
-/** One line the player fills in. A quantity of zero is a line not filled in yet. */
+/** A quantity of zero is a line not filled in yet. */
 type DraftLine = MarketTradeLine & {
   /** Stable key of the line in the list. */
   key: number
 }
 
-/** One priced line of the quote the player confirms. */
 export type ConfirmedLine = MarketTradeLine & {
-  /** Proceeds of a sale or cost of a purchase, before commission, whole credits. */
+  /** Proceeds of a sale or cost of a purchase, before commission. */
   totalCredits: number
-  /** Commission of a sale; zero for a purchase. */
+  /** Zero for a purchase. */
   commissionCredits: number
 }
 
-/** The quote the player confirms: the lines priced by the API, and the trip's terms. */
 export type ConfirmedQuote = {
   lines: ConfirmedLine[]
-  /** One leg of the trip, in milliseconds. */
   legDurationMs: number
   commissionRate: number
 }
 
-/** A step of the trip builder. */
 type TripBuilderStep =
   | { kind: 'editing' }
   | { kind: 'quoting' }
   | {
       kind: 'confirming' | 'committing'
       quote: ConfirmedQuote
-      /** The key of this confirmation: a retry of the same commit sends it again. */
+      /** A retry of the same commit sends it again. */
       idempotencyKey: string
       /** Whether the quote is the fresh price of a commit refused with `price_moved`. */
       priceMoved: boolean
     }
   | { kind: 'committed'; trip: MarketTrip }
 
-/** The whole state of the trip builder. */
 export type TripBuilderState = {
   lines: DraftLine[]
-  /** The key of the next line added. */
   nextKey: number
-  /** The price tolerance, in thousandths, a whole number in `[0, 1000)`. */
+  /** A whole number in `[0, 1000)`. */
   tolerancePermille: number
   step: TripBuilderStep
   /**
-   * The largest quantity that fits, by resource id, for the lines the API refused with a quantity
-   * cap. A change of the line clears its entry.
+   * The largest quantity that fits, by resource id, for the lines the API refused. A change of the
+   * line clears its entry.
    */
   refusedMaxQuantities: Readonly<Record<string, number>>
-  /**
-   * The cap that refused the lines of `refusedMaxQuantities`, so that the builder can say why a
-   * line does not fit. One refusal names one cap. `null` before any refusal.
-   */
+  /** The cap that refused the lines of `refusedMaxQuantities`. */
   refusedBy: QuantityLimitCode | null
-  /** The message of the last failed request, cleared by the next action. */
+  /** The next action clears it. */
   error: string | null
 }
 
-/** What changes the trip builder. */
 export type TripBuilderAction =
   | { type: 'addLine'; resourceId: string; side: MarketTradeLine['side'] }
   | { type: 'setQuantity'; key: number; quantity: number }
@@ -99,12 +80,6 @@ export type TripBuilderAction =
   | { type: 'backToEditing' }
   | { type: 'newTrip' }
 
-/**
- * The first state of the trip builder: no line, the given tolerance.
- *
- * @param tolerancePermille The default tolerance, from the catalog.
- * @returns The state.
- */
 export function initialTripBuilderState(tolerancePermille: number): TripBuilderState {
   return {
     lines: [],
@@ -117,12 +92,7 @@ export function initialTripBuilderState(tolerancePermille: number): TripBuilderS
   }
 }
 
-/**
- * Clamps a tolerance to a whole number of thousandths in `[0, 1000)`.
- *
- * @param permille A tolerance, possibly fractional or out of range.
- * @returns The tolerance the builder keeps.
- */
+/** To a whole number in `[0, 1000)`. */
 export function clampTolerancePermille(permille: number): number {
   if (!Number.isFinite(permille)) {
     return 0
@@ -130,12 +100,6 @@ export function clampTolerancePermille(permille: number): number {
   return Math.min(999, Math.max(0, Math.round(permille)))
 }
 
-/**
- * The confirmed quote of a quote response.
- *
- * @param response The parsed body of `POST /v1/hubs/:hubId/quotes`.
- * @returns The quote the player confirms.
- */
 export function confirmedQuoteOf(response: TradeQuoteResponse): ConfirmedQuote {
   return {
     lines: response.lines.map((line) => ({
@@ -150,7 +114,6 @@ export function confirmedQuoteOf(response: TradeQuoteResponse): ConfirmedQuote {
   }
 }
 
-/** The totals of a confirmed quote. */
 export type QuoteTotals = {
   grossProceedsCredits: number
   commissionCredits: number
@@ -158,12 +121,6 @@ export type QuoteTotals = {
   purchaseCostCredits: number
 }
 
-/**
- * The totals of the lines of a quote.
- *
- * @param lines The priced lines.
- * @returns The sums of the sales, their commissions, the net proceeds and the purchases.
- */
 export function quoteTotals(lines: readonly ConfirmedLine[]): QuoteTotals {
   let grossProceedsCredits = 0
   let commissionCredits = 0
@@ -184,14 +141,7 @@ export function quoteTotals(lines: readonly ConfirmedLine[]): QuoteTotals {
   }
 }
 
-/**
- * The lines of a commit: each confirmed line with its limit, its total adjusted by the tolerance
- * (`limitTotalCredits`).
- *
- * @param quote The confirmed quote.
- * @param tolerancePermille The tolerance, in thousandths.
- * @returns The lines to send, in the quote's order.
- */
+/** Each confirmed line with its limit (`limitTotalCredits`). */
 export function commitLinesOf(
   quote: ConfirmedQuote,
   tolerancePermille: number,
@@ -204,12 +154,6 @@ export function commitLinesOf(
   }))
 }
 
-/**
- * The lines that are filled in: a quantity of at least 1.
- *
- * @param lines The lines of the builder.
- * @returns The lines to price, without their keys.
- */
 export function filledLines(lines: readonly DraftLine[]): MarketTradeLine[] {
   return lines
     .filter((line) => Number.isSafeInteger(line.quantity) && line.quantity >= 1)
@@ -244,13 +188,7 @@ function editLine(
   }
 }
 
-/**
- * The confirmed quote of a commit refused with `price_moved`: every line at its fresh price.
- *
- * @param previous The quote the player had confirmed.
- * @param details The fresh price of every line, in request order.
- * @returns The quote to confirm again.
- */
+/** After a commit refused with `price_moved`: every line at its fresh price. */
 function movedQuote(
   previous: ConfirmedQuote,
   details: readonly PriceMovedDetail[],
@@ -267,13 +205,6 @@ function movedQuote(
   }
 }
 
-/**
- * The reducer of the trip builder.
- *
- * @param state The current state.
- * @param action What happened.
- * @returns The next state.
- */
 export function tripBuilderReducer(
   state: TripBuilderState,
   action: TripBuilderAction,

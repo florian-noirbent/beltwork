@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest'
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
 /**
- * Loads the application layer block of the repository's ESLint config, behind a plain TypeScript
- * parser block, so the test checks the real pattern and file glob.
+ * The application layer block of the repository's ESLint config behind a plain TypeScript parser,
+ * so the test checks the real pattern and file glob.
  */
 async function loadApplicationConfig(): Promise<Linter.Config[]> {
   const configUrl = pathToFileURL(resolve(repoRoot, 'eslint.config.mjs')).href
@@ -17,11 +17,7 @@ async function loadApplicationConfig(): Promise<Linter.Config[]> {
   return [{ files: ['**/*.ts'], languageOptions: { parser: tseslint.parser } }, ...blocks]
 }
 
-/**
- * Lints `code` as if it were the file at `filePath`, relative to the repository root.
- *
- * @returns The ids of the rules that reported, one per message.
- */
+/** `filePath` is relative to the repository root. */
 async function lint(code: string, filePath = 'apps/api/src/application/example.ts') {
   const linter = new Linter({ cwd: repoRoot, configType: 'flat' })
   const messages = linter.verify(code, await loadApplicationConfig(), {

@@ -2,16 +2,12 @@ import { ledgerEntryTag } from '@beltwork/domain'
 import type { MoneySupplyReport } from '../application/ports/ledger.js'
 import { MetricsRegistry, type CollectorErrorListener } from './metrics-registry.js'
 
-/**
- * Upper bounds, in seconds, of the duration histograms (HTTP requests, event handlers, station
- * settles).
- */
+/** For HTTP requests, event handlers and station settles. */
 const DURATION_BUCKETS_SECONDS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
 
-/** Upper bounds, in seconds, of the event start lag histogram: from 100 ms to one hour. */
+/** From 100 ms to one hour. */
 const LAG_BUCKETS_SECONDS = [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 300, 900, 3600]
 
-/** The connection counts of a `pg` pool that the pool gauge reads. */
 type PoolStats = {
   readonly totalCount: number
   readonly idleCount: number
@@ -19,23 +15,15 @@ type PoolStats = {
 }
 
 type AppMetricsOptions = {
-  /** Pool whose connections `beltwork_db_pool_connections` counts. Left out, no pool gauge. */
+  /** Without a pool, there is no pool gauge. */
   pool?: PoolStats
-  /** Called when a collector fails, to log it. */
   onCollectorError?: CollectorErrorListener
 }
 
 /**
- * Creates the metrics of one process (the API or a worker) and their registry. Every metric
- * here is about this process: a counter counts what this process did since it started, and two
- * processes report separate series that the scraper tells apart by their target. The world
- * metrics, read from the database, are added by `addDomainEventBacklogCollector` and
- * `addLedgerCollector` in the API only, so they are reported once whatever the number of workers.
- *
- * `docs/architecture.md`, section 4.14, lists every metric.
- *
- * @param options Pool to count connections of, and the collector error listener.
- * @returns The metrics, and the registry that renders them.
+ * The metrics of one process. The metrics of the shared world are added by the API only
+ * (`addDomainEventBacklogCollector`, `addLedgerCollector`), so they are reported once whatever the
+ * number of workers. `docs/architecture.md`, section 4.14, lists every metric.
  */
 export function createAppMetrics(options: AppMetricsOptions = {}) {
   const registry = new MetricsRegistry(options.onCollectorError)
@@ -135,25 +123,20 @@ export function createAppMetrics(options: AppMetricsOptions = {}) {
   return metrics
 }
 
-/** The metrics of one process (`createAppMetrics`). */
 export type AppMetrics = ReturnType<typeof createAppMetrics>
 
-/** The domain event backlog, as read from `domain_events` at one instant. */
 export type DomainEventBacklog = {
   /** Pending events whose next attempt is at or before the instant. */
   dueCount: number
-  /** Seconds since the oldest of those fell due, or `0` when there is none. */
+  /** `0` when there is none. */
   oldestDueAgeSeconds: number
-  /** Parked events: their last allowed attempt failed. */
+  /** Their last allowed attempt failed. */
   failedCount: number
 }
 
 /**
- * Adds the gauges of the domain event backlog, read from the database on every scrape. Only the
- * API adds them: the table is shared, so a worker would report the same values again.
- *
- * @param metrics Metrics of the process.
- * @param readBacklog Reads the backlog (`readDomainEventBacklog`).
+ * Read from the database on every scrape. Only the API adds them: a worker would report the same
+ * values again.
  */
 export function addDomainEventBacklogCollector(
   metrics: AppMetrics,
@@ -185,14 +168,8 @@ export function addDomainEventBacklogCollector(
 }
 
 /**
- * Adds the gauges of the ledger (ADR-0008, section 7), read from the database on every scrape: the
- * money supply, and the credits each entry kind has moved since the first entry, labelled with the
- * kind and its tag. A faucet total raises the money supply, a sink total lowers it, and a transfer
- * total leaves it as it is, so the money supply equals the faucet totals minus the sink totals.
- * Only the API adds them, like the event backlog.
- *
- * @param metrics Metrics of the process.
- * @param readReport Reads the report from the first entry to now (`readMoneySupplyReport`).
+ * Read from the database on every scrape (ADR-0008, section 7). The money supply equals the faucet
+ * totals minus the sink totals. Only the API adds them.
  */
 export function addLedgerCollector(
   metrics: AppMetrics,

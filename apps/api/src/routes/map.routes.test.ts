@@ -380,7 +380,7 @@ describe('map routes', () => {
         headers: { cookie: cookiePair },
       })
       const currentPlayerId = bootstrapResponse.json<AuthenticatedSessionResponse>().profile.id
-      // A scan needs a built scanner and the asteroid within its range (decision D18).
+      // A scan needs a built scanner and the asteroid within its range.
       await placeBuilding(app, cookiePair, 'scanner_survey', 1)
       const station = await app.inject({
         method: 'GET',
@@ -470,7 +470,7 @@ describe('map routes', () => {
 
     type CyclerWorld = { app: FastifyInstance; clock: TestClock; cookie: string }
 
-    /** A server whose agent does not run (the worker is stopped), its clock at `at`, and a guest. */
+    /** The worker is stopped. */
     async function startCyclerWorld(at: number): Promise<CyclerWorld> {
       const clock = createTestClock(new Date(at))
       const { app } = buildTestServerWithServices({ checkReadiness: async () => {}, clock })
@@ -488,7 +488,6 @@ describe('map routes', () => {
       return response.json<MapSnapshotResponse>()
     }
 
-    /** Every contract week row and every contract row, in a fixed order. */
     async function contractRows() {
       return {
         weeks: await db.select().from(contractWeeks).orderBy(asc(contractWeeks.opensAt)),

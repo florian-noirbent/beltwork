@@ -27,20 +27,14 @@ export async function verifyPassword(password: string, storedHash: string): Prom
 }
 
 /**
- * A well-formed hash that no password matches (its expected hash is all zero bytes), so checking a
- * password against it costs one scrypt like a real check.
+ * Its expected hash is all zero bytes, so a check against it costs one scrypt like a real check and
+ * never succeeds.
  */
 const UNMATCHABLE_PASSWORD_HASH = ['scrypt', '0'.repeat(32), '0'.repeat(128)].join('$')
 
 /**
- * Checks the password of a sign-in against the stored hash of the account, if there is one. When
- * there is no account or it has no password, the password is still hashed, against
- * `UNMATCHABLE_PASSWORD_HASH`, so the answer takes about as long as a wrong password would: the
- * response time does not tell whether an email has an account with a password.
- *
- * @param password Password sent by the client.
- * @param storedHash Stored hash of the account, or `null` or `undefined` when there is none.
- * @returns `true` only when there is a stored hash and the password matches it.
+ * Without an account or a password, it still hashes against `UNMATCHABLE_PASSWORD_HASH`, so the
+ * response time does not tell whether an email has an account.
  */
 export async function verifySignInPassword(
   password: string,

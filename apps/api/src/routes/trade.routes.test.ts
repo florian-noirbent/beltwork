@@ -44,11 +44,8 @@ import { joinTrader, type TestTrader } from '../test/tradeTripFixtures.js'
 import type { AppServices, BuildServerOptions } from '../types/api.js'
 
 /**
- * Route tests of the trade commands (roadmap item P6-05, ADR-0009): the quote of
- * `POST /v1/hubs/:hubId/quotes`, the commit of `POST /v1/trade/trips` and the list of
- * `GET /v1/trade/trips`, against real Postgres with the injected clock. Every player here is a
- * guest, who trades like anyone (D13). The contract test (`contracts.test.ts`) checks every
- * declared response body; these check the rules.
+ * Every player here is a guest, who trades like anyone. `contracts.test.ts` checks every declared
+ * response body; these check the rules.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -62,11 +59,6 @@ type World = {
   readonly clock: TestClock
 }
 
-/**
- * A server whose agent does not run, with the hubs bootstrapped, at `TEST_CLOCK_START`.
- *
- * @param options The hubs to bootstrap (default: the repository's) and server overrides.
- */
 async function startWorld(
   options: { hubs?: HubsConfig; server?: Partial<BuildServerOptions> } = {},
 ): Promise<World> {
@@ -105,7 +97,7 @@ async function quoted(response: Promise<LightMyRequestResponse>) {
   return answered.json<TradeQuoteResponse>()
 }
 
-/** The quote the domain gives for lines at the hub's stored stocks, at a commission rate. */
+/** At the hub's stored stocks. */
 async function expectedQuote(
   lines: readonly TradeLine[],
   commissionRate: number,
@@ -124,7 +116,6 @@ async function expectedQuote(
   return result.quote
 }
 
-/** The commission rate of a Trade Dock at a level, under the test config. */
 function rateAt(level: number): number {
   return saleCommissionRate(testGameConfig.tradeDock, level)
 }
@@ -179,11 +170,7 @@ async function listTrips(world: World, trader: TestTrader): Promise<TradeTripsRe
   return response.json<TradeTripsResponse>()
 }
 
-/**
- * Every row a commit writes or changes, in a form that compares equal when nothing changed: the
- * hub stocks, the trips and their lines, the hub history, the ledger, the balances, the inventory,
- * the journal and the stored idempotency keys.
- */
+/** Every row a commit writes or changes, to compare two states. */
 async function tradeRows(): Promise<unknown> {
   const queries = {
     stocks: 'select hub_id, resource_id, stock::text from hub_commodities order by 1, 2',
@@ -371,8 +358,8 @@ describe.runIf(runDbTests)('trade routes', () => {
     })
 
     it('names the arrival as the next change and keeps the wake row at the arrival, then the return', async () => {
-      // Roadmap item P3-08: the arrival and the return are stored at commit, and the trade trip
-      // term is not quiet, so the station's wake is due at each of them.
+      // The arrival and the return are stored at commit, so the station's wake is due at each of
+      // them.
       const world = await startWorld()
       const trader = await joinTrader(world.app, { inventory: { metals: 10 } })
       const body = await committed(commit(world, trader, [sale('metals', 10)]))
@@ -941,8 +928,8 @@ describe.runIf(runDbTests)('trade routes', () => {
       const world = await startWorld()
       const { volumesCm3 } = testGameConfig.stationRules.storage
       expect(volumesCm3.get('water')).toBe(10_000)
-      // Storage level 1 holds 60 m3. With the rest of the starting kit (50 metals, 25 conductors
-      // and 15 carbon materials, 755 000 cm3) and 5 850 water, 745 000 cm3 are free: 74 water.
+      // Storage level 1 holds 60 m3. The rest of the starting kit takes 755 000 cm3, and with 5 850
+      // water 745 000 cm3 are free: 74 water.
       const kitCm3 = 50 * 8_000 + 25 * 7_000 + 15 * 12_000
       expect(
         ['metals', 'conductors', 'carbon_materials'].map((resource) => volumesCm3.get(resource)),
@@ -967,7 +954,7 @@ describe.runIf(runDbTests)('trade routes', () => {
     it('refuses a player created before the ledger with wallet_not_found', async () => {
       const world = await startWorld()
       const trader = await joinTrader(world.app, { inventory: { metals: 10 } })
-      // A player created before the ledger existed has no wallet (roadmap section 3.8).
+      // A player created before the ledger existed has no wallet.
       await pool.query('truncate table ledger_entries, accounts')
 
       const refused = await commit(world, trader, [sale('metals', 10)])

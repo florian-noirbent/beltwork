@@ -13,12 +13,12 @@ import type {
 } from '../ports.js'
 import { AT, building, hoursLater, rigTrip } from './fixtures.js'
 
-/** Always the same random number. 0.5 makes no mistake of a profile that makes few. */
+/** 0.5 makes no mistake of a profile that makes few. */
 export function constantRandom(value = 0.5): Random01 {
   return () => value
 }
 
-/** A repeatable random source (mulberry32). */
+/** Mulberry32. */
 export function seededRandom(seed: number): Random01 {
   let state = seed
   return () => {
@@ -29,7 +29,6 @@ export function seededRandom(seed: number): Random01 {
   }
 }
 
-/** A recorder that keeps everything. */
 export function memoryRecorder(): BotSessionRecorder & {
   readonly actions: BotActionRecord[]
   readonly calls: AiCallRecord[]
@@ -50,7 +49,7 @@ export function memoryRecorder(): BotSessionRecorder & {
   }
 }
 
-/** A timer whose sleeps end at once. `stopAfter` sleeps, the process is stopping. */
+/** Sleeps end at once. After `stopAfter` of them, the process is stopping. */
 export function fakeTimer({ stopAfter = Infinity } = {}): SessionTimer & {
   readonly sleeps: number[]
   advance(ms: number): void
@@ -74,27 +73,25 @@ export function fakeTimer({ stopAfter = Infinity } = {}): SessionTimer & {
   }
 }
 
-/** One command that reached the fake game. */
 interface SentCommand {
   readonly route: string
   readonly params: Readonly<Record<string, string>>
   readonly body: Readonly<Record<string, unknown>>
 }
 
-/** An answer that replaces the one of the fake game, or an error that it throws. */
+/** Replaces the answer of the fake game, or an error that it throws. */
 type Override = { readonly status: number; readonly error: string } | Error
 
 /**
- * A game API over one view. A command changes the view as little as a session needs to go on: a
- * building starts, a rig and a freighter leave, a factory takes its job.
+ * A game API over one view. A command changes the view only as much as a session needs to go on.
  */
 export class FakeGame implements GameApi {
   readonly commands: SentCommand[] = []
-  /** Answers by `METHOD /path`, used until they are deleted. */
+  /** By `METHOD /path`, used until deleted. */
   readonly overrides = new Map<string, Override>()
-  /** The world chat, oldest first. */
+  /** Oldest first. */
   chat: ChatMessage[] = []
-  /** The journal, the newest first. */
+  /** Newest first. */
   journal: string[] = []
   view: GameView
 
@@ -102,7 +99,7 @@ export class FakeGame implements GameApi {
     this.view = view
   }
 
-  /** The routes of the commands sent, scans left out. */
+  /** Scans left out. */
   get routes(): string[] {
     return this.commands
       .map(({ route }) => route)
@@ -279,7 +276,7 @@ export class FakeGame implements GameApi {
   }
 }
 
-/** A model that gives its answers in turn, the last one again and again, and keeps the requests. */
+/** Gives its answers in turn, the last one again and again. */
 export function scriptedModel(
   ...answers: readonly (string | LanguageModelResult | Error)[]
 ): LanguageModel & { readonly requests: LanguageModelRequest[] } {

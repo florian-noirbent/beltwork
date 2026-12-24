@@ -19,7 +19,7 @@ const aresDepot: MapHub = {
   y: 0,
 }
 
-/** Shows the address the router is at, so a test can follow a link. */
+/** So a test can follow a link. */
 function MarketLocation() {
   const location = useLocation()
   return <p>Market page at {`${location.pathname}${location.search}`}</p>

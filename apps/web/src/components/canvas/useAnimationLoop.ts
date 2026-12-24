@@ -1,14 +1,9 @@
 import { useEffect, useRef } from 'react'
 
 /**
- * Calls `draw` on every animation frame, at most `maxFps` times a second, while the page is
- * visible. Under `prefers-reduced-motion` the clock passed to `draw` stays at 0 and the loop runs
- * at a few frames a second, so a layer still follows the camera but nothing moves on its own.
- * Where `requestAnimationFrame` is missing (tests) nothing runs.
- *
- * @param draw Called with the milliseconds since the loop started. The latest function is used,
- *   so it may read fresh props without restarting the loop.
- * @param maxFps The highest frame rate.
+ * Calls `draw` at most `maxFps` times a second while the page is visible. Under
+ * `prefers-reduced-motion` its clock stays at 0 and the loop slows down, so a layer still follows
+ * the camera but nothing moves on its own.
  */
 export function useAnimationLoop(draw: (timeMs: number) => void, maxFps = 30): void {
   const drawRef = useRef(draw)

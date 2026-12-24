@@ -4,28 +4,18 @@ import { z } from 'zod'
 import type { Tx } from '../db/client.js'
 
 /**
- * The PostgreSQL channel of the live updates (ADR-0014): the code that writes a player's journal
- * or a chat message sends a `NOTIFY` on it, in the transaction of the write, and the API processes
- * `LISTEN` to it (`PgLiveUpdateListener`) and push an event to the open streams
- * (`LiveUpdateStreams`). PostgreSQL delivers a notification only when its transaction commits, so a
- * rolled-back write is never announced, and it delivers the same payload sent twice in one
- * transaction once.
+ * The PostgreSQL channel of the live updates (ADR-0014). PostgreSQL delivers a notification only
+ * when its transaction commits, so a rolled-back write is never announced.
  */
 export const LIVE_UPDATE_CHANNEL = 'beltwork_live_updates'
 
-/** A chat message as every player sees it: `is_own` depends on who reads. */
+/** `is_own` depends on who reads. */
 export type SharedChatMessage = Omit<ChatMessage, 'is_own'>
 
 /**
- * What a notification announces:
- *
- * - `journal`: rows were added to the journal of the player `playerId`.
- * - `chat`: the player `authorId` posted `message` to the world chat, just after the message
- *   `previousId` (`null` for the first one).
- *
- * `journal` names what changed and carries no game state: the browser reads the journal through its
- * route, which checks the session. A chat message is small, never changes and is
- * the same for every player, so its notification carries it.
+ * What a notification announces. `journal` carries no game state: the browser reads the journal
+ * through its route, which checks the session. A chat message is small, never changes and is the
+ * same for every player, so its notification carries it.
  */
 export type LiveUpdate =
   | { readonly kind: 'journal'; readonly playerId: string }
@@ -36,10 +26,7 @@ export type LiveUpdate =
       readonly previousId: number | null
     }
 
-/**
- * The payload of a notification on the wire: JSON, below the 8000-byte limit of `NOTIFY`. The
- * largest is `chat`, whose text has at most `CHAT_MESSAGE_MAX_LENGTH` (280) characters.
- */
+/** Must stay below the 8000-byte limit of `NOTIFY`. */
 const liveUpdatePayloadSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('journal'), player_id: z.string().min(1) }),
   z.strictObject({
@@ -50,12 +37,6 @@ const liveUpdatePayloadSchema = z.discriminatedUnion('kind', [
   }),
 ])
 
-/**
- * Encodes a live update as the payload of a notification.
- *
- * @param update The update.
- * @returns The JSON payload.
- */
 export function encodeLiveUpdate(update: LiveUpdate): string {
   switch (update.kind) {
     case 'journal':
@@ -70,12 +51,6 @@ export function encodeLiveUpdate(update: LiveUpdate): string {
   }
 }
 
-/**
- * Decodes the payload of a notification.
- *
- * @param payload The payload, as `pg` gives it.
- * @returns The update, or `null` when the payload is not one `encodeLiveUpdate` writes.
- */
 export function decodeLiveUpdate(payload: string | undefined): LiveUpdate | null {
   if (payload === undefined) {
     return null
@@ -103,13 +78,7 @@ export function decodeLiveUpdate(payload: string | undefined): LiveUpdate | null
   }
 }
 
-/**
- * Announces a live update on `LIVE_UPDATE_CHANNEL`, in the caller's transaction: listeners receive
- * it when the transaction commits, and never when it rolls back.
- *
- * @param tx Transaction of the write that the update announces.
- * @param update The update.
- */
+/** In the caller's transaction: listeners receive it only when the transaction commits. */
 export async function notifyLiveUpdate(tx: Tx, update: LiveUpdate): Promise<void> {
   await tx.execute(sql`select pg_notify(${LIVE_UPDATE_CHANNEL}, ${encodeLiveUpdate(update)})`)
 }

@@ -15,27 +15,16 @@ import {
   type SteppedLevelScaling,
 } from '@beltwork/game-config'
 
-/** Building whose rig rules and level scaling drive mining. */
 export const MINING_DOCKS_BUILDING_ID = 'mining_docks'
 
 export type MiningDockRigConfig = {
   moveSpeedUnitsPerMin: number
   miningSpeedUnitsPerMin: number
-  /**
-   * The docks' `level_scaling` entry for the rig slot stat, in the stepped form. Read it with
-   * `miningRigCapacityForLevel` of `@beltwork/domain`.
-   */
+  /** Read it with `miningRigCapacityForLevel`. */
   rigSlotScaling: DeepReadonly<SteppedLevelScaling>
-  /**
-   * The docks' `level_scaling` entry for the mining rate stat (named by `asteroids.json`
-   * `mining_rules.mining_rate_stat`). Read it with `miningRateMultiplierForLevel` of
-   * `@beltwork/domain`.
-   */
+  /** Read it with `miningRateMultiplierForLevel`. */
   miningRateScaling: DeepReadonly<LevelScaling>
-  /**
-   * The docks' `level_scaling` entry for the rig cargo stat (named by `asteroids.json`
-   * `mining_rules.rig_cargo_stat`). Read it with `miningRigCargoForLevel` of `@beltwork/domain`.
-   */
+  /** Read it with `miningRigCargoForLevel`. */
   rigCargoScaling: DeepReadonly<LevelScaling>
 }
 
@@ -44,22 +33,8 @@ function miningConfigError(path: PropertyKey[], message: string): GameConfigErro
 }
 
 /**
- * Reads the mining rig settings from the catalog: the rig of the mining docks, its rig slot stat
- * (named by `asteroids.json` `mining_rules.rig_slot_stat`), which must use stepped scaling, its
- * mining rate stat (named by `mining_rules.mining_rate_stat`) and its rig cargo stat (named by
- * `mining_rules.rig_cargo_stat`), both in any growth form. The rate
- * stat must be finite and above 0 at every level of the docks: a launch stores the rate it gives,
- * and an operation's mining rate is greater than zero (`assertMiningOperation`). The cargo stat must
- * give at least one whole unit at every level, since a launch reserves at least one.
- *
- * The API calls it once at boot, in `loadApiGameConfig`, so that a catalog without these
- * settings stops the process; services read the result from `AppServices.miningDockRig`.
- *
- * @param catalog Validated game catalog.
- * @returns Rig speeds, slot scaling, rate scaling and cargo scaling.
- * @throws GameConfigError when the mining docks, their rig, their rig slot scaling, their mining
- *   rate scaling or their rig cargo scaling is missing, or when the rate stat is not above 0 or the
- *   cargo stat below 1 at some level.
+ * Throws for a catalog without valid mining settings, which stops the process at boot. The mining
+ * rate must be above 0 and the rig cargo at least one unit at every level.
  */
 export function miningDockRigConfig(catalog: GameCatalog): MiningDockRigConfig {
   const buildings = catalog.config.buildings.buildings
@@ -131,25 +106,14 @@ export function miningDockRigConfig(catalog: GameCatalog): MiningDockRigConfig {
   }
 }
 
-/** What the built mining docks of a station give its mining, at their level. */
 type MiningDocksCapacity = {
-  /** Rigs the station can have out at once (`miningRigCapacityForLevel`). */
+  /** Rigs the station can have out at once. */
   readonly rigSlots: number
-  /** The docks' mining rate multiplier (`miningRateMultiplierForLevel`). */
   readonly rateMultiplier: number
-  /** Units a rig launched now carries home at most (`miningRigCargoForLevel`). */
+  /** The most units a rig launched now carries home. */
   readonly cargoUnits: number
 }
 
-/**
- * Reads what a station's mining docks give at their level: rig slots, the mining rate
- * multiplier and the cargo of a rig. The launch, its snapshot and the station snapshot read them here, so they agree.
- *
- * @param station The station.
- * @param rigConfig Rig settings, for the slot, rate and cargo scaling.
- * @returns The capacity of the built docks, or `null` without docks or while they are under
- *   construction.
- */
 export function miningDocksCapacity(
   station: StationState,
   rigConfig: Pick<MiningDockRigConfig, 'rigSlotScaling' | 'miningRateScaling' | 'rigCargoScaling'>,
@@ -164,13 +128,6 @@ export function miningDocksCapacity(
     : null
 }
 
-/**
- * Looks up the yield multiplier of an asteroid template.
- *
- * @param catalog Validated game catalog.
- * @param templateId Template id stored on the asteroid row.
- * @returns The template's `yield_multiplier`, or `null` for a template that is not in the config.
- */
 export function asteroidYieldMultiplierForTemplate(
   catalog: GameCatalog,
   templateId: string,

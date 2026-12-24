@@ -12,11 +12,9 @@ import { closestApproach, lastDeliveryInstant, meetCycler } from '@beltwork/doma
 import { fixtureBuilder, fixtureId } from './apiResponses'
 
 /**
- * API response fixtures of the contracts page and the trip to the Aldrin Cycler
- * (`GET /v1/contracts`, the leaderboard and the delivery quote), built from the schemas of
- * `@beltwork/contracts`. The station facts and the quote times are computed with the cycler
- * functions of `@beltwork/domain`, as the API computes them (its route test checks that the quote
- * route gives the times of `meetCycler` for the served facts).
+ * API response fixtures of the contracts page and the trip to the Aldrin Cycler. The station facts
+ * and the quote times are computed with the cycler functions of `@beltwork/domain`, as the API
+ * computes them.
  */
 
 /** The week of the fixtures: Monday 2027-01-04 to Monday 2027-01-11, UTC. */
@@ -28,13 +26,11 @@ export const FIXTURE_WEEK = {
 /** Wednesday 2027-01-06 at 12:00 UTC, in the fixture week. */
 export const FIXTURE_WEDNESDAY_NOON = Date.parse('2027-01-06T12:00:00.000Z')
 
-/** The cycler's path of the fixture week: from the west side to the east side. */
+/** From the west side to the east side. */
 export const FIXTURE_CYCLER_PATH = { entry: { x: 0, y: 3000 }, exit: { x: 10_000, y: 6000 } }
 
-/** The player's station and the freighter's speed. */
 export const FIXTURE_STATION = { position: { x: 4_000, y: 5_000 }, speedUnitsPerMin: 300 } as const
 
-/** The id of the Mars contract and of the Moon contract of the fixtures. */
 export const MARS_CONTRACT_ID = fixtureId(901)
 export const MOON_CONTRACT_ID = fixtureId(902)
 
@@ -52,7 +48,6 @@ export function fixtureLastDeliveryAt(): number {
   return last
 }
 
-/** A leaderboard row. */
 export const buildLeaderboardEntry = fixtureBuilder(leaderboardEntrySchema, {
   rank: 1,
   player_id: fixtureId(950),
@@ -62,7 +57,7 @@ export const buildLeaderboardEntry = fixtureBuilder(leaderboardEntrySchema, {
   is_own: false,
 })
 
-/** A Mars contract for metal plates, open, with one other contributor and a predecessor. */
+/** Metal plates, open, with one other contributor and a predecessor. */
 export const buildContract = fixtureBuilder(contractSchema, {
   id: MARS_CONTRACT_ID,
   hub_id: 'ares_depot',
@@ -78,7 +73,7 @@ export const buildContract = fixtureBuilder(contractSchema, {
   previous: { reward_per_unit_credits: 2_400, demand_units: 1_000 },
 })
 
-/** A Moon contract for coolant cells, open, with no delivery and no predecessor. */
+/** Coolant cells, open, with no delivery and no predecessor. */
 export function buildMoonContract(overrides: Partial<ContractResponse> = {}): ContractResponse {
   return buildContract({
     id: MOON_CONTRACT_ID,
@@ -95,13 +90,7 @@ export function buildMoonContract(overrides: Partial<ContractResponse> = {}): Co
   })
 }
 
-/**
- * The current fixture week, a station at the gate (level 5 of 5) and the two contracts. The
- * station facts are those the API computes for the fixture station.
- *
- * @param overrides Fields to replace.
- * @returns The parsed body.
- */
+/** The current fixture week, a station at the gate (level 5 of 5) and the two contracts. */
 export function buildContractsResponse(
   overrides: Partial<ContractsResponse> = {},
 ): ContractsResponse {
@@ -127,7 +116,6 @@ export function buildContractsResponse(
   })
 }
 
-/** One page of a contract's leaderboard. */
 export const buildContractLeaderboardResponse = fixtureBuilder(contractLeaderboardResponseSchema, {
   contract_id: MARS_CONTRACT_ID,
   total_contributors: 1,
@@ -135,14 +123,7 @@ export const buildContractLeaderboardResponse = fixtureBuilder(contractLeaderboa
   next_cursor: null,
 })
 
-/**
- * The quote of a delivery trip from the fixture station that leaves at an instant, with the times
- * of `meetCycler`, as the quote route computes them.
- *
- * @param atMs The clock time of the quote.
- * @param lines The lines: contract, resource, quantity and reward per unit.
- * @returns The parsed body.
- */
+/** For a trip from the fixture station that leaves at an instant. */
 export function buildDeliveryQuoteResponse(
   atMs: number,
   lines: readonly {

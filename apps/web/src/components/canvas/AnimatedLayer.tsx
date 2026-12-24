@@ -3,17 +3,16 @@ import { canvasPixelRatio } from './canvasPixelRatio'
 import { useAnimationLoop } from './useAnimationLoop'
 
 type AnimatedLayerProps = {
-  /** Size of the layer, in CSS pixels. */
   width: number
   height: number
-  /** Draws one frame, in CSS pixels, on a cleared canvas (`useAnimationLoop` gives the time). */
+  /** In CSS pixels, on a cleared canvas. */
   draw: (context: CanvasRenderingContext2D, timeMs: number) => void
   className?: string
 }
 
 /**
  * A decorative canvas that animates on its own clock, over or under a canvas that redraws only when
- * its state changes. It lets the pointer through and is hidden from assistive technology.
+ * its state changes.
  */
 export function AnimatedLayer({ width, height, draw, className = '' }: AnimatedLayerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)

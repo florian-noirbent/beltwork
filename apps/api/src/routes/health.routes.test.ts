@@ -11,10 +11,7 @@ import { buildTestServer, buildTestServerWithServices } from '../test/testServer
 import { logSerializers } from '../utils/log-serializers.js'
 import { registerApiRoutes } from './index.js'
 
-/**
- * A server whose `METRICS_TOKEN` is set, built from the routes alone since `buildServer` reads the
- * process environment.
- */
+/** Built from the routes alone, since `buildServer` reads the process environment. */
 function serverWithMetricsToken(token: string) {
   const app = Fastify()
   registerErrorHandler(app)
@@ -22,12 +19,6 @@ function serverWithMetricsToken(token: string) {
   return app
 }
 
-/**
- * Asks `GET /ready` of a server that logs like the API (same serializers and request ids) into
- * memory, with a readiness check that fails.
- *
- * @returns The response and the `readiness_check_failed` line.
- */
 async function readyWithFailure(failure: Error) {
   const lines: Array<Record<string, unknown>> = []
   const stream = new Writable({

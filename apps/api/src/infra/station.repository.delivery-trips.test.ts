@@ -17,14 +17,7 @@ import { insertCommittedTradeTrip, insertTestHub } from '../test/tradeTripFixtur
 import { DrizzleLedger } from './ledger.js'
 import { DrizzleStationRepository } from './station.repository.js'
 
-/**
- * Delivery trips in `DrizzleStationRepository` (roadmap item P6-17, ADR-0011, section 7): the load
- * of a trip to the cycler with its meeting point and its delivery lines, the save of its phases
- * and of the `transit_release` of its reward, the insert of a trip that a delivery commit added
- * with its `contract_reward` transaction, and the checks of the trip tables, with the composite
- * foreign keys of P6-18 that keep a delivery line's contract in its trip's week. Trips are inserted
- * by the test, as the delivery commit of P6-18 writes them.
- */
+/** Trips are inserted by the test, as the delivery commit writes them. */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const ledger = new DrizzleLedger()
@@ -40,7 +33,7 @@ const MEETING_POINT = { x: 3574.8, y: 4072.44 }
 const REWARD = 42_000
 const STARTING_CREDITS = 10_000
 
-/** A station of a player with a wallet of 10 000 credits, simulated up to `T0`, and the contracts. */
+/** The wallet holds 10 000 credits, and the station is simulated up to `T0`. */
 async function seed(): Promise<TestDeliveryContracts> {
   await clearTestDatabase()
   await pool.query(`insert into players (id, display_name) values ($1, 'Ada')`, [PLAYER_ID])
@@ -75,7 +68,6 @@ function loadStation(): Promise<StationState | null> {
   return db.transaction((tx) => repository.load(tx, STATION_ID))
 }
 
-/** Loads the station under its lock, saves `change(loaded)` and commits. */
 async function saveChange(change: (loaded: StationState) => StationState): Promise<void> {
   await db.transaction(async (tx) => {
     await withStationLock(tx, STATION_ID)
@@ -87,7 +79,6 @@ async function saveChange(change: (loaded: StationState) => StationState): Promi
   })
 }
 
-/** The ledger entries of one effective instant, with the kind of their account. */
 async function entriesAt(at: number) {
   const result = await pool.query<{ amount: string; kind: string; account: string; hub: string }>(
     `select e.amount::text, e.kind, a.kind as account, coalesce(a.hub_id, '') as hub
@@ -288,7 +279,6 @@ describe('DrizzleStationRepository with delivery trips', () => {
           `update trade_trip_lines set commission_credits = 1 where trip_id = '${tripId}'`,
         ],
       ] as const
-      // Each row is refused by the check it breaks, not by another one.
       for (const [name, constraint, statement] of refused) {
         await expect(db.execute(sql.raw(statement)), name).rejects.toMatchObject({
           cause: { constraint },

@@ -14,24 +14,16 @@ const boxClassName =
 const linkClassName =
   'justify-self-start rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80'
 
-/** Shown without a built Trade Dock, which a trip needs (decision D22). */
+/** A trip needs a built Trade Dock. */
 const TRADE_DOCK_REQUIRED_MESSAGE =
   'Your station needs a built Trade Dock to send freighters to this hub.'
 
 type HubPanelProps = {
   hub: MapHub
-  /** The market feed of the map page, which holds the hub's prices and the player's Trade Dock. */
   market: MarketFeed
 }
 
-/**
- * Panel of a trading hub on the map (decision D10): its name, operator and position from the map,
- * and from the market feed its distance from the station, the round trip of a freighter (two legs,
- * which last as long), its commodities with the bid and ask estimates, and a link that opens the
- * trip builder of the hub on the market page. Without a built Trade Dock the panel says that a trip
- * needs one, and the link only opens the hub's market. Every price is an estimate (ADR-0009,
- * section 3).
- */
+/** Every price is an estimate (ADR-0009, section 3). */
 export function HubPanel({ hub, market }: HubPanelProps) {
   return (
     <div className="grid gap-3">
@@ -46,7 +38,6 @@ export function HubPanel({ hub, market }: HubPanelProps) {
   )
 }
 
-/** The market part of the panel, with its loading and error states. */
 function HubMarketFigures({ hubId, market }: { hubId: string; market: MarketFeed }) {
   if (market.snapshot === null) {
     return market.status === 'error' ? (
@@ -92,7 +83,6 @@ function HubMarketFigures({ hubId, market }: { hubId: string; market: MarketFeed
   )
 }
 
-/** The distance of the hub and the round trip of a freighter, or why they are unknown. */
 function TripFigures({ hub }: { hub: MarketHub }) {
   if (hub.distanceUnits === null || hub.legDurationMs === null) {
     return <p className={boxClassName}>Distance and trip time: n/a (you have no station).</p>
@@ -107,7 +97,6 @@ function TripFigures({ hub }: { hub: MarketHub }) {
   )
 }
 
-/** The commodities of the hub with the bid and ask estimates, or why the hub buys or sells none. */
 function CommodityList({ commodities }: { commodities: readonly MarketCommodity[] }) {
   const { resources } = useCatalog()
 

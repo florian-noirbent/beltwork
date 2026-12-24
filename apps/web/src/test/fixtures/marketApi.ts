@@ -9,7 +9,6 @@ import {
   buildTradeTrip,
 } from './marketResponses'
 
-/** The routes the market and contracts pages call, by method and path pattern. */
 const MARKET_ROUTES = {
   listHubs: { method: 'GET', pattern: /^\/v1\/hubs$/ },
   listTrips: { method: 'GET', pattern: /^\/v1\/trade\/trips$/ },
@@ -24,12 +23,11 @@ const MARKET_ROUTES = {
 
 type MarketRouteName = keyof typeof MARKET_ROUTES
 
-/** A request the stub received. */
 type MarketRequest = {
   route: MarketRouteName
   url: URL
   headers: Headers
-  /** The JSON body, parsed, or `undefined` without one. */
+  /** Parsed, or `undefined` without one. */
   body: unknown
 }
 
@@ -61,12 +59,8 @@ const DEFAULT_HANDLERS: Record<MarketRouteName, MarketHandler> = {
 }
 
 /**
- * Stubs `fetch` with the API of the market and contracts pages: each route answers with its
- * handler, by default a fixture of `marketResponses.ts` or `contractResponses.ts`; a delivery quote
- * has no default, since its times depend on the test's clock. Every request is recorded.
- *
- * @param handlers Handlers that replace the defaults.
- * @returns The `fetch` spy and the recorded requests, with a filter by route.
+ * Each route answers with its handler, by default a fixture. A delivery quote has no default, since
+ * its times depend on the test's clock. Every request is recorded.
  */
 export function stubMarketApi(handlers: Partial<Record<MarketRouteName, MarketHandler>> = {}) {
   const requests: MarketRequest[] = []

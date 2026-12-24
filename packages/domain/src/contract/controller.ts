@@ -2,10 +2,9 @@ import { DomainError } from '../errors.js'
 import { assertWholeInRange, ceilDiv, floorDiv } from './input.js'
 import { WEEK_MS } from './week.js'
 
-/** Days counted for the budget: the seven UTC days before a week opens. */
+/** The seven UTC days before a week opens. */
 const DAYS_COUNTED = 7
 
-/** The rewards a template's contracts may pay per unit, in whole credits (ADR-0011, section 3). */
 export interface ContractPriceRange {
   /** `p_min = ceil(reference * min_price_permille / 1000)`. */
   readonly minCredits: number
@@ -13,7 +12,6 @@ export interface ContractPriceRange {
   readonly maxCredits: number
 }
 
-/** The values of the weekly controller for one template (ADR-0011, sections 3 and 5). */
 export interface ContractControllerParameters {
   /** `seed_price_credits`: the reward of the template's first contract, in the price range. */
   readonly seedPriceCredits: number
@@ -23,10 +21,6 @@ export interface ContractControllerParameters {
   readonly maxStepPermille: number
 }
 
-/**
- * What the controller reads of a template's previous contract: its reward, its demand, its
- * progress and, when it was filled, how long after its `opensAt` that was.
- */
 export interface PredecessorContract {
   /** `reward_per_unit`, whole credits of at least 1. */
   readonly rewardPerUnit: number
@@ -41,11 +35,9 @@ export interface PredecessorContract {
   readonly filledAfterMs: number | null
 }
 
-/** What a new contract is created with (ADR-0011, section 1). */
 export interface ContractTerms {
   /** `active_player_days`: the counted days, raised to the floor. */
   readonly activePlayerDays: number
-  /** `budget_credits`. */
   readonly budgetCredits: number
   /** `reward_per_unit`, in the price range. */
   readonly rewardPerUnit: number
@@ -54,16 +46,7 @@ export interface ContractTerms {
 }
 
 /**
- * The price range of a template from its reference value (the resource's `base_value_credits`) and
- * the owner's bounds: 1,500 to 6,000 credits for a reference value of 3,000 and the first values
- * 500 and 2000.
- *
- * @param referenceCredits Reference value, whole credits of at least 1.
- * @param minPricePermille `min_price_permille`, a whole number of at least 1.
- * @param maxPricePermille `max_price_permille`, a whole number of at least `minPricePermille`.
- * @returns The range in whole credits.
- * @throws DomainError `invalid_contract_input` for values out of range, or a range that holds no
- *   whole number.
+ * The reward range of a template, from its resource's `base_value_credits` and the config bounds.
  */
 export function contractPriceRange(
   referenceCredits: number,
@@ -81,33 +64,13 @@ export function contractPriceRange(
   return range
 }
 
-/**
- * The active player days a contract is sized from: the counted days, but at least
- * `7 * minDailyActivePlayers`, so that an empty world still gets a contract.
- *
- * @param countedPlayerDays Connection-day rows of registered players over the seven UTC days before
- *   the week, a whole number of at least zero.
- * @param minDailyActivePlayers `min_daily_active_players`, a whole number of at least 1.
- * @returns A whole number of at least `7 * minDailyActivePlayers`.
- * @throws DomainError `invalid_contract_input` for values out of range.
- */
 export function activePlayerDays(countedPlayerDays: number, minDailyActivePlayers: number): number {
   assertWholeInRange(countedPlayerDays, 'countedPlayerDays', 0)
   assertWholeInRange(minDailyActivePlayers, 'minDailyActivePlayers', 1)
   return Math.max(countedPlayerDays, DAYS_COUNTED * minDailyActivePlayers)
 }
 
-/**
- * The budget of a contract (ADR-0011, section 5): the base value times the average number of daily
- * active players of the week before, `floor(baseBudget * activePlayerDays / 7)`. It never falls when
- * the count rises, and it is the same for every count below the floor.
- *
- * @param baseBudgetCredits `base_budget_credits` of the template, whole credits of at least 1.
- * @param countedPlayerDays The counted connection days, before the floor.
- * @param minDailyActivePlayers `min_daily_active_players`.
- * @returns Whole credits.
- * @throws DomainError `invalid_contract_input` for values out of range.
- */
+/** `floor(baseBudget * activePlayerDays / 7)` (ADR-0011, section 5). */
 export function contractBudget(
   baseBudgetCredits: number,
   countedPlayerDays: number,
@@ -119,24 +82,10 @@ export function contractBudget(
 }
 
 /**
- * The reward per unit of a template's next contract (ADR-0011, section 5). The first contract takes
- * the seed. A later one reads its predecessor's result, with `target = targetFillPermille * WEEK_MS
- * / 1000`:
- *
- * - filled at or after the target time: the same reward;
- * - filled before it, after `e` ms: `floor(p0 * e / target)`;
- * - partly filled: `ceil(p0 * D0 / C0)`;
- * - nothing delivered: the step bound up.
- *
- * The result is kept within one step of `p0`, from `ceil(p0 * 1000 / maxStepPermille)` to
- * `floor(p0 * maxStepPermille / 1000)`, and then within the price range.
- *
- * @param previous The predecessor contract, or `null` for the template's first contract.
- * @param priceRange The template's price range.
- * @param controller The controller values.
- * @returns Whole credits in the price range.
- * @throws DomainError `invalid_contract_input` for values out of range, a seed outside the price
- *   range or an inconsistent predecessor.
+ * The reward per unit of a template's next contract (ADR-0011, section 5). The first takes the
+ * seed. A later one keeps the reward when its predecessor filled at or after the target time,
+ * lowers it when it filled earlier and raises it when it did not fill, by one step at most and
+ * within the price range.
  */
 export function nextReward(
   previous: PredecessorContract | null,
@@ -157,16 +106,7 @@ export function nextReward(
   return Math.min(priceRange.maxCredits, Math.max(priceRange.minCredits, stepped))
 }
 
-/**
- * The demand of a contract: what the budget buys at the reward, `floor(budget / reward)`. A filled
- * contract then pays at most the budget, and less than one reward below it.
- *
- * @param budgetCredits Whole credits, at least `rewardPerUnit`.
- * @param rewardPerUnit Whole credits of at least 1.
- * @returns Whole units of at least 1.
- * @throws DomainError `invalid_contract_input` when a value is out of range or the budget is below
- *   one reward (`P6-14` checks that `base_budget_credits` is at least `p_max`).
- */
+/** What the budget buys at the reward, so a filled contract pays at most the budget. */
 export function contractDemand(budgetCredits: number, rewardPerUnit: number): number {
   assertWholeInRange(rewardPerUnit, 'rewardPerUnit', 1)
   assertWholeInRange(budgetCredits, 'budgetCredits (at least one reward)', rewardPerUnit)
@@ -174,11 +114,8 @@ export function contractDemand(budgetCredits: number, rewardPerUnit: number): nu
 }
 
 /**
- * Everything a new contract of a template is created with, from its predecessor and the count of
- * active player days: `activePlayerDays`, `contractBudget`, `nextReward` and `contractDemand` in
- * one call, as `ensureContractWeek` (`P6-16`) and the harness (`P7-06`) need them.
- *
- * @throws DomainError `invalid_contract_input` as the four functions do.
+ * Everything a new contract is created with, from its predecessor and the count of active player
+ * days.
  */
 export function sizeContract(input: {
   readonly previous: PredecessorContract | null
@@ -202,7 +139,7 @@ export function sizeContract(input: {
   }
 }
 
-/** `target_fill_permille * WEEK_MS / 1000`, in whole milliseconds (514,080,000 for 850). */
+/** In whole milliseconds. */
 export function targetFillMs(controller: ContractControllerParameters): number {
   return floorDiv(controller.targetFillPermille * WEEK_MS, 1000)
 }

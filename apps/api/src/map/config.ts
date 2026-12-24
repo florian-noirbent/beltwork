@@ -11,10 +11,7 @@ import {
 const MS_PER_SECOND = 1000
 const MS_PER_DAY = 24 * 60 * 60 * MS_PER_SECOND
 
-/**
- * World map settings from `gameconfig/map.json`, with the hub positions of `gameconfig/hubs.json`,
- * in the camelCase shape that the placement code uses.
- */
+/** From `gameconfig/map.json`, with the hub positions of `gameconfig/hubs.json`. */
 export type MapRules = {
   worldBounds: WorldBounds
   spawnConstraints: {
@@ -24,36 +21,21 @@ export type MapRules = {
   }
   stationSpawnRules: {
     avoidOverlapRadius: number
-    /** Smallest distance between a new station and every side of the world. */
     minBorderDistance: number
   }
-  /**
-   * Time without a connection of its player after which a station is inactive, in milliseconds
-   * (`isActiveStation`).
-   */
+  /** See `isActiveStation`. */
   hideStationAfterMs: number
   asteroidSpawnRules: {
     targetNonDepletedAsteroids: number
-    /** Seeds the belt top-ups, with the instant of each (`asteroidBeltTopUpSeed`). */
     seed: string
-    /** Time between two scheduled belt top-ups, in milliseconds. */
     topUpIntervalMs: number
-    /**
-     * The station scan guarantee with its range, the level 1 scan range of the scanner rules
-     * (`levelOneScanRangeUnits`), or `null` when it is off.
-     */
+    /** `null` when it is off. */
     stationScanGuarantee: StationScanGuaranteeRule | null
   }
-  /** Positions of the hubs, which new stations and asteroids keep `minHubDistance` from. */
+  /** New stations and asteroids keep `minHubDistance` from them. */
   hubPoints: Point[]
 }
 
-/**
- * Reads the map settings from the catalog. Pure: the catalog is validated and loaded at boot.
- *
- * @param catalog Validated game catalog.
- * @returns Map settings and hub positions for station and asteroid placement.
- */
 export function mapRules(catalog: GameCatalog): MapRules {
   const config = catalog.config.map
   return {
@@ -83,14 +65,6 @@ export function mapRules(catalog: GameCatalog): MapRules {
   }
 }
 
-/**
- * The station scan guarantee of `map.json` as the belt top-up applies it: its count, and the
- * level 1 scan range of the scanner rules as its range.
- *
- * @param catalog Validated game catalog.
- * @returns The rule, or `null` when the guarantee is off or, which the config check
- *   `stat-references-exist` refuses, no building scans.
- */
 function stationScanGuaranteeRule(catalog: GameCatalog): StationScanGuaranteeRule | null {
   const guarantee = catalog.config.map.asteroid_spawn_rules.station_scan_guarantee
   if (!guarantee.enabled) {
@@ -100,12 +74,6 @@ function stationScanGuaranteeRule(catalog: GameCatalog): StationScanGuaranteeRul
   return rangeUnits === null ? null : { rangeUnits, minAsteroids: guarantee.min_asteroids }
 }
 
-/**
- * The minimum distances that placement keeps, in the shape of the domain spawn rules.
- *
- * @param rules Map settings from `mapRules`.
- * @returns The distances for `stationSpawnRules` and `asteroidSpawnRules`.
- */
 export function spawnDistances(rules: MapRules): SpawnDistances {
   return {
     minHubDistance: rules.spawnConstraints.minHubDistance,

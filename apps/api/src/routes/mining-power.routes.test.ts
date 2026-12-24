@@ -22,12 +22,9 @@ import { buildTestServerWithServices } from '../test/testServer.js'
 import { apiGameConfigFromCatalog } from '../game-config.js'
 
 /**
- * Power and water on a mining launch (roadmap item `P4-03`, ADR-0007, sections 4, 6 and 10): while
- * `station_constraints.launch_power_check` is on, as in the repository config, a launch is refused
- * with `409 insufficient_power` when the station generates less than its buildings other than the
- * factories draw with the new rig away. A reactor burns water, and a dry reactor gives its baseline,
- * which carries the launch. Each rig away draws power of its own (roadmap item `P5-07`), so a dry
- * station may be refused a second rig while the check is on, and is not while it is off.
+ * While `station_constraints.launch_power_check` is on, a launch is refused when the station
+ * generates less than its buildings other than the factories draw with the new rig away (ADR-0007,
+ * section 10). A dry reactor gives its baseline, which carries one launch but maybe not a second.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -45,7 +42,7 @@ async function buildDocks(app: FastifyInstance, pilot: Pilot): Promise<void> {
   await placeBuilding(app, pilot.cookie, 'mining_docks', 1)
 }
 
-/** An asteroid of 300 units at the station's position, so a trip is short, scanned by the pilot. */
+/** 300 units at the station's position, so a trip is short, scanned by the pilot. */
 async function insertAsteroidAt(pilot: Pilot): Promise<string> {
   const [target] = await db
     .insert(asteroid)
@@ -92,9 +89,8 @@ async function countRows(sql: string, ...params: string[]): Promise<number> {
 }
 
 /**
- * A dry station that can run two rigs: the docks at their highest level, which has several rig
- * slots and draws most, with storage, a reactor, life support and the scanner at level 1, and no
- * water, so the reactor gives its baseline. Two scanned asteroids at the station.
+ * The docks are at their highest level, which has several rig slots and draws most. There is no
+ * water, so the reactor gives its baseline.
  */
 async function dryStationWithTwoTargets(app: FastifyInstance): Promise<{
   pilot: Pilot
@@ -256,9 +252,8 @@ describe('power and water on a mining launch', () => {
         ),
       ).toEqual([launched?.phaseFinishAt?.getTime()])
 
-      // Arrival, end of mining, return: the trip ends within 10 minutes, and its 45 units of water
-      // last 6.25 hours from the return on. Each run settles at the due time of the wake row, which
-      // then moves to the next phase end, so the worker runs until the rig is home.
+      // The trip ends within 10 minutes. The worker runs until the rig is home, since each run
+      // moves the wake row to the next phase end.
       clock.advance(600_000)
       const completedOperation = async () => {
         const [row] = await db
@@ -284,10 +279,9 @@ describe('power and water on a mining launch', () => {
         throw new Error('the rig did not come home with water')
       }
       expect(water.amount).toBeGreaterThan(0)
-      // The reactor burns 0.002 water per second from the return on: 500 000 ms per unit. The
-      // water that the return brought ended the station's dry condition, whose record closes, with
-      // its entry, at the end of its hold (roadmap item P4-07): that is the next change, which a
-      // read sends, and the wake. The new dry instant comes after it.
+      // The reactor burns 0.002 water per second from the return on: 500 000 ms per unit. The water
+      // that the return brought ended the dry condition, whose record closes at the end of its
+      // hold: that is the next change, and the new dry instant comes after it.
       const dryAt = operation.completedAt.getTime() + water.amount * 500_000
       const closeAt = operation.completedAt.getTime() + STATION_CONDITION_HOLD_MS
       expect(dryAt).toBeGreaterThan(closeAt)

@@ -20,14 +20,13 @@ import { testAsteroidComposition, testRigCargoUnits } from '../test/testGameConf
 import { buildTestServerWithServices } from '../test/testServer.js'
 
 /**
- * The storage capacity on a mining launch (roadmap item `P4-02`, ADR-0007, section 8): a launch is
- * refused with `409 storage_full` while the station is over capacity, and a rig that is already out
- * brings its cargo in full, above capacity too.
+ * A launch is refused while the station is over capacity, and a rig that is already out brings its
+ * cargo in full, above capacity too (ADR-0007, section 8).
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** Metals that fill storage at level 1 on their own: 7 500 * 8 000 cm3 = 60 000 000 cm3. */
+/** 7 500 * 8 000 cm3 = 60 000 000 cm3, the capacity of storage at level 1. */
 const METALS_FILLING_STORAGE = 7_500
 
 type Pilot = { cookie: string; station: StationSnapshotResponse }
@@ -43,7 +42,6 @@ async function buildDocks(app: FastifyInstance, pilot: Pilot): Promise<void> {
   await placeBuilding(app, pilot.cookie, 'mining_docks', 1)
 }
 
-/** An asteroid of 300 units at the station's position, so a trip is short, scanned by the pilot. */
 async function insertAsteroidAt(pilot: Pilot): Promise<string> {
   const [target] = await db
     .insert(asteroid)
@@ -71,7 +69,7 @@ function launch(app: FastifyInstance, pilot: Pilot, asteroidId: string) {
   })
 }
 
-/** Sets the amount of metals the station holds, as if production had filled the storage. */
+/** As if production had filled the storage. */
 async function setMetals(pilot: Pilot, amount: number): Promise<void> {
   await db
     .update(stationInventory)

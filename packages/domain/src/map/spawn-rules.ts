@@ -1,19 +1,13 @@
 import type { Point } from '../geometry/point.js'
 import type { DistanceRule, WorldBounds } from './placement.js'
 
-/** The minimum distances of `gameconfig/map.json` that placement keeps, in world units. */
 export type SpawnDistances = {
-  /** Between a hub and any new station or asteroid (`spawn_constraints.min_hub_distance`). */
   minHubDistance: number
-  /** Between a new station and an existing station (`station_spawn_rules.avoid_overlap_radius`). */
   stationOverlapRadius: number
-  /** Between a station and an asteroid (`spawn_constraints.min_station_to_asteroid_distance`). */
   minStationToAsteroidDistance: number
-  /** Between two asteroids (`spawn_constraints.min_asteroid_separation`). */
   minAsteroidSeparation: number
 }
 
-/** What is already on the map, which a new station or asteroid keeps its distance from. */
 type OccupiedMap = {
   hubs: readonly Point[]
   stations: readonly Point[]
@@ -21,16 +15,8 @@ type OccupiedMap = {
 }
 
 /**
- * The part of the world where a new station may stand: the world bounds without the strip along
- * each side that is closer to it than the border distance. A station there keeps most of its scan
- * range inside the world, and none starts in a corner. Pass it to `findPointWithFallback` as its
- * bounds, so the fallback keeps the distance too.
- *
- * @param worldBounds Whole-number bounds of the world.
- * @param minBorderDistance Smallest distance from every side
- *   (`station_spawn_rules.min_border_distance`), a whole number that leaves at least one position,
- *   which the config check `station-spawn-area-has-room` requires.
- * @returns The bounds of the area. Its edge is exactly `minBorderDistance` from the sides.
+ * The world without a strip along each side, so that a new station keeps most of its scan range
+ * inside the world.
  */
 export function stationSpawnBounds(
   worldBounds: WorldBounds,
@@ -44,15 +30,7 @@ export function stationSpawnBounds(
   }
 }
 
-/**
- * The rules that place a new station, in the shape `findPointWithFallback` takes. The distance
- * from the hubs is required, so no station starts next to a hub even when the map is too crowded
- * for the other rules. The distances from stations and from asteroids may be dropped then.
- *
- * @param distances Minimum distances from the map config.
- * @param occupied Hubs, stations and asteroids already on the map.
- * @returns The required rules and the rules the fallback may drop.
- */
+/** The distance from the hubs is required. The other distances may be dropped on a crowded map. */
 export function stationSpawnRules(
   distances: SpawnDistances,
   occupied: OccupiedMap,
@@ -66,15 +44,7 @@ export function stationSpawnRules(
   }
 }
 
-/**
- * The rules that place a new asteroid, for `findConstrainedPoint`: away from the hubs, from the
- * stations and from the other asteroids. Every rule is required: an asteroid that cannot be placed
- * is not created.
- *
- * @param distances Minimum distances from the map config.
- * @param occupied Hubs, stations and asteroids already on the map, new asteroids included.
- * @returns The rules, all of which a position must meet.
- */
+/** Every rule is required: an asteroid that cannot be placed is not created. */
 export function asteroidSpawnRules(
   distances: SpawnDistances,
   occupied: OccupiedMap,

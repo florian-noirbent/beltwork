@@ -17,9 +17,8 @@ const runDbTests = process.env.RUN_DB_TESTS === '1'
 const T0 = TEST_CLOCK_START.getTime()
 
 /**
- * Levels of storage in gameconfig/buildings.json (50 metals and 25 carbon materials and 120
- * seconds at level 1, cost multiplier 1.55, time multiplier 1.7, `max_level` 12), computed by hand
- * as `base * multiplier ^ (level - 1)` rounded up.
+ * Storage in `gameconfig/buildings.json`, computed by hand as `base * multiplier ^ (level - 1)`
+ * rounded up.
  *
  * - Level 2: 77.5 metals, 38.75 carbon materials, 204 seconds.
  * - Level 4: 186.19 metals, 93.10 carbon materials, 589.56 seconds.
@@ -27,20 +26,20 @@ const T0 = TEST_CLOCK_START.getTime()
 const STORAGE_LEVEL_2 = { cost: { metals: 78, carbon_materials: 39 }, durationMs: 204_000 }
 const STORAGE_LEVEL_4 = { cost: { metals: 187, carbon_materials: 94 }, durationMs: 590_000 }
 /**
- * Level 6 of storage, the first that its extra level cost reaches (4 station parts from level 6,
- * multiplier 1.6): 50 * 1.55 ^ 5 = 447.33 metals, 223.67 carbon materials, and 4 station parts.
+ * The first level with an extra cost, 4 station parts: 50 * 1.55 ^ 5 = 447.33 metals and 223.67
+ * carbon materials.
  */
 const STORAGE_LEVEL_6_COST = { metals: 448, carbon_materials: 224, station_parts: 4 }
-/** Level 2 of the radiators: 15 * 1.5 = 22.5 carbon materials and 40 * 1.5 = 60 water. */
+/** 15 * 1.5 = 22.5 carbon materials and 40 * 1.5 = 60 water. */
 const RADIATORS_LEVEL_2_COST = { carbon_materials: 23, water: 60 }
-/** The starting kit of gameconfig/new-station.json, by resource key. */
+/** `gameconfig/new-station.json`. */
 const STARTING_KIT: Record<string, number> = Object.fromEntries(
   testGameCatalog.config.newStation.startup_resources.map((line) => [
     line.resource_key,
     line.amount,
   ]),
 )
-/** More of every solid resource than any upgrade of these tests costs. */
+/** More than any upgrade of these tests costs. */
 const PLENTY = { carbon_materials: 5_000, conductors: 5_000, metals: 5_000 }
 
 type Pilot = {
@@ -94,12 +93,10 @@ async function snapshot(pilot: Pilot): Promise<StationSnapshotResponse> {
   return response.json<StationSnapshotResponse>()
 }
 
-/** The inventory of a snapshot as one record, by resource key. */
 function inventoryOf(station: StationSnapshotResponse): Record<string, number> {
   return Object.fromEntries(station.inventory.map((line) => [line.resource_key, line.amount]))
 }
 
-/** Every amount of `held` less the cost. */
 function minus(held: Record<string, number>, cost: Record<string, number>): Record<string, number> {
   return Object.fromEntries(
     Object.entries(held).map(([key, amount]) => [key, amount - (cost[key] ?? 0)]),
@@ -115,8 +112,8 @@ async function wakeDueAt(stationId: string): Promise<Date[]> {
 }
 
 /**
- * The journal of the station without the constraint entries of roadmap item `P4-07`: the funds of
- * these tests take the station over its storage capacity, which is not what they are about.
+ * Without the constraint entries: the funds of these tests take the station over its storage
+ * capacity.
  */
 async function journal(stationId: string) {
   const result = await pool.query<{
@@ -289,9 +286,9 @@ describe('PATCH /v1/station/buildings/:buildingId', () => {
       const pilot = await startPilot()
       const lifeSupportId = await placeBuilding(pilot.app, pilot.cookie, 'life_support', 5, 2)
       const refineryId = await placeBuilding(pilot.app, pilot.cookie, 'refinery', 6, 2)
-      // The radiators that the refinery requires (P7-12), so that only the gate refuses.
+      // The radiators that the refinery requires, so that only the gate refuses.
       await placeBuilding(pilot.app, pilot.cookie, 'radiators', 7)
-      // No water: life support is dry, and the gate still allows its level, 2 (P4-05).
+      // No water: life support is dry, and the gate still allows its level, 2.
       await setStationInventory(pilot.stationId, { ...PLENTY, water: 0 })
 
       const refused = await upgrade(pilot, refineryId)

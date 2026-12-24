@@ -2,31 +2,21 @@ import { GameConfigError } from '@beltwork/game-config'
 import { loadApiGameConfig, type ApiGameConfig } from './game-config.js'
 import type { AppLogger } from './types/api.js'
 
-/**
- * The long-running processes of the API workspace: the HTTP API (`index.ts`), the worker
- * (`worker.ts`) and the bots (`bots.ts`). The name starts their boot error message.
- */
+/** Starts the boot error message. */
 type ProcessName = 'API' | 'Worker' | 'Bots'
 
-/** Signals that start a graceful shutdown: `docker stop` sends SIGTERM, Ctrl+C sends SIGINT. */
+/** `docker stop` sends SIGTERM, Ctrl+C sends SIGINT. */
 const SHUTDOWN_SIGNALS = ['SIGTERM', 'SIGINT'] as const
 
 export type ShutdownSignal = (typeof SHUTDOWN_SIGNALS)[number]
 
-/** What `exitOnShutdownSignal` needs from `process`, so tests can pass a stand-in. */
+/** Lets tests pass a stand-in for `process`. */
 export type SignalTarget = {
   on(signal: ShutdownSignal, listener: (signal: ShutdownSignal) => void): unknown
   exit(code: number): void
 }
 
-/**
- * Loads and validates the game config at boot. An invalid game config ends the process with exit
- * code 1 and every issue on standard error, before it listens or polls.
- *
- * @param name Process name, at the start of the error message.
- * @param gameConfigDir Directory of the game config files (`GAME_CONFIG_DIR`).
- * @returns The game config.
- */
+/** An invalid game config ends the process with exit code 1 before it listens or polls. */
 export async function loadGameConfigOrExit(
   name: ProcessName,
   gameConfigDir: string | undefined,
@@ -43,15 +33,8 @@ export async function loadGameConfigOrExit(
 }
 
 /**
- * Shuts the process down gracefully on SIGTERM or SIGINT: logs `shutdown_started`, runs
- * `shutdown` (stop accepting work, wait for the work in progress, close the database pool), logs
- * `shutdown_completed` and exits with code 0. If `shutdown` throws, it logs `shutdown_failed` and
- * exits with code 1. A second signal while the shutdown runs logs `shutdown_forced` and exits with
- * code 1 at once, so an operator can always stop a process that hangs.
- *
- * @param logger Logger of the process.
- * @param shutdown Stops the process's work and releases its resources.
- * @param target The process to watch and exit. Defaults to `process`.
+ * A second signal while the shutdown runs exits at once with code 1, so an operator can always stop
+ * a process that hangs.
  */
 export function exitOnShutdownSignal(
   logger: AppLogger,

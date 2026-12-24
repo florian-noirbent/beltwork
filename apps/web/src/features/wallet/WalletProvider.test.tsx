@@ -16,12 +16,11 @@ import { StationProvider } from '../station/StationProvider'
 import { useWallet } from './useWallet'
 import { WalletProvider } from './WalletProvider'
 
-/** The credits the header shows, read from its region. */
 function creditsText() {
   return screen.getByRole('region', { name: 'Credits' }).textContent
 }
 
-/** A button that calls `refresh`, as the market page does after a commit. */
+/** As the market page does after a commit. */
 function RefreshButton() {
   const { refresh } = useWallet()
   return (
@@ -31,7 +30,6 @@ function RefreshButton() {
   )
 }
 
-/** Renders the header balance under a wallet provider and a fixed station context. */
 function renderWithStationContext(snapshotRefreshRevision: number) {
   const view = (revision: number) => (
     <MemoryRouter>
@@ -49,7 +47,7 @@ function renderWithStationContext(snapshotRefreshRevision: number) {
   return { rerenderWithRevision: (revision: number) => rerender(view(revision)) }
 }
 
-/** Stubs `GET /v1/wallet` with answers given in order; the last one repeats. */
+/** Given in order; the last one repeats. */
 function stubWallet(...answers: (() => Response)[]) {
   let calls = 0
   return vi.spyOn(window, 'fetch').mockImplementation(async (input) => {

@@ -9,16 +9,14 @@ import { testGameConfig } from '../test/testGameConfig.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 
 /**
- * The station status of roadmap item `P4-06` in `GET /v1/station` and the command responses: the
- * constraint figures of ADR-0007, the effects of each next level, the life support gate of a
- * factory's next level, and the slowdown reason of each factory job. The domain tests cover every
- * rule; these tests check the fields on the repository config, through the API.
+ * The domain tests cover every rule of ADR-0007; these check the fields on the repository config,
+ * through the API.
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 const T0 = TEST_CLOCK_START.getTime()
 
-/** Every resource of the starting kit, set to an amount, so that the storage use is known. */
+/** Set to an amount, so that the storage use is known. */
 const KIT_RESOURCES = testGameConfig.catalog.config.newStation.startup_resources.map(
   (line) => line.resource_key,
 )
@@ -27,13 +25,12 @@ type Pilot = {
   app: FastifyInstance
   cookie: string
   stationId: string
-  /** Building ids by building type. */
   ids: Record<string, string>
 }
 
 /**
- * A station with a reactor, storage, life support at level 2, radiators and a refinery at level
- * 2, all built, and the given inventory (every other resource of the kit at 0).
+ * A reactor, storage, life support at level 2, radiators and a refinery at level 2, with every
+ * resource of the kit not in `inventory` at 0.
  */
 async function startPilot(inventory: Record<string, number>): Promise<Pilot> {
   await clearTestDatabase()
@@ -79,7 +76,7 @@ function buildingOf(snapshot: StationSnapshotResponse, buildingType: string): St
   return building
 }
 
-/** The storage use of an inventory, with the unit volumes of the config in whole cm3. */
+/** In whole cm3. */
 function useOf(snapshot: StationSnapshotResponse): number {
   return snapshot.inventory.reduce(
     (use, line) =>
@@ -99,10 +96,9 @@ describe('station status', () => {
 
       expect(response.statusCode, response.body).toBe(200)
       const snapshot = response.json<StationSnapshotResponse>()
-      // The refinery at level 2 runs Metal Plating (16 kW, 1.6 hps at level 1, scaled by 1.12 and
-      // 1.1 per level): 17 920 W and 1 760 mhps. Storage, life support and radiators draw 2, 6 and
-      // 3 kW; the supplied reactor makes 2.2 hps, storage 0.1 and life support 0.4. Radiators at
-      // level 1 dissipate 7.5 hps, so the station runs at full speed.
+      // The refinery at level 2 draws 17 920 W and makes 1 760 mhps. Storage, life support and
+      // radiators draw 2, 6 and 3 kW; the supplied reactor makes 2.2 hps, storage 0.1 and life
+      // support 0.4. Radiators dissipate 7.5 hps, so the station runs at full speed.
       expect(snapshot.status).toEqual({
         power: { generation_w: 120_000, demand_w: 28_920, factor_permille: 1000 },
         heat: { production_mhps: 4_460, dissipation_mhps: 7_500, factor_permille: 1000 },

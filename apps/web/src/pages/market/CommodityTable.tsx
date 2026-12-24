@@ -6,12 +6,11 @@ import { EmptyState } from '../../components/feedback/StateMessages'
 
 type CommodityTableProps = {
   commodities: readonly MarketCommodity[]
-  /** The commodity whose price chart is shown. */
   chartResourceId: string | null
   onShowChart: (resourceId: string) => void
-  /** Adds a sale or a purchase of the commodity to the trip builder, or `null` when it cannot. */
+  /** `null` when a line cannot be added. */
   onAddLine: ((resourceId: string, side: 'sale' | 'purchase') => void) | null
-  /** Resources already in the trip builder: a trip trades a commodity at most once. */
+  /** A trip trades a commodity at most once. */
   linedResourceIds: ReadonlySet<string>
 }
 
@@ -21,10 +20,8 @@ const smallButtonClassName =
   'rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
 
 /**
- * The commodities of one hub: the bid and ask estimates, the price range the hub can ever reach
- * (the bid at `max_stock` and the ask at a stock of zero), the stock against its target, the
- * 24-hour change, and the buttons that add a sale or a purchase to the trip builder. Every price is
- * an estimate.
+ * The price range is the most the hub can ever reach: the bid at `max_stock` and the ask at a stock
+ * of zero.
  */
 export function CommodityTable({
   commodities,

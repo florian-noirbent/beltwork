@@ -3,20 +3,9 @@ import type { BuildingRow } from '../../types/app'
 import { tradeDockLevelOf } from '../station/tradeDock'
 import type { ContractView, ContractWeekView, DeliveryGateView } from './contractModels'
 
-/** The rules of a contract that the page states, from its fields and the clock. */
-
-/** Where a contract stands: it takes deliveries, its demand is reached, or its week is over. */
 export type ContractState = 'open' | 'filled' | 'closed'
 
-/**
- * Where a contract stands at an instant. A filled contract takes no more units even before its
- * week ends; a contract of a week that is over takes none, filled or not.
- *
- * @param contract The contract.
- * @param week Its week.
- * @param nowMs The instant.
- * @returns The state.
- */
+/** A filled contract takes no more units even before its week ends. */
 export function contractState(
   contract: Pick<ContractView, 'committedUnits' | 'demandUnits'>,
   week: Pick<ContractWeekView, 'current' | 'closesAtMs'>,
@@ -28,21 +17,13 @@ export function contractState(
   return week.current && nowMs < week.closesAtMs ? 'open' : 'closed'
 }
 
-/**
- * Milliseconds left in the week at an instant, zero once it is over.
- *
- * @param week The week.
- * @param nowMs The instant.
- * @returns Whole milliseconds, at least zero.
- */
+/** Zero once the week is over. */
 export function weekTimeLeftMs(week: Pick<ContractWeekView, 'closesAtMs'>, nowMs: number): number {
   return Math.max(0, week.closesAtMs - nowMs)
 }
 
-/** How a value changed from the contract of the week before. */
 export type ChangeDirection = 'up' | 'down' | 'same'
 
-/** How a contract changed from its predecessor, or `null` for one that has none. */
 type ContractChange = {
   reward: { previous: number; direction: ChangeDirection }
   demand: { previous: number; direction: ChangeDirection }
@@ -55,13 +36,7 @@ function directionOf(previous: number, current: number): ChangeDirection {
   return current < previous ? 'down' : 'same'
 }
 
-/**
- * How a contract's reward per unit and demand changed from the contract of the same template the
- * week before (the controller of ADR-0011, section 4).
- *
- * @param contract The contract.
- * @returns Each value with its direction, or `null` for a first contract or a past week.
- */
+/** Against the contract of the same template the week before (ADR-0011, section 4). */
 export function contractChange(
   contract: Pick<ContractView, 'previous' | 'rewardPerUnitCredits' | 'demandUnits'>,
 ): ContractChange {
@@ -80,35 +55,17 @@ export function contractChange(
   }
 }
 
-/**
- * Whether a station with a Trade Dock of a level may see and deliver to contracts: the gate of
- * decision D30, `deliveryAllowed` of `@beltwork/domain`, which the commit checks too.
- *
- * @param tradeDockLevel The station's Trade Dock level, zero without one.
- * @param minTradeDockLevel The level from which contracts open, as the API reports it.
- * @returns `true` at or above the gate.
- */
+/** The gate that the commit checks too. */
 export function contractsUnlocked(tradeDockLevel: number, minTradeDockLevel: number): boolean {
   return deliveryAllowed(tradeDockLevel, minTradeDockLevel)
 }
 
-/** The station's standing at the gate of contracts. */
 type StationGate = {
-  /** The Trade Dock level the page counts with. */
   tradeDockLevel: number
   minTradeDockLevel: number
   unlocked: boolean
 }
 
-/**
- * The station's standing at the gate, from the gate the API reported and the station's buildings.
- * The level is the higher of the stored level of the API's answer and the level of the station's
- * snapshot: a level only rises, and either may be the newer.
- *
- * @param gate The gate of the last `GET /v1/contracts`.
- * @param buildings The station's buildings, from its snapshot.
- * @returns The level, the gate and whether the station reaches it.
- */
 export function stationGate(
   gate: DeliveryGateView,
   buildings: readonly Pick<BuildingRow, 'type' | 'level'>[],
@@ -122,15 +79,8 @@ export function stationGate(
 }
 
 /**
- * Whether the player can send a delivery to a contract at an instant: the contract is open, the
- * station is at the gate, and a freighter that leaves now still meets the cycler.
- *
- * @param state The contract's state.
- * @param unlocked Whether the station is at the gate.
- * @param lastDeliveryAtMs The station's last instant for a delivery, `null` when there is none
- *   (no station, or no instant of the week early enough).
- * @param nowMs The instant.
- * @returns `true` when a delivery may be sent.
+ * The contract is open, the station is at the gate, and a freighter that leaves now still meets the
+ * cycler.
  */
 export function canDeliver(
   state: ContractState,

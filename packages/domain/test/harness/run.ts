@@ -1,82 +1,86 @@
-import { assertStationState, weekOf, WEEK_MS, type StationState } from '../../src/index.js'
+import { runBotSession, type BotSessionInput, type BotState } from '@beltwork/bots'
+import type { BotProfileConfig, GameCatalog } from '@beltwork/game-config'
+import {
+  assertStationState,
+  seededRandom01,
+  weekOf,
+  WEEK_MS,
+  type Point,
+  type Random01,
+  type StationState,
+} from '../../src/index.js'
 import { newScenarioStation, SCENARIO_START_MS } from '../scenarios/first-hour.js'
 import { withBuildingLevels } from '../scenarios/constraints.js'
+import { harnessApi } from './api.js'
 import type { DailyActivePlayers } from './board.js'
-import { botOf, type Bot, type BotProfile, type DeliveryPolicy } from './bots.js'
 import type { HubStockDrift } from './markets.js'
 import { harnessRules, type HarnessConfig } from './rules.js'
 import { EconomyWorld } from './world.js'
 
-/**
- * The run loop of the economy harness (roadmap item `P7-06`): it opens the contract weeks one after
- * the other, lets every bot act at its instants in time order, settling its station before each
- * act, and samples the hubs every hour and the money supply every day. Nothing in it reads a clock
- * or a random source: the same config and options always give the same run.
- */
-
 export const HOUR_MS = 3_600_000
 export const DAY_MS = 24 * HOUR_MS
 
-/** The first instant of every run: the Monday 00:00 UTC after `SCENARIO_START_MS`. */
-const RUN_START_MS = weekOf(SCENARIO_START_MS).closesAt
+/** The opening of the first contract week after the scenario's start. */
+export const RUN_START_MS = weekOf(SCENARIO_START_MS).closesAt
 
-/** The hours of the day (UTC) at which every bot's sessions start, before its own offset. */
-const SESSION_HOURS: readonly number[] = [7, 13, 20]
+/** What a station of the harness is there to show. A profile of `bots.json` plays each role. */
+export type BotRole = 'miner' | 'refiner' | 'hauler' | 'dumper' | 'contractor' | 'latecomer'
 
-/** How long a session lasts. A bot acts at its start and at its end. */
-const SESSION_MS = 15 * 60_000
-
-/** What a run plays. */
-export interface RunOptions {
-  /** Contract weeks to run, at least 1. */
-  readonly weeks: number
-  /** The daily active players the contract budgets count. */
-  readonly players: DailyActivePlayers
-  /** The seed of the cycler paths; `cycler.seed` of the config when absent. */
-  readonly cyclerSeed?: string
-  /** A drift of the hub stocks, which the game does not have, for owner question Q1; none when absent. */
-  readonly drift?: HubStockDrift | null
-  /** How the delivering bots fill the contracts. */
-  readonly policy: DeliveryPolicy
-  /** The bots; {@link DEFAULT_BOTS} when absent. */
-  readonly bots?: readonly BotProfile[]
+export interface BotProfile {
+  readonly id: string
+  readonly role: BotRole
+  readonly label: string
+  readonly position: Point
+  /** `null` for a new station. */
+  readonly buildingLevels: Readonly<Record<string, number>> | null
+  /** 0 for the first week. */
+  readonly joinsAtWeek: number
 }
 
-/** The hub stocks of one hourly sample, by `hub/resource`. */
-interface HubSample {
+export interface RunOptions {
+  readonly weeks: number
+  readonly players: DailyActivePlayers
+  /** The config's by default. */
+  readonly cyclerSeed?: string
+  /** A drift that the game does not have, or `null`. */
+  readonly drift?: HubStockDrift | null
+  readonly bots?: readonly BotProfile[]
+  /** Of the session times and of the bots' draws. */
+  readonly seed?: string
+}
+
+/** By `<hub id>/<resource id>`. */
+export interface HubSample {
   readonly at: number
   readonly stocks: ReadonlyMap<string, number>
 }
 
-/** The money supply at the start of a day. */
-interface MoneySample {
+export interface MoneySample {
   readonly at: number
   readonly moneySupply: number
-  /** Bots that had joined by then. */
   readonly players: number
 }
 
-/** A finished run. */
 export interface EconomyRun {
   readonly options: RunOptions
-  readonly bots: readonly Bot[]
+  readonly bots: readonly { readonly profile: BotProfile }[]
   readonly world: EconomyWorld
   readonly startAt: number
   readonly endAt: number
   readonly hubSamples: readonly HubSample[]
   readonly moneySamples: readonly MoneySample[]
+  /** In order. */
+  readonly actions: readonly BotAction[]
+  readonly sessions: ReadonlyMap<string, number>
 }
 
-/** The three places of the map at which the contractors stand. */
 export const CONTRACTOR_POSITIONS = {
   centre: { x: 5000, y: 5000 },
   edge: { x: 5000, y: 150 },
   corner: { x: 150, y: 150 },
 } as const
 
-const CONTRACT_RESOURCES = ['station_parts', 'rig_kits'] as const
-
-/** The developed station of a large contractor: every building at its highest level. */
+/** Every building at its highest level. */
 const LARGE_STATION = {
   fusion_reactor: 10,
   storage: 12,
@@ -89,7 +93,6 @@ const LARGE_STATION = {
   trade_dock: 10,
 }
 
-/** The developed station of a medium contractor. */
 const MEDIUM_STATION = {
   fusion_reactor: 4,
   storage: 6,
@@ -102,7 +105,6 @@ const MEDIUM_STATION = {
   trade_dock: 6,
 }
 
-/** The developed station of a small contractor. */
 const SMALL_STATION = {
   fusion_reactor: 3,
   storage: 5,
@@ -116,14 +118,9 @@ const SMALL_STATION = {
 }
 
 /**
- * The bots of a default run: the miner, the refiner, the hauler, the dumper, four contractors and
- * the latecomer of the roadmap item. The contractors stand at the centre, at the middle of an edge
- * and in a corner; the two medium ones differ only in position and wait for the cycler's closest
- * approach; the large one and the small one deliver as soon as they have a full freighter. The large
- * one has every building at its last level: it delivers the most units over a run and leads most
- * boards, though not every one, since a medium contractor delivers a whole week of its production
- * at once at the closest approach. The latecomer joins in the third week with a new station and
- * builds up to the Trade Dock level of the gate before it delivers.
+ * The contractors stand at the centre, at the middle of an edge and in a corner. The two medium
+ * ones differ only in position, and the large one has every building at its last level. The
+ * latecomer joins in the third week with a new station.
  */
 export const DEFAULT_BOTS: readonly BotProfile[] = [
   {
@@ -139,7 +136,6 @@ export const DEFAULT_BOTS: readonly BotProfile[] = [
       trade_dock: 3,
     },
     joinsAtWeek: 0,
-    sessionOffsetMinutes: 0,
   },
   {
     id: 'refiner',
@@ -157,7 +153,6 @@ export const DEFAULT_BOTS: readonly BotProfile[] = [
       trade_dock: 3,
     },
     joinsAtWeek: 0,
-    sessionOffsetMinutes: 5,
   },
   {
     id: 'hauler',
@@ -172,7 +167,6 @@ export const DEFAULT_BOTS: readonly BotProfile[] = [
       trade_dock: 5,
     },
     joinsAtWeek: 0,
-    sessionOffsetMinutes: 10,
   },
   {
     id: 'dumper',
@@ -187,100 +181,90 @@ export const DEFAULT_BOTS: readonly BotProfile[] = [
       trade_dock: 7,
     },
     joinsAtWeek: 0,
-    sessionOffsetMinutes: 15,
   },
   {
     id: 'contractor-large',
     role: 'contractor',
-    label: 'large, centre, full freighters',
+    label: 'large, centre',
     position: CONTRACTOR_POSITIONS.centre,
     buildingLevels: LARGE_STATION,
     joinsAtWeek: 0,
-    sessionOffsetMinutes: 20,
-    timing: 'full_freighter',
-    products: CONTRACT_RESOURCES,
   },
   {
     id: 'contractor-small',
     role: 'contractor',
-    label: 'small, edge, full freighters',
+    label: 'small, edge',
     position: CONTRACTOR_POSITIONS.edge,
     buildingLevels: SMALL_STATION,
     joinsAtWeek: 0,
-    sessionOffsetMinutes: 25,
-    timing: 'full_freighter',
-    products: CONTRACT_RESOURCES,
   },
   {
     id: 'contractor-medium-centre',
     role: 'contractor',
-    label: 'medium, centre, closest approach',
+    label: 'medium, centre',
     position: CONTRACTOR_POSITIONS.centre,
     buildingLevels: MEDIUM_STATION,
     joinsAtWeek: 0,
-    sessionOffsetMinutes: 30,
-    timing: 'closest_approach',
-    products: CONTRACT_RESOURCES,
   },
   {
     id: 'contractor-medium-corner',
     role: 'contractor',
-    label: 'medium, corner, closest approach',
+    label: 'medium, corner',
     position: CONTRACTOR_POSITIONS.corner,
     buildingLevels: MEDIUM_STATION,
     joinsAtWeek: 0,
-    sessionOffsetMinutes: 30,
-    timing: 'closest_approach',
-    products: CONTRACT_RESOURCES,
   },
   {
     id: 'latecomer',
     role: 'latecomer',
-    label: 'new station in week 3, upgrades first',
+    label: 'new station in week 3',
     position: { x: 7000, y: 7000 },
     buildingLevels: null,
     joinsAtWeek: 2,
-    sessionOffsetMinutes: 35,
-    timing: 'full_freighter',
-    products: ['rig_kits', 'station_parts'],
-    plan: [
-      ['life_support', 1],
-      ['radiators', 1],
-      ['refinery', 1],
-      ['trade_dock', 1],
-      ['mining_docks', 2],
-      ['life_support', 2],
-      ['refinery', 2],
-      ['assembler', 1],
-      ['assembler', 2],
-      ['trade_dock', 2],
-      ['trade_dock', 3],
-      ['trade_dock', 4],
-      ['trade_dock', 5],
-    ],
   },
 ]
 
-/** The bots that deliver to contracts. */
 export function isDeliveringBot(profile: BotProfile): boolean {
   return profile.role === 'contractor' || profile.role === 'latecomer'
 }
 
+export const LIVE_PROFILE_OF: Readonly<Record<BotRole, string>> = {
+  miner: 'casual_miner',
+  refiner: 'workshop_refiner',
+  hauler: 'market_hauler',
+  dumper: 'station_builder',
+  contractor: 'cycler_contractor',
+  latecomer: 'cycler_contractor',
+}
+
+/** As `BotSessionRecorder.action` receives it, with its bot. */
+export type BotAction = Parameters<BotSessionInput['recorder']['action']>[0] & {
+  readonly botId: string
+}
+
+interface Waiter {
+  readonly at: number
+  readonly order: number
+  readonly resume: () => Promise<void>
+}
+
 /**
- * Plays a run.
+ * Plays the economy with the bots of the live game, without a language model, so every bot plays
+ * the default strategy of its profile's archetype.
  *
- * @param config The game config.
- * @param options What to play.
- * @returns The finished run, with its world.
- * @throws Error when a check of the world fails: a trade that changes the goods of the world, a
- *   station whose balances leave the ledger's, or a rule of the domain refusing a value.
+ * The run is a discrete event simulation on one clock: a session runs until it waits, then the
+ * earliest waiting event goes on. The same config, options and seed always give the same run.
+ *
+ * @throws Error when a profile is missing from `bots.json`, or the world refuses its books.
  */
-export function runEconomy(config: HarnessConfig, options: RunOptions): EconomyRun {
+export async function runEconomy(config: HarnessConfig, options: RunOptions): Promise<EconomyRun> {
+  const rules = harnessRules(config)
+  const catalog = catalogOf(config)
   if (!Number.isSafeInteger(options.weeks) || options.weeks < 1) {
     throw new Error(`a run needs at least one week, got ${String(options.weeks)}`)
   }
-  const rules = harnessRules(config)
-  const bots = (options.bots ?? DEFAULT_BOTS).map(botOf)
+  const profiles = options.bots ?? DEFAULT_BOTS
+  const seed = options.seed ?? 'live'
   const world = new EconomyWorld({
     rules,
     cyclerSeed: options.cyclerSeed ?? rules.contracts.cyclerSeed,
@@ -291,34 +275,128 @@ export function runEconomy(config: HarnessConfig, options: RunOptions): EconomyR
   const endAt = RUN_START_MS + options.weeks * WEEK_MS
   const hubSamples: HubSample[] = []
   const moneySamples: MoneySample[] = []
+  const actions: BotAction[] = []
+  const sessions = new Map<string, number>()
+  const states = new Map<string, BotState>()
+  const busy = new Set<string>()
+
+  let now = RUN_START_MS
+  const failures: Error[] = []
+  let order = 0
+  const queue: Waiter[] = []
+  const schedule = (at: number, resume: Waiter['resume']) => {
+    order += 1
+    queue.push({ at: Math.max(at, now), order, resume })
+  }
+
+  /** Until the session waits or ends. Its waits put it back in the queue. */
+  const play = (profile: BotProfile, live: BotProfileConfig, endsAt: number): Promise<void> => {
+    const botId = profile.id
+    const random = seededRandom01(`${seed}/${botId}/${String(now)}`)
+    let parked: () => void = () => undefined
+    const untilParked = () =>
+      new Promise<void>((resolve) => {
+        parked = resolve
+      })
+    const firstPark = untilParked()
+    const done = runBotSession({
+      profile: live,
+      displayName: botId,
+      catalog,
+      state: states.get(botId) ?? EMPTY_STATE,
+      chats: false,
+      endsAt,
+      api: harnessApi(
+        world,
+        botId,
+        () => now,
+        (error) => {
+          failures.push(error)
+        },
+      ),
+      model: null,
+      takeAiCall: () => Promise.resolve(false),
+      recorder: {
+        action: (record) => {
+          actions.push({ ...record, botId })
+          return Promise.resolve()
+        },
+        aiCall: () => Promise.resolve(),
+      },
+      timer: {
+        now: () => now,
+        sleepUntil: (at) =>
+          new Promise<boolean>((wake) => {
+            schedule(at, () => {
+              const next = untilParked()
+              wake(true)
+              return Promise.race([next, done])
+            })
+            parked()
+          }),
+      },
+      random,
+      saveState: (state) => {
+        states.set(botId, state)
+        return Promise.resolve()
+      },
+    }).then(({ state }) => {
+      states.set(botId, state)
+      busy.delete(botId)
+    })
+    busy.add(botId)
+    sessions.set(botId, (sessions.get(botId) ?? 0) + 1)
+    return Promise.race([firstPark, done])
+  }
 
   for (let index = 0; index < options.weeks; index += 1) {
-    const week = world.board.open(weekOf(RUN_START_MS + index * WEEK_MS))
-    for (const wake of weekWakes(bots, week.opensAt, index, world, options)) {
-      if (wake.kind === 'sample') {
-        hubSamples.push(sampleHubs(world, wake.at))
-        if ((wake.at - RUN_START_MS) % DAY_MS === 0) {
+    const opensAt = RUN_START_MS + index * WEEK_MS
+    schedule(opensAt, () => {
+      world.board.open(weekOf(opensAt))
+      return Promise.resolve()
+    })
+    for (let at = opensAt; at < opensAt + WEEK_MS; at += HOUR_MS) {
+      schedule(at, () => {
+        hubSamples.push(sampleHubs(world, at))
+        if ((at - RUN_START_MS) % DAY_MS === 0) {
           moneySamples.push({
-            at: wake.at,
+            at,
             moneySupply: world.ledger.moneySupply(),
             players: world.botIds().length,
           })
         }
-        continue
-      }
-      const { bot } = wake
-      if (wake.kind === 'join') {
-        world.join(stationOf(config, bot.profile, wake.at))
-      }
-      world.settle(bot.profile.id, wake.at)
-      bot.act({
-        world,
-        botId: bot.profile.id,
-        at: wake.at,
-        week,
-        policy: options.policy,
-        extra: wake.kind === 'extra',
+        return Promise.resolve()
       })
+    }
+  }
+  for (const profile of profiles) {
+    const live = liveProfileOf(config, profile)
+    const random = seededRandom01(`${seed}/${profile.id}/sessions`)
+    const joinsAt = RUN_START_MS + profile.joinsAtWeek * WEEK_MS
+    for (const session of sessionTimes(live, joinsAt, endAt, random)) {
+      schedule(session.startsAt, () => {
+        if (busy.has(profile.id)) {
+          return Promise.resolve()
+        }
+        if (!world.botIds().includes(profile.id)) {
+          world.join(stationOf(config, profile, now))
+        }
+        return play(profile, live, Math.min(session.endsAt, endAt))
+      })
+    }
+  }
+
+  for (;;) {
+    queue.sort((left, right) => left.at - right.at || left.order - right.order)
+    const next = queue.shift()
+    if (next === undefined || next.at > endAt) {
+      break
+    }
+    now = next.at
+    await next.resume()
+    const [failure] = failures
+    if (failure !== undefined) {
+      throw failure
     }
   }
   for (const botId of world.botIds()) {
@@ -330,67 +408,79 @@ export function runEconomy(config: HarnessConfig, options: RunOptions): EconomyR
     moneySupply: world.ledger.moneySupply(),
     players: world.botIds().length,
   })
-  return { options, bots, world, startAt: RUN_START_MS, endAt, hubSamples, moneySamples }
+  return {
+    options,
+    bots: profiles.map((profile) => ({ profile })),
+    world,
+    startAt: RUN_START_MS,
+    endAt,
+    hubSamples,
+    moneySamples,
+    actions,
+    sessions,
+  }
 }
 
-/** An instant at which something happens in a week of the run. */
-type Wake =
-  | { readonly kind: 'sample'; readonly at: number }
-  | { readonly kind: 'join' | 'session' | 'extra'; readonly at: number; readonly bot: Bot }
+const EMPTY_STATE: BotState = {
+  character: null,
+  memory: '',
+  strategy: null,
+  lastChatMessageId: null,
+}
 
-/** The order of wakes at one instant: samples first, then joins, sessions and extra acts. */
-const WAKE_ORDER: Record<Wake['kind'], number> = { sample: 0, join: 1, session: 2, extra: 3 }
+function liveProfileOf(config: HarnessConfig, profile: BotProfile): BotProfileConfig {
+  const id = LIVE_PROFILE_OF[profile.role]
+  const live = config.bots.profiles.find((candidate) => candidate.id === id)
+  if (live === undefined) {
+    throw new Error(`bots.json has no profile ${id}`)
+  }
+  return live as BotProfileConfig
+}
 
 /**
- * Every wake of a week, in time order: the hourly samples, the joins, the two acts of every session
- * of every bot that has joined and the extra acts of the bots, each within the week.
+ * Drawn from the bot's profile. The live game plans sessions one after the other (`planNextSession`
+ * of the API) from the same numbers and keeps `min_minutes_between_sessions` between two, which
+ * this draw does not: a session that would start during another is left out.
  */
-function weekWakes(
-  bots: readonly Bot[],
-  opensAt: number,
-  index: number,
-  world: EconomyWorld,
-  options: RunOptions,
-): Wake[] {
-  const week = world.board.weeks()[index]
-  if (week === undefined) {
-    throw new Error(`week ${String(index)} is not open`)
-  }
-  const wakes: Wake[] = []
-  for (let at = opensAt; at < week.closesAt; at += HOUR_MS) {
-    wakes.push({ kind: 'sample', at })
-  }
-  for (const bot of bots) {
-    if (bot.profile.joinsAtWeek > index) {
+function sessionTimes(
+  live: BotProfileConfig,
+  from: number,
+  endAt: number,
+  random: Random01,
+): { readonly startsAt: number; readonly endsAt: number }[] {
+  const between = ({ min, max }: { readonly min: number; readonly max: number }) =>
+    min + Math.floor(random() * (max - min + 1))
+  const times: { startsAt: number; endsAt: number }[] = []
+  for (let day = from; day < endAt; day += DAY_MS) {
+    // A bot plays on the day it joins, so that its station exists from then on.
+    if (day > from && random() * 1000 < live.skip_day_permille) {
       continue
     }
-    const sessions: number[] = []
-    for (let day = 0; day < 7; day += 1) {
-      for (const hour of SESSION_HOURS) {
-        sessions.push(
-          opensAt + day * DAY_MS + hour * HOUR_MS + bot.profile.sessionOffsetMinutes * 60_000,
-        )
-      }
-    }
-    const joining = bot.profile.joinsAtWeek === index
-    const [joinAt = opensAt] = sessions
-    sessions.forEach((start, session) => {
-      wakes.push({ kind: joining && session === 0 ? 'join' : 'session', at: start, bot })
-      wakes.push({ kind: 'session', at: start + SESSION_MS, bot })
-    })
-    for (const at of bot.extraActs(week, world, options.policy)) {
-      if (!joining || at > joinAt) {
-        wakes.push({ kind: 'extra', at, bot })
-      }
+    const hours = [...live.active_hours_utc]
+    const count = Math.min(between(live.sessions_per_day), hours.length)
+    for (let session = 0; session < count; session += 1) {
+      const [hour = 0] = hours.splice(Math.floor(random() * hours.length), 1)
+      const startsAt = day + hour * HOUR_MS + Math.floor(random() * HOUR_MS)
+      times.push({ startsAt, endsAt: startsAt + between(live.session_minutes) * 60_000 })
     }
   }
-  return wakes
-    .filter((wake) => wake.at >= opensAt && wake.at < week.closesAt)
-    .sort((left, right) => left.at - right.at || WAKE_ORDER[left.kind] - WAKE_ORDER[right.kind])
+  return times.sort((left, right) => left.startsAt - right.startsAt)
 }
 
-/** The station of a bot when it joins: a new station at its place, with its buildings' levels. */
-function stationOf(config: HarnessConfig, profile: BotProfile, at: number): StationState {
+function catalogOf(config: HarnessConfig): GameCatalog {
+  const byId = <Item extends { readonly id: string }>(items: readonly Item[]) =>
+    new Map(items.map((item) => [item.id, item]))
+  return {
+    config,
+    resourcesById: byId(config.resources.resources),
+    buildingsById: byId(config.buildings.buildings),
+    blueprintsById: byId(config.blueprints.blueprints),
+    asteroidTemplatesById: byId(config.asteroids.asteroid_templates),
+    hubsById: byId(config.hubs.hubs),
+  }
+}
+
+export function stationOf(config: HarnessConfig, profile: BotProfile, at: number): StationState {
   const fresh = newScenarioStation(config)
   const placed: StationState = {
     ...fresh,
@@ -405,8 +495,7 @@ function stationOf(config: HarnessConfig, profile: BotProfile, at: number): Stat
   return station
 }
 
-/** The stock of every hub commodity at an instant. */
-function sampleHubs(world: EconomyWorld, at: number): HubSample {
+export function sampleHubs(world: EconomyWorld, at: number): HubSample {
   const stocks = new Map<string, number>()
   for (const hub of world.rules.hubs) {
     for (const resourceId of hub.commodities.keys()) {
