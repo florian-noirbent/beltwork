@@ -93,7 +93,7 @@ export const sinkFaucetTargetSchema = z
     }
   })
 
-/** Schema of `gameconfig/contracts.json`. Cross-file rules live in `references.ts`. */
+/** Schema of `gameconfig/contracts.json`. Cross-file rules live in `rules/contracts.ts`. */
 export const contractsConfigSchema = z
   .strictObject({
     /** Lowest reward per unit, in thousandths of the reference value. Decided by the owner: 500. */
