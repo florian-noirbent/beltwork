@@ -16,8 +16,10 @@ import {
   quoteTrip,
   runStartPass,
   saleCommissionRate,
+  scanRefusal,
   simulateStation,
   startFactoryJob,
+  stationScanArea,
   stationRigsAway,
   stationTradeDockLevel,
   tradeTripCommitCredits,
@@ -27,7 +29,6 @@ import {
   withMiningOperation,
   type DeliveryCargoLine,
   type LedgerMovement,
-  type MiningLaunchTarget,
   type Point,
   type StationJournalEntry,
   type StationState,
@@ -65,7 +66,7 @@ import { hubOf, templateOf, type HarnessAsteroid, type HarnessRules } from './ru
 export interface RefusalRecord {
   readonly at: number
   readonly botId: string
-  readonly action: 'launch' | 'build' | 'upgrade' | 'job' | 'trade' | 'deliver'
+  readonly action: 'scan' | 'launch' | 'build' | 'upgrade' | 'job' | 'trade' | 'deliver'
   readonly code: string
   /** The hub of a refused trade, the resources it names, or nothing. */
   readonly hubId?: string
@@ -120,6 +121,18 @@ export interface RigTripRecord {
   readonly launchedAt: number
   readonly returnedAt: number
   readonly units: number
+}
+
+/** An asteroid of a bot's field: what the map shows the bot, and what the bot's last scan found. */
+export interface FieldAsteroid {
+  readonly id: string
+  readonly templateId: string
+  readonly yieldMultiplier: number
+  readonly position: Point
+  readonly remainingUnits: number
+  readonly composition: ReadonlyMap<string, number>
+  /** The bot's scan of it, or `null` before the first one. */
+  readonly scan: { readonly remainingUnits: number; readonly at: number } | null
 }
 
 /** Units of each resource, by resource id. */
@@ -183,7 +196,7 @@ export class EconomyWorld {
   /** Rig launches of each bot, by asteroid template. */
   readonly launches = new Map<string, Map<string, number>>()
   private readonly stations = new Map<string, StationState>()
-  private readonly asteroids = new Map<string, MiningLaunchTarget>()
+  private readonly fields = new Map<string, FieldAsteroid[]>()
   private readonly initialGoods: Units
   private sequence = 0
 
@@ -275,32 +288,86 @@ export class EconomyWorld {
   }
 
   /**
-   * Sends a free rig of the bot to its asteroid of a template: the nearest one of that template,
-   * in the direction of the map's centre, fresh again once emptied. The bot keeps one asteroid per
-   * template; the harness does not share asteroids between stations.
+   * The asteroids of a bot: one of each template, at the nearest distance the template is found
+   * from a station, in the direction of the map's centre. An emptied asteroid is replaced by a
+   * fresh one, unscanned. The harness does not share asteroids between stations.
+   */
+  field(botId: string): readonly FieldAsteroid[] {
+    const station = this.station(botId)
+    const field = this.fields.get(botId) ?? []
+    const next = this.rules.asteroids.map((asteroid): FieldAsteroid => {
+      const held = field.find((candidate) => candidate.templateId === asteroid.templateId)
+      if (held !== undefined && held.remainingUnits > 0) {
+        return held
+      }
+      const position = asteroidPosition(station.position, asteroid.distance, this.rules)
+      return {
+        id: `${botId}/${asteroid.templateId}/${this.nextId()}`,
+        templateId: asteroid.templateId,
+        yieldMultiplier: asteroid.yieldMultiplier,
+        position: { x: Math.round(position.x), y: Math.round(position.y) },
+        remainingUnits: asteroid.units,
+        composition: asteroid.composition,
+        scan: null,
+      }
+    })
+    this.fields.set(botId, next)
+    return next
+  }
+
+  /**
+   * Scans an asteroid of the bot's field, as `POST /v1/asteroids/:id/scan` does.
+   *
+   * @returns Done, or `asteroid_not_found`, `scanner_required` or `out_of_range`.
+   */
+  scan(botId: string, at: number, asteroidId: string): CommandResult {
+    const station = this.settled(botId, at)
+    const asteroid = this.field(botId).find((candidate) => candidate.id === asteroidId)
+    if (asteroid === undefined) {
+      return this.refuse({ at, botId, action: 'scan', code: 'asteroid_not_found' })
+    }
+    const refusal = scanRefusal(
+      stationScanArea(station, this.rules.scenario.scanner),
+      asteroid.position,
+    )
+    if (refusal !== null) {
+      return this.refuse({ at, botId, action: 'scan', code: refusal.code })
+    }
+    this.replaceAsteroid(botId, {
+      ...asteroid,
+      scan: { remainingUnits: asteroid.remainingUnits, at },
+    })
+    return DONE
+  }
+
+  /**
+   * Sends a free rig of the bot to an asteroid of its field that it has scanned, as
+   * `POST /v1/mining/operations` does.
    *
    * @returns Done, or the refusal of the launch.
    */
-  launch(botId: string, at: number, asteroid: HarnessAsteroid): CommandResult {
+  launchTo(botId: string, at: number, asteroidId: string): CommandResult {
     const station = this.settled(botId, at)
-    const key = `${botId}/${asteroid.templateId}`
-    let target = this.asteroids.get(key)
-    if (target === undefined || target.remainingUnits === 0) {
-      target = {
-        id: `${key}/${this.nextId()}`,
-        templateId: asteroid.templateId,
-        yieldMultiplier: asteroid.yieldMultiplier,
-        position: asteroidPosition(station.position, asteroid.distance, this.rules),
-        remainingUnits: asteroid.units,
-        isDepleted: false,
-      }
+    const asteroid = this.field(botId).find((candidate) => candidate.id === asteroidId)
+    if (asteroid === undefined) {
+      // The field forgets an emptied asteroid, which the API keeps and refuses.
+      return this.refuse({ at, botId, action: 'launch', code: 'asteroid_exhausted' })
     }
-    const launch = launchRig(this.rules.scenario, station, target, at, `${key}/${this.nextId()}`)
+    if (asteroid.scan === null) {
+      return this.refuse({ at, botId, action: 'launch', code: 'scan_required' })
+    }
+    const launch = launchRig(
+      this.rules.scenario,
+      station,
+      { ...asteroid, isDepleted: false },
+      at,
+      `${botId}/rig/${this.nextId()}`,
+    )
     if (!launch.ok) {
       return this.refuse({ at, botId, action: 'launch', code: launch.refusal.code })
     }
-    this.asteroids.set(key, {
-      ...target,
+    this.replaceAsteroid(botId, {
+      ...asteroid,
       remainingUnits: launch.transition.asteroidChange?.remainingUnits ?? 0,
     })
     const counts = this.launches.get(botId) ?? new Map<string, number>()
@@ -311,19 +378,54 @@ export class EconomyWorld {
   }
 
   /**
+   * Sends a free rig of the bot to its asteroid of a template, scanned or not.
+   *
+   * @returns Done, or the refusal of the launch.
+   */
+  launch(botId: string, at: number, asteroid: HarnessAsteroid): CommandResult {
+    const target = this.field(botId).find(
+      (candidate) => candidate.templateId === asteroid.templateId,
+    )
+    if (target === undefined) {
+      throw new Error(`the config has no asteroid template ${asteroid.templateId}`)
+    }
+    this.replaceAsteroid(botId, {
+      ...target,
+      scan: target.scan ?? { remainingUnits: target.remainingUnits, at },
+    })
+    return this.launchTo(botId, at, target.id)
+  }
+
+  /**
    * Gives a factory building of the bot a continuous job of a blueprint, replacing the job it has,
    * and runs the start pass.
    */
   setJob(botId: string, at: number, buildingType: string, blueprintId: string): CommandResult {
-    const station = this.settled(botId, at)
-    const building = findBuiltStationBuilding(station, buildingType)
+    const building = findBuiltStationBuilding(this.settled(botId, at), buildingType)
     if (building === undefined) {
       return this.refuse({ at, botId, action: 'job', code: 'building_not_found' })
     }
+    return this.startJob(botId, at, building.id, blueprintId, null)
+  }
+
+  /**
+   * Gives a building of the bot a job of a blueprint, as
+   * `PUT /v1/station/buildings/:buildingId/production` does, and runs the start pass.
+   *
+   * @param targetCycles The cycles of a batch, or `null` for a continuous job.
+   */
+  startJob(
+    botId: string,
+    at: number,
+    buildingId: string,
+    blueprintId: string,
+    targetCycles: number | null,
+  ): CommandResult {
+    const station = this.settled(botId, at)
     const started = startFactoryJob(
       station,
-      building.id,
-      { blueprintId, targetCycles: null },
+      buildingId,
+      { blueprintId, targetCycles },
       this.rules.scenario.station,
     )
     if (!started.ok) {
@@ -342,35 +444,50 @@ export class EconomyWorld {
    */
   construct(botId: string, at: number, buildingType: string): CommandResult {
     const station = this.settled(botId, at)
+    const existing = findStationBuilding(station, buildingType)
+    if (existing !== undefined) {
+      return this.upgrade(botId, at, existing.id)
+    }
+    const used = new Set(station.buildings.map((building) => building.slotIndex))
+    let slotIndex = 1
+    while (used.has(slotIndex)) {
+      slotIndex += 1
+    }
+    return this.build(botId, at, buildingType, slotIndex)
+  }
+
+  /** Builds a building in a slot, as `POST /v1/station/buildings` does, and runs the start pass. */
+  build(botId: string, at: number, buildingType: string, slotIndex: number): CommandResult {
+    const station = this.settled(botId, at)
     const definition = this.rules.buildings.get(buildingType)
     if (definition === undefined) {
-      throw new Error(`unknown building ${buildingType}`)
+      return this.refuse({ at, botId, action: 'build', code: 'building_type_not_found' })
     }
-    const existing = findStationBuilding(station, buildingType)
-    if (existing === undefined) {
-      const used = new Set(station.buildings.map((building) => building.slotIndex))
-      let slotIndex = 1
-      while (used.has(slotIndex)) {
-        slotIndex += 1
-      }
-      const result = buildStationBuilding(station, at, {
-        id: `${botId}-${buildingType}`,
-        buildingType,
-        slotIndex,
-        definition,
-      })
-      if (!result.ok) {
-        return this.refuse({ at, botId, action: 'build', code: result.refusal.code })
-      }
-      this.takeConstructionCost(station, result.state)
-      this.store(botId, result.state)
-      this.startPass(botId)
-      return DONE
+    const result = buildStationBuilding(station, at, {
+      id: `${botId}-${buildingType}`,
+      buildingType,
+      slotIndex,
+      definition,
+    })
+    if (!result.ok) {
+      return this.refuse({ at, botId, action: 'build', code: result.refusal.code })
     }
+    this.takeConstructionCost(station, result.state)
+    this.store(botId, result.state)
+    this.startPass(botId)
+    return DONE
+  }
+
+  /**
+   * Upgrades a building to its next level, as `PATCH /v1/station/buildings/:buildingId` does, and
+   * runs the start pass.
+   */
+  upgrade(botId: string, at: number, buildingId: string): CommandResult {
+    const station = this.settled(botId, at)
     const result = upgradeStationBuilding(
       station,
       at,
-      existing.id,
+      buildingId,
       this.rules.buildings,
       this.rules.scenario.station,
     )
@@ -855,6 +972,13 @@ export class EconomyWorld {
         `bot ${botId}: station holds ${station.walletCredits} and ${station.transitCredits} in transit, the ledger ${wallet} and ${transit}`,
       )
     }
+  }
+
+  private replaceAsteroid(botId: string, asteroid: FieldAsteroid): void {
+    this.fields.set(
+      botId,
+      this.field(botId).map((held) => (held.id === asteroid.id ? asteroid : held)),
+    )
   }
 
   private refuse(record: RefusalRecord): CommandResult {

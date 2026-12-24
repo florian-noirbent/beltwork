@@ -1475,6 +1475,12 @@ budgets of before the pass miss it (a factor of 1.17 and 1.22), that no reward i
 its range in those runs, and that the rewards settle below the seeds with 10 players and above
 them with 14.
 
+Since 2026-12-24 the harness plays the bots of the live game, which deliver fewer units than the
+bots the pass was measured with. With them the target is missed: over twelve weeks station parts
+pay 1.65 times their reference value with 10 players and 1.78 with 14, rig kits 1.10 and 1.58.
+The budgets were not changed. `tuning.test.ts` states the miss, and the figures of this section
+are those of the pass, not of the harness as it is now.
+
 ### What the pass measured and kept
 
 | Value                                                         | What the harness shows                                                                                                                                                                                                                                                            | Decision                                                                                                                      |

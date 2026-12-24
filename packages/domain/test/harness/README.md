@@ -1,13 +1,15 @@
 # Economy harness
 
-The economy harness (roadmap item `P7-06`) plays scripted bot players through the domain for
-simulated weeks and reports what their play does to the economy: hub prices and stocks, contract
-rewards and demands, the ledger's faucets and sinks, the money supply, the income of each bot and
-the effect of a station's position on its delivery trips. It calls the functions that production
-runs (`simulateStation`, the mining launch, the construction rules, `quoteTrip` and
-`commitTradeTrip`, `quoteDeliveryTrip` and `commitDeliveryTrip`, `cyclerPath`, `sizeContract` and
-`ledgerPostings`), so it needs no database, reads no clock and draws no random number: the same
-config and options always give the same run.
+The economy harness (roadmap item `P7-06`) plays the bot players of the live game
+(`@beltwork/bots`, ADR-0015) through the domain for simulated weeks and reports what their play
+does to the economy: hub prices and stocks, contract rewards and demands, the ledger's faucets and
+sinks, the money supply, the income of each bot and the effect of a station's position on its
+delivery trips. The bots act through an API of the harness that answers in memory, in the shape of
+the real one, by calling the functions that production runs (`simulateStation`, the mining launch,
+the construction rules, `quoteTrip` and `commitTradeTrip`, `quoteDeliveryTrip` and
+`commitDeliveryTrip`, `cyclerPath`, `sizeContract` and `ledgerPostings`). It needs no database,
+reads no clock and draws its random numbers from a seed: the same config and options always give
+the same run.
 
 ## How to run it
 
@@ -15,13 +17,12 @@ config and options always give the same run.
   repository's config and asserts the rules of the design listed in the roadmap item. It asserts
   no target for the ratio of sinks to faucets, for the growth of the money supply or for what
   hauling earns: those are measured, not asserted.
-- The same command runs `tuning.test.ts`, the targets of the final balance pass (roadmap item
-  `P8-08`) that only a run can measure. It plays twelve weeks with 10 and with 14 daily active
-  players, on the repository's config and on the contract budgets of before that pass, and asserts
-  that the mean rewards of the templates, each as a multiple of its reference value, differ by a
-  factor of at most 1.1, that the budgets of before the pass miss that, that no reward is at a
-  limit of its price range, and that the rewards settle below the seeds with 10 players and above
-  them with 14 (`gameconfig/README.md`, "Final balance pass").
+- The same command runs `tuning.test.ts`, the figures of the contract budgets that only a run can
+  measure. It plays twelve weeks with 10 and with 14 daily active players and asserts that no
+  reward is at a limit of its price range and that more players raise every reward. It also states
+  that the target of the final balance pass (`P8-08`), the same multiple of the reference value for
+  every template within a factor of 1.1, is missed since the live bots play: the budgets were
+  tuned for other bots and have not been tuned again (the numbers are at the top of the file).
 - `npm run economy:simulate` plays a long run (26 weeks by default) and prints the report described
   below. Options, each optional, follow `--`, as in
   `npm run economy:simulate -- --weeks 8 --players 10 --players-change 5:14`:
@@ -29,8 +30,6 @@ config and options always give the same run.
   - `--players <n>`: daily active players, 10 by default.
   - `--players-change <week>:<n>`: from week `<week>` (counted from 1) on, `<n>` daily active
     players. The number changes once at most.
-  - `--policy compete|hold_back`: whether the delivering bots each deliver on their own
-    (`compete`, the default) or act as a group that holds back (`hold_back`, below).
   - `--seed <text>`: the seed of the cycler paths, `cycler.seed` of `contracts.json` by default.
   - `--drift-half-life-days <days>`: a return of every hub stock towards its `target_stock`, which
     the game does not have (D21). It exists only to measure owner question Q1 of
@@ -46,32 +45,34 @@ config and options always give the same run.
   world or a delivery removes other units than it delivers.
 - `markets.ts` keeps the hub stocks and the trade log; `board.ts` creates the contract weeks as
   `ensureContractWeek` of the API does; `ledger.ts` keeps the accounts of ADR-0008 in memory.
-- `bots.ts` holds the bots and their rules of play, and `play.ts` the decisions they share (what a
-  station needs for a goal, which blueprint a factory runs, which asteroid a rig mines, which lines
-  a freighter sells). `run.ts` is the run loop and the default bots.
+- `api.ts` is the game API of one bot: it answers the routes a bot session uses, in the shape of
+  their contracts, from the world. `instant.ts` writes the instants of those answers.
+- `run.ts` is the run and the default stations. It is a discrete event simulation on one clock:
+  a bot session (`runBotSession`, without a language model) runs until it waits, then the earliest
+  waiting event goes on.
 - `report.ts` computes the report; `format.ts` prints it; `simulate.ts` is the command line.
 
 ## The bots
 
-Every bot owns one station at a fixed position, plays three sessions a day (at 07:00, 13:00 and
-20:00 UTC, each shifted by a few minutes per bot) and acts at the start and at the end of each
-15-minute session. Before each act the world settles its station to that instant.
+Every bot owns one station at a fixed position and is played by a profile of `bots.json`, with the
+default strategy of the profile's archetype. Its sessions are drawn from the profile: the sessions
+a day, their length, the active hours and the days skipped. So a change of the live bots' rules or
+of `bots.json` changes the run.
 
-| bot                        | what it does                                                                                   |
-| -------------------------- | ---------------------------------------------------------------------------------------------- |
-| `miner`                    | mines the asteroid whose load the hubs pay the most for and sells its raw resources            |
-| `refiner`                  | refines the component that lacks the most value and sells components                           |
-| `hauler`                   | buys at the hub where a commodity is cheapest and sells it at another hub in a second trip     |
-| `dumper`                   | sells everything at the nearest hub that buys it, full loads, without looking at the room left |
-| `contractor-large`         | every building at its last level, at the centre of the map, delivers full freighters           |
-| `contractor-small`         | a small station at the middle of an edge, delivers full freighters                             |
-| `contractor-medium-centre` | a medium station at the centre, delivers from the cycler's closest approach on                 |
-| `contractor-medium-corner` | the same station in a corner: the two medium contractors differ only in position               |
-| `latecomer`                | joins in the third week with a new station and upgrades it to the gate of contracts first      |
+| bot                        | station                                                 | profile             |
+| -------------------------- | ------------------------------------------------------- | ------------------- |
+| `miner`                    | docks and a small Trade Dock                            | `casual_miner`      |
+| `refiner`                  | a refinery                                              | `workshop_refiner`  |
+| `hauler`                   | a large Trade Dock at the centre                        | `market_hauler`     |
+| `dumper`                   | large docks and Trade Dock                              | `station_builder`   |
+| `contractor-large`         | every building at its last level, at the centre         | `cycler_contractor` |
+| `contractor-small`         | a small station at the middle of an edge                | `cycler_contractor` |
+| `contractor-medium-centre` | a medium station at the centre                          | `cycler_contractor` |
+| `contractor-medium-corner` | the same station in a corner: only the position differs | `cycler_contractor` |
+| `latecomer`                | a new station that joins in the third week              | `cycler_contractor` |
 
-With the `hold_back` policy the delivering bots act as a group: it stops delivering before a
-contract is full while its reward can still rise, and once the reward is at the top of its range
-it fills each contract just after the target time.
+Each bot has its own asteroids, one of each template at the nearest distance the template is
+found, and the map shows it no other station. The harness does not share asteroids.
 
 The number of daily active players is an input of the run, not the number of bots: it sizes the
 contract budgets (D28), and the bots stand for the players who deliver most.
@@ -84,7 +85,7 @@ percent, and a ratio is in thousandths (permille). A dash means "none".
 
 ### Header
 
-The number of weeks, the daily active players and their change, the delivery policy, the cycler
+The number of weeks, the daily active players and their change, the cycler
 seed and the hub stock drift (none, the rule of the game, unless the run sets one). A table lists
 every bot with its role, a short label, its station position and the week it joins.
 
