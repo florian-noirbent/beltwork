@@ -5,15 +5,13 @@ import {
   type ChatMessagesQuery,
   type ChatMessagesResponse,
 } from '@beltwork/contracts'
-import { and, asc, count, desc, eq, gt, lt } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, lt } from 'drizzle-orm'
 import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.js'
-import type { Database, Tx } from '../db/client.js'
 import { chatMessages, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { notifyLiveUpdate, type SharedChatMessage } from '../infra/live-update-channel.js'
 import type { AppServices } from '../types/api.js'
-
-const MS_PER_SECOND = 1000
+import { admitChatAttempt, banFromChat, requireNotBanned } from './chat-standing.service.js'
 
 type ChatMessageRow = typeof chatMessages.$inferSelect
 
@@ -57,34 +55,42 @@ export async function listChatMessages(
  * `POST /v1/chat/messages`: posts a message to the world chat under the player's current display
  * name, and sends it to the live update streams (ADR-0014).
  *
- * Posts run one at a time (`AdvisoryLockKey.chatPost`). A player who already posted `CHAT_POST_MAX`
- * messages within the last `CHAT_POST_WINDOW_SECONDS` is refused, whichever address they post from.
+ * Every attempt counts against the player's pace limit before `chatModerator` checks the text, since
+ * a check costs money, and a banned player is refused without one. A text that the check refuses
+ * bans its author for a while (`chat-standing.service.ts`); a check that fails does not.
  *
- * `chatModerator` checks the text first, before the transaction, so that a slow check holds neither
- * the lock nor a connection. A player over the pace limit is refused before the check, which costs
- * money, and the limit is read again under the lock, where simultaneous posts cannot pass it.
+ * The check runs outside any transaction, so that a slow one holds neither a lock nor a connection.
+ * The ban is read again when the message is stored, because another message of the player may have
+ * been refused meanwhile. Messages are stored one at a time (`AdvisoryLockKey.chatPost`).
  *
  * @param services Database, clock, environment and chat moderator.
  * @param playerId The author.
  * @param body The text, normalized by `chatMessageBodySchema`.
  * @returns The message as stored, and the id of the one before it.
- * @throws ApiError `chat_too_fast` over the pace limit, `chat_message_refused` when the check
- *   refuses the text, `chat_check_unavailable` when it could not be checked, `unauthorized` when the player was deleted
- *   since the request was authenticated.
+ * @throws ApiError `chat_banned` during a ban, `chat_too_fast` over the pace limit,
+ *   `chat_message_refused` when the check refuses the text, `chat_check_unavailable` when it could
+ *   not be checked, `unauthorized` when the player was deleted since the request was authenticated.
  */
 export async function postChatMessage(
   services: Pick<AppServices, 'db' | 'clock' | 'env' | 'chatModerator'>,
   playerId: string,
   body: string,
 ): Promise<ChatMessagePostResponse> {
-  await requirePaceLeft(services, services.db, playerId, services.clock.now())
-  await requireAcceptableText(services, body)
+  await admitChatAttempt(services, playerId)
+
+  const verdict = await services.chatModerator.review(body)
+  if (verdict === 'refused') {
+    throw new ApiError('chat_message_refused', [await banFromChat(services, playerId)])
+  }
+  if (verdict === 'unavailable') {
+    throw new ApiError('chat_check_unavailable')
+  }
 
   return services.db.transaction(async (tx) => {
     await tx.execute(advisoryTransactionLock(AdvisoryLockKey.chatPost))
     const sentAt = services.clock.now()
 
-    await requirePaceLeft(services, tx, playerId, sentAt)
+    await requireNotBanned(tx, playerId, sentAt)
 
     const [author] = await tx
       .select({ displayName: players.displayName })
@@ -117,37 +123,6 @@ export async function postChatMessage(
     })
     return { message: toChatMessage(row, playerId), previous_id: previousId }
   })
-}
-
-/** Throws `chat_too_fast` when the player used up their messages of the window that ends at `at`. */
-async function requirePaceLeft(
-  { env }: Pick<AppServices, 'env'>,
-  database: Database | Tx,
-  playerId: string,
-  at: Date,
-): Promise<void> {
-  const windowStart = new Date(at.getTime() - env.CHAT_POST_WINDOW_SECONDS * MS_PER_SECOND)
-  const [recent] = await database
-    .select({ posted: count() })
-    .from(chatMessages)
-    .where(and(eq(chatMessages.playerId, playerId), gt(chatMessages.sentAt, windowStart)))
-  if ((recent?.posted ?? 0) >= env.CHAT_POST_MAX) {
-    throw new ApiError('chat_too_fast')
-  }
-}
-
-/** Throws the error of the moderator's verdict unless it allows the text. */
-async function requireAcceptableText(
-  { chatModerator }: Pick<AppServices, 'chatModerator'>,
-  text: string,
-): Promise<void> {
-  const verdict = await chatModerator.review(text)
-  if (verdict === 'refused') {
-    throw new ApiError('chat_message_refused')
-  }
-  if (verdict === 'unavailable') {
-    throw new ApiError('chat_check_unavailable')
-  }
 }
 
 function toSharedChatMessage(row: ChatMessageRow): SharedChatMessage {
