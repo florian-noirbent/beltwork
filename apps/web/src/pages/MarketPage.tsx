@@ -18,17 +18,11 @@ import { stationSectionWrapperClassName } from './styles'
 import { ErrorState, LoadingState } from '../components/feedback/StateMessages'
 
 /**
- * Route `/market`: the hubs with their distance and trip time, the commodities and price chart of
- * the selected hub with its trip builder, and the player's trips with their countdowns. With
- * `?destination=cycler` the trip goes to the week's Aldrin Cycler instead of a hub: the page shows
- * the delivery builder (`CyclerTrip`), with a line for the contract of `?contract=<id>` when the
- * URL names one, and no hub is selected; choosing a hub in the list drops both. The hub
- * comes from `?hub=<id>`, so a link can open the builder of one hub; without one, or with an id no
- * hub has, the first hub is shown. With `?sell=<resourceId>` and no hub, the page opens the hub of
- * `hubForSale` and writes it to the URL, so that the hub stays open when a later load of the
- * market or the player's own sale moves the bids; it waits for the station's inventory, which fills the sale
- * line. The data comes from `useMarketFeed`, which loads when the page
- * opens and again when the player starts a new trip.
+ * Route `/market`. `?hub=<id>` selects a hub, `?destination=cycler` opens the delivery builder with
+ * a line for `?contract=<id>`, and `?sell=<resourceId>` opens a sale.
+ *
+ * A sale without a hub writes the hub of `hubForSale` to the URL, so that it stays open when a
+ * later load moves the bids.
  */
 export function MarketPage() {
   const feed = useMarketFeed()
@@ -41,7 +35,7 @@ export function MarketPage() {
   const deliveryContractId = searchParams.get(MARKET_CONTRACT_PARAM)
 
   const loadedHubs = feed.snapshot?.hubs ?? null
-  /** The hub the sell shortcut opens, when the URL names a sale and no hub of the market. */
+  /** When the URL names a sale and no hub of the market. */
   const saleHubIdToPin =
     loadedHubs === null ||
     saleResourceId === null ||
@@ -59,8 +53,8 @@ export function MarketPage() {
   }, [saleHubIdToPin, saleResourceId, setSearchParams])
 
   /**
-   * The sell shortcut fills its sale line from the inventory when the hub opens, so on a direct
-   * load of its address the page waits for the first station snapshot (or its failure).
+   * The sale line is filled from the inventory, so a direct load of the address waits for the first
+   * station snapshot (or its failure).
    */
   const awaitsInventory =
     saleResourceId !== null && stationStatus === null && inventoryError === null
@@ -86,8 +80,8 @@ export function MarketPage() {
       null)
 
   /**
-   * A commit changes the station and the wallet; the market's own data loads again only when the
-   * player starts a new trip (`feed.refresh`), so the sent trip stays on screen as it was priced.
+   * The market's own data loads again only when the player starts a new trip, so the sent trip
+   * stays on screen as it was priced.
    */
   function handleCommitted() {
     refreshWallet()

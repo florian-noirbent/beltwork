@@ -1,7 +1,6 @@
 import type { ChatMessage, PostedChatMessage } from '@beltwork/contracts'
 import { fetchChatMessages } from './api'
 
-/** The part of the world chat that the browser holds: a run of messages without a gap. */
 type ChatLogSnapshot = {
   /** Oldest first. */
   messages: readonly ChatMessage[]
@@ -11,36 +10,23 @@ type ChatLogSnapshot = {
   firstLoadedId: number
 }
 
-/** The messages of the world chat that the browser holds, and how it gets more of them. */
 export type ChatLog = {
-  /** What the log holds, `null` until the first load answered. A change replaces the object. */
+  /** `null` until the first load answered. A change replaces the object. */
   getSnapshot: () => ChatLogSnapshot | null
-  /** Calls `listener` after each change of the snapshot. Returns the end of the subscription. */
+  /** Returns the end of the subscription. */
   subscribe: (listener: () => void) => () => void
   /**
    * Loads what was posted after the newest message held, or the newest page the first time. When
-   * more than one page was posted meanwhile (the tab was hidden for long), the log starts over from
-   * the newest page, so it never has a gap.
+   * more than one page was posted meanwhile, the log starts over from the newest page, so it never
+   * has a gap.
    */
   loadNew: () => Promise<void>
-  /** Loads the page before the oldest message held. */
   loadOlder: () => Promise<void>
-  /**
-   * Adds a message that was just posted, without a request.
-   *
-   * @returns `false` when the log does not hold the message before it, so adding it would leave a
-   *   gap: the caller loads the new messages instead.
-   */
+  /** Adds a message that was just posted, without a request. */
   receive: (posted: PostedChatMessage) => boolean
 }
 
-/**
- * Joins two lists of messages into one without duplicates, in the order of their ids.
- *
- * @param held The messages held.
- * @param loaded The messages of an answer, which may overlap with them.
- * @returns The merged list, oldest first.
- */
+/** Without duplicates, in the order of their ids. */
 function mergeMessages(
   held: readonly ChatMessage[],
   loaded: readonly ChatMessage[],
@@ -53,10 +39,8 @@ function mergeMessages(
 }
 
 /**
- * Creates an empty log. Loads may overlap: each answer is merged into what the log holds when it
- * arrives, so their order does not matter.
- *
- * @returns The log.
+ * Loads may overlap: each answer is merged into what the log holds when it arrives, so their order
+ * does not matter.
  */
 export function createChatLog(): ChatLog {
   let held: ChatLogSnapshot | null = null

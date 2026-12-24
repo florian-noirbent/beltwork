@@ -12,11 +12,6 @@ type MiningOperationCardProps = {
   showAsteroidId?: boolean
 }
 
-/**
- * One rig out of the docks: its phase, its cargo, the mining rate its launch fixed, when its
- * current phase ends and when it is home (`operationHomeAtMs`), and a recall button while it
- * flies out or mines.
- */
 export function MiningOperationCard({
   operation,
   uiNowMs,

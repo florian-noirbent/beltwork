@@ -8,21 +8,12 @@ import {
   stationLabelClassName as labelClassName,
 } from './styles'
 
-/**
- * Input contract for the login page actions.
- */
 type LoginPageProps = {
   onSignIn: (event: SubmitEvent<HTMLFormElement>) => void
   onStartNow: () => void
   onGoogleSignIn: (idToken: string) => void
 }
 
-/**
- * Renders the authentication entry screen.
- *
- * @param props Login event handlers for sign-in and guest start.
- * @returns Login page UI.
- */
 export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPageProps) {
   const [googleError, setGoogleError] = useState<string | null>(null)
 

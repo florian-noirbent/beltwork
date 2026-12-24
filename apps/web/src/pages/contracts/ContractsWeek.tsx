@@ -27,17 +27,13 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/
 type ContractsWeekProps = {
   /** The UTC date of a past week, or `null` for the current week. */
   week: string | null
-  /** The contract whose full board is open, or `null`. */
   boardContractId: string | null
 }
 
-/** How often the times of the page move, in milliseconds. */
+/** How often the times of the page move. */
 const CLOCK_TICK_MS = 1_000
 
-/**
- * One week of the contracts page. The page mounts it with the week as key, so the feed of one week
- * never shows another's.
- */
+/** Mounted with the week as key, so the feed of one week never shows another's. */
 export function ContractsWeek({ week, boardContractId }: ContractsWeekProps) {
   const feed = useContractsFeed(week)
   const [, setSearchParams] = useSearchParams()
@@ -86,7 +82,6 @@ type WeekContractsProps = {
   nowMs: number
 }
 
-/** The cycler, the gate and the contracts of a loaded week, or the full board of one contract. */
 function WeekContracts({ snapshot, week, boardContractId, nowMs }: WeekContractsProps) {
   const { buildings } = useStation()
   const reach = useMemo(

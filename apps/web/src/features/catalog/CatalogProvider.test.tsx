@@ -9,7 +9,7 @@ import {
 import { CatalogProvider } from './CatalogProvider'
 import { useCatalog } from './useCatalog'
 
-/** Prints the name of the `water` resource, read with `useCatalog`. */
+/** Reads the name with `useCatalog`. */
 function WaterName() {
   return <p>{useCatalog().resources.name('water')}</p>
 }

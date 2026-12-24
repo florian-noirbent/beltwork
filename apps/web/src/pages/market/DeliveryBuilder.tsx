@@ -32,22 +32,19 @@ import { formatClockTime, formatDayTime, formatDurationMs, formatUnits } from '.
 import { CYCLER_NAME, tradeErrorMessage } from './marketPresentation'
 
 type DeliveryBuilderProps = {
-  /** The current contract week, with the player's station. */
   snapshot: ContractsSnapshot
-  /** The player's Trade Dock; the builder is closed without one. */
+  /** The builder is closed without one. */
   tradeDock: MarketTradeDock | null
   trips: readonly MarketTrip[]
-  /** Units of each resource the station holds, by resource id. */
+  /** By resource id. */
   heldUnits: ReadonlyMap<string, number>
   state: DeliveryBuilderState
   dispatch: Dispatch<DeliveryBuilderAction>
-  /** Called once a trip is committed, to reload the market, the contracts and the station. */
   onCommitted: () => void
   /** Called when the player leaves a sent delivery for a new one: the contracts load again. */
   onNewTrip: () => void
 }
 
-/** How often the meeting and return times of the estimate move, in milliseconds. */
 const CLOCK_TICK_MS = 1_000
 
 const smallButtonClassName =
@@ -55,12 +52,8 @@ const smallButtonClassName =
 const disabledButtonClassName = 'disabled:cursor-not-allowed disabled:opacity-60'
 
 /**
- * The trip builder of a delivery trip to the Aldrin Cycler: delivery lines only, for contracts of
- * either issuer, one cargo bar (the freighter carries the goods out and comes back empty), the
- * fixed reward, and the times at which the freighter meets the cycler and is back, estimated in
- * the browser with the domain functions and confirmed by the quote route. A line over the demand
- * left shows the largest quantity that fits. When the cycler leaves the map before a freighter that
- * leaves now can reach it, it says so and offers no review.
+ * The trip builder of a delivery trip to the Aldrin Cycler. The reward is fixed, and the times are
+ * estimated in the browser and confirmed by the quote route.
  */
 export function DeliveryBuilder({
   snapshot,
@@ -382,7 +375,6 @@ type DeliveryTimesListProps = {
   fromMs: number
 }
 
-/** The reward of a delivery trip and when its freighter meets the cycler and is back. */
 function DeliveryTimesList({
   rewardCredits,
   arriveAtMs,

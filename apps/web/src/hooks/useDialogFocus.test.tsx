@@ -20,7 +20,7 @@ function Dialog({
   )
 }
 
-/** An opener button, and the dialog it opens, with three controls (one of them disabled). */
+/** With three controls, one of them disabled. */
 function Harness({ onClose = () => undefined }: { onClose?: () => void }) {
   const [isOpen, setIsOpen] = useState(false)
   const close = () => {

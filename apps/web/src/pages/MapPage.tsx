@@ -29,7 +29,6 @@ import type { AmbientFocus } from './map/render/ambient'
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
 const NO_TRIPS: readonly MarketTrip[] = []
-/** Milliseconds between two moves of the freighters on the map, as for the rigs. */
 const FREIGHTER_TICK_MS = 250
 
 function clampToWorld(
@@ -62,8 +61,7 @@ export function MapPage() {
     clearSelectedElement,
     refreshMapSnapshot,
   } = useStation()
-  // The hubs' prices for the hub panel and the player's trips for the freighters, loaded when the
-  // page opens (ADR-0014).
+  // For the hub panel, and the player's trips for the freighters.
   const market = useMarketFeed()
   const trips = market.snapshot?.trips ?? NO_TRIPS
 
@@ -74,8 +72,8 @@ export function MapPage() {
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
   const suppressNextSelectionRef = useRef(false)
 
-  // Centre on the player station, framing its scan area, once the canvas size, the player
-  // position and the map snapshot are known.
+  // Centre on the player station, framing its scan area, once the canvas size, the player position
+  // and the map snapshot are known.
   const {
     containerRef,
     canvasSize,
@@ -94,8 +92,7 @@ export function MapPage() {
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null)
   const [imageVersion, setImageVersion] = useState(0)
 
-  // The cycler moves on a timer of its own, computed in the browser from its week's path with no
-  // request (`placeCycler`), and is drawn and selected like any other element.
+  // The cycler moves on a timer of its own, computed from its week's path with no request.
   const cyclerNowMs = useNowMs(mapSnapshot.cycler !== null, CYCLER_TICK_MS)
   const placedCycler = useMemo(
     () => (mapSnapshot.cycler === null ? null : placeCycler(mapSnapshot.cycler, cyclerNowMs)),
@@ -115,9 +112,8 @@ export function MapPage() {
     [elements, hoveredElementRef],
   )
 
-  // When the cycler's week ends, it leaves the map: load the map again for the next week's. The
-  // effect runs again for each cycler loaded. One whose week is already over here (this clock is
-  // ahead of the API's) and a load that failed are tried again a little later.
+  // When the cycler's week ends, load the map again for the next week's. When this clock is ahead
+  // of the API's, or a load failed, try again a little later.
   const loadedCycler = mapSnapshot.cycler
   useEffect(() => {
     if (loadedCycler === null) {
@@ -142,7 +138,6 @@ export function MapPage() {
     () => new Map(mapSnapshot.hubs.map((hub) => [hub.id, { x: hub.x, y: hub.y }])),
     [mapSnapshot.hubs],
   )
-  // The freighters move on a timer of their own while a trip is not completed.
   const freighterNowMs = useNowMs(hasActiveFreighterTrip(trips), FREIGHTER_TICK_MS)
 
   const asteroidById = useMemo(
@@ -327,8 +322,7 @@ export function MapPage() {
     }
 
     const pointer = toWorldCoordinates(event.clientX, event.clientY)
-    // Zoom around the pointer: the world point under it stays under it. Without a pointer
-    // position, around the world origin, so the offset stays as it is.
+    // The world point under the pointer stays under it.
     const anchor = pointer ? { x: pointer.screenX, y: pointer.screenY } : offset
     setView(zoomMapViewAt({ scale, offset }, anchor, event.deltaY))
   }
@@ -444,8 +438,10 @@ export function MapPage() {
           <div className="h-full w-full" />
         )}
 
-        {/* After the main canvas in the document, so queries find that one first; it paints
-            under it all the same (`-z-10`). */}
+        {/*
+         * After the main canvas in the document, so queries find that one first; it paints under it all the
+         * same (`-z-10`).
+         */}
         {canvasSize ? (
           <MapAmbientCanvas
             frame={{

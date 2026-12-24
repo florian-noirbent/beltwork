@@ -3,28 +3,14 @@ import type { StationContextValue } from '../../features/station/stationContext'
 import { toMapElements } from '../../features/station/mapElements'
 import type { MapElement, MapSnapshot } from '../../types/app'
 
-/**
- * Derives map entities from a snapshot the same way `useStationState` does (`toMapElements`).
- * A snapshot without hubs is read as one with none.
- *
- * @param snapshot Map snapshot holding stations, asteroids and possibly hubs.
- * @returns Stations first, then hubs, then asteroids, as map elements.
- */
+/** As `useStationState` does. A snapshot without hubs is read as one with none. */
 export function toMapEntities(
   snapshot: Pick<MapSnapshot, 'stations' | 'asteroids'> & Partial<Pick<MapSnapshot, 'hubs'>>,
 ): MapElement[] {
   return toMapElements({ hubs: [], ...snapshot })
 }
 
-/**
- * Builds a complete, typed station context value for component tests.
- *
- * Every action is a `vi.fn()` spy that resolves immediately. Tests override only the fields they
- * care about, and the result can be mutated before rendering.
- *
- * @param overrides Fields that replace the defaults.
- * @returns Station context value accepted by `StationContext.Provider`.
- */
+/** Every action is a spy that resolves immediately. The result can be mutated before rendering. */
 export function buildStationContextValue(
   overrides: Partial<StationContextValue> = {},
 ): StationContextValue {

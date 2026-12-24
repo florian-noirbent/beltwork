@@ -19,17 +19,13 @@ const statusClassName: Record<StationFactoryJobStatus, string> = {
 
 type FactoryJobCardProps = {
   job: FactoryJobRow | null
-  /** The time the cycle progress is drawn for, in milliseconds since the epoch. */
+  /** In milliseconds since the epoch. */
   nowMs: number
   isActionPending: boolean
   onStop: () => void
 }
 
-/**
- * The building's current job: its blueprint, status, mode and cycle count, the progress of the
- * running cycle from `cycleStartedAt` to `cycleFinishAt`, and the button that stops it (or clears
- * a completed batch). Without a job it says the factory is idle.
- */
+/** Without a job it says the factory is idle. */
 export function FactoryJobCard({ job, nowMs, isActionPending, onStop }: FactoryJobCardProps) {
   const { blueprints } = useCatalog()
 

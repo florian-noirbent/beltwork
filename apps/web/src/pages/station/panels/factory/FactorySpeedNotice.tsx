@@ -4,7 +4,7 @@ import type { FactorySpeedIssue, InputShortage } from './factoryPanelModel'
 
 type ReasonText = { title: string; detail: string }
 
-/** What each blocked reason means to the player (ADR-0006, section 5). */
+/** See ADR-0006, section 5. */
 const blockedReasonText: Record<StationFactoryBlockedReason, ReasonText> = {
   missing_inputs: {
     title: 'Missing inputs',
@@ -17,7 +17,7 @@ const blockedReasonText: Record<StationFactoryBlockedReason, ReasonText> = {
   },
 }
 
-/** What each slowdown reason means to the player (ADR-0007, section 7). */
+/** See ADR-0007, section 7. */
 const slowdownReasonText: Record<StationFactorySlowdownReason, ReasonText> = {
   low_power: {
     title: 'Low power',
@@ -38,16 +38,11 @@ const slowdownReasonText: Record<StationFactorySlowdownReason, ReasonText> = {
 
 type FactorySpeedNoticeProps = {
   issues: readonly FactorySpeedIssue[]
-  /** Whether a cycle runs now. It keeps the speed it started at, so the issues are the next one's. */
+  /** A running cycle keeps the speed it started at, so the issues are the next one's. */
   isCycleRunning: boolean
 }
 
-/**
- * The one area of the factory panel that says why the factory is not at full speed: the reason
- * its job is blocked, with the inputs it lacks, and the reason the station slows its cycles.
- * While a cycle runs it speaks of the next one: the running cycle keeps the speed it started at
- * (ADR-0007, section 7). It renders nothing when there is no reason.
- */
+/** Why the factory is not at full speed. Renders nothing when there is no reason. */
 export function FactorySpeedNotice({ issues, isCycleRunning }: FactorySpeedNoticeProps) {
   if (issues.length === 0) {
     return null

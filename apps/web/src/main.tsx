@@ -4,9 +4,6 @@ import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.tsx'
 
-/**
- * React root element used by the Vite HTML entrypoint.
- */
 const rootElement = document.getElementById('root')
 
 createRoot(rootElement!).render(

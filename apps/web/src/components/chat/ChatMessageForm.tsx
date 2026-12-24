@@ -9,11 +9,10 @@ import { formatDuration } from '../formatDuration'
 const COUNTDOWN_TICK_MS = 1000
 
 type ChatMessageFormProps = {
-  /** Posts a message. Rejects when the API refuses it. */
+  /** Rejects when the API refuses it. */
   onSend: (body: string) => Promise<void>
 }
 
-/** Says why a message was not sent. */
 function sendErrorMessage(error: unknown): string {
   switch (apiErrorCodeOf(error)) {
     case 'chat_too_fast':
@@ -31,9 +30,8 @@ function sendErrorMessage(error: unknown): string {
 }
 
 /**
- * The message field of the world chat. It takes the focus when the panel opens. Enter sends the
- * message; a message that was not sent stays in the field with the reason above it. While the player
- * is banned from posting, the field shows the time left and sends nothing.
+ * A message that was not sent stays in the field, with the reason above it. While the player is
+ * banned from posting, the field shows the time left and sends nothing.
  */
 export function ChatMessageForm({ onSend }: ChatMessageFormProps) {
   const inputRef = useRef<HTMLInputElement>(null)

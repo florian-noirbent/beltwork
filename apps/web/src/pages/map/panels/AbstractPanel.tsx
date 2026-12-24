@@ -6,16 +6,12 @@ import { withMapEntityRenderer } from './entityRenderers'
 type AbstractPanelProps = {
   selectedElement: MapElement | null
   onClose: () => void
-  /** Called when a pointer goes down on the backdrop, before `onClose` (`SidePanel`). */
+  /** Called before `onClose` (`SidePanel`). */
   onBackdropPointerDown?: () => void
-  /** The market feed of the map page, for the panel of a hub. */
+  /** For the panel of a hub. */
   market: MarketFeed
 }
 
-/**
- * The details panel of the map page: the panel of the selected element's renderer, inside the
- * shared `SidePanel`, which is named after the element.
- */
 export function AbstractPanel({
   selectedElement,
   onClose,

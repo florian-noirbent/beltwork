@@ -3,18 +3,13 @@ import { useCatalog } from '../../../../features/catalog/useCatalog'
 import { iconFallbackPaths } from '../../../../features/station/iconPaths'
 
 type RecipeLinesProps = {
-  /** Heading of the list, such as `Inputs per cycle`. */
   title: string
   lines: readonly CatalogRecipeLine[]
-  /** Units held of each resource, by id. When given, each line also shows what the station holds. */
+  /** When given, each line also shows what the station holds. */
   heldByResource?: ReadonlyMap<string, number>
 }
 
-/**
- * The input or output lines of a blueprint: icon, catalog name and units per cycle, and the units
- * held when `heldByResource` is given. A line whose resource the station holds too little of for
- * one cycle is drawn in amber.
- */
+/** A line whose resource the station holds too little of for one cycle is drawn in amber. */
 export function RecipeLines({ title, lines, heldByResource }: RecipeLinesProps) {
   const { resources } = useCatalog()
 

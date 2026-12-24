@@ -3,32 +3,22 @@ import { useDialogFocus } from '../hooks/useDialogFocus'
 import { UiIcon } from './icons/UiIcon'
 
 type SidePanelProps = {
-  /** Whether an element is selected. A closed panel is hidden and renders no children. */
+  /** A closed panel is hidden and renders no children. */
   isOpen: boolean
-  /** The accessible name of the panel: the label of the selected element. */
   label: string
-  /** Clears the selection. */
   onClose: () => void
   /**
-   * Called when a pointer goes down on the backdrop, before `onClose`. The canvas pages use it to
-   * ignore the pointer up that follows, which would otherwise select what lies under it.
+   * Called before `onClose`. The canvas pages use it to ignore the pointer up that follows, which
+   * would otherwise select what lies under the backdrop.
    */
   onBackdropPointerDown?: () => void
   children: ReactNode
 }
 
 /**
- * The details panel of the map and the station pages (roadmap item `P8-03`): it slides in from the
- * right over a dimmed backdrop when an element of the canvas is selected, by a pointer or by the
- * keyboard (`CanvasElementList`).
- *
- * It is a modal dialog for the keyboard (`useDialogFocus`): it takes the focus when it opens, Tab
- * stays inside it, and Escape or its Close button closes it and gives the focus back to the
- * control that opened it. A pointer closes it on the backdrop. The backdrop is hidden from
- * assistive technology, since the Close button does the same. A closed panel stays in the page, off
- * screen, so it can slide in, but it is invisible and hidden from assistive technology.
- *
- * @param props Whether it is open, its label, how to close it, and the panel of the element.
+ * The details panel of the map and the station pages, a modal dialog for the keyboard
+ * (`useDialogFocus`). The backdrop is hidden from assistive technology, since the Close button does
+ * the same. A closed panel stays in the page, off screen and invisible, so it can slide in.
  */
 export function SidePanel({
   isOpen,

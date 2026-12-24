@@ -7,10 +7,7 @@ type FirstSessionObjectivesViewProps = {
   summary: ObjectivesSummary
 }
 
-/**
- * The guided first session in the shell (roadmap item `P8-01`): every objective with whether it
- * is done, and the hint of the next one. It blocks nothing and can be folded away.
- */
+/** The guided first session in the shell. It blocks nothing and can be folded away. */
 export function FirstSessionObjectivesView({ summary }: FirstSessionObjectivesViewProps) {
   const [isOpen, setIsOpen] = useState(true)
   const total = summary.objectives.length
@@ -67,10 +64,6 @@ export function FirstSessionObjectivesView({ summary }: FirstSessionObjectivesVi
   )
 }
 
-/**
- * Loads the objectives of the guided first session and shows them, once loaded
- * (`useObjectives`). Until the first load succeeds it renders nothing.
- */
 export function FirstSessionObjectives() {
   const summary = useObjectives()
   return summary === null ? null : <FirstSessionObjectivesView summary={summary} />

@@ -28,36 +28,26 @@ const boxClassName =
 const linkClassName =
   'justify-self-start rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80'
 
-/** How often the times of the panel move, in milliseconds, as on the contracts page. */
 const CLOCK_TICK_MS = 1_000
 
-/** What a contract that takes no delivery from the player now says instead of the link. */
 const NO_DELIVERY_TEXT: Record<Exclude<ContractState, 'open'>, string> = {
   filled: 'Filled',
   closed: 'Closed',
 }
 
 type CyclerPanelProps = {
-  /** The cycler of the map, placed at the map page's clock. */
   cycler: PlacedMapCycler
 }
 
 /**
- * Panel of the week's Aldrin Cycler on the map (ADR-0011): where it is, when it leaves the map, and
- * from the contracts feed (`GET /v1/contracts`, loaded when the panel opens) the distance from
- * the player's station now, the trip time of a delivery that leaves now, when the cycler passes
- * nearest to the station and the last instant for a delivery. These are computed in the browser
- * with the cycler functions of `@beltwork/domain` (`cyclerReach`), so they move with the clock
- * without a request. A station at the Trade Dock gate (decision D30) sees the week's contracts,
- * each with a link that opens the trip builder for the cycler; below the gate the panel names the
- * level that opens contracts and lists none. Everyone sees the cycler and its figures, a guest and
- * a station without a Trade Dock too.
+ * Panel of the week's Aldrin Cycler (ADR-0011). Everyone sees the cycler and its figures. Only a
+ * station at the Trade Dock gate sees the week's contracts.
  */
 export function CyclerPanel({ cycler }: CyclerPanelProps) {
   const nowMs = useNowMs(true, CLOCK_TICK_MS)
   const feed = useContractsFeed(null)
-  // The panel's clock may run ahead of the map's: the cycler stays where the map last placed it
-  // once its week is over, until the map loads the next week.
+  // The panel's clock may run ahead of the map's: once its week is over, the cycler stays where the
+  // map last placed it until the map loads the next week.
   const placed = placeCycler(cycler, nowMs) ?? cycler
 
   return (
@@ -100,7 +90,6 @@ type CyclerContractFiguresProps = {
   nowMs: number
 }
 
-/** The reach of the cycler from the player's station, then the gate and the week's contracts. */
 function CyclerContractFigures({ snapshot, cycler, nowMs }: CyclerContractFiguresProps) {
   const { buildings } = useStation()
   const { station, week } = snapshot
@@ -154,7 +143,6 @@ type WeekContractsProps = {
   nowMs: number
 }
 
-/** The week's contracts, for a station at the gate, each with its delivery link or its state. */
 function WeekContracts({ snapshot, lastDeliveryAtMs, nowMs }: WeekContractsProps) {
   const { resources } = useCatalog()
   const issuerName = (hubId: string) =>
@@ -209,10 +197,7 @@ type ContractDeliveryProps = {
   nowMs: number
 }
 
-/**
- * The link that opens the trip builder for the cycler with a line for the contract, when the
- * station can deliver to it now (`canDeliver`), or why it cannot.
- */
+/** The delivery link when the station can deliver now, or why it cannot. */
 function ContractDelivery({ contract, snapshot, lastDeliveryAtMs, nowMs }: ContractDeliveryProps) {
   const state = contractState(contract, snapshot.week, nowMs)
   if (canDeliver(state, true, lastDeliveryAtMs, nowMs)) {

@@ -230,8 +230,8 @@ describe('MapPage camera', () => {
   }
 
   /**
-   * Reads the camera of the latest draw from the world border, whose top-left corner is the world
-   * origin: it is drawn at the camera offset, 10000 * scale wide.
+   * From the world border, whose top-left corner is the world origin: it is drawn at the camera
+   * offset, 10000 * scale wide.
    */
   function getDrawnCamera(spies: CanvasContextSpies) {
     const border = spies.strokeRect.mock.lastCall
@@ -471,7 +471,6 @@ describe('MapPage camera', () => {
 })
 
 describe('MapPage cycler', () => {
-  /** The cycler of the fixture week, on the fixture path. */
   const cycler: MapCycler = {
     id: 'week-1',
     opensAtMs: FIXTURE_WEEK.opensAt,
@@ -487,7 +486,7 @@ describe('MapPage cycler', () => {
     return state
   }
 
-  /** The camera of the latest draw, from the world border (see `MapPage camera`). */
+  /** From the world border. */
   function drawnCamera(spies: CanvasContextSpies) {
     const border = spies.strokeRect.mock.lastCall
     if (!border) {
@@ -497,7 +496,7 @@ describe('MapPage cycler', () => {
     return { offsetX, offsetY, scale: width / 10000 }
   }
 
-  /** The centres of the disks of the cycler drawn so far, in map units. */
+  /** The centres of its disks, in map units. */
   function drawnCyclerPositions(spies: CanvasContextSpies) {
     const { offsetX, offsetY, scale } = drawnCamera(spies)
     return spies.arc.mock.calls

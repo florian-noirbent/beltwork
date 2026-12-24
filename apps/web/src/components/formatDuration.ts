@@ -1,10 +1,4 @@
-/**
- * Formats a duration for a panel: `45 s`, `1 min 30 s`, `2 h 5 min`. The factory panels show
- * cycle times with it, and the mining panels the parts of a trip.
- *
- * @param totalSeconds Seconds, rounded to the nearest whole second; a negative value counts as 0.
- * @returns The text.
- */
+/** `45 s`, `1 min 30 s`, `2 h 5 min`. */
 export function formatDuration(totalSeconds: number): string {
   const seconds = Math.max(0, Math.round(totalSeconds))
   const hours = Math.floor(seconds / 3600)
