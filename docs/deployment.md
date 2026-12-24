@@ -109,9 +109,9 @@ many calls to the model they may make a day is in `gameconfig/bots.json`, which 
 
 ## Requirements
 
-- A Linux host with Docker Engine and the Compose plugin (`docker compose`), with ports 80 and
-  443 (TCP, and UDP 443 for HTTP/3) open to the internet. Nothing else of the repository is
-  needed on it.
+- A Linux host with Docker Engine 25 or newer (the health checks use `start_interval`) and the
+  Compose plugin (`docker compose`), with ports 80 and 443 (TCP, and UDP 443 for HTTP/3) open to
+  the internet. Nothing else of the repository is needed on it.
 - A DNS `A` record (and `AAAA` for IPv6) of the domain pointing at the host, before the first
   start: Caddy asks Let's Encrypt for the certificate then.
 - Access to the images. The release workflow publishes them to the GitHub Container Registry
