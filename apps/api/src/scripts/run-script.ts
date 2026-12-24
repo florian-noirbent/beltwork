@@ -1,4 +1,6 @@
+import { drizzle } from 'drizzle-orm/node-postgres'
 import { inspect } from 'node:util'
+import { Pool } from 'pg'
 import { GameConfigError, type GameCatalog } from '@beltwork/game-config'
 import { EnvConfigError, type Env } from '../env-schema.js'
 import type { Database } from '../db/client.js'
@@ -41,12 +43,14 @@ export function runScript(
     try {
       const { env } = await import('../config.js')
       const { loadApiGameConfig } = await import('../game-config.js')
-      const { db, pool } = await import('../db/client.js')
+      const { databaseUrl } = await import('../db/client.js')
+      // Without the timeouts of the shared pool: a migration may run or wait for long.
+      const pool = new Pool({ connectionString: databaseUrl })
       closePool = () => pool.end()
 
       const lines = await task({
         env,
-        db,
+        db: drizzle({ client: pool }),
         loadCatalog: async () => (await loadApiGameConfig(env.GAME_CONFIG_DIR)).catalog,
       })
       for (const line of lines) {

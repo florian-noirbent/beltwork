@@ -749,6 +749,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `TEST_CLOCK_ENABLED` (`true` or `false`, default `false`) gives the API the test clock of the
   end-to-end stack (section 4.10); it is refused in production and unless `RUN_WORKER_IN_PROCESS`
   resolves to `true`.
+  `DB_STATEMENT_TIMEOUT_MS` (default 30000), `DB_LOCK_TIMEOUT_MS` (10000),
+  `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` (30000) and `DB_CONNECTION_TIMEOUT_MS` (10000) limit the
+  shared database pool (section 4.14); `0` turns one off.
   `IDEMPOTENCY_KEY_RETENTION_HOURS` (a whole number of hours, default 24) is how long the response
   of an idempotent command is kept for its key (section 4.17).
   `LAST_SEEN_THROTTLE_SECONDS` (a whole number of seconds, default 300) is the least time between
@@ -901,7 +904,8 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   (a remote server, a Unix socket, no host) unless `--force` is given. `db:reset` prints the
   target database and host before dropping it. The API image does not contain it.
 - Commands, thin entry points in `src/scripts` over the functions above. `runScript`
-  (`scripts/run-script.ts`) gives each one the environment, the database and a catalog loader,
+  (`scripts/run-script.ts`) gives each one the environment, the database (a pool without the
+  timeouts of section 4.14, since a migration may run for long) and a catalog loader,
   prints its summary lines, closes the pool, and on failure prints the error and exits with code
   1:
 
@@ -1969,6 +1973,15 @@ also gives every new connection an `error` listener, for the time a transaction 
 `pg` reports the failure to the query in progress, or refuses the next query on that connection,
 and the pool discards the connection when it is released. `db/pool-errors.test.ts` terminates
 real backends, idle and checked out, and checks that the pool serves the next query.
+
+**Database timeouts.** The shared pool (`db/client.ts`) sets `statement_timeout`, `lock_timeout` and
+`idle_in_transaction_session_timeout` on its connections, and limits the wait for a connection
+(`DB_*_TIMEOUT_MS`), so a stuck statement, lock or transaction cannot hold the pool for ever. A
+timeout is a failed query: its transaction rolls back, a route answers `500 internal_error` with a
+log line, and an event handler is retried by the retry policy (section 4.10). An event that times
+out on the station lock, before it is claimed, counts no attempt and runs again at a later poll.
+The scripts, the `LISTEN` connection and the bots' leader lock use connections of their own, without
+these timeouts.
 
 ### 4.15 Ledger and Wallet
 

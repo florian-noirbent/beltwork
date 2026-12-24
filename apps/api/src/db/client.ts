@@ -12,10 +12,15 @@ if (env.NODE_ENV === 'test' && databaseUrl === env.DATABASE_URL) {
 }
 
 /**
- * Shared PostgreSQL connection pool.
+ * Shared PostgreSQL connection pool of the API, the worker and the bots. A timeout fails the query
+ * like any database error. The scripts open a pool without timeouts (`scripts/run-script.ts`).
  */
 export const pool = new Pool({
   connectionString: databaseUrl,
+  statement_timeout: env.DB_STATEMENT_TIMEOUT_MS,
+  lock_timeout: env.DB_LOCK_TIMEOUT_MS,
+  idle_in_transaction_session_timeout: env.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  connectionTimeoutMillis: env.DB_CONNECTION_TIMEOUT_MS,
 })
 
 /**
