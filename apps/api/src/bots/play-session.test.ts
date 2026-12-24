@@ -19,7 +19,8 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('a session through the real API
     await insertIssuingHubs()
     const clock = createTestClock()
     const { app, services } = buildTestServerWithServices({ ...repositoryGameConfig, clock })
-    const config = testBotsConfig({ min_daily_active_players: 1 })
+    // No bot is wanted, so the first step, which runs the population loop, creates none.
+    const config = testBotsConfig({ min_daily_active_players: 0 })
     const statuses: number[] = []
     const runSession = async ({ api, state }: BotSessionInput): Promise<BotSessionResult> => {
       const build = {

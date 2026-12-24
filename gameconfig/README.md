@@ -927,12 +927,8 @@ serves the file.
 - `min_daily_active_players` (50): the floor. Bots fill the gap between it and the real players,
   guests included, of the last 24 hours. The number of active bots is a little higher than the gap,
   since bots skip days. At 0 every bot retires.
-- `max_new_bots_per_hour` (6): the most bots created in an hour. A new world reaches the floor within
-  ten hours.
-- `max_retired_per_hour` (3): the most bots that leave in an hour when real players join. It is lower
-  than the pace of creation, so a short rush of visitors empties no part of the map.
 - `surplus_tolerance` (2): bots above the need that are left alone, so that a count that moves by one
-  or two players every hour does not retire and create stations all day.
+  or two players does not retire and create stations every day.
 - `daily_replacement_permille` (30): the share of the active bots replaced by new ones per day. With
   56 bots it is one or two a day, so a bot plays for about a month.
 - `max_concurrent_sessions` (10): the most sessions at once. With the profiles below about two run on
