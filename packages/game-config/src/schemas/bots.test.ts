@@ -3,12 +3,11 @@ import { formatIssuePath } from '../issues.js'
 import { deleteAt, readRealRawConfig, setAt } from '../test-support/fixtures.js'
 import { botsConfigSchema } from './bots.js'
 
-/** A fresh copy of the real `bots.json`, as parsed JSON. */
+/** A fresh copy, as parsed JSON. */
 function realBots(): object {
   return readRealRawConfig().bots as object
 }
 
-/** The paths of the issues of a file. */
 function issuePaths(file: unknown): string[] {
   const result = botsConfigSchema.safeParse(file)
   return result.success ? [] : result.error.issues.map(({ path }) => formatIssuePath(path))

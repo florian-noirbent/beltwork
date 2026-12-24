@@ -5,15 +5,9 @@ import { availableUnits, builtLevel, type GameView } from './view.js'
 
 const HOUR_MS = 3_600_000
 
-/** One thing to hold: units of a resource, on top of what earlier needs take. */
+/** Units on top of what earlier needs take. */
 export type Need = readonly [resource: string, units: number]
 
-/**
- * The blueprint that makes a resource and that the station can run now: the first of the config
- * whose building is built at the level it asks for.
- *
- * @returns The blueprint, or `null` for a raw resource or one the station cannot make yet.
- */
 export function producerOf(
   view: GameView,
   rules: GameRules,
@@ -27,24 +21,18 @@ export function producerOf(
   return null
 }
 
-/** Whether the station has the building of a blueprint at the level it asks for. */
 export function canRun(view: GameView, blueprint: FactoryBlueprint): boolean {
   const level = builtLevel(view, blueprint.buildingType)
   return level > 0 && level >= blueprint.minBuildingLevel
 }
 
-/** The units of a resource that one cycle of a blueprint makes. */
 export function outputOf(blueprint: FactoryBlueprint, resource: string): number {
   return blueprint.outputs.find((line) => line.resourceKey === resource)?.amount ?? 0
 }
 
 /**
- * What a station lacks to meet its needs: the units it neither holds nor awaits and, through the
- * blueprints it can run, the inputs that would make them, down to the raw resources. Every unit
- * held is counted once, against the first need that reaches it.
- *
- * @param needs What to hold, the most important first.
- * @returns The units lacking, by resource, every one above zero.
+ * The units that are neither held nor on their way and, through the blueprints the station can run,
+ * the inputs that would make them, down to the raw resources. Every unit held is counted once.
  */
 export function demandFor(view: GameView, rules: GameRules, needs: readonly Need[]): Units {
   const available = new Map(availableUnits(view))
@@ -71,7 +59,6 @@ export function demandFor(view: GameView, rules: GameRules, needs: readonly Need
   return demand
 }
 
-/** How long one cycle of a blueprint takes in the station's building at full speed. */
 export function cycleMs(view: GameView, rules: GameRules, blueprint: FactoryBlueprint): number {
   const speed = rules.station.factoryBuildings.get(blueprint.buildingType)?.speed
   const level = Math.max(1, builtLevel(view, blueprint.buildingType))
@@ -82,7 +69,7 @@ export function cycleMs(view: GameView, rules: GameRules, blueprint: FactoryBlue
   )
 }
 
-/** The cycles of a blueprint that fit in the absence between two sessions, at least 1. */
+/** At least 1. */
 export function absenceCycles(
   view: GameView,
   rules: GameRules,

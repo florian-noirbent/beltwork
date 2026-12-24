@@ -9,12 +9,7 @@ import {
 import type { RouteContract } from './route.js'
 import { stationBuildingParamsSchema, stationSnapshotResponseSchema } from './station.js'
 
-/**
- * `PUT /v1/station/buildings/:buildingId/production` body: the blueprint to run, continuously or
- * for `batch_count` cycles (ADR-0006, section 4). `batch_count` is a whole number of at least 1;
- * the largest accepted value is `global_rules.max_batch_cycles` of `gameconfig/blueprints.json`,
- * and a larger one answers `400 invalid_batch_count`.
- */
+/** A `batch_count` above `global_rules.max_batch_cycles` answers `400 invalid_batch_count`. */
 export const startProductionRequestSchema = z.discriminatedUnion('mode', [
   z.object({
     blueprint_id: z.string().min(1),

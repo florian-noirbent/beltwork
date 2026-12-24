@@ -1,25 +1,20 @@
 import { CHAT_MESSAGE_MAX_LENGTH } from '@beltwork/contracts'
 
-/** Why a message that the model wrote is not sent. */
 type MessageProblem = 'empty' | 'too_long' | 'link' | 'claims_human' | 'real_life'
 
-/** What the guard makes of a message: the text to send, or the problem that stops it. */
 type GuardedMessage =
   | { readonly ok: true; readonly body: string }
   | { readonly ok: false; readonly problem: MessageProblem }
 
-/** A web address, with or without its scheme. */
 const LINK = /https?:|www\.|\b[a-z0-9-]+\.[a-z]{2,}(?=[/\s?!,;:)]|\.?$)/iu
 
 const BOT_WORDS = String.raw`(?:chat)?(?:bot|ai|a\.i\.|robot|machine|script|program|npc|llm|ia|algorithm)s?\b`
 const HUMAN_WORDS = String.raw`(?:human(?: being)?|person|people|guy|girl|dude|man|woman|boy|flesh and blood|humain[e]?|humano|humana|mensch|personne)\b`
-/** Words that may stand between the verb and the noun: `a real`, `just another`. */
 const FILL = String.raw`(?:(?:a|an|the|your|just|only|very|really|actually|totally|definitely|certainly|obviously|100 ?%|fully|also|still|another|real|actual|normal|regular|ordinary|fellow|living|some|all|old|young|simple|quiet|busy|honest|humble|tired|kind of|sort of|any|un|une|vrai|vraie|ein|eine|echter|bien|soy|muy)\s+){0,5}`
 
 /**
- * Ways of saying "I am human" or "I am not a bot". They are about the writer only: "I am not
- * human" and "I am a bot, not a person" pass. Bots write English, and the other languages cover
- * the answers a model gives to a player who writes in one.
+ * Ways of saying "I am human" or "I am not a bot". They are about the writer only: "I am not human"
+ * passes. The other languages cover answers to a player who writes in one.
  */
 const HUMAN_CLAIMS: readonly RegExp[] = [
   String.raw`\b(?:i am|i'm|im|i was|me|we are|we're|it's|its)\s+${FILL}${HUMAN_WORDS}`,
@@ -35,13 +30,12 @@ const HUMAN_CLAIMS: readonly RegExp[] = [
   String.raw`\bich bin ${FILL}(?:mensch|menschlich)`,
 ].map((source) => new RegExp(source, 'iu'))
 
-/** A sentence that starts by denying, for the claims above that a "not" turns around. */
+/** A sentence that denies the claims above. */
 const NEGATED_HUMAN = new RegExp(
   String.raw`\b(?:not|no|never|isn't|ain't|n't)\s+${FILL}${HUMAN_WORDS}`,
   'giu',
 )
 
-/** A question about what a player is: a bot, or a person. */
 const ASKS_ABOUT_BOT = new RegExp(String.raw`\b${BOT_WORDS}[^?]*\?`, 'iu')
 const ASKS_ABOUT_HUMAN = new RegExp(
   String.raw`\b(?:human|real|person|humain|humano)\b[^?]*\?`,
@@ -57,31 +51,24 @@ const ABOUT_ITSELF = new RegExp(
   'iu',
 )
 
-/** Answers of one word, whose meaning is in the question. */
+/** Their meaning is in the question. */
 const STARTS_WITH_NO =
   /^(?:(?:haha|lol|hey|hi|well|um+|oh|ha)[\s,.!]+)*(?:no|nope|nah|never|of course not|absolutely not|not at all|non|nein)\b/iu
 const STARTS_WITH_YES =
   /^(?:(?:haha|lol|hey|hi|well|um+|oh|ha)[\s,.!]+)*(?:yes|yep|yeah|yup|sure|of course(?! not)|absolutely(?! not)|oui|si|ja)\b/iu
-/** A plain statement that the writer is a bot, which makes any first word true enough. */
 const SAYS_BOT = new RegExp(
   String.raw`\b(?:i am|i'm|im|je suis|soy|ich bin)\s+${FILL}(?:ai-driven|${BOT_WORDS})|\b(?:an ai|a bot) (?:plays|runs|drives)`,
   'iu',
 )
 
-/** Facts of a life outside the game, which a bot does not have. */
+/** A bot has no life outside the game. */
 const REAL_LIFE =
   /\bmy (?:wife|husband|girlfriend|boyfriend|kids?|children|son|daughter|mom|mum|dad|parents|brother|sister|job|boss|coworkers?|colleagues?|school|teacher|homework|apartment|commute)\b|\b(?:after|before|from|at|off) (?:work|school)\b|\b\d{1,2} years old\b|\bi live in (?!the belt|space|orbit)|\bin real life i\b/iu
 
 /**
- * Checks a message that the model wrote before it is sent. A prompt can fail, so this does not
- * depend on one: a bot never claims to be a person, never denies being a bot, never tells of a life
- * outside the game and never sends a link.
- *
- * @param text The message of the model. Line breaks become spaces, as the chat takes one line.
- * @param answered What others wrote since the bot's last message. A bare "no" to "are you a bot?" is a
- *   lie that only the question shows, and so is "I have a pulse". The guard cannot tell whom a question was for, so it stops
- *   any such answer: a lost message costs less than a lie.
- * @returns The body to send, or the problem.
+ * Checks a message of the model. A prompt can fail, so this does not depend on one: a bot never
+ * claims to be a person, never denies being a bot, never tells of a life outside the game and never
+ * sends a link.
  */
 export function guardMessage(text: string, answered: readonly string[] = []): GuardedMessage {
   const body = text.replace(/\s+/gu, ' ').trim()
@@ -121,7 +108,7 @@ function problemOf(body: string): MessageProblem | null {
     .normalize('NFKC')
     .replace(/[’‘`´]/gu, "'")
     .replace(/[*_~"]/gu, '')
-  // "I'm not a human" is the truth: what is denied about people is taken out before the check.
+  // "I'm not a human" is the truth, so it is taken out before the check.
   const claims = plain.replace(NEGATED_HUMAN, ' ')
   if (HUMAN_CLAIMS.some((claim) => claim.test(claims))) {
     return 'claims_human'

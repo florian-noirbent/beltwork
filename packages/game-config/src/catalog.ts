@@ -16,8 +16,8 @@ import type { HubDefinition } from './schemas/hubs.js'
 import type { ResourceDefinition } from './schemas/resources.js'
 
 /**
- * Recursively read-only view of a value. The catalog is also read-only at run time: its data is
- * deeply frozen and its id indexes have no mutating methods.
+ * The catalog is read-only at run time too: its data is frozen and its indexes have no mutating
+ * methods.
  */
 export type DeepReadonly<T> = T extends (...args: never[]) => unknown
   ? T
@@ -27,24 +27,18 @@ export type DeepReadonly<T> = T extends (...args: never[]) => unknown
       ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
       : T
 
-/** What a bot wants in one session: a default of the config, or the answer of its model. */
 export type BotStrategy = DeepReadonly<z.infer<typeof botStrategySchema>>
 
 /**
- * The validated game config, as one immutable value.
- *
- * Build it once at process start with `loadGameCatalog` (from `@beltwork/game-config/loader`) or
- * {@link parseGameCatalog}, then pass it to the code that needs it. It holds data only: no game
- * rule is computed here.
+ * The validated game config, as one immutable value. Build it once at process start and pass it on.
  */
 export type GameCatalog = {
-  /** Every config file, as validated, keyed like {@link GAME_CONFIG_FILES}. */
   readonly config: DeepReadonly<GameConfig>
   readonly resourcesById: ReadonlyMap<string, DeepReadonly<ResourceDefinition>>
   readonly buildingsById: ReadonlyMap<string, DeepReadonly<BuildingDefinition>>
   readonly blueprintsById: ReadonlyMap<string, DeepReadonly<BlueprintDefinition>>
   readonly asteroidTemplatesById: ReadonlyMap<string, DeepReadonly<AsteroidTemplate>>
-  /** Hubs of `hubs.json`. Apply the file's defaults with `resolveHubCommodityPricing`. */
+  /** Apply the file's defaults with `resolveHubCommodityPricing`. */
   readonly hubsById: ReadonlyMap<string, DeepReadonly<HubDefinition>>
 }
 
@@ -52,7 +46,7 @@ type GameCatalogResult =
   { success: true; catalog: GameCatalog } | { success: false; issues: GameConfigIssue[] }
 
 export type ParseGameCatalogOptions = {
-  /** Reference rules to run after the schemas. Defaults to every rule. */
+  /** Every rule by default. */
   rules?: readonly ReferenceRule[]
 }
 
@@ -66,11 +60,7 @@ function deepFreeze<T>(value: T): T {
   return value
 }
 
-/**
- * A `ReadonlyMap` that cannot be changed at run time either: it has no `set`, `delete` or `clear`,
- * and its entries sit in a private field. `Object.freeze` cannot do this for a plain `Map`, whose
- * entries are not properties.
- */
+/** `Object.freeze` cannot do this for a plain `Map`, whose entries are not properties. */
 class ReadonlyIndex<V> implements ReadonlyMap<string, V> {
   readonly #entries: Map<string, V>
 
@@ -121,8 +111,8 @@ function indexById<T extends { readonly id: string }>(items: readonly T[]): Read
 }
 
 /**
- * Turns a Zod issue into one readable message. A union that matched no branch lists what each
- * branch rejected, instead of Zod's bare "Invalid input".
+ * A union that matched no branch lists what each branch rejected, instead of Zod's bare "Invalid
+ * input".
  */
 function describeZodIssue(issue: z.core.$ZodIssue): string {
   if (issue.code !== 'invalid_union' || issue.errors.length === 0) {
@@ -138,13 +128,7 @@ function describeZodIssue(issue: z.core.$ZodIssue): string {
   return `matches none of the ${issue.errors.length} allowed forms: ${forms.join(' ')}`
 }
 
-/**
- * Validates each given file against its schema. Files absent from `raw` are skipped, so a caller
- * that could not read some files can still report the schema issues of the others.
- *
- * @param raw Parsed JSON of the files to check, keyed like {@link GAME_CONFIG_FILES}.
- * @returns The validated files, and the issues of every file that failed.
- */
+/** Files absent from `raw` are skipped, so the others can still be checked. */
 export function validateConfigFiles(raw: Partial<RawGameConfig>): {
   config: Partial<GameConfig>
   issues: GameConfigIssue[]
@@ -169,19 +153,11 @@ export function validateConfigFiles(raw: Partial<RawGameConfig>): {
       )
     }
   }
-  // Each entry passed the schema of its own key.
   return { config: config as Partial<GameConfig>, issues }
 }
 
 /**
- * Validates raw config files and builds the catalog, without throwing.
- *
- * Schemas run first, on every file. Reference rules run only when all schemas pass, because they
- * rely on the shapes the schemas guarantee.
- *
- * @param raw Parsed JSON of every config file.
- * @param options Optional reference rule override, for tests.
- * @returns The catalog, or every issue found.
+ * Does not throw. Reference rules run only when all schemas pass, since they rely on the shapes.
  */
 export function safeParseGameCatalog(
   raw: RawGameConfig,
@@ -191,7 +167,7 @@ export function safeParseGameCatalog(
   if (validated.issues.length > 0) {
     return { success: false, issues: validated.issues }
   }
-  // `raw` holds every key and each passed its schema, so the config is complete.
+  // Every key is present and passed its schema.
   const complete = validated.config as GameConfig
   const referenceIssues = checkReferences(complete, options.rules ?? REFERENCE_RULES)
   if (referenceIssues.length > 0) {
@@ -210,14 +186,7 @@ export function safeParseGameCatalog(
   return { success: true, catalog: Object.freeze(catalog) }
 }
 
-/**
- * Validates raw config files and builds the catalog.
- *
- * @param raw Parsed JSON of every config file.
- * @param options Optional reference rule override, for tests.
- * @returns The immutable catalog.
- * @throws GameConfigError listing every issue when the config is invalid.
- */
+/** Like {@link safeParseGameCatalog}, but throws. */
 export function parseGameCatalog(
   raw: RawGameConfig,
   options: ParseGameCatalogOptions = {},

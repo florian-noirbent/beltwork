@@ -1,7 +1,7 @@
 import type { GameCatalog } from '@beltwork/game-config'
 import { z } from 'zod'
 
-/** The ids that a strategy may name, from the catalog. */
+/** From the catalog. */
 interface StrategyIds {
   readonly buildings: readonly string[]
   readonly resources: readonly string[]
@@ -10,7 +10,6 @@ interface StrategyIds {
   readonly contractResources: readonly string[]
 }
 
-/** Reads the ids a strategy may name. A list only holds ids that its rule can act on. */
 export function strategyIds(catalog: GameCatalog): StrategyIds {
   const { buildings, blueprints, resources, contracts, asteroids } = catalog.config
   const mined = new Set(
@@ -38,9 +37,7 @@ export function strategyIds(catalog: GameCatalog): StrategyIds {
 }
 
 /**
- * The schema of the strategy model's answer, a change of the current strategy: `null` keeps a field
- * as it is, because providers that enforce a schema want every field present. Its enums keep a provider that enforces schemas to the
- * ids of the catalog; `parseStrategyAnswer` checks them again for one that does not.
+ * `null` keeps a field as it is, because providers that enforce a schema want every field present.
  */
 export function strategyAnswerSchema(catalog: GameCatalog) {
   const ids = strategyIds(catalog)
@@ -86,7 +83,7 @@ export function strategyAnswerSchema(catalog: GameCatalog) {
   })
 }
 
-/** JSON Schema keywords that a provider which enforces schemas may refuse. */
+/** A provider that enforces schemas may refuse them. */
 const UNSUPPORTED_KEYWORDS = new Set([
   '$schema',
   'minimum',
@@ -104,9 +101,8 @@ const UNSUPPORTED_KEYWORDS = new Set([
 ])
 
 /**
- * Turns a Zod schema into the JSON Schema that structured outputs of the providers accept: every
- * object closed with all its fields required, and no keyword that some of them refuse. The size
- * limits it leaves out are checked by the parser of the answer.
+ * Every object is closed with all its fields required. The parser of the answer checks the size
+ * limits that this leaves out.
  */
 export function providerJsonSchema(schema: z.ZodType): Readonly<Record<string, unknown>> {
   return withoutUnsupported(z.toJSONSchema(schema)) as Readonly<Record<string, unknown>>

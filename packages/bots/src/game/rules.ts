@@ -7,30 +7,22 @@ import {
 } from '@beltwork/domain'
 import type { BotPlayConfig, GameCatalog } from '@beltwork/game-config'
 
-/** The game config in the shape the decisions of a bot read, built once per session. */
 export interface GameRules {
   readonly catalog: GameCatalog
-  /** The numbers of the fixed rules (`play` of `bots.json`). */
+  /** `play` of `bots.json`. */
   readonly play: BotPlayConfig
   readonly station: StationRules
   readonly scanner: ScannerRules
-  /** Reference value of one unit, in credits, by resource. */
+  /** In credits, by resource. */
   readonly values: ReadonlyMap<string, number>
-  /** The factory building types, those that use the products of the others first. */
+  /** Those that use the products of the others come first. */
   readonly factoryTypes: readonly string[]
-  /** The building that gives each station constraint, by what a station can lack. */
   readonly remedies: Readonly<Record<StationLack, string | null>>
 }
 
-/** What a station can lack that a building level gives. */
+/** What a building level can give. */
 export type StationLack = 'power' | 'cooling' | 'storage' | 'factory_level'
 
-/**
- * Reads the rules from the catalog.
- *
- * @param catalog The validated catalog.
- * @returns The rules.
- */
 export function gameRules(catalog: GameCatalog): GameRules {
   const constraints = catalog.config.buildings.station_constraints
   const station = stationRulesFromCatalog(catalog)
@@ -59,7 +51,6 @@ export function gameRules(catalog: GameCatalog): GameRules {
   }
 }
 
-/** Orders the factories so that one comes before those that make its inputs. */
 function consumersFirst(blueprints: readonly FactoryBlueprint[]): string[] {
   const depthOf = (buildingType: string, above: ReadonlySet<string>): number => {
     const seen = new Set([...above, buildingType])

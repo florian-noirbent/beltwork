@@ -8,13 +8,10 @@ import { strategyPrompt, strategySystemPrompt } from '../prompts/strategyPrompt.
 import { parseStoredStrategy, parseStrategyAnswer } from './parse.js'
 import { providerJsonSchema, strategyAnswerSchema } from './schema.js'
 
-/** How often the model is asked for the strategy of a session when its answer is of no use. */
 const STRATEGY_ATTEMPTS = 2
 
-/** Where the strategy of a session comes from. */
 type StrategySource = 'model' | 'stored' | 'default'
 
-/** The strategy of a session, and the memory after choosing it. */
 interface ChosenStrategy {
   readonly strategy: BotStrategy
   readonly source: StrategySource
@@ -22,9 +19,8 @@ interface ChosenStrategy {
 }
 
 /**
- * Chooses the strategy of a session: the last valid one the bot stored, or the default of its
- * archetype for a new bot, with the changes that the model answers. Without a valid answer it stays
- * as it is. Without a model the bot plays the default.
+ * Starts from the last valid strategy, or the default for a new bot. Without a valid answer it
+ * stays as it is.
  */
 export async function chooseStrategy(input: {
   readonly context: Omit<PlayContext, 'strategy'>
@@ -87,15 +83,15 @@ const REASONS: Readonly<Record<StrategySource, string>> = {
   default: 'plays the default strategy of its archetype',
 }
 
-/** The journal entry of a rig that reached its asteroid. */
+/** A rig reached its asteroid. */
 const RIG_ARRIVED_EVENT_TYPE = 'station.mining.rig.arrived.v1'
 
-/** An arrival that went well tells a strategy nothing, and there is one for every trip. */
+/** A normal arrival tells a strategy nothing, and there is one for every trip. */
 function isWorthReading(event: JournalEvent): boolean {
   return event.event_type !== RIG_ARRIVED_EVENT_TYPE || event.importance === 'warning'
 }
 
-/** The latest journal entries, the newest first. A failure leaves the prompt without them. */
+/** Newest first. A failure leaves the prompt without them. */
 async function readJournal({
   api,
   rules,

@@ -10,18 +10,11 @@ import {
 import { GAME_CONFIG_FILES, GAME_CONFIG_KEYS, type RawGameConfig } from './files.js'
 import { GameConfigError, type GameConfigIssue } from './issues.js'
 
-/**
- * Node.js loader for the game config. Kept out of the main entry point so that code that only
- * needs schemas and types (the web client, a pure domain package) never imports `node:fs`.
- */
+/** Kept out of the main entry point so that the web client never imports `node:fs`. */
 
 /**
- * The repository's `gameconfig/` directory, resolved from this file's location.
- *
- * Both `src/loader.ts` and the built `dist/loader.js` sit two levels below the package root, which
- * sits at `packages/game-config`, so the path is the same in development and in the API image.
- *
- * @returns Absolute directory path.
+ * `src/loader.ts` and `dist/loader.js` both sit two levels below the package root, so the path
+ * works for both.
  */
 export function defaultGameConfigDir(): string {
   return fileURLToPath(new URL('../../../gameconfig', import.meta.url))
@@ -31,13 +24,6 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/**
- * Reads and JSON-parses every registered config file in a directory.
- *
- * @param dir Directory that holds the files.
- * @returns Parsed files, and one issue per file that is missing, unreadable or not JSON. When
- * `issues` is not empty, the files it names are absent from `raw`.
- */
 export async function readGameConfigFiles(
   dir: string,
 ): Promise<{ raw: Partial<RawGameConfig>; issues: GameConfigIssue[] }> {
@@ -69,18 +55,12 @@ export async function readGameConfigFiles(
   return { raw, issues }
 }
 
-/**
- * Finds JSON files in a directory that no schema in the registry covers.
- *
- * @param dir Directory that holds the config files.
- * @returns One issue per unregistered `.json` file. Empty when the directory cannot be listed.
- */
 export async function findUnregisteredConfigFiles(dir: string): Promise<GameConfigIssue[]> {
   let entries: string[]
   try {
     entries = await readdir(dir)
   } catch {
-    // A missing directory is reported by readGameConfigFiles, once per file.
+    // `readGameConfigFiles` reports a missing directory, once per file.
     return []
   }
   const registered = new Set<string>(GAME_CONFIG_KEYS.map((key) => GAME_CONFIG_FILES[key].fileName))
@@ -98,21 +78,7 @@ function isComplete(raw: Partial<RawGameConfig>): raw is RawGameConfig {
   return GAME_CONFIG_KEYS.every((key) => key in raw)
 }
 
-/**
- * Reads, validates and builds the game catalog from a directory.
- *
- * Every problem is collected before failing: unreadable files, schema errors in every file that
- * could be read, broken cross-file references, and JSON files that have no schema. Reference rules
- * run only when every file was read and passed its schema.
- *
- * Call it once at process start and inject the result. It does not cache: two calls read the
- * files twice.
- *
- * @param dir Directory that holds the config files. Defaults to {@link defaultGameConfigDir}.
- * @param options Optional reference rule override, for tests.
- * @returns The immutable catalog.
- * @throws GameConfigError listing every issue, with the directory in its message.
- */
+/** Collects every problem before failing. It does not cache: call it once at process start. */
 export async function loadGameCatalog(
   dir: string = defaultGameConfigDir(),
   options: ParseGameCatalogOptions = {},

@@ -1,8 +1,6 @@
 /**
- * `@beltwork/game-config`: schemas, types and validation for the files in `gameconfig/`.
- *
- * This entry point has no Node.js dependency. The file loader lives in
- * `@beltwork/game-config/loader`.
+ * The file loader lives in `@beltwork/game-config/loader`, so this entry point has no Node.js
+ * dependency.
  */
 export * from './catalog.js'
 export * from './files.js'

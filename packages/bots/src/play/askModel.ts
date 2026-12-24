@@ -9,37 +9,30 @@ import type {
 } from '../ports.js'
 import { messageOf } from './actions.js'
 
-/** One question to the model, with how to read its answer. */
 interface ModelQuestion<Parsed> {
   readonly purpose: AiCallPurpose
   readonly system: string
   readonly prompt: string
   readonly schema: Readonly<Record<string, unknown>>
-  /** The memory before the call. */
   readonly memory: string
-  /** How often to ask, at most, while the answers are of no use. Once when left out. */
+  /** Once when left out. */
   readonly attempts?: number
-  /** Validates the text, or answers `null` when it is of no use. */
+  /** `null` when the text is of no use. */
   readonly parse: (text: string) => Parsed | null
-  /** The memory after a valid answer. */
   readonly memoryAfter: (parsed: Parsed) => string
 }
 
-/** A valid answer, and the memory after it. */
 interface ModelAnswer<Parsed> {
   readonly parsed: Parsed
   readonly memory: string
 }
 
-/** Asks the model, or answers `null` when there is no valid answer, whatever the cause. */
+/** `null` when there is no valid answer, whatever the cause. */
 export type AskModel = <Parsed>(
   question: ModelQuestion<Parsed>,
 ) => Promise<ModelAnswer<Parsed> | null>
 
-/**
- * The failures after which asking again may help. A timeout would cost as long again, a limit is
- * still there a moment later, and a refusal or an empty budget stays.
- */
+/** A timeout would cost as long again, and a limit is still there a moment later. */
 const WORTH_ASKING_AGAIN: ReadonlySet<AiCallStatus> = new Set([
   'invalid_output',
   'truncated',
@@ -47,8 +40,8 @@ const WORTH_ASKING_AGAIN: ReadonlySet<AiCallStatus> = new Set([
 ])
 
 /**
- * Builds the function through which a session asks its model. It takes each call from the daily
- * budget first, and records every call: the answers, the failures and the calls the budget refused.
+ * Takes each call from the daily budget first and records every call, also those the budget
+ * refused.
  */
 export function modelAsker(ports: {
   readonly model: LanguageModel
