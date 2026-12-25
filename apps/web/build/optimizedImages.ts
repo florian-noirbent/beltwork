@@ -27,6 +27,7 @@ const OUTPUT_WIDTHS: Readonly<Record<string, number>> = {
   'icons/ressources': 256,
   'icons/blueprints': 256,
   'icons/asteroids': 256,
+  'icons/players': 256,
   station: 640,
   'station/platform': 2048,
   page: 1920,

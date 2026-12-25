@@ -25,6 +25,7 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -130,6 +131,13 @@ export const players = pgTable(
      * it and keeps an earlier value. `null` once the summary is acknowledged.
      */
     awaySince: timestamp('away_since', { withTimezone: true }),
+    /**
+     * The commander portrait the player picked on the account page, from 1 to
+     * `COMMANDER_PORTRAIT_COUNT`. `null` until they pick one: the profile then shows the portrait
+     * that a hash of the player id gives (`defaultCommanderPortrait`), so every player, a bot
+     * included, has one from the start.
+     */
+    portrait: smallint('portrait'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -137,6 +145,10 @@ export const players = pgTable(
     uniqueIndex('players_email_unique_idx')
       .on(table.email)
       .where(sql`${table.email} is not null`),
+    check(
+      'players_portrait_range_chk',
+      sql`${table.portrait} is null or ${table.portrait} between 1 and 16`,
+    ),
   ],
 )
 

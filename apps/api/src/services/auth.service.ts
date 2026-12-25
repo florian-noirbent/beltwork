@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { playerIdentities, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { isConnectionRecorded, recordPlayerConnection } from '../infra/player-connections.js'
+import { commanderPortrait } from '../profile/portrait.js'
 import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
 import { isUniqueViolation, throwOnUniqueViolation } from '../utils/postgres-errors.js'
@@ -15,9 +16,56 @@ export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase()
 }
 
-export function buildGuestDisplayName(): string {
-  const suffix = Math.floor(Math.random() * 9000) + 1000
-  return `Calm Prospector ${suffix}`
+const GUEST_NAME_ADJECTIVES = [
+  'Calm',
+  'Quiet',
+  'Steady',
+  'Bright',
+  'Stellar',
+  'Bold',
+  'Keen',
+  'Drifting',
+  'Patient',
+  'Clever',
+] as const
+
+const GUEST_NAME_NOUNS = [
+  'Prospector',
+  'Navigator',
+  'Tinkerer',
+  'Surveyor',
+  'Dockhand',
+  'Miner',
+  'Operator',
+  'Wayfarer',
+  'Mechanist',
+  'Warden',
+] as const
+
+/**
+ * Picks one value of a list.
+ *
+ * @param values The list, not empty.
+ * @param random Source of numbers in [0, 1).
+ * @returns The value.
+ */
+function pickOne<T>(values: readonly T[], random: () => number): T {
+  const index = Math.min(values.length - 1, Math.max(0, Math.floor(random() * values.length)))
+  return values[index]
+}
+
+/**
+ * The name of a new guest, such as "Keen Surveyor 4821": an adjective, a noun and a four-digit
+ * number. The player can change it on the account page.
+ *
+ * @param random Source of numbers in [0, 1); `Math.random` by default.
+ * @returns The name.
+ */
+export function buildGuestDisplayName(random: () => number = Math.random): string {
+  const adjective = pickOne(GUEST_NAME_ADJECTIVES, random)
+  const noun = pickOne(GUEST_NAME_NOUNS, random)
+  const suffix = 1000 + Math.min(8999, Math.floor(random() * 9000))
+  return `${adjective} ${noun} ${suffix}`
 }
 
 /**
@@ -86,6 +134,7 @@ export async function loadAuthProfile(
       display_name: players.displayName,
       auth_type: players.authType,
       email: players.email,
+      portrait: players.portrait,
     })
     .from(players)
     .where(eq(players.id, playerId))
@@ -111,6 +160,7 @@ export async function loadAuthProfile(
     email: player.email ?? '',
     google_linked: Boolean(googleIdentity?.providerUserId),
     google_linked_email: googleIdentity?.email ?? '',
+    portrait: commanderPortrait(player.id, player.portrait),
   }
 }
 

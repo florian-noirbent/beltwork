@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest'
-import { buildTestServer } from '../test/testServer.js'
-import type {
-  ApiErrorResponse,
-  AuthenticatedSessionResponse,
-  SessionBootstrapResponse,
+import {
+  COMMANDER_PORTRAIT_COUNT,
+  type ApiErrorResponse,
+  type AuthenticatedSessionResponse,
+  type SessionBootstrapResponse,
 } from '@beltwork/contracts'
+import { describe, expect, it } from 'vitest'
+import { defaultCommanderPortrait } from '../profile/portrait.js'
+import { buildTestServer } from '../test/testServer.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 
@@ -212,6 +214,47 @@ describe('auth routes', () => {
       })
       expect(secondSaveResponse.statusCode).toBe(409)
       expect(secondSaveResponse.json<ApiErrorResponse>()).toEqual({ error: 'email_already_used' })
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'gives a new guest the portrait of its id, and keeps the portrait the player picks',
+    async () => {
+      await clearTestDatabase()
+      const app = buildTestServer({ checkReadiness: async () => {} })
+
+      const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
+      const cookie = getSessionCookiePair(started.headers['set-cookie'])
+      const { profile } = started.json<AuthenticatedSessionResponse>()
+      expect(profile.portrait).toBe(defaultCommanderPortrait(profile.id))
+
+      const picked = (profile.portrait % COMMANDER_PORTRAIT_COUNT) + 1
+      const saved = await app.inject({
+        method: 'POST',
+        url: '/v1/settings/account',
+        headers: { cookie },
+        payload: { portrait: picked },
+      })
+      expect(saved.statusCode).toBe(200)
+      expect(saved.json<AuthenticatedSessionResponse>().profile.portrait).toBe(picked)
+
+      const bootstrap = await app.inject({
+        method: 'GET',
+        url: '/v1/session/bootstrap',
+        headers: { cookie },
+      })
+      expect(bootstrap.json<AuthenticatedSessionResponse>().profile.portrait).toBe(picked)
+
+      for (const portrait of [0, COMMANDER_PORTRAIT_COUNT + 1]) {
+        const refused = await app.inject({
+          method: 'POST',
+          url: '/v1/settings/account',
+          headers: { cookie },
+          payload: { portrait },
+        })
+        expect(refused.statusCode).toBe(400)
+        expect(refused.json<ApiErrorResponse>().error).toBe('invalid_payload')
+      }
     },
   )
 

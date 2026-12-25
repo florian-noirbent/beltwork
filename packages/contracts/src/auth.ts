@@ -14,7 +14,15 @@ const authTypeSchema = z.enum(['guest', 'local', 'google'])
 
 export type AuthType = z.infer<typeof authTypeSchema>
 
-/** Both emails are empty strings, not `null`, when absent. */
+/** How many commander portraits a player can pick from, numbered from 1. */
+export const COMMANDER_PORTRAIT_COUNT = 16
+
+export const commanderPortraitSchema = z.int().min(1).max(COMMANDER_PORTRAIT_COUNT)
+
+/**
+ * Both emails are empty strings, not `null`, when absent. `portrait` is the one the player picked,
+ * else the one a hash of their id gives.
+ */
 export const authProfileSchema = z.strictObject({
   id: entityIdSchema,
   display_name: z.string(),
@@ -22,6 +30,7 @@ export const authProfileSchema = z.strictObject({
   email: z.string(),
   google_linked: z.boolean(),
   google_linked_email: z.string(),
+  portrait: commanderPortraitSchema,
 })
 
 export type AuthProfile = z.infer<typeof authProfileSchema>
@@ -71,6 +80,7 @@ export const accountSettingsRequestSchema = z.object({
   display_name: z.string().trim().min(1).max(100).optional(),
   email: z.string().trim().email().optional(),
   password: newPasswordSchema.optional(),
+  portrait: commanderPortraitSchema.optional(),
 })
 
 export type AccountSettingsRequest = z.infer<typeof accountSettingsRequestSchema>

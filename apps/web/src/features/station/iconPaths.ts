@@ -21,6 +21,7 @@ const iconFamilyFolders = {
   station: 'stations',
   hub: 'hubs',
   cycler: 'cyclers',
+  portrait: 'players',
 } as const
 
 export type IconFamily = keyof typeof iconFamilyFolders
@@ -73,6 +74,17 @@ export const iconFallbackPaths: Readonly<Record<IconFamily, string>> = {
   // fails to load, so these fallbacks only serve an `<img>`.
   hub: getIconPath('station', 'default_station'),
   cycler: getIconPath('station', 'default_station'),
+  portrait: getIconPath('portrait', 'player_commander_v1'),
+}
+
+/**
+ * @param portrait A commander portrait, from 1 to `COMMANDER_PORTRAIT_COUNT` (the profile's
+ *   `portrait`).
+ * @returns Its image, such as `/img/icons/players/player_commander_v7.webp` (entry
+ *   `player_commander` of `gameconfig/game_assets.json`).
+ */
+export function getCommanderPortraitPath(portrait: number): string {
+  return getIconPath('portrait', `player_commander_v${String(portrait)}`)
 }
 
 /**

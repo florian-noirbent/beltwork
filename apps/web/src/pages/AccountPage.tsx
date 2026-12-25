@@ -1,25 +1,39 @@
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@beltwork/contracts'
+import {
+  COMMANDER_PORTRAIT_COUNT,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from '@beltwork/contracts'
 import { useCallback, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { apiErrorCodeOf } from '../api/errors'
+import { CommanderPortrait } from '../components/station/CommanderPortrait'
+import { UiIcon } from '../components/icons/UiIcon'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
 import { useAuthSession } from '../features/auth/useAuthSession'
 import { WalletLedger } from './account/WalletLedger'
 import {
   stationButtonClassName,
   stationFieldClassName,
+  stationSecondaryButtonClassName,
   stationLabelClassName,
   stationSectionTitleClassName,
   stationSectionWrapperClassName,
 } from './styles'
 
+/** The portraits a player can pick, from 1 to `COMMANDER_PORTRAIT_COUNT`. */
+const PORTRAITS = Array.from({ length: COMMANDER_PORTRAIT_COUNT }, (_, index) => index + 1)
+
 export function AccountPage() {
+  const navigate = useNavigate()
   const {
+    disconnect,
     linkCurrentAccountWithGoogle,
     profile,
     saveSettings,
     setSettingsDisplayName,
     setSettingsEmail,
     setSettingsPassword,
+    setSettingsPortrait,
     settingsForm,
   } = useAuthSession()
   const [googleMessage, setGoogleMessage] = useState<string | null>(null)
@@ -41,6 +55,12 @@ export function AccountPage() {
     [linkCurrentAccountWithGoogle],
   )
 
+  const handleDisconnect = useCallback(async () => {
+    if (await disconnect()) {
+      navigate('/login')
+    }
+  }, [disconnect, navigate])
+
   const handleGoogleLinkError = useCallback((message: string) => {
     if (message === 'missing_google_client_id') {
       return
@@ -53,8 +73,40 @@ export function AccountPage() {
     <div className="grid min-h-0 content-start gap-4 overflow-y-auto pb-4">
       <section aria-label="Account settings page" className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>Account settings</h2>
-        <p>Set email, password, and display name.</p>
+        <p>Set your commander portrait, display name, email and password.</p>
         <form onSubmit={saveSettings} className="grid gap-2">
+          <fieldset className="m-0 grid gap-2 border-0 p-0">
+            <legend className={`${stationLabelClassName} mb-2`}>Commander portrait</legend>
+            <div className="flex items-center gap-4">
+              <CommanderPortrait
+                portrait={settingsForm.portrait}
+                className="size-24 shrink-0 rounded-2xl ring-1 ring-sky-300/30"
+              />
+              <div className="grid w-fit grid-cols-8 gap-1.5 max-[740px]:grid-cols-4">
+                {PORTRAITS.map((portrait) => (
+                  <label
+                    key={portrait}
+                    className="group relative cursor-pointer rounded-xl focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-sky-300"
+                  >
+                    <input
+                      type="radio"
+                      name="settings-portrait"
+                      value={portrait}
+                      checked={settingsForm.portrait === portrait}
+                      onChange={() => setSettingsPortrait(portrait)}
+                      className="peer sr-only"
+                    />
+                    <span className="sr-only">Portrait {portrait}</span>
+                    <CommanderPortrait
+                      portrait={portrait}
+                      className="size-14 rounded-xl opacity-70 ring-1 ring-slate-300/15 transition duration-200 ease-out group-hover:opacity-100 group-hover:ring-slate-200/40 peer-checked:opacity-100 peer-checked:ring-2 peer-checked:ring-sky-300"
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          </fieldset>
+
           <label htmlFor="settings-display-name" className={stationLabelClassName}>
             Display name
           </label>
@@ -123,6 +175,22 @@ export function AccountPage() {
         </div>
       </section>
       <WalletLedger />
+      <section aria-label="Session" className={stationSectionWrapperClassName}>
+        <h2 className={stationSectionTitleClassName}>Session</h2>
+        <p>
+          {profile.authType === 'guest'
+            ? 'Disconnecting a guest session deletes its progress. Save an email and a password first to keep it.'
+            : 'Sign out of Beltwork on this device.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => void handleDisconnect()}
+          className={`${stationSecondaryButtonClassName} flex w-fit items-center gap-2 hover:border-rose-300/40 hover:text-rose-200`}
+        >
+          <UiIcon name="power" />
+          Disconnect
+        </button>
+      </section>
     </div>
   )
 }

@@ -41,6 +41,8 @@ describe('Login page', () => {
   let catalogFailuresLeft = 0
   /** `null` for a station without one. */
   let tradeDockLevel: number | null = null
+  /** The `next_change_at` of the next station snapshot only, so the shell reloads once then. */
+  let nextChangeAtOnce: string | null = null
 
   const returnedEvent = buildJournalEvent({
     id: fixtureId(501),
@@ -110,11 +112,14 @@ describe('Login page', () => {
     }
 
     if (pathname.endsWith('/v1/station') && method === 'GET') {
+      const nextChangeAt = nextChangeAtOnce
+      nextChangeAtOnce = null
       return routeResponse(
         apiRoutes.station.getStation,
         200,
         buildStationSnapshotResponse({
           inventory: stationInventory,
+          next_change_at: nextChangeAt,
           ...(tradeDockLevel === null
             ? {}
             : {
@@ -198,6 +203,7 @@ describe('Login page', () => {
   beforeEach(() => {
     sessionExists = false
     journalCallCount = 0
+    nextChangeAtOnce = null
     bootstrapBody = null
     catalogFailuresLeft = 0
     tradeDockLevel = null
@@ -258,7 +264,11 @@ describe('Login page', () => {
     expect(screen.getByRole('link', { name: /journal/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /map/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /market/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /account settings/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^account settings$/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^commander profile: /i })).toHaveAttribute(
+      'href',
+      '/account',
+    )
   })
 
   it('shows station not found for removed station sections', async () => {
@@ -422,11 +432,11 @@ describe('Login page', () => {
     expect(window.location.pathname).toBe('/login')
   })
 
-  it('warns and disconnects guest on logout', async () => {
+  it('warns and disconnects guest on logout, from the account page', async () => {
     sessionExists = true
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
 
-    renderAppAt('/station')
+    renderAppAt('/account')
 
     fireEvent.click(await screen.findByRole('button', { name: /disconnect/i }))
 
@@ -462,13 +472,12 @@ describe('Login page', () => {
     expect(menuButton).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('refreshes the shell, shows a completion banner, and keeps it visible across authenticated pages', async () => {
+  it('reloads the shell when an event falls due, shows its completion banner, and keeps it visible across authenticated pages', async () => {
     sessionExists = true
+    nextChangeAtOnce = new Date(Date.now() + 50).toISOString()
     renderAppAt('/account')
 
     expect(await screen.findByRole('heading', { name: /account settings/i })).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: /refresh station/i }))
 
     expect(await screen.findByText(/storage upgraded to level 3!/i)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: /journal/i }))

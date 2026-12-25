@@ -319,7 +319,9 @@ Files:
   only then (section 11.2)
 - `iconPaths.ts`: icon path conventions: the folder of each icon family under
   `/assets/icons` (`getIconPath(family, iconId)`), the fallback icon of each family, and the
-  asteroid, station, hub and cycler icons, which are not in the catalog. A hub's icon depends on
+  asteroid, station, hub and cycler icons and the commander portraits
+  (`getCommanderPortraitPath(portrait)`, `players/player_commander_v<n>.png`), which are not in the
+  catalog. A hub's icon depends on
   its operator (`getHubIconPath(operator)`, `hubs/hub_mars.png` and `hubs/hub_moon.png`, entries of
   `gameconfig/game_assets.json`); while it is missing, the map draws the hub as a disk in its
   operator's colour, and an `<img>` falls back to the station icon. The week's cycler is drawn as

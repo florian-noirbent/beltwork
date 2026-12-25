@@ -1,0 +1,2 @@
+ALTER TABLE "players" ADD COLUMN "portrait" smallint;--> statement-breakpoint
+ALTER TABLE "players" ADD CONSTRAINT "players_portrait_range_chk" CHECK ("players"."portrait" is null or "players"."portrait" between 1 and 16);

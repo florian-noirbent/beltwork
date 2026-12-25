@@ -64,7 +64,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('bot accounts', () => {
       return (await createBot(services, config, seededRandom(seed))).displayName
     }
 
-    expect(await named(1000, 1)).toMatch(/^Calm Prospector \d{4}$/)
+    expect(await named(1000, 1)).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ \d{4}$/)
     const first = await named(0, 9)
     await db.update(players).set({ displayName: first.toUpperCase() })
     // The same random numbers draw the same name first, which is now taken.
