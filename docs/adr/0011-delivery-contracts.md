@@ -251,6 +251,10 @@ sections 14 to 18 keep the values at the date of this record: read their prices 
 lower than today's, and the Trade Dock at level 3 of section 14 as a dock at the gate. The reasons
 are in `gameconfig/README.md`.
 
+**Note of 2026-12-24 on the budgets.** The economy harness plays the bots of the live game since
+this date, and the owner chose to lower the base budgets to what they deliver: 2,300,000 credits
+for `station_parts` and 2,700,000 for `rig_kits` (`gameconfig/README.md`, "Final balance pass").
+
 **Note of 2026-12-16 on the final values.** The final balance pass (`P8-08`) changed the base
 budgets to 5,000,000 credits for `station_parts` and 3,100,000 for `rig_kits`, the same sum, so
 that the bots of the harness are paid the same multiple of the reference value for both. It kept

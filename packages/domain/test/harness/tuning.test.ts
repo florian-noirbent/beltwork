@@ -6,9 +6,9 @@ import { runEconomy } from './run.js'
 
 /**
  * What only a run of the economy harness can measure about the contract budgets, on the
- * repository's config. The budgets were tuned with scripted bots that supplied more units than the
- * live bots the harness now plays, which miss the target. This file states the miss until the
- * budgets are tuned again.
+ * repository's config. The budgets are tuned to the live bots the harness plays: over 12 weeks
+ * station parts pay 0.97 times their reference value with 10 players and 1.25 with 14, rig kits
+ * 1.01 and 1.22. Any change to the bots moves these by a few hundredths.
  */
 
 /** Long enough for the rewards to leave their seeds. */
@@ -20,6 +20,11 @@ const PLAYER_COUNTS = [10, 14] as const
  * same for every template within this factor, so that no template is the better one to make.
  */
 const MAX_SETTLE_MULTIPLE_RATIO = 1.1
+/** Tuned with scripted bots that supplied more units than the live bots. */
+const BUDGETS_OF_THE_PASS: Readonly<Record<string, number>> = {
+  station_parts: 5_000_000,
+  rig_kits: 3_100_000,
+}
 
 const catalog = await loadGameCatalog()
 const config = catalog.config
@@ -81,16 +86,14 @@ describe('the contract budgets in the harness', () => {
     }
   }, 120_000)
 
-  it('keeps every reward inside its price range with 10 players, and not with 14', () => {
-    // A template whose reward stays at a limit of its range has the wrong budget. With 14 players
-    // the bots deliver too few units for the budgets.
-    expect(reports.get(10)?.weeksAtLimit.size).toBeGreaterThan(0)
-    for (const [resourceId, weeks] of reports.get(10)?.weeksAtLimit ?? []) {
-      expect(weeks, resourceId).toBe(0)
+  it('keeps every reward inside its price range', () => {
+    // A template whose reward stays at a limit of its range has the wrong budget.
+    for (const players of PLAYER_COUNTS) {
+      expect(reports.get(players)?.weeksAtLimit.size).toBeGreaterThan(0)
+      for (const [resourceId, weeks] of reports.get(players)?.weeksAtLimit ?? []) {
+        expect(weeks, `${resourceId} with ${players}`).toBe(0)
+      }
     }
-    expect(reports.get(14)?.weeksAtLimit.get('station_parts')).toBeGreaterThan(
-      reports.get(14)?.weeksAtLimit.get('rig_kits') ?? Infinity,
-    )
   })
 
   it('pays every template more when more players are counted', () => {
@@ -102,13 +105,33 @@ describe('the contract budgets in the harness', () => {
     }
   })
 
-  it('misses the target of one multiple for every template: station parts pay more', () => {
-    // When the budgets are tuned to the live bots, this test fails: assert the target then.
-    expect(multipleRatio(multiples.get(10) ?? new Map())).toBeGreaterThan(MAX_SETTLE_MULTIPLE_RATIO)
+  it('pays every template the same multiple of its reference value, within a factor of 1.1', () => {
     for (const [players, byResource] of multiples) {
-      expect(byResource.get('station_parts'), String(players)).toBeGreaterThan(
-        byResource.get('rig_kits') ?? Infinity,
+      expect(multipleRatio(byResource), String(players)).toBeLessThanOrEqual(
+        MAX_SETTLE_MULTIPLE_RATIO,
       )
     }
   })
+
+  it('misses that target with the budgets of the final balance pass: station parts pay more', async () => {
+    const before: HarnessConfig = {
+      ...config,
+      contracts: {
+        ...config.contracts,
+        issuers: config.contracts.issuers.map((issuer) => ({
+          ...issuer,
+          templates: issuer.templates.map((template) => ({
+            ...template,
+            base_budget_credits:
+              BUDGETS_OF_THE_PASS[template.resource_id] ?? template.base_budget_credits,
+          })),
+        })),
+      },
+    }
+
+    const byResource = settleMultiples(before, await reportOf(before, 10))
+
+    expect(multipleRatio(byResource)).toBeGreaterThan(MAX_SETTLE_MULTIPLE_RATIO)
+    expect(byResource.get('station_parts')).toBeGreaterThan(byResource.get('rig_kits') ?? Infinity)
+  }, 60_000)
 })

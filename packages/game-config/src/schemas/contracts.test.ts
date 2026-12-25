@@ -296,9 +296,9 @@ describe('cyclerPathExtremes', () => {
 })
 
 describe('weeklyBudgetPerDailyActivePlayer', () => {
-  it('adds up every base_budget_credits: 8,100,000 credits with the values of the balancing pass', () => {
+  it('adds up every base_budget_credits: 5,000,000 credits with the values of the repository', () => {
     const config = contractsConfigSchema.parse(realContracts())
-    expect(weeklyBudgetPerDailyActivePlayer(config)).toBe(8_100_000)
+    expect(weeklyBudgetPerDailyActivePlayer(config)).toBe(5_000_000)
   })
 
   it('counts every template of every issuer', () => {
