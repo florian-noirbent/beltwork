@@ -893,14 +893,15 @@ fresh load. The world chat uses it (section 7.12).
 
 `LandingPage` presents the game at `/`. It needs no session and requests nothing from the API until
 a press of **Start now** (`pages/landing/useStartNow.ts` keeps a second press from creating a second
-guest and reports a failure). It uses the game's own art and renderers
-instead of screenshots:
+guest and reports a failure). It uses the game's own art and renderers wherever it can:
 
 - `LandingHero` draws an example station with the renderers of the station page, at three stages
   (`showcaseStation.ts`). The canvas covers the whole section, and `useStageView` fits the station to
   the place the layout gives it
 - `ProductionChain` shows the goods from ore to advanced goods (`productionChain.ts`)
 - `BeltShowcase` shows a small example of the map (`showcaseBelt.ts`)
+- `Screenshots` shows three pictures of the game, one on a desktop and two on a phone. They do not
+  follow the game: after a visible change, replace the PNGs of `public/assets/landing`
 
 A visitor has no catalog, so the names, recipes and buildings are written in these modules, and their
 tests compare them with `gameconfig/`. The canvases stop while they are off screen
@@ -1683,7 +1684,8 @@ The art is delivered as WebP copies: `build/optimizedImages.ts`, a Vite plugin, 
 each source PNG of `public/assets` into `public/img` (git-ignored) before the dev server or a build
 starts, at the width each family is drawn (512 pixels for buildings, 256 for the other icons, 1024 for the
 Aldrin Cycler of the landing page, 640
-for the station's elements, 2048 for its platform, 1920 for page art). The client loads only those copies (`features/station/iconPaths.ts`); the
+for the station's elements, 2048 for its platform, 1920 for page art, 720 and 2560 for the
+screenshots of the landing page). The client loads only those copies (`features/station/iconPaths.ts`); the
 1024 pixel PNGs stay in Git LFS as the sources. A copy is written again only when its source is
 newer, and a source that is not a PNG (an LFS pointer) is skipped with a warning.
 
