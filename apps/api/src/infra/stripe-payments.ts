@@ -7,6 +7,8 @@ import {
   type OpenedCheckout,
   type PaymentEvent,
   type PaymentProvider,
+  type SubscriptionState,
+  type SubscriptionStatus,
 } from '../application/ports/payments.js'
 import type { Env } from '../env-schema.js'
 
@@ -14,6 +16,9 @@ import type { Env } from '../env-schema.js'
 const REQUEST_TIMEOUT_MS = 10_000
 
 const MAX_NETWORK_RETRIES = 2
+
+/** On a subscription, the purchase whose checkout opened it. */
+const PURCHASE_METADATA_KEY = 'beltwork_purchase_id'
 
 type StripePaymentsOptions = {
   secretKey: string
@@ -43,7 +48,12 @@ export class StripePayments implements PaymentProvider {
   async createCheckout(order: CheckoutOrder): Promise<OpenedCheckout> {
     const session = await this.stripe.checkout.sessions.create(
       {
-        mode: 'payment',
+        ...(order.billing === 'monthly'
+          ? {
+              mode: 'subscription',
+              subscription_data: { metadata: { [PURCHASE_METADATA_KEY]: order.purchaseId } },
+            }
+          : { mode: 'payment' }),
         ui_mode: 'embedded_page',
         // Leaves out the payment methods that send the player to another site.
         redirect_on_completion: 'never',
@@ -64,6 +74,43 @@ export class StripePayments implements PaymentProvider {
     return toCheckoutState(await this.stripe.checkout.sessions.retrieve(checkoutSessionId))
   }
 
+  /**
+   * The period comes from the last paid invoice: that of the subscription itself moves on at the
+   * renewal, before the charge.
+   */
+  async readSubscription(subscriptionId: string): Promise<SubscriptionState> {
+    const subscription = await this.stripe.subscriptions.retrieve(subscriptionId)
+    const { data } = await this.stripe.invoices.list({
+      subscription: subscriptionId,
+      status: 'paid',
+      limit: 1,
+    })
+    const invoice = data.at(0)
+    const payment = invoice === undefined ? null : await this.readInvoicePayment(invoice.id)
+    return {
+      subscriptionId,
+      purchaseId: subscription.metadata[PURCHASE_METADATA_KEY] ?? null,
+      customerId: idOf(subscription.customer),
+      status: subscriptionStatus(subscription),
+      paidUntil: invoice === undefined || payment?.isRefunded === true ? null : periodEnd(invoice),
+      paymentId: payment?.id ?? null,
+    }
+  }
+
+  async stopRenewal(subscriptionId: string): Promise<void> {
+    await this.stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: true })
+  }
+
+  async endSubscription(subscriptionId: string): Promise<void> {
+    try {
+      await this.stripe.subscriptions.cancel(subscriptionId)
+    } catch (error) {
+      if (!(error instanceof Stripe.errors.StripeError) || error.code !== 'resource_missing') {
+        throw error
+      }
+    }
+  }
+
   readEvent(rawBody: Buffer, signature: string): PaymentEvent | null {
     let event: Stripe.Event
     try {
@@ -78,6 +125,17 @@ export class StripePayments implements PaymentProvider {
         return { kind: 'checkout', ...toCheckoutState(event.data.object) }
       case 'checkout.session.async_payment_failed':
         return { kind: 'checkout', ...toCheckoutState(event.data.object), status: 'failed' }
+      case 'customer.subscription.created':
+      case 'customer.subscription.updated':
+      case 'customer.subscription.deleted':
+        return { kind: 'subscription', subscriptionId: event.data.object.id }
+      case 'invoice.paid':
+      case 'invoice.payment_failed': {
+        const subscription = event.data.object.parent?.subscription_details?.subscription
+        return subscription === undefined
+          ? null
+          : { kind: 'subscription', subscriptionId: idOf(subscription) }
+      }
       case 'charge.refunded': {
         const { payment_intent: payment, refunded } = event.data.object
         return refunded && payment !== null ? { kind: 'refund', paymentId: idOf(payment) } : null
@@ -87,13 +145,34 @@ export class StripePayments implements PaymentProvider {
     }
   }
 
+  /** `null` for an invoice settled without a payment, such as a free one. */
+  private async readInvoicePayment(
+    invoiceId: string,
+  ): Promise<{ id: string; isRefunded: boolean } | null> {
+    const { data } = await this.stripe.invoicePayments.list({
+      invoice: invoiceId,
+      status: 'paid',
+      limit: 1,
+      expand: ['data.payment.payment_intent.latest_charge'],
+    })
+    const intent = data.at(0)?.payment.payment_intent
+    if (intent === undefined || typeof intent === 'string') {
+      return null
+    }
+    const { latest_charge: charge } = intent
+    return {
+      id: intent.id,
+      isRefunded: charge !== null && typeof charge !== 'string' && charge.refunded,
+    }
+  }
+
   /** The player saw the price of the config, so another one in Stripe sells nothing. */
   private async findPriceId(order: CheckoutOrder): Promise<string> {
-    const { data } = await this.stripe.prices.list({ lookup_keys: [order.dealId], active: true })
+    const { data } = await this.stripe.prices.list({ lookup_keys: [order.productId], active: true })
     const price = data[0]
     if (price?.unit_amount !== order.amountCents || price.currency !== order.currency) {
       throw new Error(
-        `the Stripe price of ${order.dealId} is missing or differs from shop.json: run stripe:products`,
+        `the Stripe price of ${order.productId} is missing or differs from shop.json: run stripe:products`,
       )
     }
     return price.id
@@ -109,7 +188,27 @@ function toCheckoutState(session: Stripe.Checkout.Session): CheckoutState {
     checkoutSessionId: session.id,
     status: checkoutStatus(session),
     paymentId: session.payment_intent === null ? null : idOf(session.payment_intent),
+    subscriptionId: session.subscription === null ? null : idOf(session.subscription),
   }
+}
+
+function subscriptionStatus(subscription: Stripe.Subscription): SubscriptionStatus {
+  switch (subscription.status) {
+    case 'canceled':
+    case 'incomplete_expired':
+      return 'ended'
+    case 'active':
+    case 'trialing':
+      return subscription.cancel_at_period_end || subscription.cancel_at !== null
+        ? 'cancelled'
+        : 'active'
+    default:
+      return 'past_due'
+  }
+}
+
+function periodEnd(invoice: Stripe.Invoice): Date {
+  return new Date(Math.max(...invoice.lines.data.map((line) => line.period.end)) * 1000)
 }
 
 function checkoutStatus(session: Stripe.Checkout.Session): CheckoutStatus {

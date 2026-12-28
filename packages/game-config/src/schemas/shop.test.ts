@@ -21,4 +21,11 @@ describe('shopConfigSchema', () => {
       messagesAfter((shop) => setAt(shop, ['deals', 0, 'contents'], { credits: 0, resources: [] })),
     ).toEqual(['must hold credits or resources'])
   })
+
+  it.each(['build_speed_multiplier', 'ship_speed_multiplier'])(
+    'refuses a %s that slows a VIP station down',
+    (key) => {
+      expect(messagesAfter((shop) => setAt(shop, ['vip', key], 0.9))).toHaveLength(1)
+    },
+  )
 })

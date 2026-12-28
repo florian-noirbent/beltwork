@@ -1310,9 +1310,10 @@ export const purchases = pgTable(
   {
     id: uuid('id').defaultRandom().primaryKey(),
     playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
-    dealId: text('deal_id').notNull(),
+    /** Of a deal or of the VIP subscription, whose contents are empty. */
+    productId: text('product_id').notNull(),
     /** The name, contents and price at checkout, so a later config change alters no order. */
-    dealName: text('deal_name').notNull(),
+    productName: text('product_name').notNull(),
     credits: bigint('credits', { mode: 'number' }).notNull(),
     resources: jsonb('resources').$type<{ resource_key: string; amount: number }[]>().notNull(),
     amountCents: integer('amount_cents').notNull(),
@@ -1331,9 +1332,9 @@ export const purchases = pgTable(
     paidAt: timestamp('paid_at', { withTimezone: true }),
   },
   (table) => [
-    index('purchases_player_idx').on(table.playerId, table.dealId),
+    index('purchases_player_idx').on(table.playerId, table.productId),
     uniqueIndex('purchases_unfinished_unique_idx')
-      .on(table.playerId, table.dealId)
+      .on(table.playerId, table.productId)
       .where(sql`${table.status} in ('open', 'processing')`),
     uniqueIndex('purchases_checkout_session_unique_idx').on(table.checkoutSessionId),
     index('purchases_payment_idx').on(table.paymentId),
@@ -1343,5 +1344,47 @@ export const purchases = pgTable(
       'purchases_paid_at_status_chk',
       sql`(${table.paidAt} is not null) = (${table.status} in ('paid', 'refunded'))`,
     ),
+  ],
+)
+
+/** `past_due`: a renewal was not paid, and the provider still tries. `cancelled`: it will not renew. */
+export const vipSubscriptionStatusEnum = pgEnum('vip_subscription_status', [
+  'active',
+  'past_due',
+  'cancelled',
+  'ended',
+])
+
+/**
+ * The VIP subscriptions as the payment provider last reported them (ADR-0016). A subscription is a
+ * record of payments, so it outlives its player.
+ */
+export const vipSubscriptions = pgTable(
+  'vip_subscriptions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
+    /** The checkout that opened it. */
+    purchaseId: uuid('purchase_id')
+      .references(() => purchases.id)
+      .notNull(),
+    /** The provider's ids. */
+    subscriptionId: text('subscription_id').notNull(),
+    customerId: text('customer_id'),
+    /** Of the last paid period, which a refund names. */
+    paymentId: text('payment_id'),
+    status: vipSubscriptionStatusEnum('status').notNull(),
+    /** The end of the last paid period, or `null` when it was refunded or never paid. */
+    paidUntil: timestamp('paid_until', { withTimezone: true }),
+    /** Rises with every write, so an answer read before another one was stored is not. */
+    revision: integer('revision').default(1).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('vip_subscriptions_player_idx').on(table.playerId, table.createdAt),
+    uniqueIndex('vip_subscriptions_purchase_unique_idx').on(table.purchaseId),
+    uniqueIndex('vip_subscriptions_subscription_unique_idx').on(table.subscriptionId),
+    index('vip_subscriptions_payment_idx').on(table.paymentId),
   ],
 )

@@ -12,6 +12,7 @@ import {
 import { toFactoryJournalRecord } from './factory-journal-records.js'
 import { toMiningJournalRecord } from './mining-journal-records.js'
 import type { StationJournalRecord } from './ports/station-journal.js'
+import { vipEndedRecord } from './vip-journal.js'
 
 /**
  * Turns an entry of the station simulation into the row the player reads. A hub that left the
@@ -97,13 +98,7 @@ export function toStationJournalRecord(
         metadata: { trip_id: entry.tripId, contract_week_id: entry.contractWeekId },
       }
     case 'vip_ended':
-      return {
-        eventType: 'station.vip.ended.v1',
-        importance: 'important',
-        description: 'Your VIP time is over.',
-        occurredAt: entry.occurredAt,
-        metadata: {},
-      }
+      return vipEndedRecord(entry.occurredAt)
     case 'mining_rig_arrived':
     case 'mining_rig_returned':
       return toMiningJournalRecord(entry, catalog)

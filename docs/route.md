@@ -559,7 +559,8 @@ Notes:
 - `mining_rig` is the rig the docks send out, from the docks in `gameconfig/buildings.json`:
   `cargo_units`, the units it carries at most at the docks' level (their `rig_cargo_units` stat, `250`
   at level 2), and `move_speed_units_per_min`, its flight speed in map units per minute, from
-  `operational_rules.rig`. `null` without mining
+  `operational_rules.rig`, times `ship_speed_multiplier` of `gameconfig/shop.json` while the station
+  is VIP. `null` without mining
   docks or while they are under construction. With the rate above, the position of the station
   and an asteroid of `GET /v1/map`, a client previews a launch with `previewMiningTrip` of
   `@beltwork/domain`, which gives what the launch reserves and how long the trip takes (roadmap
@@ -899,7 +900,8 @@ Query parameters, all optional and each given at most once:
   `station.factory.first_cycle.finished.v1`, `station.factory.batch.finished.v1`,
   `station.factory.blocked.v1`,
   `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1`,
-  `station.constraint.supply.v1` and `station.relocated.v1`. Any other value answers
+  `station.constraint.supply.v1`, `shop.purchase.received.v1`, `station.vip.started.v1`,
+  `station.vip.ended.v1` and `station.relocated.v1`. Any other value answers
   `400 invalid_payload`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
   `400 invalid_payload` with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid journal cursor" }`.
@@ -947,6 +949,10 @@ since the first warning.`
 A station that was hidden for inactivity and could not keep its place when its player came back
 writes one `station.relocated.v1` entry (`warning`), such as `The station moved 120 units during your
 long absence: its old place was no longer available.`
+
+The store writes `important` entries: `shop.purchase.received.v1` when the contents of a deal reach the
+station, `station.vip.started.v1` when VIP starts and `station.vip.ended.v1` when it ends. A renewal
+writes none.
 
 ### "While you were away" Summary
 
@@ -1106,7 +1112,7 @@ as in a quote). Each hub (`hubSchema`) has:
 - `distance_units`: the straight-line distance from the player's station, in map units, or `null`
   when the player has no station;
 - `leg_duration_ms`: how long one leg of a trip from the player's station to the hub lasts at the
-  speed of the Trade Dock's freighter (the return leg lasts as long), the `leg_duration_ms` a quote
+  speed of the Trade Dock's freighter, VIP included (the return leg lasts as long), the `leg_duration_ms` a quote
   for the hub answers, or `null` when the player has no station;
 - `commodities`: the commodities the hub trades, in the order of the config. A commodity is listed
   once the world bootstrap has stored it; one that the config no longer lists is not shown.
@@ -1435,7 +1441,7 @@ The answer (`contractsResponseSchema`) has:
   to the exit at `closes_at` in a straight line at constant speed;
 - `station`, for the current week and a player with a station, else `null`: `position`, where
   the station is on the map, `freighter_speed_units_per_min`, the speed of the Trade Dock's
-  freighter (one speed at every level), from which a client computes a delivery trip at any
+  freighter (one speed at every level, and a higher one while the station is VIP), from which a client computes a delivery trip at any
   instant of the week with `meetCycler` of `@beltwork/domain`, as the quote does, `last_delivery_at`,
   the latest commit instant at which a freighter from the station still meets the cycler before
   `closes_at` (`null` when no instant of the week is early enough), and `closest_approach_at`, the
@@ -1656,6 +1662,44 @@ chat_too_fast`. It takes no `Idempotency-Key`: a post whose answer was lost may 
 Each post sends the message in a `chat` event to every live update stream (section 1.15). Messages
 are deleted after `CHAT_MESSAGE_RETENTION_DAYS` (default 30).
 
+## 1.17 Store
+
+Contracts: `apiRoutes.shop` (`packages/contracts/src/shop.ts`). The store sells the deals and the VIP
+subscription of `gameconfig/shop.json` for real money, through Stripe.
+
+| Method | Path                              | Contract            | Purpose                                                           | Input schemas                       | 200 body                     | Errors                                                                                                                                  |
+| ------ | --------------------------------- | ------------------- | ----------------------------------------------------------------- | ----------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/shop`                        | `getShop`           | The deals the player can buy, and their VIP subscription.         | -                                   | `shopResponseSchema`         | `401 unauthorized`                                                                                                                      |
+| `POST` | `/v1/shop/deals/:dealId/show`     | `showDeal`          | Record that the player sees a deal, which starts its time limit.  | params `dealParamsSchema`           | `shopDealSchema`             | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available`, `429 rate_limited`                                                 |
+| `POST` | `/v1/shop/deals/:dealId/checkout` | `createCheckout`    | Open a checkout for a deal, or return the open one.               | params `dealParamsSchema`           | `shopCheckoutResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required`, `429 rate_limited`, `503 payments_unavailable` |
+| `POST` | `/v1/shop/vip/checkout`           | `createVipCheckout` | Open a checkout for the VIP subscription, or return the open one. | -                                   | `shopCheckoutResponseSchema` | `401 unauthorized`, `409 deal_not_available \| account_required \| vip_already_active`, `429 rate_limited`, `503 payments_unavailable`  |
+| `POST` | `/v1/shop/vip/cancel`             | `cancelVip`         | Stop the renewal of the VIP subscription.                         | -                                   | `shopVipSchema`              | `401 unauthorized`, `409 vip_not_active`, `429 rate_limited`, `503 payments_unavailable`                                                |
+| `POST` | `/v1/shop/webhook/stripe`         | `stripeWebhook`     | Receive the signed events of Stripe.                              | raw body, `Stripe-Signature` header | `{ "received": true }`       | `400 invalid_webhook_signature`, `429 rate_limited`, `503 payments_unavailable`                                                         |
+
+`GET /v1/shop` never calls Stripe. Its `vip` has the name, description and price of the
+subscription, `status` and `paid_until`:
+
+- `none`: the player can subscribe. `paid_until` is `null`;
+- `active`: the subscription renews at `paid_until`. When `paid_until` is `null` or in the past, the
+  last payment failed or was refunded, or a renewal is about to be charged;
+- `cancelled`: VIP runs until `paid_until` and does not renew.
+
+`vip` is `null` while the store is off, unless the player still has a subscription, which they can
+cancel then too.
+
+A checkout answers a `client_secret`, with which the browser shows Stripe's payment form. The
+subscription starts when Stripe's event arrives, not when the form closes. A checkout answers
+`vip_already_active` while the player has VIP time, a cancelled subscription included. A
+subscription that gives no VIP any more, because its payment failed or was refunded, ends at Stripe
+before a new one is opened.
+
+`POST /v1/shop/vip/cancel` keeps the paid time. Without paid time left, the subscription ends at once,
+so nothing more is charged, and the answer has the status `none`. Repeating the call on a cancelled
+subscription changes nothing and answers `409 vip_not_active` only once no VIP time is left.
+
+While a station is VIP, constructions, upgrades, mining rigs and freighters that start take less time
+(`gameconfig/README.md`, `shop.json`). Every duration and speed that the API answers includes it.
+
 ## 2. Frontend Route Contract (Implemented)
 
 | Path           | Auth Required | Purpose                                                                                                                                                                                                             |
@@ -1788,6 +1832,12 @@ table written out by hand, so moving a code to another status fails a test.
 | `rate_limited`                       | `429`  | The client used the budget of the route's rate limit (section 1.2)                                                |
 | `request_header_too_large`           | `431`  | The request headers exceed the HTTP server's limit (16 KiB by default)                                            |
 | `internal_error`                     | `500`  | Any unexpected failure                                                                                            |
+| `deal_not_available`                 | `409`  | The deal is unknown, locked, over or bought, or the store is off                                                  |
+| `account_required`                   | `409`  | A guest must save their account before they buy                                                                   |
+| `vip_already_active`                 | `409`  | The player still has VIP time, or a payment for it is being processed                                             |
+| `vip_not_active`                     | `409`  | The player has no VIP subscription to cancel                                                                      |
+| `invalid_webhook_signature`          | `400`  | The event was not signed by Stripe with the secret of the endpoint, or is too old                                 |
+| `payments_unavailable`               | `503`  | Stripe did not answer, or its keys are not set                                                                    |
 
 ### 3.2 Errors Outside the Route Contracts
 

@@ -5,6 +5,7 @@ import {
   type OpenedCheckout,
   type PaymentEvent,
   type PaymentProvider,
+  type SubscriptionState,
 } from '../application/ports/payments.js'
 
 export const FAKE_SIGNATURE = 'signed'
@@ -14,6 +15,7 @@ export class FakePayments implements PaymentProvider {
   readonly orders: CheckoutOrder[] = []
   /** What `readCheckout` answers. A checkout that is not listed is open. */
   readonly checkouts = new Map<string, CheckoutState>()
+  readonly subscriptions = new Map<string, SubscriptionState>()
   isDown = false
 
   createCheckout(order: CheckoutOrder): Promise<OpenedCheckout> {
@@ -34,8 +36,31 @@ export class FakePayments implements PaymentProvider {
         checkoutSessionId,
         status: 'open',
         paymentId: null,
+        subscriptionId: null,
       },
     )
+  }
+
+  async readSubscription(subscriptionId: string): Promise<SubscriptionState> {
+    await Promise.resolve()
+    const subscription = this.subscriptions.get(subscriptionId)
+    if (this.isDown || subscription === undefined) {
+      throw new Error('the provider is down')
+    }
+    return subscription
+  }
+
+  stopRenewal(subscriptionId: string): Promise<void> {
+    return this.change(subscriptionId, 'cancelled')
+  }
+
+  endSubscription(subscriptionId: string): Promise<void> {
+    return this.change(subscriptionId, 'ended')
+  }
+
+  private async change(subscriptionId: string, status: SubscriptionState['status']): Promise<void> {
+    const subscription = await this.readSubscription(subscriptionId)
+    this.subscriptions.set(subscriptionId, { ...subscription, status })
   }
 
   readEvent(rawBody: Buffer, signature: string): PaymentEvent | null {

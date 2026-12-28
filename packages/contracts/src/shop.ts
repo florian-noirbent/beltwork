@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { countSchema, isoDateTimeSchema } from './common.js'
-import { apiErrorSchema, rateLimitedErrorSchema, unauthorizedErrorSchema } from './errors.js'
+import {
+  apiErrorSchema,
+  invalidPayloadErrorSchema,
+  rateLimitedErrorSchema,
+  unauthorizedErrorSchema,
+} from './errors.js'
 import type { RouteContract } from './route.js'
 import { resourceAmountSchema } from './station.js'
 
@@ -83,6 +88,7 @@ export const shopRoutes = {
     params: dealParamsSchema,
     responses: {
       200: shopDealSchema,
+      400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       409: dealNotAvailableErrorSchema,
       429: rateLimitedErrorSchema,
@@ -96,6 +102,7 @@ export const shopRoutes = {
     params: dealParamsSchema,
     responses: {
       200: shopCheckoutResponseSchema,
+      400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       409: apiErrorSchema(['deal_not_available', 'account_required']),
       429: rateLimitedErrorSchema,

@@ -10,6 +10,7 @@ import {
   getShopForPlayer,
   showDealToPlayer,
 } from '../services/shop.service.js'
+import { cancelVipForPlayer, createVipCheckoutForPlayer } from '../services/vip.service.js'
 import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 
 const routes = apiRoutes.shop
@@ -37,6 +38,19 @@ export function registerShopRoutes(app: FastifyInstance, services: AppServices):
     { auth, params },
   ) => createCheckoutForPlayer(services, auth.playerId, params.dealId)
   registerContractRoute(app, routes.createCheckout, handleCheckout, session)
+
+  const handleVipCheckout: ContractRouteHandler<
+    typeof routes.createVipCheckout,
+    ResolvedAuthSession
+  > = (_request, _reply, { auth }) => createVipCheckoutForPlayer(services, auth.playerId)
+  registerContractRoute(app, routes.createVipCheckout, handleVipCheckout, session)
+
+  const handleVipCancel: ContractRouteHandler<typeof routes.cancelVip, ResolvedAuthSession> = (
+    _request,
+    _reply,
+    { auth },
+  ) => cancelVipForPlayer(services, auth.playerId)
+  registerContractRoute(app, routes.cancelVip, handleVipCancel, session)
 
   void app.register((scope, _options, done) => {
     registerStripeWebhook(scope, services)
