@@ -6,7 +6,6 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { fetchPriceHistory } from '../../features/market/api'
-import type { MarketCommodity } from '../../features/market/marketModels'
 import { ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 import { formatRate, formatUnitPrice } from './marketFormat'
 import type { PriceChartView } from './priceChartView'
@@ -22,10 +21,7 @@ import {
 
 type PriceChartProps = {
   hubId: string
-  /** What the player can choose from. */
-  commodities: ReadonlyArray<Pick<MarketCommodity, 'resourceId'>>
   resourceId: string
-  onSelectResource: (resourceId: string) => void
   /** A new spot price loads the history again: a price moves only at a trade. */
   spotPriceCredits: number
 }
@@ -41,13 +37,7 @@ type LoadedHistory = { key: string; history: HubPriceHistoryResponse }
  * The chart is an image whose accessible name says the same in words (`chartSummary`). A history
  * that loads again after a trade keeps the old one on screen, and the player's zoom.
  */
-export function PriceChart({
-  hubId,
-  commodities,
-  resourceId,
-  onSelectResource,
-  spotPriceCredits,
-}: PriceChartProps) {
+export function PriceChart({ hubId, resourceId, spotPriceCredits }: PriceChartProps) {
   const { resources } = useCatalog()
   const [range, setRange] = useState<HubPriceHistoryRange>('24h')
   const [mode, setMode] = useState<PriceChartMode>('line')
@@ -131,15 +121,6 @@ export function PriceChart({
   return (
     <section aria-label={`Price chart of ${name}`} className="grid gap-2">
       <h3 className="text-sm text-sky-100">Spot price of {name}</h3>
-      <ChoiceButtons
-        label="Chart commodity"
-        choices={commodities.map((commodity) => [
-          commodity.resourceId,
-          resources.name(commodity.resourceId),
-        ])}
-        selected={resourceId}
-        onSelect={onSelectResource}
-      />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="m-0 flex flex-wrap items-baseline gap-2">
           <span className="text-2xl text-slate-50 tabular-nums">

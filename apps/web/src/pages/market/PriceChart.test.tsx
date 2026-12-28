@@ -12,22 +12,16 @@ import { PriceChart } from './PriceChart'
 /** The price history fixture in words: it opens at 100 and a sale takes it to 90. */
 const SUMMARY = 'from 100.00 cr to 90.00 cr, lowest 90.00 cr, highest 100.00 cr'
 
-function chartElement(spotPriceCredits: number, onSelectResource = vi.fn()) {
+function chartElement(spotPriceCredits: number) {
   return (
     <CatalogTestProvider>
-      <PriceChart
-        hubId="ares_depot"
-        commodities={[{ resourceId: 'water' }, { resourceId: 'metals' }]}
-        resourceId="water"
-        onSelectResource={onSelectResource}
-        spotPriceCredits={spotPriceCredits}
-      />
+      <PriceChart hubId="ares_depot" resourceId="water" spotPriceCredits={spotPriceCredits} />
     </CatalogTestProvider>
   )
 }
 
-function renderChart(spotPriceCredits = 90, onSelectResource = vi.fn()) {
-  return render(chartElement(spotPriceCredits, onSelectResource))
+function renderChart(spotPriceCredits = 90) {
+  return render(chartElement(spotPriceCredits))
 }
 
 /** The chart that the library was last asked for. */
@@ -116,16 +110,6 @@ describe('PriceChart', () => {
 
     act(() => onMove({}))
     expect(screen.getByText(/^Point at the chart/)).toBeInTheDocument()
-  })
-
-  it('asks for another commodity', () => {
-    stubMarketApi()
-    const onSelectResource = vi.fn()
-    renderChart(90, onSelectResource)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Metals' }))
-
-    expect(onSelectResource).toHaveBeenCalledWith('metals')
   })
 
   it('shows the failure and loads again on retry', async () => {

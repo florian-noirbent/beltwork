@@ -1072,7 +1072,9 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   reach (the bid at `max_stock` and the ask at a stock of zero, from the API), the stock against
   its target and the 24-hour change. A commodity the hub does not buy, or whose stock is full, is
   marked as not bought and cannot be added as a sale; one whose stock is empty is marked as not
-  sold and cannot be added as a purchase (`marketPresentation.ts`)
+  sold and cannot be added as a purchase (`marketPresentation.ts`). A click on a row, or on the
+  button of its name with the keyboard, shows the commodity in the `PriceChart` below
+  and scrolls to it
 - `PriceChart`: the spot price of the chosen commodity over 24 hours, 7 days or 30 days, from
   `GET /v1/hubs/:hubId/commodities/:resource/history`, as a step line or as candles. The player
   points at it to read a price, drags it and zooms. `priceSeries.ts` cuts the history into buckets
