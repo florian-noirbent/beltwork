@@ -76,6 +76,7 @@ const station: StationState = {
   tradeTrips: [],
   walletCredits: 0,
   transitCredits: 0,
+  vipUntil: null,
 }
 
 /** `null` when the command succeeded. */

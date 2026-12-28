@@ -29,6 +29,7 @@ function station(water: number, metals: number, remainder: number): StationState
     tradeTrips: [],
     walletCredits: 0,
     transitCredits: 0,
+    vipUntil: null,
     consumptionRemainders: new Map(remainder === 0 ? [] : [['water', remainder]]),
     conditions: [],
     miningOperations: [],

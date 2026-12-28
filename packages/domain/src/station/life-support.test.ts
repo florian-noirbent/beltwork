@@ -31,6 +31,7 @@ function station(
     tradeTrips: [],
     walletCredits: 0,
     transitCredits: 0,
+    vipUntil: null,
     consumptionRemainders: new Map(Object.entries(remainders)),
     conditions: [],
     miningOperations: [],

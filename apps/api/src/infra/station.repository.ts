@@ -92,6 +92,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
         x: stations.x,
         y: stations.y,
         lastSimulatedAt: stations.lastSimulatedAt,
+        vipUntil: stations.vipUntil,
       })
       .from(stations)
       .where(eq(stations.id, stationId))
@@ -128,6 +129,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       tradeTrips: await loadActiveTrips(tx, stationId),
       walletCredits: accounts?.wallet.balance ?? 0,
       transitCredits: accounts?.transit.balance ?? 0,
+      vipUntil: stationRow.vipUntil?.getTime() ?? null,
       consumptionRemainders: new Map(
         inventoryRows
           .filter((row) => row.consumptionRemainder !== 0)

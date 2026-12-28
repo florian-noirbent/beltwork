@@ -11,6 +11,7 @@ import { miningRoutes } from './mining.js'
 import { objectiveRoutes } from './objectives.js'
 import { productionRoutes } from './production.js'
 import type { RouteContract } from './route.js'
+import { shopRoutes } from './shop.js'
 import { stationRoutes } from './station.js'
 import { streamRoutes } from './stream.js'
 import { tradeRoutes } from './trade.js'
@@ -34,6 +35,7 @@ export const apiRoutes = {
   contract: contractRoutes,
   leaderboard: leaderboardRoutes,
   objective: objectiveRoutes,
+  shop: shopRoutes,
   chat: chatRoutes,
   stream: streamRoutes,
 } as const satisfies Record<string, Record<string, RouteContract>>

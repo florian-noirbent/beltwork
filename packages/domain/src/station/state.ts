@@ -71,6 +71,8 @@ export interface StationState {
   readonly walletCredits: number
   /** It covers what the `outbound` trips will release. */
   readonly transitCredits: number
+  /** The end of the paid VIP time, which may be past, or `null` without one (ADR-0016). */
+  readonly vipUntil: number | null
   /** See {@link ConsumptionRemainders}. */
   readonly consumptionRemainders: ConsumptionRemainders
   /**

@@ -49,6 +49,7 @@ function station(
     tradeTrips,
     walletCredits: WALLET,
     transitCredits,
+    vipUntil: null,
     consumptionRemainders: new Map(),
     conditions: [],
     miningOperations: [],

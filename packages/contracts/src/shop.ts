@@ -1,0 +1,143 @@
+import { z } from 'zod'
+import { countSchema, isoDateTimeSchema } from './common.js'
+import { apiErrorSchema, rateLimitedErrorSchema, unauthorizedErrorSchema } from './errors.js'
+import type { RouteContract } from './route.js'
+import { resourceAmountSchema } from './station.js'
+
+const shopDealSchema = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  /** Taxes included. */
+  price_cents: z.int().positive(),
+  /** The ISO 4217 code in lower case. */
+  currency: z.string(),
+  credits: countSchema,
+  resources: z.array(resourceAmountSchema),
+  /** `null` until the player has seen the deal, which starts its time limit. */
+  ends_at: isoDateTimeSchema.nullable(),
+})
+
+export type ShopDeal = z.infer<typeof shopDealSchema>
+
+/**
+ * - `none`: the player can subscribe;
+ * - `active`: it renews at `paid_until`;
+ * - `cancelled`: it runs until `paid_until` and does not renew.
+ */
+const vipStatusSchema = z.enum(['none', 'active', 'cancelled'])
+
+const shopVipSchema = z.strictObject({
+  name: z.string(),
+  description: z.string(),
+  /** For a month, taxes included. */
+  price_cents: z.int().positive(),
+  currency: z.string(),
+  status: vipStatusSchema,
+  paid_until: isoDateTimeSchema.nullable(),
+})
+
+export type ShopVip = z.infer<typeof shopVipSchema>
+
+export const shopResponseSchema = z.strictObject({
+  /** `false` while the store is switched off. Then it has no deals. */
+  enabled: z.boolean(),
+  /** Whether the player must save their account before they can buy. */
+  account_required: z.boolean(),
+  /** What the player can buy now, in the order of `gameconfig/shop.json`. */
+  deals: z.array(shopDealSchema),
+  /** `null` while the store is off, unless the player still has a subscription. */
+  vip: shopVipSchema.nullable(),
+})
+
+export type ShopResponse = z.infer<typeof shopResponseSchema>
+
+export const shopCheckoutResponseSchema = z.strictObject({
+  /** Opens Stripe's payment form inside the game. */
+  client_secret: z.string().min(1),
+})
+
+export type ShopCheckoutResponse = z.infer<typeof shopCheckoutResponseSchema>
+
+const dealParamsSchema = z.object({ dealId: z.string().min(1).max(100) })
+
+/** The deal is unknown, locked, over or bought, or the store is off. */
+const dealNotAvailableErrorSchema = apiErrorSchema(['deal_not_available'])
+
+export const shopRoutes = {
+  getShop: {
+    method: 'GET',
+    path: '/v1/shop',
+    summary: 'List the deals that the current player can buy.',
+    responses: {
+      200: shopResponseSchema,
+      401: unauthorizedErrorSchema,
+    },
+  },
+  showDeal: {
+    method: 'POST',
+    path: '/v1/shop/deals/:dealId/show',
+    summary: 'Record that the player sees a deal. The first call starts its time limit.',
+    rateLimit: 'write',
+    params: dealParamsSchema,
+    responses: {
+      200: shopDealSchema,
+      401: unauthorizedErrorSchema,
+      409: dealNotAvailableErrorSchema,
+      429: rateLimitedErrorSchema,
+    },
+  },
+  createCheckout: {
+    method: 'POST',
+    path: '/v1/shop/deals/:dealId/checkout',
+    summary: 'Open a checkout for a deal, or return the one that is still open.',
+    rateLimit: 'write',
+    params: dealParamsSchema,
+    responses: {
+      200: shopCheckoutResponseSchema,
+      401: unauthorizedErrorSchema,
+      409: apiErrorSchema(['deal_not_available', 'account_required']),
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['payments_unavailable']),
+    },
+  },
+  createVipCheckout: {
+    method: 'POST',
+    path: '/v1/shop/vip/checkout',
+    summary: 'Open a checkout for the monthly VIP subscription, or return the one still open.',
+    rateLimit: 'write',
+    responses: {
+      200: shopCheckoutResponseSchema,
+      401: unauthorizedErrorSchema,
+      409: apiErrorSchema(['deal_not_available', 'account_required', 'vip_already_active']),
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['payments_unavailable']),
+    },
+  },
+  cancelVip: {
+    method: 'POST',
+    path: '/v1/shop/vip/cancel',
+    summary: 'Stop the renewal of the VIP subscription. The paid time stays.',
+    rateLimit: 'write',
+    responses: {
+      200: shopVipSchema,
+      401: unauthorizedErrorSchema,
+      409: apiErrorSchema(['vip_not_active']),
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['payments_unavailable']),
+    },
+  },
+  /** The body is read raw, since its signature covers the bytes, so it has no schema here. */
+  stripeWebhook: {
+    method: 'POST',
+    path: '/v1/shop/webhook/stripe',
+    summary: 'Receive the signed payment events of Stripe.',
+    rateLimit: 'write',
+    responses: {
+      200: z.strictObject({ received: z.literal(true) }),
+      400: apiErrorSchema(['invalid_webhook_signature']),
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['payments_unavailable']),
+    },
+  },
+} as const satisfies Record<string, RouteContract>

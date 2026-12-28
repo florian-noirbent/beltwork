@@ -38,6 +38,7 @@ import {
   objectivesStayBelowContractGate,
   REFERENCE_RULES,
   scanRangeGrows,
+  shopReferencesExist,
   statIncreaseCostsArePaid,
   startupBuildingPrerequisitesMet,
   startupBuildingsExist,
@@ -1626,5 +1627,21 @@ describe('bot-strategies-exist', () => {
     })
     expect(issues).toHaveLength(1)
     expect(issues[0]).toContain('above the maximum')
+  })
+})
+
+describe(shopReferencesExist.name, () => {
+  it('reports an unknown objective and an unknown resource of a deal', () => {
+    const issues = issuesAfter(shopReferencesExist, (config) => {
+      setAt(config, ['shop', 'deals', 0, 'unlock_objective_id'], 'win')
+      setAt(config, ['shop', 'deals', 0, 'contents', 'resources', 1, 'resource_key'], 'gold')
+    })
+    expect(issues).toHaveLength(2)
+    expect(issues[0]).toMatch(
+      /^shop\.json at deals\[0\]\.unlock_objective_id: unknown objective "win"/,
+    )
+    expect(issues[1]).toMatch(
+      /^shop\.json at deals\[0\]\.contents\.resources\[1\]\.resource_key: unknown resource "gold"/,
+    )
   })
 })

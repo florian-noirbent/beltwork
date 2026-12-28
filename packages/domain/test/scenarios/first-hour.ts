@@ -250,6 +250,7 @@ export function newScenarioStation(config: DeepReadonly<GameConfig>): StationSta
     tradeTrips: [],
     walletCredits: newStation.starting_credits,
     transitCredits: 0,
+    vipUntil: null,
     consumptionRemainders: new Map(),
     miningOperations: [],
     conditions: [],

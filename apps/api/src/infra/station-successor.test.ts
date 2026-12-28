@@ -60,6 +60,7 @@ const loaded: StationState = {
   tradeTrips: [SALE_TRIP],
   walletCredits: 1_000,
   transitCredits: 855,
+  vipUntil: null,
   consumptionRemainders: new Map(),
   conditions: [],
 }
@@ -91,6 +92,7 @@ describe('creditMovesBetween', () => {
     tradeTrips: [{ ...SALE_TRIP, phase: 'returning' }, PURCHASE_TRIP],
     walletCredits: 1_000 + 855 - 300,
     transitCredits: 0,
+    vipUntil: null,
   }
 
   it('returns the release of an arrived trip and the commit of an added one', () => {

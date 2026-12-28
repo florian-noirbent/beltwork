@@ -252,7 +252,7 @@ async function insertAsteroid(x: number, y: number): Promise<string> {
 const unknownUuid = '7b0f1f8e-3c55-4a8e-9a43-1f1f1f1f1f1f'
 
 describe('route contracts', () => {
-  it('serves exactly the routes declared in apiRoutes', () => {
+  it('serves exactly the routes declared in apiRoutes', async () => {
     const app = Fastify()
     const servedRoutes: string[] = []
     app.addHook('onRoute', (routeOptions) => {
@@ -266,6 +266,7 @@ describe('route contracts', () => {
     })
 
     registerApiRoutes(app, createTestServices())
+    await app.ready()
 
     const declaredRoutes = listApiRoutes().map(({ route }) => routeKey(route))
     expect(new Set(declaredRoutes).size).toBe(declaredRoutes.length)
@@ -358,6 +359,7 @@ describe('route contracts', () => {
           hubId: 'x',
           resource: 'x',
           contractId: 'x',
+          dealId: 'x',
         })
         const response = await app.inject({ method: route.method, url })
         const body = expectContractResponse(route, 401, response)

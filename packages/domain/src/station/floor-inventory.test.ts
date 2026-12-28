@@ -17,6 +17,7 @@ function floorInventory(rows: [string, number][]): FloorInventory {
     tradeTrips: [],
     walletCredits: 0,
     transitCredits: 0,
+    vipUntil: null,
     consumptionRemainders: new Map(),
     conditions: [],
     miningOperations: [],

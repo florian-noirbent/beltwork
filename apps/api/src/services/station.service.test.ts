@@ -209,6 +209,7 @@ function createFakeNetWorthPorts() {
         tradeTrips: [],
         walletCredits: 750,
         transitCredits: 0,
+        vipUntil: null,
       }),
   }
   const stationNetWorths = {

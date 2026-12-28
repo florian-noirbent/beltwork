@@ -38,6 +38,7 @@ function station(buildings: readonly StationBuildingState[]): StationState {
     tradeTrips: [],
     walletCredits: 0,
     transitCredits: 0,
+    vipUntil: null,
     consumptionRemainders: new Map(),
     conditions: [],
     miningOperations: [],

@@ -304,6 +304,7 @@ function stationOf(
     tradeTrips: [],
     walletCredits: 0,
     transitCredits: 0,
+    vipUntil: null,
     consumptionRemainders:
       waterRemainder === 0 || !inventory.has('water')
         ? new Map()
@@ -990,6 +991,7 @@ describe('simulateStation properties', () => {
             tradeTrips: [],
             walletCredits: 0,
             transitCredits: 0,
+            vipUntil: null,
             consumptionRemainders: new Map(),
             conditions: [],
           }

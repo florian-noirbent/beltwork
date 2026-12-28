@@ -4,6 +4,8 @@ import { db, pool } from '../db/client.js'
 import { ensureSystemAccounts } from '../services/system-accounts.service.js'
 
 const testTables = [
+  'purchases',
+  'shop_offers',
   'chat_messages',
   'chat_standings',
   'idempotency_keys',

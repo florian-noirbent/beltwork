@@ -12,6 +12,7 @@ export const WALLET_ACCOUNTS = ['wallet', 'transit'] as const
 /** Copy of `LEDGER_ENTRY_KINDS` of `@beltwork/domain`. */
 export const LEDGER_ENTRY_KIND_VALUES = [
   'starting_grant',
+  'shop_grant',
   'hub_sale',
   'contract_reward',
   'hub_purchase',

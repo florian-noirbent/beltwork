@@ -25,6 +25,7 @@ export function createTestServices(overrides: Partial<AppServices> = {}): AppSer
     idempotencyKeys: new DrizzleIdempotencyKeys(),
     liveUpdateStreams: createLiveUpdateStreams(env, { ...base, ...overrides }),
     chatModerator: allowAllChatModerator,
+    payments: null,
     checkReadiness: () => Promise.resolve(),
     verifyGoogleIdToken: () => Promise.reject(new Error('invalid_google_token')),
     metrics: createAppMetrics(),

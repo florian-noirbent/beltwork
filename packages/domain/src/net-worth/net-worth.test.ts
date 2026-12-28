@@ -172,6 +172,7 @@ describe('net worth across the construction commands', () => {
     playerId: 'player-1',
     position: { x: 0, y: 0 },
     lastSimulatedAt: AT,
+    vipUntil: null,
     buildings: [],
     inventory: quantityMap([
       ['metals', 1_000],
@@ -230,6 +231,7 @@ describe('stationNetWorthHoldings', () => {
     playerId: 'player-1',
     position: { x: 0, y: 0 },
     lastSimulatedAt: 0,
+    vipUntil: null,
     buildings: [
       {
         id: 'b-storage',

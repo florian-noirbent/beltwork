@@ -19,6 +19,7 @@
     "db:migrate": "tsx --conditions=@beltwork/source src/scripts/migrate.ts",
     "db:reset": "tsx --conditions=@beltwork/source src/scripts/dbReset.ts",
     "world:bootstrap": "tsx --conditions=@beltwork/source src/scripts/worldBootstrap.ts",
+    "stripe:products": "tsx --conditions=@beltwork/source src/scripts/stripeProducts.ts",
     "asteroids:generate": "tsx --conditions=@beltwork/source src/scripts/generateAsteroids.ts"
   },
   "keywords": [],
@@ -40,6 +41,7 @@
     "jose": "^6.3.1",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
+    "stripe": "^23.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

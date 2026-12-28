@@ -84,6 +84,7 @@ describe('recordStationNetWorth', () => {
       tradeTrips: [],
       walletCredits: 40,
       transitCredits: 2,
+      vipUntil: null,
     }
 
     const row = await recordStationNetWorth(

@@ -74,6 +74,7 @@ function station(buildings: readonly StationBuildingState[], water = 1_000, rigs
     tradeTrips: [],
     walletCredits: 0,
     transitCredits: 0,
+    vipUntil: null,
     consumptionRemainders: new Map(),
     conditions: [],
     miningOperations: Array.from({ length: rigsAway }, (_, index) => rigAway(index)),

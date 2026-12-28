@@ -10,6 +10,7 @@ import { mapConfigSchema } from './schemas/map.js'
 import { newStationConfigSchema } from './schemas/new-station.js'
 import { objectivesConfigSchema } from './schemas/objectives.js'
 import { resourcesConfigSchema } from './schemas/resources.js'
+import { shopConfigSchema } from './schemas/shop.js'
 
 /**
  * The config files with their schemas. A JSON file in `gameconfig/` that is not listed here fails
@@ -25,6 +26,7 @@ export const GAME_CONFIG_FILES = {
   contracts: { fileName: 'contracts.json', schema: contractsConfigSchema },
   newStation: { fileName: 'new-station.json', schema: newStationConfigSchema },
   objectives: { fileName: 'objectives.json', schema: objectivesConfigSchema },
+  shop: { fileName: 'shop.json', schema: shopConfigSchema },
   bots: { fileName: 'bots.json', schema: botsConfigSchema },
   gameAssets: { fileName: 'game_assets.json', schema: gameAssetsConfigSchema },
   pageAssets: { fileName: 'page-assets.json', schema: pageAssetsConfigSchema },

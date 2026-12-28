@@ -246,6 +246,13 @@
       "when": 1798156737588,
       "tag": "0034_commander_portraits",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798490136382,
+      "tag": "0035_shop",
+      "breakpoints": true
     }
   ]
 }

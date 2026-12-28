@@ -6,6 +6,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { ChatModerator } from '../application/ports/chat-moderator.js'
 import type { IdempotencyKeys } from '../application/ports/idempotency-keys.js'
 import type { Ledger, LedgerQueries } from '../application/ports/ledger.js'
+import type { PaymentProvider } from '../application/ports/payments.js'
 import type { StationJournal } from '../application/ports/station-journal.js'
 import type { StationNetWorths } from '../application/ports/station-net-worths.js'
 import type { StationRepository } from '../application/ports/station-repository.js'
@@ -42,6 +43,8 @@ export type BuildServerOptions = ApiGameConfig & {
   reportsWorldMetrics?: boolean
   /** `createChatModerator` by default. */
   chatModerator?: ChatModerator
+  /** `createPaymentProvider` by default. */
+  payments?: PaymentProvider | null
 }
 
 export type ResolvedAuthSession = {
@@ -73,6 +76,8 @@ export type AppServices = ApiGameConfig & {
   /** It connects to the database only when the first stream opens, so the worker never does. */
   liveUpdateStreams: LiveUpdateStreams
   chatModerator: ChatModerator
+  /** `null` without the provider's keys. */
+  payments: PaymentProvider | null
   /**
    * Throws `NotReadyError` with the reason that `GET /ready` reports, or any other error for
    * `check_failed`.

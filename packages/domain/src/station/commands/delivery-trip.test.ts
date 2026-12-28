@@ -91,6 +91,7 @@ const ADA: StationState = {
   tradeTrips: [],
   walletCredits: 1_000,
   transitCredits: 0,
+  vipUntil: null,
 }
 
 function deliver(contractId: string, quantity: number): DeliveryLine {

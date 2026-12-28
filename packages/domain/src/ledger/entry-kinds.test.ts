@@ -25,6 +25,7 @@ describe('ledger entry kinds', () => {
       Object.fromEntries(LEDGER_ENTRY_KINDS.map((kind) => [kind, ledgerEntryTag(kind)])),
     ).toEqual({
       starting_grant: 'faucet',
+      shop_grant: 'faucet',
       hub_sale: 'faucet',
       contract_reward: 'faucet',
       hub_purchase: 'sink',
@@ -72,6 +73,7 @@ describe('ledger entry kinds', () => {
     )
     expect(allowed).toEqual([
       'starting_grant: treasury -> wallet',
+      'shop_grant: treasury -> wallet',
       'hub_sale: hub -> transit',
       'contract_reward: contract -> transit',
       'hub_purchase: wallet -> hub',

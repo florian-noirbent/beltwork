@@ -40,6 +40,7 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.constraint.slowdown.v1': { label: 'Slowdown' },
   'station.constraint.over_capacity.v1': { label: 'Over capacity' },
   'station.constraint.supply.v1': { label: 'Supply' },
+  'shop.purchase.received.v1': { label: 'Store purchase' },
   'station.relocated.v1': { label: 'Relocation' },
 } as const satisfies Readonly<Record<string, JournalEventTypeDefinition>>
 
