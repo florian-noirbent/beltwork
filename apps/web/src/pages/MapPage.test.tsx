@@ -167,22 +167,23 @@ describe('MapPage keyboard access and accessibility', () => {
     expect(state.clearSelectedElement).toHaveBeenCalledTimes(2)
   })
 
-  it('closes the panel when a pointer goes down on the backdrop, without selecting under it', () => {
+  it('closes the panel on a click on the backdrop, not on the press, so nothing under it is clicked', () => {
     // The player station is drawn at (172, 7) in this viewport (see 'MapPage camera').
     stubCanvasViewport({ width: 800, height: 600 })
     const state = buildBaseState()
     state.selectedElementRef = { type: 'hub', id: 'ares_depot' }
     renderWithState(state)
 
-    fireEvent.pointerDown(screen.getByTestId('side-panel-backdrop'))
+    const backdrop = screen.getByTestId('side-panel-backdrop')
+    fireEvent.pointerDown(backdrop)
+    expect(state.clearSelectedElement).not.toHaveBeenCalled()
+    fireEvent.click(backdrop)
     expect(state.clearSelectedElement).toHaveBeenCalledTimes(1)
-    // The pointer up that follows lands on the canvas, over the station: it selects nothing.
-    const canvas = document.querySelector('canvas')
-    expect(canvas).not.toBeNull()
-    fireEvent.pointerUp(canvas!, { clientX: 172, clientY: 7 })
     expect(state.setSelectedElementRef).not.toHaveBeenCalled()
 
     // The next click on the station selects it.
+    const canvas = document.querySelector('canvas')
+    expect(canvas).not.toBeNull()
     fireEvent.pointerUp(canvas!, { clientX: 172, clientY: 7 })
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
   })

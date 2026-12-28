@@ -85,7 +85,6 @@ export function StationHomePage() {
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
   const didDragRef = useRef(false)
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
-  const suppressNextSelectionRef = useRef(false)
 
   const {
     containerRef,
@@ -293,11 +292,6 @@ export function StationHomePage() {
     const didDrag = didDragRef.current
     setIsDragging(false)
     didDragRef.current = false
-
-    if (suppressNextSelectionRef.current) {
-      suppressNextSelectionRef.current = false
-      return
-    }
 
     if (!world || didDrag) {
       return
@@ -535,9 +529,6 @@ export function StationHomePage() {
         <StationPanel
           selectedEntity={selectedEntity}
           onClose={() => setSelectedSlotIndex(null)}
-          onBackdropPointerDown={() => {
-            suppressNextSelectionRef.current = true
-          }}
           context={{
             inventory,
             buildings,

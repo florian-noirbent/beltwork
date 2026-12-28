@@ -960,16 +960,15 @@ Core responsibilities:
   the API's, so while the map loaded still holds a cycler whose week is over for the browser, or
   the load fails, the page loads the map again every `CYCLER_RELOAD_RETRY_MS` (10 seconds)
 - Right-side panel rendering via `AbstractPanel`, inside the shared `SidePanel` (section 10.1),
-  named after the selected element. A pointer down on its backdrop closes it and the page ignores
-  the pointer up that follows, so it selects nothing under it. The asteroid panel scans, sends a rig when one
-  is free, and recalls the player's operations on that asteroid. It disables the scan when the
-  map snapshot has no `scanArea` or the asteroid is not `inScanRange`. It disables the launch
-  without built docks (`miningRig` is `null`), while every rig is out, until the asteroid is
-  scanned, and when the last scan found no units left, in that order, with a button label and a
-  line that say why. It names the cause when the API refuses a scan (`scanner_required`,
-  `out_of_range`) or a launch (`scan_required`, `asteroid_exhausted`, `storage_full`,
-  `insufficient_power`). For a scanned asteroid it previews the trip of a rig sent now
-  (`previewTripToAsteroid`, section 10): the haul per resource and the time of each part of the
+  named after the selected element. A click on its backdrop closes it and selects nothing under it.
+  The asteroid panel scans, sends a rig when one is free, and recalls the player's operations on
+  that asteroid. It disables the scan when the map snapshot has no `scanArea` or the asteroid is not
+  `inScanRange`. It disables the launch without built docks (`miningRig` is `null`), while every rig
+  is out, until the asteroid is scanned, and when the last scan found no units left, in that order,
+  with a button label and a line that say why. It names the cause when the API refuses a scan
+  (`scanner_required`, `out_of_range`) or a launch (`scan_required`, `asteroid_exhausted`,
+  `storage_full`, `insufficient_power`). For a scanned asteroid it previews the trip of a rig sent
+  now (`previewTripToAsteroid`, section 10): the haul per resource and the time of each part of the
   trip
 - The hub panel (`pages/map/panels/HubPanel.tsx`) shows the hub's name, operator and position,
   and from the market feed its distance from the station, the round trip of a freighter (twice
@@ -1141,10 +1140,11 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
 - Shared nav and profile summary
 - Shared disconnect and real refresh controls
 - Shared completion banner overlay that remains visible while navigating authenticated pages
-- The player's credits (`WalletBalance`) and the station status bar above every authenticated page,
-  the station and map canvases included (section 10.1)
-- The guided first session (`FirstSessionObjectives`) in the sidebar, which scrolls when it is
-  taller than the window
+- The header above every authenticated page, the station and map canvases included (section 10.1):
+  the Menu button (below `lg`), the player's credits (`WalletBalance`) and the station status bar.
+  They share one row from 35rem up; below it the status bar takes a second row
+- The guided first session (`FirstSessionObjectives`) in the sidebar, which scrolls above the
+  commander card when it is taller than the window
 
 `components/chat/WorldChat.tsx` is the world chat of the shell: a bar in a row of its own under every
 page, which sticks to the bottom of the window on a page longer than it, with the last message and the
@@ -1156,8 +1156,8 @@ message that was refused and says why. While the player is banned from posting, 
 left and its button is disabled.
 
 `components/station/WalletBalance.tsx` (roadmap item `P7-05`) shows the `wallet` of `useWallet`
-(section 7.7): the balance the player can spend and the credits in transit, with a link to the
-account page, which lists the ledger entries. It shows a loading state, an error state when the
+(section 7.7): the balance the player can spend and the credits in transit. The account page
+lists the ledger entries. It shows a loading state, an error state when the
 first load failed, and "No wallet" for a player created before the ledger.
 
 `components/station/FirstSessionObjectives.tsx` (roadmap item `P8-01`) shows the summary of
@@ -1172,16 +1172,18 @@ renders a given summary, for tests.
 `components/station/StationStatusBar.tsx` (roadmap item `P4-06`) shows the `stationStatus` of
 `useStation`, the `status` of the last station snapshot, which `features/station/snapshotMapping.ts`
 maps to `StationStatusRow`: three gauges (`role="meter"`) for power demand against generation, heat
-produced against dissipation and storage use against capacity, the factories' speed with the
-reason they are slowed, and an alert while life support is dry or the station is over capacity,
-the state in which the asteroid panel's launch is refused with `storage_full`. A power or heat
-gauge turns amber while its factor is below full speed, and the storage gauge red while the
-station is over capacity. It renders nothing before the first snapshot. It sits outside
-`CatalogProvider`, so it names no resource. `components/station/stationStatusModel.ts` holds its
-pure helpers, which the building panels share: the unit formats (whole watts as kW, thousandths
-of a heat unit per second as hps, cubic centimetres as m³, thousandths as a percentage),
-`stationGauges`, `factorySpeedText` and `levelEffectLine`, the label and the two values of an
-effect of a next level. They change units and words only: every figure is the API's.
+produced against dissipation and storage use against capacity, and an alert while life support is
+dry or the station is over capacity, the state in which the asteroid panel's launch is refused with
+`storage_full`. A power or heat gauge turns amber while its factor is below full speed, and the
+storage gauge red while the station is over capacity. The factories' speed, with the reason they are
+slowed, is a tooltip of the heat gauge, which opens on a tap, under a mouse and with the keyboard
+focus; a dot marks the gauge while the factories are slowed. It renders nothing before the first
+snapshot. It sits outside `CatalogProvider`, so it names no resource.
+`components/station/stationStatusModel.ts` holds its pure helpers, which the building panels share:
+the unit formats (whole watts as kW, thousandths of a heat unit per second as hps, cubic centimetres
+as m³, thousandths as a percentage), `stationGauges`, `factorySpeedText` and `levelEffectLine`, the
+label and the two values of an effect of a next level. They change units and words only: every
+figure is the API's.
 
 `components/mining/MiningOperationCard.tsx` renders one mining operation, with a recall button,
 in the mining docks panel and the asteroid panel. While the rig mines, it shows the units the
@@ -1270,10 +1272,12 @@ away" dialog (section 6.6), the menu drawer (section 6.6) and `SidePanel`.
 
 **Details panel** (`components/SidePanel.tsx`). The map and the station pages show the panel of the
 selected element in the same right-hand panel: a modal dialog (`role="dialog"`, `aria-modal`) named
-after the element, with a Close button at its top, over a dimmed backdrop that a pointer closes and
-that is hidden from assistive technology. A closed panel stays in the page off screen, so it can
-slide in, but it is `invisible` and `aria-hidden`. `onBackdropPointerDown` lets the canvas page
-ignore the pointer up that follows a pointer down on the backdrop.
+after the element, with a Close button at its top, over a dimmed backdrop that a click closes and
+that is hidden from assistive technology. The panel and its backdrop are `fixed`, so they cover the
+header and the chat bar and have the full height of the window. The shell raises the page above its
+bars while a panel is open (`data-side-panel`), but not above the menu. A closed panel stays in the
+page off screen, so it can slide in, but it is `invisible` and `aria-hidden`. The backdrop closes on
+the click and not on the pointer down, since the click would then land on the bar under it.
 
 **Keyboard path into a canvas** (`components/CanvasElementList.tsx`). A canvas is not reachable by
 the keyboard, so each canvas page adds a folded list (a native `details` element) over it, in the
@@ -1298,20 +1302,20 @@ pages are single column below their own breakpoint: the market keeps the hub lis
 market only from `2xl` (1536 pixels), because at 1280 pixels the commodity table would scroll
 sideways in its column. The commodity table scrolls inside its card on a narrow window, never the
 page. The canvas pages fill the shell's content slot at every size: the space below the
-credits and the station status bar, beside the sidebar from `lg` up and below the Menu button
-under it. Their section (`canvasPageClassName` of `pages/styles.ts`) is in the shell's flow and
+header (Menu button, credits and station status bar) and above the chat bar, beside the sidebar from
+`lg` up. Their section (`canvasPageClassName` of `pages/styles.ts`) is in the shell's flow and
 grows to the bottom of the window, since the shell is at least as tall as the window
 (`min-h-full`). It is not `fixed`: a fixed canvas section with a z-index covered the credits and
-the status bar. It is `isolate`, so the z-indexes of its chips, tooltip and side panel stay
+the status bar. It is `isolate`, so the z-indexes of its chips and tooltip stay
 inside it and never compete with the shell's drawer, backdrop and banners. The element that
 `useCanvasCamera` measures (`canvasViewportClassName`) is absolutely placed over the section, so
 its size never depends on the canvas drawn in it. The end-to-end golden path checks in a real
 browser that both bars end above the canvas on the station and the map
 (`e2e/support/shell.ts`); the app tests run without layout and check the order and the classes.
-The section is at least 16rem tall (`min-h-64`), so on a short window, such as a phone in
-landscape, the window scrolls instead of leaving a sliver of canvas. The other pages keep their
-own height, and the window scrolls when they are taller than it. The page background is a layer
-fixed to the window (`App.tsx`), so it stays behind a page of any height.
+The section is at least 8rem tall (`min-h-32`), so a phone in landscape shows the page without
+scrolling. The shell uses `dvh` and not `vh`, which counts the space under a phone browser's bars.
+The other pages keep their own height, and the window scrolls when they are taller than it. The page
+background is a layer fixed to the window (`App.tsx`), so it stays behind a page of any height.
 
 ## 11. Renderer + Panel Pattern
 

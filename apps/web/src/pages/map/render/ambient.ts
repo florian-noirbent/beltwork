@@ -19,7 +19,7 @@ const STAR_TILE_PX = 512
 const GRID_UNITS = 1000
 
 /** One turn of the scanner. */
-const SWEEP_PERIOD_MS = 9000
+const SWEEP_PERIOD_MS = 18_000
 
 /** In radians. */
 const SWEEP_WEDGE = Math.PI / 3
@@ -211,18 +211,18 @@ function drawScanSweep(context: CanvasRenderingContext2D, frame: AmbientFrame) {
   if (typeof context.createConicGradient === 'function') {
     const gradient = context.createConicGradient(angle - SWEEP_WEDGE, x, y)
     gradient.addColorStop(0, 'rgba(91, 224, 230, 0)')
-    gradient.addColorStop(SWEEP_WEDGE / (Math.PI * 2), 'rgba(91, 224, 230, 0.16)')
+    gradient.addColorStop(SWEEP_WEDGE / (Math.PI * 2), 'rgba(91, 224, 230, 0.06)')
     gradient.addColorStop(SWEEP_WEDGE / (Math.PI * 2) + 0.001, 'rgba(91, 224, 230, 0)')
     context.fillStyle = gradient
   } else {
-    context.fillStyle = 'rgba(91, 224, 230, 0.06)'
+    context.fillStyle = 'rgba(91, 224, 230, 0.025)'
   }
   context.fillRect(x - radius, y - radius, radius * 2, radius * 2)
   context.restore()
 
   // The leading edge of the beam.
   context.save()
-  context.strokeStyle = 'rgba(129, 231, 237, 0.35)'
+  context.strokeStyle = 'rgba(129, 231, 237, 0.14)'
   context.lineWidth = 1
   context.beginPath()
   context.moveTo(x, y)

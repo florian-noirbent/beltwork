@@ -68,7 +68,6 @@ export function MapPage() {
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
   const didDragRef = useRef(false)
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
-  const suppressNextSelectionRef = useRef(false)
 
   // Centre on the player station, framing its scan area, once the canvas size, the player position
   // and the map snapshot are known.
@@ -299,11 +298,6 @@ export function MapPage() {
     setIsDragging(false)
     didDragRef.current = false
 
-    if (suppressNextSelectionRef.current) {
-      suppressNextSelectionRef.current = false
-      return
-    }
-
     if (!world || didDrag) {
       return
     }
@@ -458,9 +452,6 @@ export function MapPage() {
         <AbstractPanel
           selectedElement={selectedElement}
           onClose={clearSelectedElement}
-          onBackdropPointerDown={() => {
-            suppressNextSelectionRef.current = true
-          }}
           market={market}
         />
       </div>

@@ -1,14 +1,11 @@
-import { Link } from 'react-router-dom'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useWallet } from '../../features/wallet/useWallet'
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber'
 import { UiIcon } from '../icons/UiIcon'
 
-const LEDGER_PATH = '/account'
-
 /**
  * Credits pay for hub trades only, never for a building. The values come from `WalletProvider`,
- * which reloads them with the station.
+ * which reloads them with the station. The account page lists the ledger behind them.
  */
 export function WalletBalance() {
   const { status, wallet } = useWallet()
@@ -31,12 +28,15 @@ export function WalletBalance() {
   } else {
     content = (
       <>
-        <span className="flex items-baseline gap-2">
+        <span className="flex items-baseline gap-1.5">
           <UiIcon name="credits" className="size-4 self-center text-amber-300" />
-          <span className="text-slate-400">Credits </span>
-          <AnimatedCredits credits={wallet.balanceCredits} className="text-base text-amber-100" />
+          <span className="text-slate-400 max-lg:sr-only">Credits </span>
+          <AnimatedCredits
+            credits={wallet.balanceCredits}
+            className="text-base leading-tight text-amber-100"
+          />
         </span>
-        <span className="flex items-baseline gap-2">
+        <span className="flex items-baseline gap-1.5">
           <span className="text-slate-400">In transit </span>
           <AnimatedCredits credits={wallet.inTransitCredits} className="text-slate-100" />
         </span>
@@ -47,15 +47,9 @@ export function WalletBalance() {
   return (
     <section
       aria-label="Credits"
-      className="bw-glass mb-2 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl px-4 py-2.5 text-xs text-slate-200"
+      className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 text-xs whitespace-nowrap text-slate-200 min-[35rem]:flex-none min-[35rem]:flex-col min-[35rem]:leading-tight"
     >
       {content}
-      <Link
-        to={LEDGER_PATH}
-        className="ml-auto rounded-full px-2.5 py-1 text-sky-200 transition hover:bg-sky-400/10 hover:text-sky-100"
-      >
-        Ledger
-      </Link>
     </section>
   )
 }

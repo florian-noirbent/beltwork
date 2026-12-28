@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { buildStationStatusRow } from '../../test/fixtures/stationRows'
 import { StationStatusBar } from './StationStatusBar'
@@ -73,6 +73,24 @@ describe('StationStatusBar', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Storage over capacity: factories wait and no rig launches.',
     )
+  })
+
+  it('opens the factory speed on a tap on the heat gauge, and closes it on a tap elsewhere', () => {
+    render(<StationStatusBar status={buildStationStatusRow()} />)
+    const heat = screen.getByRole('button', { name: 'Factory speed' })
+    const tooltip = screen.getByText('Factories at full speed')
+    expect(heat).toHaveAccessibleDescription('Factories at full speed')
+    expect(tooltip).toHaveClass('invisible')
+
+    fireEvent.pointerDown(heat)
+    fireEvent.click(heat)
+    expect(tooltip).not.toHaveClass('invisible')
+    fireEvent.pointerDown(document.body)
+    expect(tooltip).toHaveClass('invisible')
+
+    fireEvent.click(heat)
+    fireEvent.keyDown(heat, { key: 'Escape' })
+    expect(tooltip).toHaveClass('invisible')
   })
 
   it('renders nothing before the first snapshot', () => {

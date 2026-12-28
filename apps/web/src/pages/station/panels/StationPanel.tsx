@@ -6,16 +6,9 @@ type StationPanelProps = {
   selectedEntity: StationSlotEntity | null
   context: StationPanelContext
   onClose: () => void
-  /** Called before `onClose` (`SidePanel`). */
-  onBackdropPointerDown?: () => void
 }
 
-export function StationPanel({
-  selectedEntity,
-  context,
-  onClose,
-  onBackdropPointerDown,
-}: StationPanelProps) {
+export function StationPanel({ selectedEntity, context, onClose }: StationPanelProps) {
   return (
     <SidePanel
       isOpen={selectedEntity !== null}
@@ -25,7 +18,6 @@ export function StationPanel({
           : ''
       }
       onClose={onClose}
-      onBackdropPointerDown={onBackdropPointerDown}
     >
       {selectedEntity
         ? withStationEntityRenderer(selectedEntity, (renderer, data) =>

@@ -437,6 +437,7 @@ describe('Login page', () => {
     const credits = await screen.findByRole('region', { name: 'Credits' })
     expect(await within(credits).findByText('4,250 cr')).toBeInTheDocument()
     expect(credits).toHaveTextContent('In transit 120 cr')
+    expect(within(credits).queryByRole('link')).not.toBeInTheDocument()
     expect(await screen.findByText('Starting grant')).toBeInTheDocument()
   })
 

@@ -6,18 +6,11 @@ import { withMapEntityRenderer } from './entityRenderers'
 type AbstractPanelProps = {
   selectedElement: MapElement | null
   onClose: () => void
-  /** Called before `onClose` (`SidePanel`). */
-  onBackdropPointerDown?: () => void
   /** For the panel of a hub. */
   market: MarketFeed
 }
 
-export function AbstractPanel({
-  selectedElement,
-  onClose,
-  onBackdropPointerDown,
-  market,
-}: AbstractPanelProps) {
+export function AbstractPanel({ selectedElement, onClose, market }: AbstractPanelProps) {
   const context: MapPanelContext = {
     onClose,
     market,
@@ -32,7 +25,6 @@ export function AbstractPanel({
           : ''
       }
       onClose={onClose}
-      onBackdropPointerDown={onBackdropPointerDown}
     >
       {selectedElement
         ? withMapEntityRenderer(selectedElement, (renderer, data) =>
