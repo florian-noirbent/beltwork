@@ -118,6 +118,14 @@ function isNeededBetween(times: BerthTimes, fromMs: number, toMs: number): boole
   )
 }
 
+/** The rigs that are home, which the player can send out. */
+export function waitingRigCount({
+  miningOperations,
+  miningRigCapacity,
+}: Pick<StationTraffic, 'miningOperations' | 'miningRigCapacity'>): number {
+  return Math.max(0, miningRigCapacity - miningOperations.length)
+}
+
 /** At most one ship for each berth. */
 export function berthVisits(traffic: StationTraffic, nowMs: number): BerthVisit[] {
   const rigTimes: BerthTimes = { departures: [], arrivals: [] }
@@ -133,7 +141,7 @@ export function berthVisits(traffic: StationTraffic, nowMs: number): BerthVisit[
     arrivals: traffic.trips.map((trip) => trip.returnAtMs),
   }
 
-  const isRigHome = traffic.miningRigCapacity > traffic.miningOperations.length
+  const isRigHome = waitingRigCount(traffic) > 0
   const isFreighterHome =
     traffic.hasTradeDock && !traffic.trips.some((trip) => trip.returnAtMs > nowMs)
 

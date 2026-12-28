@@ -32,7 +32,9 @@ import { useCanvasCamera, type CameraOffset, type CanvasSize } from '../render/u
 import { useCanvasWheel } from '../render/useCanvasWheel'
 import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from '../styles'
 import { StationFxLayer, StationSpaceLayer } from './StationLayers'
+import { waitingRigCount } from './stationShips'
 import { useStationTrips } from './useStationTrips'
+import { WaitingRigNote } from './WaitingRigNote'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
@@ -545,6 +547,13 @@ export function StationHomePage() {
               trips,
               hasTradeDock: hasBuiltTradeDock(buildings),
             }}
+          />
+        ) : null}
+
+        {canvasSize && stationStatus !== null ? (
+          <WaitingRigNote
+            count={waitingRigCount({ miningOperations: activeMiningOperations, miningRigCapacity })}
+            camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
           />
         ) : null}
 

@@ -1622,6 +1622,10 @@ and come home at the times of the active mining operations; the Trade Dock's fre
 right one at the times of the trips (`useStationTrips`). A service shuttle, which stands for nothing
 in the game, calls once a minute at a berth no trip needs.
 
+While a rig is home it waits for an assignment, so it blinks yellow at its berth, twice a second
+(steady under `prefers-reduced-motion`). `WaitingRigNote.tsx` lies over it and says how many rigs wait,
+under a mouse, with the keyboard focus or on a tap, with a link to the map.
+
 A building's base is measured on its image (`features/station/buildingBases.json`: its ends, and how
 much to flatten the image, because the generated art is up to a few degrees off the grid), so every
 look stands on the middle of its pad. Run `npm run assets:measure` after adding or changing a
