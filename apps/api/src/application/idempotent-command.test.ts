@@ -95,6 +95,10 @@ function inMemoryDeps(store: Store): { deps: IdempotentSettleDeps<FakeTx>; calls
         return Promise.resolve()
       },
     },
+    asteroids: {
+      lock: () => Promise.reject(new Error('not used')),
+      save: () => Promise.resolve(),
+    },
     journal: {
       append: () => Promise.resolve(),
     },

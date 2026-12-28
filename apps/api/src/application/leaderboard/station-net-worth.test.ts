@@ -52,6 +52,7 @@ function holdings(metals: number): NetWorthHoldings {
     inventory: { metals },
     freighterCargo: {},
     buildings: [],
+    waitingBuilds: [],
   }
 }
 

@@ -2,6 +2,7 @@ import { STATION_SLOT_COUNT } from '@beltwork/contracts'
 import {
   scannerRulesFromCatalog,
   stationRulesFromCatalog,
+  type MiningDocksRules,
   tradeDockRulesFromCatalog,
   type NetWorthValuation,
   type ScannerRules,
@@ -11,12 +12,12 @@ import {
 import { GAME_CONFIG_FILES, GameConfigError, type GameCatalog } from '@beltwork/game-config'
 import { defaultGameConfigDir, loadGameCatalog } from '@beltwork/game-config/loader'
 import { netWorthValuationFromCatalog } from './application/leaderboard/station-net-worth.js'
-import { miningDockRigConfig, type MiningDockRigConfig } from './services/mining-config.service.js'
+import { miningDockRigConfig } from './services/mining-config.service.js'
 
 /** The catalog and the settings the API looks up by name. */
 export type ApiGameConfig = {
   catalog: GameCatalog
-  miningDockRig: MiningDockRigConfig
+  miningDockRig: MiningDocksRules
   stationRules: StationRules
   scannerRules: ScannerRules
   tradeDock: TradeDockRules

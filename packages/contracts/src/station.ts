@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { coordinateSchema, countSchema, entityIdSchema, isoDateTimeSchema } from './common.js'
+import {
+  coordinateSchema,
+  countSchema,
+  entityIdSchema,
+  isoDateTimeSchema,
+  requestUuidSchema,
+} from './common.js'
 import {
   apiErrorSchema,
   idempotencyKeyReusedErrorSchema,
@@ -125,8 +131,10 @@ const lifeSupportGateSchema = z.strictObject({
 })
 
 /**
- * The level after a placed building's current one.
+ * The level that an order would reach now: the one after the current level, or after the jobs that
+ * run and wait while the player may queue another.
  *
+ * - `unmet_prerequisites`, `effects` and the gate count those jobs as done too.
  * - `effects` is empty for a building that gives no stat, such as a factory.
  * - `life_support_gate` is set when the upgrade would be refused with `life_support_level_too_low`,
  *   and `null` otherwise.
@@ -145,8 +153,8 @@ export type BuildingNextLevel = z.infer<typeof buildingNextLevelSchema>
  *
  * - `level` is 0 while it is under construction.
  * - The upgrade instants are set only while it is constructing or upgrading.
- * - `next_level` is the level being reached, or the one an upgrade would start. It is `null` at the
- *   maximum level.
+ * - `next_level` is the level being reached or the one an order would reach. It is `null` when that
+ *   is above the maximum level.
  */
 export const stationBuildingSchema = z.strictObject({
   id: entityIdSchema,
@@ -162,7 +170,10 @@ export const stationBuildingSchema = z.strictObject({
 
 export type StationBuilding = z.infer<typeof stationBuildingSchema>
 
-/** A type players may build that the station does not have yet, with what level 1 takes. */
+/**
+ * A type players may build that the station neither has nor waits for, with what level 1 takes. The
+ * prerequisites count the jobs of the queue as done when the player may queue another.
+ */
 export const buildableBuildingSchema = z.strictObject({
   id: z.string(),
   name: z.string(),
@@ -199,6 +210,24 @@ export const activeMiningOperationSchema = z.strictObject({
 })
 
 export type ActiveMiningOperation = z.infer<typeof activeMiningOperationSchema>
+
+/** `position` counts from 1. The first job starts at the instant the running one ends. */
+const waitingBuildSchema = z.strictObject({
+  id: entityIdSchema,
+  position: z.int().positive(),
+  /** Not in `buildings` yet for the construction of a new building, which has `level` 1. */
+  building_id: entityIdSchema,
+  building_type: z.string(),
+  slot_index: z.int().min(1).max(STATION_SLOT_COUNT),
+  level: z.int().positive(),
+})
+
+/** `position` counts from 1. The first trip starts at the instant a rig is home. */
+const waitingTripSchema = z.strictObject({
+  id: entityIdSchema,
+  position: z.int().positive(),
+  asteroid_id: entityIdSchema,
+})
 
 /** In whole watts (ADR-0007, section 4). */
 const stationPowerStatusSchema = z.strictObject({
@@ -276,6 +305,8 @@ const stationVisualTierSchema = z.strictObject({
  * - `mining_rig_capacity` is the rigs the docks can have out at once.
  * - `docks_mining_rate_units_per_min` is the rate of a rig launched now, before the asteroid's
  *   yield multiplier. `null` without built docks, like `mining_rig`.
+ * - `construction_queue` and `mining_queue` hold what waits. `capacity` is how much may wait at
+ *   once: 0 without VIP, where what already waits still starts.
  * - `next_change_at` is the instant at which the station next changes without a command, so a
  *   client asks for a new snapshot then. `null` when nothing will change, or not before the year
  *   9999.
@@ -291,6 +322,11 @@ export const stationSnapshotResponseSchema = z.strictObject({
   docks_mining_rate_units_per_min: z.number().positive().nullable(),
   mining_rig: stationMiningRigSchema.nullable(),
   active_mining_operations: z.array(activeMiningOperationSchema),
+  construction_queue: z.strictObject({
+    capacity: countSchema,
+    jobs: z.array(waitingBuildSchema),
+  }),
+  mining_queue: z.strictObject({ capacity: countSchema, trips: z.array(waitingTripSchema) }),
   status: stationStatusSchema,
   next_change_at: isoDateTimeSchema.nullable(),
   tier: stationVisualTierSchema,
@@ -298,9 +334,16 @@ export const stationSnapshotResponseSchema = z.strictObject({
 
 export type StationSnapshotResponse = z.infer<typeof stationSnapshotResponseSchema>
 
+/**
+ * A VIP's order always waits its turn while it cannot start. With `true`, the player asked for
+ * that, so an order that cannot wait for want of VIP is refused with `vip_required`.
+ */
+export const queueChoiceSchema = z.boolean().default(false)
+
 export const createStationBuildingRequestSchema = z.object({
   building_type: z.string().min(1),
   slot_index: z.number().int().min(1).max(STATION_SLOT_COUNT),
+  queue: queueChoiceSchema,
 })
 
 /** An id that is not a UUID answers `404 building_not_found`. */
@@ -310,6 +353,7 @@ export const stationBuildingParamsSchema = z.object({
 
 const upgradeStationBuildingRequestSchema = z.object({
   action: z.literal('upgrade'),
+  queue: queueChoiceSchema,
 })
 
 /** Refunds the cost of the construction or the upgrade. */
@@ -321,6 +365,10 @@ const updateStationBuildingRequestSchema = z.discriminatedUnion('action', [
   upgradeStationBuildingRequestSchema,
   cancelStationBuildingRequestSchema,
 ])
+
+const waitingBuildParamsSchema = z.object({
+  jobId: requestUuidSchema,
+})
 
 /** The station discards what it holds when that is less than `amount`. */
 const discardGoodsRequestSchema = z.object({
@@ -345,7 +393,7 @@ export const stationRoutes = {
     method: 'POST',
     path: '/v1/station/buildings',
     summary:
-      'Start the construction of a building in an empty slot: takes its cost and starts its timer.',
+      'Start the construction of a building in an empty slot, or queue it for a VIP while a job runs. Takes its cost at once.',
     body: createStationBuildingRequestSchema,
     idempotent: true,
     rateLimit: 'write',
@@ -362,6 +410,7 @@ export const stationRoutes = {
         'building_type_already_exists',
         'prerequisite_not_met',
         'construction_queue_full',
+        'vip_required',
         'insufficient_resources',
       ]),
       422: idempotencyKeyReusedErrorSchema,
@@ -372,7 +421,7 @@ export const stationRoutes = {
     method: 'PATCH',
     path: '/v1/station/buildings/:buildingId',
     summary:
-      'Upgrade a building to its next level, or cancel its running construction or upgrade with a full refund.',
+      'Upgrade a building to its next level, which waits its turn for a VIP while a job runs, or cancel its running construction or upgrade with a full refund.',
     params: stationBuildingParamsSchema,
     body: updateStationBuildingRequestSchema,
     idempotent: true,
@@ -389,9 +438,29 @@ export const stationRoutes = {
         'life_support_level_too_low',
         'prerequisite_not_met',
         'construction_queue_full',
+        'vip_required',
         'insufficient_resources',
         'construction_not_running',
+        'needed_by_queue',
       ]),
+      422: idempotencyKeyReusedErrorSchema,
+      429: rateLimitedErrorSchema,
+    },
+  },
+  cancelWaitingBuild: {
+    method: 'DELETE',
+    path: '/v1/station/construction-queue/:jobId',
+    summary:
+      'Take a waiting construction or upgrade out of the queue with a full refund. Answers with the station snapshot.',
+    params: waitingBuildParamsSchema,
+    idempotent: true,
+    rateLimit: 'write',
+    responses: {
+      200: stationSnapshotResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      404: apiErrorSchema(['station_not_found', 'queue_item_not_found']),
+      409: apiErrorSchema(['needed_by_queue']),
       422: idempotencyKeyReusedErrorSchema,
       429: rateLimitedErrorSchema,
     },

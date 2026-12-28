@@ -179,9 +179,7 @@ export {
   type MiningRig,
 } from './mining/operation.js'
 export {
-  depletesAsteroid,
   launchMiningOperation,
-  miningRecallRefusal,
   recallMiningOperation,
   type AsteroidUnitsChange,
   type MiningLaunchRefusal,

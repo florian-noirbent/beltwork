@@ -462,6 +462,33 @@ describe('DrizzleStationRepository', () => {
       })
     })
 
+    it('saves the queues in their order, also when no time passed', async () => {
+      await seedStations()
+      const next: StationState = {
+        ...seededState,
+        waitingBuilds: [
+          {
+            id: 'job-2',
+            buildingId: DOCKS_ID,
+            buildingType: 'mining_docks',
+            slotIndex: 1,
+            level: 4,
+          },
+          { id: 'job-1', buildingId: 'new', buildingType: 'radiators', slotIndex: 9, level: 1 },
+        ],
+        waitingTrips: [
+          { id: 'trip-2', asteroidId: 'asteroid-1' },
+          { id: 'trip-1', asteroidId: 'asteroid-2' },
+        ],
+      }
+      const before = await rowVersions()
+
+      await saveChange(() => next)
+
+      expect(await loadStation(STATION_ID)).toEqual(next)
+      expect(changedRows(before, await rowVersions())).toEqual([`station:${STATION_ID}`])
+    })
+
     it('loads the consumption remainder of each row, leaving out a remainder of zero', async () => {
       await seedStations()
       await pool.query(

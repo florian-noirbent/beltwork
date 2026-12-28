@@ -61,12 +61,13 @@ describe('factory rules on the repository config', () => {
   })
 
   it('refuses a config in which a building that runs a blueprint does not scale the speed stat', () => {
-    const { asteroids, blueprints, buildings, resources } = catalog.config
+    const { asteroids, blueprints, buildings, resources, shop } = catalog.config
     const withoutSpeed = {
       config: {
         asteroids,
         blueprints,
         resources,
+        shop,
         buildings: {
           ...buildings,
           buildings: buildings.buildings.map((building) =>

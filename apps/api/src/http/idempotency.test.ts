@@ -76,7 +76,7 @@ describe('idempotentRequest', () => {
     const request = idempotentRequest(launch, 'key-1', {
       params: undefined,
       query: undefined,
-      body: { asteroid_id: asteroidA },
+      body: { asteroid_id: asteroidA, queue: false },
     })
 
     expect(request).toMatchObject({ key: 'key-1', route: 'POST /v1/mining/operations' })

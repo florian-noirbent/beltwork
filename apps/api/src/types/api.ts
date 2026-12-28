@@ -3,6 +3,7 @@
  * `@beltwork/contracts`.
  */
 import type { FastifyBaseLogger } from 'fastify'
+import type { AsteroidLocks } from '../application/ports/asteroid-locks.js'
 import type { ChatModerator } from '../application/ports/chat-moderator.js'
 import type { IdempotencyKeys } from '../application/ports/idempotency-keys.js'
 import type { Ledger, LedgerQueries } from '../application/ports/ledger.js'
@@ -68,6 +69,7 @@ export type AppServices = ApiGameConfig & {
   env: typeof env
   stationTransactions: StationTransactions<Tx>
   stationRepository: StationRepository<Tx>
+  asteroidLocks: AsteroidLocks<Tx>
   stationJournal: StationJournal<Tx>
   stationWakeSchedule: StationWakeSchedule<Tx>
   ledger: Ledger<Tx> & LedgerQueries<Tx>

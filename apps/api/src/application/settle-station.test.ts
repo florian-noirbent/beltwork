@@ -115,6 +115,10 @@ function inMemoryDeps(store: Store, options: { failOn?: string } = {}) {
         return Promise.resolve()
       },
     },
+    asteroids: {
+      lock: () => Promise.reject(new Error('not used')),
+      save: () => Promise.resolve(),
+    },
     journal: {
       append(tx, _station, records) {
         call(tx, 'journal')

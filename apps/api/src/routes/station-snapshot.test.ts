@@ -39,6 +39,7 @@ const EXPECTED_BODY = [
   '{"id":"radiators","name":"Radiators","cost":[{"resource_key":"carbon_materials","amount":15},{"resource_key":"water","amount":40}],"duration_sec":130,"unmet_prerequisites":[]},',
   '{"id":"trade_dock","name":"Trade Dock","cost":[{"resource_key":"metals","amount":70},{"resource_key":"conductors","amount":10},{"resource_key":"carbon_materials","amount":30}],"duration_sec":150,"unmet_prerequisites":[]}',
   '],',
+  '"construction_queue":{"capacity":0,"jobs":[]},"mining_queue":{"capacity":0,"trips":[]},',
   '"status":{"power":{"generation_w":0,"demand_w":51356,"factor_permille":0},',
   '"heat":{"production_mhps":2899,"dissipation_mhps":0,"factor_permille":0},',
   '"storage":{"used_cm3":9007199254740991,"capacity_cm3":60000000,"over_capacity":true},',
