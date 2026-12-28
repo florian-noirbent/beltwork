@@ -284,7 +284,7 @@ describe('Login page', () => {
     expect(await screen.findByLabelText(/station page canvas/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^station$/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /journal/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /map/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Map' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /market/i })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /account settings/i })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^commander profile/i })).toHaveAttribute(
