@@ -979,7 +979,10 @@ Core responsibilities:
   is out, until the asteroid is scanned, and when the last scan found no units left, in that order,
   with a button label and a line that say why. It names the cause when the API refuses a scan
   (`scanner_required`, `out_of_range`) or a launch (`scan_required`, `asteroid_exhausted`,
-  `storage_full`, `insufficient_power`). For a scanned asteroid it previews the trip of a rig sent
+  `storage_full`, `insufficient_power`). For a scanned asteroid it shows, under
+  the name, the units that the player's last scan found, in total and per resource
+  (`allocateResourceBreakdown` of the domain, as for a haul), with the time of that scan: the
+  figures do not follow the rigs until a new scan. It previews the trip of a rig sent
   now (`previewTripToAsteroid`, section 10): the haul per resource and the time of each part of the
   trip
 - The hub panel (`pages/map/panels/HubPanel.tsx`) shows the hub's name, operator and position,

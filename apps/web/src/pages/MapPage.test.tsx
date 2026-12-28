@@ -108,9 +108,9 @@ describe('MapPage details panel', () => {
     expect(screen.getByText('Asteroid')).toBeInTheDocument()
     expect(screen.getByText('Metal-Rich Fragment')).toBeInTheDocument()
     expect(screen.getByText('Yield multiplier: 1.15')).toBeInTheDocument()
-    expect(screen.getByText('Remaining units (scan): 999')).toBeInTheDocument()
     // Resource names come from the catalog fixture, where `water` is "Water Ice".
-    const resources = within(screen.getByText('Resources').parentElement!)
+    const resources = within(screen.getByRole('region', { name: 'Resources left' }))
+    expect(resources.getByText('999 units')).toBeInTheDocument()
     expect(resources.getByText('Metals')).toBeInTheDocument()
     expect(resources.getByText('Water Ice')).toBeInTheDocument()
     expect(resources.getByText('5%')).toBeInTheDocument()
@@ -130,8 +130,9 @@ describe('MapPage details panel', () => {
     renderWithState(state)
 
     expect(screen.getByText('Unknown Asteroid')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Resources left' })).not.toBeInTheDocument()
     expect(screen.getByText('Yield multiplier: Unknown (scan required)')).toBeInTheDocument()
-    expect(screen.getByText('Resources: Unknown (scan required)')).toBeInTheDocument()
+    expect(screen.getByText('Resources left: Unknown (scan required)')).toBeInTheDocument()
   })
 })
 

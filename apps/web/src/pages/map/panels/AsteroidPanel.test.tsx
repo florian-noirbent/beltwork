@@ -426,6 +426,19 @@ describe('AsteroidPanel', () => {
       return within(screen.getByText('Trip of a rig sent now').parentElement!)
     }
 
+    it('shows the units left of each resource at the last scan, richest first', () => {
+      renderTrip(rich)
+
+      const left = within(screen.getByRole('region', { name: 'Resources left' }))
+      expect(left.getByText('5,000 units')).toBeInTheDocument()
+      expect(left.getByText(/^At your last scan:/)).toBeInTheDocument()
+      expect(left.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'Metals3,50070%',
+        'Conductors1,00020%',
+        'Water Ice50010%',
+      ])
+    })
+
     it('previews the haul per resource and the time of each part of the trip', () => {
       renderTrip(rich)
 
