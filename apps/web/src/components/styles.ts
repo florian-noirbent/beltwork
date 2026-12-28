@@ -1,8 +1,9 @@
 /** The glass card of every section (`.bw-glass` in `index.css`), which rises in when it mounts. */
 export const stationCardClassName = 'bw-glass animate-rise-in overflow-hidden rounded-2xl'
 
-export const stationSectionTitleClassName =
-  'mb-3 font-display text-lg font-medium tracking-tight text-slate-50'
+export const stationTitleClassName = 'font-display text-lg font-medium tracking-tight text-slate-50'
+
+export const stationSectionTitleClassName = `mb-3 ${stationTitleClassName}`
 
 export const stationLabelClassName = 'text-sm text-slate-300'
 

@@ -5,7 +5,7 @@ import {
   type DeliveryCargoLine,
   type DeliveryLine,
   type DeliveryTripQuote,
-  type Point,
+  type StationState,
   type TripLine,
 } from '@beltwork/domain'
 import { ApiError } from '../../errors/api-error.js'
@@ -67,7 +67,7 @@ export function quoteDeliveryFor(
   target: DeliveryTarget,
   hasSuccessor: boolean,
   lines: readonly DeliveryLine[],
-  station: Point,
+  station: Pick<StationState, 'position' | 'vipUntil'>,
   config: DeliveryConfig,
   at: number,
 ): DeliveryTripQuote {
@@ -75,8 +75,8 @@ export function quoteDeliveryFor(
     { ...target.week, hasSuccessor },
     contractStates(target.contracts),
     lines,
-    station,
-    deliveryFreighter(config),
+    station.position,
+    deliveryFreighter(config, station, at),
     at,
   )
   if (!result.ok) {

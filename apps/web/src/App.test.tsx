@@ -6,6 +6,7 @@ import App from './App'
 import { expectNoAxeViolations } from './test/axe'
 import { buildContractsResponse } from './test/fixtures/contractResponses'
 import { buildHubsResponse } from './test/fixtures/marketResponses'
+import { buildShopResponse } from './test/fixtures/shopResponses'
 import { buildWalletEntriesResponse, buildWalletResponse } from './test/fixtures/walletResponses'
 import {
   buildAuthenticatedSession,
@@ -41,6 +42,7 @@ describe('Login page', () => {
   let catalogFailuresLeft = 0
   /** `null` for a station without one. */
   let tradeDockLevel: number | null = null
+  let isShopEnabled = false
   /** The `next_change_at` of the next station snapshot only, so the shell reloads once then. */
   let nextChangeAtOnce: string | null = null
 
@@ -154,6 +156,14 @@ describe('Login page', () => {
       return routeResponse(apiRoutes.journal.awaySummary, 200, { summary: null })
     }
 
+    if (pathname.endsWith('/v1/shop') && method === 'GET') {
+      return routeResponse(
+        apiRoutes.shop.getShop,
+        200,
+        buildShopResponse(isShopEnabled ? {} : { enabled: false, vip: null }),
+      )
+    }
+
     if (pathname.endsWith('/v1/map') && method === 'GET') {
       return routeResponse(
         apiRoutes.map.getMap,
@@ -207,6 +217,7 @@ describe('Login page', () => {
     bootstrapBody = null
     catalogFailuresLeft = 0
     tradeDockLevel = null
+    isShopEnabled = false
 
     vi.spyOn(window, 'fetch').mockImplementation(async (input, init) =>
       answer(new URL(String(input)).pathname, init?.method),
@@ -387,6 +398,22 @@ describe('Login page', () => {
       'page',
     )
     expect(await screen.findByRole('heading', { name: 'Contracts' })).toBeInTheDocument()
+  })
+
+  it('shows the store button only while the store is open, and renders the store at /store', async () => {
+    sessionExists = true
+    isShopEnabled = true
+    const { unmount } = renderAppAt('/account')
+    // One in the menu, and one in the header of a phone.
+    expect(await screen.findAllByRole('link', { name: 'Store' })).toHaveLength(2)
+    fireEvent.click(screen.getAllByRole('link', { name: 'Store' })[0])
+    expect(await screen.findByRole('heading', { name: 'Store' })).toBeInTheDocument()
+    unmount()
+
+    isShopEnabled = false
+    renderAppAt('/account')
+    expect(await screen.findByRole('heading', { name: /account settings/i })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Store' })).not.toBeInTheDocument()
   })
 
   it('renders journal at /journal when authenticated', async () => {

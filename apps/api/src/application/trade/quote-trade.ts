@@ -1,5 +1,11 @@
 import type { TradeQuoteResponse } from '@beltwork/contracts'
-import { quoteTrip, saleCommissionRate, tradeTripLegMs, type TradeLine } from '@beltwork/domain'
+import {
+  launchedCraft,
+  quoteTrip,
+  saleCommissionRate,
+  tradeTripLegMs,
+  type TradeLine,
+} from '@beltwork/domain'
 import { hubStateOf } from '../hub/hub-commodities.js'
 import type { HubRepository } from '../ports/hub-repository.js'
 import type { TradeTripQueries } from '../ports/trade-trips.js'
@@ -17,6 +23,7 @@ type QuoteTradeDeps<TTx> = {
 
 type QuoteTradeInput = {
   readonly playerId: string
+  readonly at: number
   readonly hubId: string
   readonly lines: readonly TradeLine[]
 }
@@ -53,8 +60,9 @@ export async function quoteTrade<TTx>(
     throw new TradeError('trade_dock_required')
   }
 
+  const { tradeDock, vip } = deps.config
   const hubState = hubStateOf(hub, stored)
-  const commissionRate = saleCommissionRate(deps.config.tradeDock, station.tradeDockLevel)
+  const commissionRate = saleCommissionRate(tradeDock, station.tradeDockLevel)
   const result = quoteTrip(hubState, input.lines, commissionRate)
   if (!result.ok) {
     throw hubRefusalError(result.refusal, input.lines)
@@ -63,6 +71,10 @@ export async function quoteTrade<TTx>(
     hubId: hub.id,
     hub: hubState,
     commissionRate,
-    legMs: tradeTripLegMs(station.position, hub, deps.config.tradeDock.freighter),
+    legMs: tradeTripLegMs(
+      station.position,
+      hub,
+      launchedCraft(tradeDock.freighter, station, input.at, vip),
+    ),
   })
 }

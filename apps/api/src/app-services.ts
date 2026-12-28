@@ -1,18 +1,22 @@
+import type { GameCatalog } from '@beltwork/game-config'
 import { createOffsetClock, systemClock, type Clock, type OffsetClock } from './clock.js'
 import { env } from './config.js'
 import { databaseUrl, db, pool, type Database } from './db/client.js'
 import { createDatabaseReadinessCheck } from './db/readiness.js'
 import type { Env } from './env-schema.js'
 import { LiveUpdateStreams } from './http/live-update-streams.js'
+import { DrizzleAsteroidLocks } from './infra/asteroid-locks.js'
 import { createChatModerator } from './infra/chat-moderator.js'
 import { DrizzleIdempotencyKeys } from './infra/idempotency-keys.js'
 import { PgLiveUpdateListener, pgNotificationConnection } from './infra/live-update-listener.js'
 import { DrizzleLedger } from './infra/ledger.js'
+import { createPaymentProvider } from './infra/stripe-payments.js'
 import { DrizzleStationJournal } from './infra/station-journal.js'
 import { DrizzleStationNetWorths } from './infra/station-net-worths.js'
 import { DrizzleStationTransactions } from './infra/station-transactions.js'
 import { DrizzleStationWakeSchedule } from './infra/station-wake-schedule.js'
 import { DrizzleStationRepository } from './infra/station.repository.js'
+import { mapRules } from './map/config.js'
 import { createAppMetrics } from './observability/app-metrics.js'
 import { buildGameDomainEventHandlerRegistry } from './services/domain-events/game-domain-event-registry.js'
 import { findActiveSessionIds } from './services/session.service.js'
@@ -21,10 +25,12 @@ import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
 
 export function createStationPorts(
   database: Database,
+  catalog: GameCatalog,
 ): Pick<
   AppServices,
   | 'stationTransactions'
   | 'stationRepository'
+  | 'asteroidLocks'
   | 'stationJournal'
   | 'stationWakeSchedule'
   | 'ledger'
@@ -34,6 +40,7 @@ export function createStationPorts(
   return {
     stationTransactions: new DrizzleStationTransactions(database),
     stationRepository: new DrizzleStationRepository(ledger),
+    asteroidLocks: new DrizzleAsteroidLocks(mapRules(catalog).worldBounds),
     stationJournal: new DrizzleStationJournal(),
     stationWakeSchedule: new DrizzleStationWakeSchedule(),
     ledger,
@@ -99,13 +106,14 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     clock,
     testClock,
     env,
-    ...createStationPorts(db),
+    ...createStationPorts(db, options.catalog),
     idempotencyKeys: new DrizzleIdempotencyKeys(),
     liveUpdateStreams:
       options.liveUpdateStreams ?? createLiveUpdateStreams(env, { db, clock, logger }),
     checkReadiness: options.checkReadiness ?? createDatabaseReadinessCheck(pool),
     metrics,
     chatModerator: options.chatModerator ?? createChatModerator(env, logger, metrics),
+    payments: options.payments === undefined ? createPaymentProvider(env) : options.payments,
     verifyGoogleIdToken: options.verifyGoogleIdToken ?? createDefaultVerifyGoogleIdToken(env),
     catalog: options.catalog,
     miningDockRig: options.miningDockRig,

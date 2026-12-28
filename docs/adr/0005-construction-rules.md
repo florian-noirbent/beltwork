@@ -106,6 +106,11 @@ construction has level 0 and so meets no prerequisite. A building being upgraded
 until the upgrade completes. Prerequisites are checked for every level and not only level 1;
 levels never go down, so a built building meets them again unless the config raised them.
 
+### 5. Amendment of 2026-12-28: jobs that wait
+
+A VIP may have jobs waiting behind the running one ([ADR-0016](0016-store-and-vip.md), section 5).
+Still one job runs at a time, for every player.
+
 ## Consequences
 
 - `P2-03` (build) and `P2-04` (upgrade) call these functions, debit the cost, start the timer and

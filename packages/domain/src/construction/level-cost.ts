@@ -115,11 +115,16 @@ export function constructionCost(building: ConstructionCurve, level: number): Re
   return Object.fromEntries(cost)
 }
 
-export function constructionDurationMs(building: ConstructionCurve, level: number): number {
+/** In whole seconds. `speed` divides the time. */
+export function constructionDurationMs(
+  building: ConstructionCurve,
+  level: number,
+  speed = 1,
+): number {
   const seconds = scaledToLevel(
     building.base_build_time_sec,
     building.upgrade_curve.time_multiplier_per_level,
     level,
   )
-  return seconds * 1000
+  return Math.ceil(seconds / speed) * 1000
 }

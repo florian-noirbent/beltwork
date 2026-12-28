@@ -40,6 +40,7 @@ import {
   generatorsConsumeAboveBaseline,
   launchBaselineCoversEssentialDemand,
 } from './rules/power.js'
+import { shopReferencesExist } from './rules/shop.js'
 import {
   freighterOutrunsCycler,
   tradeDockDefined,
@@ -94,6 +95,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   objectiveGoalsReachable,
   objectivesFollowPrerequisites,
   objectivesStayBelowContractGate,
+  shopReferencesExist,
   botStrategiesExist,
   assetIdsUnique,
 ]

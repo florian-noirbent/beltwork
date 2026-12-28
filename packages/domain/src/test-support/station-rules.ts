@@ -1,4 +1,5 @@
 import type { MiningRig } from '../mining/operation.js'
+import type { BuildingConstruction } from '../station/commands/build.js'
 import type { FactoryBlueprint, StationRules } from '../station/rules.js'
 
 /**
@@ -68,6 +69,17 @@ const blueprints: readonly FactoryBlueprint[] = [
     baseHeatHps: 2.4,
   },
 ]
+
+/** Level `n` costs `10 * 2 ^ (n - 1)` metals and takes `2 ^ (n - 1)` minutes. */
+function testConstruction(buildingsRequired: string[]): BuildingConstruction {
+  return {
+    max_level: 10,
+    unlock_prereqs: { buildings_required: buildingsRequired },
+    base_build_cost: { metals: 10 },
+    base_build_time_sec: 60,
+    upgrade_curve: { cost_multiplier_per_level: 2, time_multiplier_per_level: 2 },
+  }
+}
 
 export const testStationRules: StationRules = {
   maxBatchCycles: 1000,
@@ -174,10 +186,39 @@ export const testStationRules: StationRules = {
       ['common_chondrite', { metals: 0.55, carbon_materials: 0.25, water: 0.15, conductors: 0.05 }],
       ['icy_rare', { water: 0.65, conductors: 0.15, metals: 0.1, carbon_materials: 0.1 }],
     ]),
+    yieldMultipliers: new Map([
+      ['common_chondrite', 1],
+      ['icy_rare', 1.3],
+    ]),
+    docks: {
+      buildingType: 'mining_docks',
+      moveSpeedUnitsPerMin: 300,
+      miningSpeedUnitsPerMin: 60,
+      rigSlotScaling: {
+        stat: 'max_active_rigs',
+        base: 1,
+        per_level_add_every_n_levels: 2,
+        add_value: 1,
+      },
+      miningRateScaling: { stat: 'mining_rate_multiplier', base: 1, per_level_multiplier: 1.09 },
+      rigCargoScaling: { stat: 'rig_cargo_units', base: 150, per_level_add: 100 },
+    },
   },
   rigCargoScaling: new Map([
     ['mining_docks', { stat: 'rig_cargo_units', base: 150, per_level_add: 100 }],
   ]),
+  vip: { buildSpeedMultiplier: 1.5, shipSpeedMultiplier: 1.25 },
+  construction: new Map([
+    ['mining_docks', testConstruction(['scanner_survey:1'])],
+    ['scanner_survey', testConstruction([])],
+    ['fusion_reactor', testConstruction([])],
+    ['refinery', testConstruction(['life_support:1'])],
+    ['assembler', testConstruction(['refinery:2'])],
+    ['life_support', testConstruction([])],
+    ['storage', testConstruction([])],
+    ['radiators', testConstruction([])],
+  ]),
+  queue: { waitingBuilds: 2, waitingTripsPerRig: 1 },
 }
 
 /**

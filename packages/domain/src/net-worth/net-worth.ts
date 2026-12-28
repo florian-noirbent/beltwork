@@ -27,6 +27,8 @@ export interface NetWorthHoldings {
   readonly inventory: ResourceQuantities
   readonly freighterCargo: ResourceQuantities
   readonly buildings: readonly NetWorthBuilding[]
+  /** The levels that wait in the construction queue, already paid for. */
+  readonly waitingBuilds: readonly { readonly buildingType: string; readonly level: number }[]
 }
 
 /**
@@ -55,6 +57,7 @@ export function stationNetWorthHoldings(state: StationState): NetWorthHoldings {
       level: building.level,
       status: stationBuildingStatus(building),
     })),
+    waitingBuilds: state.waitingBuilds.map(({ buildingType, level }) => ({ buildingType, level })),
   }
 }
 
@@ -104,6 +107,18 @@ export function netWorthCalculator(
 ): (holdings: NetWorthHoldings) => NetWorth {
   const levelValues = new Map<string, number[]>()
 
+  function levelValue(curve: ConstructionCurve, level: number): number {
+    return valueOfQuantities(constructionCost(curve, level), valuation.resourceValues)
+  }
+
+  function waitingBuildValue({
+    buildingType,
+    level,
+  }: NetWorthHoldings['waitingBuilds'][number]): number {
+    const curve = valuation.buildingCurves.get(buildingType)
+    return curve === undefined ? 0 : levelValue(curve, level)
+  }
+
   /** `values[n]` holds the value of levels 1 to n. */
   function buildingValue(buildingType: string, level: number): number {
     const curve = valuation.buildingCurves.get(buildingType)
@@ -116,8 +131,7 @@ export function netWorthCalculator(
       levelValues.set(buildingType, values)
     }
     for (let next = values.length; next <= level; next += 1) {
-      const levelCost = valueOfQuantities(constructionCost(curve, next), valuation.resourceValues)
-      values.push(addCredits(values[next - 1] ?? 0, levelCost))
+      values.push(addCredits(values[next - 1] ?? 0, levelValue(curve, next)))
     }
     return values[level] ?? 0
   }
@@ -129,11 +143,12 @@ export function netWorthCalculator(
       holdings.freighterCargo,
       valuation.resourceValues,
     )
-    const buildingsCredits = holdings.buildings.reduce(
-      (sum, building) =>
-        addCredits(sum, buildingValue(building.buildingType, paidBuildingLevel(building))),
-      0,
-    )
+    const buildingsCredits = [
+      ...holdings.buildings.map((building) =>
+        buildingValue(building.buildingType, paidBuildingLevel(building)),
+      ),
+      ...holdings.waitingBuilds.map(waitingBuildValue),
+    ].reduce(addCredits, 0)
     return {
       credits,
       inventoryCredits,

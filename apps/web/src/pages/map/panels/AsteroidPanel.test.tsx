@@ -124,7 +124,48 @@ describe('AsteroidPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Deploy mining rig' }))
 
     expect(await screen.findByText('Mining rig deployed toward target ast-3.')).toBeInTheDocument()
-    expect(state.deployMiningRigToAsteroid).toHaveBeenCalledWith('ast-3')
+    expect(state.deployMiningRigToAsteroid).toHaveBeenCalledWith('ast-3', false)
+  })
+
+  it('adds the trip to the queue of a VIP when every rig is out', async () => {
+    const asteroid = {
+      id: 'ast-3',
+      x: 10,
+      y: 20,
+      isScanned: true,
+      inScanRange: true,
+      drift: { x: 0, y: 0 },
+    }
+    const renderWith = (state: ReturnType<typeof buildState>) => (
+      <StationContext.Provider value={state}>
+        <CatalogTestProvider>
+          <AsteroidPanel asteroid={asteroid} context={buildMapPanelContext()} />
+        </CatalogTestProvider>
+      </StationContext.Provider>
+    )
+    const state = {
+      ...buildState(),
+      miningRigCapacity: 0,
+      miningQueue: { capacity: 1, trips: [] },
+    }
+    const { rerender } = render(renderWith(state))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add trip to queue' }))
+    expect(
+      await screen.findByText('Trip added to the queue. It starts when a rig is home.'),
+    ).toBeInTheDocument()
+    expect(state.deployMiningRigToAsteroid).toHaveBeenCalledWith('ast-3', true)
+
+    rerender(
+      renderWith({
+        ...state,
+        miningQueue: { capacity: 1, trips: [{ id: 'trip-1', position: 1, asteroidId: 'ast-3' }] },
+      }),
+    )
+    expect(screen.getByRole('button', { name: 'No rig available' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel waiting trip 1' }))
+    expect(await screen.findByText('Waiting trip cancelled.')).toBeInTheDocument()
+    expect(state.cancelWaitingTripById).toHaveBeenCalledWith('trip-1')
   })
 
   it('names the cause when a launch is refused with storage_full', async () => {

@@ -35,6 +35,9 @@ describe('toCostLines', () => {
   })
 })
 
+/** Without VIP, nothing may wait. */
+const noQueue = { constructionQueue: { capacity: 0, jobs: [] } }
+
 describe('assessConstructionOrder', () => {
   const level = {
     cost: [{ resourceKey: 'metals', amount: 80 }],
@@ -43,11 +46,10 @@ describe('assessConstructionOrder', () => {
   }
 
   it('allows an affordable level with met prerequisites and a free queue', () => {
-    const assessment = assessConstructionOrder(
-      level,
-      [{ resourceKey: 'metals', amount: 80 }],
-      [buildBuildingRow()],
-    )
+    const assessment = assessConstructionOrder(level, [{ resourceKey: 'metals', amount: 80 }], {
+      buildings: [buildBuildingRow()],
+      ...noQueue,
+    })
 
     expect(assessment.blockers).toEqual([])
     expect(assessment.canOrder).toBe(true)
@@ -63,7 +65,7 @@ describe('assessConstructionOrder', () => {
     const assessment = assessConstructionOrder(
       { ...level, unmetPrerequisites: [prerequisite], lifeSupportGateLevel: 2 },
       [],
-      [upgrading],
+      { buildings: [upgrading], ...noQueue },
     )
 
     expect(assessment.blockers).toEqual([
@@ -76,6 +78,42 @@ describe('assessConstructionOrder', () => {
       },
     ])
     expect(assessment.canOrder).toBe(false)
+  })
+
+  it('lets an order wait behind the running job while the queue has room', () => {
+    const inventory = [{ resourceKey: 'metals', amount: 80 }]
+    const buildings = [
+      buildBuildingRow({
+        status: 'upgrading',
+        upgrade_started_at: '2026-03-12T17:00:00.000Z',
+        upgrade_finish_at: '2026-03-12T17:05:00.000Z',
+      }),
+    ]
+    const job = {
+      id: 'job-1',
+      position: 1,
+      buildingId: 'building-9',
+      buildingType: 'storage',
+      slotIndex: 9,
+      level: 1,
+    }
+
+    expect(
+      assessConstructionOrder(level, inventory, {
+        buildings,
+        constructionQueue: { capacity: 2, jobs: [job] },
+      }),
+    ).toMatchObject({ blockers: [], canOrder: true, joinsQueue: true })
+    expect(
+      assessConstructionOrder(level, inventory, {
+        buildings,
+        constructionQueue: { capacity: 1, jobs: [job] },
+      }),
+    ).toMatchObject({
+      blockers: [{ kind: 'queue_full', capacity: 1 }],
+      canOrder: false,
+      joinsQueue: false,
+    })
   })
 })
 
@@ -91,7 +129,7 @@ describe('assessConstructionOrder and the life support gate', () => {
       const assessment = assessConstructionOrder(
         { ...level, lifeSupportGateLevel: allowedLevel },
         [],
-        [],
+        { buildings: [], ...noQueue },
       )
       expect(assessment.blockers).toEqual([{ kind: 'life_support_gate', allowedLevel }])
       expect(assessment.canOrder).toBe(false)
@@ -99,10 +137,13 @@ describe('assessConstructionOrder and the life support gate', () => {
   })
 
   it('allows a level without a gate, and a buildable entry, which has none', () => {
-    expect(assessConstructionOrder({ ...level, lifeSupportGateLevel: null }, [], []).canOrder).toBe(
-      true,
-    )
-    expect(assessConstructionOrder(level, [], []).canOrder).toBe(true)
+    expect(
+      assessConstructionOrder({ ...level, lifeSupportGateLevel: null }, [], {
+        buildings: [],
+        ...noQueue,
+      }).canOrder,
+    ).toBe(true)
+    expect(assessConstructionOrder(level, [], { buildings: [], ...noQueue }).canOrder).toBe(true)
   })
 })
 

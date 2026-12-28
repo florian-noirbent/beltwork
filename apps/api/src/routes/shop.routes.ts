@@ -1,0 +1,90 @@
+import { apiRoutes } from '@beltwork/contracts'
+import type { FastifyInstance } from 'fastify'
+import { InvalidPaymentEventError } from '../application/ports/payments.js'
+import { ApiError } from '../errors/api-error.js'
+import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
+import { requireSession } from '../http/session.js'
+import { applyPaymentEvent } from '../services/purchase.service.js'
+import {
+  createCheckoutForPlayer,
+  getShopForPlayer,
+  showDealToPlayer,
+} from '../services/shop.service.js'
+import { cancelVipForPlayer, createVipCheckoutForPlayer } from '../services/vip.service.js'
+import type { AppServices, ResolvedAuthSession } from '../types/api.js'
+
+const routes = apiRoutes.shop
+
+export function registerShopRoutes(app: FastifyInstance, services: AppServices): void {
+  const session = requireSession(services)
+
+  const handleShop: ContractRouteHandler<typeof routes.getShop, ResolvedAuthSession> = (
+    _request,
+    _reply,
+    { auth },
+  ) => getShopForPlayer(services, auth.playerId)
+  registerContractRoute(app, routes.getShop, handleShop, session)
+
+  const handleShow: ContractRouteHandler<typeof routes.showDeal, ResolvedAuthSession> = (
+    _request,
+    _reply,
+    { auth, params },
+  ) => showDealToPlayer(services, auth.playerId, params.dealId)
+  registerContractRoute(app, routes.showDeal, handleShow, session)
+
+  const handleCheckout: ContractRouteHandler<typeof routes.createCheckout, ResolvedAuthSession> = (
+    _request,
+    _reply,
+    { auth, params },
+  ) => createCheckoutForPlayer(services, auth.playerId, params.dealId)
+  registerContractRoute(app, routes.createCheckout, handleCheckout, session)
+
+  const handleVipCheckout: ContractRouteHandler<
+    typeof routes.createVipCheckout,
+    ResolvedAuthSession
+  > = (_request, _reply, { auth }) => createVipCheckoutForPlayer(services, auth.playerId)
+  registerContractRoute(app, routes.createVipCheckout, handleVipCheckout, session)
+
+  const handleVipCancel: ContractRouteHandler<typeof routes.cancelVip, ResolvedAuthSession> = (
+    _request,
+    _reply,
+    { auth },
+  ) => cancelVipForPlayer(services, auth.playerId)
+  registerContractRoute(app, routes.cancelVip, handleVipCancel, session)
+
+  void app.register((scope, _options, done) => {
+    registerStripeWebhook(scope, services)
+    done()
+  })
+}
+
+/** In a scope of its own, where a JSON body stays a buffer: the signature covers its bytes. */
+function registerStripeWebhook(scope: FastifyInstance, services: AppServices): void {
+  scope.removeContentTypeParser('application/json')
+  scope.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_request, body, done) =>
+    done(null, body),
+  )
+
+  registerContractRoute(scope, routes.stripeWebhook, async (request) => {
+    // It also works while the store is switched off, so an open checkout still gives its contents.
+    if (services.payments === null) {
+      throw new ApiError('payments_unavailable')
+    }
+    const body: unknown = request.body
+    const signature = request.headers['stripe-signature']
+    if (!Buffer.isBuffer(body) || typeof signature !== 'string') {
+      throw new ApiError('invalid_webhook_signature')
+    }
+    try {
+      const event = services.payments.readEvent(body, signature)
+      if (event !== null) {
+        await applyPaymentEvent(services, event)
+      }
+    } catch (error) {
+      throw error instanceof InvalidPaymentEventError
+        ? new ApiError('invalid_webhook_signature')
+        : error
+    }
+    return { received: true }
+  })
+}

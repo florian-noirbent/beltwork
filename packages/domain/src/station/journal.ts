@@ -123,6 +123,11 @@ export interface StationConditionClearedEntry {
   readonly occurrences: number
 }
 
+interface VipEndedEntry {
+  readonly kind: 'vip_ended'
+  readonly occurredAt: number
+}
+
 /**
  * Something that happened to a station by itself. The application turns an entry into a journal
  * row. A factory job writes one for its first cycle and none for the next ones, so a long absence
@@ -143,3 +148,4 @@ export type StationJournalEntry =
   | StorageOverCapacityEntry
   | TradeTripArrivedEntry
   | TradeTripReturnedEntry
+  | VipEndedEntry

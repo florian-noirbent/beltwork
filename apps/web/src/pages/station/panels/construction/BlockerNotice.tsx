@@ -39,5 +39,13 @@ export function BlockerNotice({ blocker }: { blocker: ConstructionBlocker }) {
     )
   }
 
+  if (blocker.kind === 'queue_full') {
+    return (
+      <p className="m-0 text-xs text-amber-200">
+        Construction queue full: {blocker.capacity} jobs wait already.
+      </p>
+    )
+  }
+
   return null
 }

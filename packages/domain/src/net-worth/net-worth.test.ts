@@ -39,6 +39,7 @@ const nothing: NetWorthHoldings = {
   inventory: {},
   freighterCargo: {},
   buildings: [],
+  waitingBuilds: [],
 }
 
 describe('netWorthCalculator', () => {
@@ -138,6 +139,7 @@ describe('netWorthCalculator', () => {
             inventory,
             freighterCargo,
             buildings: [{ buildingType: 'storage', level, status: 'idle' }],
+            waitingBuilds: [],
           })
           const parts = [
             worth.credits,
@@ -172,6 +174,10 @@ describe('net worth across the construction commands', () => {
     playerId: 'player-1',
     position: { x: 0, y: 0 },
     lastSimulatedAt: AT,
+    vipUntil: null,
+    waitingBuilds: [],
+    waitingTrips: [],
+    asteroids: new Map(),
     buildings: [],
     inventory: quantityMap([
       ['metals', 1_000],
@@ -188,12 +194,17 @@ describe('net worth across the construction commands', () => {
   it('is unchanged by a construction, its completion, an upgrade and their cancels', () => {
     const before = netWorth(holdingsOf(empty)).totalCredits
 
-    const built = buildStationBuilding(empty, AT, {
-      id: 'b-storage',
-      buildingType: 'storage',
-      slotIndex: 1,
-      definition: storageDefinition,
-    })
+    const built = buildStationBuilding(
+      empty,
+      AT,
+      {
+        id: 'b-storage',
+        buildingType: 'storage',
+        slotIndex: 1,
+        definition: storageDefinition,
+      },
+      testStationRules,
+    )
     expect(built.ok).toBe(true)
     if (!built.ok) return
     expect(netWorth(holdingsOf(built.state)).totalCredits).toBe(before)
@@ -230,6 +241,10 @@ describe('stationNetWorthHoldings', () => {
     playerId: 'player-1',
     position: { x: 0, y: 0 },
     lastSimulatedAt: 0,
+    vipUntil: null,
+    waitingBuilds: [],
+    waitingTrips: [],
+    asteroids: new Map(),
     buildings: [
       {
         id: 'b-storage',
@@ -266,6 +281,7 @@ describe('stationNetWorthHoldings', () => {
       // are in the inventory, and sale and delivery lines are not goods on a freighter.
       freighterCargo: { water: 400 },
       buildings: [{ buildingType: 'storage', level: 2, status: 'upgrading' }],
+      waitingBuilds: [],
     })
   })
 })

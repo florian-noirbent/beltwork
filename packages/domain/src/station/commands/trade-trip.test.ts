@@ -59,6 +59,10 @@ const ADA: StationState = {
   tradeTrips: [],
   walletCredits: 10_000,
   transitCredits: 0,
+  vipUntil: null,
+  waitingBuilds: [],
+  waitingTrips: [],
+  asteroids: new Map(),
 }
 
 /** `moon_relay` of ADR-0009, section 10, both stocks at their targets. */

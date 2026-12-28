@@ -149,12 +149,13 @@ Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every rout
 commands, `createBuilding`, `updateBuilding` and `discardGoods`, are idempotent: they take an optional
 `Idempotency-Key` header and also return `422 idempotency_key_reused` (section 1.10).
 
-| Method  | Path                                | Contract         | Purpose                                                                              | Input schemas                                                                   | Errors                                                                                                                                                                                                                                                                                                                                              |
-| ------- | ----------------------------------- | ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`   | `/v1/station`                       | `getStation`     | Settle the station and return its snapshot.                                          | none                                                                            | `404 station_not_found`                                                                                                                                                                                                                                                                                                                             |
-| `POST`  | `/v1/station/buildings`             | `createBuilding` | Start a construction in an empty slot.                                               | body `createStationBuildingRequestSchema`                                       | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| insufficient_resources`, `422 idempotency_key_reused`, `429 rate_limited`                                                               |
-| `PATCH` | `/v1/station/buildings/:buildingId` | `updateBuilding` | Upgrade a building to its next level, or cancel its running construction or upgrade. | params `stationBuildingParamsSchema`, body `updateStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_under_construction \| building_already_upgrading \| max_level_reached \| prerequisite_not_met \| life_support_level_too_low \| construction_queue_full \| insufficient_resources \| construction_not_running`, `422 idempotency_key_reused`, `429 rate_limited` |
-| `POST`  | `/v1/station/inventory/discard`     | `discardGoods`   | Throw goods of the inventory away for nothing, which frees storage.                  | body `discardGoodsRequestSchema`                                                | `400 invalid_payload`, `404 station_not_found`, `409 insufficient_inventory`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                                                                                                                                                      |
+| Method   | Path                                    | Contract             | Purpose                                                                              | Input schemas                                                                   | Errors                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------- | --------------------------------------- | -------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/v1/station`                           | `getStation`         | Settle the station and return its snapshot.                                          | none                                                                            | `404 station_not_found`                                                                                                                                                                                                                                                                                                                                                                |
+| `POST`   | `/v1/station/buildings`                 | `createBuilding`     | Start a construction in an empty slot.                                               | body `createStationBuildingRequestSchema`                                       | `400 invalid_payload \| unsupported_building_type \| invalid_slot_index`, `404 station_not_found`, `409 slot_occupied \| building_type_already_exists \| prerequisite_not_met \| construction_queue_full \| vip_required \| insufficient_resources`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                  |
+| `PATCH`  | `/v1/station/buildings/:buildingId`     | `updateBuilding`     | Upgrade a building to its next level, or cancel its running construction or upgrade. | params `stationBuildingParamsSchema`, body `updateStationBuildingRequestSchema` | `400 invalid_payload`, `404 station_not_found \| building_not_found`, `409 building_under_construction \| building_already_upgrading \| max_level_reached \| prerequisite_not_met \| life_support_level_too_low \| construction_queue_full \| vip_required \| insufficient_resources \| construction_not_running \| needed_by_queue`, `422 idempotency_key_reused`, `429 rate_limited` |
+| `DELETE` | `/v1/station/construction-queue/:jobId` | `cancelWaitingBuild` | Take a waiting construction or upgrade out of the queue, with a full refund.         | params `jobId`                                                                  | `400 invalid_payload`, `404 station_not_found \| queue_item_not_found`, `409 needed_by_queue`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                                                                                                                                                                        |
+| `POST`   | `/v1/station/inventory/discard`         | `discardGoods`       | Throw goods of the inventory away for nothing, which frees storage.                  | body `discardGoodsRequestSchema`                                                | `400 invalid_payload`, `404 station_not_found`, `409 insufficient_inventory`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                                                                                                                                                                                         |
 
 Every route of this section settles the station before it answers (ADR-0003): in one transaction
 it locks the station, brings it to the clock time, applies the command if there is one, saves the
@@ -251,6 +252,23 @@ finish. The first settle at or after that instant raises the level by one and wr
 entry of type `station.building.upgrade.finalize.v1`, dated at the finish. Credits are never part of the cost
 (decision D8). Two upgrades of one station run one after the other under the station lock, so the
 second sees the first's running upgrade and debit.
+
+### Construction Queue
+
+While a job runs, the build and upgrade orders of a VIP wait behind it, up to `vip.waiting_builds`
+of `gameconfig/shop.json`. Beyond that the answer is `409 construction_queue_full`. For anyone else
+nothing changes: the same order answers `409 construction_queue_full`, or `409 vip_required` when
+the body holds `"queue": true`, which says that the player asked to wait.
+
+- The order is checked against the station as the jobs before it will leave it, and an upgrade is
+  for the level after the last one that runs or waits for its building.
+- The cost leaves the inventory when the player queues. The time is fixed when the job starts, at
+  the exact finish of the one before it. A job starts also when VIP has ended meanwhile.
+- A waiting construction reserves its slot and its building type.
+- `DELETE /v1/station/construction-queue/:jobId` cancels a waiting job with a full refund. A job
+  that has started, or that another cancel removed, answers `404 queue_item_not_found`.
+- A cancel, of the running job or of a waiting one, answers `409 needed_by_queue` when a later job
+  could then no longer start. Otherwise the cancel of the running job starts the next one at once.
 
 ### Station Cancel Request
 
@@ -548,6 +566,11 @@ Notes:
   `{ building_type, level, current_level }`; a building under construction counts as level 0).
   Whether the station holds the cost and whether its construction queue is free are read from
   `inventory` and `buildings`.
+- `construction_queue` and `mining_queue` hold what waits, in the order it starts, with a `position`
+  from 1: `jobs[]` (`building_id`, `building_type`, `slot_index` and the `level` to reach) and
+  `trips[]` (`asteroid_id`). `capacity` is how much may wait at once, `0` without VIP. For a VIP,
+  and while a job waits, `next_level` and `buildable_buildings` describe an order that comes after
+  every job of the queue, and a type that waits is not buildable.
 - `mining_rig_capacity` is the number of rigs the station's `mining_docks` level allows, `0`
   without mining docks or while they are under construction. A launch answers `409 no_available_mining_rig` when
   `active_mining_operations` already holds that many.
@@ -560,7 +583,8 @@ Notes:
 - `mining_rig` is the rig the docks send out, from the docks in `gameconfig/buildings.json`:
   `cargo_units`, the units it carries at most at the docks' level (their `rig_cargo_units` stat, `250`
   at level 2), and `move_speed_units_per_min`, its flight speed in map units per minute, from
-  `operational_rules.rig`. `null` without mining
+  `operational_rules.rig`, times `ship_speed_multiplier` of `gameconfig/shop.json` while the station
+  is VIP. `null` without mining
   docks or while they are under construction. With the rate above, the position of the station
   and an asteroid of `GET /v1/map`, a client previews a launch with `previewMiningTrip` of
   `@beltwork/domain`, which gives what the launch reserves and how long the trip takes (roadmap
@@ -847,15 +871,16 @@ asteroid template (left out when the template is no longer in the config).
 
 ## 1.5 Mining
 
-Contracts: `apiRoutes.mining` (`packages/contracts/src/mining.ts`). Both routes return
-`401 unauthorized` without a session, and answer with `stationSnapshotResponseSchema`. Both are
+Contracts: `apiRoutes.mining` (`packages/contracts/src/mining.ts`). Every route returns
+`401 unauthorized` without a session, and answers with `stationSnapshotResponseSchema`. All are
 idempotent: they take an optional `Idempotency-Key` header and also return
 `422 idempotency_key_reused` (section 1.10).
 
-| Method  | Path                                 | Contract          | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                                                                                             |
-| ------- | ------------------------------------ | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST`  | `/v1/mining/operations`              | `startOperation`  | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| scan_required \| asteroid_exhausted \| storage_full \| insufficient_power`, `422 idempotency_key_reused`, `429 rate_limited` |
-| `PATCH` | `/v1/mining/operations/:operationId` | `recallOperation` | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused`, `429 rate_limited`                                                      |
+| Method   | Path                                 | Contract            | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                                                                                                             |
+| -------- | ------------------------------------ | ------------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`   | `/v1/mining/operations`              | `startOperation`    | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| vip_required \| scan_required \| asteroid_exhausted \| storage_full \| insufficient_power`, `422 idempotency_key_reused`, `429 rate_limited` |
+| `DELETE` | `/v1/mining/queue/:tripId`           | `cancelWaitingTrip` | Take a waiting trip out of the queue.      | params `tripId`                                                                 | `400 invalid_payload`, `404 station_not_found \| queue_item_not_found`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                                                           |
+| `PATCH`  | `/v1/mining/operations/:operationId` | `recallOperation`   | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused`, `429 rate_limited`                                                                      |
 
 `POST /v1/mining/operations` takes `{ "asteroid_id": "<uuid>" }`. A launch checks, in this order,
 that the station has a free rig (`409 no_available_mining_rig`), that the asteroid exists
@@ -879,6 +904,17 @@ asteroid, `min(rig cargo, units left)`, and the asteroid's units drop at once
 docks' rate of the station snapshot times the asteroid template's `yield_multiplier`, which sets
 how long the rig mines, not how much. Several rigs may work one asteroid. `PATCH /v1/mining/operations/:operationId` takes
 `{ "action": "recall" }`; the recall gives the units its rig has not mined back to the asteroid.
+
+While every rig is out, the launch of a VIP waits for one, up to `vip.waiting_trips_per_rig` of
+`gameconfig/shop.json` for each rig of the docks; beyond that it answers
+`409 no_available_mining_rig`. Without VIP the answer is the same, or `409 vip_required` with
+`"queue": true` in the body. The asteroid must exist, be scanned and have units left when the trip is
+queued, but nothing is reserved. When a rig is home and has unloaded, the oldest trip starts at that
+instant, with every check of a launch and the reservation. A trip that a check refuses is dropped,
+with a `station.mining.trip.dropped.v1` journal entry that says why, and the next one is tried.
+`DELETE /v1/mining/queue/:tripId` cancels a waiting trip; one that has started or was dropped
+answers `404 queue_item_not_found`.
+
 On recall,
 `404 asteroid_not_found` is a defensive check that cannot be sent today: an asteroid that a
 mining operation references cannot be deleted (`mining_operations.asteroid_id` has no
@@ -909,14 +945,15 @@ Query parameters, all optional and each given at most once:
   (`JOURNAL_EVENT_TYPE_REGISTRY` in `packages/contracts/src/journal.ts`):
   `station.building.construction.completed.v1`, `station.building.upgrade.finalize.v1`,
   `station.mining.rig.arrived.v1`, `station.mining.rig.returned.v1`,
-  `station.trade.trip.committed.v1`, `station.trade.trip.arrived.v1`,
+  `station.mining.trip.dropped.v1`, `station.trade.trip.committed.v1`, `station.trade.trip.arrived.v1`,
   `station.trade.trip.returned.v1`, `station.contract.delivery.committed.v1`,
   `station.contract.reward.received.v1`, `station.contract.delivery.returned.v1`,
   `station.inventory.discarded.v1`,
   `station.factory.first_cycle.finished.v1`, `station.factory.batch.finished.v1`,
   `station.factory.blocked.v1`,
   `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1`,
-  `station.constraint.supply.v1` and `station.relocated.v1`. Any other value answers
+  `station.constraint.supply.v1`, `shop.purchase.received.v1`, `station.vip.started.v1`,
+  `station.vip.ended.v1` and `station.relocated.v1`. Any other value answers
   `400 invalid_payload`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
   `400 invalid_payload` with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid journal cursor" }`.
@@ -964,6 +1001,10 @@ since the first warning.`
 A station that was hidden for inactivity and could not keep its place when its player came back
 writes one `station.relocated.v1` entry (`warning`), such as `The station moved 120 units during your
 long absence: its old place was no longer available.`
+
+The store writes `important` entries: `shop.purchase.received.v1` when the contents of a deal reach the
+station, `station.vip.started.v1` when VIP starts and `station.vip.ended.v1` when it ends. A renewal
+writes none.
 
 ### "While you were away" Summary
 
@@ -1085,13 +1126,13 @@ The response holds up to 50 `entries` of the player's wallet and transit account
 - `transaction_id`: the ledger transaction it belongs to, shared by every entry written for one
   cause (a starting grant, a trip commit);
 - `account`: `wallet` or `transit`;
-- `kind`: the entry kind, one of `starting_grant`, `hub_sale`, `contract_reward`, `hub_purchase`,
+- `kind`: the entry kind, one of `starting_grant`, `shop_grant`, `hub_sale`, `contract_reward`, `hub_purchase`,
   `commission`, `transit_release`;
 - `tag`: `faucet`, `sink` or `transfer`, the tag of the kind (ADR-0008, section 4);
 - `amount_credits`: the signed change of the account, positive when credits reached it, never zero;
 - `effective_at`: the effective time of the command or settle that wrote it.
 
-A new player gets a `starting_grant` when the config sets starting credits. A trade trip commit (section 1.9) writes `hub_sale`,
+A new player gets a `starting_grant` when the config sets starting credits, and the buyer of a pack a `shop_grant`. A trade trip commit (section 1.9) writes `hub_sale`,
 `commission` and `hub_purchase` entries, and the arrival of its trip a `transit_release`. The
 contract items of roadmap Phase 6 write `contract_reward`. The other side of each movement (the treasury, a hub or a contract account)
 is not shown.
@@ -1123,7 +1164,7 @@ as in a quote). Each hub (`hubSchema`) has:
 - `distance_units`: the straight-line distance from the player's station, in map units, or `null`
   when the player has no station;
 - `leg_duration_ms`: how long one leg of a trip from the player's station to the hub lasts at the
-  speed of the Trade Dock's freighter (the return leg lasts as long), the `leg_duration_ms` a quote
+  speed of the Trade Dock's freighter, VIP included (the return leg lasts as long), the `leg_duration_ms` a quote
   for the hub answers, or `null` when the player has no station;
 - `commodities`: the commodities the hub trades, in the order of the config. A commodity is listed
   once the world bootstrap has stored it; one that the config no longer lists is not shown.
@@ -1452,7 +1493,7 @@ The answer (`contractsResponseSchema`) has:
   to the exit at `closes_at` in a straight line at constant speed;
 - `station`, for the current week and a player with a station, else `null`: `position`, where
   the station is on the map, `freighter_speed_units_per_min`, the speed of the Trade Dock's
-  freighter (one speed at every level), from which a client computes a delivery trip at any
+  freighter (one speed at every level, and a higher one while the station is VIP), from which a client computes a delivery trip at any
   instant of the week with `meetCycler` of `@beltwork/domain`, as the quote does, `last_delivery_at`,
   the latest commit instant at which a freighter from the station still meets the cycler before
   `closes_at` (`null` when no instant of the week is early enough), and `closest_approach_at`, the
@@ -1565,7 +1606,8 @@ Contracts: `apiRoutes.objective` (`packages/contracts/src/objectives.ts`).
 | `GET`  | `/v1/objectives` | `listObjectives` | The objectives of the guided first session, with the caller's progress. | none          | `objectivesResponseSchema` | `401 unauthorized` |
 
 The response holds `objectives`: every objective of `gameconfig/objectives.json`, in the order of
-the file (roadmap item `P8-01`), each with its `id`, `title` and `hint` from the config, and
+the file (roadmap item `P8-01`), each with its `id`, `title` and `hint` from the config,
+`blueprint_id`, the blueprint that the goal asks to produce (`null` for another kind of goal), and
 `completed_at`, the instant of the earliest entry of the caller's journal that completes it, or
 `null` while there is none. The goal of each objective names the journal event types and the
 metadata of the entry (`gameconfig/README.md`, `objectives.json`), so an objective done out of the
@@ -1673,6 +1715,44 @@ chat_too_fast`. It takes no `Idempotency-Key`: a post whose answer was lost may 
 Each post sends the message in a `chat` event to every live update stream (section 1.15). Messages
 are deleted after `CHAT_MESSAGE_RETENTION_DAYS` (default 30).
 
+## 1.17 Store
+
+Contracts: `apiRoutes.shop` (`packages/contracts/src/shop.ts`). The store sells the deals and the VIP
+subscription of `gameconfig/shop.json` for real money, through Stripe.
+
+| Method | Path                              | Contract            | Purpose                                                           | Input schemas                       | 200 body                     | Errors                                                                                                                                  |
+| ------ | --------------------------------- | ------------------- | ----------------------------------------------------------------- | ----------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/shop`                        | `getShop`           | The deals the player can buy, and their VIP subscription.         | -                                   | `shopResponseSchema`         | `401 unauthorized`                                                                                                                      |
+| `POST` | `/v1/shop/deals/:dealId/show`     | `showDeal`          | Record that the player sees a deal, which starts its time limit.  | params `dealParamsSchema`           | `shopDealSchema`             | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available`, `429 rate_limited`                                                 |
+| `POST` | `/v1/shop/deals/:dealId/checkout` | `createCheckout`    | Open a checkout for a deal, or return the open one.               | params `dealParamsSchema`           | `shopCheckoutResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required`, `429 rate_limited`, `503 payments_unavailable` |
+| `POST` | `/v1/shop/vip/checkout`           | `createVipCheckout` | Open a checkout for the VIP subscription, or return the open one. | -                                   | `shopCheckoutResponseSchema` | `401 unauthorized`, `409 deal_not_available \| account_required \| vip_already_active`, `429 rate_limited`, `503 payments_unavailable`  |
+| `POST` | `/v1/shop/vip/cancel`             | `cancelVip`         | Stop the renewal of the VIP subscription.                         | -                                   | `shopVipSchema`              | `401 unauthorized`, `409 vip_not_active`, `429 rate_limited`, `503 payments_unavailable`                                                |
+| `POST` | `/v1/shop/webhook/stripe`         | `stripeWebhook`     | Receive the signed events of Stripe.                              | raw body, `Stripe-Signature` header | `{ "received": true }`       | `400 invalid_webhook_signature`, `429 rate_limited`, `503 payments_unavailable`                                                         |
+
+`GET /v1/shop` never calls Stripe. Its `vip` has the name, description and price of the
+subscription, `status` and `paid_until`:
+
+- `none`: the player can subscribe. `paid_until` is `null`;
+- `active`: the subscription renews at `paid_until`. When `paid_until` is `null` or in the past, the
+  last payment failed or was refunded, or a renewal is about to be charged;
+- `cancelled`: VIP runs until `paid_until` and does not renew.
+
+`vip` is `null` while the store is off, unless the player still has a subscription, which they can
+cancel then too.
+
+A checkout answers a `client_secret`, with which the browser shows Stripe's payment form. The
+subscription starts when Stripe's event arrives, not when the form closes. A checkout answers
+`vip_already_active` while the player has VIP time, a cancelled subscription included. A
+subscription that gives no VIP any more, because its payment failed or was refunded, ends at Stripe
+before a new one is opened.
+
+`POST /v1/shop/vip/cancel` keeps the paid time. Without paid time left, the subscription ends at once,
+so nothing more is charged, and the answer has the status `none`. Repeating the call on a cancelled
+subscription changes nothing and answers `409 vip_not_active` only once no VIP time is left.
+
+While a station is VIP, constructions, upgrades, mining rigs and freighters that start take less time
+(`gameconfig/README.md`, `shop.json`). Every duration and speed that the API answers includes it.
+
 ## 2. Frontend Route Contract (Implemented)
 
 | Path           | Auth Required | Purpose                                                                                                                                                                                                             |
@@ -1760,6 +1840,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `hub_not_found`                      | `404`  | No hub of the config has this id, or the world bootstrap has not created it                                       |
 | `contract_week_not_found`            | `404`  | The week asked for is after the current one, or a past week without a row                                         |
 | `contract_not_found`                 | `404`  | No contract has this id, or a delivery names a contract of another week than its first line                       |
+| `queue_item_not_found`               | `404`  | No job or trip with this id waits: it started, or was cancelled or dropped                                        |
 | `not_found`                          | `404`  | No route matches the method and path                                                                              |
 | `request_timeout`                    | `408`  | The client did not send the request in time (HTTP server timeout)                                                 |
 | `google_identity_in_use`             | `409`  | The Google identity is linked to another player                                                                   |
@@ -1770,13 +1851,15 @@ table written out by hand, so moving a code to another status fails a test.
 | `max_level_reached`                  | `409`  | The building is at its `max_level`, so it cannot be upgraded                                                      |
 | `prerequisite_not_met`               | `409`  | The station does not meet a prerequisite of the level it asks to build or upgrade to                              |
 | `life_support_level_too_low`         | `409`  | The factory's next level is above the level that the station's life support allows                                |
-| `construction_queue_full`            | `409`  | A construction or an upgrade already runs on the station                                                          |
+| `construction_queue_full`            | `409`  | A construction or an upgrade already runs on the station, and a VIP's queue is full                               |
+| `vip_required`                       | `409`  | The player asked to queue an order, which only a VIP may do                                                       |
+| `needed_by_queue`                    | `409`  | A waiting job could no longer start without the job to cancel                                                     |
 | `insufficient_resources`             | `409`  | The station does not hold the cost of the construction or the upgrade                                             |
 | `construction_not_running`           | `409`  | The building runs no construction or upgrade to cancel                                                            |
 | `blueprint_not_runnable_in_building` | `409`  | The blueprint runs in another building type                                                                       |
 | `building_under_construction`        | `409`  | The building is under construction, so it can neither run a factory job nor be upgraded                           |
 | `building_level_too_low`             | `409`  | The building's level is below the blueprint's `building_level_min`                                                |
-| `no_available_mining_rig`            | `409`  | The station has no free mining rig                                                                                |
+| `no_available_mining_rig`            | `409`  | The station has no free mining rig, and a VIP's queue is full                                                     |
 | `asteroid_exhausted`                 | `409`  | The asteroid has no unreserved unit left for a mining launch                                                      |
 | `scanner_required`                   | `409`  | The station has no built scanner, so it cannot scan                                                               |
 | `out_of_range`                       | `409`  | The asteroid lies beyond the station's scan range                                                                 |
@@ -1805,6 +1888,12 @@ table written out by hand, so moving a code to another status fails a test.
 | `rate_limited`                       | `429`  | The client used the budget of the route's rate limit (section 1.2)                                                |
 | `request_header_too_large`           | `431`  | The request headers exceed the HTTP server's limit (16 KiB by default)                                            |
 | `internal_error`                     | `500`  | Any unexpected failure                                                                                            |
+| `deal_not_available`                 | `409`  | The deal is unknown, locked, over or bought, or the store is off                                                  |
+| `account_required`                   | `409`  | A guest must save their account before they buy                                                                   |
+| `vip_already_active`                 | `409`  | The player still has VIP time, or a payment for it is being processed                                             |
+| `vip_not_active`                     | `409`  | The player has no VIP subscription to cancel                                                                      |
+| `invalid_webhook_signature`          | `400`  | The event was not signed by Stripe with the secret of the endpoint, or is too old                                 |
+| `payments_unavailable`               | `503`  | Stripe did not answer, or its keys are not set                                                                    |
 
 ### 3.2 Errors Outside the Route Contracts
 

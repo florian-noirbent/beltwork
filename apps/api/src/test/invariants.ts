@@ -17,10 +17,11 @@ import {
   type LedgerEntryKind,
   type NetWorthValuation,
 } from '@beltwork/domain'
+import { and, eq, isNull } from 'drizzle-orm'
 import { expect } from 'vitest'
 import type { ContractWeekRules } from '../application/contract/contract-rules.js'
 import { db, pool } from '../db/client.js'
-import { stationNetWorth, stations } from '../db/schema.js'
+import { miningOperations, stationBuildings, stationNetWorth, stations } from '../db/schema.js'
 import { DrizzleStationNetWorthRecount } from '../infra/station-net-worth-recount.js'
 
 /**
@@ -699,6 +700,64 @@ export async function netWorthViolations(valuation: NetWorthValuation): Promise<
       violations.push(
         `the net worth of station ${station.stationId} is dated ${row.updatedAt.toISOString()}, the station ${new Date(station.lastSimulatedAt).toISOString()}`,
       )
+    }
+  }
+  return violations
+}
+
+/**
+ * The queues of the stations:
+ *
+ * - a job waits only behind a running one, and a trip only while a rig is out;
+ * - a waiting construction shares its slot and its type with no building and no other job;
+ * - the levels of a building follow each other, from the level it has or is reaching.
+ */
+export async function queueViolations(): Promise<string[]> {
+  const violations: string[] = []
+  const rows = await db
+    .select({
+      id: stations.id,
+      waitingBuilds: stations.waitingBuilds,
+      waitingTrips: stations.waitingTrips,
+    })
+    .from(stations)
+  for (const station of rows) {
+    const buildings = await db
+      .select()
+      .from(stationBuildings)
+      .where(eq(stationBuildings.stationId, station.id))
+    const rigsOut = await db
+      .select({ id: miningOperations.id })
+      .from(miningOperations)
+      .where(and(eq(miningOperations.stationId, station.id), isNull(miningOperations.completedAt)))
+    if (station.waitingBuilds.length > 0 && buildings.every(({ status }) => status === 'idle')) {
+      violations.push(`station ${station.id} has waiting jobs, and none runs`)
+    }
+    if (station.waitingTrips.length > 0 && rigsOut.length === 0) {
+      violations.push(`station ${station.id} has waiting trips, and every rig is home`)
+    }
+    const planned = new Map(
+      buildings.map(({ id, slotIndex, buildingType, level, status }) => [
+        id,
+        { slotIndex, buildingType, level: status === 'idle' ? level : level + 1 },
+      ]),
+    )
+    for (const job of station.waitingBuilds) {
+      const before = planned.get(job.building_id)
+      const name = `station ${station.id}, job ${job.id}`
+      if (job.level !== (before?.level ?? 0) + 1) {
+        violations.push(`${name} reaches level ${job.level} from ${before?.level ?? 0}`)
+      }
+      planned.set(job.building_id, {
+        slotIndex: job.slot_index,
+        buildingType: job.building_type,
+        level: job.level,
+      })
+    }
+    const slots = new Set([...planned.values()].map(({ slotIndex }) => slotIndex))
+    const types = new Set([...planned.values()].map(({ buildingType }) => buildingType))
+    if (slots.size < planned.size || types.size < planned.size) {
+      violations.push(`station ${station.id} has two buildings for one slot or type`)
     }
   }
   return violations

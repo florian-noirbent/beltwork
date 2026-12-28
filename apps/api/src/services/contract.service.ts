@@ -95,11 +95,14 @@ export function describeContractBootstrapReport(report: ContractBootstrapReport)
 
 const tradeTripQueries = new DrizzleTradeTripQueries()
 
-function deliveryConfig(services: Pick<AppServices, 'catalog' | 'tradeDock'>): DeliveryConfig {
+function deliveryConfig(
+  services: Pick<AppServices, 'catalog' | 'tradeDock' | 'stationRules'>,
+): DeliveryConfig {
   return {
     weeks: contractWeekRulesFromCatalog(services.catalog),
     tradeDock: services.tradeDock,
     minTradeDockLevel: services.catalog.config.contracts.min_trade_dock_level,
+    vip: services.stationRules.vip,
   }
 }
 

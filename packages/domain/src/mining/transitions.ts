@@ -26,11 +26,6 @@ export interface AsteroidUnitsChange {
   readonly remainingUnits: number
 }
 
-/** The mining launch asks the belt for a top-up when this is true. */
-export function depletesAsteroid(change: AsteroidUnitsChange): boolean {
-  return change.kind === 'reserve' && change.remainingUnits === 0
-}
-
 export interface MiningTransition {
   readonly operation: MiningOperation
   /** Often empty. */

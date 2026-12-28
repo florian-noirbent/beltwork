@@ -143,6 +143,8 @@ const stationSnapshot: StationSnapshotResponse = {
   mining_rig_capacity: 1,
   docks_mining_rate_units_per_min: 65.4,
   mining_rig: { cargo_units: 600, move_speed_units_per_min: 300 },
+  construction_queue: { capacity: 0, jobs: [] },
+  mining_queue: { capacity: 0, trips: [] },
   active_mining_operations: [
     {
       id: '2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e',
@@ -308,7 +310,7 @@ describe('request schemas', () => {
         asteroid_id: stationSnapshot.id,
         player_id: 'ignored',
       }),
-    ).toEqual({ asteroid_id: stationSnapshot.id })
+    ).toEqual({ asteroid_id: stationSnapshot.id, queue: false })
   })
 })
 
@@ -319,6 +321,7 @@ describe('journal event type registry', () => {
       'station.building.upgrade.finalize.v1',
       'station.mining.rig.arrived.v1',
       'station.mining.rig.returned.v1',
+      'station.mining.trip.dropped.v1',
       'station.trade.trip.committed.v1',
       'station.trade.trip.arrived.v1',
       'station.trade.trip.returned.v1',
@@ -332,6 +335,9 @@ describe('journal event type registry', () => {
       'station.constraint.slowdown.v1',
       'station.constraint.over_capacity.v1',
       'station.constraint.supply.v1',
+      'shop.purchase.received.v1',
+      'station.vip.started.v1',
+      'station.vip.ended.v1',
       'station.relocated.v1',
     ])
   })
@@ -1406,12 +1412,14 @@ describe('objectives schemas', () => {
         id: 'send_rig',
         title: 'Send a mining rig',
         hint: 'Open the Map.',
+        blueprint_id: null,
         completed_at: '2026-03-11T18:00:00.000Z',
       },
       {
         id: 'build_refinery',
         title: 'Build a Refinery',
         hint: 'Select a slot.',
+        blueprint_id: null,
         completed_at: null,
       },
     ],

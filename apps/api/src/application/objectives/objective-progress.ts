@@ -68,6 +68,8 @@ export async function readObjectiveProgress(
         id: objective.id,
         title: objective.title,
         hint: objective.hint,
+        blueprint_id:
+          objective.goal.kind === 'blueprint_produced' ? objective.goal.blueprint_id : null,
         completed_at: at === null ? null : new Date(at).toISOString(),
       }
     }),

@@ -144,6 +144,24 @@ export type BuildableBuildingRow = ConstructionLevelRow & {
   name: string
 }
 
+/** A job that is paid for and starts after those before it. `position` counts from 1. */
+export type WaitingBuildRow = {
+  id: string
+  position: number
+  buildingId: string
+  buildingType: string
+  slotIndex: number
+  /** 1 for the construction of a new building. */
+  level: number
+}
+
+/** `position` counts from 1. */
+export type WaitingTripRow = {
+  id: string
+  position: number
+  asteroidId: string
+}
+
 export type JournalEventRow = {
   id: string
   eventType: string
@@ -291,6 +309,10 @@ export type StationSnapshot = {
   /** `null` without built mining docks. */
   miningRig: MiningRigRow | null
   activeMiningOperations: ActiveMiningOperationRow[]
+  /** `capacity` is how many jobs may wait at once: 0 without VIP. */
+  constructionQueue: { capacity: number; jobs: WaitingBuildRow[] }
+  /** `capacity` is how many trips may wait at once: 0 without VIP. */
+  miningQueue: { capacity: number; trips: WaitingTripRow[] }
   status: StationStatusRow
   /**
    * When the station next changes without a command (ISO 8601) and this snapshot goes stale. `null`

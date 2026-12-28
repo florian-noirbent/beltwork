@@ -5,7 +5,6 @@ import {
 } from '../../construction/blockers.js'
 import {
   constructionCost,
-  constructionDurationMs,
   type ConstructionCurve,
   type ResourceQuantities,
 } from '../../construction/level-cost.js'
@@ -16,7 +15,9 @@ import {
   type StationBuildingState,
   type StationState,
 } from '../state.js'
+import type { StationRules } from '../rules.js'
 import { debitCost, resourceShortfall } from './cost.js'
+import { startConstruction } from './start-construction.js'
 
 export type BuildingConstruction = ConstructionGate & ConstructionCurve
 
@@ -29,7 +30,7 @@ export interface BuildOrder {
   readonly definition: BuildingConstruction
 }
 
-type BuildRefusal =
+export type BuildRefusal =
   | { readonly code: 'building_type_already_exists' }
   | { readonly code: 'slot_occupied' }
   | Extract<ConstructionBlocker, { code: 'prerequisite_not_met' | 'construction_queue_full' }>
@@ -52,6 +53,7 @@ export function buildStationBuilding(
   state: StationState,
   at: number,
   order: BuildOrder,
+  rules: Pick<StationRules, 'vip'>,
 ): BuildResult {
   if (state.buildings.some((existing) => existing.buildingType === order.buildingType)) {
     return { ok: false, refusal: { code: 'building_type_already_exists' } }
@@ -88,22 +90,16 @@ export function buildStationBuilding(
     return { ok: false, refusal: { code: 'insufficient_resources', missing } }
   }
 
-  const building: StationBuildingState = {
-    id: order.id,
-    buildingType: order.buildingType,
-    slotIndex: order.slotIndex,
-    level: 0,
-    upgrade: { startedAt: at, finishAt: at + constructionDurationMs(order.definition, 1) },
-    job: null,
-  }
+  const { id: buildingId, buildingType, slotIndex, definition } = order
   return {
     ok: true,
-    building,
     cost,
-    state: {
-      ...state,
-      buildings: [...state.buildings, building].sort((a, b) => a.slotIndex - b.slotIndex),
-      inventory: debitCost(state.inventory, cost),
-    },
+    ...startConstruction(
+      { ...state, inventory: debitCost(state.inventory, cost) },
+      at,
+      { buildingId, buildingType, slotIndex, level: 1 },
+      definition,
+      rules,
+    ),
   }
 }

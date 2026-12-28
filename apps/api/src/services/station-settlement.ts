@@ -7,6 +7,7 @@ export function settleStationDeps(services: AppServices): SettleStationDeps<Tx> 
   return {
     transactions: services.stationTransactions,
     stations: services.stationRepository,
+    asteroids: services.asteroidLocks,
     journal: services.stationJournal,
     wakeSchedule: services.stationWakeSchedule,
     stationRules: services.stationRules,

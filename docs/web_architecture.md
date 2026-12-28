@@ -47,7 +47,7 @@ App root:
   classes (`errors.ts`) and the base URL of the API (`apiUrl.ts`), shared by every feature
   (section 7.4)
 - `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet,
-  leaderboard, objectives and chat API, context and state, and the live update stream)
+  leaderboard, objectives, shop and chat API, context and state, and the live update stream)
 - `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
   clock (`useNowMs`), polling (`usePollingFeed`) and polling replaced by the live update stream
   (`useLiveFeed`)
@@ -100,6 +100,10 @@ The app uses React Context for app-wide state sharing:
 - `WalletProvider` wraps the authenticated shell inside `StationProvider` and holds the player's
   balances (section 7.7)
 - `JournalNotificationsProvider` wraps the authenticated shell and reacts to refresh-driven journal updates
+- `ShopProvider` wraps the authenticated shell inside it and holds the store and the purchase in
+  progress (section 7.13)
+- `PopupQueueProvider` wraps `StationLayout` and shows the popups of the shell one at a time
+  (section 10)
 - `CatalogProvider` wraps the authenticated pages inside `StationLayout`, and renders them only
   once the game catalog is loaded (section 7.5)
 
@@ -140,9 +144,11 @@ graph TD
     LU --> H[StationProvider]
     H --> W[WalletProvider]
     W --> I[JournalNotificationsProvider]
-    I --> J[StationLayout]
+    I --> SH[ShopProvider]
+    SH --> PQ[PopupQueueProvider]
+    PQ --> J[StationLayout]
     J --> O[CatalogProvider]
-    O --> AW[AwaySummaryDialog]
+    O --> AW["AwaySummaryDialog, SaveAccountPopup, DealPopup, PaymentPopup"]
     O --> RB["RouteErrorBoundary and Suspense per lazy page"]
     RB --> K["/station/* -> StationPage"]
     RB --> L["/journal -> JournalPage"]
@@ -151,6 +157,7 @@ graph TD
     RB --> R["/contracts -> ContractsPage"]
     RB --> Q["/leaderboard -> LeaderboardPage"]
     RB --> N["/account -> AccountPage"]
+    RB --> ST["/store -> StorePage"]
 ```
 
 Every page renders inside its own `RouteErrorBoundary`, and `AppErrorBoundary` surrounds the whole
@@ -248,6 +255,9 @@ of the board opens `/map?station=<id>` (`mapStationPath` of `features/station/ma
   The contracts entry appears only when the station's Trade Dock has reached the level
   from which contracts open (decision D30, ADR-0011, section 12), from `useContractsUnlocked`
   (section 7.9): contracts are late game, so a station below the gate sees no entry
+- The Store button (`StoreLink`), pinned above the commander card, and one more in the header below
+  `lg`, where the menu is closed. Both show only while the store has something to sell or the
+  player has a VIP subscription (`isStoreShown`, section 7.13)
 - Commander card, the link to `/account`
 - The menu is a fixed sidebar from the `lg` breakpoint (1024 pixels) up. Below it, a Menu button
   (`aria-expanded`, `aria-controls`) opens it as a drawer over the page, which takes the focus,
@@ -273,6 +283,7 @@ of the board opens `/map?station=<id>` (`mapStationPath` of `features/station/ma
   seed can also appear as a banner. The dialog is modal for the keyboard (`useDialogFocus`,
   roadmap item `P8-03`): it takes the focus when it opens, Tab and Shift+Tab stay inside it,
   Escape closes it like its Close button, and the focus then returns where it was
+- The popups of the store and of the account (section 10), which take turns with that dialog
 - The station status bar (`StationStatusBar`, section 10)
 - The guided first session in the sidebar (`FirstSessionObjectives`, sections 7.10 and 10)
 - The world chat under the page (`WorldChat`, sections 7.12 and 10)
@@ -730,6 +741,8 @@ The data of the guided first session (roadmap item `P8-01`), which the shell sho
   completes an objective, and the route itself settles nothing, so the first load waits for the
   first snapshot instead of racing it and the list follows the station without a poll of its own. A failed load keeps the last list, and a response that arrives after a newer request
   or after the shell unmounted is dropped. It returns `null` until the first load succeeds.
+- `useRunsObjectiveBlueprint.ts`: whether a factory has a job of a blueprint that an objective asks
+  to produce (`blueprint_id` of the objective), which is when a guest is asked to save their account.
 
 ## 7.11 Live Updates Feature (`features/liveUpdates`)
 
@@ -777,6 +790,22 @@ The world chat (`docs/route.md`, section 1.16), which `components/chat/WorldChat
   answer of the player's own post, to `receive`. It loads through `useLiveFeed` (section 8.3) when
   the stream opens, when `receive` answers `false`, and every `CHAT_POLL_MS` (10 s) while the stream
   is not open.
+
+## 7.13 Shop Feature (`features/shop`)
+
+The store (`docs/route.md`), which the store page, the popups of the shell and the Store button show.
+
+- `api.ts`: `fetchShop`, `markDealShown`, `openCheckout` and `cancelVipRenewal`.
+- `ShopProvider.tsx` and `useShop.ts`: the store of the shell. It loads after the first station
+  snapshot, because the settle of that snapshot writes the journal entry that unlocks a deal. It
+  loads again when the player saves their account and at each journal banner of a finished
+  construction or of a purchase received; it has no poll of its own.
+- `usePurchase.ts`: the purchase in progress. A guest is asked to save their account instead. Once
+  Stripe says the payment is done, it reads the store, the wallet and the station every 2 s until
+  the purchase shows, for two minutes at most. After that the journal entry of the purchase tells.
+- `stripe.ts`: opens a checkout and loads Stripe.js, only when the player presses Buy or Subscribe.
+  Without `VITE_STRIPE_PUBLISHABLE_KEY` the payment popup says that the form could not be opened.
+- `shopModels.ts`: the products, their prices and dates as text, and whether a purchase has arrived.
 
 ## 8. Hooks Layer (Role of `hooks/`)
 
@@ -1167,6 +1196,13 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
 - `FullBoard`: the full board of one contract (`?board=<id>`), a page at a time
   (`useContractLeaderboard`), with a link back to the week
 
+## 9.9 `StorePage`
+
+`/store` shows the VIP offer (`VipOffer`: price, benefits, state, renewal or end date, Subscribe, and
+Cancel renewal with a confirmation) and one card per deal (`DealOffer`), or a message when there is
+none. A deal seen there for the first time is marked shown, like in the popup, which starts its time
+limit.
+
 ## 10. Components Layer (Role of `components/`)
 
 `components/station/StationLayout.tsx` is the shared authenticated shell component:
@@ -1181,6 +1217,19 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
   They share one row from 35rem up; below it the status bar takes a second row
 - The guided first session (`FirstSessionObjectives`) in the sidebar, which scrolls above the
   commander card when it is taller than the window
+
+`components/popup/` holds the popups. `Popup.tsx` is a modal dialog (`useDialogFocus`) drawn at the end
+of the page, because the blur of a card would hold a `fixed` element inside it. `usePopupTurn` queues it, so
+one popup shows at a time, the "While you were away" dialog included.
+
+`components/shop/` holds the popups of the store, mounted beside every page:
+
+- `SaveAccountPopup` asks a guest to save their account when their first metal plates job runs, and
+  each time they try to buy. The browser remembers per player that it was closed
+  (`features/auth/saveAccountReminder.ts`). The first case does not depend on the store.
+- `DealPopup` shows each new deal once, when the page is visible, and marks it shown.
+- `PaymentPopup` holds Stripe's embedded payment form (`StripeCheckout`), so the player never leaves
+  the game, then the thank-you message until the purchase has arrived.
 
 `components/chat/WorldChat.tsx` is the world chat of the shell: a bar in a row of its own under every
 page, which sticks to the bottom of the window on a page longer than it, with the last message and the
@@ -1434,7 +1483,8 @@ when it refuses the level (`lifeSupportGateLevel`).
   name, its duration and its cost. A click anywhere on the item builds it. A building whose
   prerequisites are not met names them instead of its cost and comes last in the list
   (`sortBuildableBuildings`). A busy construction queue blocks them all, so it shows once above the
-  list. When a link opened the slot for a building that the station does not have, the panel says so,
+  list; for a VIP with room in the queue, a line says there that the pick is added to it. A slot that
+  a waiting construction reserves shows the queue instead of the list. When a link opened the slot for a building that the station does not have, the panel says so,
   with the factories' speed for the radiators, and lists that building first.
 - `BuildingPanelShell` ends every building panel with `BuildingConstructionSection`. While the
   building is constructing or upgrading, it shows `ConstructionProgress`: the level being reached,
@@ -1450,6 +1500,11 @@ when it refuses the level (`lifeSupportGateLevel`).
   (`LevelEffectList`, such as `Power generation (with water): 120 kW -> 153.6 kW`), its duration, its
   cost and its blockers, on a card that is a button as a whole. Unmet prerequisites and the life
   support gate show instead of the cost.
+- `WaitingBuildList` lists the jobs that wait, each with its cancel. `EmptySlotPanel` and every
+  building panel show it while a job waits. For a VIP, a building that is upgrading also shows its
+  next level, whose button adds the upgrade to the queue. `WaitingTripList`
+  (`components/mining/`) does the same for the mining trips, in the mining docks panel and in
+  `AsteroidPanel`, whose launch button reads `Add trip to queue` while every rig is out.
 - `CostList` is the shared cost component: each resource of a cost with its catalog name and icon,
   the units the station holds and the units it takes, and the units missing on a line the station
   cannot pay.
@@ -1457,7 +1512,8 @@ when it refuses the level (`lifeSupportGateLevel`).
   one level in the order the API checks them: unmet prerequisites, the life support gate of a
   factory's next level (`Life support allows factories up to level 2: upgrade Life Support
 first.`), a busy construction queue (a building that is constructing or upgrading, since the API
-  runs one job at a time, decision D4), and missing resources. A build or upgrade button is enabled only when there is none and no
+  runs one job at a time, decision D4) or, for a VIP, a full one, and missing resources. Its
+  `joinsQueue` tells that the order would wait, which the web app sends as `queue: true`. A build or upgrade button is enabled only when there is none and no
   station action is pending. The queue and the affordability are read from the last snapshot,
   which can be behind the server (the reactor burns water between snapshots), so the API may
   still refuse an order the panel allows.
@@ -1465,7 +1521,8 @@ first.`), a busy construction queue (a building that is constructing or upgradin
   cancel commands (`insufficient_resources`, `prerequisite_not_met`,
   `life_support_level_too_low`, `construction_queue_full`,
   `max_level_reached`, `building_under_construction`, `building_already_upgrading`,
-  `slot_occupied`, `building_type_already_exists`, `construction_not_running`, and the
+  `slot_occupied`, `building_type_already_exists`, `construction_not_running`, `vip_required`, `needed_by_queue`,
+  `queue_item_not_found`, and the
   `404 building_not_found` of a building that no longer exists, such as a construction cancelled
   in another tab) and a generic sentence for each command for any other failure. The panels show
   the message of the last failed action.
@@ -1701,6 +1758,9 @@ screenshots of the landing page). The client loads only those copies (`features/
 1024 pixel PNGs stay in Git LFS as the sources. A copy is written again only when its source is
 newer, and a source that is not a PNG (an LFS pointer) is skipped with a warning.
 
+The images of the store (`public/assets/store/*.webp`) are the exception: they are delivered as they
+are and stored in plain Git, not in Git LFS (`.gitattributes`).
+
 Images are downloaded once. `getImagePath` (`features/assets/imagePath.ts`) adds the hash of the
 file to the address of each image, from the list the plugin serves, and the plugin does the same in
 the stylesheets, so the browser keeps an image until a release changes it (`apps/web/nginx.conf`).
@@ -1714,6 +1774,7 @@ drawn at once when the player comes back to them.
 - Gameplay read-model ownership: `useStationState` and the hooks it composes (wrapped by
   `StationProvider`)
 - Credits ownership: `WalletProvider` (balances) and `useWalletEntries` (ledger pages)
+- Store and purchase ownership: `ShopProvider`
 - Route ownership: `App.tsx`
 - Shell/layout ownership: `StationLayout`
 - Screen interaction ownership: page components (`MapPage`, `StationHomePage`, `JournalPage`,

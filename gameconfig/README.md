@@ -961,6 +961,30 @@ part of every chat prompt of the bot. A change applies to bots created later.
 `profiles[]` are the kinds of bots, drawn for a new bot in proportion to `weight`. The schema
 (`packages/game-config/src/schemas/bots.ts`) describes every field.
 
+### `shop.json`: the store
+
+What the game sells for real money: `vip`, the monthly subscription, and `deals`, each bought once.
+The `id` of each is also the lookup key of its price in Stripe, whose amount and currency must be
+`price_cents` (taxes included) and `currency`.
+
+`vip` also has:
+
+- `build_speed_multiplier`: the time of a construction or an upgrade is divided by it, rounded up to
+  a whole second. `1.2` builds 20% faster, so the time is 1/1.2 of the normal one.
+- `ship_speed_multiplier`: multiplies `move_speed_units_per_min` of the mining rigs and of the
+  freighters, to the hubs and to the cycler. Mining itself is no faster.
+- `renewal_grace_hours`: how long VIP goes on after the end of a paid month while the subscription is
+  due to renew. Stripe charges a renewal about an hour after the month ends; without this time, VIP
+  would stop during that hour.
+- `waiting_builds`: the constructions and upgrades that a VIP may have waiting behind the running
+  one. `0` turns the queue off.
+- `waiting_trips_per_rig`: the mining trips that a VIP may have waiting for each rig of the mining
+  docks. `0` turns the queue off.
+
+A job or a trip keeps the speed it started with, whether VIP starts or ends meanwhile. Both
+multipliers are at least 1: VIP never slows a station down. Lowering a queue
+keeps what already waits.
+
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 
 - `game_assets[]` / `page_assets[]`: `id`, `output_path` (repository-relative `.png`), `size`
@@ -1891,10 +1915,10 @@ SD3.5 Large fp8 39 to 48 s. Krea 2 gives the bolder silhouettes that read best a
 is the only one of the two with a style reference; Ming-Image renders more detail and follows
 lighting instructions more literally. Both follow the background and "no planet, no ground"
 constraints that SD3.5 ignored.
-Beltwork is not a commercial project, so the non-commercial licenses of MiniMax H3-Image and
-Qwen-Image 2.1 are acceptable here. FLUX 3 Klein is released under the FLUX Kommunity License (free under a revenue threshold, see
+Beltwork has a store, so its art needs a license that allows commercial use. The non-commercial
+licenses of MiniMax H3-Image and Qwen-Image 2.1 do not. FLUX 3 Klein is released under the FLUX Kommunity License (free under a revenue threshold, see
 the license). Krea 2 is released under the Krea 2 Community License: Krea claims no rights on the images it
-generates, but read the license before a commercial release.
+generates, but read the license before using a new image.
 
 ## Generation record
 

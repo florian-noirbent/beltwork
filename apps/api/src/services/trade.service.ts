@@ -28,6 +28,7 @@ function tradeConfig(
     hubs: services.catalog.config.hubs,
     tradeDock: services.tradeDock,
     storage: services.stationRules.storage,
+    vip: services.stationRules.vip,
   }
 }
 
@@ -48,6 +49,7 @@ export function quoteTradeForPlayer(
     { ...hubPorts(services), tradeTrips: tradeTripQueries, config: tradeConfig(services) },
     {
       playerId,
+      at: services.clock.now().getTime(),
       hubId,
       lines: toTradeLines(body.lines),
     },

@@ -57,6 +57,7 @@ export const accountKindEnum = pgEnum('account_kind', [
 /** The values of `LEDGER_ENTRY_KINDS` of `@beltwork/domain`, written out like `account_kind`. */
 export const ledgerEntryKindEnum = pgEnum('ledger_entry_kind', [
   'starting_grant',
+  'shop_grant',
   'hub_sale',
   'contract_reward',
   'hub_purchase',
@@ -103,6 +104,15 @@ export const buildingStatusEnum = pgEnum('building_status', [
   'idle',
   'upgrading',
 ] as const satisfies readonly BuildingStatus[])
+
+export const purchaseStatusEnum = pgEnum('purchase_status', [
+  'open',
+  'processing',
+  'paid',
+  'refunded',
+  'expired',
+  'failed',
+])
 
 export const botStatusEnum = pgEnum('bot_status', ['active', 'retired'])
 
@@ -160,6 +170,29 @@ export const stations = pgTable(
       .notNull(),
     x: integer('x').notNull(),
     y: integer('y').notNull(),
+    /**
+     * The end of the VIP time that the player has paid for. The payment events write it under the
+     * station lock, and a settle only reads it.
+     */
+    vipUntil: timestamp('vip_until', { withTimezone: true }),
+    /** The constructions and upgrades that wait, in the order they start. They are paid for. */
+    waitingBuilds: jsonb('waiting_builds')
+      .$type<
+        {
+          id: string
+          building_id: string
+          building_type: string
+          slot_index: number
+          level: number
+        }[]
+      >()
+      .default([])
+      .notNull(),
+    /** The mining trips that wait for a rig, in the order they start. */
+    waitingTrips: jsonb('waiting_trips')
+      .$type<{ id: string; asteroid_id: string }[]>()
+      .default([])
+      .notNull(),
     spawnedAt: timestamp('spawned_at', { withTimezone: true }).defaultNow().notNull(),
     lastSimulatedAt: timestamp('last_simulated_at', { withTimezone: true }).defaultNow().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -1269,4 +1302,110 @@ export const botActions = pgTable(
     detail: jsonb('detail').notNull(),
   },
   (table) => [index('bot_actions_session_idx').on(table.sessionId, table.id)],
+)
+
+/** When a player first saw a deal of `gameconfig/shop.json`, and when it ends for them. */
+export const shopOffers = pgTable(
+  'shop_offers',
+  {
+    playerId: uuid('player_id')
+      .references(() => players.id, { onDelete: 'cascade' })
+      .notNull(),
+    dealId: text('deal_id').notNull(),
+    shownAt: timestamp('shown_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ name: 'shop_offers_pkey', columns: [table.playerId, table.dealId] }),
+    check('shop_offers_interval_chk', sql`${table.endsAt} > ${table.shownAt}`),
+  ],
+)
+
+/**
+ * One row per checkout (ADR-0016), written under the player's station lock. It is a record of a
+ * payment, so it outlives its player. No card or billing data is stored: the payment provider
+ * keeps it.
+ */
+export const purchases = pgTable(
+  'purchases',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
+    /** Of a deal or of the VIP subscription, whose contents are empty. */
+    productId: text('product_id').notNull(),
+    /** The name, contents and price at checkout, so a later config change alters no order. */
+    productName: text('product_name').notNull(),
+    credits: bigint('credits', { mode: 'number' }).notNull(),
+    resources: jsonb('resources').$type<{ resource_key: string; amount: number }[]>().notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    currency: text('currency').notNull(),
+    status: purchaseStatusEnum('status').default('open').notNull(),
+    /** `null` until the payment provider has answered. */
+    checkoutSessionId: text('checkout_session_id'),
+    /** Opens the payment form in the player's browser. */
+    checkoutClientSecret: text('checkout_client_secret'),
+    /** The provider's payment, which a refund names. */
+    paymentId: text('payment_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    /** When the provider closes an unpaid checkout. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    /** When the contents reached the station. */
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('purchases_player_idx').on(table.playerId, table.productId),
+    uniqueIndex('purchases_unfinished_unique_idx')
+      .on(table.playerId, table.productId)
+      .where(sql`${table.status} in ('open', 'processing')`),
+    uniqueIndex('purchases_checkout_session_unique_idx').on(table.checkoutSessionId),
+    index('purchases_payment_idx').on(table.paymentId),
+    check('purchases_amount_positive_chk', sql`${table.amountCents} > 0`),
+    check('purchases_credits_non_negative_chk', sql`${table.credits} >= 0`),
+    check(
+      'purchases_paid_at_status_chk',
+      sql`(${table.paidAt} is not null) = (${table.status} in ('paid', 'refunded'))`,
+    ),
+  ],
+)
+
+/** `past_due`: a renewal was not paid, and the provider still tries. `cancelled`: it will not renew. */
+export const vipSubscriptionStatusEnum = pgEnum('vip_subscription_status', [
+  'active',
+  'past_due',
+  'cancelled',
+  'ended',
+])
+
+/**
+ * The VIP subscriptions as the payment provider last reported them (ADR-0016). A subscription is a
+ * record of payments, so it outlives its player.
+ */
+export const vipSubscriptions = pgTable(
+  'vip_subscriptions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
+    /** The checkout that opened it. */
+    purchaseId: uuid('purchase_id')
+      .references(() => purchases.id)
+      .notNull(),
+    /** The provider's ids. */
+    subscriptionId: text('subscription_id').notNull(),
+    customerId: text('customer_id'),
+    /** Of the last paid period, which a refund names. */
+    paymentId: text('payment_id'),
+    status: vipSubscriptionStatusEnum('status').notNull(),
+    /** The end of the last paid period, or `null` when it was refunded or never paid. */
+    paidUntil: timestamp('paid_until', { withTimezone: true }),
+    /** Rises with every write, so an answer read before another one was stored is not. */
+    revision: integer('revision').default(1).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('vip_subscriptions_player_idx').on(table.playerId, table.createdAt),
+    uniqueIndex('vip_subscriptions_purchase_unique_idx').on(table.purchaseId),
+    uniqueIndex('vip_subscriptions_subscription_unique_idx').on(table.subscriptionId),
+    index('vip_subscriptions_payment_idx').on(table.paymentId),
+  ],
 )

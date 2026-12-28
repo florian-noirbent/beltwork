@@ -27,6 +27,7 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.building.upgrade.finalize.v1': { label: 'Upgrade' },
   'station.mining.rig.arrived.v1': { label: 'Mining' },
   'station.mining.rig.returned.v1': { label: 'Return' },
+  'station.mining.trip.dropped.v1': { label: 'Trip dropped' },
   'station.trade.trip.committed.v1': { label: 'Trade launch' },
   'station.trade.trip.arrived.v1': { label: 'Trade arrival' },
   'station.trade.trip.returned.v1': { label: 'Trade return' },
@@ -40,6 +41,9 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.constraint.slowdown.v1': { label: 'Slowdown' },
   'station.constraint.over_capacity.v1': { label: 'Over capacity' },
   'station.constraint.supply.v1': { label: 'Supply' },
+  'shop.purchase.received.v1': { label: 'Store purchase' },
+  'station.vip.started.v1': { label: 'VIP start' },
+  'station.vip.ended.v1': { label: 'VIP end' },
   'station.relocated.v1': { label: 'Relocation' },
 } as const satisfies Readonly<Record<string, JournalEventTypeDefinition>>
 

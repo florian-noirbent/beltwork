@@ -76,6 +76,10 @@ const station: StationState = {
   tradeTrips: [],
   walletCredits: 0,
   transitCredits: 0,
+  vipUntil: null,
+  waitingBuilds: [],
+  waitingTrips: [],
+  asteroids: new Map(),
 }
 
 /** `null` when the command succeeded. */
@@ -130,6 +134,18 @@ describe('upgradeStationBuilding', () => {
       level: 5,
       cost: { metals: 289, carbon_materials: 145 },
       building: { level: 4, upgrade: { startedAt: AT, finishAt: AT + 461_000 } },
+    })
+  })
+
+  it('upgrades faster while the station is VIP, in whole seconds', () => {
+    const atLevelTwo = { ...station, vipUntil: AT + 1, buildings: [{ ...storage, level: 1 }] }
+    const result = upgradeStationBuilding(atLevelTwo, AT, 'b-storage', definitions, rules)
+
+    // Level 2: 120 * 1.4 = 168 seconds.
+    expect(result).toMatchObject({
+      building: {
+        upgrade: { finishAt: AT + Math.ceil(168 / rules.vip.buildSpeedMultiplier) * 1000 },
+      },
     })
   })
 

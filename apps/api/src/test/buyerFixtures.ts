@@ -1,0 +1,79 @@
+import { eq } from 'drizzle-orm'
+import type { FastifyInstance } from 'fastify'
+import type { PaymentEvent } from '../application/ports/payments.js'
+import { db } from '../db/client.js'
+import { playerJournalEntries, players, purchases, stations } from '../db/schema.js'
+import type { AppServices } from '../types/api.js'
+import { FAKE_SIGNATURE, FakePayments } from './fakePayments.js'
+import { getSessionCookiePair } from './sessionCookie.js'
+import { readTestStationId } from './stationFixtures.js'
+import { createTestClock, type TestClock } from './testClock.js'
+import { clearTestDatabase } from './testDatabase.js'
+import { buildTestServerWithServices } from './testServer.js'
+
+export type Buyer = {
+  app: FastifyInstance
+  services: AppServices
+  clock: TestClock
+  payments: FakePayments
+  cookie: string
+  playerId: string
+  stationId: string
+}
+
+/** With a saved account and a finished Trade Dock, unless told otherwise. */
+export async function startBuyer(
+  options: { hasTradeDock?: boolean; isGuest?: boolean; shopEnabled?: boolean } = {},
+): Promise<Buyer> {
+  await clearTestDatabase()
+  const clock = createTestClock()
+  const payments = new FakePayments()
+  const { app, services } = buildTestServerWithServices({ clock, payments })
+  services.env = { ...services.env, SHOP_ENABLED: options.shopEnabled ?? true }
+
+  const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
+  const cookie = getSessionCookiePair(started.headers['set-cookie'])
+  const stationId = await readTestStationId(app, cookie)
+  const [station] = await db
+    .select({ playerId: stations.playerId })
+    .from(stations)
+    .where(eq(stations.id, stationId))
+  const { playerId } = station
+  if (options.isGuest !== true) {
+    await db
+      .update(players)
+      .set({ authType: 'local', email: 'buyer@example.com', passwordHash: 'scrypt$x$y' })
+      .where(eq(players.id, playerId))
+  }
+  if (options.hasTradeDock ?? true) {
+    await db.insert(playerJournalEntries).values({
+      playerId,
+      stationId,
+      eventType: 'station.building.construction.completed.v1',
+      importance: 'info',
+      description: 'Trade Dock built.',
+      occurredAt: clock.now(),
+      metadataJson: { building_type: 'trade_dock' },
+    })
+  }
+  return { app, services, clock, payments, cookie, playerId, stationId }
+}
+
+export function get<T>(buyer: Buyer, url: string): Promise<T> {
+  return buyer.app
+    .inject({ method: 'GET', url, headers: { cookie: buyer.cookie } })
+    .then((response) => response.json<T>())
+}
+
+export function sendEvent(buyer: Buyer, event: PaymentEvent | null, signature = FAKE_SIGNATURE) {
+  return buyer.app.inject({
+    method: 'POST',
+    url: '/v1/shop/webhook/stripe',
+    headers: { 'content-type': 'application/json', 'stripe-signature': signature },
+    payload: JSON.stringify(event),
+  })
+}
+
+export async function readPurchases() {
+  return db.select().from(purchases).orderBy(purchases.createdAt)
+}

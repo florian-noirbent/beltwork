@@ -52,6 +52,7 @@ function holdings(metals: number): NetWorthHoldings {
     inventory: { metals },
     freighterCargo: {},
     buildings: [],
+    waitingBuilds: [],
   }
 }
 
@@ -84,6 +85,10 @@ describe('recordStationNetWorth', () => {
       tradeTrips: [],
       walletCredits: 40,
       transitCredits: 2,
+      vipUntil: null,
+      waitingBuilds: [],
+      waitingTrips: [],
+      asteroids: new Map(),
     }
 
     const row = await recordStationNetWorth(

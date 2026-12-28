@@ -8,15 +8,20 @@ import {
   rateLimitedErrorSchema,
 } from './errors.js'
 import type { RouteContract } from './route.js'
-import { stationSnapshotResponseSchema } from './station.js'
+import { queueChoiceSchema, stationSnapshotResponseSchema } from './station.js'
 
 /** `POST /v1/mining/operations` body. */
 export const startMiningOperationRequestSchema = z.object({
   asteroid_id: requestUuidSchema,
+  queue: queueChoiceSchema,
 })
 
 const miningOperationParamsSchema = z.object({
   operationId: requestUuidSchema,
+})
+
+const waitingTripParamsSchema = z.object({
+  tripId: requestUuidSchema,
 })
 
 const recallMiningOperationRequestSchema = z.object({
@@ -27,7 +32,8 @@ export const miningRoutes = {
   startOperation: {
     method: 'POST',
     path: '/v1/mining/operations',
-    summary: 'Send a mining rig to an asteroid. Answers with the station snapshot.',
+    summary:
+      'Send a mining rig to an asteroid, or queue the trip for a VIP whose rigs are all out. Answers with the station snapshot.',
     body: startMiningOperationRequestSchema,
     idempotent: true,
     rateLimit: 'write',
@@ -38,11 +44,28 @@ export const miningRoutes = {
       404: apiErrorSchema(['station_not_found', 'asteroid_not_found']),
       409: apiErrorSchema([
         'no_available_mining_rig',
+        'vip_required',
         'scan_required',
         'asteroid_exhausted',
         'storage_full',
         'insufficient_power',
       ]),
+      422: idempotencyKeyReusedErrorSchema,
+      429: rateLimitedErrorSchema,
+    },
+  },
+  cancelWaitingTrip: {
+    method: 'DELETE',
+    path: '/v1/mining/queue/:tripId',
+    summary: 'Take a waiting mining trip out of the queue. Answers with the station snapshot.',
+    params: waitingTripParamsSchema,
+    idempotent: true,
+    rateLimit: 'write',
+    responses: {
+      200: stationSnapshotResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      404: apiErrorSchema(['station_not_found', 'queue_item_not_found']),
       422: idempotencyKeyReusedErrorSchema,
       429: rateLimitedErrorSchema,
     },

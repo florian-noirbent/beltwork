@@ -1,4 +1,4 @@
-import type { StorageRules, TradeDockRules, TradeLine, TripLine } from '@beltwork/domain'
+import type { StorageRules, TradeDockRules, TradeLine, TripLine, VipRules } from '@beltwork/domain'
 import type { HubConfig, HubsConfig } from '../hub/hub-commodities.js'
 import { TradeError } from './trade-errors.js'
 
@@ -6,6 +6,7 @@ export interface TradeConfig {
   readonly hubs: HubsConfig
   readonly tradeDock: TradeDockRules
   readonly storage: StorageRules
+  readonly vip: VipRules
 }
 
 /**

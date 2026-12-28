@@ -22,10 +22,12 @@ import {
   asteroid,
   miningOperations,
   playerJournalEntries,
+  players,
   stations,
 } from '../db/schema.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
 import { registerErrorHandler } from '../http/error-handler.js'
+import { readPurchases, sendEvent, startBuyer } from '../test/buyerFixtures.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
 import { recordScan } from '../test/miningFixtures.js'
@@ -252,7 +254,7 @@ async function insertAsteroid(x: number, y: number): Promise<string> {
 const unknownUuid = '7b0f1f8e-3c55-4a8e-9a43-1f1f1f1f1f1f'
 
 describe('route contracts', () => {
-  it('serves exactly the routes declared in apiRoutes', () => {
+  it('serves exactly the routes declared in apiRoutes', async () => {
     const app = Fastify()
     const servedRoutes: string[] = []
     app.addHook('onRoute', (routeOptions) => {
@@ -266,6 +268,7 @@ describe('route contracts', () => {
     })
 
     registerApiRoutes(app, createTestServices())
+    await app.ready()
 
     const declaredRoutes = listApiRoutes().map(({ route }) => routeKey(route))
     expect(new Set(declaredRoutes).size).toBe(declaredRoutes.length)
@@ -358,6 +361,9 @@ describe('route contracts', () => {
           hubId: 'x',
           resource: 'x',
           contractId: 'x',
+          dealId: 'x',
+          jobId: 'x',
+          tripId: 'x',
         })
         const response = await app.inject({ method: route.method, url })
         const body = expectContractResponse(route, 401, response)
@@ -1211,6 +1217,142 @@ describe('route contracts', () => {
       )
     })
 
+    it('queue routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const { station: stationRoutes, mining: miningRoutes } = apiRoutes
+      const cookie = await startGuestSession(app)
+      const stationId = await readTestStationId(app, cookie)
+      await setStationInventory(stationId, {
+        metals: 2_000,
+        conductors: 2_000,
+        water: 1_000,
+      })
+      const send = (
+        route: RouteContract,
+        params: Record<string, string>,
+        payload?: Record<string, unknown>,
+        idempotencyKey?: string,
+      ) =>
+        app.inject({
+          method: route.method,
+          url: fillPath(route, params),
+          headers: { cookie, ...idempotencyHeader(idempotencyKey) },
+          ...(payload && { payload }),
+        })
+      const build = (buildingType: string, slotIndex: number) =>
+        send(
+          stationRoutes.createBuilding,
+          {},
+          {
+            building_type: buildingType,
+            slot_index: slotIndex,
+            queue: true,
+          },
+        )
+      await placeBuilding(app, cookie, 'mining_docks', 1)
+      await placeBuilding(app, cookie, 'storage', 2, 10)
+      await placeBuilding(app, cookie, 'fusion_reactor', 3)
+      const built = expectContractResponse(
+        stationRoutes.createBuilding,
+        200,
+        await build('life_support', 4),
+      )
+      const lifeSupport = { buildingId: built.buildings[3]?.id ?? '' }
+      const upgrade = () =>
+        send(stationRoutes.updateBuilding, lifeSupport, { action: 'upgrade', queue: true })
+      expect(
+        expectContractResponse(stationRoutes.createBuilding, 409, await build('scanner_survey', 5)),
+      ).toEqual({ error: 'vip_required' })
+      const storage = { buildingId: built.buildings[1]?.id ?? '' }
+      expect(
+        expectContractResponse(
+          stationRoutes.updateBuilding,
+          409,
+          await send(stationRoutes.updateBuilding, storage, { action: 'upgrade', queue: true }),
+        ),
+      ).toEqual({ error: 'vip_required' })
+      const [first, second] = [await insertAsteroid(50, 80), await insertAsteroid(60, 90)]
+      await recordScan(stationId, first)
+      await recordScan(stationId, second)
+      const start = (asteroidId: string) =>
+        send(miningRoutes.startOperation, {}, { asteroid_id: asteroidId, queue: true })
+      expectContractResponse(miningRoutes.startOperation, 200, await start(first))
+      expect(expectContractResponse(miningRoutes.startOperation, 409, await start(second))).toEqual(
+        { error: 'vip_required' },
+      )
+
+      await db.update(stations).set({ vipUntil: new Date(TEST_CLOCK_START.getTime() + 60_000) })
+      const queuedTrip = expectContractResponse(
+        miningRoutes.startOperation,
+        200,
+        await start(second),
+      )
+      expect(queuedTrip.mining_queue).toMatchObject({
+        capacity: 1,
+        trips: [{ position: 1, asteroid_id: second }],
+      })
+      const trip = { tripId: queuedTrip.mining_queue.trips[0]?.id ?? '' }
+      const cancelTrip = (params: { tripId: string }, idempotencyKey?: string) =>
+        send(miningRoutes.cancelWaitingTrip, params, undefined, idempotencyKey)
+      expectContractResponse(
+        miningRoutes.cancelWaitingTrip,
+        200,
+        await cancelTrip(trip, 'cancel-trip'),
+      )
+      expectContractResponse(
+        miningRoutes.cancelWaitingTrip,
+        422,
+        await cancelTrip({ tripId: unknownUuid }, 'cancel-trip'),
+      )
+      expectContractResponse(miningRoutes.cancelWaitingTrip, 400, await cancelTrip({ tripId: 'x' }))
+      expect(
+        expectContractResponse(miningRoutes.cancelWaitingTrip, 404, await cancelTrip(trip)),
+      ).toEqual({ error: 'queue_item_not_found' })
+
+      expectContractResponse(stationRoutes.updateBuilding, 200, await upgrade())
+      const queued = expectContractResponse(stationRoutes.updateBuilding, 200, await upgrade())
+      expect(
+        queued.construction_queue.jobs.map(({ position, level }) => [position, level]),
+      ).toEqual([
+        [1, 2],
+        [2, 3],
+      ])
+      expect(
+        expectContractResponse(
+          stationRoutes.updateBuilding,
+          409,
+          await send(stationRoutes.updateBuilding, lifeSupport, { action: 'cancel' }),
+        ),
+      ).toEqual({ error: 'needed_by_queue' })
+      const [level2, level3] = queued.construction_queue.jobs.map(({ id }) => ({ jobId: id }))
+      const cancelJob = (params: { jobId: string } | undefined, idempotencyKey?: string) =>
+        send(stationRoutes.cancelWaitingBuild, params ?? {}, undefined, idempotencyKey)
+      expectContractResponse(stationRoutes.cancelWaitingBuild, 409, await cancelJob(level2))
+      expectContractResponse(
+        stationRoutes.cancelWaitingBuild,
+        200,
+        await cancelJob(level3, 'cancel-job'),
+      )
+      expectContractResponse(
+        stationRoutes.cancelWaitingBuild,
+        422,
+        await cancelJob(level2, 'cancel-job'),
+      )
+      expectContractResponse(stationRoutes.cancelWaitingBuild, 400, await cancelJob({ jobId: 'x' }))
+      expect(
+        expectContractResponse(stationRoutes.cancelWaitingBuild, 404, await cancelJob(level3)),
+      ).toEqual({ error: 'queue_item_not_found' })
+
+      await db.delete(stations)
+      expect(
+        expectContractResponse(stationRoutes.cancelWaitingBuild, 404, await cancelJob(level2)),
+      ).toEqual({ error: 'station_not_found' })
+      expect(
+        expectContractResponse(miningRoutes.cancelWaitingTrip, 404, await cancelTrip(trip)),
+      ).toEqual({ error: 'station_not_found' })
+    })
+
     it('journal routes', async () => {
       await clearTestDatabase()
       const app = buildContractTestServer()
@@ -1803,6 +1945,63 @@ describe('route contracts', () => {
         const refused = await post('rude', rudeCookie)
         expect(expectContractResponse(postMessage, 409, refused).error).toBe(error)
       }
+    })
+
+    it('shop routes', async () => {
+      const shop = apiRoutes.shop
+      const { deals } = testGameCatalog.config.shop
+      const buyer = await startBuyer()
+      const { app, payments, services } = buyer
+      const call = (route: RouteContract, dealId = deals[0].id) =>
+        app.inject({
+          method: route.method,
+          url: fillPath(route, { dealId }),
+          headers: { cookie: buyer.cookie },
+        })
+
+      expectContractResponse(shop.getShop, 200, await call(shop.getShop))
+      expectContractResponse(shop.showDeal, 200, await call(shop.showDeal))
+      expectContractResponse(shop.showDeal, 409, await call(shop.showDeal, 'unknown'))
+      expectContractResponse(shop.createCheckout, 409, await call(shop.createCheckout, 'unknown'))
+      for (const route of [shop.showDeal, shop.createCheckout]) {
+        expectContractResponse(route, 400, await call(route, ''))
+      }
+      expectContractResponse(shop.cancelVip, 409, await call(shop.cancelVip))
+
+      for (const route of [shop.createCheckout, shop.createVipCheckout]) {
+        payments.isDown = true
+        expectContractResponse(route, 503, await call(route))
+        payments.isDown = false
+        expectContractResponse(route, 200, await call(route))
+        await db.update(players).set({ authType: 'guest' })
+        expectContractResponse(route, 409, await call(route))
+        await db.update(players).set({ authType: 'local' })
+      }
+
+      const purchase = (await readPurchases()).find((row) => row.productId !== deals[0].id)!
+      payments.subscriptions.set('sub_1', {
+        subscriptionId: 'sub_1',
+        purchaseId: purchase.id,
+        customerId: 'cus_1',
+        status: 'active',
+        paidUntil: new Date(buyer.clock.now().getTime() + 60_000),
+        paymentId: 'pi_1',
+      })
+      const event = { kind: 'subscription', subscriptionId: 'sub_1' } as const
+      expectContractResponse(shop.stripeWebhook, 400, await sendEvent(buyer, event, 'forged'))
+      payments.isDown = true
+      expectContractResponse(shop.stripeWebhook, 503, await sendEvent(buyer, event))
+      payments.isDown = false
+      expectContractResponse(shop.stripeWebhook, 200, await sendEvent(buyer, event))
+
+      expectContractResponse(shop.createVipCheckout, 409, await call(shop.createVipCheckout))
+      payments.isDown = true
+      expectContractResponse(shop.cancelVip, 503, await call(shop.cancelVip))
+      payments.isDown = false
+      expectContractResponse(shop.cancelVip, 200, await call(shop.cancelVip))
+
+      services.env = { ...services.env, SHOP_ENABLED: false }
+      expectContractResponse(shop.createVipCheckout, 409, await call(shop.createVipCheckout))
     })
 
     it('stream routes', async () => {

@@ -57,6 +57,10 @@ function storageStation(overrides: Partial<StationState> = {}): StationState {
     tradeTrips: [],
     walletCredits: 0,
     transitCredits: 0,
+    vipUntil: null,
+    waitingBuilds: [],
+    waitingTrips: [],
+    asteroids: new Map(),
     consumptionRemainders: new Map(),
     conditions: [],
     ...overrides,
@@ -110,6 +114,10 @@ function inMemoryDeps(store: Store, options: { failOn?: string } = {}) {
         store.station = next
         return Promise.resolve()
       },
+    },
+    asteroids: {
+      lock: () => Promise.reject(new Error('not used')),
+      save: () => Promise.resolve(),
     },
     journal: {
       append(tx, _station, records) {

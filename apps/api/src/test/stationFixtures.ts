@@ -117,6 +117,7 @@ export const TEST_UPGRADE_FUNDS: Readonly<Record<string, number>> = {
 export function testConstruction(
   buildingType: string,
   level: number,
+  speed = 1,
 ): { cost: ResourceQuantities; durationMs: number } {
   const definition = testGameCatalog.buildingsById.get(buildingType)
   if (!definition) {
@@ -124,6 +125,6 @@ export function testConstruction(
   }
   return {
     cost: constructionCost(definition, level),
-    durationMs: constructionDurationMs(definition, level),
+    durationMs: constructionDurationMs(definition, level, speed),
   }
 }

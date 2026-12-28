@@ -10,12 +10,15 @@ import {
   bidPrice,
   distanceUnits,
   hubBuysCommodity,
+  launchedCraft,
   priceRange,
   spotPrice,
   tradableQuantities,
   tradeDockLevelStats,
   tradeTripLegMs,
+  type Freighter,
   type TradeDockRules,
+  type VipRules,
 } from '@beltwork/domain'
 import type { HubMarketWindow, HubPriceHistory } from '../ports/hub-price-history.js'
 import type { HubRepository, StoredHubCommodity } from '../ports/hub-repository.js'
@@ -33,6 +36,7 @@ type ReadHubMarketDeps<TTx> = {
 type ReadHubMarketInput = {
   hubs: HubsConfig
   tradeDock: TradeDockRules
+  vip: VipRules
   playerId: string
   /** The market statistics cover the 24 hours before it. */
   now: Date
@@ -66,10 +70,12 @@ export async function readHubMarket<TTx>(
     }
     return toHubCommodityResponse(commodity, window)
   }
+  const freighter =
+    station === null
+      ? input.tradeDock.freighter
+      : launchedCraft(input.tradeDock.freighter, station, input.now.getTime(), input.vip)
   return {
-    hubs: input.hubs.hubs.map((hub) =>
-      toHubResponse(hub, stored, station, input.tradeDock, toCommodity),
-    ),
+    hubs: input.hubs.hubs.map((hub) => toHubResponse(hub, stored, station, freighter, toCommodity)),
     trade_dock: toTradeDockResponse(station, input.tradeDock),
   }
 }
@@ -98,7 +104,7 @@ function toHubResponse(
   hub: HubConfig,
   stored: readonly StoredHubCommodity[],
   station: TradingStation | null,
-  tradeDock: TradeDockRules,
+  freighter: Freighter,
   toCommodity: (commodity: StoredHubCommodity) => HubCommodity,
 ): Hub {
   return {
@@ -108,8 +114,7 @@ function toHubResponse(
     x: hub.x,
     y: hub.y,
     distance_units: station === null ? null : distanceUnits(station.position, hub),
-    leg_duration_ms:
-      station === null ? null : tradeTripLegMs(station.position, hub, tradeDock.freighter),
+    leg_duration_ms: station === null ? null : tradeTripLegMs(station.position, hub, freighter),
     commodities: tradedHubCommodities(hub, stored).map(toCommodity),
   }
 }

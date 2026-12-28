@@ -210,8 +210,8 @@ export function simulateStation(
   return simulateStationWithTerms(STATION_TERMS, state, from, to, rules)
 }
 
-const START_PASS_STEPS: readonly StationInstantStep[] = STATION_INSTANT_STEPS.slice(
-  STATION_INSTANT_STEPS.indexOf('start_pass'),
+const STEPS_AFTER_COMMAND: readonly StationInstantStep[] = STATION_INSTANT_STEPS.slice(
+  STATION_INSTANT_STEPS.indexOf('launches'),
 )
 
 function runStartPassWithTerms(
@@ -220,14 +220,21 @@ function runStartPassWithTerms(
   rules: StationRules,
 ): StationSimulation {
   const journal: StationJournalEntry[] = []
-  const after = applyInstant(terms, state, state.lastSimulatedAt, journal, rules, START_PASS_STEPS)
+  const after = applyInstant(
+    terms,
+    state,
+    state.lastSimulatedAt,
+    journal,
+    rules,
+    STEPS_AFTER_COMMAND,
+  )
   return { state: after, journal }
 }
 
 /**
- * Runs steps 3 to 5 of an instant at `lastSimulatedAt`. Every command that changes the inventory, a
- * level or a job calls it before it saves (ADR-0006, section 6), so a stored state never holds a
- * job that waits for the start pass.
+ * Runs the steps from `launches` on at `lastSimulatedAt`. Every command that changes the inventory, a
+ * level, a job or a rig calls it before it saves (ADR-0006, section 6), so a stored state never holds
+ * a job that waits for the start pass, nor a trip that waits for a free rig.
  */
 export function runStartPass(state: StationState, rules: StationRules): StationSimulation {
   return runStartPassWithTerms(STATION_TERMS, state, rules)

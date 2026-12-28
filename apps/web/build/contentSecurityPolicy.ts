@@ -12,11 +12,29 @@ export const GOOGLE_IDENTITY_SOURCES = {
   connect: 'https://accounts.google.com/gsi/',
 } as const
 
+/**
+ * What Stripe.js and its embedded checkout load when the build has a publishable key
+ * (https://docs.stripe.com/security/guide#content-security-policy).
+ */
+export const STRIPE_SOURCES = {
+  script: ['https://js.stripe.com', 'https://*.js.stripe.com', 'https://checkout.stripe.com'],
+  frame: [
+    'https://js.stripe.com',
+    'https://*.js.stripe.com',
+    'https://hooks.stripe.com',
+    'https://checkout.stripe.com',
+  ],
+  connect: ['https://api.stripe.com', 'https://checkout.stripe.com'],
+  image: ['https://*.stripe.com'],
+} as const
+
 type ContentSecurityPolicyOptions = {
   /** `undefined` when it is not set (see `resolveApiBaseUrl`). */
   apiUrl: string | undefined
   /** Whether the build has a Google client id. */
   googleSignIn: boolean
+  /** Whether the build has a Stripe publishable key. */
+  stripePayments: boolean
 }
 
 export function apiConnectSource(apiBaseUrl: string): string | null {
@@ -28,28 +46,40 @@ export function apiConnectSource(apiBaseUrl: string): string | null {
 }
 
 /**
- * Everything comes from the app's own origin, except the API on another origin and Google Identity
- * Services. No inline script or style is allowed: React sets `style` props through the DOM, which
+ * Everything comes from the app's own origin, except the API on another origin, Google Identity
+ * Services and Stripe. No inline script or style is allowed: React sets `style` props through the DOM, which
  * the policy does not restrict. `frame-ancestors` is not here: browsers ignore it in a `<meta>`
  * element, so the web image sends it as a header (`apps/web/security-headers.conf`).
  */
-export function contentSecurityPolicy({ apiUrl, googleSignIn }: ContentSecurityPolicyOptions) {
+export function contentSecurityPolicy({
+  apiUrl,
+  googleSignIn,
+  stripePayments,
+}: ContentSecurityPolicyOptions) {
   const api = apiConnectSource(resolveApiBaseUrl(apiUrl))
   const google = (source: string) => (googleSignIn ? [source] : [])
+  const stripe = (sources: readonly string[]) => (stripePayments ? sources : [])
+  const frames = [...google(GOOGLE_IDENTITY_SOURCES.frame), ...stripe(STRIPE_SOURCES.frame)]
 
   const directives: Array<[string, ...string[]]> = [
     ['default-src', "'self'"],
-    ['script-src', "'self'", ...google(GOOGLE_IDENTITY_SOURCES.script)],
+    [
+      'script-src',
+      "'self'",
+      ...google(GOOGLE_IDENTITY_SOURCES.script),
+      ...stripe(STRIPE_SOURCES.script),
+    ],
     ['style-src', "'self'", ...google(GOOGLE_IDENTITY_SOURCES.style)],
-    ['img-src', "'self'"],
+    ['img-src', "'self'", ...stripe(STRIPE_SOURCES.image)],
     ['font-src', "'self'"],
     [
       'connect-src',
       "'self'",
       ...(api === null ? [] : [api]),
       ...google(GOOGLE_IDENTITY_SOURCES.connect),
+      ...stripe(STRIPE_SOURCES.connect),
     ],
-    ['frame-src', ...(googleSignIn ? [GOOGLE_IDENTITY_SOURCES.frame] : ["'none'"])],
+    ['frame-src', ...(frames.length > 0 ? frames : ["'none'"])],
     ['worker-src', "'none'"],
     ['object-src', "'none'"],
     ['base-uri', "'self'"],
@@ -75,6 +105,7 @@ export function contentSecurityPolicyPlugin(): Plugin {
       policy = contentSecurityPolicy({
         apiUrl: env.VITE_API_URL,
         googleSignIn: (env.VITE_GOOGLE_CLIENT_ID ?? '') !== '',
+        stripePayments: (env.VITE_STRIPE_PUBLISHABLE_KEY ?? '') !== '',
       })
     },
     transformIndexHtml() {

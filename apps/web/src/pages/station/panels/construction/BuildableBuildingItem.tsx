@@ -24,10 +24,11 @@ export function BuildableBuildingItem({
 }: BuildableBuildingItemProps) {
   const { buildings } = useCatalog()
   const detailsId = useId()
-  const assessment = assessConstructionOrder(building, context.inventory, context.buildings)
+  const assessment = assessConstructionOrder(building, context.inventory, context)
   const unmetPrerequisites = assessment.blockers.find(
     (blocker) => blocker.kind === 'prerequisites_not_met',
   )
+  const { joinsQueue } = assessment
   const isDisabled = context.isActionPending || !assessment.canOrder
 
   return (
@@ -37,12 +38,12 @@ export function BuildableBuildingItem({
     >
       <button
         type="button"
-        aria-label={`Build ${building.name}`}
+        aria-label={joinsQueue ? `Add ${building.name} to the queue` : `Build ${building.name}`}
         aria-describedby={detailsId}
         disabled={isDisabled}
         className="absolute inset-x-0 inset-y-1 cursor-pointer rounded-lg transition hover:bg-sky-400/10 active:bg-sky-400/20 disabled:cursor-not-allowed disabled:bg-transparent"
         onClick={() => {
-          void context.onBuildBuilding(slotIndex, building.id)
+          void context.onBuildBuilding(slotIndex, building.id, joinsQueue)
         }}
       />
       <div id={detailsId} className="pointer-events-none relative grid gap-1.5 px-2 py-1">

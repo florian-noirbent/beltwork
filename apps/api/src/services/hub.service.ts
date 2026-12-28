@@ -26,7 +26,7 @@ export function hubPorts(services: Pick<AppServices, 'db'>): HubPorts {
 
 /** Reads without a lock and does not settle the station. */
 export function getHubMarketForPlayer(
-  services: Pick<AppServices, 'db' | 'catalog' | 'tradeDock' | 'clock'>,
+  services: Pick<AppServices, 'db' | 'catalog' | 'tradeDock' | 'stationRules' | 'clock'>,
   playerId: string,
 ): Promise<HubsResponse> {
   return readHubMarket(
@@ -34,6 +34,7 @@ export function getHubMarketForPlayer(
     {
       hubs: services.catalog.config.hubs,
       tradeDock: services.tradeDock,
+      vip: services.stationRules.vip,
       playerId,
       now: services.clock.now(),
     },

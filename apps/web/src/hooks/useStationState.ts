@@ -15,6 +15,8 @@ const NO_STATION: Pick<
   | 'docksMiningRateUnitsPerMin'
   | 'miningRig'
   | 'activeMiningOperations'
+  | 'constructionQueue'
+  | 'miningQueue'
 > = {
   inventory: [],
   buildings: [],
@@ -23,6 +25,8 @@ const NO_STATION: Pick<
   docksMiningRateUnitsPerMin: null,
   miningRig: null,
   activeMiningOperations: [],
+  constructionQueue: { capacity: 0, jobs: [] },
+  miningQueue: { capacity: 0, trips: [] },
 }
 
 /** The station and map state of the app, shared through `StationProvider`. */
@@ -72,6 +76,8 @@ export function useStationState() {
     docksMiningRateUnitsPerMin,
     miningRig,
     activeMiningOperations,
+    constructionQueue,
+    miningQueue,
   } = station ?? NO_STATION
   const playerStation: Pick<StationSnapshot, 'id' | 'x' | 'y' | 'tier'> | null = station
 
@@ -83,6 +89,8 @@ export function useStationState() {
     docksMiningRateUnitsPerMin,
     miningRig,
     activeMiningOperations,
+    constructionQueue,
+    miningQueue,
     playerStation,
     stationStatus: station?.status ?? null,
     inventoryError,

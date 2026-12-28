@@ -16,6 +16,7 @@ import {
   tradeTripLines,
   tradeTrips,
 } from '../db/schema.js'
+import { stationQueuesFromRow } from './station-queue-rows.js'
 
 type Holdings = StoredStationHoldings['holdings']
 
@@ -89,6 +90,8 @@ export class DrizzleStationNetWorthRecount implements StationNetWorthRecount<Tx>
         stationId: stations.id,
         playerId: stations.playerId,
         lastSimulatedAt: stations.lastSimulatedAt,
+        waitingBuilds: stations.waitingBuilds,
+        waitingTrips: stations.waitingTrips,
         walletCredits: sql<number>`coalesce(${wallets.balance}, 0)`.mapWith(Number),
         transitCredits: sql<number>`coalesce(${transits.balance}, 0)`.mapWith(Number),
       })
@@ -150,7 +153,7 @@ export class DrizzleStationNetWorthRecount implements StationNetWorthRecount<Tx>
     }
 
     return owners.map(
-      ({ stationId, playerId, lastSimulatedAt, walletCredits, transitCredits }) => ({
+      ({ stationId, playerId, lastSimulatedAt, walletCredits, transitCredits, ...queues }) => ({
         stationId,
         playerId,
         lastSimulatedAt: lastSimulatedAt.getTime(),
@@ -160,6 +163,7 @@ export class DrizzleStationNetWorthRecount implements StationNetWorthRecount<Tx>
           inventory: inventory.get(stationId) ?? {},
           freighterCargo: cargo.get(stationId) ?? {},
           buildings: buildings.get(stationId) ?? [],
+          waitingBuilds: stationQueuesFromRow(queues).waitingBuilds,
         },
       }),
     )

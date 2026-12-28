@@ -73,6 +73,25 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       miningRateUnitsPerMin: operation.mining_rate_units_per_min,
       travelMs: operation.travel_ms,
     })),
+    constructionQueue: {
+      capacity: payload.construction_queue.capacity,
+      jobs: payload.construction_queue.jobs.map((job) => ({
+        id: job.id,
+        position: job.position,
+        buildingId: job.building_id,
+        buildingType: job.building_type,
+        slotIndex: job.slot_index,
+        level: job.level,
+      })),
+    },
+    miningQueue: {
+      capacity: payload.mining_queue.capacity,
+      trips: payload.mining_queue.trips.map((trip) => ({
+        id: trip.id,
+        position: trip.position,
+        asteroidId: trip.asteroid_id,
+      })),
+    },
     status: toStationStatusRow(payload.status),
     nextChangeAt: payload.next_change_at,
     tier: { tier: payload.tier.tier, name: payload.tier.name },

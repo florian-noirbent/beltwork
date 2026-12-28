@@ -1,10 +1,9 @@
 import {
   bidPrice,
   curveValue,
-  isDeliveryTrip,
   netWorthCalculator,
   spotPrice,
-  stationBuildingStatus,
+  stationNetWorthHoldings,
   targetFillMs,
   type LedgerEntryKind,
   type NetWorth,
@@ -416,17 +415,6 @@ function botLines(run: EconomyRun): BotLine[] {
         }
         factoryLoad.set(buildingType, busyMs / (run.endAt - joinedAt))
       }
-      const freighterCargo: Record<string, number> = {}
-      for (const trip of station.tradeTrips) {
-        if (!isDeliveryTrip(trip) && trip.phase !== 'completed') {
-          for (const line of trip.lines) {
-            if (line.side === 'purchase') {
-              freighterCargo[line.resourceId] =
-                (freighterCargo[line.resourceId] ?? 0) + line.quantity
-            }
-          }
-        }
-      }
       return {
         botId,
         role: bot.profile.role,
@@ -449,17 +437,7 @@ function botLines(run: EconomyRun): BotLine[] {
             refusal.action === 'launch' &&
             refusal.code === 'storage_full',
         ).length,
-        netWorth: netWorth({
-          walletCredits: station.walletCredits,
-          transitCredits: station.transitCredits,
-          inventory: Object.fromEntries(station.inventory),
-          freighterCargo,
-          buildings: station.buildings.map((building) => ({
-            buildingType: building.buildingType,
-            level: building.level,
-            status: stationBuildingStatus(building),
-          })),
-        }),
+        netWorth: netWorth(stationNetWorthHoldings(station)),
         wealthShare: 0,
       }
     })

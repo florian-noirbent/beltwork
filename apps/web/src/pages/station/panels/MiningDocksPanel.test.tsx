@@ -78,6 +78,18 @@ describe('MiningDocksPanel', () => {
     )
   })
 
+  it('lists the trips that wait for a rig, with their cancel', () => {
+    const context = buildStationPanelContext({
+      activeMiningOperations: [operation({})],
+      miningQueue: { capacity: 1, trips: [{ id: 'trip-1', position: 1, asteroidId: 'ast-2' }] },
+    })
+    render(<MiningDocksPanel data={docks} context={context} />)
+
+    expect(screen.getByText('Asteroid: ast-2')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel waiting trip 1' }))
+    expect(context.onCancelWaitingTrip).toHaveBeenCalledWith('trip-1')
+  })
+
   it('says when no rig is out', () => {
     render(
       <MiningDocksPanel

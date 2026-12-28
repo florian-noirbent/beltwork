@@ -164,6 +164,8 @@ export const buildStationSnapshotResponse = fixtureBuilder(stationSnapshotRespon
   docks_mining_rate_units_per_min: 60,
   mining_rig: { cargo_units: 600, move_speed_units_per_min: 300 },
   active_mining_operations: [],
+  construction_queue: { capacity: 0, jobs: [] },
+  mining_queue: { capacity: 0, trips: [] },
   status: buildStationStatus(),
   next_change_at: null,
   tier: { tier: 1, name: 'Outpost' },

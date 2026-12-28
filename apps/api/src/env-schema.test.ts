@@ -192,6 +192,31 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('store', () => {
+    const shop = {
+      SHOP_ENABLED: 'true',
+      STRIPE_SECRET_KEY: 'sk_test_x',
+      STRIPE_WEBHOOK_SECRET: 'whsec_x',
+    }
+
+    it('is off by default, and needs the Stripe secrets when on', () => {
+      expect(parseEnv({})).toMatchObject({ SHOP_ENABLED: false, STRIPE_MANAGED_PAYMENTS: true })
+      expect(parseEnv(shop).SHOP_ENABLED).toBe(true)
+      for (const name of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']) {
+        expect(refusal({ ...shop, [name]: '' })).toMatch(`${name}: must be set when SHOP_ENABLED`)
+      }
+    })
+
+    it('takes test keys outside production only, and live keys in production only', () => {
+      const liveKey = { ...shop, STRIPE_SECRET_KEY: 'rk_live_x' }
+      expect(refusal(liveKey)).toMatch(/STRIPE_SECRET_KEY: must be a test key/)
+      expect(refusal({ ...validProduction, ...shop })).toMatch(
+        /STRIPE_SECRET_KEY: must not be a test key in production/,
+      )
+      expect(parseEnv({ ...validProduction, ...liveKey }).SHOP_ENABLED).toBe(true)
+    })
+  })
+
   describe('journal retention', () => {
     it('defaults to 90 days and refuses zero', () => {
       expect(parseEnv({}).JOURNAL_RETENTION_DAYS).toBe(90)

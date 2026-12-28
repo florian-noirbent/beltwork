@@ -297,13 +297,20 @@ describe('apiRoutes', () => {
       'auth.logout',
       'station.createBuilding',
       'station.updateBuilding',
+      'station.cancelWaitingBuild',
       'station.discardGoods',
       'production.startProduction',
       'production.stopProduction',
       'map.scanAsteroid',
       'mining.startOperation',
+      'mining.cancelWaitingTrip',
       'mining.recallOperation',
       'journal.awaySummarySeen',
+      'shop.showDeal',
+      'shop.createCheckout',
+      'shop.createVipCheckout',
+      'shop.cancelVip',
+      'shop.stripeWebhook',
       'chat.postMessage',
     ])
     for (const { name, route } of routes) {
@@ -318,10 +325,12 @@ describe('apiRoutes', () => {
     expect(idempotent.map(({ name }) => name)).toEqual([
       'station.createBuilding',
       'station.updateBuilding',
+      'station.cancelWaitingBuild',
       'station.discardGoods',
       'production.startProduction',
       'production.stopProduction',
       'mining.startOperation',
+      'mining.cancelWaitingTrip',
       'mining.recallOperation',
       'trade.commitTrip',
     ])

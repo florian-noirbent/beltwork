@@ -10,6 +10,8 @@ export const MIN_PRODUCTION_METRICS_TOKEN_LENGTH = 32
 /** `NAME=` in a `.env` file counts as not set. */
 const emptyAsUnset = (value: unknown) => (value === '' ? undefined : value)
 
+const STRIPE_TEST_KEY = /^(sk|rk)_test_/
+
 /** Names that `proxy-addr` accepts in place of an address. */
 const PROXY_ADDRESS_PRESETS = ['loopback', 'linklocal', 'uniquelocal'] as const
 
@@ -184,6 +186,14 @@ const envSchema = z
       emptyAsUnset,
       z.coerce.number().gt(0).max(1).default(0.7),
     ),
+    /** Whether the store sells deals for real money. It needs the two Stripe secrets. */
+    SHOP_ENABLED: booleanFlagSchema,
+    /** `sk_test_...` of a sandbox everywhere but in production. */
+    STRIPE_SECRET_KEY: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** Of the webhook endpoint `/v1/shop/webhook/stripe`, `whsec_...`. */
+    STRIPE_WEBHOOK_SECRET: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** Whether Stripe is the seller and handles the taxes. `true` by default. */
+    STRIPE_MANAGED_PAYMENTS: booleanFlagSchema,
     /** See `trustProxySchema`. */
     TRUST_PROXY: trustProxySchema,
     GOOGLE_CLIENT_ID: z.string().default(''),
@@ -287,6 +297,30 @@ const envSchema = z
       })
     }
 
+    if (values.SHOP_ENABLED === 'true') {
+      for (const name of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'] as const) {
+        if (values[name] === undefined) {
+          context.addIssue({
+            code: 'custom',
+            path: [name],
+            message: 'must be set when SHOP_ENABLED is true',
+          })
+        }
+      }
+    }
+    if (values.STRIPE_SECRET_KEY !== undefined) {
+      const isTestKey = STRIPE_TEST_KEY.test(values.STRIPE_SECRET_KEY)
+      if (isTestKey === (values.NODE_ENV === 'production')) {
+        context.addIssue({
+          code: 'custom',
+          path: ['STRIPE_SECRET_KEY'],
+          message: isTestKey
+            ? 'must not be a test key in production: anyone could buy with a test card'
+            : 'must be a test key outside production: a live key charges real cards',
+        })
+      }
+    }
+
     if (values.TEST_CLOCK_ENABLED === 'true') {
       if (values.NODE_ENV === 'production') {
         context.addIssue({
@@ -345,8 +379,17 @@ const envSchema = z
     }
   })
   .transform(
-    ({ RUN_WORKER_IN_PROCESS, TEST_CLOCK_ENABLED, CHAT_MODERATION_ENABLED, ...values }) => ({
+    ({
+      RUN_WORKER_IN_PROCESS,
+      TEST_CLOCK_ENABLED,
+      CHAT_MODERATION_ENABLED,
+      SHOP_ENABLED,
+      STRIPE_MANAGED_PAYMENTS,
+      ...values
+    }) => ({
       ...values,
+      SHOP_ENABLED: SHOP_ENABLED === 'true',
+      STRIPE_MANAGED_PAYMENTS: STRIPE_MANAGED_PAYMENTS !== 'false',
       CHAT_MODERATION_ENABLED: moderatesChat({
         CHAT_MODERATION_ENABLED,
         NODE_ENV: values.NODE_ENV,

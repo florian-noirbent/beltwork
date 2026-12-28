@@ -37,6 +37,7 @@ export {
   assertStationState,
   findBuiltStationBuilding,
   findStationBuilding,
+  isConstructionRunning,
   isTradeTripActive,
   replaceMiningOperation,
   stationBuildingLevels,
@@ -74,6 +75,27 @@ export {
   storageUseCm3,
   type StorageRules,
 } from './station/storage.js'
+export type { WaitingBuild } from './construction/waiting-build.js'
+export type { LockedAsteroid, WaitingTrip } from './mining/waiting-trip.js'
+export { plannedBuildingLevels } from './station/construction-queue.js'
+export {
+  cancelRunningConstruction,
+  cancelWaitingConstruction,
+  orderBuild,
+  orderUpgrade,
+} from './station/commands/order-construction.js'
+export {
+  cancelWaitingTrip,
+  moveAsteroidUnits,
+  orderMiningTrip,
+  waitingTripLimit,
+} from './station/commands/mining-trip.js'
+export { waitingTripAsteroidIds } from './station/terms/waiting-trips.js'
+export {
+  miningDocksCapacity,
+  type MiningDocksCapacity,
+  type MiningDocksRules,
+} from './mining/docks.js'
 export {
   buildStationBuilding,
   type BuildOrder,
@@ -81,6 +103,7 @@ export {
 } from './station/commands/build.js'
 export { cancelStationConstruction } from './station/commands/cancel.js'
 export { discardGoods, type DiscardRefusal } from './station/commands/discard.js'
+export { receiveGoods } from './station/commands/receive.js'
 export {
   commitTradeTrip,
   tradeTripLegMs,
@@ -95,6 +118,8 @@ export {
   type DeliveryTripRules,
   type DeliveryTripStationRefusal,
 } from './station/commands/delivery-trip.js'
+export { isVip } from './station/vip.js'
+export { launchedCraft, stationBuildSpeed, type VipRules } from './station/vip-speed.js'
 export { upgradeStationBuilding } from './station/commands/upgrade.js'
 export {
   essentialDemandWithNewRigW,
@@ -155,9 +180,7 @@ export {
   type MiningRig,
 } from './mining/operation.js'
 export {
-  depletesAsteroid,
   launchMiningOperation,
-  miningRecallRefusal,
   recallMiningOperation,
   type AsteroidUnitsChange,
   type MiningLaunchRefusal,
@@ -218,6 +241,7 @@ export {
   stationTradeDockLevel,
   tradeDockLevelStats,
   tradeDockRulesFromCatalog,
+  type Freighter,
   type TradeDockRules,
 } from './hub/trade-dock.js'
 export {

@@ -101,6 +101,10 @@ describe('PriceChart', () => {
     stubMarketApi()
     renderChart()
     await screen.findByRole('img', { name: `Spot price of Water Ice over 24h: ${SUMMARY}` })
+    // The prices reach the chart in an effect, just after the image shows.
+    await vi.waitFor(() =>
+      expect(lastChart().addSeries.mock.results[0]?.value.setData).toHaveBeenCalled(),
+    )
     const [onMove] = lastChart().subscribeCrosshairMove.mock.calls[0] as unknown as [
       (event: { time?: number }) => void,
     ]

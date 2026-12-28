@@ -250,6 +250,10 @@ export function newScenarioStation(config: DeepReadonly<GameConfig>): StationSta
     tradeTrips: [],
     walletCredits: newStation.starting_credits,
     transitCredits: 0,
+    vipUntil: null,
+    waitingBuilds: [],
+    waitingTrips: [],
+    asteroids: new Map(),
     consumptionRemainders: new Map(),
     miningOperations: [],
     conditions: [],
@@ -336,7 +340,7 @@ export function playFirstHour(
 
     const nextBuilding = plan.find((buildingType) => !findStationBuilding(station, buildingType))
     if (nextBuilding !== undefined) {
-      const built = tryBuild(config, station, at, nextBuilding)
+      const built = tryBuild(config, rules.station, station, at, nextBuilding)
       if (built) {
         station = built
         actions.push({ kind: 'build', at: at - SCENARIO_START_MS, buildingType: nextBuilding })
@@ -426,6 +430,7 @@ function docksRateMultiplier(
 /** In the first free slot, when the station accepts the order. */
 function tryBuild(
   config: DeepReadonly<GameConfig>,
+  rules: StationRules,
   station: StationState,
   at: number,
   buildingType: string,
@@ -439,11 +444,16 @@ function tryBuild(
   while (usedSlots.has(slotIndex)) {
     slotIndex += 1
   }
-  const result = buildStationBuilding(station, at, {
-    id: `scenario-${buildingType}`,
-    buildingType,
-    slotIndex,
-    definition,
-  })
+  const result = buildStationBuilding(
+    station,
+    at,
+    {
+      id: `scenario-${buildingType}`,
+      buildingType,
+      slotIndex,
+      definition,
+    },
+    rules,
+  )
   return result.ok ? result.state : null
 }

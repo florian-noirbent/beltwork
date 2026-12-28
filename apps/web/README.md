@@ -9,10 +9,11 @@ Copy `.env.example` to `.env`. Vite compiles these values into the bundle at bui
 Docker image takes them as build arguments, and a change needs a rebuild (root `README.md`,
 "Docker").
 
-| Variable                | Purpose                                                                                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `VITE_API_URL`          | Base URL of the API. Defaults to `http://localhost:3000`. Empty: the API is on the page's own origin, as in the release images (`docs/deployment.md`). |
-| `VITE_GOOGLE_CLIENT_ID` | Google OAuth client id for Google sign-in. When empty, the Google button reports an error.                                                             |
+| Variable                      | Purpose                                                                                                                                                |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VITE_API_URL`                | Base URL of the API. Defaults to `http://localhost:3000`. Empty: the API is on the page's own origin, as in the release images (`docs/deployment.md`). |
+| `VITE_GOOGLE_CLIENT_ID`       | Google OAuth client id for Google sign-in. When empty, the Google button reports an error.                                                             |
+| `VITE_STRIPE_PUBLISHABLE_KEY` | Publishable key of Stripe, for the payment form of the store. When empty, the store cannot take payments.                                              |
 
 ## Scripts
 
@@ -41,8 +42,8 @@ Run from the repository root with `--workspace @beltwork/web`, or from `apps/web
 - `src/types/`: client-side view types.
 - `src/test/`: test setup (`setup.ts`) and fixtures for the canvas and the station context.
 - `build/`: build tooling run by `vite.config.ts`: the Vite plugin that writes the
-  Content-Security-Policy of the build into `index.html`, derived from `VITE_API_URL` and
-  `VITE_GOOGLE_CLIENT_ID` (`contentSecurityPolicy.ts`).
+  Content-Security-Policy of the build into `index.html`, derived from `VITE_API_URL`,
+  `VITE_GOOGLE_CLIENT_ID` and `VITE_STRIPE_PUBLISHABLE_KEY` (`contentSecurityPolicy.ts`).
 
 [`docs/web_architecture.md`](../../docs/web_architecture.md) explains the architecture, data flow
 and patterns in detail. Lint rules and formatting are in

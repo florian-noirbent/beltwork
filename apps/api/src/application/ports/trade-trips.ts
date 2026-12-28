@@ -10,6 +10,7 @@ export interface TradingStation {
   readonly position: Point
   /** As stored: zero without one or while its construction runs. */
   readonly tradeDockLevel: number
+  readonly vipUntil: number | null
 }
 
 export interface TradeTripQueries<TTx> {

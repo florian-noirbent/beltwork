@@ -22,6 +22,10 @@ const station: StationState = {
   tradeTrips: [],
   walletCredits: 40,
   transitCredits: 0,
+  vipUntil: null,
+  waitingBuilds: [],
+  waitingTrips: [],
+  asteroids: new Map(),
 }
 
 describe('discardGoods', () => {

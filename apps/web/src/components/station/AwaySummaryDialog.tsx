@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { fetchAwaySummary, markAwaySummarySeen } from '../../features/journal/api'
-import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { formatDurationMs, formatUnits } from '../../pages/market/marketFormat'
-import { stationButtonClassName, stationSectionTitleClassName } from '../styles'
+import { Popup } from '../popup/Popup'
+import { stationButtonClassName } from '../styles'
 import { awaySummarySections, isAwaySummaryEmpty } from './awaySummaryModel'
 
 /**
@@ -17,7 +17,6 @@ export function AwaySummaryDialog() {
   const catalog = useCatalog()
   const [summary, setSummary] = useState<AwaySummary | null>(null)
   const close = () => setSummary(null)
-  const dialogFocusProps = useDialogFocus<HTMLElement>({ isOpen: summary !== null, onClose: close })
 
   useEffect(() => {
     let isMounted = true
@@ -54,45 +53,32 @@ export function AwaySummaryDialog() {
   const sections = awaySummarySections(summary, catalog)
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-4">
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="away-summary-title"
-        {...dialogFocusProps}
-        className="grid max-h-full w-full max-w-lg gap-3 overflow-y-auto rounded-2xl outline-none border border-slate-300/18 bg-slate-900/95 p-5 shadow-2xl"
-      >
-        <header>
-          <h2 id="away-summary-title" className={stationSectionTitleClassName}>
-            While you were away
-          </h2>
-          <p className="text-sm text-slate-300">
-            You were away for {formatDurationMs(awayMs)}. Your station recorded{' '}
-            {formatUnits(summary.entry_count)}{' '}
-            {summary.entry_count === 1 ? 'journal entry' : 'journal entries'}.
-          </p>
-        </header>
+    <Popup title="While you were away" onClose={close}>
+      <p className="text-sm text-slate-300">
+        You were away for {formatDurationMs(awayMs)}. Your station recorded{' '}
+        {formatUnits(summary.entry_count)}{' '}
+        {summary.entry_count === 1 ? 'journal entry' : 'journal entries'}.
+      </p>
 
-        {sections.map((section) => (
-          <section key={section.title} aria-label={section.title} className="grid gap-1">
-            <h3 className="text-sm font-semibold text-sky-100">{section.title}</h3>
-            <ul className="grid gap-0.5 text-sm text-slate-200">
-              {section.lines.map((line, index) => (
-                <li key={index}>{line}</li>
-              ))}
-            </ul>
-          </section>
-        ))}
+      {sections.map((section) => (
+        <section key={section.title} aria-label={section.title} className="grid gap-1">
+          <h3 className="text-sm font-semibold text-sky-100">{section.title}</h3>
+          <ul className="grid gap-0.5 text-sm text-slate-200">
+            {section.lines.map((line, index) => (
+              <li key={index}>{line}</li>
+            ))}
+          </ul>
+        </section>
+      ))}
 
-        <footer className="flex flex-wrap items-center justify-between gap-2">
-          <Link to="/journal" onClick={close} className="text-sm text-sky-200 underline">
-            Open the journal
-          </Link>
-          <button type="button" onClick={close} className={stationButtonClassName}>
-            Close
-          </button>
-        </footer>
-      </section>
-    </div>
+      <footer className="flex flex-wrap items-center justify-between gap-2">
+        <Link to="/journal" onClick={close} className="text-sm text-sky-200 underline">
+          Open the journal
+        </Link>
+        <button type="button" onClick={close} className={stationButtonClassName}>
+          Close
+        </button>
+      </footer>
+    </Popup>
   )
 }

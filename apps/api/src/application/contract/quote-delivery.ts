@@ -48,13 +48,6 @@ export async function quoteDelivery<TTx>(
   if (!deliveryAllowed(station.tradeDockLevel, deps.config.minTradeDockLevel)) {
     throw new ContractError('contract_locked')
   }
-  const quote = quoteDeliveryFor(
-    target,
-    hasSuccessor,
-    input.lines,
-    station.position,
-    deps.config,
-    input.at,
-  )
+  const quote = quoteDeliveryFor(target, hasSuccessor, input.lines, station, deps.config, input.at)
   return toDeliveryQuoteResponse(target, quote)
 }

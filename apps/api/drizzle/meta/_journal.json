@@ -253,6 +253,20 @@
       "when": 1798485292493,
       "tag": "0035_asteroid_drift",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798490136382,
+      "tag": "0036_shop",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798492719671,
+      "tag": "0037_shop_vip",
+      "breakpoints": true
     }
   ]
 }

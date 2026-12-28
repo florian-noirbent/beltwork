@@ -6,6 +6,8 @@ import { stationConditionsTerm } from './terms/station-conditions.js'
 import { stationFactorTerm } from './terms/station-factor.js'
 import { tradeTripTerm } from './terms/trade-trip.js'
 import { upgradeCompletionTerm } from './terms/upgrade-completion.js'
+import { vipEndTerm } from './terms/vip-end.js'
+import { waitingTripsTerm } from './terms/waiting-trips.js'
 import { waterConsumptionTerm } from './terms/water-consumption.js'
 
 /**
@@ -14,10 +16,12 @@ import { waterConsumptionTerm } from './terms/water-consumption.js'
  */
 export const STATION_TERMS: readonly StationTerm[] = [
   waterConsumptionTerm,
+  vipEndTerm,
   upgradeCompletionTerm,
   factoryCycleEndTerm,
   miningPhaseEndTerm,
   tradeTripTerm,
+  waitingTripsTerm,
   factoryStartPassTerm,
   stationFactorTerm,
   stationConditionsTerm,

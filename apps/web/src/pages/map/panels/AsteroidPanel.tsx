@@ -5,6 +5,7 @@ import { allocateResourceBreakdown } from '@beltwork/domain'
 import { apiErrorCodeOf } from '../../../api/errors'
 import { formatDuration } from '../../../components/formatDuration'
 import { MiningOperationCard } from '../../../components/mining/MiningOperationCard'
+import { WaitingTripList } from '../../../components/mining/WaitingTripList'
 import {
   formatMiningRate,
   launchMiningRateUnitsPerMin,
@@ -46,6 +47,9 @@ const DOCKS_REQUIRED_MESSAGE = 'No built mining docks. Build the Mining Docks to
 const NO_RIG_AVAILABLE_MESSAGE =
   'Every rig is out. Wait for one to come home, recall one, or upgrade the docks for more rigs.'
 
+const QUEUE_FULL_MESSAGE =
+  'Every rig is out and the mining queue is full. Cancel a waiting trip, or wait for a rig to come home.'
+
 /** A recall gives units back to an asteroid, so a new scan may find some (ADR-0010). */
 const ASTEROID_EXHAUSTED_MESSAGE =
   'Your last scan found no units left on this asteroid. Scan it again, or pick another one.'
@@ -56,6 +60,7 @@ const LAUNCH_REFUSAL_MESSAGES: Readonly<Partial<Record<ApiErrorCode, string>>> =
   insufficient_power: INSUFFICIENT_POWER_MESSAGE,
   scan_required: SCAN_REQUIRED_MESSAGE,
   asteroid_exhausted: ASTEROID_EXHAUSTED_MESSAGE,
+  vip_required: NO_RIG_AVAILABLE_MESSAGE,
 }
 
 const SCAN_REFUSAL_MESSAGES: Readonly<Partial<Record<ApiErrorCode, string>>> = {
@@ -71,6 +76,9 @@ function scanBlockedReason(hasScanArea: boolean, asteroid: MapAsteroid): string 
   return asteroid.inScanRange ? null : OUT_OF_RANGE_MESSAGE
 }
 
+/** What a launch would do about a rig: take one, wait for one, or neither. */
+type RigChoice = 'free' | 'queue' | 'queue_full' | 'none'
+
 type LaunchBlock = {
   label: string
   message: string
@@ -82,15 +90,18 @@ type LaunchBlock = {
  */
 function launchBlock(
   hasDocks: boolean,
-  hasAvailableRig: boolean,
+  rigChoice: RigChoice,
   isScanned: boolean,
   trip: TripPreviewResult,
 ): LaunchBlock | null {
   if (!hasDocks) {
     return { label: 'No mining docks', message: DOCKS_REQUIRED_MESSAGE }
   }
-  if (!hasAvailableRig) {
-    return { label: 'No rig available', message: NO_RIG_AVAILABLE_MESSAGE }
+  if (rigChoice === 'none' || rigChoice === 'queue_full') {
+    return {
+      label: 'No rig available',
+      message: rigChoice === 'none' ? NO_RIG_AVAILABLE_MESSAGE : QUEUE_FULL_MESSAGE,
+    }
   }
   if (!isScanned) {
     return { label: 'Scan required', message: SCAN_REQUIRED_MESSAGE }
@@ -113,10 +124,12 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   const { resources } = useCatalog()
   const {
     activeMiningOperations,
+    miningQueue,
     docksMiningRateUnitsPerMin,
     miningRig,
     playerStation,
     deployMiningRigToAsteroid,
+    cancelWaitingTripById,
     recallMiningOperationById,
     isStationActionPending,
     mapSnapshot,
@@ -127,7 +140,15 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   const asteroidOperations = activeMiningOperations.filter(
     (operation) => operation.asteroidId === asteroid.id,
   )
-  const hasAvailableRig = (activeMiningOperations?.length ?? 0) < (miningRigCapacity ?? 0)
+  const waitingTrips = miningQueue.trips.filter((waiting) => waiting.asteroidId === asteroid.id)
+  const rigChoice: RigChoice =
+    activeMiningOperations.length < miningRigCapacity
+      ? 'free'
+      : miningQueue.capacity === 0
+        ? 'none'
+        : miningQueue.trips.length < miningQueue.capacity
+          ? 'queue'
+          : 'queue_full'
   const launchRate = launchMiningRateUnitsPerMin(
     docksMiningRateUnitsPerMin,
     asteroid.yieldMultiplier,
@@ -138,7 +159,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
     station: playerStation,
     asteroid,
   })
-  const launchBlocked = launchBlock(miningRig !== null, hasAvailableRig, isScanned, trip)
+  const launchBlocked = launchBlock(miningRig !== null, rigChoice, isScanned, trip)
 
   async function handleScanAsteroid() {
     try {
@@ -160,14 +181,27 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
 
   async function handleDeployMiningRig() {
     try {
-      await deployMiningRigToAsteroid(asteroid.id)
-      setActionMessage(`Mining rig deployed toward target ${asteroid.id}.`)
+      await deployMiningRigToAsteroid(asteroid.id, rigChoice === 'queue')
+      setActionMessage(
+        rigChoice === 'queue'
+          ? 'Trip added to the queue. It starts when a rig is home.'
+          : `Mining rig deployed toward target ${asteroid.id}.`,
+      )
     } catch (error) {
       const code = apiErrorCodeOf(error)
       setActionMessage(
         (code === null ? undefined : LAUNCH_REFUSAL_MESSAGES[code]) ??
           `Mining rig deployment failed for target ${asteroid.id}.`,
       )
+    }
+  }
+
+  async function handleCancelWaitingTrip(tripId: string) {
+    try {
+      await cancelWaitingTripById(tripId)
+      setActionMessage('Waiting trip cancelled.')
+    } catch {
+      setActionMessage('Waiting trip cancel failed.')
     }
   }
 
@@ -203,7 +237,8 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
               void handleDeployMiningRig()
             }}
           >
-            {launchBlocked?.label ?? 'Deploy mining rig'}
+            {launchBlocked?.label ??
+              (rigChoice === 'queue' ? 'Add trip to queue' : 'Deploy mining rig')}
           </button>
         </div>
         {scanBlocked ? <p className="text-xs text-slate-300">{scanBlocked}</p> : null}
@@ -263,6 +298,14 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
             ))}
           </ul>
         )}
+        <WaitingTripList
+          trips={waitingTrips}
+          isActionPending={isStationActionPending}
+          showAsteroidId={false}
+          onCancel={(tripId) => {
+            void handleCancelWaitingTrip(tripId)
+          }}
+        />
       </div>
     </div>
   )

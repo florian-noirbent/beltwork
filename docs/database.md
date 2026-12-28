@@ -5,7 +5,7 @@ This document describes the current PostgreSQL schema implemented in
 
 ## Diagrams
 
-The overview shows all 31 tables and every reference between them. An arrow goes from the table
+The overview shows all 35 tables and every reference between them. An arrow goes from the table
 that holds the foreign key to the table it references. The diagrams after it show one area each.
 
 In the area diagrams:
@@ -71,6 +71,11 @@ flowchart LR
     bot_ai_calls
     bot_actions
   end
+  subgraph area7["Store"]
+    shop_offers
+    purchases
+    vip_subscriptions
+  end
   accounts --> players
   accounts --> hubs
   bot_actions --> bot_sessions
@@ -96,9 +101,11 @@ flowchart LR
   player_identities --> players
   player_journal_entries --> players
   player_journal_entries --> stations
+  purchases --> players
   scanned_asteroids --> players
   scanned_asteroids --> asteroid
   sessions --> players
+  shop_offers --> players
   station_buildings --> stations
   station_conditions --> stations
   station_conditions --> station_buildings
@@ -111,6 +118,8 @@ flowchart LR
   trade_trips --> stations
   trade_trips --> hubs
   trade_trips --> contract_weeks
+  vip_subscriptions --> players
+  vip_subscriptions --> purchases
 ```
 
 ### Players
@@ -327,6 +336,31 @@ erDiagram
   bot_players ||--o{ bot_sessions : "player_id"
 ```
 
+### Store
+
+```mermaid
+erDiagram
+  shop_offers {
+    uuid player_id PK, FK
+    text deal_id PK
+  }
+  purchases {
+    uuid id PK
+    uuid player_id FK
+    text checkout_session_id UK
+  }
+  vip_subscriptions {
+    uuid id PK
+    uuid player_id FK
+    uuid purchase_id UK, FK
+    text subscription_id UK
+  }
+  players |o--o{ purchases : "player_id"
+  players ||--o{ shop_offers : "player_id"
+  players |o--o{ vip_subscriptions : "player_id"
+  purchases ||--o| vip_subscriptions : "purchase_id"
+```
+
 ## Lifecycle
 
 - `npm run db:migrate` applies the pending migrations (Drizzle's migrator, which records them in
@@ -403,6 +437,8 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0032_drop_unused_columns.sql`          | Drops what no code reads: `asteroid.seed` and `asteroid.spawned_at`, `domain_events.processed_at`, `mining_operations.due_at`, `sessions.last_seen_at`, and five unused indexes of `mining_operations`, `player_journal_entries` and `scanned_asteroids`. No row changes otherwise. The previous release cannot run on this schema, which is accepted because no server is deployed yet.                                                                                                                                                                                                |
 | `0033_retention_indexes.sql`            | Adds the indexes of the hourly cleanup of old rows (`asteroid_depleted_updated_idx`, `mining_operations_asteroid_idx`, `player_journal_entries_occurred_idx`, `sessions_revoked_idx`) and `player_journal_entries_player_type_occurred_idx` for the objectives. Changes no row.                                                                                                                                                                                                                                                                                                         |
 | `0035_asteroid_drift.sql`               | Adds `asteroid.drift_x` and `asteroid.drift_y`, `0` for the asteroids that exist, which so stand still until they are mined out, and drops `asteroid_x_y_idx`, since no query filters by the start position. No wipe is needed.                                                                                                                                                                                                                                                                                                                                                         |
+| `0036_shop.sql`                         | Creates `shop_offers`, `purchases` and `purchase_status`, and adds `stations.vip_until` and the ledger kind `shop_grant` ([ADR-0016](adr/0016-store-and-vip.md))                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `0037_shop_vip.sql`                     | Creates `vip_subscriptions`, adds `stations.waiting_builds` and `stations.waiting_trips`, and renames `purchases.deal_id` and `deal_name` to `product_id` and `product_name`                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -429,6 +465,9 @@ these:
   so the contributions of a contract still sum to its `committed_units`.
 - `chat_messages.player_id` is `ON DELETE SET NULL`: a deleted player's chat messages stay, under the
   name stored with them, until the chat cleanup deletes them.
+- `purchases.player_id` and `vip_subscriptions.player_id` are `ON DELETE SET NULL`: they are records
+  of payments, so they stay without their player. `vip_subscriptions.purchase_id` has no `ON DELETE`
+  action: a purchase is never deleted.
 - `accounts.player_id` is `ON DELETE SET NULL`: a deleted player's wallet and transit account stay,
   with their balance and entries, so every ledger transaction still sums to zero. Their balance is
   still part of the money supply, and the ledger refuses any movement on an account without an
@@ -436,7 +475,7 @@ these:
 
 Deleting a player therefore deletes their station, sessions, identities, scans, journal entries,
 idempotency keys, connection days and chat standing, and everything that belongs to the station, and keeps their
-accounts, their contract contributions and their chat messages. Logout deletes a
+accounts, their contract contributions, their chat messages, their purchases and their VIP subscriptions. Logout deletes a
 guest player that has no email, no password and no linked identity this way
 (`guestWithoutCredentialsCondition`, `apps/api/src/services/session.service.ts`), in a transaction
 that takes the station lock first (see "Row locks"). The world-scoped event
@@ -584,6 +623,7 @@ The kind of a ledger entry (ADR-0008, section 4), the values of `LEDGER_ENTRY_KI
 (between two accounts of one player).
 
 - `starting_grant` (faucet): treasury to wallet, when a player is created
+- `shop_grant` (faucet): treasury to wallet, when a pack of the store is paid ([ADR-0016](adr/0016-store-and-vip.md))
 - `hub_sale` (faucet): hub to transit, at the commit of a sale (roadmap item `P6-05`)
 - `contract_reward` (faucet): the contract account of the issuer to transit, one per delivery line,
   at the commit of a delivery trip (`P6-18`)
@@ -696,6 +736,21 @@ The scope of a domain event, which decides the lock its processor takes (section
 - `interrupted`: ended early because the process stopped or crashed
 - `failed`: ended by an error, kept in `error`
 
+### `purchase_status`
+
+- `open`: the payment form can still be paid
+- `processing`: the player is done, but the payment method takes its time
+- `paid`: paid, and the contents were given
+- `refunded`: fully refunded; what a deal gave stays
+- `expired`, `failed`: nothing was charged, and nothing will be
+
+### `vip_subscription_status`
+
+- `active`: it renews at the end of the paid period
+- `past_due`: a renewal was not paid, and Stripe still tries
+- `cancelled`: it will not renew, and may still run
+- `ended`: nothing will be charged any more
+
 ## Tables
 
 ### `players`
@@ -767,16 +822,19 @@ Key constraints:
 - One station per player: unique `(player_id)`
 - Coordinate index: `(x, y)`
 
-| Column              | Type          | Description            |
-| ------------------- | ------------- | ---------------------- |
-| `id`                | `uuid`        | Station id.            |
-| `player_id`         | `uuid`        | Owner player id.       |
-| `x`                 | `integer`     | World X coordinate.    |
-| `y`                 | `integer`     | World Y coordinate.    |
-| `spawned_at`        | `timestamptz` | Spawn timestamp.       |
-| `last_simulated_at` | `timestamptz` | Simulation cursor.     |
-| `created_at`        | `timestamptz` | Creation timestamp.    |
-| `updated_at`        | `timestamptz` | Last update timestamp. |
+| Column              | Type          | Description                               |
+| ------------------- | ------------- | ----------------------------------------- |
+| `id`                | `uuid`        | Station id.                               |
+| `player_id`         | `uuid`        | Owner player id.                          |
+| `x`                 | `integer`     | World X coordinate.                       |
+| `y`                 | `integer`     | World Y coordinate.                       |
+| `waiting_builds`    | `jsonb`       | The constructions and upgrades that wait. |
+| `waiting_trips`     | `jsonb`       | The mining trips that wait for a rig.     |
+| `spawned_at`        | `timestamptz` | Spawn timestamp.                          |
+| `last_simulated_at` | `timestamptz` | Simulation cursor.                        |
+| `vip_until`         | `timestamptz` | End of the VIP time, or `null`.           |
+| `created_at`        | `timestamptz` | Creation timestamp.                       |
+| `updated_at`        | `timestamptz` | Last update timestamp.                    |
 
 `x` and `y` change only when a hidden station returns. A station whose player's
 `players.last_seen_at` (or its own `spawned_at`, for a player who never connected) is
@@ -784,12 +842,24 @@ Key constraints:
 column stores. When the player connects again, it moves to the valid position closest to its old one
 (`docs/architecture.md`, "Inactive stations").
 
+`vip_until` is written from `vip_subscriptions`, under the station lock and after a settle, so the
+simulation reads no subscription. The station is VIP before that instant. A value in the past is left
+as it is.
+
 `last_simulated_at` is the settle cursor: the instant up to which the station has been simulated
 (ADR-0003, section 2). A new station gets the clock time as both `spawned_at` and
 `last_simulated_at`. Every settle (`docs/architecture.md`, section 6) moves it to
 `max(last_simulated_at, effectiveAt)`, where `effectiveAt` is the clock time of a request or the
 `due_at` of an event, so it never decreases, even when an event is processed late. A settle that
 moves it also sets `updated_at` to the same instant.
+
+`waiting_builds` and `waiting_trips` are the queues of a VIP (`docs/route.md`, "Construction Queue"),
+arrays in the order the items start. A waiting build is
+`{ id, building_id, building_type, slot_index, level }`: its cost has left the inventory, and a new
+building gets its `station_buildings` row, with that `building_id`, when it starts. A waiting trip is
+`{ id, asteroid_id }`; the `id` becomes the one of its `mining_operations` row. Only a settle reads
+or writes them (`infra/station-queue-rows.ts`), always whole, so they need no table of their own.
+A trip may name an asteroid that no longer exists: it is then dropped at its launch.
 
 ### `station_buildings`
 
@@ -1963,3 +2033,85 @@ Key constraints:
 | `code`       | `text \| null` | Error code of a refusal.                                     |
 | `reason`     | `text`         | The rule or part of the strategy behind it.                  |
 | `detail`     | `jsonb`        | What it acted on.                                            |
+
+### `shop_offers`
+
+Purpose: when a player first saw a deal of `gameconfig/shop.json`, and when it ends for them.
+
+Key constraints:
+
+- Primary key: `(player_id, deal_id)`
+- Foreign key: `player_id -> players.id`
+- Check `shop_offers_interval_chk`: `ends_at` is after `shown_at`
+
+| Column      | Type          | Description                        |
+| ----------- | ------------- | ---------------------------------- |
+| `player_id` | `uuid`        | Player id.                         |
+| `deal_id`   | `text`        | Deal id of `gameconfig/shop.json`. |
+| `shown_at`  | `timestamptz` | When the player first saw it.      |
+| `ends_at`   | `timestamptz` | When it ends for this player.      |
+
+### `purchases`
+
+Purpose: one row per checkout, of a deal or of the VIP subscription. It holds no card or billing data.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign key: `player_id -> players.id`, `ON DELETE SET NULL`
+- Unique `checkout_session_id`
+- Unique `(player_id, product_id)` while `status` is `open` or `processing`
+- Indexes on `(player_id, product_id)` and on `payment_id`
+- Checks: `amount_cents` above 0, `credits` 0 or more, `paid_at` set exactly when `status` is `paid`
+  or `refunded`
+
+| Column                   | Type              | Description                                                        |
+| ------------------------ | ----------------- | ------------------------------------------------------------------ |
+| `id`                     | `uuid`            | Purchase id. Stripe keeps it in the metadata of the subscription.  |
+| `player_id`              | `uuid`            | The buyer, or `null` once the player is deleted.                   |
+| `product_id`             | `text`            | Id of the deal or of `vip` in `gameconfig/shop.json`.              |
+| `product_name`           | `text`            | Its name at checkout.                                              |
+| `credits`                | `bigint`          | Credits it gives, fixed at checkout. `0` for VIP.                  |
+| `resources`              | `jsonb`           | Resources it gives, fixed at checkout. Empty for VIP.              |
+| `amount_cents`           | `integer`         | Price at checkout, taxes included.                                 |
+| `currency`               | `text`            | ISO 4217 code in lower case.                                       |
+| `status`                 | `purchase_status` | Section `purchase_status`.                                         |
+| `checkout_session_id`    | `text`            | Stripe's checkout, `null` until Stripe has answered.               |
+| `checkout_client_secret` | `text`            | Opens the payment form in the player's browser.                    |
+| `payment_id`             | `text`            | Stripe's payment, which a refund names. `null` for a subscription. |
+| `created_at`             | `timestamptz`     | When the checkout was asked for.                                   |
+| `expires_at`             | `timestamptz`     | When Stripe closes the unpaid checkout.                            |
+| `paid_at`                | `timestamptz`     | When the contents were given.                                      |
+
+### `vip_subscriptions`
+
+Purpose: the VIP subscriptions, as Stripe last reported them. A player may have several over time.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign keys: `player_id -> players.id`, `ON DELETE SET NULL`; `purchase_id -> purchases.id`
+- Unique `purchase_id` and unique `subscription_id`
+- Indexes on `(player_id, created_at)` and on `payment_id`
+
+| Column            | Type                      | Description                                                             |
+| ----------------- | ------------------------- | ----------------------------------------------------------------------- |
+| `id`              | `uuid`                    | Row id.                                                                 |
+| `player_id`       | `uuid`                    | The subscriber, or `null` once the player is deleted.                   |
+| `purchase_id`     | `uuid`                    | The checkout that opened it.                                            |
+| `subscription_id` | `text`                    | Stripe's subscription.                                                  |
+| `customer_id`     | `text`                    | Stripe's customer.                                                      |
+| `payment_id`      | `text`                    | Payment of the last paid period, which a refund names.                  |
+| `status`          | `vip_subscription_status` | Section `vip_subscription_status`.                                      |
+| `paid_until`      | `timestamptz`             | End of the last paid period. `null` when it was refunded or never paid. |
+| `revision`        | `integer`                 | Rises with every write.                                                 |
+| `created_at`      | `timestamptz`             | When the subscription was first stored.                                 |
+| `updated_at`      | `timestamptz`             | When it was last stored.                                                |
+
+Current runtime behavior:
+
+- `refreshVipSubscription` (`apps/api/src/services/vip-subscription.service.ts`) reads the subscription
+  from Stripe outside any transaction, then stores it and `stations.vip_until` in one transaction
+  under the station lock. The write applies only if `revision` is still the one read before Stripe
+  was asked; otherwise it asks again.
+- A subscription whose player is deleted ends at Stripe at its next event, so it charges nobody.

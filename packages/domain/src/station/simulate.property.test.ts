@@ -11,6 +11,7 @@ import {
 } from '../hub/trip.js'
 import { miningDurationMs } from '../mining/durations.js'
 import { MINING_RETURN_REASONS, type MiningOperation } from '../mining/operation.js'
+import type { LockedAsteroid } from '../mining/waiting-trip.js'
 import {
   blockedJob,
   factoryBuilding,
@@ -27,16 +28,24 @@ import {
   type FactoryCycle,
   type FactoryJob,
 } from './factory.js'
+import { plannedBuildings } from './construction-queue.js'
 import { observeStationConditions, stationConditionKey } from './conditions.js'
 import { stationEfficiency } from './efficiency.js'
 import { nextChangeAt } from './next-change.js'
 import type { StationRules } from './rules.js'
 import { runStartPass, simulateStation, simulateStationWithTerms } from './simulate.js'
-import { assertStationState, type StationBuildingState, type StationState } from './state.js'
+import {
+  assertStationState,
+  isConstructionRunning,
+  type StationBuildingState,
+  type StationState,
+} from './state.js'
 import { STATION_TERMS } from './station-terms.js'
 import { isStationOverCapacity } from './storage.js'
+import { waitingTripAsteroidIds } from './terms/waiting-trips.js'
 import { burnFor, burnRates, fuelMillionths } from './water.js'
 import type { StationSimulation, StationTerm } from './term.js'
+import { stationBuildSpeed } from './vip-speed.js'
 import { nextWakeAt, nextWakeAtWithTerms, STATION_WAKE_WINDOW_MS, wakeWindowEnd } from './wake.js'
 
 const START = Date.UTC(2027, 0, 1)
@@ -304,6 +313,10 @@ function stationOf(
     tradeTrips: [],
     walletCredits: 0,
     transitCredits: 0,
+    vipUntil: null,
+    waitingBuilds: [],
+    waitingTrips: [],
+    asteroids: new Map(),
     consumptionRemainders:
       waterRemainder === 0 || !inventory.has('water')
         ? new Map()
@@ -319,10 +332,12 @@ const storedStationArbitrary: fc.Arbitrary<StationState> = fc
     inventory: inventoryArbitrary,
     waterRemainder: waterRemainderArbitrary,
     operations: miningOperationsArbitrary,
+    vipOffset: fc.option(fc.integer({ min: -HOUR_MS, max: 3 * HOUR_MS }), { nil: null }),
   })
-  .map(({ buildings, inventory, waterRemainder, operations }) =>
-    stationOf(buildings, inventory, waterRemainder, operations),
-  )
+  .map(({ buildings, inventory, waterRemainder, operations, vipOffset }) => ({
+    ...stationOf(buildings, inventory, waterRemainder, operations),
+    vipUntil: vipOffset === null ? null : START + vipOffset,
+  }))
 
 /**
  * In the middle of a cycle or blocked, with or without an upgrade that finishes in the hours to
@@ -430,9 +445,68 @@ const busyStationArbitrary: fc.Arbitrary<StationState> = fc
     ),
   )
 
-const stationArbitrary: fc.Arbitrary<StationState> = fc.oneof(
+const unqueuedStationArbitrary: fc.Arbitrary<StationState> = fc.oneof(
   storedStationArbitrary,
   busyStationArbitrary,
+)
+
+/**
+ * The queues of a VIP on top of a stored state: waiting jobs when one runs, and trips to a rich, a
+ * nearly empty, a depleted and a vanished asteroid.
+ */
+const queuedStationArbitrary: fc.Arbitrary<StationState> = fc
+  .record({
+    station: unqueuedStationArbitrary,
+    builds: fc.array(fc.nat(), { maxLength: 3 }),
+    targets: fc.array(fc.constantFrom('rich', 'poor', 'empty', 'gone'), { maxLength: 4 }),
+  })
+  .map(({ station, builds, targets }) => {
+    let queued: StationState = {
+      ...station,
+      waitingTrips: targets.map((asteroidId, index) => ({ id: `trip-${index}`, asteroidId })),
+      asteroids: new Map([
+        ['rich', lockedAsteroid('rich', 5_000)],
+        ['poor', lockedAsteroid('poor', 200)],
+        ['empty', lockedAsteroid('empty', 0)],
+        ['gone', null],
+      ]),
+    }
+    if (!isConstructionRunning(station)) {
+      return queued
+    }
+    for (const [index, pick] of builds.entries()) {
+      const planned = plannedBuildings(queued)
+      const scanner = {
+        id: 'b-scanner_survey',
+        buildingType: 'scanner_survey',
+        slotIndex: 8,
+        level: 0,
+      }
+      const candidates = planned.some(({ id }) => id === scanner.id)
+        ? planned
+        : [...planned, scanner]
+      const { id: buildingId, ...building } = candidates[pick % candidates.length] ?? scanner
+      const job = { id: `job-${index}`, buildingId, ...building, level: building.level + 1 }
+      queued = { ...queued, waitingBuilds: [...queued.waitingBuilds, job] }
+    }
+    return queued
+  })
+
+function lockedAsteroid(id: string, remainingUnits: number): LockedAsteroid {
+  return {
+    id,
+    templateId: 'common_chondrite',
+    positionAt: () => ({ x: 3_000, y: 4_000 }),
+    remainingUnits,
+    isDepleted: remainingUnits === 0,
+    scannedUnits: remainingUnits,
+    changedAt: null,
+  }
+}
+
+const stationArbitrary: fc.Arbitrary<StationState> = fc.oneof(
+  unqueuedStationArbitrary,
+  queuedStationArbitrary,
 )
 
 const stepArbitrary = fc.integer({ min: 0, max: 4 * HOUR_MS })
@@ -579,6 +653,75 @@ describe('simulateStation properties', () => {
     )
   })
 
+  it('starts every waiting job when the one before it ends, in queue order', () => {
+    fc.assert(
+      fc.property(queuedStationArbitrary, (station) => {
+        const { state, journal } = simulateStation(
+          station,
+          station.lastSimulatedAt,
+          station.lastSimulatedAt + 100 * 24 * HOUR_MS,
+          rules,
+        )
+
+        expect(state.waitingBuilds).toEqual([])
+        const planned = plannedBuildings(station)
+        expect(state.buildings).toHaveLength(planned.length)
+        for (const { id, level } of planned) {
+          expect(state.buildings.find((building) => building.id === id)?.level).toBe(level)
+        }
+        const ends = journal.flatMap((entry) =>
+          entry.kind === 'building_construction_completed' ||
+          entry.kind === 'building_upgrade_completed'
+            ? [entry.occurredAt]
+            : [],
+        )
+        const runningEnd = Math.max(
+          ...station.buildings.map(({ upgrade }) => upgrade?.finishAt ?? -Infinity),
+        )
+        station.waitingBuilds.reduce((startedAt, { level }, index) => {
+          const speed = stationBuildSpeed(station, startedAt, rules.vip)
+          const end = startedAt + (60_000 * 2 ** (level - 1)) / speed
+          expect(ends.at(index - station.waitingBuilds.length)).toBe(end)
+          return end
+        }, runningEnd)
+      }),
+    )
+  })
+
+  it('launches or drops every waiting trip, at an instant when a rig is free, and loses no unit', () => {
+    fc.assert(
+      fc.property(queuedStationArbitrary, stepArbitrary, (station, step) => {
+        const to = station.lastSimulatedAt + step
+        const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
+
+        const known = new Set(station.miningOperations.map(({ id }) => id))
+        const launched = state.miningOperations.filter(({ id }) => !known.has(id))
+        const dropped = journal.filter((entry) => entry.kind === 'mining_trip_dropped')
+        expect(launched.length + dropped.length + state.waitingTrips.length).toBe(
+          station.waitingTrips.length,
+        )
+        expect(state.waitingTrips).toEqual(
+          station.waitingTrips.slice(station.waitingTrips.length - state.waitingTrips.length),
+        )
+        const unitsOf = (asteroids: StationState['asteroids']) =>
+          [...asteroids.values()].reduce((sum, row) => sum + (row?.remainingUnits ?? 0), 0)
+        expect(unitsOf(state.asteroids)).toBe(
+          unitsOf(station.asteroids) -
+            launched.reduce((sum, operation) => sum + operation.quantityTarget, 0),
+        )
+        if (launched.length + dropped.length > 0) {
+          expect(waitingTripAsteroidIds(station, to, rules)).toHaveLength(
+            station.waitingTrips.length,
+          )
+        }
+        const nextWithTrip = nextWakeAt(state, rules)
+        if (state.waitingTrips.length > 0 && nextWithTrip !== null) {
+          expect(waitingTripAsteroidIds(state, nextWithTrip - 1, rules)).toEqual([])
+        }
+      }),
+    )
+  })
+
   it('gives every cycle that starts the duration at the station factor of its instant', () => {
     fc.assert(
       fc.property(stationArbitrary, stepArbitrary, (station, step) => {
@@ -668,14 +811,15 @@ describe('simulateStation properties', () => {
           if (next !== null) {
             // At the instant, a level, a job or an amount changes beyond the burn, or the water
             // runs dry and the buildings that burn it are no longer supplied, or burning brings
-            // the station to capacity.
-            const at = simulateStation(settled, from, next, rules).state
+            // the station to capacity, or the journal gets an entry.
+            const { state: at, journal } = simulateStation(settled, from, next, rules)
             const justBefore = burnedOnly(next - 1)
             const runsDry =
               fuelMillionths(justBefore, 'water') > 0n && fuelMillionths(at, 'water') === 0n
             const fits =
               isStationOverCapacity(justBefore, rules) && !isStationOverCapacity(at, rules)
-            expect(runsDry || fits || canonical(at) !== canonical(burnedOnly(next))).toBe(true)
+            const changes = canonical(at) !== canonical(burnedOnly(next))
+            expect(runsDry || fits || journal.length > 0 || changes).toBe(true)
           }
         },
       ),
@@ -766,7 +910,7 @@ describe('simulateStation properties', () => {
 
   it('gains one level per completed upgrade and one journal entry each', () => {
     fc.assert(
-      fc.property(stationArbitrary, stepArbitrary, (station, step) => {
+      fc.property(unqueuedStationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
         const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
 
@@ -990,6 +1134,10 @@ describe('simulateStation properties', () => {
             tradeTrips: [],
             walletCredits: 0,
             transitCredits: 0,
+            vipUntil: null,
+            waitingBuilds: [],
+            waitingTrips: [],
+            asteroids: new Map(),
             consumptionRemainders: new Map(),
             conditions: [],
           }
@@ -1009,7 +1157,7 @@ describe('simulateStation properties', () => {
     )
   })
   it('starts no cycle while the station is over capacity, burns nothing and its capacity does not rise', () => {
-    const steadyCapacity = stationArbitrary.map((station) => ({
+    const steadyCapacity = unqueuedStationArbitrary.map((station) => ({
       ...station,
       buildings: station.buildings
         .filter((building) => !WATER_BURNERS.includes(building.buildingType))
@@ -1168,7 +1316,7 @@ describe('simulateStation properties', () => {
 
   it('brings every rig home with its whole haul at the end of its return, and only then', () => {
     fc.assert(
-      fc.property(stationArbitrary, stepArbitrary, (station, step) => {
+      fc.property(unqueuedStationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
         const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
 
@@ -1589,6 +1737,7 @@ describe('simulateStation properties with trade trips', () => {
         (building) => building.job === null && !WATER_BURNERS.includes(building.buildingType),
       ),
       miningOperations: [],
+      waitingBuilds: [],
     }))
     fc.assert(
       fc.property(storesOnly, longStepArbitrary, (station, step) => {

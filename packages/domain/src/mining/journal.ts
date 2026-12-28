@@ -1,5 +1,6 @@
 import type { Quantity } from '../quantity.js'
 import type { MiningReturnReason } from './operation.js'
+import type { MiningLaunchRefusal } from './transitions.js'
 
 /** `depleted_destination` is only given for an operation that reserved nothing at its launch. */
 export type MiningArrivalOutcome = 'started_mining' | 'depleted_destination'
@@ -24,4 +25,13 @@ interface MiningRigReturnedEntry {
   readonly cargo: ReadonlyMap<string, Quantity>
 }
 
-export type MiningJournalEntry = MiningRigArrivedEntry | MiningRigReturnedEntry
+/** A waiting trip whose launch was refused. */
+interface MiningTripDroppedEntry {
+  readonly kind: 'mining_trip_dropped'
+  readonly occurredAt: number
+  readonly asteroidId: string
+  readonly reason: MiningLaunchRefusal['code']
+}
+
+export type MiningJournalEntry =
+  MiningRigArrivedEntry | MiningRigReturnedEntry | MiningTripDroppedEntry

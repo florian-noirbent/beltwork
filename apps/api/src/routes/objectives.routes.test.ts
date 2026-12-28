@@ -45,6 +45,7 @@ describe('objective routes', () => {
           id: objective.id,
           title: objective.title,
           hint: objective.hint,
+          blueprint_id: objective.id === 'refine_plates' ? 'refine_metal_plates' : null,
           completed_at: null,
         })),
       })

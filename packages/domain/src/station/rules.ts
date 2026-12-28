@@ -1,11 +1,14 @@
 import type { DeepReadonly, GameCatalog, LevelScaling } from '@beltwork/game-config'
 import { findLevelScaling } from '../buildings/level-scaling.js'
+import type { MiningDocksRules, MiningLaunchRules } from '../mining/docks.js'
 import type { MiningRules } from '../mining/phase-ends.js'
+import type { BuildingConstruction } from './commands/build.js'
 import { efficiencyFloorPermille } from './efficiency.js'
 import type { BuildingActiveHeat, BuildingHeatRules, HeatRules } from './heat.js'
 import type { LifeSupportRules } from './life-support.js'
 import type { BuildingPowerRole, BuildingPowerRules, PowerRules } from './power.js'
 import { cubicMetresToWholeCm3, type StorageRules } from './storage.js'
+import type { VipRules } from './vip-speed.js'
 import {
   consumptionRateMillionthsPerMs,
   type ConsumptionRate,
@@ -38,6 +41,12 @@ export interface FactoryBuildingRules {
   readonly efficiency: DeepReadonly<LevelScaling> | null
 }
 
+/** What may wait behind the running construction and the rigs of a VIP. */
+interface QueueRules {
+  readonly waitingBuilds: number
+  readonly waitingTripsPerRig: number
+}
+
 /**
  * The game config that the station simulation reads. The domain never loads config itself: {@link
  * stationRulesFromCatalog} builds it from the catalog.
@@ -52,15 +61,19 @@ export interface StationRules {
   readonly lifeSupport: LifeSupportRules
   readonly efficiencyFloorPermille: number
   readonly maxBatchCycles: number
-  readonly mining: MiningRules
+  readonly mining: MiningRules & MiningLaunchRules
   /** By building type. A rig that is away keeps the cargo its launch fixed. */
   readonly rigCargoScaling: ReadonlyMap<string, DeepReadonly<LevelScaling>>
+  readonly vip: VipRules
+  /** Every building of the config, by type. */
+  readonly construction: ReadonlyMap<string, BuildingConstruction>
+  readonly queue: QueueRules
 }
 
 type StationRulesCatalog = {
   readonly config: Pick<
     GameCatalog['config'],
-    'asteroids' | 'blueprints' | 'buildings' | 'resources'
+    'asteroids' | 'blueprints' | 'buildings' | 'resources' | 'shop'
   >
 }
 
@@ -120,6 +133,10 @@ export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRu
     efficiencyFloorPermille: efficiencyFloorPermille(
       catalog.config.buildings.station_constraints.efficiency_floor,
     ),
+    vip: {
+      buildSpeedMultiplier: catalog.config.shop.vip.build_speed_multiplier,
+      shipSpeedMultiplier: catalog.config.shop.vip.ship_speed_multiplier,
+    },
     maxBatchCycles: globalRules.max_batch_cycles,
     mining: {
       compositions: new Map(
@@ -128,9 +145,49 @@ export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRu
           template.composition,
         ]),
       ),
+      yieldMultipliers: new Map(
+        catalog.config.asteroids.asteroid_templates.map((template) => [
+          template.id,
+          template.yield_multiplier,
+        ]),
+      ),
+      docks: miningDocksRulesFromCatalog(catalog),
     },
     rigCargoScaling: scalingOfStat(catalog, catalog.config.asteroids.mining_rules.rig_cargo_stat),
+    construction: buildingsById,
+    queue: {
+      waitingBuilds: catalog.config.shop.vip.waiting_builds,
+      waitingTripsPerRig: catalog.config.shop.vip.waiting_trips_per_rig,
+    },
   }
+}
+
+/** `null` when no building has a rig, or one that does not scale what the rules read. */
+function miningDocksRulesFromCatalog(catalog: StationRulesCatalog): MiningDocksRules | null {
+  const { rig_slot_stat, mining_rate_stat, rig_cargo_stat } = catalog.config.asteroids.mining_rules
+  for (const { id, level_scaling, operational_rules } of catalog.config.buildings.buildings) {
+    const rig = operational_rules?.rig
+    const rigSlotScaling = findLevelScaling(level_scaling, rig_slot_stat)
+    const miningRateScaling = findLevelScaling(level_scaling, mining_rate_stat)
+    const rigCargoScaling = findLevelScaling(level_scaling, rig_cargo_stat)
+    if (
+      rig !== undefined &&
+      rigSlotScaling !== undefined &&
+      'per_level_add_every_n_levels' in rigSlotScaling &&
+      miningRateScaling !== undefined &&
+      rigCargoScaling !== undefined
+    ) {
+      return {
+        buildingType: id,
+        moveSpeedUnitsPerMin: rig.move_speed_units_per_min,
+        miningSpeedUnitsPerMin: rig.mining_speed_units_per_min,
+        rigSlotScaling,
+        miningRateScaling,
+        rigCargoScaling,
+      }
+    }
+  }
+  return null
 }
 
 function consumptionRulesFromCatalog(catalog: StationRulesCatalog): ConsumptionRules {
