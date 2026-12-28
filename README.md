@@ -485,11 +485,11 @@ defaults in `apps/api/src/config.ts` use the same port, so no extra configuratio
 ```bash
 docker compose up -d postgres
 docker compose exec postgres createdb -U postgres beltwork_test
-NODE_ENV=test npm run db:migrate
 ```
 
-`db:migrate` targets `DATABASE_URL`, or `DATABASE_URL_TEST` when `NODE_ENV=test`. Run it again
-after pulling new migrations. In CI the PostgreSQL service listens on `5432` and the workflow sets
+`beltwork_test` itself stays empty. The tests run on four workers, and every run creates and migrates
+one database for each: `beltwork_test_w1` to `beltwork_test_w4`. They replace those of the run before,
+so two runs at the same time need a different `DATABASE_URL_TEST`. In CI the PostgreSQL service listens on `5432` and the workflow sets
 both URLs explicitly.
 
 ## Database & Drizzle

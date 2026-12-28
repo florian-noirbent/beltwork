@@ -81,13 +81,13 @@ table before each test, so they need a database of their own, never the one you 
 
 ```bash
 docker compose exec postgres createdb -U postgres beltwork_test   # once
-NODE_ENV=test npm run db:migrate                                   # after every new migration
 NODE_ENV=test RUN_DB_TESTS=1 npm test --workspace @beltwork/api
 ```
 
 With `NODE_ENV=test` the API connects to `DATABASE_URL_TEST` and refuses to start when it equals
-`DATABASE_URL`. Every test file uses the same database and truncates it, so two files must never
-run at the same time: `apps/api/vitest.config.ts` allows one worker. To run one file, call Vitest from
+`DATABASE_URL`. Every test file truncates its database, so each of the four workers of
+`apps/api/vitest.config.ts` has its own. The run creates and migrates them next to the test database
+(`beltwork_test_w1` to `beltwork_test_w4`), and replaces those of the run before. To run one file, call Vitest from
 `apps/api`, for example
 `NODE_ENV=test RUN_DB_TESTS=1 npx vitest run src/routes/trade.routes.test.ts`. When several people or agents work on one machine, give each a pair of databases of
 their own (`DATABASE_URL` and `DATABASE_URL_TEST`) so that their tests never share one.
