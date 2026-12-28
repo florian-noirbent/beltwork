@@ -1,12 +1,14 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildStationStatusRow } from '../../test/fixtures/stationRows'
 import type { StationStatusRow } from '../../types/app'
 import { StationStatusBar } from './StationStatusBar'
 
-function renderBar(status: StationStatusRow | null) {
-  return render(<StationStatusBar status={status} />, { wrapper: MemoryRouter })
+function renderBar(status: StationStatusRow | null, onOpenStorage = vi.fn()) {
+  return render(<StationStatusBar status={status} onOpenStorage={onOpenStorage} />, {
+    wrapper: MemoryRouter,
+  })
 }
 
 describe('StationStatusBar', () => {
@@ -75,8 +77,9 @@ describe('StationStatusBar', () => {
     )
   })
 
-  it('links each gauge to the building it is about, and tells the factory speed on heat', () => {
-    renderBar(buildStationStatusRow())
+  it('opens the building each gauge is about, and tells the factory speed on heat', () => {
+    const onOpenStorage = vi.fn()
+    renderBar(buildStationStatusRow(), onOpenStorage)
 
     expect(screen.getByRole('link', { name: 'Open the fusion reactor' })).toHaveAttribute(
       'href',
@@ -86,10 +89,8 @@ describe('StationStatusBar', () => {
       'href',
       '/station?building=radiators',
     )
-    expect(screen.getByRole('link', { name: 'Open the storage' })).toHaveAttribute(
-      'href',
-      '/station?building=storage',
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open the storage' }))
+    expect(onOpenStorage).toHaveBeenCalledTimes(1)
     expect(screen.getByText('Factories at full speed')).toHaveClass('invisible')
   })
 

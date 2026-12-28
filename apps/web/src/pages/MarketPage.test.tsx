@@ -1,7 +1,7 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { priceRange, quoteTrip } from '@beltwork/domain'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { hubStateOf } from '../features/market/tripEstimate'
 import { toMarketHub } from '../features/market/marketModels'
@@ -133,6 +133,34 @@ describe('MarketPage', () => {
     const sale = screen.getByRole('listitem', { name: 'Sale of Water Ice' })
     // The station holds 200, a freighter carries 500 and the hub buys more than that.
     expect(within(sale).getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(200)
+  })
+
+  it('fills the sale of a sell shortcut followed on the market page, at the same hub', async () => {
+    stubMarketApi()
+    render(
+      <MemoryRouter initialEntries={['/market?hub=tranquility_relay']}>
+        <StationContext.Provider
+          value={buildStationContextValue({
+            inventory: [{ resourceKey: 'water', amount: 200 }],
+            stationStatus: buildStationStatusRow(),
+          })}
+        >
+          <WalletContext.Provider value={buildWalletContextValue()}>
+            <CatalogTestProvider>
+              <Link to="/market?sell=water">Sell Water Ice</Link>
+              <MarketPage />
+            </CatalogTestProvider>
+          </WalletContext.Provider>
+        </StationContext.Provider>
+      </MemoryRouter>,
+    )
+    await findHubMarket('Tranquility Relay')
+    expect(screen.queryByRole('listitem', { name: 'Sale of Water Ice' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Sell Water Ice' }))
+
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(200)
   })
 
   it('waits for the station inventory before it fills the sale of the sell shortcut', async () => {

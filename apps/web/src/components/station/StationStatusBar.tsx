@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { stationBuildingPath } from '../../features/station/stationLinks'
 import type { StationStatusRow } from '../../types/app'
@@ -31,18 +30,23 @@ const gaugeIcons: Record<StationGauge['name'], UiIconName> = {
   Storage: 'storage',
 }
 
-const gaugeTargets: Record<StationGauge['name'], { buildingType: string; label: string }> = {
-  Power: { buildingType: 'fusion_reactor', label: 'Open the fusion reactor' },
-  Heat: { buildingType: 'radiators', label: 'Open the radiators' },
-  Storage: { buildingType: 'storage', label: 'Open the storage' },
-}
+/**
+ * A link or button lies over its gauge and not around it, so the gauge keeps its own role and value
+ * for assistive technology.
+ */
+const gaugeOverlayClassName =
+  'absolute -inset-x-1 -inset-y-2 rounded-lg transition-colors hover:bg-slate-400/10'
 
 type StationStatusBarProps = {
   status: StationStatusRow | null
+  onOpenStorage: () => void
 }
 
-/** Renders nothing before the first snapshot. */
-export function StationStatusBar({ status }: StationStatusBarProps) {
+/**
+ * Each gauge opens the building it is about: the storage over the current page, the others on the
+ * station page. Renders nothing before the first snapshot.
+ */
+export function StationStatusBar({ status, onOpenStorage }: StationStatusBarProps) {
   if (status === null) {
     return null
   }
@@ -53,13 +57,33 @@ export function StationStatusBar({ status }: StationStatusBarProps) {
       className="grid w-full grid-cols-3 gap-x-3 gap-y-1 text-xs text-slate-200 min-[35rem]:w-auto min-[35rem]:flex-1 lg:gap-x-6"
     >
       {stationGauges(status).map((gauge) => (
-        <GaugeLink
-          key={gauge.name}
-          target={gaugeTargets[gauge.name]}
-          note={gauge.name === 'Heat' ? <FactorySpeedNote status={status} /> : null}
-        >
+        <div key={gauge.name} className="group relative min-w-0">
           <StatusGauge gauge={gauge} />
-        </GaugeLink>
+          {gauge.name === 'Storage' ? (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label="Open the storage"
+              onClick={onOpenStorage}
+              className={`${gaugeOverlayClassName} cursor-pointer`}
+            />
+          ) : gauge.name === 'Heat' ? (
+            <>
+              <Link
+                to={stationBuildingPath('radiators')}
+                aria-label="Open the radiators"
+                className={gaugeOverlayClassName}
+              />
+              <FactorySpeedNote status={status} />
+            </>
+          ) : (
+            <Link
+              to={stationBuildingPath('fusion_reactor')}
+              aria-label="Open the fusion reactor"
+              className={gaugeOverlayClassName}
+            />
+          )}
+        </div>
       ))}
       {status.lifeSupportDry ? (
         <p role="alert" className="col-span-full m-0 text-rose-200">
@@ -72,33 +96,6 @@ export function StationStatusBar({ status }: StationStatusBarProps) {
         </p>
       ) : null}
     </section>
-  )
-}
-
-/**
- * Opens the panel of the building that the gauge is about, from any page. The link lies over the
- * gauge and not around it, so the gauge keeps its own role and value for assistive technology.
- */
-function GaugeLink({
-  target,
-  note,
-  children,
-}: {
-  target: { buildingType: string; label: string }
-  /** Drawn over the gauge. */
-  note: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <div className="group relative min-w-0">
-      {children}
-      <Link
-        to={stationBuildingPath(target.buildingType)}
-        aria-label={target.label}
-        className="absolute -inset-x-1 -inset-y-2 rounded-lg transition-colors hover:bg-slate-400/10"
-      />
-      {note}
-    </div>
   )
 }
 

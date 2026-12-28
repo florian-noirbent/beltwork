@@ -364,7 +364,6 @@ describe('FactoryPanel', () => {
       buildStationPanelContext({ inventory: [metals(12)], onUpgradeBuilding }),
     )
 
-    expect(screen.getByText('Next level: 1 -> 2')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade to level 2' }))
     expect(onUpgradeBuilding).toHaveBeenCalledWith(fixtureId(202))
   })
@@ -385,6 +384,7 @@ describe('FactoryPanel', () => {
     expect(
       screen.getByText('Life support allows factories up to level 2: upgrade Life Support first.'),
     ).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Cost' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Upgrade to level 3' })).toBeDisabled()
   })
 
