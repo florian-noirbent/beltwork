@@ -1,0 +1,100 @@
+import { driftAt, driftOnLine, isInScanArea } from '@beltwork/domain'
+import type { MapAsteroid, MapCoordinates, MapSnapshot, MapWorldBounds } from '../../../types/app'
+import type { CameraState } from './mapCanvas'
+
+/** An asteroid moves less than a pixel between two ticks at the usual zoom. */
+export const DRIFT_TICK_MS = 5_000
+
+/** The asteroids at an instant, computed from the snapshot with no request. */
+export function driftAsteroids(
+  { asteroids, scanArea, worldBounds }: Pick<MapSnapshot, 'asteroids' | 'scanArea' | 'worldBounds'>,
+  nowMs: number,
+): MapAsteroid[] {
+  return asteroids.map(({ positionedAtMs, ...asteroid }) => {
+    const position = driftAt(asteroid, asteroid.drift, nowMs - positionedAtMs, worldBounds)
+    return {
+      ...asteroid,
+      x: position.x,
+      y: position.y,
+      inScanRange:
+        scanArea !== null &&
+        isInScanArea({ center: scanArea, rangeUnits: scanArea.rangeUnits }, position),
+    }
+  })
+}
+
+/**
+ * Where a rig that left at `launchedAtMs` finds its asteroid. When the asteroid has crossed the edge
+ * of the map since, this is its place just beyond the edge, so the rig does not jump to the other
+ * side.
+ */
+export function rigTarget(
+  asteroid: Pick<MapAsteroid, 'x' | 'y' | 'drift'>,
+  launchedAtMs: number,
+  nowMs: number,
+  worldBounds: MapWorldBounds,
+): MapCoordinates {
+  const flownMs = Math.max(0, nowMs - launchedAtMs)
+  const atLaunch = driftAt(asteroid, asteroid.drift, -flownMs, worldBounds)
+  return driftOnLine(atLaunch, asteroid.drift, flownMs)
+}
+
+const ARROW_COLOR = '#34d399'
+/** Clear of the selection ring and its ticks. */
+const ARROW_START_PX = 38
+const ARROW_MIN_LENGTH_PX = 18
+const ARROW_PX_PER_UNIT_PER_HOUR = 0.9
+const ARROW_MAX_LENGTH_PX = 90
+const ARROW_HEAD_PX = 9
+
+/** Points where the asteroid heads, longer the faster it drifts, with its speed at the tip. */
+export function drawDriftArrow(
+  context: CanvasRenderingContext2D,
+  camera: CameraState,
+  asteroid: Pick<MapAsteroid, 'x' | 'y' | 'drift'>,
+): void {
+  const speed = Math.hypot(asteroid.drift.x, asteroid.drift.y)
+  if (speed === 0) {
+    return
+  }
+  const direction = { x: asteroid.drift.x / speed, y: asteroid.drift.y / speed }
+  const length = Math.min(
+    ARROW_MAX_LENGTH_PX,
+    ARROW_MIN_LENGTH_PX + speed * ARROW_PX_PER_UNIT_PER_HOUR,
+  )
+  const centre = {
+    x: asteroid.x * camera.scale + camera.offsetX,
+    y: asteroid.y * camera.scale + camera.offsetY,
+  }
+  const along = (distance: number, side = 0) => ({
+    x: centre.x + direction.x * distance - direction.y * side,
+    y: centre.y + direction.y * distance + direction.x * side,
+  })
+  const start = along(ARROW_START_PX)
+  const neck = along(ARROW_START_PX + length - ARROW_HEAD_PX)
+  const tip = along(ARROW_START_PX + length)
+  const left = along(ARROW_START_PX + length - ARROW_HEAD_PX, ARROW_HEAD_PX * 0.6)
+  const right = along(ARROW_START_PX + length - ARROW_HEAD_PX, -ARROW_HEAD_PX * 0.6)
+
+  context.save()
+  context.strokeStyle = ARROW_COLOR
+  context.fillStyle = ARROW_COLOR
+  context.lineWidth = 2.5
+  context.lineCap = 'round'
+  context.beginPath()
+  context.moveTo(start.x, start.y)
+  context.lineTo(neck.x, neck.y)
+  context.stroke()
+  context.beginPath()
+  context.moveTo(tip.x, tip.y)
+  context.lineTo(left.x, left.y)
+  context.lineTo(right.x, right.y)
+  context.closePath()
+  context.fill()
+  const label = along(ARROW_START_PX + length + 8)
+  context.font = '600 12px system-ui, sans-serif'
+  context.textAlign = direction.x > 0.4 ? 'left' : direction.x < -0.4 ? 'right' : 'center'
+  context.textBaseline = direction.y > 0.4 ? 'top' : direction.y < -0.4 ? 'bottom' : 'middle'
+  context.fillText(`${String(Math.round(speed))} units/h`, label.x, label.y)
+  context.restore()
+}

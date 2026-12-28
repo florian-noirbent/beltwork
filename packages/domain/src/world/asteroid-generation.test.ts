@@ -40,6 +40,7 @@ function input(overrides: Partial<AsteroidBeltTopUpInput> = {}): AsteroidBeltTop
     ],
     asteroids: [],
     targetNonDepleted: 50,
+    driftSpeed: { min: 20, max: 60 },
     stationScanGuarantee: null,
     ...overrides,
   }
@@ -104,6 +105,17 @@ describe('planAsteroidBeltTopUp', () => {
       const template = templates.find((candidate) => candidate.id === asteroid.templateId)
       expect(asteroid.remainingUnits).toBe(template?.depletion_units)
     })
+  })
+
+  it('gives each new asteroid a drift with a speed in the range, in every direction', () => {
+    const { asteroids } = planAsteroidBeltTopUp(input())
+    asteroids.forEach(({ drift }) => {
+      const speed = Math.hypot(drift.x, drift.y)
+      expect(speed).toBeGreaterThanOrEqual(20)
+      expect(speed).toBeLessThanOrEqual(60)
+    })
+    const quadrants = new Set(asteroids.map(({ drift }) => `${drift.x > 0} ${drift.y > 0}`))
+    expect(quadrants.size).toBe(4)
   })
 
   it('places nothing when the belt is at or above the target', () => {

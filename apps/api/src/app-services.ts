@@ -1,3 +1,4 @@
+import type { GameCatalog } from '@beltwork/game-config'
 import { createOffsetClock, systemClock, type Clock, type OffsetClock } from './clock.js'
 import { env } from './config.js'
 import { databaseUrl, db, pool, type Database } from './db/client.js'
@@ -15,6 +16,7 @@ import { DrizzleStationNetWorths } from './infra/station-net-worths.js'
 import { DrizzleStationTransactions } from './infra/station-transactions.js'
 import { DrizzleStationWakeSchedule } from './infra/station-wake-schedule.js'
 import { DrizzleStationRepository } from './infra/station.repository.js'
+import { mapRules } from './map/config.js'
 import { createAppMetrics } from './observability/app-metrics.js'
 import { buildGameDomainEventHandlerRegistry } from './services/domain-events/game-domain-event-registry.js'
 import { findActiveSessionIds } from './services/session.service.js'
@@ -23,6 +25,7 @@ import { createDefaultVerifyGoogleIdToken } from './utils/google.js'
 
 export function createStationPorts(
   database: Database,
+  catalog: GameCatalog,
 ): Pick<
   AppServices,
   | 'stationTransactions'
@@ -37,7 +40,7 @@ export function createStationPorts(
   return {
     stationTransactions: new DrizzleStationTransactions(database),
     stationRepository: new DrizzleStationRepository(ledger),
-    asteroidLocks: new DrizzleAsteroidLocks(),
+    asteroidLocks: new DrizzleAsteroidLocks(mapRules(catalog).worldBounds),
     stationJournal: new DrizzleStationJournal(),
     stationWakeSchedule: new DrizzleStationWakeSchedule(),
     ledger,
@@ -103,7 +106,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     clock,
     testClock,
     env,
-    ...createStationPorts(db),
+    ...createStationPorts(db, options.catalog),
     idempotencyKeys: new DrizzleIdempotencyKeys(),
     liveUpdateStreams:
       options.liveUpdateStreams ?? createLiveUpdateStreams(env, { db, clock, logger }),

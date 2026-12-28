@@ -189,14 +189,17 @@ renderers and right-side panel:
 - The asteroid panel scans the asteroid (`POST /v1/asteroids/:id/scan`), sends a rig to it when
   a rig is free (`POST /v1/mining/operations`), and lists the player's operations on it with a
   recall action (`PATCH /v1/mining/operations/:operationId`). Following decision D18, it disables
-  the scan without a scan area in the map snapshot (no built scanner) or when the asteroid is not
-  `in_scan_range`, and the launch until the player has scanned the asteroid, and says why. It
+  the scan without a scan area in the map snapshot (no built scanner) or when the asteroid has
+  drifted out of range, and the launch until the player has scanned the asteroid, and says why. It
   also disables the launch without built docks, while every rig is out, and when the player's
   last scan found no units left, each with its reason, and previews the trip of a rig sent now:
   the haul per resource, the flight out, the mining, the flight home and the round trip, from
   `previewMiningTrip` of `@beltwork/domain` (roadmap item `P5-06`).
 - The canvas draws the player's scan area (`scan_area` of `GET /v1/map`) as a disk around the
   station and rings the asteroids in range; the asteroid tooltip says whether it is in range.
+- The map page computes where each asteroid has drifted to from the snapshot, every 5 seconds and with
+  no request. A selected asteroid shows an arrow in its direction, longer the faster it drifts, with
+  its speed.
 - The canvas draws each active mining operation as an overlay between the station and its
   asteroid, positioned for the current time.
 - The hub panel shows the hub's operator, its commodities with bid and ask estimates, its
@@ -473,8 +476,7 @@ may write:
    stop production, mining launch or recall) answers with the same snapshot, built after its command in the same
    transaction.
 2. `readActiveMiningOperations` takes the operations that have not completed from the settled
-   aggregate, oldest first, and reads the asteroid positions, for the progress of a return, and the
-   player's latest scan of each asteroid in one query.
+   aggregate, oldest first, and reads the player's latest scan of each asteroid in one query.
 3. `toStationSnapshot` (`application/station-snapshot.ts`) maps the settled aggregate to the contract:
    inventory lines sorted by resource key in code unit order, buildings in slot order with
    `status` (`constructing` at level 0, `upgrading` or `idle`), `upgrade_started_at` and
@@ -651,7 +653,7 @@ blocked job start. A start is never refused for missing inputs. Both routes take
   `inactive_stations.hide_after_days` of `gameconfig/map.json` is left out
 - `hubs[]`: the trading hubs of `gameconfig/hubs.json`, each with `id`, `name`, `operator`, `x`
   and `y`; their prices are served by `GET /v1/hubs`
-- `asteroids[]`, each with `in_scan_range`
+- `asteroids[]`, each with its course: a start position, its instant and a velocity
 - `scan_area { x, y, range_units }` of the reader's station, or `null` without a built scanner
 - `cycler { week_id, opens_at, closes_at, path }`: the Aldrin Cycler of the week that contains the
   request's clock time, with its stored path and no position (ADR-0011, section 2), or `null` in
@@ -659,8 +661,8 @@ blocked job start. A start is never refused for missing inputs. Both routes take
 
 Asteroids can be scanned per player; scanned rows include additional details such as
 `name`, `yield_multiplier`, `composition`, and scanned snapshot metadata. An optional `bbox` query
-parameter limits `stations`, `hubs` and `asteroids` to a rectangle (`docs/route.md` section 1.4);
-it does not cut the scan area or the cycler.
+parameter limits `stations` and `hubs` to a rectangle (`docs/route.md` section 1.4); it does not cut
+the asteroids, the scan area or the cycler.
 
 Read model (`services/map.service.ts`):
 
@@ -677,7 +679,10 @@ Read model (`services/map.service.ts`):
   `scanned_asteroids`, and `readMapScanArea` reads the reader's station with its built scanner
   buildings (a left join to `station_buildings`) and computes the scan area with
   `stationScanArea` of `@beltwork/domain` (decision D18). Each reader selects only the columns it
-  returns, and the first two filter by the area in SQL (both tables have an index on `x, y`).
+  returns, and the first filters by the area in SQL. The asteroids drift, so the second reads them all
+  and returns their courses. The API computes a position (`asteroidPositionAt` of
+  `infra/asteroid-position.ts`, from `driftAt` of `@beltwork/domain`) only for a scan, a mining
+  launch, the placement of a station and a belt top-up, and never stores it.
   `readMapHubs` takes the hubs from the game config and keeps those in the area, without a query.
   `readMapCycler` reads the week of the scope's time with `currentContractWeek`, the read path of
   the contract routes (section 4.18): one short transaction that reads the week's row without a
@@ -1342,6 +1347,7 @@ the market and contract rules; the table below lists every module.
 | `src/trip/lines.ts`                          | The lines of a freighter trip: `TradeLine` (`sale`, `purchase`), `DeliveryLine` (`deliver`), their union `TripLine`, `isDeliveryLine`, and `TRIP_LINE_SIDES`, every side a stored line may have.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/map/placement.ts`                       | Random placement in the world bounds under minimum-distance rules: `findConstrainedPoint` (with `within`, only in a disk, measured with `distanceUnits` like the scan range), `findPointWithFallback` (its fallback keeps only the required rules), `isFarEnoughFromPoints`, `randomIntInRange`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/map/spawn-rules.ts`                     | `stationSpawnRules` and `asteroidSpawnRules`: the distances a new station or asteroid keeps from hubs, stations and asteroids. A station's hub distance is required, so the fallback keeps it. `stationSpawnBounds`: the part of the world at least the border distance from every side, where new stations are placed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `src/map/drift.ts`                           | The drift of the asteroids: `drawDrift`, a random direction and speed; `driftAt`, the place after a time, back in on the opposite side when it leaves the map; `driftOnLine`, the same without the edges.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/world/asteroid-generation.ts`           | The belt top-up of `P5-04`: `planAsteroidBeltTopUp`, which plans the new asteroids from a seed (`seededRandom01`), the station scan guarantee first, then the target of asteroids that are not depleted, and reports what found no room; `selectWeightedTemplate`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/mining/durations.ts`                    | `travelDurationMs`, `miningDurationMs` (both rounded up to the millisecond) and `minedQuantityByElapsedMs` (whole units, rounded down, and the whole target once the mining duration has elapsed).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/mining/cargo.ts`                        | `allocateResourceBreakdown`: splits a haul into whole units per resource by the asteroid composition, with the largest remainder method.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |

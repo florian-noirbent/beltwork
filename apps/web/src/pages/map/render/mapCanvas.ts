@@ -12,7 +12,8 @@ export type CameraState = {
 type MiningOverlayInput = {
   playerStation: { id: string; x: number; y: number } | null
   operations: ActiveMiningOperationRow[]
-  asteroidById: Map<string, { x: number; y: number }>
+  /** Where each rig flies to (`rigTarget`). */
+  targetByOperationId: ReadonlyMap<string, { x: number; y: number }>
   nowMs: number
 }
 
@@ -142,7 +143,7 @@ export function drawMiningOperationOverlays(
   }
 
   for (const operation of input.operations) {
-    const asteroidCoordinates = input.asteroidById.get(operation.asteroidId)
+    const asteroidCoordinates = input.targetByOperationId.get(operation.id)
     if (!asteroidCoordinates) {
       continue
     }

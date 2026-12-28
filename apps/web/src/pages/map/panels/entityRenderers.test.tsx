@@ -11,7 +11,14 @@ describe('entityRenderers', () => {
   })
 
   it('returns unknown label for unscanned asteroid via renderer', () => {
-    const asteroid = { id: 'ast-1', x: 30, y: 40, isScanned: false, inScanRange: true as const }
+    const asteroid = {
+      id: 'ast-1',
+      x: 30,
+      y: 40,
+      drift: { x: 0, y: 0 },
+      isScanned: false,
+      inScanRange: true,
+    }
 
     expect(entityRenderers.asteroid.getLabel(asteroid)).toBe('Unknown Asteroid')
     expect(entityRenderers.asteroid.getCoordinates(asteroid)).toEqual({ x: 30, y: 40 })
@@ -25,6 +32,7 @@ describe('entityRenderers', () => {
           x: 1,
           y: 2,
           isScanned: true,
+          drift: { x: 0, y: 0 },
           inScanRange: true,
           name: 'Icy Rare Body',
         })}
@@ -44,6 +52,7 @@ describe('entityRenderers', () => {
           x: 9000,
           y: 9000,
           isScanned: false,
+          drift: { x: 0, y: 0 },
           inScanRange: false,
         })}
       </div>,
@@ -68,17 +77,40 @@ describe('entityRenderers', () => {
     ).toBeGreaterThan(0)
 
     expect(
-      asteroid.getIconPath({ id: 'a-1', x: 0, y: 0, isScanned: false, inScanRange: true }),
+      asteroid.getIconPath({
+        id: 'a-1',
+        x: 0,
+        y: 0,
+        isScanned: false,
+        inScanRange: true,
+        drift: { x: 0, y: 0 },
+      }),
     ).toContain('asteroids')
     expect(
-      asteroid.getIconSize({ id: 'a-1', x: 0, y: 0, isScanned: false, inScanRange: true }),
+      asteroid.getIconSize({
+        id: 'a-1',
+        x: 0,
+        y: 0,
+        isScanned: false,
+        inScanRange: true,
+        drift: { x: 0, y: 0 },
+      }),
     ).toBeGreaterThan(0)
     expect(
-      asteroid.getSelectionStyle({ id: 'a-1', x: 0, y: 0, isScanned: false, inScanRange: true })
-        .radiusScale,
+      asteroid.getSelectionStyle({
+        id: 'a-1',
+        x: 0,
+        y: 0,
+        isScanned: false,
+        inScanRange: true,
+        drift: { x: 0, y: 0 },
+      }).radiusScale,
     ).toBeGreaterThan(0)
     expect(
-      asteroid.getHitRadius({ id: 'a-1', x: 0, y: 0, isScanned: false, inScanRange: true }, 1),
+      asteroid.getHitRadius(
+        { id: 'a-1', x: 0, y: 0, isScanned: false, inScanRange: true, drift: { x: 0, y: 0 } },
+        1,
+      ),
     ).toBeGreaterThan(0)
   })
 

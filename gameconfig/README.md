@@ -554,6 +554,11 @@ state in the database.
   - `top_up_interval_sec`: time between two scheduled top-ups, a whole number of seconds above 0.
     The scheduled top-up refills what the launch-triggered ones did not, such as the target after
     a config change, so one hour (3600) is often enough.
+  - `drift_speed_units_per_hour` (`min`, `max`): each new asteroid drifts in a random direction, at a
+    speed drawn between these two, for as long as it exists. One that leaves the map comes back in on
+    the opposite side. At 20 to 60 an asteroid crosses the level 1 scan range in 2 to 5 days, and
+    moves at most 30 units, 6 seconds of flight, during a trip of half an hour. `0` for both leaves
+    the new asteroids where they appear. An asteroid keeps its drift when the config changes.
   - `station_scan_guarantee` (`enabled`, `min_asteroids`): while `enabled` is true, every top-up
     first places asteroids so that each station has at least `min_asteroids` asteroids that are
     not depleted within the level 1 scan range of the scanner (the smallest `scan_range_stat` at

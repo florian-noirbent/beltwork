@@ -474,6 +474,7 @@ section 6), and the journal gets a `station.inventory.discarded.v1` entry (`info
       "id": "operation-uuid",
       "asteroid_id": "asteroid-uuid",
       "status": "mining",
+      "started_at": "2025-12-31T23:56:00.000Z",
       "phase_started_at": "2026-01-01T00:00:00.000Z",
       "phase_finish_at": "2026-01-01T00:05:00.000Z",
       "return_origin_progress": null,
@@ -712,8 +713,9 @@ Contracts: `apiRoutes.map` (`packages/contracts/src/map.ts`). Every route return
 
 `mapQuerySchema` has one optional parameter, `bbox` (`mapBoundingBoxSchema`): four integer map
 coordinates separated by commas, in the order `min_x,min_y,max_x,max_y`, such as
-`GET /v1/map?bbox=0,0,2500,2500`. With it, `stations`, `hubs` and `asteroids` hold only the
-entries whose position lies inside the box, bounds included. Without it, they hold the whole world.
+`GET /v1/map?bbox=0,0,2500,2500`. With it, `stations` and `hubs` hold only the entries
+whose position lies inside the box, bounds included. Without it, they hold the whole world. The box
+does not cut `asteroids`: they drift, and the server does not compute where they are for this read.
 `world_bounds` is always the whole world. The route answers `400 invalid_payload` when `bbox` does
 not have four values, when a value is not a 32-bit signed integer (the range of the `x` and `y`
 columns), when a minimum is above its maximum, or when the parameter is given more than once.
@@ -736,6 +738,13 @@ last operation completes. `POST /v1/asteroids/:id/scan` follows the same rule (`
 `remaining_units` 0, and answers `404 asteroid_not_found` for a depleted asteroid that the map no
 longer lists.
 
+An asteroid drifts in a straight line at a constant speed, and comes back in on the opposite side when
+it leaves the map. The map gives its course and not its position: `x` and `y` are where it was at
+`positioned_at`, and `drift` is its velocity on each axis in map units per hour. A client computes
+where it is at any instant with `driftAt` of `@beltwork/domain`. The server computes it only for the
+actions that depend on it: the range check of a scan and the flight time of a mining launch, and
+when it places a station or a new asteroid. It never stores the result.
+
 `hubs` holds the trading hubs of `gameconfig/hubs.json` (decision D10), in the order of the file,
 each with its `id`, `name`, `operator` (`mars` or `moon`) and position. They are fixed map entities
 of the config, so the map reads them without a query. Their stocks, prices, distance and trip time
@@ -744,8 +753,8 @@ are not on the map: `GET /v1/hubs` serves them (section 1.9), and the web map re
 `scan_area` is where the reader's station can scan (decision D18): the disk of radius
 `range_units` around the station, edge included. The radius is the `scan_range_units` stat of the
 station's built Scanner and Survey at its level (`scan_rules.scan_range_stat` of
-`asteroids.json`). Each asteroid's `in_scan_range` says whether it lies in that disk. `scan_area`
-is `null`, and no asteroid is in range, when the reader has no station or no built scanner (one
+`asteroids.json`). A client tells which asteroids lie in that disk from where they have
+drifted to. `scan_area` is `null`, and no asteroid can be scanned, when the reader has no station or no built scanner (one
 under construction does not scan). The `bbox` does not cut `scan_area`. The map does not settle
 the station, so it reads the scanner level of the station's last settle: an upgrade that has
 finished since shows at the next settle (`GET /v1/station`, any station command, the station's
@@ -796,8 +805,8 @@ the scan, not the range.
 
 ### Map Snapshot Response Shape
 
-`mapSnapshotResponseSchema`. A hub is `mapHubSchema`, and the cycler `mapCyclerSchema`. An asteroid is either `unscannedMapAsteroidSchema` (position and
-`in_scan_range` only) or `scannedMapAsteroidSchema`, told apart by `is_scanned`. A scanned asteroid adds `template_id`,
+`mapSnapshotResponseSchema`. A hub is `mapHubSchema`, and the cycler `mapCyclerSchema`. An asteroid is either `unscannedMapAsteroidSchema` (its
+course only) or `scannedMapAsteroidSchema`, told apart by `is_scanned`. A scanned asteroid adds `template_id`,
 `scanned_remaining_units`, `scanned_at`, and `name`, `yield_multiplier` and `composition` from the
 asteroid template (left out when the template is no longer in the config).
 
@@ -814,13 +823,21 @@ asteroid template (left out when the template is no longer in the config).
     { "id": "ares_depot", "name": "Ares Freight Depot", "operator": "mars", "x": 8400, "y": 1800 }
   ],
   "asteroids": [
-    { "id": "ast-uuid", "x": 2222, "y": 3333, "is_scanned": false, "in_scan_range": false },
+    {
+      "id": "ast-uuid",
+      "x": 2222,
+      "y": 3333,
+      "positioned_at": "2026-01-01T00:00:00.000Z",
+      "drift": { "x": 24.5, "y": -31.2 },
+      "is_scanned": false
+    },
     {
       "id": "ast-uuid-2",
       "x": 1500,
       "y": 5500,
+      "positioned_at": "2026-01-01T00:00:00.000Z",
+      "drift": { "x": -18.1, "y": 12.4 },
       "is_scanned": true,
-      "in_scan_range": true,
       "name": "Metal-Rich Fragment",
       "yield_multiplier": 1.15,
       "composition": { "metals": 0.7, "conductors": 0.15, "carbon_materials": 0.1, "water": 0.05 },

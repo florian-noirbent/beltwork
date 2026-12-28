@@ -436,8 +436,9 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0031_chat_standings.sql`               | Creates `chat_standings`, the pace limit and the bans of each player in the world chat (section `chat_standings`). It creates no row: a player gets one with their next message, and nobody starts banned. The previous release does not read the table. No wipe is needed.                                                                                                                                                                                                                                                                                                             |
 | `0032_drop_unused_columns.sql`          | Drops what no code reads: `asteroid.seed` and `asteroid.spawned_at`, `domain_events.processed_at`, `mining_operations.due_at`, `sessions.last_seen_at`, and five unused indexes of `mining_operations`, `player_journal_entries` and `scanned_asteroids`. No row changes otherwise. The previous release cannot run on this schema, which is accepted because no server is deployed yet.                                                                                                                                                                                                |
 | `0033_retention_indexes.sql`            | Adds the indexes of the hourly cleanup of old rows (`asteroid_depleted_updated_idx`, `mining_operations_asteroid_idx`, `player_journal_entries_occurred_idx`, `sessions_revoked_idx`) and `player_journal_entries_player_type_occurred_idx` for the objectives. Changes no row.                                                                                                                                                                                                                                                                                                         |
-| `0035_shop.sql`                         | Creates `shop_offers`, `purchases` and `purchase_status`, and adds `stations.vip_until` and the ledger kind `shop_grant` ([ADR-0016](adr/0016-store-and-vip.md))                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `0036_shop_vip.sql`                     | Creates `vip_subscriptions`, adds `stations.waiting_builds` and `stations.waiting_trips`, and renames `purchases.deal_id` and `deal_name` to `product_id` and `product_name`                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `0035_asteroid_drift.sql`               | Adds `asteroid.drift_x` and `asteroid.drift_y`, `0` for the asteroids that exist, which so stand still until they are mined out, and drops `asteroid_x_y_idx`, since no query filters by the start position. No wipe is needed.                                                                                                                                                                                                                                                                                                                                                         |
+| `0036_shop.sql`                         | Creates `shop_offers`, `purchases` and `purchase_status`, and adds `stations.vip_until` and the ledger kind `shop_grant` ([ADR-0016](adr/0016-store-and-vip.md))                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `0037_shop_vip.sql`                     | Creates `vip_subscriptions`, adds `stations.waiting_builds` and `stations.waiting_trips`, and renames `purchases.deal_id` and `deal_name` to `product_id` and `product_name`                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -954,6 +955,9 @@ reserves and sets `is_depleted` when it reaches zero; a recall adds back the uni
 mine and clears `is_depleted` when units are left ([ADR-0010](adr/0010-mining-reservation.md)).
 `GET /v1/map` lists the asteroids that are not depleted, and a depleted one while an operation
 that has not completed targets it, so the asteroid stays on the map for the trip that emptied it.
+An asteroid drifts: `x` and `y` are where it was at `created_at`, and where it is follows from them,
+`drift_x`, `drift_y` and the time (`asteroidPositionAt` of `infra/asteroid-position.ts`). No row is
+ever written with a later position.
 The world-scoped event `world.old_rows.cleanup.v1` deletes a depleted asteroid that no active
 operation targets once its `updated_at` is 7 days old, with its scans and its finished
 `mining_operations`.
@@ -961,20 +965,22 @@ operation targets once its `updated_at` is 7 days old, with its scans and its fi
 Key constraints:
 
 - Primary key: `id`
-- Indexes: `(is_depleted, template_id)`, `(x, y)`, and `(updated_at)` where `is_depleted`
+- Indexes: `(is_depleted, template_id)` and `(updated_at)` where `is_depleted`
   (`asteroid_depleted_updated_idx`), for the cleanup
 - Non-negative units check: `remaining_units >= 0`
 
-| Column            | Type          | Description                |
-| ----------------- | ------------- | -------------------------- |
-| `id`              | `uuid`        | Asteroid id.               |
-| `template_id`     | `text`        | Template key from config.  |
-| `x`               | `integer`     | World X coordinate.        |
-| `y`               | `integer`     | World Y coordinate.        |
-| `remaining_units` | `integer`     | Units no rig has reserved. |
-| `is_depleted`     | `boolean`     | Depletion flag.            |
-| `created_at`      | `timestamptz` | Creation timestamp.        |
-| `updated_at`      | `timestamptz` | Last update timestamp.     |
+| Column            | Type               | Description                              |
+| ----------------- | ------------------ | ---------------------------------------- |
+| `id`              | `uuid`             | Asteroid id.                             |
+| `template_id`     | `text`             | Template key from config.                |
+| `x`               | `integer`          | World X coordinate at `created_at`.      |
+| `y`               | `integer`          | World Y coordinate at `created_at`.      |
+| `drift_x`         | `double precision` | Velocity along X, in map units per hour. |
+| `drift_y`         | `double precision` | Velocity along Y, in map units per hour. |
+| `remaining_units` | `integer`          | Units no rig has reserved.               |
+| `is_depleted`     | `boolean`          | Depletion flag.                          |
+| `created_at`      | `timestamptz`      | Creation timestamp.                      |
+| `updated_at`      | `timestamptz`      | Last update timestamp.                   |
 
 ### `scanned_asteroids`
 

@@ -4,7 +4,8 @@ import type { Point } from '@beltwork/domain'
 
 export interface ScannableAsteroid {
   readonly id: string
-  readonly position: Point
+  /** The asteroid drifts. `at` is in epoch milliseconds. */
+  readonly positionAt: (at: number) => Point
   /** Units that no operation holds. */
   readonly remainingUnits: number
 }

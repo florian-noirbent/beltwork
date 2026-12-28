@@ -68,6 +68,7 @@ const operation: ActiveMiningOperation = {
   id: 'op-1',
   asteroid_id: 'asteroid-1',
   status: 'mining',
+  started_at: '2026-03-11T17:50:00.000Z',
   phase_started_at: '2026-03-11T17:50:00.000Z',
   phase_finish_at: '2026-03-11T18:10:00.000Z',
   return_origin_progress: null,

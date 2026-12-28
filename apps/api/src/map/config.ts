@@ -2,6 +2,7 @@ import type { GameCatalog } from '@beltwork/game-config'
 import {
   levelOneScanRangeUnits,
   scannerRulesFromCatalog,
+  type DriftSpeedRange,
   type Point,
   type SpawnDistances,
   type StationScanGuaranteeRule,
@@ -29,6 +30,8 @@ export type MapRules = {
     targetNonDepletedAsteroids: number
     seed: string
     topUpIntervalMs: number
+    /** In map units per hour. */
+    driftSpeed: DriftSpeedRange
     /** `null` when it is off. */
     stationScanGuarantee: StationScanGuaranteeRule | null
   }
@@ -59,6 +62,7 @@ export function mapRules(catalog: GameCatalog): MapRules {
       targetNonDepletedAsteroids: config.asteroid_spawn_rules.target_non_depleted_asteroids,
       seed: config.asteroid_spawn_rules.seed,
       topUpIntervalMs: config.asteroid_spawn_rules.top_up_interval_sec * MS_PER_SECOND,
+      driftSpeed: config.asteroid_spawn_rules.drift_speed_units_per_hour,
       stationScanGuarantee: stationScanGuaranteeRule(catalog),
     },
     hubPoints: catalog.config.hubs.hubs.map((hub) => ({ x: hub.x, y: hub.y })),

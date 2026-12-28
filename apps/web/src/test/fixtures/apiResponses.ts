@@ -139,6 +139,7 @@ export const buildActiveMiningOperation = fixtureBuilder(activeMiningOperationSc
   id: fixtureId(301),
   asteroid_id: fixtureId(401),
   status: 'flying_to_destination',
+  started_at: '2026-03-12T17:00:00.000Z',
   phase_started_at: '2026-03-12T17:00:00.000Z',
   phase_finish_at: '2026-03-12T17:05:00.000Z',
   return_origin_progress: null,
@@ -184,7 +185,8 @@ export const buildUnscannedAsteroid = fixtureBuilder(unscannedMapAsteroidSchema,
   x: 300,
   y: 200,
   is_scanned: false,
-  in_scan_range: true,
+  positioned_at: '2026-01-01T00:00:00.000Z',
+  drift: { x: 0, y: 0 },
 })
 
 export const buildScannedAsteroid = fixtureBuilder(scannedMapAsteroidSchema, {
@@ -192,7 +194,8 @@ export const buildScannedAsteroid = fixtureBuilder(scannedMapAsteroidSchema, {
   x: 300,
   y: 200,
   is_scanned: true,
-  in_scan_range: true,
+  positioned_at: '2026-01-01T00:00:00.000Z',
+  drift: { x: 0, y: 0 },
   name: 'Carbonaceous Chunk',
   yield_multiplier: 1,
   composition: { water: 0.5, carbon_materials: 0.5 },

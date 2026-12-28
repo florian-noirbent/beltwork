@@ -189,6 +189,7 @@ export type ActiveMiningOperationRow = {
   id: string
   asteroidId: string
   status: MiningOperationStatus
+  startedAt: string
   phaseStartedAt: string
   phaseFinishAt: string | null
   returnOriginProgress: number | null
@@ -228,10 +229,13 @@ export type MapHub = {
   y: number
 }
 
+/** Placed at the clock of the map page (`driftAsteroids`). */
 export type MapAsteroid = {
   id: string
   x: number
   y: number
+  /** Map units per hour. */
+  drift: { x: number; y: number }
   isScanned: boolean
   /** Whether the asteroid lies within `MapSnapshot.scanArea`. */
   inScanRange: boolean
@@ -242,6 +246,9 @@ export type MapAsteroid = {
   scannedRemainingUnits?: number
   scannedAt?: string
 }
+
+/** As the API gives it: `x` and `y` are where it was at `positionedAtMs`. */
+export type MapAsteroidCourse = Omit<MapAsteroid, 'inScanRange'> & { positionedAtMs: number }
 
 export type MapWorldBounds = {
   minX: number
@@ -279,7 +286,7 @@ export type MapSnapshot = {
   stations: MapStation[]
   /** In the order of `gameconfig/hubs.json`. */
   hubs: MapHub[]
-  asteroids: MapAsteroid[]
+  asteroids: MapAsteroidCourse[]
   /** `null` without a station or a built scanner. */
   scanArea: MapScanArea | null
   /** `null` when the API has none. */

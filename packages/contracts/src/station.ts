@@ -197,6 +197,7 @@ export const activeMiningOperationSchema = z.strictObject({
   id: entityIdSchema,
   asteroid_id: entityIdSchema,
   status: miningOperationStatusSchema,
+  started_at: isoDateTimeSchema,
   phase_started_at: isoDateTimeSchema,
   phase_finish_at: isoDateTimeSchema.nullable(),
   return_origin_progress: z.number().min(0).max(1).nullable(),

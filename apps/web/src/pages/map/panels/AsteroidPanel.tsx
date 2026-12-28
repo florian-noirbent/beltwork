@@ -248,6 +248,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
       <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
         <p className="font-semibold text-sky-100">{label}</p>
         <p>{formatCoordinates(asteroid.x, asteroid.y)}</p>
+        <p>Drift: {Math.round(Math.hypot(asteroid.drift.x, asteroid.drift.y))} units per hour</p>
       </div>
 
       {isScanned ? <ResourcesLeft asteroid={asteroid} resourceName={resources.name} /> : null}

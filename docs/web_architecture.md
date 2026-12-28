@@ -354,8 +354,8 @@ Files:
   of the variants of its visual tier (`getStationIconPath(tier, id)`, `station_t<tier>_v<n>`),
   else of the highest tier below that has some, else `default_station`. A variant is picked from
   an FNV-1a hash of the entity's id (`hashId`), so an entity keeps its image
-- `mapElements.ts`: `toMapElements(snapshot)`, the selectable elements of a map snapshot that
-  stand still, in drawing order (stations, hubs, asteroids); `placeCycler(cycler, nowMs)`, the
+- `mapElements.ts`: `toMapElements(snapshot)`, the selectable elements of a map snapshot
+  except the cycler, in drawing order (stations, hubs, asteroids as `driftAsteroids` placed them); `placeCycler(cycler, nowMs)`, the
   week's cycler at an instant with `cyclerPosition` of `@beltwork/domain` (`null` before its week
   opens and from its `closesAtMs` on); `withPlacedCycler(elements, placed)`, the elements with the
   placed cycler last; `findMapElement(elements, ref)`, the element a selection or a hover names; and
@@ -374,7 +374,7 @@ What this feature owns:
   `MapArea` and sends it as the `bbox` query parameter of `GET /v1/map`. The map page calls it
   without an area today, so it loads the whole world. The `MapSnapshot` it returns holds the
   trading hubs (`hubs`: id, name, operator and position, decision D10), the player's `scanArea`
-  (`null` without a built scanner), on every asteroid, `inScanRange` (decision D18), and the
+  (`null` without a built scanner), the course of every asteroid (`MapAsteroidCourse`), and the
   week's `cycler` (`MapCycler`: the week's id, `opensAtMs`, `closesAtMs` and the stored path, with
   no position, ADR-0011).
 - Icon path conventions. Which icon a resource, building type or blueprint uses comes from the
@@ -1668,6 +1668,9 @@ Drawing and hit-testing are defined in `pages/map/render/mapCanvas.ts`:
 - `drawEntity(...)` draws the icon (larger and lit under the pointer) and the selection reticle
 - `drawScanArea(...)` and `drawScanRangeMarkers(...)` (`scanArea.ts`) draw the scan disk and the
   rings of the asteroids in range
+- `driftAsteroids(snapshot, nowMs)` (`asteroidDrift.ts`) places the asteroids at an instant and tells
+  which are in scan range; `rigTarget` gives where a rig flies to, just past the edge when its
+  asteroid has crossed it during the trip; `drawDriftArrow` draws the arrow of the selected asteroid
 - `drawCyclerPath(...)` (`cyclerPath.ts`) draws the cycler's path split at its position
 - `findNearestEntityHit(...)` performs hit-test in world coordinates
 

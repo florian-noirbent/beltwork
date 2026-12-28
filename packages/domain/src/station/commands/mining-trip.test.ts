@@ -21,7 +21,7 @@ function asteroid(id: string, change: Partial<LockedAsteroid> = {}): LockedAster
   return {
     id,
     templateId: 'common_chondrite',
-    position: { x: 600, y: 0 },
+    positionAt: () => ({ x: 600, y: 0 }),
     remainingUnits: 1_000,
     isDepleted: false,
     scannedUnits: 1_000,
@@ -108,6 +108,17 @@ describe('the mining queue', () => {
       scannedUnits: 0,
       changedAt: home,
     })
+  })
+
+  it('flies a waiting trip to where its asteroid drifted by the launch', () => {
+    const home = AT + TRIP_MS
+    const drifting = asteroid('small', {
+      positionAt: (at) => ({ x: at < home ? 600 : 1_200, y: 0 }),
+    })
+    const station = { ...queued, asteroids: new Map([...queued.asteroids, ['small', drifting]]) }
+    const { state } = simulateStation(station, AT, home, rules)
+
+    expect(state.miningOperations[1]).toMatchObject({ startedAt: home, travelMs: 2 * TRAVEL_MS })
   })
 
   it('drops a trip whose launch is refused, says why, and gives the rig to the next one', () => {

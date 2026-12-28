@@ -19,6 +19,7 @@ describe('mapRules', () => {
       targetNonDepletedAsteroids: map.asteroid_spawn_rules.target_non_depleted_asteroids,
       seed: map.asteroid_spawn_rules.seed,
       topUpIntervalMs: map.asteroid_spawn_rules.top_up_interval_sec * 1000,
+      driftSpeed: map.asteroid_spawn_rules.drift_speed_units_per_hour,
       stationScanGuarantee: null,
     })
   })

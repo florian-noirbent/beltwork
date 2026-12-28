@@ -586,7 +586,7 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
     const T0 = Date.parse('2027-01-06T12:00:00.000Z')
     /** Long after the trip, the delivery, the rig and the upgrade have all ended. */
     const END = T0 + 2 * DAY_MS
-    const ports = createStationPorts(db)
+    const ports = createStationPorts(db, testGameConfig.catalog)
 
     async function loadStation(stationId: string): Promise<StationState> {
       const state = await db.transaction((tx) => ports.stationRepository.load(tx, stationId))

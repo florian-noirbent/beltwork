@@ -50,7 +50,7 @@ const mapBoundingBoxSchema = singleQueryValueSchema
 
 export type MapBoundingBox = z.output<typeof mapBoundingBoxSchema>
 
-/** Without `bbox`, the map holds the whole world. */
+/** Without `bbox`, the map holds the whole world. The asteroids drift, so `bbox` never cuts them. */
 export const mapQuerySchema = z.object({
   bbox: mapBoundingBoxSchema.optional(),
 })
@@ -76,13 +76,21 @@ export const mapHubSchema = z.strictObject({
 
 export type MapHub = z.infer<typeof mapHubSchema>
 
-/** `in_scan_range` tells whether a scan would be refused with `out_of_range`. */
+/** In map units per hour. */
+const mapDriftSchema = z.strictObject({ x: z.number(), y: z.number() })
+
+/**
+ * An asteroid drifts: `x` and `y` are where it was at `positioned_at`, not where it is. A client
+ * computes where it is with `driftAt` of `@beltwork/domain`, and from that whether it is in the scan
+ * area.
+ */
 export const unscannedMapAsteroidSchema = z.strictObject({
   id: entityIdSchema,
   x: coordinateSchema,
   y: coordinateSchema,
+  positioned_at: isoDateTimeSchema,
+  drift: mapDriftSchema,
   is_scanned: z.literal(false),
-  in_scan_range: z.boolean(),
 })
 
 /**
@@ -93,8 +101,9 @@ export const scannedMapAsteroidSchema = z.strictObject({
   id: entityIdSchema,
   x: coordinateSchema,
   y: coordinateSchema,
+  positioned_at: isoDateTimeSchema,
+  drift: mapDriftSchema,
   is_scanned: z.literal(true),
-  in_scan_range: z.boolean(),
   name: z.string().optional(),
   yield_multiplier: z.number().optional(),
   composition: z.record(z.string(), z.number()).optional(),
@@ -133,7 +142,7 @@ const mapCyclerSchema = z.strictObject({
 export type MapCycler = z.infer<typeof mapCyclerSchema>
 
 /**
- * `bbox` filters `stations`, `hubs` and `asteroids` only. `scan_area` is `null` without a station
+ * `bbox` filters `stations` and `hubs` only. `scan_area` is `null` without a station
  * or a built scanner. `cycler` is `null` only when the clock of this server is behind another's.
  */
 export const mapSnapshotResponseSchema = z.strictObject({

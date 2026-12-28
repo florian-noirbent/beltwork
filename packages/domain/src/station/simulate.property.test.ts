@@ -496,7 +496,7 @@ function lockedAsteroid(id: string, remainingUnits: number): LockedAsteroid {
   return {
     id,
     templateId: 'common_chondrite',
-    position: { x: 3_000, y: 4_000 },
+    positionAt: () => ({ x: 3_000, y: 4_000 }),
     remainingUnits,
     isDepleted: remainingUnits === 0,
     scannedUnits: remainingUnits,

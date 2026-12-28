@@ -21,7 +21,7 @@ export function createTestServices(overrides: Partial<AppServices> = {}): AppSer
     ...base,
     testClock: null,
     env,
-    ...createStationPorts(overrides.db ?? db),
+    ...createStationPorts(overrides.db ?? db, overrides.catalog ?? testGameConfig.catalog),
     idempotencyKeys: new DrizzleIdempotencyKeys(),
     liveUpdateStreams: createLiveUpdateStreams(env, { ...base, ...overrides }),
     chatModerator: allowAllChatModerator,

@@ -11,7 +11,8 @@ export interface WaitingTrip {
 export interface LockedAsteroid {
   readonly id: string
   readonly templateId: string
-  readonly position: Point
+  /** It drifts, so a trip flies to where it is at its launch. */
+  readonly positionAt: (at: number) => Point
   /** Units that no operation holds. */
   readonly remainingUnits: number
   readonly isDepleted: boolean

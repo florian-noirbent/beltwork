@@ -1,6 +1,6 @@
 {
-  "id": "cd47dda0-ea55-4d8c-82fa-5bb037fb335f",
-  "prevId": "7e495758-0039-4e1c-8a33-05677d92900b",
+  "id": "7e495758-0039-4e1c-8a33-05677d92900b",
+  "prevId": "4a2667b5-2c8e-4d43-a446-ae7e3e091419",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -191,6 +191,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "drift_x": {
+          "name": "drift_x",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "drift_y": {
+          "name": "drift_y",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "remaining_units": {
           "name": "remaining_units",
           "type": "integer",
@@ -231,27 +245,6 @@
             },
             {
               "expression": "template_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "asteroid_x_y_idx": {
-          "name": "asteroid_x_y_idx",
-          "columns": [
-            {
-              "expression": "x",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "y",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3013,213 +3006,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.purchases": {
-      "name": "purchases",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "player_id": {
-          "name": "player_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_name": {
-          "name": "product_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credits": {
-          "name": "credits",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resources": {
-          "name": "resources",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_cents": {
-          "name": "amount_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "purchase_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "checkout_session_id": {
-          "name": "checkout_session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checkout_client_secret": {
-          "name": "checkout_client_secret",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payment_id": {
-          "name": "payment_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paid_at": {
-          "name": "paid_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "purchases_player_idx": {
-          "name": "purchases_player_idx",
-          "columns": [
-            {
-              "expression": "player_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "product_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "purchases_unfinished_unique_idx": {
-          "name": "purchases_unfinished_unique_idx",
-          "columns": [
-            {
-              "expression": "player_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "product_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"purchases\".\"status\" in ('open', 'processing')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "purchases_checkout_session_unique_idx": {
-          "name": "purchases_checkout_session_unique_idx",
-          "columns": [
-            {
-              "expression": "checkout_session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "purchases_payment_idx": {
-          "name": "purchases_payment_idx",
-          "columns": [
-            {
-              "expression": "payment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "purchases_player_id_players_id_fk": {
-          "name": "purchases_player_id_players_id_fk",
-          "tableFrom": "purchases",
-          "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "purchases_amount_positive_chk": {
-          "name": "purchases_amount_positive_chk",
-          "value": "\"purchases\".\"amount_cents\" > 0"
-        },
-        "purchases_credits_non_negative_chk": {
-          "name": "purchases_credits_non_negative_chk",
-          "value": "\"purchases\".\"credits\" >= 0"
-        },
-        "purchases_paid_at_status_chk": {
-          "name": "purchases_paid_at_status_chk",
-          "value": "(\"purchases\".\"paid_at\" is not null) = (\"purchases\".\"status\" in ('paid', 'refunded'))"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.scanned_asteroids": {
       "name": "scanned_asteroids",
       "schema": "",
@@ -3479,70 +3265,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.shop_offers": {
-      "name": "shop_offers",
-      "schema": "",
-      "columns": {
-        "player_id": {
-          "name": "player_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "deal_id": {
-          "name": "deal_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "shown_at": {
-          "name": "shown_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "shop_offers_player_id_players_id_fk": {
-          "name": "shop_offers_player_id_players_id_fk",
-          "tableFrom": "shop_offers",
-          "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "shop_offers_pkey": {
-          "name": "shop_offers_pkey",
-          "columns": [
-            "player_id",
-            "deal_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "shop_offers_interval_chk": {
-          "name": "shop_offers_interval_chk",
-          "value": "\"shop_offers\".\"ends_at\" > \"shop_offers\".\"shown_at\""
-        }
-      },
       "isRLSEnabled": false
     },
     "public.station_buildings": {
@@ -4097,20 +3819,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "waiting_builds": {
-          "name": "waiting_builds",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "waiting_trips": {
-          "name": "waiting_trips",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "spawned_at": {
           "name": "spawned_at",
           "type": "timestamp with time zone",
@@ -4537,8 +4245,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.vip_subscriptions": {
-      "name": "vip_subscriptions",
+    "public.purchases": {
+      "name": "purchases",
       "schema": "",
       "columns": {
         "id": {
@@ -4554,20 +4262,58 @@
           "primaryKey": false,
           "notNull": false
         },
-        "purchase_id": {
-          "name": "purchase_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subscription_id": {
-          "name": "subscription_id",
+        "deal_id": {
+          "name": "deal_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "customer_id": {
-          "name": "customer_id",
+        "deal_name": {
+          "name": "deal_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "credits": {
+          "name": "credits",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resources": {
+          "name": "resources",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "purchase_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "checkout_session_id": {
+          "name": "checkout_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checkout_client_secret": {
+          "name": "checkout_client_secret",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -4578,42 +4324,28 @@
           "primaryKey": false,
           "notNull": false
         },
-        "status": {
-          "name": "status",
-          "type": "vip_subscription_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paid_until": {
-          "name": "paid_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
-        "updated_at": {
-          "name": "updated_at",
+        "expires_at": {
+          "name": "expires_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "paid_at": {
+          "name": "paid_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
-        "vip_subscriptions_player_idx": {
-          "name": "vip_subscriptions_player_idx",
+        "purchases_player_idx": {
+          "name": "purchases_player_idx",
           "columns": [
             {
               "expression": "player_id",
@@ -4622,7 +4354,7 @@
               "nulls": "last"
             },
             {
-              "expression": "created_at",
+              "expression": "deal_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -4633,11 +4365,33 @@
           "method": "btree",
           "with": {}
         },
-        "vip_subscriptions_purchase_unique_idx": {
-          "name": "vip_subscriptions_purchase_unique_idx",
+        "purchases_unfinished_unique_idx": {
+          "name": "purchases_unfinished_unique_idx",
           "columns": [
             {
-              "expression": "purchase_id",
+              "expression": "player_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "deal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"purchases\".\"status\" in ('open', 'processing')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "purchases_checkout_session_unique_idx": {
+          "name": "purchases_checkout_session_unique_idx",
+          "columns": [
+            {
+              "expression": "checkout_session_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -4648,23 +4402,8 @@
           "method": "btree",
           "with": {}
         },
-        "vip_subscriptions_subscription_unique_idx": {
-          "name": "vip_subscriptions_subscription_unique_idx",
-          "columns": [
-            {
-              "expression": "subscription_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "vip_subscriptions_payment_idx": {
-          "name": "vip_subscriptions_payment_idx",
+        "purchases_payment_idx": {
+          "name": "purchases_payment_idx",
           "columns": [
             {
               "expression": "payment_id",
@@ -4680,9 +4419,9 @@
         }
       },
       "foreignKeys": {
-        "vip_subscriptions_player_id_players_id_fk": {
-          "name": "vip_subscriptions_player_id_players_id_fk",
-          "tableFrom": "vip_subscriptions",
+        "purchases_player_id_players_id_fk": {
+          "name": "purchases_player_id_players_id_fk",
+          "tableFrom": "purchases",
           "tableTo": "players",
           "columnsFrom": [
             "player_id"
@@ -4692,25 +4431,89 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
-        },
-        "vip_subscriptions_purchase_id_purchases_id_fk": {
-          "name": "vip_subscriptions_purchase_id_purchases_id_fk",
-          "tableFrom": "vip_subscriptions",
-          "tableTo": "purchases",
-          "columnsFrom": [
-            "purchase_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "purchases_amount_positive_chk": {
+          "name": "purchases_amount_positive_chk",
+          "value": "\"purchases\".\"amount_cents\" > 0"
+        },
+        "purchases_credits_non_negative_chk": {
+          "name": "purchases_credits_non_negative_chk",
+          "value": "\"purchases\".\"credits\" >= 0"
+        },
+        "purchases_paid_at_status_chk": {
+          "name": "purchases_paid_at_status_chk",
+          "value": "(\"purchases\".\"paid_at\" is not null) = (\"purchases\".\"status\" in ('paid', 'refunded'))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.shop_offers": {
+      "name": "shop_offers",
+      "schema": "",
+      "columns": {
+        "player_id": {
+          "name": "player_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "deal_id": {
+          "name": "deal_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shown_at": {
+          "name": "shown_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "shop_offers_player_id_players_id_fk": {
+          "name": "shop_offers_player_id_players_id_fk",
+          "tableFrom": "shop_offers",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "shop_offers_pkey": {
+          "name": "shop_offers_pkey",
+          "columns": [
+            "player_id",
+            "deal_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "shop_offers_interval_chk": {
+          "name": "shop_offers_interval_chk",
+          "value": "\"shop_offers\".\"ends_at\" > \"shop_offers\".\"shown_at\""
+        }
+      },
       "isRLSEnabled": false
     }
   },
@@ -4856,16 +4659,6 @@
         "outbound",
         "returning",
         "completed"
-      ]
-    },
-    "public.vip_subscription_status": {
-      "name": "vip_subscription_status",
-      "schema": "public",
-      "values": [
-        "active",
-        "past_due",
-        "cancelled",
-        "ended"
       ]
     }
   },

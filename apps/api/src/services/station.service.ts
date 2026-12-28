@@ -262,6 +262,7 @@ async function readActiveMiningOperations(
     id: operation.id,
     asteroid_id: operation.asteroidId,
     status: operation.phase,
+    started_at: new Date(operation.startedAt).toISOString(),
     phase_started_at: new Date(operation.phaseStartedAt).toISOString(),
     phase_finish_at:
       operation.phaseFinishAt === null ? null : new Date(operation.phaseFinishAt).toISOString(),

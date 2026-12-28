@@ -51,6 +51,7 @@ function launchInput(
     stationPosition: state.position,
     asteroid: asteroid && {
       ...asteroid,
+      position: asteroid.positionAt(at),
       yieldMultiplier: rules.mining.yieldMultipliers.get(asteroid.templateId) ?? null,
     },
     estimatedAsteroidRemainingUnits: asteroid?.scannedUnits ?? null,

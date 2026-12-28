@@ -1,12 +1,15 @@
-import type { LockedAsteroid, StationState } from '@beltwork/domain'
+import type { LockedAsteroid, StationState, WorldBounds } from '@beltwork/domain'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { AsteroidLocks } from '../application/ports/asteroid-locks.js'
 import type { Tx } from '../db/client.js'
 import { lockAsteroidRow } from '../db/row-locks.js'
 import { asteroid, scannedAsteroids } from '../db/schema.js'
+import { asteroidCourseColumns, asteroidPositionAt } from './asteroid-position.js'
 import { requestAsteroidBeltTopUp } from '../services/asteroid-belt.service.js'
 
 export class DrizzleAsteroidLocks implements AsteroidLocks<Tx> {
+  constructor(private readonly worldBounds: WorldBounds) {}
+
   async lock(
     tx: Tx,
     playerId: string,
@@ -20,8 +23,7 @@ export class DrizzleAsteroidLocks implements AsteroidLocks<Tx> {
       .select({
         id: asteroid.id,
         templateId: asteroid.templateId,
-        x: asteroid.x,
-        y: asteroid.y,
+        ...asteroidCourseColumns,
         remainingUnits: asteroid.remainingUnits,
         isDepleted: asteroid.isDepleted,
         scannedUnits: scannedAsteroids.remainingUnits,
@@ -33,8 +35,17 @@ export class DrizzleAsteroidLocks implements AsteroidLocks<Tx> {
       )
       .where(inArray(asteroid.id, ids))
     const locked = new Map<string, LockedAsteroid | null>(ids.map((id) => [id, null]))
-    for (const { x, y, ...row } of rows) {
-      locked.set(row.id, { ...row, position: { x, y }, changedAt: null })
+    for (const row of rows) {
+      const { id, templateId, remainingUnits, isDepleted, scannedUnits } = row
+      locked.set(id, {
+        id,
+        templateId,
+        positionAt: (at) => asteroidPositionAt(row, at, this.worldBounds),
+        remainingUnits,
+        isDepleted,
+        scannedUnits,
+        changedAt: null,
+      })
     }
     return locked
   }

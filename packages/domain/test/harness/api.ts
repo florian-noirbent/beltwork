@@ -26,7 +26,6 @@ import {
   miningRigCapacityForLevel,
   priceRange,
   saleCommissionRate,
-  scanRefusal,
   spotPrice,
   stationBuildingLevels,
   stationBuildingStatus,
@@ -301,6 +300,7 @@ function stationSnapshot(world: EconomyWorld, botId: string): StationSnapshotRes
         id: operation.id,
         asteroid_id: operation.asteroidId,
         status: operation.phase,
+        started_at: isoInstant(operation.startedAt),
         phase_started_at: isoInstant(operation.phaseStartedAt),
         phase_finish_at:
           operation.phaseFinishAt === null ? null : isoInstant(operation.phaseFinishAt),
@@ -381,7 +381,9 @@ function mapSnapshot(world: EconomyWorld, botId: string): MapSnapshotResponse {
         id: asteroid.id,
         x: asteroid.position.x,
         y: asteroid.position.y,
-        in_scan_range: scanRefusal(area, asteroid.position) === null,
+        // The harness's asteroids stand still.
+        positioned_at: new Date(state.lastSimulatedAt).toISOString(),
+        drift: { x: 0, y: 0 },
       }
       return asteroid.scan === null
         ? { ...shown, is_scanned: false as const }

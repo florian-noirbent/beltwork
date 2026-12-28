@@ -4,12 +4,11 @@ import type {
   FreighterTripResponse,
   Hub,
   HubCommodity,
-  MapAsteroid,
   StationBuilding,
   StationSnapshotResponse,
 } from '@beltwork/contracts'
 import type { BotProfileConfig, BotStrategy, GameCatalog } from '@beltwork/game-config'
-import type { GameView } from '../game/view.js'
+import type { GameView, PlacedAsteroid } from '../game/view.js'
 
 /** A Wednesday evening. */
 export const AT = Date.parse('2026-03-11T18:00:00.000Z')
@@ -95,13 +94,15 @@ export function job(
 export function asteroid(
   id: string,
   composition: Readonly<Record<string, number>>,
-  change: Partial<Extract<MapAsteroid, { is_scanned: true }>> = {},
-): Extract<MapAsteroid, { is_scanned: true }> {
+  change: Partial<Extract<PlacedAsteroid, { is_scanned: true }>> = {},
+): Extract<PlacedAsteroid, { is_scanned: true }> {
   return {
     id,
     x: 100,
     y: 0,
     is_scanned: true,
+    positioned_at: hoursLater(0),
+    drift: { x: 0, y: 0 },
     in_scan_range: true,
     name: `Asteroid ${id}`,
     yield_multiplier: 1,
@@ -242,6 +243,7 @@ export function rigTrip(
     id: `operation-${asteroidId}`,
     asteroid_id: asteroidId,
     status: 'flying_to_destination',
+    started_at: hoursLater(0),
     phase_started_at: hoursLater(0),
     phase_finish_at: hoursLater(1),
     return_origin_progress: null,
@@ -264,7 +266,7 @@ export interface ViewOptions {
   readonly rigTrips?: StationSnapshotResponse['active_mining_operations']
   readonly storageShare?: number
   readonly status?: Partial<StationSnapshotResponse['status']>
-  readonly asteroids?: MapAsteroid[]
+  readonly asteroids?: PlacedAsteroid[]
   readonly hubs?: Hub[]
   readonly freighters?: number
   readonly cargo?: number
@@ -329,7 +331,7 @@ export function viewWith(options: ViewOptions = {}): GameView {
       stations: [],
       hubs: [],
       asteroids: options.asteroids ?? [],
-      scan_area: null,
+      scan_area: { x: 0, y: 0, range_units: 1200 },
       cycler: null,
     },
     hubs: {

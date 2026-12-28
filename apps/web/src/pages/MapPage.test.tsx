@@ -7,7 +7,7 @@ import { StationContext, type StationContextValue } from '../features/station/st
 import { expectNoAxeViolations } from '../test/axe'
 import { captureCanvasDrawing, type CanvasContextSpies } from '../test/fixtures/canvasContext'
 import { stubCanvasViewport } from '../test/fixtures/canvasViewport'
-import { buildStationContextValue, toMapEntities } from '../test/fixtures/stationContext'
+import { buildStationContextValue } from '../test/fixtures/stationContext'
 import type { MapCycler, MapSnapshot } from '../types/app'
 import { MapPage } from './MapPage'
 import { IN_RANGE_RING_RADIUS_PX } from './map/render/scanArea'
@@ -45,9 +45,10 @@ function buildBaseState() {
       {
         id: 'asteroid-1',
         x: 300,
-        y: 400,
+        y: 100,
         isScanned: true,
-        inScanRange: true,
+        drift: { x: 0, y: 0 },
+        positionedAtMs: 0,
         name: 'Metal-Rich Fragment',
         yieldMultiplier: 1.15,
         scannedRemainingUnits: 999,
@@ -61,7 +62,6 @@ function buildBaseState() {
   }
   return buildStationContextValue({
     mapSnapshot,
-    mapEntities: toMapEntities(mapSnapshot),
     playerStation: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
   })
 }
@@ -122,9 +122,15 @@ describe('MapPage details panel', () => {
   it('renders unknown placeholders for unscanned asteroid', () => {
     const state = buildBaseState()
     state.mapSnapshot.asteroids = [
-      { id: 'asteroid-2', x: 500, y: 600, isScanned: false, inScanRange: true },
+      {
+        id: 'asteroid-2',
+        x: 500,
+        y: 600,
+        isScanned: false,
+        positionedAtMs: 0,
+        drift: { x: 0, y: 0 },
+      },
     ]
-    state.mapEntities = toMapEntities(state.mapSnapshot)
     state.selectedElementRef = { type: 'asteroid', id: 'asteroid-2' }
 
     renderWithState(state)
@@ -150,7 +156,7 @@ describe('MapPage keyboard access and accessibility', () => {
     expect(screen.getByRole('list', { name: 'Trading hubs' })).toHaveTextContent(
       'Ares Freight Depot',
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Metal-Rich Fragment at 300, 400' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Metal-Rich Fragment at 300, 100' }))
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'asteroid', id: 'asteroid-1' })
     await expectNoAxeViolations(container)
   })
@@ -336,7 +342,6 @@ describe('MapPage camera', () => {
       y: 7000,
       tier: 1,
     })
-    state.mapEntities = toMapEntities(state.mapSnapshot)
     renderWithState(state, '/map?station=station-2')
 
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-2' })
@@ -453,12 +458,12 @@ describe('MapPage camera', () => {
     state.activeMiningOperations = [{ ...rig, asteroidId: 'asteroid-1' }]
     const view = renderWithState(state)
 
-    // From the station at (140, -25) toward the asteroid at (300, 400).
+    // From the station at (140, -25) toward the asteroid at (300, 100).
     const expectRigAt = (progress: number) => {
       const { offsetX, offsetY, scale } = getDrawnCamera(spies)
       const [x, y] = spies.arc.mock.lastCall ?? []
       expect(x).toBeCloseTo((140 + 160 * progress) * scale + offsetX, 6)
-      expect(y).toBeCloseTo((-25 + 425 * progress) * scale + offsetY, 6)
+      expect(y).toBeCloseTo((-25 + 125 * progress) * scale + offsetY, 6)
     }
     expectRigAt(60_000 / 300_000)
     act(() => {
@@ -512,9 +517,15 @@ describe('MapPage camera', () => {
     const state = buildBaseState()
     state.mapSnapshot.asteroids = [
       ...state.mapSnapshot.asteroids,
-      { id: 'asteroid-far', x: 9000, y: 9000, isScanned: false, inScanRange: false },
+      {
+        id: 'asteroid-far',
+        x: 9000,
+        y: 9000,
+        isScanned: false,
+        positionedAtMs: 0,
+        drift: { x: 0, y: 0 },
+      },
     ]
-    state.mapEntities = toMapEntities(state.mapSnapshot)
     renderWithState(state)
 
     const { offsetX, offsetY, scale } = getDrawnCamera(spies)
@@ -534,7 +545,7 @@ describe('MapPage camera', () => {
           arcY === y * scale + offsetY &&
           radius === IN_RANGE_RING_RADIUS_PX,
       )
-    expect(ringsAt(300, 400)).toHaveLength(1)
+    expect(ringsAt(300, 100)).toHaveLength(1)
     expect(ringsAt(9000, 9000)).toHaveLength(0)
   })
 })

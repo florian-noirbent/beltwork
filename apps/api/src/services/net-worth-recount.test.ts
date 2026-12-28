@@ -294,7 +294,10 @@ describe.runIf(runDbTests)('net worth recount', () => {
         held.reject(error)
       })
       const batchPid = await held.promise
-      const deleting = deletePlayerUnderStationLock(createStationPorts(db), twin.playerId)
+      const deleting = deletePlayerUnderStationLock(
+        createStationPorts(db, testGameCatalog),
+        twin.playerId,
+      )
 
       try {
         await waitUntilBlockedBy(batchPid)
