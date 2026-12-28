@@ -97,6 +97,8 @@ describe('the asteroids of a view', () => {
       y: 0,
       is_scanned: false as const,
       in_scan_range,
+      positioned_at: hoursLater(0),
+      drift: { x: 0, y: 0 },
     })
     const view = viewWith({
       asteroids: [

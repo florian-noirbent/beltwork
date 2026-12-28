@@ -167,6 +167,7 @@ describe('station api', () => {
           id: fixtureId(301),
           asteroidId: fixtureId(401),
           status: 'returning',
+          startedAt: '2026-03-12T17:00:00.000Z',
           phaseStartedAt: '2026-03-12T17:00:00.000Z',
           phaseFinishAt: '2026-03-12T17:05:00.000Z',
           returnOriginProgress: 0.25,
@@ -218,10 +219,7 @@ describe('station api', () => {
               y: 8200,
             }),
           ],
-          asteroids: [
-            buildUnscannedAsteroid({ id: fixtureId(402), in_scan_range: false }),
-            buildScannedAsteroid(),
-          ],
+          asteroids: [buildUnscannedAsteroid({ id: fixtureId(402) }), buildScannedAsteroid()],
           cycler: {
             week_id: fixtureId(900),
             opens_at: '2027-01-04T00:00:00.000Z',
@@ -240,13 +238,21 @@ describe('station api', () => {
         { id: 'tranquility_relay', name: 'Tranquility Relay', operator: 'moon', x: 1600, y: 8200 },
       ],
       asteroids: [
-        { id: fixtureId(402), x: 300, y: 200, isScanned: false, inScanRange: false },
+        {
+          id: fixtureId(402),
+          x: 300,
+          y: 200,
+          isScanned: false,
+          positionedAtMs: Date.parse('2026-01-01T00:00:00.000Z'),
+          drift: { x: 0, y: 0 },
+        },
         {
           id: fixtureId(401),
           x: 300,
           y: 200,
           isScanned: true,
-          inScanRange: true,
+          drift: { x: 0, y: 0 },
+          positionedAtMs: Date.parse('2026-01-01T00:00:00.000Z'),
           name: 'Carbonaceous Chunk',
           yieldMultiplier: 1,
           composition: { water: 0.5, carbon_materials: 0.5 },

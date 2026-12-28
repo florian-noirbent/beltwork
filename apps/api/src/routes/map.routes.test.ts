@@ -151,7 +151,6 @@ describe('map routes', () => {
       expect(scanned).toMatchObject({
         id: scannedAsteroid.id,
         is_scanned: true,
-        in_scan_range: false,
         name: 'Metal-Rich Fragment',
         yield_multiplier: 1.15,
         composition: {
@@ -168,14 +167,15 @@ describe('map routes', () => {
       }
       expect(typeof scanned.scanned_at).toBe('string')
 
-      // The reader's station has no scanner, so it has no scan area and nothing is in range.
+      // The reader's station has no scanner, so it has no scan area.
       expect(payload.scan_area).toBeNull()
       expect(unscanned).toEqual({
         id: unscannedAsteroid.id,
         x: 300,
         y: 400,
+        positioned_at: expect.any(String) as string,
+        drift: { x: 0, y: 0 },
         is_scanned: false,
-        in_scan_range: false,
       })
       expect(Object.hasOwn(unscanned, 'template_id')).toBe(false)
       expect(Object.hasOwn(unscanned, 'name')).toBe(false)
@@ -301,13 +301,8 @@ describe('map routes', () => {
       expect(response.statusCode).toBe(200)
       const body = response.json<MapSnapshotResponse>()
       expect(body.stations.map((station) => station.name)).toEqual(['Edge Pilot'])
-      expect(body.asteroids.map(({ x, y }) => ({ x, y }))).toEqual(
-        expect.arrayContaining([
-          { x: -1050, y: 75 },
-          { x: -1000, y: 0 },
-        ]),
-      )
-      expect(body.asteroids).toHaveLength(2)
+      // The asteroids drift, so the box does not cut them.
+      expect(body.asteroids).toHaveLength(asteroidValues.length)
       // Every hub lies inside the world bounds (a config rule), so none is in this box.
       expect(body.hubs).toEqual([])
       expect(body.world_bounds).toEqual({ min_x: 0, max_x: 10000, min_y: 0, max_y: 10000 })

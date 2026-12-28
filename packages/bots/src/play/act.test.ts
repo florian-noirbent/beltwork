@@ -68,7 +68,19 @@ const mineMetals = { mine: ['metals'] }
 describe('act', () => {
   it('scans what it does not know, then sends a rig there', async () => {
     const { game, context, records } = setUp(
-      { asteroids: [{ id: 'new', x: 100, y: 0, is_scanned: false, in_scan_range: true }] },
+      {
+        asteroids: [
+          {
+            id: 'new',
+            x: 100,
+            y: 0,
+            positioned_at: hoursLater(0),
+            drift: { x: 0, y: 0 },
+            is_scanned: false,
+            in_scan_range: true,
+          },
+        ],
+      },
       { strategy: mineMetals },
     )
     await act(context)
@@ -229,7 +241,19 @@ describe('act', () => {
 
   it('forgets an action as often as its profile says, but never a scan', async () => {
     const { game, context, records } = setUp(
-      { asteroids: [{ id: 'new', x: 100, y: 0, is_scanned: false, in_scan_range: true }] },
+      {
+        asteroids: [
+          {
+            id: 'new',
+            x: 100,
+            y: 0,
+            positioned_at: hoursLater(0),
+            drift: { x: 0, y: 0 },
+            is_scanned: false,
+            in_scan_range: true,
+          },
+        ],
+      },
       { strategy: mineMetals, profile: { mistake_permille: 501 } },
     )
     await act(context)

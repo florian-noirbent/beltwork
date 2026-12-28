@@ -1050,7 +1050,8 @@ describe('route contracts', () => {
           headers: { cookie },
         }),
       )
-      expect(boxedMap.asteroids.map((row) => row.id)).toEqual([scannedId])
+      expect(boxedMap.stations.map((row) => row.id)).toEqual([station.id])
+      expect(boxedMap.asteroids).toHaveLength(3)
       expectContractResponse(
         routes.getMap,
         400,

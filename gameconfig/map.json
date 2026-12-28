@@ -24,6 +24,10 @@
     "target_non_depleted_asteroids": 200,
     "seed": "beltwork-belt",
     "top_up_interval_sec": 3600,
+    "drift_speed_units_per_hour": {
+      "min": 20,
+      "max": 60
+    },
     "station_scan_guarantee": {
       "enabled": true,
       "min_asteroids": 1

@@ -1,3 +1,4 @@
+import type { WorldBounds } from '@beltwork/domain'
 import { and, eq } from 'drizzle-orm'
 import type {
   AsteroidScans,
@@ -6,22 +7,28 @@ import type {
 } from '../application/ports/asteroid-scans.js'
 import type { Tx } from '../db/client.js'
 import { asteroid, scannedAsteroids } from '../db/schema.js'
+import { asteroidCourseColumns, asteroidPositionAt } from './asteroid-position.js'
 import { isOnMap } from './map-asteroids.js'
 
 export class DrizzleAsteroidScans implements AsteroidScans<Tx> {
+  constructor(private readonly worldBounds: WorldBounds) {}
+
   async findScannable(tx: Tx, asteroidId: string): Promise<ScannableAsteroid | null> {
     const [row] = await tx
       .select({
         id: asteroid.id,
-        x: asteroid.x,
-        y: asteroid.y,
+        ...asteroidCourseColumns,
         remainingUnits: asteroid.remainingUnits,
       })
       .from(asteroid)
       .where(and(eq(asteroid.id, asteroidId), isOnMap(tx)))
       .limit(1)
     return row
-      ? { id: row.id, position: { x: row.x, y: row.y }, remainingUnits: row.remainingUnits }
+      ? {
+          id: row.id,
+          positionAt: (at) => asteroidPositionAt(row, at, this.worldBounds),
+          remainingUnits: row.remainingUnits,
+        }
       : null
   }
 

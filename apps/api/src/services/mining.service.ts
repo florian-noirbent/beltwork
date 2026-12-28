@@ -20,11 +20,13 @@ import {
 import type { StationCommandPreparation } from '../application/settle-station.js'
 import type { Tx } from '../db/client.js'
 import { ApiError } from '../errors/api-error.js'
+import { asteroidPositionAt } from '../infra/asteroid-position.js'
 import {
   loadMiningAsteroid,
   loadScannedRemainingUnits,
   saveAsteroidUnitsChange,
 } from '../infra/mining-operations.js'
+import { mapRules } from '../map/config.js'
 import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
 import { asteroidYieldMultiplierForTemplate, miningDocksCapacity } from './mining-config.service.js'
 import { readStationSnapshot } from './station.service.js'
@@ -85,6 +87,7 @@ function decisionHolder(): {
 /** Its preparation locks the asteroid after the station (ADR-0003, section 5). */
 function launchCommand(services: AppServices, asteroidId: string): MiningCommand {
   const decision = decisionHolder()
+  const { worldBounds } = mapRules(services.catalog)
   return {
     decided: decision.decided,
     prepareCommand: async (tx, settled) => {
@@ -92,14 +95,15 @@ function launchCommand(services: AppServices, asteroidId: string): MiningCommand
       const scannedUnits = asteroidRow
         ? await loadScannedRemainingUnits(tx, settled.playerId, asteroidRow.id)
         : null
-      const asteroid = asteroidRow && {
-        ...asteroidRow,
-        yieldMultiplier: asteroidYieldMultiplierForTemplate(
-          services.catalog,
-          asteroidRow.templateId,
-        ),
-      }
       return (station, at) => {
+        const asteroid = asteroidRow && {
+          ...asteroidRow,
+          position: asteroidPositionAt(asteroidRow, at, worldBounds),
+          yieldMultiplier: asteroidYieldMultiplierForTemplate(
+            services.catalog,
+            asteroidRow.templateId,
+          ),
+        }
         const docks = miningDocksCapacity(station, services.miningDockRig)
         const launch = launchMiningOperation({
           id: randomUUID(),

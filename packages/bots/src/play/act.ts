@@ -125,7 +125,7 @@ async function scan(context: PlayContext, view: GameView): Promise<GameView> {
   }
   return scanned === 0 || actions.blocked
     ? view
-    : { ...view, map: await readMap(api, rules, view.station) }
+    : { ...view, map: await readMap(api, rules, view.station, view.at) }
 }
 
 function scanAsteroid(

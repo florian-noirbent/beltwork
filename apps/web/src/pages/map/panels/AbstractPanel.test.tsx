@@ -50,6 +50,7 @@ describe('AbstractPanel', () => {
                 x: 10,
                 y: 20,
                 isScanned: true,
+                drift: { x: 0, y: 0 },
                 inScanRange: true,
                 name: 'Metal-Rich Fragment',
                 yieldMultiplier: 1.15,

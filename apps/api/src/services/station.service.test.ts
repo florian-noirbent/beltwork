@@ -66,8 +66,14 @@ function createFakeDb(options: FakeDbOptions) {
             }
           }
 
-          if (table === asteroid && 'x' in selection && 'y' in selection) {
-            return { where: () => Promise.resolve(options.asteroidPoints) }
+          if (table === asteroid) {
+            const standingStill = { driftX: 0, driftY: 0, createdAt: new Date(TEST_CLOCK_START) }
+            const rows = options.asteroidPoints.map(({ x, y }) => ({
+              startX: x,
+              startY: y,
+              ...standingStill,
+            }))
+            return { where: () => Promise.resolve(rows) }
           }
 
           // The subquery of `isOnMap`, which this fake never runs.

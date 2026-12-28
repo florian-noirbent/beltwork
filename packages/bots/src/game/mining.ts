@@ -1,4 +1,3 @@
-import type { MapAsteroid } from '@beltwork/contracts'
 import {
   distanceUnits,
   previewMiningTrip,
@@ -12,11 +11,11 @@ import { WATER } from './needs.js'
 import { pickNearBest } from './pick.js'
 import type { GameRules } from './rules.js'
 import { unitsOf, type Units } from './units.js'
-import { availableUnits, storageShare, type GameView } from './view.js'
+import { availableUnits, storageShare, type GameView, type PlacedAsteroid } from './view.js'
 
 const MINUTE_MS = 60_000
 
-type ScannedAsteroid = Extract<MapAsteroid, { readonly is_scanned: true }>
+type ScannedAsteroid = Extract<PlacedAsteroid, { readonly is_scanned: true }>
 
 interface MiningOption {
   readonly asteroid: ScannedAsteroid
@@ -48,7 +47,7 @@ export function miningOptions(view: GameView): MiningOption[] {
   })
 }
 
-export function asteroidsToScan(view: GameView, limit: number): MapAsteroid[] {
+export function asteroidsToScan(view: GameView, limit: number): PlacedAsteroid[] {
   return view.map.asteroids
     .filter((asteroid) => !asteroid.is_scanned && asteroid.in_scan_range)
     .sort((left, right) => distanceUnits(view.station, left) - distanceUnits(view.station, right))

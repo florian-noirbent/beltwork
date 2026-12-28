@@ -1041,6 +1041,23 @@ describe('mapConfigSchema', () => {
     ])
   })
 
+  it('requires a drift speed range that is not negative or reversed', () => {
+    const range = ['asteroid_spawn_rules', 'drift_speed_units_per_hour']
+    const reversed = realFile('map')
+    setAt(reversed, range, { min: 60, max: 20 })
+    expect(issuesOf(mapConfigSchema, reversed)).toEqual([
+      'asteroid_spawn_rules.drift_speed_units_per_hour.max: must be at least min',
+    ])
+    const negative = realFile('map')
+    setAt(negative, range, { min: -1, max: 20 })
+    expect(issuesOf(mapConfigSchema, negative)).toEqual([
+      'asteroid_spawn_rules.drift_speed_units_per_hour.min: Too small: expected number to be >=0',
+    ])
+    const still = realFile('map')
+    setAt(still, range, { min: 0, max: 0 })
+    expect(issuesOf(mapConfigSchema, still)).toEqual([])
+  })
+
   it('refuses the removed spawn_once key', () => {
     const file = realFile('map')
     setAt(file, ['asteroid_spawn_rules', 'spawn_once'], true)

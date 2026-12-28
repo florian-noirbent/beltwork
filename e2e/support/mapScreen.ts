@@ -8,10 +8,14 @@ import {
   type MapView,
   type WorldBounds,
 } from '../../apps/web/src/pages/map/render/mapCamera'
+import { asteroidPlace } from './snapshots'
 import { expectShellAboveCanvas } from './shell'
 
 /** Between a clicked element and the edge of the canvas. */
 const CANVAS_MARGIN_PX = 40
+
+/** An asteroid drifts about one unit a minute. */
+const DRIFT_TOLERANCE_UNITS = 3
 
 /** The map zooms out by one step. */
 const WHEEL_ZOOM_OUT_DELTA_Y = 100
@@ -36,7 +40,7 @@ export class MapScreen {
    * clicks it.
    */
   async selectAsteroid(
-    asteroid: MapPoint,
+    asteroid: MapSnapshotResponse['asteroids'][number],
     station: MapPoint,
     worldBounds: MapSnapshotResponse['world_bounds'],
     scanArea: MapSnapshotResponse['scan_area'],
@@ -72,9 +76,10 @@ export class MapScreen {
         bounds,
       ),
     })
+    const place = asteroidPlace(asteroid, worldBounds)
     const onCanvas = (view: MapView): MapPoint => ({
-      x: view.offset.x + asteroid.x * view.scale,
-      y: view.offset.y + asteroid.y * view.scale,
+      x: view.offset.x + place.x * view.scale,
+      y: view.offset.y + place.y * view.scale,
     })
     const isInside = (point: MapPoint) =>
       point.x >= CANVAS_MARGIN_PX &&
@@ -87,7 +92,7 @@ export class MapScreen {
     await this.page.mouse.move(box.x + centre.x, box.y + centre.y)
     for (let step = 0; !isInside(onCanvas(view)); step += 1) {
       if (step === MAX_ZOOM_OUT_STEPS) {
-        throw new Error(`asteroid at (${asteroid.x}, ${asteroid.y}) still off the canvas`)
+        throw new Error(`asteroid at (${place.x}, ${place.y}) still off the canvas`)
       }
       await this.page.mouse.wheel(0, WHEEL_ZOOM_OUT_DELTA_Y)
       view = clamped(zoomMapViewAt(view, centre, WHEEL_ZOOM_OUT_DELTA_Y))
@@ -96,7 +101,15 @@ export class MapScreen {
 
     const target = onCanvas(view)
     await this.page.mouse.click(box.x + target.x, box.y + target.y)
-    await expect(this.scene.getByText(`X: ${asteroid.x} | Y: ${asteroid.y}`)).toBeVisible()
+    await this.expectPlace(place)
     return this.scene
+  }
+
+  /** The asteroid may have drifted a little since the test placed it. */
+  private async expectPlace(place: MapPoint): Promise<void> {
+    const text = await this.scene.getByText(/^X: -?\d+ \| Y: -?\d+$/).innerText()
+    const [x = NaN, y = NaN] = [...text.matchAll(/-?\d+/g)].map(Number)
+    expect(Math.abs(x - place.x)).toBeLessThanOrEqual(DRIFT_TOLERANCE_UNITS)
+    expect(Math.abs(y - place.y)).toBeLessThanOrEqual(DRIFT_TOLERANCE_UNITS)
   }
 }

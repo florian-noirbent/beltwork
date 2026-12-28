@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { MarketTrip } from '../features/market/marketModels'
 import { useMarketFeed } from '../features/market/useMarketFeed'
-import { findMapElement, placeCycler, withPlacedCycler } from '../features/station/mapElements'
+import {
+  findMapElement,
+  placeCycler,
+  toMapElements,
+  withPlacedCycler,
+} from '../features/station/mapElements'
 import { MAP_STATION_PARAM } from '../features/station/mapLinks'
 import { useStation } from '../features/station/useStation'
 import { LIVE_PROGRESS_TICK_MS, useNowMs } from '../hooks/useNowMs'
@@ -32,6 +37,12 @@ import {
   canvasViewportClassName,
 } from '../components/styles'
 import { MapAmbientCanvas } from './map/MapAmbientCanvas'
+import {
+  DRIFT_TICK_MS,
+  driftAsteroids,
+  drawDriftArrow,
+  rigTarget,
+} from './map/render/asteroidDrift'
 import type { AmbientFocus } from './map/render/ambient'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
@@ -57,7 +68,6 @@ function clampToWorld(
 export function MapPage() {
   const {
     mapSnapshot,
-    mapEntities,
     activeMiningOperations,
     mapError,
     isMapLoading,
@@ -125,13 +135,19 @@ export function MapPage() {
 
   // The cycler moves on a timer of its own, computed from its week's path with no request.
   const cyclerNowMs = useNowMs(mapSnapshot.cycler !== null, CYCLER_TICK_MS)
+  // So do the asteroids.
+  const driftNowMs = useNowMs(mapSnapshot.asteroids.length > 0, DRIFT_TICK_MS)
+  const asteroids = useMemo(
+    () => driftAsteroids(mapSnapshot, driftNowMs),
+    [mapSnapshot, driftNowMs],
+  )
   const placedCycler = useMemo(
     () => (mapSnapshot.cycler === null ? null : placeCycler(mapSnapshot.cycler, cyclerNowMs)),
     [mapSnapshot.cycler, cyclerNowMs],
   )
   const elements = useMemo(
-    () => withPlacedCycler(mapEntities, placedCycler),
-    [mapEntities, placedCycler],
+    () => withPlacedCycler(toMapElements({ ...mapSnapshot, asteroids }), placedCycler),
+    [asteroids, mapSnapshot, placedCycler],
   )
   const selectedElement = useMemo<MapElement | null>(
     () => findMapElement(elements, selectedElementRef),
@@ -175,13 +191,27 @@ export function MapPage() {
     LIVE_PROGRESS_TICK_MS,
   )
 
-  const asteroidById = useMemo(
-    () =>
-      new Map(
-        mapSnapshot.asteroids.map((asteroid) => [asteroid.id, { x: asteroid.x, y: asteroid.y }]),
-      ),
-    [mapSnapshot.asteroids],
-  )
+  const rigTargets = useMemo(() => {
+    const asteroidById = new Map(asteroids.map((asteroid) => [asteroid.id, asteroid]))
+    return new Map(
+      activeMiningOperations.flatMap((operation) => {
+        const asteroid = asteroidById.get(operation.asteroidId)
+        return asteroid === undefined
+          ? []
+          : [
+              [
+                operation.id,
+                rigTarget(
+                  asteroid,
+                  Date.parse(operation.startedAt),
+                  driftNowMs,
+                  mapSnapshot.worldBounds,
+                ),
+              ] as const,
+            ]
+      }),
+    )
+  }, [activeMiningOperations, asteroids, driftNowMs, mapSnapshot.worldBounds])
 
   useEffect(() => {
     if (!canvasSize) {
@@ -214,7 +244,7 @@ export function MapPage() {
       mapSnapshot.worldBounds,
     )
     drawScanArea(context, camera, mapSnapshot.scanArea)
-    drawScanRangeMarkers(context, camera, mapSnapshot.asteroids)
+    drawScanRangeMarkers(context, camera, asteroids)
     if (placedCycler !== null) {
       drawCyclerPath(context, camera, placedCycler)
     }
@@ -232,10 +262,14 @@ export function MapPage() {
       )
     }
 
+    if (selectedElement?.type === 'asteroid') {
+      drawDriftArrow(context, camera, selectedElement.data)
+    }
+
     drawMiningOperationOverlays(context, camera, {
       playerStation,
       operations: activeMiningOperations,
-      asteroidById,
+      targetByOperationId: rigTargets,
       nowMs: craftNowMs,
     })
 
@@ -247,14 +281,15 @@ export function MapPage() {
     })
   }, [
     activeMiningOperations,
-    asteroidById,
+    rigTargets,
     canvasSize,
     craftNowMs,
     elements,
     hubById,
     hoveredElementRef,
     imageVersion,
-    mapSnapshot.asteroids,
+    asteroids,
+    selectedElement,
     mapSnapshot.scanArea,
     mapSnapshot.worldBounds,
     offset,

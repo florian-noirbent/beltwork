@@ -4,6 +4,7 @@ import type {
   MapSnapshotResponse,
   StationSnapshotResponse,
 } from '@beltwork/contracts'
+import { driftAt } from '../../packages/domain/src/map/drift'
 import { stationSlotLayout } from '../../apps/web/src/pages/station/slotLayout'
 
 /** As costs and inventories are given. */
@@ -89,15 +90,33 @@ export function nameOf(catalog: CatalogResponse, id: string): string {
   return entry.name
 }
 
+type MapAsteroid = MapSnapshotResponse['asteroids'][number]
+
+/** Where the browser draws a drifting asteroid now. */
+export function asteroidPlace(
+  asteroid: MapAsteroid,
+  { min_x, max_x, min_y, max_y }: MapSnapshotResponse['world_bounds'],
+): { x: number; y: number } {
+  return driftAt(asteroid, asteroid.drift, Date.now() - Date.parse(asteroid.positioned_at), {
+    minX: min_x,
+    maxX: max_x,
+    minY: min_y,
+    maxY: max_y,
+  })
+}
+
 /** The closest one to the station. */
 export function nearestAsteroidInScanRange(
   map: MapSnapshotResponse,
   station: { x: number; y: number },
-): MapSnapshotResponse['asteroids'][number] {
-  const distance = (asteroid: { x: number; y: number }) =>
-    Math.hypot(asteroid.x - station.x, asteroid.y - station.y)
+): MapAsteroid {
+  const distance = (asteroid: MapAsteroid) => {
+    const place = asteroidPlace(asteroid, map.world_bounds)
+    return Math.hypot(place.x - station.x, place.y - station.y)
+  }
+  const range = map.scan_area?.range_units ?? 0
   const [nearest] = map.asteroids
-    .filter((asteroid) => asteroid.in_scan_range)
+    .filter((asteroid) => distance(asteroid) <= range)
     .sort((a, b) => distance(a) - distance(b))
   if (nearest === undefined) {
     throw new Error('no asteroid lies within the scan range of the station')

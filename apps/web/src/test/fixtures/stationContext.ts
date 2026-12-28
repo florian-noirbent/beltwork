@@ -1,14 +1,5 @@
 import { vi } from 'vitest'
 import type { StationContextValue } from '../../features/station/stationContext'
-import { toMapElements } from '../../features/station/mapElements'
-import type { MapElement, MapSnapshot } from '../../types/app'
-
-/** As `useStationState` does. A snapshot without hubs is read as one with none. */
-export function toMapEntities(
-  snapshot: Pick<MapSnapshot, 'stations' | 'asteroids'> & Partial<Pick<MapSnapshot, 'hubs'>>,
-): MapElement[] {
-  return toMapElements({ hubs: [], ...snapshot })
-}
 
 /** Every action is a spy that resolves immediately. The result can be mutated before rendering. */
 export function buildStationContextValue(
@@ -28,7 +19,6 @@ export function buildStationContextValue(
     mapError: null,
     isMapLoading: false,
     playerStation: null,
-    mapEntities: [],
     buildings: [],
     buildableBuildings: [],
     miningRigCapacity: 1,

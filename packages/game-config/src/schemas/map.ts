@@ -51,6 +51,15 @@ const stationScanGuaranteeSchema = z.strictObject({
   min_asteroids: positiveIntSchema,
 })
 
+/** In map units per hour. Zero for both leaves the new asteroids where they appear. */
+const driftSpeedSchema = z
+  .strictObject({ min: nonNegativeNumberSchema, max: nonNegativeNumberSchema })
+  .superRefine((speed, ctx) => {
+    if (speed.min > speed.max) {
+      ctx.addIssue({ code: 'custom', path: ['max'], message: 'must be at least min' })
+    }
+  })
+
 const asteroidSpawnRulesSchema = z.strictObject({
   template_selection: z.literal('weighted_random'),
   /** What every belt top-up brings the belt up to. */
@@ -59,6 +68,8 @@ const asteroidSpawnRulesSchema = z.strictObject({
   seed: textSchema,
   /** A depletion also triggers a top-up at once. */
   top_up_interval_sec: positiveIntSchema,
+  /** Each new asteroid draws its speed in this range, and any direction. */
+  drift_speed_units_per_hour: driftSpeedSchema,
   station_scan_guarantee: stationScanGuaranteeSchema,
 })
 

@@ -12,6 +12,7 @@ import type { StationJournalRecord } from '../application/ports/station-journal.
 import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.js'
 import type { Database, Tx } from '../db/client.js'
 import { asteroid, players, stations } from '../db/schema.js'
+import { asteroidCourseColumns, asteroidPositionAt } from '../infra/asteroid-position.js'
 import { isOnMap } from '../infra/map-asteroids.js'
 import { recordPlayerConnection, type PlayerConnection } from '../infra/player-connections.js'
 import { isActiveStation } from '../infra/station-activity.js'
@@ -46,14 +47,11 @@ export async function readStationPlacementRules(
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
     .where(isActiveStation(at, rules))
-  const asteroidPoints = await db
-    .select({ x: asteroid.x, y: asteroid.y })
-    .from(asteroid)
-    .where(isOnMap(db))
+  const asteroidRows = await db.select(asteroidCourseColumns).from(asteroid).where(isOnMap(db))
   return stationSpawnRules(spawnDistances(rules), {
     hubs: rules.hubPoints,
     stations: stationPoints,
-    asteroids: asteroidPoints,
+    asteroids: asteroidRows.map((row) => asteroidPositionAt(row, at.getTime(), rules.worldBounds)),
   })
 }
 

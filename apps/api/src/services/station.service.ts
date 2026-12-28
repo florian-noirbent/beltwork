@@ -7,9 +7,7 @@ import { randomUUID } from 'node:crypto'
 import {
   buildStationBuilding,
   cancelStationConstruction,
-  distanceUnits,
   findPointWithFallback,
-  travelDurationMs,
   upgradeStationBuilding,
   type BuildOrder,
   type MiningOperation,
@@ -40,7 +38,6 @@ import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
 import { readStationPlacementRules, stationArea } from './station-placement.js'
-import type { MiningDockRigConfig } from './mining-config.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
@@ -219,13 +216,12 @@ export async function createStationForPlayer(
 
 /**
  * The active mining operations of a settled station in the form of the snapshot, oldest first. It
- * reads only what the aggregate does not hold: the asteroid positions, for the progress of a
- * return, and the player's latest scan of each asteroid, for its estimated remaining units.
+ * reads only what the aggregate does not hold: the player's latest scan of each asteroid, for its
+ * estimated remaining units.
  */
 async function readActiveMiningOperations(
   tx: Tx,
   station: StationState,
-  rigConfig: MiningDockRigConfig,
 ): Promise<ActiveMiningOperation[]> {
   const operations = station.miningOperations
     .filter((operation) => operation.completedAt === null)
@@ -237,8 +233,6 @@ async function readActiveMiningOperations(
   const asteroidRows = await tx
     .select({
       id: asteroid.id,
-      x: asteroid.x,
-      y: asteroid.y,
       scannedRemainingUnits: scannedAsteroids.remainingUnits,
     })
     .from(asteroid)
@@ -261,23 +255,19 @@ async function readActiveMiningOperations(
     if (operation.phase !== 'returning') {
       return null
     }
-    const target = asteroidById.get(operation.asteroidId)
-    if (!target || operation.phaseFinishAt === null) {
+    if (operation.phaseFinishAt === null || operation.travelMs <= 0) {
       return 1
     }
-    const fullTravelMs = travelDurationMs(
-      distanceUnits(station.position, target),
-      rigConfig.moveSpeedUnitsPerMin,
+    return clampUnitInterval(
+      (operation.phaseFinishAt - operation.phaseStartedAt) / operation.travelMs,
     )
-    return fullTravelMs <= 0
-      ? 1
-      : clampUnitInterval((operation.phaseFinishAt - operation.phaseStartedAt) / fullTravelMs)
   }
 
   return operations.map((operation) => ({
     id: operation.id,
     asteroid_id: operation.asteroidId,
     status: operation.phase,
+    started_at: new Date(operation.startedAt).toISOString(),
     phase_started_at: new Date(operation.phaseStartedAt).toISOString(),
     phase_finish_at:
       operation.phaseFinishAt === null ? null : new Date(operation.phaseFinishAt).toISOString(),
@@ -305,7 +295,7 @@ export async function readStationSnapshot(
     buildableBuildings: buildableBuildings(services),
     buildingDefinitions: services.catalog.buildingsById,
     miningDockRig: services.miningDockRig,
-    activeMiningOperations: await readActiveMiningOperations(tx, station, services.miningDockRig),
+    activeMiningOperations: await readActiveMiningOperations(tx, station),
     nextChangeAt: settled.nextChangeAt,
     stationRules: services.stationRules,
     stationTiers: services.catalog.config.buildings.station_tiers,

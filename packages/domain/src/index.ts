@@ -300,3 +300,4 @@ export {
   type NetWorthHoldings,
   type NetWorthValuation,
 } from './net-worth/net-worth.js'
+export { driftAt, driftOnLine, type DriftSpeedRange, type DriftVelocity } from './map/drift.js'

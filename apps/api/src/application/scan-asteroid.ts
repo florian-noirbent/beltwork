@@ -38,11 +38,14 @@ export async function scanAsteroid<TTx>(
       trigger: 'command',
       prepareCommand: async (tx) => {
         const target = await deps.asteroidScans.findScannable(tx, request.asteroidId)
-        return (settled) => {
+        return (settled, at) => {
           if (target === null) {
             throw new AsteroidScanError('asteroid_not_found')
           }
-          const refusal = scanRefusal(stationScanArea(settled, deps.scannerRules), target.position)
+          const refusal = scanRefusal(
+            stationScanArea(settled, deps.scannerRules),
+            target.positionAt(at),
+          )
           if (refusal !== null) {
             throw new AsteroidScanError(refusal.code)
           }
