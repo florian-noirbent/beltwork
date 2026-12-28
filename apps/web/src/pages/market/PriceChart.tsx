@@ -6,100 +6,235 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { fetchPriceHistory } from '../../features/market/api'
-import { chartPointsOf, chartSummary, drawPriceChart, type ChartSize } from './priceChartCanvas'
+import type { MarketCommodity } from '../../features/market/marketModels'
 import { ErrorState, LoadingState } from '../../components/feedback/StateMessages'
+import { formatRate, formatUnitPrice } from './marketFormat'
+import type { PriceChartView } from './priceChartView'
+import {
+  bucketLengthMs,
+  bucketText,
+  chartSummary,
+  priceBuckets,
+  priceChangeRate,
+  type PriceBucket,
+  type PriceChartMode,
+} from './priceSeries'
 
 type PriceChartProps = {
   hubId: string
+  /** What the player can choose from. */
+  commodities: ReadonlyArray<Pick<MarketCommodity, 'resourceId'>>
   resourceId: string
+  onSelectResource: (resourceId: string) => void
   /** A new spot price loads the history again: a price moves only at a trade. */
   spotPriceCredits: number
 }
 
-/** In canvas pixels; CSS scales it to the width of the page. */
-const CHART_SIZE: ChartSize = { width: 640, height: 200 }
+const MODE_LABELS: ReadonlyArray<readonly [PriceChartMode, string]> = [
+  ['line', 'Line'],
+  ['candles', 'Candles'],
+]
 
-type ChartState =
-  | { status: 'loading' }
-  | { status: 'ready'; history: HubPriceHistoryResponse }
-  | { status: 'error' }
+type LoadedHistory = { key: string; history: HubPriceHistoryResponse }
 
-/** The canvas is an image whose accessible name says the same in words (`chartSummary`). */
-export function PriceChart({ hubId, resourceId, spotPriceCredits }: PriceChartProps) {
+/**
+ * The chart is an image whose accessible name says the same in words (`chartSummary`). A history
+ * that loads again after a trade keeps the old one on screen, and the player's zoom.
+ */
+export function PriceChart({
+  hubId,
+  commodities,
+  resourceId,
+  onSelectResource,
+  spotPriceCredits,
+}: PriceChartProps) {
   const { resources } = useCatalog()
   const [range, setRange] = useState<HubPriceHistoryRange>('24h')
-  const [chart, setChart] = useState<{ key: string; state: ChartState } | null>(null)
+  const [mode, setMode] = useState<PriceChartMode>('line')
+  const [loaded, setLoaded] = useState<LoadedHistory | null>(null)
+  const [failedKey, setFailedKey] = useState<string | null>(null)
   const [retryRevision, setRetryRevision] = useState(0)
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const key = JSON.stringify([hubId, resourceId, range, spotPriceCredits, retryRevision])
-  // A chart of another commodity, range or price is still loading.
-  const state: ChartState = chart?.key === key ? chart.state : { status: 'loading' }
+  const [pointed, setPointed] = useState<PriceBucket | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [view, setView] = useState<PriceChartView | null>(null)
+  const [hasViewFailed, setHasViewFailed] = useState(false)
+  /** The series on the chart, so that only another one resets the zoom. */
+  const shownRef = useRef<string | null>(null)
+
+  const key = JSON.stringify([hubId, resourceId, range])
+  const history = loaded?.key === key ? loaded.history : null
+  const hasFailed = hasViewFailed || (history === null && failedKey === key)
+  const isReady = history !== null && view !== null
 
   useEffect(() => {
     let isCurrent = true
     fetchPriceHistory(hubId, resourceId, range).then(
-      (history) => {
+      (next) => {
         if (isCurrent) {
-          setChart({ key, state: { status: 'ready', history } })
+          setLoaded({ key, history: next })
+          setFailedKey(null)
         }
       },
       () => {
         if (isCurrent) {
-          setChart({ key, state: { status: 'error' } })
+          setFailedKey(key)
         }
       },
     )
     return () => {
       isCurrent = false
     }
-  }, [hubId, resourceId, range, key])
+  }, [hubId, resourceId, range, key, spotPriceCredits, retryRevision])
 
   useEffect(() => {
-    const context = canvasRef.current?.getContext('2d')
-    if (chart?.key !== key || chart.state.status !== 'ready' || !context) {
+    let isCurrent = true
+    let created: PriceChartView | null = null
+    import('./priceChartView').then(
+      ({ createPriceChartView }) => {
+        if (isCurrent && containerRef.current !== null) {
+          created = createPriceChartView(containerRef.current, setPointed)
+          setView(created)
+          setHasViewFailed(false)
+        }
+      },
+      () => {
+        if (isCurrent) {
+          setHasViewFailed(true)
+        }
+      },
+    )
+    return () => {
+      isCurrent = false
+      shownRef.current = null
+      created?.remove()
+      setView(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (view === null || history === null) {
       return
     }
-    drawPriceChart(context, CHART_SIZE, chartPointsOf(chart.state.history))
-  }, [chart, key])
+    const shown = JSON.stringify([key, mode])
+    view.show(
+      priceBuckets(history, bucketLengthMs(history, mode)),
+      mode,
+      shownRef.current !== shown,
+    )
+    shownRef.current = shown
+  }, [view, history, key, mode])
 
   const name = resources.name(resourceId)
-  // The canvas is a picture to assistive technology, so its name carries what the line shows.
-  const summary =
-    state.status === 'ready' ? chartSummary(chartPointsOf(state.history).points) : null
+  const changeRate = history === null ? null : priceChangeRate(history)
+  const summary = history === null ? null : chartSummary(history)
+
   return (
     <section aria-label={`Price chart of ${name}`} className="grid gap-2">
+      <h3 className="text-sm text-sky-100">Spot price of {name}</h3>
+      <ChoiceButtons
+        label="Chart commodity"
+        choices={commodities.map((commodity) => [
+          commodity.resourceId,
+          resources.name(commodity.resourceId),
+        ])}
+        selected={resourceId}
+        onSelect={onSelectResource}
+      />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm text-sky-100">Spot price of {name}</h3>
-        <div role="group" aria-label="Chart range" className="flex gap-1">
-          {HUB_PRICE_HISTORY_RANGE_VALUES.map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={value === range}
-              onClick={() => setRange(value)}
-              className={`rounded border px-2 py-0.5 text-xs ${value === range ? 'border-sky-300/50 bg-sky-500/20 text-sky-50' : 'border-slate-300/18 text-slate-200'}`}
+        <p className="m-0 flex flex-wrap items-baseline gap-2">
+          <span className="text-2xl text-slate-50 tabular-nums">
+            {formatUnitPrice(spotPriceCredits)}
+          </span>
+          {changeRate === null ? null : (
+            <span
+              className={`text-sm ${changeRate > 0 ? 'text-emerald-300' : changeRate < 0 ? 'text-rose-300' : 'text-slate-300'}`}
             >
-              {value}
-            </button>
-          ))}
+              {changeRate > 0 ? '+' : ''}
+              {formatRate(changeRate)} in {range}
+            </span>
+          )}
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <ChoiceButtons
+            label="Chart range"
+            choices={HUB_PRICE_HISTORY_RANGE_VALUES.map((value) => [value, value])}
+            selected={range}
+            onSelect={setRange}
+          />
+          <ChoiceButtons
+            label="Chart display"
+            choices={MODE_LABELS}
+            selected={mode}
+            onSelect={setMode}
+          />
         </div>
       </div>
-      {state.status === 'loading' ? <LoadingState size="xs">Loading prices...</LoadingState> : null}
-      {state.status === 'error' ? (
+      {hasFailed ? (
         <ErrorState
           size="xs"
-          message="The price history could not be loaded."
-          onRetry={() => setRetryRevision((revision) => revision + 1)}
+          message={
+            hasViewFailed
+              ? 'The chart could not be loaded. Reload the page to try again.'
+              : 'The price history could not be loaded.'
+          }
+          onRetry={hasViewFailed ? undefined : () => setRetryRevision((revision) => revision + 1)}
         />
-      ) : null}
-      <canvas
-        ref={canvasRef}
-        width={CHART_SIZE.width}
-        height={CHART_SIZE.height}
+      ) : isReady ? (
+        <p className="m-0 min-h-8 text-xs text-slate-300 tabular-nums sm:min-h-4">
+          {pointed === null
+            ? 'Point at the chart to read a price. Drag to move, pinch or Ctrl + scroll to zoom.'
+            : bucketText(pointed, mode)}
+        </p>
+      ) : (
+        <LoadingState size="xs">Loading prices...</LoadingState>
+      )}
+      {/* The library measures its container, so it stays in the page while a history loads. */}
+      <div
+        ref={containerRef}
         role="img"
+        aria-hidden={!isReady}
         aria-label={`Spot price of ${name} over ${range}${summary === null ? '' : `: ${summary}`}`}
-        className={`h-auto w-full rounded-lg bg-slate-950/50 ${state.status === 'ready' ? '' : 'hidden'}`}
+        className={`h-72 w-full overflow-hidden rounded-lg bg-slate-950/50 ${isReady ? '' : 'invisible'}`}
       />
+      <a
+        href="https://www.tradingview.com/"
+        target="_blank"
+        rel="noreferrer"
+        className="justify-self-end text-xs text-slate-400 underline"
+      >
+        Charts by TradingView
+      </a>
     </section>
+  )
+}
+
+type ChoiceButtonsProps<Value extends string> = {
+  label: string
+  /** The value and its text. */
+  choices: ReadonlyArray<readonly [Value, string]>
+  selected: Value
+  onSelect: (value: Value) => void
+}
+
+function ChoiceButtons<Value extends string>({
+  label,
+  choices,
+  selected,
+  onSelect,
+}: ChoiceButtonsProps<Value>) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1">
+      {choices.map(([value, text]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={value === selected}
+          onClick={() => onSelect(value)}
+          className={`rounded border px-2 py-0.5 text-xs transition ${value === selected ? 'border-sky-300/50 bg-sky-500/20 text-sky-50' : 'border-slate-300/18 text-slate-200 hover:bg-slate-700/40'}`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   )
 }

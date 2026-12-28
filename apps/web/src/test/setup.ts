@@ -7,6 +7,15 @@ import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { createCanvasContextDouble } from './fixtures/canvasContext'
 
+// The library measures text and draws, which the canvas context double cannot answer.
+vi.mock('lightweight-charts', async (importOriginal) => {
+  const { createChartDouble } = await import('./fixtures/lightweightCharts')
+  return {
+    ...(await importOriginal<typeof import('lightweight-charts')>()),
+    createChart: vi.fn(() => createChartDouble()),
+  }
+})
+
 class ResizeObserverMock {
   observe() {}
   unobserve() {}

@@ -109,6 +109,8 @@ export function HubMarket({
         {chartCommodity === undefined ? null : (
           <PriceChart
             hubId={hub.id}
+            commodities={hub.commodities}
+            onSelectResource={setChartChoice}
             resourceId={chartCommodity.resourceId}
             spotPriceCredits={chartCommodity.spotPriceCredits}
           />
