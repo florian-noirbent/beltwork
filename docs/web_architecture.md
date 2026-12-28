@@ -1620,7 +1620,7 @@ The palette, type and motion are tokens in the `@theme` block of `src/index.css`
 - Inter (UI, tabular figures) and Space Grotesk (headings, wordmark) are bundled from
   `@fontsource-variable`, so no font is loaded from another origin.
 - `.bw-glass` is the one card surface, `.bw-icon-tile` the one icon frame, and the animations
-  (`animate-rise-in`, `-fade-in`, `-panel-in`, `-banner-in`, `-value-flash-up|down`, `-breathe`)
+  (`animate-rise-in`, `-page-in`, `-fade-in`, `-panel-in`, `-banner-in`, `-value-flash-up|down`, `-breathe`)
   share one easing. Everything that moves stops under `prefers-reduced-motion`, and the canvas
   layers then hold still.
 - `components/canvas/AmbientBackdrop.tsx` draws a slow nebula with one WebGL fragment shader over

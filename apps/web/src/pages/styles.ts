@@ -1,5 +1,8 @@
-/** The glass card of every section (`.bw-glass` in `index.css`), which rises in when it mounts. */
-export const stationCardClassName = 'bw-glass animate-rise-in overflow-hidden rounded-2xl'
+/**
+ * The glass card of every section (`.bw-glass` in `index.css`). It has no entrance animation: the
+ * page around it already fades in, and a second one on top delays the moment the page is readable.
+ */
+export const stationCardClassName = 'bw-glass overflow-hidden rounded-2xl'
 
 export const stationSectionTitleClassName =
   'mb-3 font-display text-lg font-medium tracking-tight text-slate-50'

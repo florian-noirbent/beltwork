@@ -26,7 +26,7 @@ export function AuthenticatedShell() {
                     moves inside one page, such as between station slots, keep it mounted. */}
                 <div
                   key={pathname.split('/')[1]}
-                  className="min-w-0 min-h-0 flex-1 flex flex-col animate-fade-in"
+                  className="min-w-0 min-h-0 flex-1 flex flex-col animate-page-in"
                 >
                   <Outlet />
                 </div>

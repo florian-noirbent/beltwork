@@ -116,6 +116,7 @@
   --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
 
   --animate-rise-in: rise-in 320ms var(--ease-out-soft) both;
+  --animate-page-in: fade-in 100ms var(--ease-out-soft) both;
   --animate-fade-in: fade-in 200ms var(--ease-out-soft) both;
   --animate-panel-in: panel-in 320ms var(--ease-out-soft) both;
   --animate-banner-in: banner-in 420ms var(--ease-spring) both;
