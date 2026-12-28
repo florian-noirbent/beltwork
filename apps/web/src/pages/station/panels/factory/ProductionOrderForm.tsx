@@ -4,7 +4,7 @@ import { formatDuration } from '../../../../components/formatDuration'
 import { toProductionOrder, type BlueprintOption, type ProductionMode } from './factoryPanelModel'
 import { RecipeLines } from './RecipeLines'
 import { EmptyState } from '../../../../components/feedback/StateMessages'
-import { stationButtonClassName } from '../../../styles'
+import { stationButtonClassName } from '../../../../components/styles'
 
 type ProductionOrderFormProps = {
   options: readonly BlueprintOption[]

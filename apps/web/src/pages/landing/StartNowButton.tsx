@@ -1,4 +1,4 @@
-import { stationButtonClassName } from '../styles'
+import { stationButtonClassName } from '../../components/styles'
 import type { StartNow } from './useStartNow'
 
 export function StartNowButton({ startNow }: { startNow: StartNow }) {

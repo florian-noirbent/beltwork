@@ -1,7 +1,10 @@
 import type { CyclerReach } from '../../features/contracts/cyclerReach'
 import { CYCLER_NAME } from '../market/marketPresentation'
 import { formatDayTime, formatDurationMs } from '../market/marketFormat'
-import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
+import {
+  stationSectionTitleClassName,
+  stationSectionWrapperClassName,
+} from '../../components/styles'
 
 type CyclerSummaryProps = {
   reach: CyclerReach

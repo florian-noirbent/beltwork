@@ -676,8 +676,9 @@ Read model (`services/map.service.ts`):
   read and the `commit` of the cycler's transaction), whatever the number of rows. The map does not
   settle the station, so the scan area uses the scanner level of the last settle.
 - `getStationProfile` (`services/station-profile.service.ts`) is behind
-  `GET /v1/stations/:id/profile`: one query for the owner of a station that the map shows, their
-  rank (`netWorthRank` of `infra/net-worth-board.ts`) and their last connection.
+  `GET /v1/stations/:id/profile`: one query (`readStationOwner` of `infra/station-owners.ts`) for
+  the owner of a station that the map shows, their rank (`netWorthRank` of
+  `infra/net-worth-board.ts`) and their last connection.
 - `scanAsteroidForPlayer` runs the use case `scanAsteroid` (`application/scan-asteroid.ts`)
   behind `POST /v1/asteroids/:id/scan` on the Drizzle adapter `DrizzleAsteroidScans`
   (`infra/asteroid-scans.ts`, port `application/ports/asteroid-scans.ts`). The scan is a station

@@ -2,7 +2,10 @@ import { useCatalog } from '../../features/catalog/useCatalog'
 import type { MarketHub, MarketTrip } from '../../features/market/marketModels'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useNowMs } from '../../hooks/useNowMs'
-import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
+import {
+  stationSectionTitleClassName,
+  stationSectionWrapperClassName,
+} from '../../components/styles'
 import { formatUnits } from './marketFormat'
 import { CYCLER_NAME, tripCountdownText, tripLineVerb } from './marketPresentation'
 import { EmptyState, LoadingState } from '../../components/feedback/StateMessages'

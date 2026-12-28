@@ -1,5 +1,8 @@
 import type { MarketHub } from '../../features/market/marketModels'
-import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
+import {
+  stationSectionTitleClassName,
+  stationSectionWrapperClassName,
+} from '../../components/styles'
 import { formatDurationMs, formatUnits } from './marketFormat'
 import { hubOperatorName } from './marketPresentation'
 import { EmptyState } from '../../components/feedback/StateMessages'

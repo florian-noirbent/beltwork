@@ -16,6 +16,9 @@
 # release builds or runs. Publishing happens on a tag push only: the tag filter below starts the
 # workflow for a version tag only, and the first step fails the run before anything is built when
 # the pushed tag is not exactly v<major>.<minor>.<patch>.
+#
+# A published release is then deployed (deploy.yml) when the repository variable DEPLOY_ON_RELEASE
+# is `true`, and only then.
 
 name: Release
 
@@ -200,3 +203,12 @@ jobs:
               echo "- \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
             fi
           done <<< "$TAGS"
+
+  deploy:
+    name: Deploy the release
+    needs: images
+    if: github.event_name == 'push' && vars.DEPLOY_ON_RELEASE == 'true'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets: inherit

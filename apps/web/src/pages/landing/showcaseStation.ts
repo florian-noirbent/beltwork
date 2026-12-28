@@ -9,7 +9,7 @@ import type { StationTraffic } from '../station/stationShips'
  * are listed here, and `showcaseStation.test.ts` checks them against the game config.
  */
 
-export type ShowcaseBuilding = { type: string; name: string; level: number; slotIndex: number }
+type ShowcaseBuilding = { type: string; name: string; level: number; slotIndex: number }
 
 export type ShowcaseStage = {
   id: 'first-day' | 'growing' | 'complete'

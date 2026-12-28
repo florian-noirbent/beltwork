@@ -17,7 +17,7 @@ import {
   stationLabelClassName,
   stationSectionTitleClassName,
   stationSectionWrapperClassName,
-} from './styles'
+} from '../components/styles'
 
 /** The portraits a player can pick, from 1 to `COMMANDER_PORTRAIT_COUNT`. */
 const PORTRAITS = Array.from({ length: COMMANDER_PORTRAIT_COUNT }, (_, index) => index + 1)

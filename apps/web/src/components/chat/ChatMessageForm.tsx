@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { apiErrorCodeOf } from '../../api/errors'
 import { chatBanSecondsOf } from '../../features/chat/chatBan'
 import { useNowMs } from '../../hooks/useNowMs'
-import { stationButtonClassName } from '../../pages/styles'
+import { stationButtonClassName } from '../styles'
 import { formatDuration } from '../formatDuration'
 
 const COUNTDOWN_TICK_MS = 1000

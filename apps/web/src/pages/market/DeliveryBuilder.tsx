@@ -26,7 +26,7 @@ import {
 import { activeTripCount } from '../../features/market/tripEstimate'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useNowMs } from '../../hooks/useNowMs'
-import { stationButtonClassName, stationFieldClassName } from '../styles'
+import { stationButtonClassName, stationFieldClassName } from '../../components/styles'
 import { CargoBar } from './CargoBar'
 import { formatClockTime, formatDayTime, formatDurationMs, formatUnits } from './marketFormat'
 import { CYCLER_NAME, tradeErrorMessage } from './marketPresentation'

@@ -14,14 +14,17 @@ const authTypeSchema = z.enum(['guest', 'local', 'google'])
 
 export type AuthType = z.infer<typeof authTypeSchema>
 
-/** How many commander portraits a player can pick from, numbered from 1. */
+/**
+ * How many commander portraits a player can pick from, numbered from 1. The check constraint
+ * `players_portrait_range_chk` repeats it, so a new count needs a migration.
+ */
 export const COMMANDER_PORTRAIT_COUNT = 16
 
 export const commanderPortraitSchema = z.int().min(1).max(COMMANDER_PORTRAIT_COUNT)
 
 /**
- * Both emails are empty strings, not `null`, when absent. `portrait` is the one the player picked,
- * else the one a hash of their id gives.
+ * Both emails are empty strings, not `null`, when absent. `portrait` is the stored one,
+ * else, for a player older than the portraits, the one a hash of their id gives.
  */
 export const authProfileSchema = z.strictObject({
   id: entityIdSchema,
