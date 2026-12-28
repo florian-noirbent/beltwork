@@ -1,6 +1,7 @@
 import type { GameConfig } from '@beltwork/game-config'
 import { loadGameCatalog } from '@beltwork/game-config/loader'
 import { describe, expect, it } from 'vitest'
+import { miningRigCargoForLevel } from '../../src/mining/rig-cargo.js'
 import {
   blueprintValueRatios,
   busiestStation,
@@ -36,6 +37,8 @@ const RECIPE_VALUE_RATIO = { min: 1.3, max: 2.2 }
  * and are the larger half of the demand.
  */
 const RAW_SUPPLY_TO_DEMAND = { min: 0.4, max: 1.6 }
+/** The units of a new asteroid. The most a rig carries, with docks at their last level, is the top. */
+const ASTEROID_UNITS = { min: 500, max: 1_050 }
 /** A full freighter moves the spot price of any commodity at its target stock by at most a fifth. */
 const MAX_PRICE_MOVE_PER_FREIGHTER = 0.2
 /** Against the reference value of the resource. */
@@ -253,6 +256,25 @@ describe('balance scenarios: the raw resources', () => {
 
     expect(carbon?.supplyToDemand).toBeGreaterThan(RAW_SUPPLY_TO_DEMAND.max)
     expect(carbon?.supplyToDemand).toBeGreaterThan(2)
+  })
+})
+
+describe('balance scenarios: the asteroids', () => {
+  const units = catalog.config.asteroids.asteroid_templates.map(
+    (template) => template.depletion_units,
+  )
+
+  it('holds 500 to 1,050 units in a new asteroid', () => {
+    expect(Math.min(...units)).toBe(ASTEROID_UNITS.min)
+    expect(Math.max(...units)).toBe(ASTEROID_UNITS.max)
+  })
+
+  it('lets one rig of docks at their last level empty any asteroid', () => {
+    const docks = catalog.config.buildings.buildings.find(({ id }) => id === 'mining_docks')
+    const { cargoScaling } = scenarioRules(catalog.config).docks
+    expect(miningRigCargoForLevel(docks?.max_level ?? 0, cargoScaling)).toBeGreaterThanOrEqual(
+      Math.max(...units),
+    )
   })
 })
 
