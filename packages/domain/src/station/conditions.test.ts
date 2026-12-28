@@ -296,7 +296,7 @@ describe('constraint warnings in the simulation', () => {
     const { journal, state } = simulateStation(started.state, START, end, rules)
 
     // The refinery's first cycle ends at 08:01:02, and the assembler starts.
-    expect(journal[0]).toEqual({
+    expect(journal[1]).toEqual({
       kind: 'station_throttled',
       occurredAt: START + 62_000,
       reason: 'too_hot',
@@ -309,7 +309,9 @@ describe('constraint warnings in the simulation', () => {
         entry.kind === 'station_condition_cleared',
     )
     expect(journal.map((entry) => entry.kind)).toEqual([
+      'factory_first_cycle_finished',
       'station_throttled',
+      'factory_first_cycle_finished',
       'factory_batch_finished',
       'station_condition_cleared',
       'station_condition_cleared',

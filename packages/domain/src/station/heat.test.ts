@@ -508,7 +508,9 @@ describe('the station factor in the simulation', () => {
     // With the assembler idle, 4 500 mhps: a factor of 944.
     expect(cycleMsOf(settled.state, 'b-refinery')).toBe(63_560)
     // The batch entry is dated at the end of its fifth slowed cycle.
-    expect(settled.journal).toEqual([
+    expect(
+      settled.journal.filter((entry) => entry.kind !== 'factory_first_cycle_finished'),
+    ).toEqual([
       {
         kind: 'factory_batch_finished',
         occurredAt: START + 5 * 127_517,
@@ -544,7 +546,11 @@ describe('the station factor in the simulation', () => {
       'station_throttled',
       'factory_blocked',
     ])
-    expect(fast.journal.map((entry) => entry.kind)).toEqual(['factory_batch_finished'])
+    expect(fast.journal.map((entry) => entry.kind)).toEqual([
+      'factory_first_cycle_finished',
+      'factory_first_cycle_finished',
+      'factory_batch_finished',
+    ])
     expect(
       fast.state.conditions.map(({ condition, occurrences }) => [condition.kind, occurrences]),
     ).toEqual([

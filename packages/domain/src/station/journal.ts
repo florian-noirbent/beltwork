@@ -51,7 +51,19 @@ export interface DeliveryTripReturnedEntry {
   readonly contractWeekId: string
 }
 
-/** A continuous job never finishes, and a cycle that is not the last writes no entry. */
+/**
+ * The end of the first cycle of a job, continuous or batch. A batch of one cycle writes only its
+ * {@link FactoryBatchFinishedEntry}.
+ */
+export interface FactoryFirstCycleFinishedEntry {
+  readonly kind: 'factory_first_cycle_finished'
+  readonly occurredAt: number
+  readonly buildingId: string
+  readonly buildingType: string
+  readonly blueprintId: string
+}
+
+/** A continuous job never finishes. */
 export interface FactoryBatchFinishedEntry {
   readonly kind: 'factory_batch_finished'
   readonly occurredAt: number
@@ -113,8 +125,8 @@ export interface StationConditionClearedEntry {
 
 /**
  * Something that happened to a station by itself. The application turns an entry into a journal
- * row. A factory cycle writes none, so a long absence gives one entry per change, not one per
- * cycle.
+ * row. A factory job writes one for its first cycle and none for the next ones, so a long absence
+ * gives one entry per change, not one per cycle.
  */
 export type StationJournalEntry =
   | BuildingConstructionCompletedEntry
@@ -123,6 +135,7 @@ export type StationJournalEntry =
   | DeliveryTripReturnedEntry
   | FactoryBatchFinishedEntry
   | FactoryBlockedEntry
+  | FactoryFirstCycleFinishedEntry
   | MiningJournalEntry
   | ResourceDryEntry
   | StationConditionClearedEntry

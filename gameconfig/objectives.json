@@ -27,8 +27,8 @@
     {
       "id": "refine_plates",
       "title": "Refine metal plates",
-      "hint": "Select the Refinery, choose Metal Plating, pick the Batch mode with a few cycles and press Start production. This is done when the batch is finished.",
-      "goal": { "kind": "factory_batch_finished", "blueprint_id": "refine_metal_plates" }
+      "hint": "Select the Refinery, choose Metal Plating and press Start production. This is done when the first cycle is finished.",
+      "goal": { "kind": "blueprint_produced", "blueprint_id": "refine_metal_plates" }
     },
     {
       "id": "first_upgrade",

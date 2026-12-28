@@ -8,7 +8,7 @@ import { journalEntryMatchOfGoal, readObjectiveProgress } from './objective-prog
 describe('journalEntryMatchOfGoal', () => {
   it('matches the arrival of any rig at its asteroid', () => {
     expect(journalEntryMatchOfGoal({ kind: 'rig_reaches_asteroid' })).toEqual({
-      eventType: 'station.mining.rig.arrived.v1',
+      eventTypes: ['station.mining.rig.arrived.v1'],
       metadataEquals: {},
       metadataAtLeast: {},
     })
@@ -16,7 +16,7 @@ describe('journalEntryMatchOfGoal', () => {
 
   it('matches the construction of the named building', () => {
     expect(journalEntryMatchOfGoal({ kind: 'building_built', building_id: 'radiators' })).toEqual({
-      eventType: 'station.building.construction.completed.v1',
+      eventTypes: ['station.building.construction.completed.v1'],
       metadataEquals: { building_type: 'radiators' },
       metadataAtLeast: {},
     })
@@ -24,27 +24,27 @@ describe('journalEntryMatchOfGoal', () => {
 
   it('matches an upgrade to at least the level, of the named building or of any', () => {
     expect(journalEntryMatchOfGoal({ kind: 'building_upgraded', level: 3 })).toEqual({
-      eventType: 'station.building.upgrade.finalize.v1',
+      eventTypes: ['station.building.upgrade.finalize.v1'],
       metadataEquals: {},
       metadataAtLeast: { level: 3 },
     })
     expect(
       journalEntryMatchOfGoal({ kind: 'building_upgraded', building_id: 'refinery', level: 2 }),
     ).toEqual({
-      eventType: 'station.building.upgrade.finalize.v1',
+      eventTypes: ['station.building.upgrade.finalize.v1'],
       metadataEquals: { building_type: 'refinery' },
       metadataAtLeast: { level: 2 },
     })
   })
 
-  it('matches the end of a batch of the named blueprint', () => {
+  it('matches the first cycle or the batch of the named blueprint', () => {
     expect(
       journalEntryMatchOfGoal({
-        kind: 'factory_batch_finished',
+        kind: 'blueprint_produced',
         blueprint_id: 'refine_metal_plates',
       }),
     ).toEqual({
-      eventType: 'station.factory.batch.finished.v1',
+      eventTypes: ['station.factory.first_cycle.finished.v1', 'station.factory.batch.finished.v1'],
       metadataEquals: { blueprint_id: 'refine_metal_plates' },
       metadataAtLeast: {},
     })
@@ -52,7 +52,7 @@ describe('journalEntryMatchOfGoal', () => {
 
   it('matches an arrival at a hub that released sale proceeds', () => {
     expect(journalEntryMatchOfGoal({ kind: 'hub_sale' })).toEqual({
-      eventType: 'station.trade.trip.arrived.v1',
+      eventTypes: ['station.trade.trip.arrived.v1'],
       metadataEquals: {},
       metadataAtLeast: { released_credits: 1 },
     })
@@ -64,7 +64,9 @@ describe('journalEntryMatchOfGoal', () => {
     )
     expect(contractTypes).not.toEqual([])
     for (const objective of repositoryGameConfig.catalog.config.objectives.objectives) {
-      expect(contractTypes).not.toContain(journalEntryMatchOfGoal(objective.goal).eventType)
+      for (const eventType of journalEntryMatchOfGoal(objective.goal).eventTypes) {
+        expect(contractTypes).not.toContain(eventType)
+      }
     }
   })
 })

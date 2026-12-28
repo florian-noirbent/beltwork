@@ -440,12 +440,17 @@ describe('settleStation', () => {
     })
 
     it('keeps the wake row at the block of a continuous job, not at its next cycle end', async () => {
-      // Inputs for three more cycles: they end at the floor duration each, and the start pass at
+      // The first cycle, whose end is a wake too, is over. Inputs for three more cycles: they end at the floor duration each, and the start pass at
       // the end of the fourth cycle blocks the job.
       const running = refineryStation(blueprint.id)
       const store: Store = {
         station: {
           ...running,
+          buildings: running.buildings.map((building) =>
+            building.job === null
+              ? building
+              : { ...building, job: { ...building.job, cyclesCompleted: 1 } },
+          ),
           inventory: new Map([[input.resourceKey, toQuantity(3 * input.amount)]]),
         },
         journal: [],

@@ -30,7 +30,7 @@ export const objectiveReferencesExist: ReferenceRule = {
       config.blueprints.blueprints.map((blueprint) => blueprint.id),
     )
     return objectiveGoals(config).flatMap(({ goal, path }): GameConfigIssue[] => {
-      if (goal.kind === 'factory_batch_finished') {
+      if (goal.kind === 'blueprint_produced') {
         return blueprints.check(goal.blueprint_id, FILE.objectives, [...path, 'blueprint_id'])
       }
       if (
@@ -122,7 +122,7 @@ export const objectivesFollowPrerequisites: ReferenceRule = {
         case 'building_upgraded':
           needs = goal.building_id === undefined ? [] : [{ buildingId: goal.building_id, level: 1 }]
           break
-        case 'factory_batch_finished': {
+        case 'blueprint_produced': {
           const blueprint = blueprintsById.get(goal.blueprint_id)
           needs =
             blueprint === undefined

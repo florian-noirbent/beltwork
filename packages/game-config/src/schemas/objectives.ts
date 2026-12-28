@@ -30,11 +30,11 @@ const buildingUpgradedGoalSchema = z.strictObject({
 })
 
 /**
- * The journal entry `station.factory.batch.finished.v1`. A continuous job writes none, so the hint
- * must tell the player to run a batch.
+ * The journal entry `station.factory.first_cycle.finished.v1` or, for a batch of one cycle,
+ * `station.factory.batch.finished.v1`, so any job counts, continuous or batch.
  */
-const factoryBatchFinishedGoalSchema = z.strictObject({
-  kind: z.literal('factory_batch_finished'),
+const blueprintProducedGoalSchema = z.strictObject({
+  kind: z.literal('blueprint_produced'),
   blueprint_id: idSchema,
 })
 
@@ -46,12 +46,12 @@ const hubSaleGoalSchema = z.strictObject({
   kind: z.literal('hub_sale'),
 })
 
-/** Each kind names one journal event type. */
+/** Each kind names the journal event types that complete it. */
 const objectiveGoalSchema = z.discriminatedUnion('kind', [
   rigReachesAsteroidGoalSchema,
   buildingBuiltGoalSchema,
   buildingUpgradedGoalSchema,
-  factoryBatchFinishedGoalSchema,
+  blueprintProducedGoalSchema,
   hubSaleGoalSchema,
 ])
 
