@@ -180,6 +180,33 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   return (
     <div className="grid gap-3">
       <SidePanelTitle>Asteroid</SidePanelTitle>
+      <div role="group" aria-label="Actions" className="grid gap-2">
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={scanBlocked !== null}
+            className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-center text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => {
+              void handleScanAsteroid()
+            }}
+          >
+            Scan
+          </button>
+          <button
+            type="button"
+            disabled={isStationActionPending || launchBlocked !== null}
+            className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-center text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => {
+              void handleDeployMiningRig()
+            }}
+          >
+            {launchBlocked?.label ?? 'Deploy mining rig'}
+          </button>
+        </div>
+        {scanBlocked ? <p className="text-xs text-slate-300">{scanBlocked}</p> : null}
+        {launchBlocked ? <p className="text-xs text-slate-300">{launchBlocked.message}</p> : null}
+        {actionMessage ? <p className="text-xs text-amber-200">{actionMessage}</p> : null}
+      </div>
       <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
         <p className="font-semibold text-sky-100">{label}</p>
         <p>{formatCoordinates(asteroid.x, asteroid.y)}</p>
@@ -240,33 +267,6 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
             ))}
           </ul>
         )}
-      </div>
-
-      <div className="grid gap-2 rounded-md border border-slate-400/30 bg-slate-900/55 p-3">
-        <p className="text-sm font-semibold text-sky-100">Actions</p>
-        <button
-          type="button"
-          disabled={scanBlocked !== null}
-          className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-left text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
-          onClick={() => {
-            void handleScanAsteroid()
-          }}
-        >
-          Scan
-        </button>
-        {scanBlocked ? <p className="text-xs text-slate-300">{scanBlocked}</p> : null}
-        <button
-          type="button"
-          disabled={isStationActionPending || launchBlocked !== null}
-          className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-left text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
-          onClick={() => {
-            void handleDeployMiningRig()
-          }}
-        >
-          {launchBlocked?.label ?? 'Deploy mining rig'}
-        </button>
-        {launchBlocked ? <p className="text-xs text-slate-300">{launchBlocked.message}</p> : null}
-        {actionMessage ? <p className="text-xs text-amber-200">{actionMessage}</p> : null}
       </div>
     </div>
   )

@@ -973,8 +973,8 @@ Core responsibilities:
   The station panel loads the owner (`fetchStationProfile`) and shows their portrait, whether they
   are online or when they last were, their leaderboard rank and net worth, and a "View on
   leaderboard" link.
-  The asteroid panel scans, sends a rig when one is free, and recalls the player's operations on
-  that asteroid. It disables the scan when the map snapshot has no `scanArea` or the asteroid is not
+  The asteroid panel scans and sends a rig when one is free, with the two buttons at its top, and
+  recalls the player's operations on that asteroid. It disables the scan when the map snapshot has no `scanArea` or the asteroid is not
   `inScanRange`. It disables the launch without built docks (`miningRig` is `null`), while every rig
   is out, until the asteroid is scanned, and when the last scan found no units left, in that order,
   with a button label and a line that say why. It names the cause when the API refuses a scan
@@ -1429,8 +1429,9 @@ when it refuses the level (`lifeSupportGateLevel`).
   with `409 construction_not_running`; with a browser clock behind the server's, a click just
   before the finish can still get that refusal. At the maximum level
   (`nextLevel` is `null`) it says so. Otherwise it shows the next level with what it changes
-  (`LevelEffectList`, such as `Power generation (with water): 120 kW -> 153.6 kW`), its cost,
-  duration and blockers, and the upgrade button.
+  (`LevelEffectList`, such as `Power generation (with water): 120 kW -> 153.6 kW`), its duration, its
+  cost and its blockers, on a card that is a button as a whole. Unmet prerequisites and the life
+  support gate show instead of the cost.
 - `CostList` is the shared cost component: each resource of a cost with its catalog name and icon,
   the units the station holds and the units it takes, and the units missing on a line the station
   cannot pay.

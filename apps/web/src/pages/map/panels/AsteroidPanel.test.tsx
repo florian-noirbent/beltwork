@@ -41,6 +41,23 @@ describe('AsteroidPanel', () => {
     expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
   })
 
+  it('puts the actions above the information on the asteroid', () => {
+    render(
+      <StationContext.Provider value={buildState()}>
+        <CatalogTestProvider>
+          <AsteroidPanel
+            asteroid={{ id: 'ast-1', x: 10, y: 20, isScanned: false, inScanRange: true }}
+            context={buildMapPanelContext()}
+          />
+        </CatalogTestProvider>
+      </StationContext.Provider>,
+    )
+
+    const actions = screen.getByRole('group', { name: 'Actions' })
+    const information = screen.getByText('Unknown Asteroid')
+    expect(actions.compareDocumentPosition(information)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
   it('shows failure when scan request fails', async () => {
     const state = buildState()
     scanAsteroidMock.mockRejectedValueOnce(new Error('boom'))
