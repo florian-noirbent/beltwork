@@ -1,6 +1,6 @@
 import { COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
 import { describe, expect, it } from 'vitest'
-import { commanderPortrait, defaultCommanderPortrait } from './portrait.js'
+import { commanderPortrait, defaultCommanderPortrait, randomCommanderPortrait } from './portrait.js'
 
 describe('commander portraits', () => {
   it('gives every player id the same portrait each time, within the range', () => {
@@ -23,5 +23,12 @@ describe('commander portraits', () => {
   it('keeps the portrait the player picked', () => {
     expect(commanderPortrait('any-player', 5)).toBe(5)
     expect(commanderPortrait('any-player', null)).toBe(defaultCommanderPortrait('any-player'))
+  })
+
+  it('draws a random portrait over the whole range, ends included', () => {
+    expect(randomCommanderPortrait(() => 0)).toBe(1)
+    expect(randomCommanderPortrait(() => 0.999999)).toBe(COMMANDER_PORTRAIT_COUNT)
+    const seen = new Set(Array.from({ length: 1000 }, () => randomCommanderPortrait()))
+    expect(seen.size).toBe(COMMANDER_PORTRAIT_COUNT)
   })
 })

@@ -1,3 +1,4 @@
+import { randomCommanderPortrait } from '../profile/portrait.js'
 import type { Random01 } from '@beltwork/bots'
 import type { BotProfileConfig, BotsConfig } from '@beltwork/game-config'
 import { and, desc, eq, gt, isNull } from 'drizzle-orm'
@@ -34,18 +35,21 @@ export async function createBot(
   const profile = drawWeighted<BotProfileConfig>(config.profiles, random)
   const displayName = await drawFreeName(services, config.population.default_name_permille, random)
   const now = services.clock.now()
+  const chats = random() * 1000 < profile.chat_permille
+  const nextSessionMinutes = drawInt(profile.session_minutes, random)
+  const portrait = randomCommanderPortrait(random)
 
   const playerId = await services.db.transaction(async (tx) => {
     const [player] = await tx
       .insert(players)
-      .values({ displayName, authType: 'local' })
+      .values({ displayName, authType: 'local', portrait })
       .returning({ id: players.id })
     await tx.insert(botPlayers).values({
       playerId: player.id,
       profileId: profile.id,
-      chats: random() * 1000 < profile.chat_permille,
+      chats,
       nextSessionAt: now,
-      nextSessionMinutes: drawInt(profile.session_minutes, random),
+      nextSessionMinutes,
       createdAt: now,
     })
     return player.id

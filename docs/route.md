@@ -120,7 +120,7 @@ carries `retry-after`, in seconds.
 `google`), `email`, `google_linked`, `google_linked_email`, `portrait`. `email` and
 `google_linked_email` are empty strings when the player has none. `portrait` is the commander
 portrait, from 1 to `COMMANDER_PORTRAIT_COUNT` (16): the one the player picked (`players.portrait`),
-or, until they pick one, the one a hash of their id gives, so every player, a bot included, has one.
+a random one stored when the account is created (guests, Google sign-ups and bots alike); players created before that get the one a hash of their id gives.
 
 `POST /v1/settings/account` takes `display_name`, `email`, `password` and `portrait`, all optional.
 A `portrait` outside 1 to `COMMANDER_PORTRAIT_COUNT` answers `400 invalid_payload`. `email`

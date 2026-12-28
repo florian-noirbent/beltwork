@@ -44,6 +44,8 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('bot accounts', () => {
       email: null,
       passwordHash: null,
     })
+    expect(player?.portrait).toBeGreaterThanOrEqual(1)
+    expect(player?.portrait).toBeLessThanOrEqual(16)
     expect(await readBot(created.playerId)).toMatchObject({
       profileId: created.profileId,
       status: 'active',
