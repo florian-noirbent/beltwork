@@ -71,14 +71,23 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
   const catalog = await api.catalog()
   const startingCredits = (await api.wallet()).balance_credits
   const station = await api.station()
-  const map = await api.map()
-  const asteroid = nearestAsteroidInScanRange(map, station)
   const slots = assignFreeSlots(station, [LIFE_SUPPORT, RADIATORS, REFINERY, TRADE_DOCK])
 
-  async function mineOnce(): Promise<void> {
+  /** A few trips empty an asteroid, which then leaves the map, so each trip looks for one again. */
+  async function sendRig(): Promise<void> {
+    const map = await api.map()
+    const asteroid = nearestAsteroidInScanRange(map, station)
     const panel = await mapScreen.selectAsteroid(asteroid, station, map.world_bounds, map.scan_area)
+    if (!asteroid.is_scanned) {
+      await panel.getByRole('button', { name: 'Scan', exact: true }).click()
+      await expect(panel.getByText('Scan completed')).toBeVisible()
+    }
     await panel.getByRole('button', { name: 'Deploy mining rig' }).click()
     await expect(panel.getByText('Mining rig deployed')).toBeVisible()
+  }
+
+  async function mineOnce(): Promise<void> {
+    await sendRig()
     await api.advanceClockUntil(
       'the rig is home',
       async () => (await api.station()).active_mining_operations.length === 0,
@@ -86,13 +95,7 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
     )
   }
 
-  await test.step('scan the nearest asteroid and send a rig from the map', async () => {
-    const panel = await mapScreen.selectAsteroid(asteroid, station, map.world_bounds, map.scan_area)
-    await panel.getByRole('button', { name: 'Scan', exact: true }).click()
-    await expect(panel.getByText('Scan completed')).toBeVisible()
-    await panel.getByRole('button', { name: 'Deploy mining rig' }).click()
-    await expect(panel.getByText('Mining rig deployed')).toBeVisible()
-  })
+  await test.step('scan the nearest asteroid and send a rig from the map', sendRig)
 
   await test.step('build life support and the radiators while the rig flies', async () => {
     await stationScreen.open()
