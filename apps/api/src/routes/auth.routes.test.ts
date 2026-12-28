@@ -4,8 +4,10 @@ import {
   type AuthenticatedSessionResponse,
   type SessionBootstrapResponse,
 } from '@beltwork/contracts'
+import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { defaultCommanderPortrait } from '../profile/portrait.js'
+import { db } from '../db/client.js'
+import { players } from '../db/schema.js'
 import { buildTestServer } from '../test/testServer.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
@@ -218,7 +220,7 @@ describe('auth routes', () => {
   )
 
   it.runIf(process.env.RUN_DB_TESTS === '1')(
-    'gives a new guest the portrait of its id, and keeps the portrait the player picks',
+    'stores a random portrait for a new guest, and keeps the portrait the player picks',
     async () => {
       await clearTestDatabase()
       const app = buildTestServer({ checkReadiness: async () => {} })
@@ -226,7 +228,11 @@ describe('auth routes', () => {
       const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
       const cookie = getSessionCookiePair(started.headers['set-cookie'])
       const { profile } = started.json<AuthenticatedSessionResponse>()
-      expect(profile.portrait).toBe(defaultCommanderPortrait(profile.id))
+      const [stored] = await db
+        .select({ portrait: players.portrait })
+        .from(players)
+        .where(eq(players.id, profile.id))
+      expect(stored?.portrait).toBe(profile.portrait)
 
       const picked = (profile.portrait % COMMANDER_PORTRAIT_COUNT) + 1
       const saved = await app.inject({

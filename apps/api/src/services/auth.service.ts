@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { playerIdentities, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { isConnectionRecorded, recordPlayerConnection } from '../infra/player-connections.js'
-import { commanderPortrait } from '../profile/portrait.js'
+import { commanderPortrait, randomCommanderPortrait } from '../profile/portrait.js'
 import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
 import { isUniqueViolation, throwOnUniqueViolation } from '../utils/postgres-errors.js'
@@ -170,6 +170,7 @@ export async function createGuestPlayer(services: AppServices) {
     .values({
       displayName: buildGuestDisplayName(),
       authType: 'guest',
+      portrait: randomCommanderPortrait(),
     })
     .returning({
       id: players.id,
@@ -235,6 +236,7 @@ export async function resolvePlayerForGoogleSignIn(
           displayName: claims.name,
           email: claims.email,
           authType: 'google',
+          portrait: randomCommanderPortrait(),
         })
         .returning({
           id: players.id,
