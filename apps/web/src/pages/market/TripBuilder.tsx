@@ -43,7 +43,8 @@ type TripBuilderProps = {
   hub: MarketHub
   /** The builder is closed without one. */
   tradeDock: MarketTradeDock | null
-  trips: readonly MarketTrip[]
+  /** `null` while they load. */
+  trips: readonly MarketTrip[] | null
   wallet: Wallet | null
   /** By resource id. */
   heldUnits: ReadonlyMap<string, number>
@@ -112,8 +113,8 @@ export function TripBuilder({
     )
   }
 
-  const freightersAway = activeTripCount(trips)
-  const hasFreeFreighter = freightersAway < tradeDock.maxActiveFreighters
+  const freightersAway = trips === null ? null : activeTripCount(trips)
+  const hasFreeFreighter = freightersAway !== null && freightersAway < tradeDock.maxActiveFreighters
 
   async function handleReview() {
     dispatch({ type: 'quoteStarted' })
@@ -290,8 +291,8 @@ export function TripBuilder({
   return (
     <section aria-label="Trip builder" className="grid gap-3 text-sm">
       <p className="text-xs text-slate-300">
-        Freighters away: {freightersAway} of {tradeDock.maxActiveFreighters}. Commission on sales:{' '}
-        {formatRate(tradeDock.commissionRate)}.
+        Freighters away: {freightersAway ?? '...'} of {tradeDock.maxActiveFreighters}. Commission on
+        sales: {formatRate(tradeDock.commissionRate)}.
         {wallet === null ? '' : ` Wallet: ${formatCredits(wallet.balanceCredits)}.`}
       </p>
       {state.lines.length === 0 ? (
@@ -411,7 +412,7 @@ export function TripBuilder({
           A sale would pay nothing once the commission is taken. Sell more or elsewhere.
         </p>
       ) : null}
-      {!hasFreeFreighter ? (
+      {freightersAway !== null && !hasFreeFreighter ? (
         <p className="text-xs text-amber-200">Every freighter is away.</p>
       ) : null}
 

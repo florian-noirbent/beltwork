@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Plugin } from 'vite'
@@ -108,56 +109,72 @@ async function writeOptimizedImages(
   return { written, skipped }
 }
 
-const ICON_MANIFEST_MODULE = 'virtual:beltwork-icons'
-const RESOLVED_ICON_MANIFEST_MODULE = `\0${ICON_MANIFEST_MODULE}`
+const MANIFEST_MODULE = 'virtual:beltwork-images'
+const RESOLVED_MANIFEST_MODULE = `\0${MANIFEST_MODULE}`
 
-/** Lists the icons whose source is a real PNG, so the client only asks for images that exist. */
-async function listAvailableIcons(publicDirectory: string): Promise<string[]> {
-  const iconRoot = path.join(publicDirectory, SOURCE_ROOT, 'icons')
-  let relatives: string[]
+async function isPng(file: string): Promise<boolean> {
+  const handle = await open(file, 'r')
   try {
-    relatives = await listPngs(iconRoot)
-  } catch {
-    return []
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(4), 0, 4, 0)
+    return bytesRead === 4 && buffer.equals(PNG_SIGNATURE)
+  } finally {
+    await handle.close()
   }
-  const available: string[] = []
-  for (const relative of relatives) {
-    const handle = await open(path.join(iconRoot, relative), 'r')
-    try {
-      const { buffer, bytesRead } = await handle.read(Buffer.alloc(4), 0, 4, 0)
-      if (bytesRead === 4 && buffer.equals(PNG_SIGNATURE)) {
-        available.push(relative.replace(/\.png$/i, ''))
-      }
-    } finally {
-      await handle.close()
-    }
-  }
-  return available.sort()
 }
 
 /**
- * Also serves the list of icons that exist as the module `virtual:beltwork-icons`. Under Vitest the
- * list is empty, so tests see the base icons whatever art the checkout holds.
+ * The images whose source is a real PNG, so the client only asks for images that exist, each with
+ * the hash of its copy.
+ */
+async function listImageVersions(publicDirectory: string): Promise<Record<string, string>> {
+  const sourceRoot = path.join(publicDirectory, SOURCE_ROOT)
+  const versions: Record<string, string> = {}
+  for (const relative of (await listPngs(sourceRoot)).sort()) {
+    if (await isPng(path.join(sourceRoot, relative))) {
+      const name = relative.replace(/\.png$/i, '')
+      const copy = await readFile(path.join(publicDirectory, OUTPUT_ROOT, `${name}.webp`))
+      versions[name] = createHash('sha256').update(copy).digest('hex').slice(0, 10)
+    }
+  }
+  return versions
+}
+
+/** Adds the version to the images a stylesheet names, as `getImagePath` does in the client. */
+export function addImageVersions(css: string, versions: Readonly<Record<string, string>>): string {
+  return css.replace(/\/img\/([\w/-]+)\.webp(?!\?)/g, (url, name: string) =>
+    versions[name] === undefined ? url : `${url}?v=${versions[name]}`,
+  )
+}
+
+/**
+ * Also serves the images that exist and their versions as the module `virtual:beltwork-images`, and
+ * adds the versions to the stylesheets. Under Vitest the module is empty, so tests see the base
+ * icons whatever art the checkout holds.
  */
 export function optimizedImagesPlugin(): Plugin {
   let publicDirectory = ''
   let outputDirectory = ''
+  let versions: Record<string, string> = {}
   return {
     name: 'beltwork:optimized-images',
+    // Before Vite resolves the addresses of the stylesheets.
+    enforce: 'pre',
     configResolved(config) {
       publicDirectory = config.publicDir
       outputDirectory = path.resolve(config.root, config.build.outDir)
     },
     resolveId(id) {
-      return id === ICON_MANIFEST_MODULE ? RESOLVED_ICON_MANIFEST_MODULE : undefined
+      return id === MANIFEST_MODULE ? RESOLVED_MANIFEST_MODULE : undefined
     },
-    async load(id) {
-      if (id !== RESOLVED_ICON_MANIFEST_MODULE) {
-        return undefined
-      }
-      const icons =
-        process.env.VITEST || !publicDirectory ? [] : await listAvailableIcons(publicDirectory)
-      return `export const availableIcons = ${JSON.stringify(icons)}\n`
+    load(id) {
+      return id === RESOLVED_MANIFEST_MODULE
+        ? `export const imageVersions = ${JSON.stringify(versions)}\n`
+        : undefined
+    },
+    transform(code, id) {
+      return id.endsWith('.css') && code.includes(`/${OUTPUT_ROOT}/`)
+        ? { code: addImageVersions(code, versions), map: null }
+        : undefined
     },
     async closeBundle() {
       if (process.env.VITEST || !publicDirectory || !outputDirectory) {
@@ -182,6 +199,7 @@ export function optimizedImagesPlugin(): Plugin {
         info: (message) => this.info(message),
         warn: (message) => this.warn(message),
       })
+      versions = await listImageVersions(publicDirectory)
     },
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { buildingLevelIcon } from '../../features/catalog/catalog'
 import { useCatalog } from '../../features/catalog/useCatalog'
@@ -27,6 +27,7 @@ import {
   stationSlotLayout,
   type StationImageSize,
 } from './slotLayout'
+import { sharedImages } from '../render/loadImage'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from '../render/useCanvasCamera'
 import { useCanvasWheel } from '../render/useCanvasWheel'
 import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from '../styles'
@@ -81,7 +82,6 @@ export function StationHomePage() {
   const trips = useStationTrips()
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
   const didDragRef = useRef(false)
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
@@ -98,6 +98,7 @@ export function StationHomePage() {
     clampOffset: clampToStationImage,
   })
   const [imageVersion, setImageVersion] = useState(0)
+  const redraw = useCallback(() => setImageVersion((version) => version + 1), [])
   const [isDragging, setIsDragging] = useState(false)
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null)
   const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null)
@@ -215,10 +216,8 @@ export function StationHomePage() {
         nowMs: Date.now(),
       },
       {
-        cache: imageCacheRef.current,
-        onImageReady: () => {
-          setImageVersion((previous) => previous + 1)
-        },
+        cache: sharedImages,
+        onImageReady: redraw,
       },
     )
   }, [
@@ -231,6 +230,7 @@ export function StationHomePage() {
     selectedSlotIndex,
     stationEntities,
     constructionProgressFrame,
+    redraw,
   ])
 
   function toWorldCoordinates(clientX: number, clientY: number) {

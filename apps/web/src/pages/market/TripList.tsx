@@ -5,10 +5,11 @@ import { useNowMs } from '../../hooks/useNowMs'
 import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
 import { formatUnits } from './marketFormat'
 import { CYCLER_NAME, tripCountdownText, tripLineVerb } from './marketPresentation'
-import { EmptyState } from '../../components/feedback/StateMessages'
+import { EmptyState, LoadingState } from '../../components/feedback/StateMessages'
 
 type TripListProps = {
-  trips: readonly MarketTrip[]
+  /** `null` while they load. */
+  trips: readonly MarketTrip[] | null
   hubs: readonly MarketHub[]
 }
 
@@ -17,7 +18,7 @@ const COUNTDOWN_TICK_MS = 1_000
 /** Newest first. Delivery trips are listed too, because each one takes a freighter. */
 export function TripList({ trips, hubs }: TripListProps) {
   const { resources } = useCatalog()
-  const hasActiveTrip = trips.some((trip) => trip.phase !== 'completed')
+  const hasActiveTrip = (trips ?? []).some((trip) => trip.phase !== 'completed')
   const nowMs = useNowMs(hasActiveTrip, COUNTDOWN_TICK_MS)
   const destinationName = (trip: MarketTrip) =>
     trip.destination === 'cycler'
@@ -27,7 +28,9 @@ export function TripList({ trips, hubs }: TripListProps) {
   return (
     <section aria-label="Trips" className={stationSectionWrapperClassName}>
       <h2 className={stationSectionTitleClassName}>Trips</h2>
-      {trips.length === 0 ? (
+      {trips === null ? (
+        <LoadingState>Loading the trips...</LoadingState>
+      ) : trips.length === 0 ? (
         <EmptyState>No trip yet.</EmptyState>
       ) : (
         <ul className="grid gap-2">

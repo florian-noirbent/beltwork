@@ -333,7 +333,7 @@ Files:
   `cyclers/cycler_mars.png` or `cycler_moon.png`), as the Aldrin Cycler (`aldrin_cycler.png`, roadmap
   item `P7-11`) while that ship is not generated, and as an amber disk while no image loads.
   Several entities have more than one image, and the helpers pick among the images that exist,
-  from the list `build/optimizedImages.ts` serves as the module `virtual:beltwork-icons` (empty
+  from the list `build/optimizedImages.ts` serves as the module `virtual:beltwork-images` (empty
   under Vitest): a built building shows the look of the highest stage at or below its level
   (`getBuildingIcon`, `<icon>_lv<level>`, the `icon_level_visuals` of `buildings.json`), drawn
   at a scale that grows with the level its look starts at (`buildingIconScale`, from 0.5 for the
@@ -535,13 +535,15 @@ Files:
 
 - `marketModels.ts`: the view models of the page (`MarketHub`, `MarketCommodity`,
   `MarketTradeDock`, `MarketTrip`, `MarketSnapshot`) and their mapping from `GET /v1/hubs` and
-  `GET /v1/trade/trips`; the snapshot holds the `Wallet` of `features/wallet` (section 7.7). A
+  `GET /v1/trade/trips`; the snapshot holds the `Wallet` of `features/wallet` (section 7.7), and
+  its trips are `null` while they load. A
   `MarketTrip` goes to a hub (`hubId`) or to the cycler (`destination: 'cycler'`, `hubId: null`,
   and the `meetingPoint` fixed at commit, where the map draws its freighter going).
   A commodity keeps its pricing
   parameters in the shape of the domain's hub pricing (`HubCommodityParameters`).
 - `api.ts`: the calls through `callRoute` (section 7.4). `fetchMarketSnapshot()` loads the hubs
-  with the Trade Dock, the trips and the wallet (`fetchWallet` of `features/wallet`) in parallel;
+  with the Trade Dock, the trips and the wallet (`fetchWallet` of `features/wallet`) in parallel,
+  and shows the hubs as soon as they arrive, since the trips settle the station first;
   a player without a station has no trip (`404 station_not_found`) and one created before the
   ledger no wallet (`404 wallet_not_found`). `fetchPriceHistory`, `requestQuote` and `commitTrip` call the price
   history, the quote and the commit; `commitTrip` sends the idempotency key of the confirmation.
@@ -550,7 +552,9 @@ Files:
   polls nor follows the live update stream (ADR-0014, section 6). Hub volumes are large, so a price
   moves slowly, and the review of a trip prices it again on the server. `refresh()` loads at once;
   the market page calls it when the player presses `New trip` after a sent trip, and the error
-  states call it to retry.
+  states call it to retry. `MarketCacheProvider`, in the authenticated shell, keeps the last
+  snapshot between two visits: a page shows it at once (`isFromCache`) until its own load ends. The
+  sell shortcut waits for that load, because it fills its line only once.
 - `tripEstimate.ts`: the live estimate of the trip builder. `estimateTrip` prices the filled lines
   with `quoteTrip` of `@beltwork/domain` on the stocks and parameters of the last snapshot, the
   same function the quote route calls, so the estimate needs no request per keystroke. It returns
@@ -867,7 +871,10 @@ visible, and sends nothing while it is hidden (Page Visibility API); when the pa
 again it loads at once. A period of `null` loads once, for data that does not change: becoming
 visible again does not load it a second time. A failed poll keeps the last snapshot and marks it
 stale (`isStale`); a first load that fails gives the `error` status. An answer older than the last
-load started is dropped. `refresh()` loads at once and restarts the interval.
+load started is dropped. `refresh()` loads at once and restarts the interval. `load` may show a
+first part of its answer (`showPartial`), which goes away if the rest fails, and an optional
+`SnapshotCache` gives the feed the snapshot of its last mount to start with. The market feed uses
+both.
 
 `useLiveFeed(load, pollMs)` (`hooks/useLiveFeed.ts`) is `usePollingFeed` with the live
 update stream (section 7.11): while the stream is `open` it passes a period of `null`, so the
@@ -1053,11 +1060,14 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   its target and the 24-hour change. A commodity the hub does not buy, or whose stock is full, is
   marked as not bought and cannot be added as a sale; one whose stock is empty is marked as not
   sold and cannot be added as a purchase (`marketPresentation.ts`)
-- `PriceChart`: the spot price of one commodity over 24 hours, 7 days or 30 days, drawn on a
-  canvas (`priceChartCanvas.ts`) as the step function of `GET /v1/hubs/:hubId/commodities/:resource/history`.
-  It loads the history again when the feed shows a new spot price. The canvas has the role `img`,
-  and its accessible name says the first, last, lowest and highest price of the range
-  (`chartSummary`)
+- `PriceChart`: the spot price of the chosen commodity over 24 hours, 7 days or 30 days, from
+  `GET /v1/hubs/:hubId/commodities/:resource/history`, as a step line or as candles. The player
+  points at it to read a price, drags it and zooms. `priceSeries.ts` cuts the history into buckets
+  of equal length, and `priceChartView.ts` draws them with TradingView's Lightweight Charts
+  (Apache-2.0, whose licence asks for the link to TradingView under the chart). That module loads
+  after the page, in a chunk of its own. The history loads again when the feed shows a new spot
+  price. The chart has the role `img`, and its accessible name says the first, last, lowest and
+  highest price of the range (`chartSummary`)
 - `TripBuilder`: sale and purchase lines, a cargo bar per leg against the freighter's
   `cargo_units`, the live estimate with the commission, the arrival and return times of a trip
   that leaves now, and the price tolerance; then the quote to confirm with the limit of each line,
@@ -1637,6 +1647,13 @@ Aldrin Cycler of the landing page, 640
 for the station's elements, 2048 for its platform, 1920 for page art). The client loads only those copies (`features/station/iconPaths.ts`); the
 1024 pixel PNGs stay in Git LFS as the sources. A copy is written again only when its source is
 newer, and a source that is not a PNG (an LFS pointer) is skipped with a warning.
+
+Images are downloaded once. `getImagePath` (`features/assets/imagePath.ts`) adds the hash of the
+file to the address of each image, from the list the plugin serves, and the plugin does the same in
+the stylesheets, so the browser keeps an image until a release changes it (`apps/web/nginx.conf`).
+Always build an address with `getImagePath`. The canvases also share their loaded images for the
+life of the tab (`sharedImages` of `pages/render/loadImage.ts`), so the station and the map are
+drawn at once when the player comes back to them.
 
 ## 14. State and Ownership Boundaries
 

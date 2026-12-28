@@ -1,3 +1,4 @@
+import { getImagePath } from '../../features/assets/imagePath'
 import type { ShipKind } from './stationShips'
 
 /**
@@ -6,9 +7,9 @@ import type { ShipKind } from './stationShips'
  * are the PNGs under `public/assets/station`.
  */
 
-const STATION_ART_ROOT = '/img/station'
+const STATION_ART_ROOT = 'station'
 
-export const PLATFORM_PATH = `${STATION_ART_ROOT}/platform.webp`
+export const PLATFORM_PATH = getImagePath(`${STATION_ART_ROOT}/platform`)
 
 export type StationSprite = {
   path: string
@@ -37,7 +38,7 @@ type StationDecoration = StationSprite & {
 
 function sprite(name: string, widthUnits: number, anchorX: number, anchorY: number): StationSprite {
   return {
-    path: `${STATION_ART_ROOT}/${name}.webp`,
+    path: getImagePath(`${STATION_ART_ROOT}/${name}`),
     widthUnits,
     anchor: { x: anchorX, y: anchorY },
   }

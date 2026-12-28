@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AnimatedLayer } from '../../components/canvas/AnimatedLayer'
+import { sharedImages } from '../render/loadImage'
 import { drawStationFxFrame, type StationFxFrame } from './render/stationFx'
 import { createStationSky, drawStationSpace } from './render/stationSpace'
 import { berthVisits, type StationTraffic } from './stationShips'
@@ -26,7 +27,6 @@ type StationFxLayerProps = LayerSize & {
 
 /** Over the scene's canvas. */
 export function StationFxLayer({ width, height, frame, traffic }: StationFxLayerProps) {
-  const [images] = useState(() => new Map<string, HTMLImageElement>())
   return (
     <AnimatedLayer
       width={width}
@@ -41,7 +41,7 @@ export function StationFxLayer({ width, height, frame, traffic }: StationFxLayer
             // The clock stands at 0 under reduced motion: only the ships that stand still show.
             visits: timeMs === 0 ? visits.filter((visit) => visit.state === 'docked') : visits,
           },
-          images,
+          sharedImages,
         )
       }}
     />

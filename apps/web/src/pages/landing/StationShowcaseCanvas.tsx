@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { canvasPixelRatio } from '../../components/canvas/canvasPixelRatio'
+import { sharedImages } from '../render/loadImage'
 import { drawStationScene, type StationCameraState } from '../station/render/stationScene'
 import { StationFxLayer, StationSpaceLayer } from '../station/StationLayers'
 import { showcaseEntities, showcaseTraffic, type ShowcaseStage } from './showcaseStation'
@@ -24,8 +25,8 @@ export function StationShowcaseCanvas({
   isAnimated,
 }: StationShowcaseCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
   const [imageVersion, setImageVersion] = useState(0)
+  const redraw = useCallback(() => setImageVersion((version) => version + 1), [])
   const entities = useMemo(() => showcaseEntities(stage), [stage])
   const traffic = useMemo(() => showcaseTraffic(stage), [stage])
 
@@ -53,11 +54,11 @@ export function StationShowcaseCanvas({
         nowMs: Date.now(),
       },
       {
-        cache: imageCacheRef.current,
-        onImageReady: () => setImageVersion((version) => version + 1),
+        cache: sharedImages,
+        onImageReady: redraw,
       },
     )
-  }, [camera, entities, height, imageVersion, width])
+  }, [camera, entities, height, imageVersion, redraw, width])
 
   return (
     <div aria-hidden="true" className="absolute inset-0 isolate">

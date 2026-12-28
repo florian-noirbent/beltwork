@@ -1,6 +1,6 @@
 import { getAsteroidIconPath } from '../../../features/station/iconPaths'
 import { createStarLayers } from '../../map/render/ambient'
-import { loadImage } from '../../render/loadImage'
+import { loadImage, sharedImages } from '../../render/loadImage'
 
 /**
  * Space behind the station, drawn on its own canvas under the scene. It is decoration, in screen
@@ -89,7 +89,6 @@ export function asteroidAt(asteroid: DriftingAsteroid, timeMs: number) {
 type StationSky = {
   stars: ReturnType<typeof createStarLayers>
   asteroids: DriftingAsteroid[]
-  images: Map<string, HTMLImageElement>
   /** Asteroids with their haze painted in, once their image is loaded. */
   sprites: Map<string, HTMLCanvasElement>
 }
@@ -98,7 +97,6 @@ export function createStationSky(): StationSky {
   return {
     stars: createStarLayers(11),
     asteroids: createDriftingAsteroids(),
-    images: new Map(),
     sprites: new Map(),
   }
 }
@@ -109,7 +107,7 @@ function asteroidSprite(sky: StationSky, asteroid: DriftingAsteroid): HTMLCanvas
   if (existing) {
     return existing
   }
-  const image = loadImage(asteroid.path, sky.images, () => {})
+  const image = loadImage(asteroid.path, sharedImages)
   if (!image.complete || image.naturalWidth <= 0) {
     return null
   }

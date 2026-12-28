@@ -55,7 +55,7 @@ function TradeDockFigures() {
         <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
           <dt className="text-slate-300">Away</dt>
           <dd className="m-0">
-            {activeTripCount(trips)} of {tradeDock.maxActiveFreighters}
+            {trips === null ? '...' : activeTripCount(trips)} of {tradeDock.maxActiveFreighters}
           </dd>
           <dt className="text-slate-300">Cargo per leg</dt>
           <dd className="m-0">{formatUnits(tradeDock.cargoUnits)} units</dd>

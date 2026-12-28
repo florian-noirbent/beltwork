@@ -22,6 +22,7 @@ export function buildMarketFeed(overrides: Partial<MarketFeed> = {}): MarketFeed
     status: 'ready',
     snapshot: buildMarketSnapshot(),
     isStale: false,
+    isFromCache: false,
     refresh: vi.fn(),
     ...overrides,
   }

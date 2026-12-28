@@ -1,5 +1,5 @@
 import { apiRoutes } from '@beltwork/contracts'
-import { act, renderHook } from '@testing-library/react'
+import { act, render, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { requestErrorResponse, routeResponse } from '../../test/fixtures/apiResponses'
@@ -7,6 +7,7 @@ import { stubEventSource } from '../../test/fixtures/eventSource'
 import { stubMarketApi } from '../../test/fixtures/marketApi'
 import { buildHubsResponse } from '../../test/fixtures/marketResponses'
 import { LiveUpdatesProvider } from '../liveUpdates/LiveUpdatesProvider'
+import { MarketCacheProvider } from './MarketCacheProvider'
 import { useMarketFeed } from './useMarketFeed'
 
 /** And tells the listeners. */
@@ -152,6 +153,69 @@ describe('useMarketFeed', () => {
 
     expect(result.current.snapshot?.trips).toEqual([])
     expect(result.current.snapshot?.wallet).toBeNull()
+  })
+})
+
+describe('useMarketFeed before its load ends', () => {
+  /** Answers when the test calls `answer`. */
+  function heldTrips() {
+    let answer: (response: Response) => void = () => {}
+    const listTrips = () => new Promise<Response>((resolve) => (answer = resolve))
+    return { listTrips, answer: (response: Response) => answer(response) }
+  }
+
+  it('shows the hubs while the trips still load', async () => {
+    vi.useFakeTimers()
+    const { listTrips, answer } = heldTrips()
+    stubMarketApi({ listTrips })
+    const { result } = renderHook(() => useMarketFeed())
+    await settle()
+
+    expect(result.current.status).toBe('ready')
+    expect(result.current.snapshot?.hubs).toHaveLength(2)
+    expect(result.current.snapshot?.trips).toBeNull()
+
+    answer(routeResponse(apiRoutes.trade.listTrips, 200, { trips: [] }))
+    await settle()
+    expect(result.current.snapshot?.trips).toEqual([])
+  })
+
+  it('fails when the trips fail after the hubs', async () => {
+    vi.useFakeTimers()
+    const { listTrips, answer } = heldTrips()
+    stubMarketApi({ listTrips })
+    const { result } = renderHook(() => useMarketFeed())
+    await settle()
+
+    answer(requestErrorResponse(500, { error: 'internal_error' }))
+    await settle()
+    expect(result.current.status).toBe('error')
+    expect(result.current.snapshot).toBeNull()
+  })
+
+  it('shows the snapshot of the last visit, then the new one', async () => {
+    vi.useFakeTimers()
+    const api = stubMarketApi()
+    const seen: string[] = []
+    function Visit() {
+      const feed = useMarketFeed()
+      seen.push(`${feed.status} ${feed.isFromCache ? 'cached' : 'loaded'}`)
+      return null
+    }
+    const view = (visit: number | null) => (
+      <MarketCacheProvider>{visit === null ? null : <Visit key={visit} />}</MarketCacheProvider>
+    )
+    const { rerender } = render(view(1))
+    await settle()
+    expect(seen[0]).toBe('loading loaded')
+
+    rerender(view(null))
+    seen.length = 0
+    rerender(view(2))
+    expect(seen[0]).toBe('ready cached')
+    await settle()
+    expect(seen.at(-1)).toBe('ready loaded')
+    expect(api.requestsTo('listHubs')).toHaveLength(2)
   })
 })
 
