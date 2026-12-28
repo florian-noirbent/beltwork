@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# Deploys one release on the shared server (docs/deployment.md, "Automated deployment").
+#
+#   deploy.sh <version> < file-with-the-runware-key
+#
+# entrypoint.sh runs it from the tag of the release. It takes the files of that tag, backs the
+# database up, migrates while the old release still serves, replaces the containers, and checks that
+# the game answers. When a step fails, the release that ran before runs again.
+#
+# The secrets of the database, the sessions and the metrics are created here on the first deployment
+# and never leave the server. An empty standard input keeps the Runware key that .env holds.
+set -euo pipefail
+umask 077
+# When the connection drops, a write fails instead of ending the script: `finish` still runs.
+trap '' PIPE
+
+readonly version=${1:?the version to deploy, such as 1.2.3}
+readonly directory=${BELTWORK_DIRECTORY:-$HOME/beltwork}
+readonly source=${BELTWORK_SOURCE:-https://raw.githubusercontent.com/florian-noirbent/beltwork}/v$version/deploy
+readonly domain=beltwork.nofl.uk
+# The address compose.vps.yml publishes the proxy on.
+readonly origin=http://172.20.0.1:8300
+readonly files=(compose.yml compose.vps.yml Caddyfile Caddyfile.vps .env.example)
+readonly backups_kept=7
+# Seconds. A container that ends and restarts all the time would otherwise be waited for forever.
+readonly start_timeout=300
+
+log() { echo "==> $*" || true; }
+fail() {
+  echo "Error: $*" >&2 || true
+  exit 1
+}
+
+# Sets NAME=value in .env: replaces the line of the variable, or adds one.
+set_variable() {
+  NAME=$1 VALUE=$2 awk '
+    index($0, ENVIRON["NAME"] "=") == 1 { if (!done) print ENVIRON["NAME"] "=" ENVIRON["VALUE"]; done = 1; next }
+    { print }
+    END { if (!done) print ENVIRON["NAME"] "=" ENVIRON["VALUE"] }
+  ' .env >.env.new
+  mv .env.new .env
+}
+
+create_env() {
+  cp .env.example .env.first
+  mv .env.first .env
+  set_variable BELTWORK_DOMAIN "$domain"
+  set_variable COMPOSE_FILE compose.yml:compose.vps.yml
+  set_variable COMPOSE_PROFILES bots
+  set_variable POSTGRES_PASSWORD "$(openssl rand -hex 32)"
+  set_variable SESSION_COOKIE_SECRET "$(openssl rand -hex 32)"
+  set_variable METRICS_TOKEN "$(openssl rand -hex 32)"
+}
+
+back_up_database() {
+  local file
+  file=backups/beltwork-$(date -u +%Y%m%dT%H%M%SZ).dump
+  mkdir -p backups
+  docker compose up --detach --wait --wait-timeout "$start_timeout" postgres </dev/null
+  docker compose exec -T postgres pg_dump --username beltwork --format custom beltwork \
+    </dev/null >"$file.partial"
+  mv "$file.partial" "$file"
+
+  # The names sort by date, the oldest first.
+  local dumps=(backups/beltwork-*.dump)
+  local surplus=$((${#dumps[@]} - backups_kept))
+  if ((surplus > 0)); then
+    rm -- "${dumps[@]:0:surplus}"
+  fi
+}
+
+start_stack() {
+  docker compose up --detach --wait --wait-timeout "$start_timeout" --remove-orphans </dev/null || return
+  # Compose does not see that the content of a mounted file changed.
+  if [[ $proxy_files_changed == true ]]; then
+    docker compose up --detach --wait --wait-timeout "$start_timeout" --no-deps --force-recreate proxy </dev/null
+  fi
+}
+
+check_game() {
+  local path
+  for path in / /v1/catalog; do
+    curl --fail --silent --show-error --output /dev/null --max-time 10 \
+      --retry 5 --retry-delay 2 --retry-all-errors "$origin$path" || return
+  done
+}
+
+# Runs on every exit. After a failure, it puts the files of the previous release back, and starts
+# them when the containers may already have been replaced. Its migrations stay: every migration
+# keeps the previous release working.
+finish() {
+  local status=$?
+  trap - EXIT
+  rm -rf .incoming .env.new .env.first
+  if ((status != 0)) && [[ $installed == true && $has_previous == true ]]; then
+    log 'The deployment failed: putting the previous release back.'
+    cp .previous/.env "${files[@]/#/.previous/}" .
+    if [[ $replaced == true ]]; then
+      if start_stack && check_game; then
+        log 'The previous release runs again.'
+      else
+        log 'The previous release did not start either: the game is down.'
+      fi
+    fi
+  fi
+  exit "$status"
+}
+
+cd "$directory"
+exec 9>.deploy.lock
+flock --nonblock 9 || fail 'another deployment is running.'
+
+IFS= read -r runware_key || true
+if [[ -n $runware_key && ! $runware_key =~ ^[A-Za-z0-9_-]+$ ]]; then
+  fail 'the Runware key has characters a key does not have.'
+fi
+
+has_previous=false  # a release was deployed here before
+installed=false     # the files of the new release took the place of the old ones, unproven
+replaced=false      # the containers may have been replaced
+proxy_files_changed=false
+trap finish EXIT
+
+log "Downloading the files of $version"
+rm -rf .incoming
+mkdir .incoming
+for file in "${files[@]}"; do
+  curl --fail --silent --show-error --location --retry 3 --output ".incoming/$file" "$source/$file"
+done
+
+if [[ -f .env ]]; then
+  has_previous=true
+  log 'Backing the database up'
+  back_up_database
+  rm -rf .previous
+  mkdir .previous
+  cp .env "${files[@]}" .previous/
+  for file in Caddyfile Caddyfile.vps; do
+    cmp --silent "$file" ".incoming/$file" || proxy_files_changed=true
+  done
+fi
+
+installed=true
+mv "${files[@]/#/.incoming/}" .
+if [[ $has_previous == false ]]; then
+  log 'First deployment: creating .env and its secrets'
+  create_env
+fi
+set_variable BELTWORK_VERSION "$version"
+if [[ -n $runware_key ]]; then
+  set_variable CHAT_MODERATION_API_KEY "$runware_key"
+fi
+
+log 'Downloading the images'
+docker compose pull --quiet </dev/null
+log 'Migrating the database'
+docker compose run --rm -T bootstrap </dev/null
+log 'Starting the release'
+replaced=true
+start_stack
+check_game
+installed=false # the release runs: nothing below may put the previous one back
+
+# Nothing else removes old images, and the disk is small. A rollback downloads its images again.
+docker image prune --all --force >/dev/null || log 'The old images could not be removed.'
+docker compose ps || true
+log "Beltwork $version runs."
