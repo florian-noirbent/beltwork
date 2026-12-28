@@ -1,0 +1,75 @@
+import { apiRoutes, type StationProfileResponse } from '@beltwork/contracts'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it, vi } from 'vitest'
+import { expectNoAxeViolations } from '../../../test/axe'
+import { fixtureId, requestErrorResponse, routeResponse } from '../../../test/fixtures/apiResponses'
+import { StationPanel } from './StationPanel'
+
+const stationId = fixtureId(1)
+
+function answer(overrides: Partial<StationProfileResponse> = {}): Response {
+  return routeResponse(apiRoutes.map.getStationProfile, 200, {
+    station_id: stationId,
+    display_name: 'Pilot Ada',
+    portrait: 7,
+    standing: { rank: 12, net_worth_credits: 90_000 },
+    is_online: true,
+    last_seen_at: new Date().toISOString(),
+    ...overrides,
+  })
+}
+
+function renderPanel() {
+  return render(
+    <MemoryRouter>
+      <StationPanel station={{ id: stationId, name: 'Pilot Ada', x: 140, y: -25, tier: 1 }} />
+    </MemoryRouter>,
+  )
+}
+
+describe('StationPanel', () => {
+  it("shows the commander's portrait, rank, net worth and presence, and links to the board", async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(answer())
+    const { container } = renderPanel()
+
+    expect(screen.getByRole('heading', { name: 'Pilot Ada' })).toBeInTheDocument()
+    expect(await screen.findByText('Online')).toBeInTheDocument()
+    expect(screen.getByText('#12')).toBeInTheDocument()
+    expect(screen.getByText('90,000 cr')).toBeInTheDocument()
+    expect(container.querySelector('img')?.getAttribute('src')).toMatch(/0?7\./)
+    expect(screen.getByRole('link', { name: 'View on leaderboard' })).toHaveAttribute(
+      'href',
+      `/leaderboard?station=${stationId}`,
+    )
+    await expectNoAxeViolations(container)
+  })
+
+  it('shows when a player who is away was last online', async () => {
+    const lastSeenAt = new Date(Date.now() - 3 * 3_600_000 - 60_000).toISOString()
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      answer({ is_online: false, last_seen_at: lastSeenAt }),
+    )
+    renderPanel()
+
+    expect(await screen.findByText('Last online 3 h ago')).toBeInTheDocument()
+  })
+
+  it('has no leaderboard link for a player who is not on the board', async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(answer({ standing: null }))
+    renderPanel()
+
+    expect(await screen.findByText('Not on the leaderboard yet')).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('loads the commander again after a failure', async () => {
+    vi.spyOn(window, 'fetch')
+      .mockResolvedValueOnce(requestErrorResponse(500, { error: 'internal_error' }))
+      .mockResolvedValueOnce(answer())
+    renderPanel()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Online')).toBeInTheDocument()
+  })
+})

@@ -286,7 +286,11 @@ describe('Login page', () => {
     expect(screen.getByRole('link', { name: /journal/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /map/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /market/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /^account settings$/i })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /account settings/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^commander profile/i })).toHaveAttribute(
+      'href',
+      '/account',
+    )
     expect(screen.getByRole('link', { name: /^commander profile: /i })).toHaveAttribute(
       'href',
       '/account',
@@ -430,15 +434,26 @@ describe('Login page', () => {
     expect(await screen.findByRole('heading', { name: /account settings/i })).toBeInTheDocument()
   })
 
-  it('shows the credits in the shell header, and the ledger on the account page', async () => {
+  it('opens the wallet ledger in a side panel from the credits of the shell header', async () => {
     sessionExists = true
     renderAppAt('/account')
 
     const credits = await screen.findByRole('region', { name: 'Credits' })
     expect(await within(credits).findByText('4,250 cr')).toBeInTheDocument()
     expect(credits).toHaveTextContent('In transit 120 cr')
-    expect(within(credits).queryByRole('link')).not.toBeInTheDocument()
-    expect(await screen.findByText('Starting grant')).toBeInTheDocument()
+    expect(screen.queryByText('Starting grant')).not.toBeInTheDocument()
+
+    const opener = within(credits).getByRole('button', { name: /^credits/i })
+    opener.focus()
+    fireEvent.click(opener)
+
+    const panel = screen.getByRole('dialog', { name: 'Wallet' })
+    expect(credits).not.toContainElement(panel)
+    expect(await within(panel).findByText('Starting grant')).toBeInTheDocument()
+
+    // A link of the menu, which stays beside the panel on a wide screen, closes it.
+    fireEvent.click(screen.getByRole('link', { name: 'Journal', hidden: true }))
+    expect(screen.queryByRole('dialog', { name: 'Wallet' })).not.toBeInTheDocument()
   })
 
   it('redirects map to login without session', async () => {

@@ -37,7 +37,7 @@ function renderWithStationContext(snapshotRefreshRevision: number) {
         value={buildStationContextValue({ snapshotRefreshRevision: revision })}
       >
         <WalletProvider>
-          <WalletBalance />
+          <WalletBalance onOpenLedger={() => {}} />
           <RefreshButton />
         </WalletProvider>
       </StationContext.Provider>
@@ -151,7 +151,7 @@ describe('WalletProvider', () => {
       <MemoryRouter>
         <StationProvider>
           <WalletProvider>
-            <WalletBalance />
+            <WalletBalance onOpenLedger={() => {}} />
           </WalletProvider>
         </StationProvider>
       </MemoryRouter>,

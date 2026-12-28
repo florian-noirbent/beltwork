@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { buildingLevelIcon } from '../../features/catalog/catalog'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { apiErrorCodeOf } from '../../api/errors'
+import { STATION_BUILDING_PARAM } from '../../features/station/stationLinks'
 import { useStation } from '../../features/station/useStation'
 import { CanvasElementList } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
@@ -98,7 +99,7 @@ export function StationHomePage() {
   })
   const [imageVersion, setImageVersion] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
-  const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null)
+  const [chosenSlotIndex, setChosenSlotIndex] = useState<number | null>(null)
   const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null)
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -132,6 +133,27 @@ export function StationHomePage() {
       }
     })
   }, [buildings, catalog])
+
+  // A link to the page may name a building type (`stationBuildingPath`): its slot is selected, or
+  // the first empty one while the station has no such building. The next selection drops the link.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const linkedType = stationStatus === null ? null : searchParams.get(STATION_BUILDING_PARAM)
+  const linkedBuildingSlot = stationEntities.find(
+    (entity) => entity.kind === 'building_slot' && entity.building.type === linkedType,
+  )
+  const linkedSlot =
+    linkedType === null
+      ? undefined
+      : (linkedBuildingSlot ?? stationEntities.find((entity) => entity.kind === 'empty_slot'))
+  const selectedSlotIndex = linkedSlot?.slot.slotIndex ?? chosenSlotIndex
+  const missingBuildingType = linkedBuildingSlot === undefined ? linkedType : null
+
+  function setSelectedSlotIndex(slotIndex: number | null) {
+    setChosenSlotIndex(slotIndex)
+    if (searchParams.has(STATION_BUILDING_PARAM)) {
+      setSearchParams({}, { replace: true })
+    }
+  }
 
   const selectedEntity = useMemo(() => {
     if (selectedSlotIndex === null) {
@@ -533,6 +555,7 @@ export function StationHomePage() {
             inventory,
             buildings,
             buildableBuildings,
+            missingBuildingType,
             miningRigCapacity,
             activeMiningOperations,
             stationStatus,

@@ -2,16 +2,13 @@ import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useWallet } from '../../features/wallet/useWallet'
 import { useWalletEntries } from '../../features/wallet/useWalletEntries'
 import { ledgerEntryKindLabel, walletAccountLabel } from '../../features/wallet/walletModels'
-import {
-  stationButtonClassName,
-  stationSectionTitleClassName,
-  stationSectionWrapperClassName,
-} from '../styles'
+import { stationButtonClassName } from '../../pages/styles'
+import { EmptyState, ErrorState, LoadingState } from '../feedback/StateMessages'
+import { SidePanelTitle } from '../SidePanel'
 import { formatEntryTime, formatSignedCredits } from './ledgerFormat'
-import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 
 /**
- * The list loads its first page again when the balances change, so an entry written by a
+ * The content of the side panel that the credits of the shell header open. The list loads its first page again when the balances change, so an entry written by a
  * freighter's arrival shows at the top.
  */
 export function WalletLedger() {
@@ -21,8 +18,8 @@ export function WalletLedger() {
   const ledger = useWalletEntries(balancesKey)
 
   return (
-    <section aria-label="Wallet" className={stationSectionWrapperClassName}>
-      <h2 className={stationSectionTitleClassName}>Wallet</h2>
+    <section aria-label="Wallet" className="grid gap-3">
+      <SidePanelTitle>Wallet</SidePanelTitle>
       <p className="text-sm text-slate-300">
         Credits pay for trades at the hubs. Credits from a sale wait in transit until the freighter
         reaches the hub, then move to your wallet.
@@ -35,7 +32,7 @@ export function WalletLedger() {
           <dd className="m-0 font-medium">{formatCredits(wallet.inTransitCredits)}</dd>
         </dl>
       )}
-      <h3 className="mt-2 text-sm text-sky-100">Ledger</h3>
+      <h4 className="m-0 text-sm text-sky-100">Ledger</h4>
       <LedgerBody ledger={ledger} />
     </section>
   )

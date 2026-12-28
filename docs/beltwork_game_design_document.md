@@ -243,7 +243,7 @@ Trading hubs are NPC trading posts on the map, run by Mars or the Moon. Each hub
 
 ### 7.3 Currency Faucets and Sinks
 
-Credits enter the game through a small starting grant, sales to hubs and planetary contracts. Because hub stock does not drift, sales to a hub can only pay out a bounded total, so planetary contracts are the ongoing faucet.
+Credits enter the game through sales to hubs and planetary contracts. A new player starts with none (the config can set a starting grant). Because hub stock does not drift, sales to a hub can only pay out a bounded total, so planetary contracts are the ongoing faucet.
 
 Credits leave the game through:
 

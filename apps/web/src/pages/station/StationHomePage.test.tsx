@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -11,7 +11,7 @@ import { StationHomePage } from './StationHomePage'
 import { getFittingView, stationImageSize, stationSlotLayout } from './slotLayout'
 import { PLATFORM_PATH } from './stationArt'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
-import { buildBuildableBuildingRow } from '../../test/fixtures/stationRows'
+import { buildBuildableBuildingRow, buildStationStatusRow } from '../../test/fixtures/stationRows'
 import { ApiRequestError } from '../../api/errors'
 import { apiRoutes } from '@beltwork/contracts'
 
@@ -61,9 +61,9 @@ function buildBaseState(overrides: Partial<StationContextValue> = {}) {
   })
 }
 
-function renderWithState(state: StationContextValue) {
+function renderWithState(state: StationContextValue, path = '/station') {
   return render(
-    <MemoryRouter initialEntries={['/station']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="/station"
@@ -697,5 +697,31 @@ describe('StationHomePage camera', () => {
     const drawsAfterUpgrade = countCanvasDraws()
     advanceFourTicks()
     expect(countCanvasDraws()).toBe(drawsAfterUpgrade)
+  })
+
+  it('opens the building that the address names, until the player closes it', () => {
+    const state = buildBaseState({
+      buildings: [
+        { ...buildConstructingStorage(), id: 'building-2', type: 'fusion_reactor', slotIndex: 1 },
+        { ...buildConstructingStorage(), slotIndex: 2 },
+      ],
+      stationStatus: buildStationStatusRow(),
+    })
+    renderWithState(state, '/station?building=storage')
+
+    fireEvent.keyDown(screen.getByRole('dialog', { name: /^Storage/ }), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('opens an empty slot, with the building first, when the station has none of the kind', () => {
+    renderWithState(
+      buildBaseState({ buildings: [], stationStatus: buildStationStatusRow() }),
+      '/station?building=storage',
+    )
+
+    const panel = screen.getByRole('dialog')
+    expect(panel).toHaveTextContent('Your station has no Storage yet.')
+    const [first] = within(panel).getAllByRole('listitem')
+    expect(first).toHaveTextContent('Storage')
   })
 })

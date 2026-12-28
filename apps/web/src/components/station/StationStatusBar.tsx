@@ -1,4 +1,6 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { stationBuildingPath } from '../../features/station/stationLinks'
 import type { StationStatusRow } from '../../types/app'
 import { UiIcon, type UiIconName } from '../icons/UiIcon'
 import {
@@ -29,6 +31,12 @@ const gaugeIcons: Record<StationGauge['name'], UiIconName> = {
   Storage: 'storage',
 }
 
+const gaugeTargets: Record<StationGauge['name'], { buildingType: string; label: string }> = {
+  Power: { buildingType: 'fusion_reactor', label: 'Open the fusion reactor' },
+  Heat: { buildingType: 'radiators', label: 'Open the radiators' },
+  Storage: { buildingType: 'storage', label: 'Open the storage' },
+}
+
 type StationStatusBarProps = {
   status: StationStatusRow | null
 }
@@ -44,15 +52,15 @@ export function StationStatusBar({ status }: StationStatusBarProps) {
       aria-label="Station constraints"
       className="grid w-full grid-cols-3 gap-x-3 gap-y-1 text-xs text-slate-200 min-[35rem]:w-auto min-[35rem]:flex-1 lg:gap-x-6"
     >
-      {stationGauges(status).map((gauge) =>
-        gauge.name === 'Heat' ? (
-          <FactorySpeedTooltip key={gauge.name} status={status}>
-            <StatusGauge gauge={gauge} />
-          </FactorySpeedTooltip>
-        ) : (
-          <StatusGauge key={gauge.name} gauge={gauge} />
-        ),
-      )}
+      {stationGauges(status).map((gauge) => (
+        <GaugeLink
+          key={gauge.name}
+          target={gaugeTargets[gauge.name]}
+          note={gauge.name === 'Heat' ? <FactorySpeedNote status={status} /> : null}
+        >
+          <StatusGauge gauge={gauge} />
+        </GaugeLink>
+      ))}
       {status.lifeSupportDry ? (
         <p role="alert" className="col-span-full m-0 text-rose-200">
           Life support is dry: bring water.
@@ -68,66 +76,54 @@ export function StationStatusBar({ status }: StationStatusBarProps) {
 }
 
 /**
- * Shows the speed of the factories in a tooltip under the heat gauge: on a tap, and also under a
- * mouse or with the keyboard focus. While the factories are slowed, whatever the reason, a dot marks
- * the gauge. The button lies over the gauge and not around it, since a button hides the roles of its
- * content from assistive technology.
+ * Opens the panel of the building that the gauge is about, from any page. The link lies over the
+ * gauge and not around it, so the gauge keeps its own role and value for assistive technology.
  */
-function FactorySpeedTooltip({
-  status,
+function GaugeLink({
+  target,
+  note,
   children,
 }: {
-  status: StationStatusRow
+  target: { buildingType: string; label: string }
+  /** Drawn over the gauge. */
+  note: ReactNode
   children: ReactNode
 }) {
-  const [isOpen, setIsOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const tooltipId = useId()
-  const isSlowed = status.slowdownReason !== null
-
-  // Not `onBlur`: Safari on a phone does not focus a button that is tapped.
-  useEffect(() => {
-    if (!isOpen) {
-      return
-    }
-    function closeOutside(event: PointerEvent) {
-      if (!(event.target instanceof Node && containerRef.current?.contains(event.target))) {
-        setIsOpen(false)
-      }
-    }
-    document.addEventListener('pointerdown', closeOutside)
-    return () => document.removeEventListener('pointerdown', closeOutside)
-  }, [isOpen])
-
   return (
-    <div ref={containerRef} className="group relative min-w-0">
+    <div className="group relative min-w-0">
       {children}
+      <Link
+        to={stationBuildingPath(target.buildingType)}
+        aria-label={target.label}
+        className="absolute -inset-x-1 -inset-y-2 rounded-lg transition-colors hover:bg-slate-400/10"
+      />
+      {note}
+    </div>
+  )
+}
+
+/**
+ * The speed of the factories, in a tooltip under a mouse or with the keyboard focus: the radiators'
+ * panel, which a tap opens, says it too. While the factories are slowed, whatever the reason, a dot
+ * marks the gauge.
+ */
+function FactorySpeedNote({ status }: { status: StationStatusRow }) {
+  const isSlowed = status.slowdownReason !== null
+  return (
+    <>
       {isSlowed ? (
         <span
           aria-hidden="true"
-          className="absolute -top-0.5 left-2.5 size-1.5 animate-breathe rounded-full bg-amber-300"
+          className="pointer-events-none absolute -top-0.5 left-2.5 size-1.5 animate-breathe rounded-full bg-amber-300"
         />
       ) : null}
-      <button
-        type="button"
-        aria-label="Factory speed"
-        aria-describedby={tooltipId}
-        onClick={() => setIsOpen((wasOpen) => !wasOpen)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            setIsOpen(false)
-          }
-        }}
-        className="peer absolute -inset-x-1 -inset-y-2 cursor-pointer rounded-lg"
-      />
       <p
-        id={tooltipId}
         role="tooltip"
-        className={`pointer-events-none absolute top-full left-1/2 z-10 m-0 mt-2.5 w-max max-w-[80vw] -translate-x-1/2 rounded-lg border bg-slate-950/95 px-2.5 py-1.5 shadow-xl group-hover:visible peer-focus-visible:visible ${isSlowed ? 'border-amber-300/40 text-amber-200' : 'border-emerald-300/30 text-emerald-200'} ${isOpen ? 'visible' : 'invisible'}`}
+        className={`pointer-events-none invisible absolute top-full left-1/2 z-10 m-0 mt-2.5 w-max max-w-[80vw] -translate-x-1/2 rounded-lg border bg-slate-950/95 px-2.5 py-1.5 shadow-xl group-hover:visible group-has-focus-visible:visible ${isSlowed ? 'border-amber-300/40 text-amber-200' : 'border-emerald-300/30 text-emerald-200'}`}
       >
         {factorySpeedText(status)}
       </p>
-    </div>
+    </>
   )
 }
 

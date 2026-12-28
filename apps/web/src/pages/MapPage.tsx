@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import type { MarketTrip } from '../features/market/marketModels'
 import { useMarketFeed } from '../features/market/useMarketFeed'
 import { findMapElement, placeCycler, withPlacedCycler } from '../features/station/mapElements'
+import { MAP_STATION_PARAM } from '../features/station/mapLinks'
 import { useStation } from '../features/station/useStation'
 import { LIVE_PROGRESS_TICK_MS, useNowMs } from '../hooks/useNowMs'
 import type { MapElement, MapElementRef, MapWorldBounds } from '../types/app'
@@ -69,7 +71,30 @@ export function MapPage() {
   const didDragRef = useRef(false)
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
 
-  // Centre on the player station, framing its scan area, once the canvas size, the player position
+  // The station of a link to the map (`mapStationPath`). When this snapshot is older than the
+  // station, the map loads again once before the camera is placed.
+  const [searchParams] = useSearchParams()
+  const linkedStationId = searchParams.get(MAP_STATION_PARAM)
+  const linkedStation =
+    mapSnapshot.stations.find((station) => station.id === linkedStationId) ?? null
+  const isLinkMissing = !isMapLoading && linkedStationId !== null && linkedStation === null
+  const [hasLookedForLink, setHasLookedForLink] = useState(false)
+  useEffect(() => {
+    if (!isLinkMissing || hasLookedForLink) {
+      return
+    }
+    refreshMapSnapshot()
+      .catch(() => {})
+      .finally(() => setHasLookedForLink(true))
+  }, [hasLookedForLink, isLinkMissing, refreshMapSnapshot])
+  const foundStationId = linkedStation?.id ?? null
+  useEffect(() => {
+    if (foundStationId !== null) {
+      setSelectedElementRef({ type: 'station', id: foundStationId })
+    }
+  }, [foundStationId, setSelectedElementRef])
+
+  // Centre on the linked station, else on the player station, framing its scan area, once the canvas size, the player position
   // and the map snapshot are known.
   const {
     containerRef,
@@ -79,8 +104,12 @@ export function MapPage() {
   } = useCanvasCamera({
     scene: mapSnapshot.worldBounds,
     getInitialView: (size) =>
-      playerStation && !isMapLoading
-        ? initialMapView(size, playerStation, mapSnapshot.scanArea?.rangeUnits ?? null)
+      playerStation && !isMapLoading && (!isLinkMissing || hasLookedForLink)
+        ? initialMapView(
+            size,
+            linkedStation ?? playerStation,
+            mapSnapshot.scanArea?.rangeUnits ?? null,
+          )
         : null,
     clampOffset: clampToWorld,
   })

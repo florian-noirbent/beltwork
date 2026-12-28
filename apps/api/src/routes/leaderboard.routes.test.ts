@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
-import { stationNetWorth, stations } from '../db/schema.js'
+import { players, stationNetWorth, stations } from '../db/schema.js'
 import { insertStoredStanding } from '../test/netWorthFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { readTestStationId, setStationInventory } from '../test/stationFixtures.js'
@@ -23,30 +23,34 @@ function uuid(index: number): string {
   return `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
 }
 
+async function startNow(app: FastifyInstance): Promise<string> {
+  const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
+  return getSessionCookiePair(started.headers['set-cookie'])
+}
+
 async function startReader(): Promise<{
   app: FastifyInstance
   clock: TestClock
   stationId: string
   cookie: string
-  read: (cookie?: string) => Promise<NetWorthLeaderboardResponse>
+  read: (cookie?: string, query?: string) => Promise<NetWorthLeaderboardResponse>
   join: () => Promise<string>
 }> {
   const clock = createTestClock()
   const app = buildTestServer({ checkReadiness: async () => {}, clock })
 
   async function join(): Promise<string> {
-    const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
-    const cookie = getSessionCookiePair(started.headers['set-cookie'])
+    const cookie = await startNow(app)
     await readTestStationId(app, cookie)
     return cookie
   }
   const readerCookie = await join()
   const stationId = await readTestStationId(app, readerCookie)
 
-  async function read(cookie = readerCookie): Promise<NetWorthLeaderboardResponse> {
+  async function read(cookie = readerCookie, query = ''): Promise<NetWorthLeaderboardResponse> {
     const response = await app.inject({
       method: 'GET',
-      url: '/v1/leaderboard',
+      url: `/v1/leaderboard${query}`,
       headers: { cookie },
     })
     expect(response.statusCode).toBe(200)
@@ -71,10 +75,22 @@ describe('leaderboard routes', () => {
     async () => {
       await clearTestDatabase()
       // Inserted out of order: the board orders them, not the insertion.
-      await insertStoredStanding({ playerId: uuid(3), name: 'Twin C', credits: 1_000 })
-      await insertStoredStanding({ playerId: uuid(1), name: 'Rich', credits: 9_000_000 })
-      await insertStoredStanding({ playerId: uuid(2), name: 'Twin B', credits: 1_000 })
-      await insertStoredStanding({ playerId: uuid(4), name: 'Poor', credits: 1 })
+      const twinC = await insertStoredStanding({
+        playerId: uuid(3),
+        name: 'Twin C',
+        credits: 1_000,
+      })
+      const rich = await insertStoredStanding({
+        playerId: uuid(1),
+        name: 'Rich',
+        credits: 9_000_000,
+      })
+      const twinB = await insertStoredStanding({
+        playerId: uuid(2),
+        name: 'Twin B',
+        credits: 1_000,
+      })
+      const poor = await insertStoredStanding({ playerId: uuid(4), name: 'Poor', credits: 1 })
       const { read, stationId } = await startReader()
       const [reader] = await db
         .select()
@@ -94,15 +110,34 @@ describe('leaderboard routes', () => {
       // The twins share a rank and the next one skips a place; within the tie the list is ordered
       // by player id, not by insertion.
       expect(board.entries.filter((entry) => !entry.is_own)).toEqual([
-        { rank: 1, display_name: 'Rich', net_worth_credits: 9_000_000, is_own: false },
-        { rank: 3, display_name: 'Twin B', net_worth_credits: 1_000, is_own: false },
-        { rank: 3, display_name: 'Twin C', net_worth_credits: 1_000, is_own: false },
-        { rank: 5, display_name: 'Poor', net_worth_credits: 1, is_own: false },
+        {
+          rank: 1,
+          station_id: rich,
+          display_name: 'Rich',
+          net_worth_credits: 9_000_000,
+          is_own: false,
+        },
+        {
+          rank: 3,
+          station_id: twinB,
+          display_name: 'Twin B',
+          net_worth_credits: 1_000,
+          is_own: false,
+        },
+        {
+          rank: 3,
+          station_id: twinC,
+          display_name: 'Twin C',
+          net_worth_credits: 1_000,
+          is_own: false,
+        },
+        { rank: 5, station_id: poor, display_name: 'Poor', net_worth_credits: 1, is_own: false },
       ])
       expect(board.entries.map((entry) => entry.is_own)).toEqual([false, true, false, false, false])
       expect(board.entries.find((entry) => entry.is_own)?.rank).toBe(2)
       expect(board.own).toEqual({
         rank: 2,
+        station_id: stationId,
         display_name: board.entries.find((entry) => entry.is_own)?.display_name,
         net_worth_credits: reader.netWorth,
         credits: reader.credits,
@@ -149,6 +184,45 @@ describe('leaderboard routes', () => {
       expect(board.entries.some((entry) => entry.is_own)).toBe(false)
       // Everyone of the top, then the reader and the three who tie with them share a rank.
       expect(board.own?.rank).toBe(NET_WORTH_LEADERBOARD_TOP_SIZE + 5 + 1)
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'gives the row of a station asked for, below the top too, and no link to a hidden station',
+    async () => {
+      await clearTestDatabase()
+      for (let index = 0; index < NET_WORTH_LEADERBOARD_TOP_SIZE; index += 1) {
+        await insertStoredStanding({
+          playerId: uuid(100 + index),
+          name: `Top ${String(index)}`,
+          credits: 1_000_000_000 - index,
+        })
+      }
+      const last = await insertStoredStanding({ playerId: uuid(999), name: 'Last', credits: 0 })
+      const { app, clock, read, cookie } = await startReader()
+
+      expect((await read()).focus).toBeNull()
+      expect((await read(cookie, `?station=${last}`)).focus).toEqual({
+        rank: NET_WORTH_LEADERBOARD_TOP_SIZE + 2,
+        station_id: last,
+        display_name: 'Last',
+        net_worth_credits: 0,
+        is_own: false,
+      })
+      expect((await read(cookie, `?station=${uuid(998)}`)).focus).toBeNull()
+      const bad = await app.inject({
+        method: 'GET',
+        url: '/v1/leaderboard?station=nobody',
+        headers: { cookie },
+      })
+      expect(bad.statusCode).toBe(400)
+
+      // After a month without a connection the map hides their stations.
+      await db.update(players).set({ lastSeenAt: TEST_CLOCK_START })
+      clock.advance(31 * 24 * HOUR_MS)
+      const later = await read(await startNow(app), `?station=${last}`)
+      expect(later.focus).toBeNull()
+      expect(later.entries[0]).toMatchObject({ rank: 1, station_id: null, display_name: 'Top 0' })
     },
   )
 

@@ -11,7 +11,7 @@ type SidePanelProps = {
 }
 
 /**
- * The details panel of the map and the station pages, a modal dialog for the keyboard
+ * The details panel of the map and the station pages, and the wallet ledger of the shell, a modal dialog for the keyboard
  * (`useDialogFocus`). The backdrop is hidden from assistive technology, since the Close button does
  * the same. Both cover the window and not only the canvas, so the panel has the full height on a phone
  * in landscape; the shell raises the page above its bars while it is open (`StationLayout`).

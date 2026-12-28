@@ -42,6 +42,7 @@ export function buildStationPanelContext(
     inventory: [],
     buildings: [],
     buildableBuildings: [],
+    missingBuildingType: null,
     miningRigCapacity: 1,
     activeMiningOperations: [],
     stationStatus: buildStationStatusRow(),

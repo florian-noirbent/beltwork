@@ -195,7 +195,8 @@ Responsibilities:
 
 `StationPage` is a small route shell:
 
-- `/station` -> `StationHomePage`
+- `/station` -> `StationHomePage`; `building` names a building type whose panel the page opens
+  (`stationBuildingPath` of `features/station/stationLinks.ts`), and the next selection drops it
 - `/station/*` -> local station-area not-found panel
 
 This intentionally rejects old nested sections like dashboard/factories/buildings.
@@ -207,7 +208,7 @@ This intentionally rejects old nested sections like dashboard/factories/building
 - Fetches `GET /v1/journal/events`
 - Renders completed player-facing events with filters and cursor pagination, both held by
   `useJournalEvents` (section 7.3)
-- Offers one type filter chip per type of the journal event type registry, in its order, and
+- Offers one type filter option per type of the journal event type registry, in its order, and
   labels each entry with its type's label (`features/journal/journalEventTypes.ts`)
 - Uses page-local loading, empty, and error states
 
@@ -234,25 +235,27 @@ query parameter `contract` names the contract of its first delivery line
 
 ### 6.5 Leaderboard Route Surface
 
-`/leaderboard` renders `LeaderboardPage` under the authenticated shell (section 9.7). It takes no
-query parameter.
+`/leaderboard` renders `LeaderboardPage` under the authenticated shell (section 9.7). `station`
+names a station whose owner the page shows, wherever they stand (`leaderboardStationPath` of
+`features/leaderboard/leaderboardLinks.ts`). The panel of a station on the map opens it, and a row
+of the board opens `/map?station=<id>` (`mapStationPath` of `features/station/mapLinks.ts`).
 
 ### 6.6 Authenticated Shell
 
 `StationLayout` provides:
 
-- Sidebar navigation: `/station`, `/journal`, `/map`, `/market`, `/contracts`, `/leaderboard`,
-  `/account`. The contracts entry appears only when the station's Trade Dock has reached the level
+- Sidebar navigation: `/station`, `/journal`, `/map`, `/market`, `/contracts`, `/leaderboard`.
+  The contracts entry appears only when the station's Trade Dock has reached the level
   from which contracts open (decision D30, ADR-0011, section 12), from `useContractsUnlocked`
   (section 7.9): contracts are late game, so a station below the gate sees no entry
-- Commander/account summary
+- Commander card, the link to `/account`
 - The menu is a fixed sidebar from the `lg` breakpoint (1024 pixels) up. Below it, a Menu button
   (`aria-expanded`, `aria-controls`) opens it as a drawer over the page, which takes the focus,
   keeps Tab inside and closes on Escape, its "Close menu" button or a pointer on the backdrop
   (`useDialogFocus`, section 10.1). A closed drawer is `invisible`, so Tab does not reach its
   links off screen
-- The player's credits and credits in transit (`WalletBalance`, section 10), with a link to the
-  ledger on the account page
+- The player's credits and credits in transit (`WalletBalance`, section 10), a button that opens
+  the wallet ledger (`WalletLedger`) in a `SidePanel`
 - Real refresh button that reloads the station snapshot, then the map snapshot, and updates the
   shell timestamp on success
 - Shell-wide completion banner overlay for newly detected journal events. The overlay is a polite
@@ -620,7 +623,7 @@ Files:
   gives the `error` status.
 - `useWalletEntries.ts`: the ledger entries, newest first, a page at a time (`loadMore`). It loads
   the first page again when its `reloadKey` changes and on `reload()`, which drops the later pages
-  loaded; the account page passes the balances as the key, so an entry written by an arrival shows
+  loaded; the ledger panel passes the balances as the key, so an entry written by an arrival shows
   at the top. `loadMore` does nothing while the first page is loading again, since a page that
   follows the old first page would leave a gap under the new one.
 
@@ -630,7 +633,8 @@ The data of the leaderboard page (`/leaderboard`, section 9.7), the net worth le
 ADR-0012. It is not the participation leaderboard of a delivery contract (ADR-0011, section 9),
 which `GET /v1/contracts/:contractId/leaderboard` serves.
 
-- `api.ts`: `fetchLeaderboard()` calls `GET /v1/leaderboard` through `callRoute` (section 7.4) and
+- `api.ts`: `fetchLeaderboard(stationId)` calls `GET /v1/leaderboard`, with the station whose row
+  is asked for or `null`, through `callRoute` (section 7.4) and
   returns the parsed body, which the page uses as it is.
 - `useLeaderboard.ts`: loads the board when the page mounts and again on `reload()`, and drops a
   response that arrives after a newer request or after the page unmounted. Its state is `loading`,
@@ -908,13 +912,11 @@ Account settings UI:
 - Reads and writes settings form via auth context setters
 - Submits settings via `saveSettings`
 - Handles Google linking via `linkCurrentAccountWithGoogle`
-- `pages/account/WalletLedger.tsx`: the wallet section, with the balances of `useWallet` and the
-  ledger entries of `useWalletEntries` (section 7.7), each with its kind, its account (wallet or
-  in transit), its signed amount and its time, a button that loads older entries, and its loading,
-  empty, no-wallet and error states, the last with a retry (`pages/account/ledgerFormat.ts`
-  formats the amounts and times)
 
 ## 9.3 `MapPage`
+
+With `station` in the URL the page selects that station and opens centred on it. When the map loaded
+before does not hold the station, the page loads the map again once first.
 
 Canvas-based world map screen.
 
@@ -961,6 +963,9 @@ Core responsibilities:
   the load fails, the page loads the map again every `CYCLER_RELOAD_RETRY_MS` (10 seconds)
 - Right-side panel rendering via `AbstractPanel`, inside the shared `SidePanel` (section 10.1),
   named after the selected element. A click on its backdrop closes it and selects nothing under it.
+  The station panel loads the owner (`fetchStationProfile`) and shows their portrait, whether they
+  are online or when they last were, their leaderboard rank and net worth, and a "View on
+  leaderboard" link.
   The asteroid panel scans, sends a rig when one is free, and recalls the player's operations on
   that asteroid. It disables the scan when the map snapshot has no `scanArea` or the asteroid is not
   `inScanRange`. It disables the launch without built docks (`miningRig` is `null`), while every rig
@@ -1028,8 +1033,9 @@ Journal history screen responsibilities (`pages/JournalPage.tsx` and `pages/jour
 
 - `JournalPage` reads its data from `useJournalEvents` (section 7.3) and shows the loading, empty
   and error states. Its header sums up the active filters and says how many entries are shown
-- `JournalToolbar`: the filter chips by date range, importance and type, and the button that clears
-  them
+- `JournalToolbar`: on one line, a dropdown (`FilterDropdown`) for the date range, the importance and
+  the type, and the button that clears them. The date range is a single choice; the other two accept
+  several
 - `JournalEventList`: the entries, newest first, with localized timestamps and a color per
   importance (`info`, `important`, `warning`), the skeleton shown while they load, and the button
   that loads older entries, with its retry
@@ -1092,7 +1098,9 @@ Leaderboard screen responsibilities (`pages/LeaderboardPage.tsx`):
   refresh button, and an empty state when no station is on the board
 - The ranking: the top of the board, each row with its rank, display name and net worth, the
   player's own row marked (`aria-current`) and named "(you)"; when the player's row is below the
-  top, it follows the top after a gap. Players with the same net worth show the same rank
+  top, it follows the top after a gap. So does the row of the `station` of the URL, which is
+  highlighted and scrolled to. A row is a link to the station on the map, unless the map hides it.
+  Players with the same net worth show the same rank
 - "Your net worth": the player's rank and the four parts of their net worth (credits, inventory,
   goods on freighters, buildings), shown when the player is on the board
 - A note that values are base values, not hub prices, and that a station counts as it stood at its
@@ -1156,9 +1164,16 @@ message that was refused and says why. While the player is banned from posting, 
 left and its button is disabled.
 
 `components/station/WalletBalance.tsx` (roadmap item `P7-05`) shows the `wallet` of `useWallet`
-(section 7.7): the balance the player can spend and the credits in transit. The account page
-lists the ledger entries. It shows a loading state, an error state when the
-first load failed, and "No wallet" for a player created before the ledger.
+(section 7.7): the balance the player can spend and the credits in transit. Pressing
+them opens the ledger. It shows a loading state, an error state when the first load failed, and
+"No wallet" for a player created before the ledger.
+
+`components/wallet/WalletLedger.tsx` is the content of that side panel: the balances of `useWallet`
+and the ledger entries of `useWalletEntries` (section 7.7), each with its kind, its account (wallet
+or in transit), its signed amount and its time, a button that loads older entries, and its loading,
+empty, no-wallet and error states, the last with a retry (`ledgerFormat.ts` beside it formats the
+amounts and times). The shell renders the panel outside its header, whose blur would hold a
+`fixed` element inside it.
 
 `components/station/FirstSessionObjectives.tsx` (roadmap item `P8-01`) shows the summary of
 `useObjectives` (section 7.10) once it is loaded: "First session: N of M done", then every
@@ -1176,8 +1191,10 @@ produced against dissipation and storage use against capacity, and an alert whil
 dry or the station is over capacity, the state in which the asteroid panel's launch is refused with
 `storage_full`. A power or heat gauge turns amber while its factor is below full speed, and the
 storage gauge red while the station is over capacity. The factories' speed, with the reason they are
-slowed, is a tooltip of the heat gauge, which opens on a tap, under a mouse and with the keyboard
-focus; a dot marks the gauge while the factories are slowed. It renders nothing before the first
+slowed, is a tooltip of the heat gauge under a mouse and with the keyboard focus; a dot marks the
+gauge while the factories are slowed. Each gauge is a link that opens the building it is about, from
+any page: the fusion reactor, the radiators, whose panel starts with the factories' speed, and the
+storage. It renders nothing before the first
 snapshot. It sits outside `CatalogProvider`, so it names no resource.
 `components/station/stationStatusModel.ts` holds its pure helpers, which the building panels share:
 the unit formats (whole watts as kW, thousandths of a heat unit per second as hps, cubic centimetres
@@ -1389,7 +1406,8 @@ when it refuses the level (`lifeSupportGateLevel`).
   name, its duration and its cost. A click anywhere on the item builds it. A building whose
   prerequisites are not met names them instead of its cost and comes last in the list
   (`sortBuildableBuildings`). A busy construction queue blocks them all, so it shows once above the
-  list.
+  list. When a link opened the slot for a building that the station does not have, the panel says so,
+  with the factories' speed for the radiators, and lists that building first.
 - `BuildingPanelShell` ends every building panel with `BuildingConstructionSection`. While the
   building is constructing or upgrading, it shows `ConstructionProgress`: the level being reached,
   a progress bar and a countdown that advances four times a second (`useNowMs`), then

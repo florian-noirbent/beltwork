@@ -10,7 +10,6 @@ import { CommanderPortrait } from '../components/station/CommanderPortrait'
 import { UiIcon } from '../components/icons/UiIcon'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
 import { useAuthSession } from '../features/auth/useAuthSession'
-import { WalletLedger } from './account/WalletLedger'
 import {
   stationButtonClassName,
   stationFieldClassName,
@@ -174,7 +173,6 @@ export function AccountPage() {
           ) : null}
         </div>
       </section>
-      <WalletLedger />
       <section aria-label="Session" className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>Session</h2>
         <p>

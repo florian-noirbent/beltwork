@@ -131,8 +131,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('a bot on the real server', () 
   it.each(bots.profiles.map((profile) => [profile.id, profile] as const))(
     'makes the station of a %s grow over eight days, with few refusals',
     async (_id, profile) => {
-      // With the small first rigs, a bot has earned back its starting credits only after about a
-      // week.
+      // With the small first rigs, a bot has earned this much only after about a week.
       const { actions, calls, state, station } = await playDays(profile, 8)
       const commands = actions.filter(({ outcome }) => outcome === 'ok' || outcome === 'refused')
       const refused = commands.filter(({ outcome }) => outcome === 'refused')
@@ -142,9 +141,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('a bot on the real server', () 
       expect(done(actions, 'build', 'upgrade')).toBeGreaterThan(5)
       expect(done(actions, 'trade')).toBeGreaterThan(1)
       // What it earned, not its balance, which falls with every purchase for the next building.
-      expect(tradeProceeds(actions)).toBeGreaterThan(
-        repositoryGameConfig.catalog.config.newStation.starting_credits,
-      )
+      expect(tradeProceeds(actions)).toBeGreaterThan(10_000)
       const planned = bots.default_strategies[profile.archetype].build.slice(0, 5)
       expect(
         planned.filter(

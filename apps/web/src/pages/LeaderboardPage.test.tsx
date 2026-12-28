@@ -1,7 +1,8 @@
 import { apiRoutes, type NetWorthLeaderboardResponse } from '@beltwork/contracts'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import { requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
+import { fixtureId, requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
 import { LeaderboardPage } from './LeaderboardPage'
 import { expectNoAxeViolations } from '../test/axe'
 
@@ -9,6 +10,7 @@ const route = apiRoutes.leaderboard.getLeaderboard
 
 const own = {
   rank: 2,
+  station_id: fixtureId(2),
   display_name: 'Pilot Bea',
   net_worth_credits: 52_000,
   credits: 20_000,
@@ -22,20 +24,47 @@ function board(overrides: Partial<NetWorthLeaderboardResponse> = {}): NetWorthLe
     computed_at: '2026-03-11T18:00:00.000Z',
     player_count: 3,
     entries: [
-      { rank: 1, display_name: 'Pilot Ada', net_worth_credits: 90_000, is_own: false },
-      { rank: 2, display_name: 'Pilot Bea', net_worth_credits: 52_000, is_own: true },
-      { rank: 2, display_name: 'Pilot Cal', net_worth_credits: 52_000, is_own: false },
+      {
+        rank: 1,
+        station_id: fixtureId(1),
+        display_name: 'Pilot Ada',
+        net_worth_credits: 90_000,
+        is_own: false,
+      },
+      {
+        rank: 2,
+        station_id: fixtureId(2),
+        display_name: 'Pilot Bea',
+        net_worth_credits: 52_000,
+        is_own: true,
+      },
+      {
+        rank: 2,
+        station_id: null,
+        display_name: 'Pilot Cal',
+        net_worth_credits: 52_000,
+        is_own: false,
+      },
     ],
     own,
+    focus: null,
     ...overrides,
   }
+}
+
+function renderPage(path = '/leaderboard') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <LeaderboardPage />
+    </MemoryRouter>,
+  )
 }
 
 describe('LeaderboardPage', () => {
   it("shows the ranking with the player's row marked, and the parts of their net worth", async () => {
     vi.spyOn(window, 'fetch').mockResolvedValue(routeResponse(route, 200, board()))
 
-    const { container } = render(<LeaderboardPage />)
+    const { container } = renderPage()
 
     const ranking = await screen.findByRole('list', { name: /net worth ranking/i })
     await expectNoAxeViolations(container)
@@ -63,18 +92,71 @@ describe('LeaderboardPage', () => {
         board({
           player_count: 80,
           entries: [
-            { rank: 1, display_name: 'Pilot Ada', net_worth_credits: 90_000, is_own: false },
+            {
+              rank: 1,
+              station_id: fixtureId(1),
+              display_name: 'Pilot Ada',
+              net_worth_credits: 90_000,
+              is_own: false,
+            },
           ],
           own: { ...own, rank: 77 },
         }),
       ),
     )
 
-    render(<LeaderboardPage />)
+    renderPage()
 
     const ranking = await screen.findByRole('list', { name: /net worth ranking/i })
     const rows = within(ranking).getAllByRole('listitem')
     expect(rows.at(-1)).toHaveTextContent('#77Pilot Bea (you)52,000 cr')
+  })
+
+  it('links each row to the station on the map, except one that the map hides', async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(routeResponse(route, 200, board()))
+
+    renderPage()
+
+    expect(await screen.findByRole('link', { name: /pilot ada/i })).toHaveAttribute(
+      'href',
+      `/map?station=${fixtureId(1)}`,
+    )
+    expect(screen.getByText('Pilot Cal')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /pilot cal/i })).not.toBeInTheDocument()
+  })
+
+  it('scrolls to the station of the address, and adds its row when it is below the top', async () => {
+    const scrollIntoView = vi.fn()
+    // jsdom has none.
+    HTMLElement.prototype.scrollIntoView = scrollIntoView
+    const focus = {
+      rank: 61,
+      station_id: fixtureId(9),
+      display_name: 'Pilot Dee',
+      net_worth_credits: 900,
+      is_own: false,
+    }
+    const fetchSpy = vi
+      .spyOn(window, 'fetch')
+      .mockResolvedValue(
+        routeResponse(
+          route,
+          200,
+          board({ player_count: 80, entries: board().entries.slice(0, 1), focus }),
+        ),
+      )
+
+    renderPage(`/leaderboard?station=${fixtureId(9)}`)
+
+    const ranking = await screen.findByRole('list', { name: /net worth ranking/i })
+    const rows = within(ranking).getAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      '#1Pilot Ada90,000 cr',
+      '#2Pilot Bea (you)52,000 cr',
+      '#61Pilot Dee900 cr',
+    ])
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain(`station=${fixtureId(9)}`)
+    expect(scrollIntoView.mock.contexts).toEqual([rows[2]])
   })
 
   it('shows an empty board, and no breakdown for a player who is not on it yet', async () => {
@@ -82,7 +164,7 @@ describe('LeaderboardPage', () => {
       routeResponse(route, 200, board({ player_count: 0, entries: [], own: null })),
     )
 
-    render(<LeaderboardPage />)
+    renderPage()
 
     expect(await screen.findByText(/no station is on the board yet/i)).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: /your net worth/i })).not.toBeInTheDocument()
@@ -94,7 +176,7 @@ describe('LeaderboardPage', () => {
       .mockResolvedValueOnce(requestErrorResponse(500, { error: 'internal_error' }))
       .mockResolvedValueOnce(routeResponse(route, 200, board()))
 
-    const { container } = render(<LeaderboardPage />)
+    const { container } = renderPage()
 
     expect(screen.getByRole('status')).toHaveTextContent(/loading the board/i)
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not be loaded/i)

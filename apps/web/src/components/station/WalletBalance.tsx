@@ -3,11 +3,15 @@ import { useWallet } from '../../features/wallet/useWallet'
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber'
 import { UiIcon } from '../icons/UiIcon'
 
+/** One line on a phone in portrait, two short ones beside the gauges from 35rem up. */
+const balancesClassName =
+  'flex min-w-0 flex-wrap items-baseline gap-x-4 min-[35rem]:flex-col min-[35rem]:leading-tight'
+
 /**
  * Credits pay for hub trades only, never for a building. The values come from `WalletProvider`,
- * which reloads them with the station. The account page lists the ledger behind them.
+ * which reloads them with the station. Pressing them opens the ledger behind them.
  */
-export function WalletBalance() {
+export function WalletBalance({ onOpenLedger }: { onOpenLedger: () => void }) {
   const { status, wallet } = useWallet()
 
   let content
@@ -27,7 +31,13 @@ export function WalletBalance() {
     content = <span className="text-slate-300">No wallet</span>
   } else {
     content = (
-      <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        title="Open the wallet ledger"
+        onClick={onOpenLedger}
+        className={`${balancesClassName} -mx-1.5 -my-0.5 cursor-pointer rounded-lg px-1.5 py-0.5 text-left transition hover:bg-slate-700/40`}
+      >
         <span className="flex items-baseline gap-1.5">
           <UiIcon name="credits" className="size-4 self-center text-amber-300" />
           <span className="text-slate-400 max-lg:sr-only">Credits </span>
@@ -40,14 +50,14 @@ export function WalletBalance() {
           <span className="text-slate-400">In transit </span>
           <AnimatedCredits credits={wallet.inTransitCredits} className="text-slate-100" />
         </span>
-      </>
+      </button>
     )
   }
 
   return (
     <section
       aria-label="Credits"
-      className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 text-xs whitespace-nowrap text-slate-200 min-[35rem]:flex-none min-[35rem]:flex-col min-[35rem]:leading-tight"
+      className={`${balancesClassName} flex-1 text-xs whitespace-nowrap text-slate-200 min-[35rem]:flex-none`}
     >
       {content}
     </section>

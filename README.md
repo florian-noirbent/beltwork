@@ -41,7 +41,7 @@ buttons to press. A first session goes like this:
 
 1. **Start.** On the landing page, **Start now** creates a guest account and a station in one click.
    The station starts with a fusion reactor, storage, a scanner and mining docks, a starting kit of
-   resources and 10,000 credits. A guest can later add an email and password or a Google account
+   resources and no credits. A guest can later add an email and password or a Google account
    and keep everything.
 2. **Mine.** On the **Map**, select an asteroid inside the scanner's range, press **Scan** to see
    its composition and the units left, then **Deploy mining rig**. The asteroid panel previews the

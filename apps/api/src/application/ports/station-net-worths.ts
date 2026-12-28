@@ -58,6 +58,19 @@ export interface StationNetWorthRecount<TTx> {
 export interface StoredNetWorthStanding extends NetWorth {
   readonly playerId: string
   readonly displayName: string
+  /** `null` while the station is hidden from the map. */
+  readonly stationId: string | null
+}
+
+export type RankedNetWorthStanding = StoredNetWorthStanding & { readonly rank: number }
+
+export interface NetWorthBoardRequest {
+  readonly playerId: string
+  /** Also read the row of this station. */
+  readonly focusStationId: string | null
+  readonly topSize: number
+  /** Decides which stations are hidden. */
+  readonly at: Date
 }
 
 export interface StoredNetWorthBoard {
@@ -65,10 +78,12 @@ export interface StoredNetWorthBoard {
   /** The larger net worth first, then by player id. */
   readonly top: readonly StoredNetWorthStanding[]
   /** `null` when the caller has no row. */
-  readonly own: (StoredNetWorthStanding & { readonly rank: number }) | null
+  readonly own: RankedNetWorthStanding | null
+  /** `null` when no station is asked for, or it is hidden or has no row. */
+  readonly focus: RankedNetWorthStanding | null
 }
 
 export interface NetWorthBoardReader {
   /** In one `REPEATABLE READ` transaction, so everything comes from one snapshot. */
-  read(playerId: string, topSize: number): Promise<StoredNetWorthBoard>
+  read(request: NetWorthBoardRequest): Promise<StoredNetWorthBoard>
 }

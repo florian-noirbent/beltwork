@@ -1,11 +1,17 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { buildStationStatusRow } from '../../test/fixtures/stationRows'
+import type { StationStatusRow } from '../../types/app'
 import { StationStatusBar } from './StationStatusBar'
+
+function renderBar(status: StationStatusRow | null) {
+  return render(<StationStatusBar status={status} />, { wrapper: MemoryRouter })
+}
 
 describe('StationStatusBar', () => {
   it('shows the three gauges and full speed for a station within every limit', () => {
-    render(<StationStatusBar status={buildStationStatusRow()} />)
+    renderBar(buildStationStatusRow())
 
     expect(screen.getByRole('meter', { name: 'Power' })).toHaveAttribute(
       'aria-valuetext',
@@ -21,14 +27,12 @@ describe('StationStatusBar', () => {
   })
 
   it('names the reason a throttled station runs slower', () => {
-    render(
-      <StationStatusBar
-        status={buildStationStatusRow({
-          heat: { production_mhps: 4_460, dissipation_mhps: 3_600, factor_permille: 807 },
-          efficiency_permille: 807,
-          slowdown_reason: 'too_hot',
-        })}
-      />,
+    renderBar(
+      buildStationStatusRow({
+        heat: { production_mhps: 4_460, dissipation_mhps: 3_600, factor_permille: 807 },
+        efficiency_permille: 807,
+        slowdown_reason: 'too_hot',
+      }),
     )
 
     expect(screen.getByRole('meter', { name: 'Heat' })).toHaveAttribute('aria-valuenow', '100')
@@ -37,18 +41,16 @@ describe('StationStatusBar', () => {
   })
 
   it('warns that dry life support holds the factories at their slowest', () => {
-    render(
-      <StationStatusBar
-        status={buildStationStatusRow({
-          power: { generation_w: 80_000, demand_w: 35_000, factor_permille: 1000 },
-          burned_resources: [
-            { resource_key: 'water', rate_millionths_per_ms: 80, dry: true, dry_at: null },
-          ],
-          life_support_dry: true,
-          efficiency_permille: 250,
-          slowdown_reason: 'no_water',
-        })}
-      />,
+    renderBar(
+      buildStationStatusRow({
+        power: { generation_w: 80_000, demand_w: 35_000, factor_permille: 1000 },
+        burned_resources: [
+          { resource_key: 'water', rate_millionths_per_ms: 80, dry: true, dry_at: null },
+        ],
+        life_support_dry: true,
+        efficiency_permille: 250,
+        slowdown_reason: 'no_water',
+      }),
     )
 
     expect(
@@ -58,12 +60,10 @@ describe('StationStatusBar', () => {
   })
 
   it('alerts while storage is over capacity', () => {
-    render(
-      <StationStatusBar
-        status={buildStationStatusRow({
-          storage: { used_cm3: 64_200_000, capacity_cm3: 60_000_000, over_capacity: true },
-        })}
-      />,
+    renderBar(
+      buildStationStatusRow({
+        storage: { used_cm3: 64_200_000, capacity_cm3: 60_000_000, over_capacity: true },
+      }),
     )
 
     expect(screen.getByRole('meter', { name: 'Storage' })).toHaveAttribute(
@@ -75,26 +75,26 @@ describe('StationStatusBar', () => {
     )
   })
 
-  it('opens the factory speed on a tap on the heat gauge, and closes it on a tap elsewhere', () => {
-    render(<StationStatusBar status={buildStationStatusRow()} />)
-    const heat = screen.getByRole('button', { name: 'Factory speed' })
-    const tooltip = screen.getByText('Factories at full speed')
-    expect(heat).toHaveAccessibleDescription('Factories at full speed')
-    expect(tooltip).toHaveClass('invisible')
+  it('links each gauge to the building it is about, and tells the factory speed on heat', () => {
+    renderBar(buildStationStatusRow())
 
-    fireEvent.pointerDown(heat)
-    fireEvent.click(heat)
-    expect(tooltip).not.toHaveClass('invisible')
-    fireEvent.pointerDown(document.body)
-    expect(tooltip).toHaveClass('invisible')
-
-    fireEvent.click(heat)
-    fireEvent.keyDown(heat, { key: 'Escape' })
-    expect(tooltip).toHaveClass('invisible')
+    expect(screen.getByRole('link', { name: 'Open the fusion reactor' })).toHaveAttribute(
+      'href',
+      '/station?building=fusion_reactor',
+    )
+    expect(screen.getByRole('link', { name: 'Open the radiators' })).toHaveAttribute(
+      'href',
+      '/station?building=radiators',
+    )
+    expect(screen.getByRole('link', { name: 'Open the storage' })).toHaveAttribute(
+      'href',
+      '/station?building=storage',
+    )
+    expect(screen.getByText('Factories at full speed')).toHaveClass('invisible')
   })
 
   it('renders nothing before the first snapshot', () => {
-    const { container } = render(<StationStatusBar status={null} />)
+    const { container } = renderBar(null)
     expect(container).toBeEmptyDOMElement()
   })
 })

@@ -45,8 +45,8 @@ Two facts make a board of all players different from every other read of the API
 ### 1. One board of all players
 
 `GET /v1/leaderboard` ranks every player who has a station by net worth. It needs a session and
-returns the top of the board (at most `NET_WORTH_LEADERBOARD_TOP_SIZE`, 50 rows, by display name
-only) and the caller's own row with the parts of their net worth, wherever it stands. A player
+returns the top of the board (at most `NET_WORTH_LEADERBOARD_TOP_SIZE`, 50 rows, by display name,
+with a link to the station while the map shows it) and the caller's own row with the parts of their net worth, wherever it stands. A player
 without a station has no holdings and is not on the board. A rank gives nothing.
 
 ### 2. What a net worth counts
@@ -130,8 +130,8 @@ applied before it happened, and the board never shows one.
 
 ### 5. The board reads the stored rows on every request, without a cache
 
-`GET /v1/leaderboard` runs three statements in one read-only `REPEATABLE READ` transaction, so all
-three come from one snapshot:
+`GET /v1/leaderboard` runs three statements in one read-only `REPEATABLE READ` transaction, and a fourth
+for the row of a station that the request names, so all come from one snapshot:
 
 - the top `NET_WORTH_LEADERBOARD_TOP_SIZE` rows in board order, through the index
   `station_net_worth_board_idx` on `(net_worth DESC, player_id)`, joined to `players` for the

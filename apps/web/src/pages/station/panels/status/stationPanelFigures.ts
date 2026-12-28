@@ -37,6 +37,7 @@ export function powerFigures(status: StationStatusRow): PanelFigure[] {
 export function heatFigures(status: StationStatusRow): PanelFigure[] {
   const { heat } = status
   return [
+    figure('Factory speed', factorySpeedText(status), status.slowdownReason !== null),
     figure('Heat produced', formatHeatMhps(heat.productionMhps)),
     figure('Dissipation', formatHeatMhps(heat.dissipationMhps)),
     figure('Heat factor', formatPermille(heat.factorPermille), heat.factorPermille < 1000),
