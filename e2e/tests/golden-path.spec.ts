@@ -64,7 +64,7 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
       'content',
       /^default-src 'self'; /,
     )
-    await page.getByRole('button', { name: 'Start now' }).click()
+    await page.getByRole('button', { name: 'Start now' }).first().click()
     await expect(page).toHaveURL(/\/station$/)
   })
 

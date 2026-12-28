@@ -14,6 +14,11 @@ const authenticatedShell = lazyPage(() =>
   import('./components/station/AuthenticatedShell').then((module) => module.AuthenticatedShell),
 )
 
+/** Only visitors without a session see it, so players do not download it. */
+const landingPage = lazyPage(() =>
+  import('./pages/LandingPage').then((module) => module.LandingPage),
+)
+
 /**
  * The pages of the authenticated shell: the route path, the name for the loading and error states,
  * and the lazy page. Each one renders inside its own error boundary (`RouteErrorBoundary`), and a
@@ -78,6 +83,14 @@ function AppRoutes() {
 
   const shellPage = SHELL_PAGES.find((page) => location.pathname.startsWith(shellPathPrefix(page)))
   const screen = shellPage ? 'station' : 'login'
+  const isAtRoot = location.pathname === '/'
+
+  // Alongside the session check, since most visitors of `/` have no session.
+  useEffect(() => {
+    if (isAtRoot) {
+      landingPage.preload()
+    }
+  }, [isAtRoot])
 
   // The current page downloads with the shell, not after the catalog. The others follow, so that a
   // navigation shows them at once, even in a tab older than the last deployment.
@@ -128,6 +141,24 @@ function AppRoutes() {
     )
   }
 
+  // The landing page scrolls with the window and brings its own background, so it stands outside
+  // the frame of the other pages.
+  if (isAtRoot && !hasSession) {
+    return (
+      <RouteErrorBoundary pageName="landing">
+        <Suspense
+          fallback={
+            <div className="grid h-screen place-items-center">
+              <LoadingState>Starting Beltwork...</LoadingState>
+            </div>
+          }
+        >
+          <landingPage.Component onStartNow={handleStartNowAsGuest} />
+        </Suspense>
+      </RouteErrorBoundary>
+    )
+  }
+
   return (
     <main className="relative isolate flex h-screen min-h-0 flex-col p-5 text-slate-100 max-[740px]:p-3">
       {/* Fixed to the window, since a page taller than the window overflows `main`. */}
@@ -139,7 +170,7 @@ function AppRoutes() {
       </div>
       <div className="relative z-10 min-h-0 flex-1">
         <Routes>
-          <Route path="/" element={<Navigate replace to={hasSession ? '/station' : '/login'} />} />
+          <Route path="/" element={<Navigate replace to="/station" />} />
           <Route
             path="/login"
             element={

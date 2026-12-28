@@ -39,7 +39,7 @@ without their images ([roadmap](docs/roadmap.md), section 16.4).
 The sidebar of the game lists the objectives of the first session, each with a hint that names the
 buttons to press. A first session goes like this:
 
-1. **Start.** On the login page, **Start now** creates a guest account and a station in one click.
+1. **Start.** On the landing page, **Start now** creates a guest account and a station in one click.
    The station starts with a fusion reactor, storage, a scanner and mining docks, a starting kit of
    resources and 10,000 credits. A guest can later add an email and password or a Google account
    and keep everything.

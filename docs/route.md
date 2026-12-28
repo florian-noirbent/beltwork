@@ -1640,7 +1640,7 @@ are deleted after `CHAT_MESSAGE_RETENTION_DAYS` (default 30).
 
 | Path           | Auth Required | Purpose                                                                                                                                                                                                             |
 | -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`            | Conditional   | Redirects to `/station` (auth) or `/login` (no auth).                                                                                                                                                               |
+| `/`            | Conditional   | Redirects to `/station` (auth), or the landing page (no auth).                                                                                                                                                      |
 | `/login`       | No            | Sign in / Start now entry page.                                                                                                                                                                                     |
 | `/station`     | Yes           | Station canvas home page.                                                                                                                                                                                           |
 | `/station/*`   | Yes           | Station-area not-found for unknown station subpaths.                                                                                                                                                                |
@@ -1650,7 +1650,7 @@ are deleted after `CHAT_MESSAGE_RETENTION_DAYS` (default 30).
 | `/contracts`   | Yes           | Delivery contracts of the week with the cycler and their leaderboards; `?week=<date>` shows a past week read-only, `?board=<id>` a contract's full board. The navigation entry appears only at the Trade Dock gate. |
 | `/leaderboard` | Yes           | Net worth leaderboard of all players.                                                                                                                                                                               |
 | `/account`     | Yes           | Account settings page, with the wallet balances and the ledger entries.                                                                                                                                             |
-| `*`            | Conditional   | Any other path redirects like `/`.                                                                                                                                                                                  |
+| `*`            | Conditional   | Any other path redirects to `/station` (auth) or `/login` (no auth).                                                                                                                                                |
 
 Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/contracts`,
 `/leaderboard`, `/account`. An authenticated route without a session redirects to `/login`, and `/login` with a

@@ -24,6 +24,8 @@ const OUTPUT_WIDTHS: Readonly<Record<string, number>> = {
   'icons/stations': 256,
   'icons/hubs': 256,
   'icons/cyclers': 256,
+  // The landing page shows it large.
+  'icons/cyclers/aldrin_cycler': 1024,
   'icons/ressources': 256,
   'icons/blueprints': 256,
   'icons/asteroids': 256,

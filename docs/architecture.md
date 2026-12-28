@@ -104,13 +104,15 @@ Authenticated routes are mounted under one shell (`StationLayout` + `StationProv
 - `/leaderboard`: net worth leaderboard of all players (`docs/web_architecture.md`, section 9.7)
 - `/account`: account settings, the wallet balances and the ledger entries
 
-Unauthenticated route:
+Unauthenticated routes:
 
+- `/`: the landing page, which presents the game (`docs/web_architecture.md`, section 9.1)
 - `/login`
 
 Additional behavior:
 
-- `/` redirects to `/station` when authenticated, else `/login`.
+- `/` redirects to `/station` when authenticated. Any other path without a session redirects to
+  `/login`.
 - `/station/*` unknown subpaths render a station-area not-found view.
 - After an absence, the shell shows a "While you were away" dialog once (`AwaySummaryDialog`,
   `docs/web_architecture.md`, section 6.6).
