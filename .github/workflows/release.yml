@@ -63,8 +63,10 @@ jobs:
             echo "::error::The tag $GITHUB_REF_NAME is not a version (v<major>.<minor>.<patch>): nothing is built or published."
             exit 1
           fi
+      # With the Git LFS objects: the web image is built from the game's art, not its pointers.
       - uses: actions/checkout@v7
         with:
+          lfs: true
           persist-credentials: false
       # Node and the workspace dependencies, for the Playwright suite.
       - uses: ./.github/actions/setup
@@ -122,6 +124,17 @@ jobs:
             beltwork-web:candidate
             ${{ steps.web-meta.outputs.tags }}
           labels: ${{ steps.web-meta.outputs.labels }}
+      # The build only warns about a source that is still a Git LFS pointer, so count the copies.
+      - name: Check that the web image has all the art
+        run: |
+          sources=$(git ls-files 'apps/web/public/assets/*.png' | wc -l)
+          copies=$(docker run --rm --entrypoint sh beltwork-web:candidate \
+            -c "find /usr/share/nginx/html/img -name '*.webp' | wc -l")
+          echo "$copies of $sources images are in the web image."
+          if [ "$sources" -eq 0 ] || [ "$copies" -ne "$sources" ]; then
+            echo "::error::The web image has $copies of the $sources images of apps/web/public/assets."
+            exit 1
+          fi
 
       # The production stack on the candidate images, with only the changes the test clock needs
       # (deploy/compose.e2e.yml). --no-build: run the images above, not a new build.
