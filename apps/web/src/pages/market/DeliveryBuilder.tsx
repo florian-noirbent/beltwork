@@ -35,7 +35,8 @@ type DeliveryBuilderProps = {
   snapshot: ContractsSnapshot
   /** The builder is closed without one. */
   tradeDock: MarketTradeDock | null
-  trips: readonly MarketTrip[]
+  /** `null` while they load. */
+  trips: readonly MarketTrip[] | null
   /** By resource id. */
   heldUnits: ReadonlyMap<string, number>
   state: DeliveryBuilderState
@@ -98,8 +99,8 @@ export function DeliveryBuilder({
     return <p className="text-sm text-amber-100">You have no station yet.</p>
   }
 
-  const freightersAway = activeTripCount(trips)
-  const hasFreeFreighter = freightersAway < tradeDock.maxActiveFreighters
+  const freightersAway = trips === null ? null : activeTripCount(trips)
+  const hasFreeFreighter = freightersAway !== null && freightersAway < tradeDock.maxActiveFreighters
 
   async function handleReview() {
     dispatch({ type: 'quoteStarted' })
@@ -244,8 +245,8 @@ export function DeliveryBuilder({
   return (
     <section aria-label="Delivery builder" className="grid gap-3 text-sm">
       <p className="text-xs text-slate-300">
-        Freighters away: {freightersAway} of {tradeDock.maxActiveFreighters}. No commission is taken
-        on a delivery.
+        Freighters away: {freightersAway ?? '...'} of {tradeDock.maxActiveFreighters}. No commission
+        is taken on a delivery.
       </p>
       {state.lines.length === 0 ? (
         <p className="text-slate-300">Add a contract from the list above.</p>
@@ -350,7 +351,7 @@ export function DeliveryBuilder({
           them only.
         </p>
       ) : null}
-      {!hasFreeFreighter ? (
+      {freightersAway !== null && !hasFreeFreighter ? (
         <p className="text-xs text-amber-200">Every freighter is away.</p>
       ) : null}
 

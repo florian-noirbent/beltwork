@@ -16,7 +16,8 @@ import { TripBuilder } from './TripBuilder'
 type HubMarketProps = {
   hub: MarketHub
   tradeDock: MarketTradeDock | null
-  trips: readonly MarketTrip[]
+  /** `null` while they load. */
+  trips: readonly MarketTrip[] | null
   wallet: Wallet | null
   /**
    * For the sell shortcut (`?sell=<id>`). Used when the hub buys the resource and the station has a
