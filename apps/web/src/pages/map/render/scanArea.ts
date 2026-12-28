@@ -1,9 +1,9 @@
 import type { MapAsteroid, MapScanArea } from '../../../types/app'
 import type { CameraState } from './mapCanvas'
 
-const SCAN_AREA_FILL = 'rgba(91, 224, 230, 0.045)'
-const SCAN_AREA_STROKE = 'rgba(91, 224, 230, 0.45)'
-const IN_RANGE_RING_STROKE = 'rgba(91, 224, 230, 0.6)'
+const SCAN_AREA_FILL = 'rgba(91, 224, 230, 0.02)'
+const SCAN_AREA_STROKE = 'rgba(91, 224, 230, 0.24)'
+const IN_RANGE_RING_STROKE = 'rgba(91, 224, 230, 0.32)'
 /** Just outside the 36 pixel asteroid icon. */
 export const IN_RANGE_RING_RADIUS_PX = 22
 
@@ -27,7 +27,7 @@ export function drawScanArea(
   context.fill()
   context.setLineDash([8, 6])
   context.strokeStyle = SCAN_AREA_STROKE
-  context.lineWidth = 1.5
+  context.lineWidth = 1
   context.stroke()
   context.restore()
 }
@@ -41,7 +41,7 @@ export function drawScanRangeMarkers(
   context.save()
   context.setLineDash([])
   context.strokeStyle = IN_RANGE_RING_STROKE
-  context.lineWidth = 1.5
+  context.lineWidth = 1
   for (const asteroid of asteroids) {
     if (!asteroid.inScanRange) {
       continue

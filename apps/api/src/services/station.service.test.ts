@@ -304,19 +304,8 @@ describe('createStationForPlayer', () => {
     })
 
     expect(openedFor).toEqual(['player-1'])
-    expect(posted).toEqual([
-      {
-        effectiveAt: TEST_CLOCK_START,
-        movements: [
-          {
-            kind: 'starting_grant',
-            fromAccountId: 'acc-treasury',
-            toAccountId: 'acc-wallet',
-            amount: repositoryGameConfig.catalog.config.newStation.starting_credits,
-          },
-        ],
-      },
-    ])
+    // A new player starts without credits, so the treasury pays nothing.
+    expect(posted).toEqual([])
     // The station as the repository loads it in the creation's transaction is counted last.
     expect(netWorths.saved).toEqual([
       {

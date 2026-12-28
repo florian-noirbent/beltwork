@@ -13,7 +13,8 @@ export function registerLeaderboardRoutes(app: FastifyInstance, services: AppSer
   const handleLeaderboard: ContractRouteHandler<
     typeof routes.getLeaderboard,
     ResolvedAuthSession
-  > = (_request, _reply, { auth }) => leaderboard.readForPlayer(auth.playerId)
+  > = (_request, _reply, { auth, query }) =>
+    leaderboard.readForPlayer(auth.playerId, query.station ?? null)
 
   registerContractRoute(app, routes.getLeaderboard, handleLeaderboard, requireSession(services))
 }

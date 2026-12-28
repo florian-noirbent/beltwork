@@ -11,6 +11,14 @@ import {
 import { JournalPage } from './JournalPage'
 import { expectNoAxeViolations } from '../test/axe'
 
+/** Opens the dropdown whose button has this name and clicks its options. */
+function chooseFilter(buttonName: string, ...labels: string[]) {
+  fireEvent.click(screen.getByRole('button', { name: buttonName }))
+  const list = within(screen.getByRole('group', { name: buttonName.split(':')[0] }))
+  // `detail` is the click count, which only a pointer sets: a date chosen by pointer closes its list.
+  labels.forEach((label) => fireEvent.click(list.getByLabelText(label), { detail: 1 }))
+}
+
 describe('JournalPage', () => {
   it('renders the immersive archive header and event cards', async () => {
     vi.spyOn(window, 'fetch').mockResolvedValue(
@@ -150,7 +158,7 @@ describe('JournalPage', () => {
     expect(
       await screen.findByText(/mining rig returned with metals x12, water x3!/i),
     ).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^7d$/i }))
+    chooseFilter('Date', '7d')
 
     await waitFor(() =>
       expect(
@@ -187,8 +195,7 @@ describe('JournalPage', () => {
     expect(
       await screen.findByText(/freighter returned from ares freight depot with water x200/i),
     ).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^trade arrival$/i }))
-    fireEvent.click(screen.getByRole('button', { name: /^trade return$/i }))
+    chooseFilter('Type', 'Trade arrival', 'Trade return')
 
     await waitFor(() =>
       expect(
@@ -228,8 +235,7 @@ describe('JournalPage', () => {
 
     const entry = await screen.findByText(/refinery stopped metal plating: missing inputs/i)
     expect(within(entry.closest('article')!).getByText('Factory blocked')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^batch finished$/i }))
-    fireEvent.click(screen.getByRole('button', { name: /^factory blocked$/i }))
+    chooseFilter('Type', 'Batch finished', 'Factory blocked')
 
     await waitFor(() =>
       expect(
@@ -365,10 +371,10 @@ describe('JournalPage', () => {
     expect(await screen.findByText('Showing latest entry')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
     expect(await screen.findByText('Showing latest 3 entries')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '7d' }))
+    chooseFilter('Date', '7d')
     expect(screen.getByText('Loading entries...')).toBeInTheDocument()
     expect(await screen.findByText('No entries to show')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '30d' }))
+    chooseFilter('Date: 7d', '30d')
     expect(await screen.findByText('Entries unavailable')).toBeInTheDocument()
   })
 
@@ -388,8 +394,30 @@ describe('JournalPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Load more' }))
     expect(screen.getByRole('button', { name: /recovering older/i })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: '7d' }))
+    chooseFilter('Date', '7d')
 
     expect(await screen.findByRole('button', { name: 'Load more' })).toBeEnabled()
+  })
+
+  it('names the choice on its dropdown, closes on Escape or a press outside, and clears it', async () => {
+    vi.spyOn(window, 'fetch').mockImplementation(async () =>
+      journalEventsPageResponse({ events: [buildJournalEvent()], next_cursor: null }),
+    )
+    render(<JournalPage />)
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeDisabled()
+
+    chooseFilter('Importance', 'Info', 'Warning')
+    const importance = screen.getByRole('button', { name: 'Importance: 2 selected' })
+    fireEvent.keyDown(screen.getByRole('group', { name: 'Importance' }), { key: 'Escape' })
+    expect(screen.queryByRole('group', { name: 'Importance' })).not.toBeInTheDocument()
+    expect(importance).toHaveFocus()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Type' }))
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('group', { name: 'Type' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(importance).toHaveAccessibleName('Importance')
+    expect(await screen.findByText('Showing latest entry')).toBeInTheDocument()
   })
 })

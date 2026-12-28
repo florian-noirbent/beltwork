@@ -102,7 +102,7 @@ Authenticated routes are mounted under one shell (`StationLayout` + `StationProv
   at the Trade Dock gate; `docs/web_architecture.md`, sections 6.7 and 9.8). Its "Deliver" link
   opens the market's trip to the cycler (`/market?destination=cycler&contract=<id>`)
 - `/leaderboard`: net worth leaderboard of all players (`docs/web_architecture.md`, section 9.7)
-- `/account`: account settings, the wallet balances and the ledger entries
+- `/account`: account settings
 
 Unauthenticated routes:
 
@@ -279,6 +279,7 @@ Journal:
 Map:
 
 - `GET /v1/map`
+- `GET /v1/stations/:id/profile`
 - `POST /v1/asteroids/:id/scan`
 
 Mining:
@@ -674,6 +675,9 @@ Read model (`services/map.service.ts`):
   a map read of a week that has its row costs six statements (three queries, and the `begin`, the
   read and the `commit` of the cycler's transaction), whatever the number of rows. The map does not
   settle the station, so the scan area uses the scanner level of the last settle.
+- `getStationProfile` (`services/station-profile.service.ts`) is behind
+  `GET /v1/stations/:id/profile`: one query for the owner of a station that the map shows, their
+  rank (`netWorthRank` of `infra/net-worth-board.ts`) and their last connection.
 - `scanAsteroidForPlayer` runs the use case `scanAsteroid` (`application/scan-asteroid.ts`)
   behind `POST /v1/asteroids/:id/scan` on the Drizzle adapter `DrizzleAsteroidScans`
   (`infra/asteroid-scans.ts`, port `application/ports/asteroid-scans.ts`). The scan is a station
@@ -2053,7 +2057,7 @@ opposite orders all succeed.
 **A new player.** `createStationForPlayer` creates the station, its startup buildings (the
 pre-built core of decision D14: `startup_buildings` of `gameconfig/new-station.json`, built and
 idle at their level in their slots, `P2-07`), its starting inventory, the player's wallet and
-transit account and the starting grant (`starting_credits` of `gameconfig/new-station.json`, paid
+transit account and the starting grant, if any (`starting_credits` of `gameconfig/new-station.json`, paid
 from the treasury as one `starting_grant` transaction dated at the station's creation) in one
 database transaction. The startup buildings belong to the station from its creation instant, its
 first `last_simulated_at`, so the first settle burns the water of its reactor from then on and
@@ -2422,7 +2426,7 @@ leaderboard of a contract (ADR-0011, section 9). The net worth of each station i
 | Layer       | Where                                                                                              | What                                                                                                                                                                                                                                                                                                                                     |
 | ----------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Domain      | `packages/domain/src/net-worth`                                                                    | `netWorthCalculator`, `stationNetWorthHoldings` (the holdings of a station aggregate) and `rankNetWorths` (section 4.12).                                                                                                                                                                                                                |
-| Ports       | `application/ports/station-net-worths.ts`                                                          | `StationNetWorths` (`save`: upsert rows), `StationNetWorthRecount` (`run`, `lockNextBatch`, `readHoldings`: the recount of the world bootstrap) and `NetWorthBoardReader` (`read`: the top, the caller's row and rank, the player count).                                                                                                |
+| Ports       | `application/ports/station-net-worths.ts`                                                          | `StationNetWorths` (`save`: upsert rows), `StationNetWorthRecount` (`run`, `lockNextBatch`, `readHoldings`: the recount of the world bootstrap) and `NetWorthBoardReader` (`read`: the top, the caller's row, the row of a station asked for and rank, the player count).                                                                |
 | Application | `application/leaderboard/station-net-worth.ts`, `application/leaderboard/net-worth-leaderboard.ts` | `netWorthValuationFromCatalog`, `recordStationNetWorth` (count a saved state and store it, called by the settle and by the creation of a station), `recountStationNetWorths` (the bootstrap step); `readNetWorthLeaderboard` and `toNetWorthLeaderboardResponse` (rank the top with `rankNetWorths`, build the response).                |
 | Adapters    | `infra/station-net-worths.ts`, `infra/station-net-worth-recount.ts`, `infra/net-worth-board.ts`    | `DrizzleStationNetWorths` (one `INSERT ... ON CONFLICT DO UPDATE`); `DrizzleStationNetWorthRecount` (a `READ COMMITTED` transaction per batch, the batch locks of `db/row-locks.ts`, and four statements that read the holdings of the batch); `DrizzleNetWorthBoard` (three statements in one read-only `REPEATABLE READ` transaction). |
 | Services    | `services/leaderboard.service.ts`, `services/world-bootstrap.service.ts`                           | `createNetWorthLeaderboard`: the board reader and the clock of `computed_at`, with no cache. `bootstrapWorld` runs the recount as its eighth step with the catalog's valuation.                                                                                                                                                          |

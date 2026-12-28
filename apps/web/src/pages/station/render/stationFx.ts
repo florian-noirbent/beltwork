@@ -10,7 +10,8 @@ import type { StationCameraState } from './stationScene'
 /**
  * What moves on the station, drawn on its own canvas over the scene. The status lamp of a building
  * is amber while it is constructed or upgraded, red while its factory is blocked, bright cyan while
- * it produces and faint cyan otherwise. The panels say the same in words, so nothing depends on
+ * it produces and faint cyan otherwise. A docked rig blinks yellow: it waits for an assignment
+ * (`WaitingRigNote` says so). The panels say the same in words, so nothing depends on
  * this layer.
  */
 
@@ -28,6 +29,10 @@ const CYAN = '#5be0e6'
 const AMBER = '#ffbf57'
 const RED = '#ff5d5d'
 const GREEN = '#54e39a'
+const YELLOW = '#ffe14a'
+
+/** Fast enough to call the player, below the three flashes a second that can harm (WCAG 2.3.1). */
+const WAITING_BLINK_MS = 500
 
 /** The middle of each landing pad, in grid units. */
 const BERTHS: Readonly<Record<BerthSide, { x: number; y: number; z: number }>> = {
@@ -96,13 +101,35 @@ export function drawStationFxFrame(
     const visit = frame.visits.find((candidate) => candidate.berth === side)
     const sign = side === 'left' ? -1 : 1
     const isMoving = visit !== undefined && visit.state !== 'docked'
-    const color = visit === undefined ? CYAN : isMoving ? AMBER : GREEN
-    const power = visit === undefined ? 0.3 : isMoving && !isLit(timeMs, 900, 0.5) ? 0.1 : 0.8
+    const isWaiting = visit !== undefined && isWaitingRig(visit)
+    const color = visit === undefined ? CYAN : isWaiting ? YELLOW : isMoving ? AMBER : GREEN
+    const isDark =
+      (isWaiting && !isLit(timeMs, WAITING_BLINK_MS, 0.5)) || (isMoving && !isLit(timeMs, 900, 0.5))
+    const power = visit === undefined ? 0.3 : isDark ? 0.1 : 0.8
     lamp(sign * 12.9, 6.9, -0.9, color, power)
     lamp(sign * 14.2, 5.6, -0.9, color, power)
   }
   for (const visit of frame.visits) {
-    drawShip(context, visit, camera, images)
+    drawShip(context, visit, camera, images, isLit(timeMs, WAITING_BLINK_MS, 0.5))
+  }
+}
+
+function isWaitingRig(visit: BerthVisit): boolean {
+  return visit.ship === 'rig' && visit.state === 'docked'
+}
+
+/** The middle of the left landing pad on the canvas, and how wide a rig is there, in pixels. */
+export function waitingRigPlace(camera: StationCameraState): {
+  x: number
+  y: number
+  width: number
+} {
+  const { x, y, z } = BERTHS.left
+  const ground = stationPoint(x, y, z)
+  return {
+    x: ground.x * camera.scale + camera.offsetX,
+    y: ground.y * camera.scale + camera.offsetY,
+    width: shipSprites.rig.widthUnits * STATION_UNIT_PX * camera.scale,
   }
 }
 
@@ -184,6 +211,7 @@ function drawShip(
   visit: BerthVisit,
   camera: StationCameraState,
   images: Map<string, HTMLImageElement>,
+  isBlinkLit: boolean,
 ) {
   const sprite = shipSprites[visit.ship]
   const image = loadImage(sprite.path, images)
@@ -221,8 +249,17 @@ function drawShip(
     drawGlow(context, engine, size * (0.6 + visit.thrust), '#5bd6ff', 0.25 + visit.thrust * 0.7)
     drawGlow(context, engine, size * (0.25 + visit.thrust * 0.3), '#ffffff', visit.thrust * 0.8)
   }
+  const isHighlighted = isWaitingRig(visit) && isBlinkLit
+  if (isHighlighted) {
+    context.shadowColor = YELLOW
+    context.shadowBlur = Math.max(8, rect.width * 0.2)
+  }
   context.drawImage(image, rect.x, rect.y, rect.width, rect.height)
   context.restore()
+  if (isHighlighted) {
+    const middle = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+    drawGlow(context, middle, rect.width * 0.7, YELLOW, 0.55 * visit.opacity)
+  }
 }
 
 function drawLamp(

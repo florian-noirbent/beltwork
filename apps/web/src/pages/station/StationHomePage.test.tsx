@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -11,7 +11,7 @@ import { StationHomePage } from './StationHomePage'
 import { getFittingView, stationImageSize, stationSlotLayout } from './slotLayout'
 import { PLATFORM_PATH } from './stationArt'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
-import { buildBuildableBuildingRow } from '../../test/fixtures/stationRows'
+import { buildBuildableBuildingRow, buildStationStatusRow } from '../../test/fixtures/stationRows'
 import { ApiRequestError } from '../../api/errors'
 import { apiRoutes } from '@beltwork/contracts'
 
@@ -61,9 +61,9 @@ function buildBaseState(overrides: Partial<StationContextValue> = {}) {
   })
 }
 
-function renderWithState(state: StationContextValue) {
+function renderWithState(state: StationContextValue, path = '/station') {
   return render(
-    <MemoryRouter initialEntries={['/station']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="/station"
@@ -150,7 +150,7 @@ describe('StationHomePage', () => {
     await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
     clickSlotOne()
 
-    expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Empty slot #1' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /fusion reactor/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /life support/i })).toBeInTheDocument()
     expect(screen.getByAltText('Fusion Reactor icon')).toHaveAttribute(
@@ -307,7 +307,7 @@ describe('StationHomePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yes, cancel' }))
 
     await waitFor(() => expect(cancelConstructionById).toHaveBeenCalledWith('building-1'))
-    expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Empty slot #1' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Build Storage' })).toBeInTheDocument()
   })
 
@@ -545,7 +545,7 @@ describe('StationHomePage camera', () => {
     expect(screen.getByText('Zoom: 52%')).toBeInTheDocument()
     const { clientX, clientY } = firstSlotPoint()
     fireEvent.pointerUp(getStationCanvas(), { clientX: clientX + 400, clientY })
-    expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Empty slot #1' })).toBeInTheDocument()
   })
 
   it('keeps the page from scrolling while the wheel zooms the canvas', () => {
@@ -697,5 +697,31 @@ describe('StationHomePage camera', () => {
     const drawsAfterUpgrade = countCanvasDraws()
     advanceFourTicks()
     expect(countCanvasDraws()).toBe(drawsAfterUpgrade)
+  })
+
+  it('opens the building that the address names, until the player closes it', () => {
+    const state = buildBaseState({
+      buildings: [
+        { ...buildConstructingStorage(), id: 'building-2', type: 'fusion_reactor', slotIndex: 1 },
+        { ...buildConstructingStorage(), slotIndex: 2 },
+      ],
+      stationStatus: buildStationStatusRow(),
+    })
+    renderWithState(state, '/station?building=storage')
+
+    fireEvent.keyDown(screen.getByRole('dialog', { name: /^Storage/ }), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('opens an empty slot, with the building first, when the station has none of the kind', () => {
+    renderWithState(
+      buildBaseState({ buildings: [], stationStatus: buildStationStatusRow() }),
+      '/station?building=storage',
+    )
+
+    const panel = screen.getByRole('dialog')
+    expect(panel).toHaveTextContent('Your station has no Storage yet.')
+    const [first] = within(panel).getAllByRole('listitem')
+    expect(first).toHaveTextContent('Storage')
   })
 })

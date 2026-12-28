@@ -121,10 +121,15 @@ describe('constraint panels', () => {
           }),
         },
         'Radiators',
-        { heat: { production_mhps: 4_460, dissipation_mhps: 3_600, factor_permille: 807 } },
+        {
+          heat: { production_mhps: 4_460, dissipation_mhps: 3_600, factor_permille: 807 },
+          efficiency_permille: 807,
+          slowdown_reason: 'too_hot',
+        },
       )
 
       expect(figuresOf('Heat')).toEqual([
+        'Factory speed: Factories at 80.7% speed: too hot',
         'Heat produced: 4.46 hps',
         'Dissipation: 3.6 hps',
         'Heat factor: 80.7%',

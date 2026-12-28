@@ -14,6 +14,7 @@ const PERMILLE = 1000
 const MILLIONTHS_PER_MS_TO_UNITS_PER_HOUR = 3_600_000 / 1_000_000
 
 const oneDecimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
+const wholeNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const twoDecimals = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 
 /** At most one decimal, such as `153.6 kW`. */
@@ -44,11 +45,20 @@ export function burnRateUnitsPerHour(rateMillionthsPerMs: number): number {
 export type GaugeTone = 'ok' | 'warning' | 'alert'
 
 export type StationGauge = {
-  name: string
+  name: 'Power' | 'Heat' | 'Storage'
   /** Such as `35 kW of 120 kW`. */
   text: string
+  /** The same figures for a narrow gauge, such as `35 / 120 kW`. */
+  shortText: string
   fill: number
   tone: GaugeTone
+}
+
+/** Such as `16.5 / 120 kW`. A figure of three digits or more loses its decimals. */
+function shortGaugeText(used: number, limit: number, unit: string): string {
+  const format = (value: number) =>
+    value >= 100 ? wholeNumber.format(value) : oneDecimal.format(value)
+  return `${format(used)} / ${format(limit)} ${unit}`
 }
 
 /** 1 (full) when something is used without a limit. */
@@ -69,18 +79,33 @@ export function stationGauges(status: StationStatusRow): StationGauge[] {
     {
       name: 'Power',
       text: `${formatPowerW(power.demandW)} of ${formatPowerW(power.generationW)}`,
+      shortText: shortGaugeText(
+        power.demandW / WATTS_PER_KILOWATT,
+        power.generationW / WATTS_PER_KILOWATT,
+        'kW',
+      ),
       fill: share(power.demandW, power.generationW),
       tone: power.factorPermille < PERMILLE ? 'warning' : 'ok',
     },
     {
       name: 'Heat',
       text: `${formatHeatMhps(heat.productionMhps)} of ${formatHeatMhps(heat.dissipationMhps)}`,
+      shortText: shortGaugeText(
+        heat.productionMhps / MILLI_HPS_PER_HPS,
+        heat.dissipationMhps / MILLI_HPS_PER_HPS,
+        'hps',
+      ),
       fill: share(heat.productionMhps, heat.dissipationMhps),
       tone: heat.factorPermille < PERMILLE ? 'warning' : 'ok',
     },
     {
       name: 'Storage',
       text: `${formatVolumeCm3(storage.usedCm3)} of ${formatVolumeCm3(storage.capacityCm3)}`,
+      shortText: shortGaugeText(
+        storage.usedCm3 / CUBIC_CENTIMETRES_PER_CUBIC_METRE,
+        storage.capacityCm3 / CUBIC_CENTIMETRES_PER_CUBIC_METRE,
+        'm³',
+      ),
       fill: share(storage.usedCm3, storage.capacityCm3),
       tone: storage.overCapacity ? 'alert' : 'ok',
     },

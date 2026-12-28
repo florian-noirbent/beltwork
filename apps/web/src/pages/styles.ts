@@ -26,7 +26,7 @@ export const stationSectionWrapperClassName = `${stationCardClassName} grid min-
  * window scrolls instead.
  */
 export const canvasPageClassName =
-  'relative isolate min-h-64 flex-1 overflow-hidden rounded-2xl border border-slate-300/14 bg-ink-void shadow-[inset_0_0_0_1px_rgb(255_255_255/0.02),0_24px_60px_-30px_rgb(0_0_0/0.9)]'
+  'relative isolate min-h-32 flex-1 overflow-hidden rounded-2xl border border-slate-300/14 bg-ink-void shadow-[inset_0_0_0_1px_rgb(255_255_255/0.02),0_24px_60px_-30px_rgb(0_0_0/0.9)]'
 
 /**
  * The element that `useCanvasCamera` measures. It is absolutely placed over the whole section, so
@@ -36,4 +36,4 @@ export const canvasViewportClassName = 'absolute inset-0 overflow-hidden'
 
 /** The chips over a canvas (counts, zoom, selection, alerts and the keyboard list). */
 export const canvasOverlayClassName =
-  'pointer-events-none absolute left-3 top-3 z-10 flex flex-wrap gap-2'
+  'pointer-events-none absolute left-3 top-3 z-10 flex flex-wrap items-start gap-2'

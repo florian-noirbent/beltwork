@@ -1326,15 +1326,29 @@ describe('delivery schemas', () => {
 })
 
 describe('leaderboard schemas', () => {
+  const stationId = '00000000-0000-4000-8000-000000000001'
   const board: NetWorthLeaderboardResponse = {
     computed_at: '2026-03-11T18:00:00.000Z',
     player_count: 2,
     entries: [
-      { rank: 1, display_name: 'Ada', net_worth_credits: 9_000, is_own: false },
-      { rank: 2, display_name: 'Ben', net_worth_credits: 4_000, is_own: true },
+      {
+        rank: 1,
+        station_id: stationId,
+        display_name: 'Ada',
+        net_worth_credits: 9_000,
+        is_own: false,
+      },
+      {
+        rank: 2,
+        station_id: null,
+        display_name: 'Ben',
+        net_worth_credits: 4_000,
+        is_own: true,
+      },
     ],
     own: {
       rank: 2,
+      station_id: null,
       display_name: 'Ben',
       net_worth_credits: 4_000,
       credits: 1_000,
@@ -1342,6 +1356,7 @@ describe('leaderboard schemas', () => {
       freighter_cargo_credits: 500,
       buildings_credits: 1_000,
     },
+    focus: null,
   }
 
   it("accepts a board with the caller's row, or without one", () => {

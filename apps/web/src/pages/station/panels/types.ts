@@ -34,6 +34,8 @@ export type StationPanelContext = {
   /** The construction panels look for the running job in it. */
   buildings: BuildingRow[]
   buildableBuildings: BuildableBuildingRow[]
+  /** The type a link to the station page asked for, which the station does not have yet. */
+  missingBuildingType: string | null
   miningRigCapacity: number
   activeMiningOperations: ActiveMiningOperationRow[]
   /** `null` before the first snapshot. */

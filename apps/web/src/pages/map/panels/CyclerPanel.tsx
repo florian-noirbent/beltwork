@@ -1,3 +1,4 @@
+import { SidePanelTitle } from '../../../components/SidePanel'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../../features/catalog/useCatalog'
@@ -52,7 +53,7 @@ export function CyclerPanel({ cycler }: CyclerPanelProps) {
 
   return (
     <div className="grid gap-3">
-      <h3 className="text-lg text-sky-100">{CYCLER_NAME}</h3>
+      <SidePanelTitle>{CYCLER_NAME}</SidePanelTitle>
       <div className={boxClassName}>
         <p className="font-semibold text-sky-100">This week's cycler</p>
         <p>

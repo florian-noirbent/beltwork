@@ -1,10 +1,6 @@
-import { useCatalog } from '../../../../features/catalog/useCatalog'
+import { BlockerNotice } from './BlockerNotice'
 import { CostList } from './CostList'
-import {
-  formatConstructionDuration,
-  type ConstructionBlocker,
-  type ConstructionOrderAssessment,
-} from './constructionOrder'
+import { formatConstructionDuration, type ConstructionOrderAssessment } from './constructionOrder'
 
 type ConstructionRequirementsProps = {
   durationSec: number
@@ -27,44 +23,4 @@ export function ConstructionRequirements({
       ))}
     </div>
   )
-}
-
-function BlockerNotice({ blocker }: { blocker: ConstructionBlocker }) {
-  const { buildings } = useCatalog()
-
-  if (blocker.kind === 'prerequisites_not_met') {
-    return (
-      <div className="text-xs text-amber-200">
-        <p className="m-0">Requires:</p>
-        <ul aria-label="Unmet prerequisites" className="m-0 grid list-none gap-0.5 p-0 pl-2">
-          {blocker.prerequisites.map((prerequisite) => (
-            <li key={prerequisite.buildingType}>
-              {buildings.name(prerequisite.buildingType)} level {prerequisite.level} (current:{' '}
-              {prerequisite.currentLevel})
-            </li>
-          ))}
-        </ul>
-      </div>
-    )
-  }
-
-  if (blocker.kind === 'life_support_gate') {
-    return (
-      <p className="m-0 text-xs text-amber-200">
-        Life support allows factories up to level {blocker.allowedLevel}: upgrade{' '}
-        {buildings.name('life_support')} first.
-      </p>
-    )
-  }
-
-  if (blocker.kind === 'queue_busy') {
-    const action = blocker.runningJob.status === 'constructing' ? 'under construction' : 'upgrading'
-    return (
-      <p className="m-0 text-xs text-amber-200">
-        Construction queue busy: {buildings.name(blocker.runningJob.type)} is {action}.
-      </p>
-    )
-  }
-
-  return <p className="m-0 text-xs text-rose-300">Not enough resources.</p>
 }

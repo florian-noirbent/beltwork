@@ -675,13 +675,14 @@ come back may let another `blocked` job start in the same request.
 
 ## 1.4 Map and Asteroids
 
-Contracts: `apiRoutes.map` (`packages/contracts/src/map.ts`). Both routes return
+Contracts: `apiRoutes.map` (`packages/contracts/src/map.ts`). Every route returns
 `401 unauthorized` without a session.
 
-| Method | Path                     | Contract       | Purpose                                                                                                         | Input schemas                 | 200 body                     | Errors                                                                                                                           |
-| ------ | ------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/map`                | `getMap`       | World bounds, stations, hubs, asteroids and the week's Aldrin Cycler for the map view.                          | query `mapQuerySchema`        | `mapSnapshotResponseSchema`  | `400 invalid_payload`                                                                                                            |
-| `POST` | `/v1/asteroids/:id/scan` | `scanAsteroid` | Store or refresh the player's scan snapshot of an asteroid that the map lists, within the station's scan range. | params `asteroidParamsSchema` | `asteroidScanResponseSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 scanner_required \| out_of_range`, `429 rate_limited` |
+| Method | Path                       | Contract            | Purpose                                                                                                         | Input schemas                       | 200 body                       | Errors                                                                                                                           |
+| ------ | -------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/map`                  | `getMap`            | World bounds, stations, hubs, asteroids and the week's Aldrin Cycler for the map view.                          | query `mapQuerySchema`              | `mapSnapshotResponseSchema`    | `400 invalid_payload`                                                                                                            |
+| `GET`  | `/v1/stations/:id/profile` | `getStationProfile` | The owner of a station of the map: portrait, leaderboard rank and net worth, last connection.                   | params `stationProfileParamsSchema` | `stationProfileResponseSchema` | `400 invalid_payload`, `404 station_not_found`                                                                                   |
+| `POST` | `/v1/asteroids/:id/scan`   | `scanAsteroid`      | Store or refresh the player's scan snapshot of an asteroid that the map lists, within the station's scan range. | params `asteroidParamsSchema`       | `asteroidScanResponseSchema`   | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 scanner_required \| out_of_range`, `429 rate_limited` |
 
 ### Map Query
 
@@ -745,6 +746,17 @@ hubs from the game config (`getMapSnapshot` in `apps/api/src/services/map.servic
 of queries does not grow with the number of stations, players, hubs or asteroids. The route takes
 no lock and writes nothing, except the creation of a week that has no row, in a transaction of its
 own.
+
+### Station Profile
+
+`GET /v1/stations/:id/profile` tells any player who owns a station of the map, for the panel of the
+selected station. It answers `404 station_not_found` for a station that the map hides. The response
+holds `station_id`, `display_name`, `portrait`, `standing` (the `rank` and `net_worth_credits` of
+the owner on the net worth leaderboard, section 1.11, or `null` while they are not on it),
+`last_seen_at` (the last recorded connection, `null` before the first) and `is_online`. A connection is
+recorded at most once every `LAST_SEEN_THROTTLE_SECONDS` (default 300), so a player counts as online
+until two of those periods have passed since the last one. An open live stream does not count
+(section 1.15). The route is one query, takes no lock and writes nothing.
 
 ### Asteroid Scan
 
@@ -1036,7 +1048,7 @@ Credits are whole numbers ([ADR-0008](adr/0008-currency-and-ledger.md)). `GET /v
 `balance_credits`, what the player can spend (their `wallet` account), and `in_transit_credits`,
 what a commit has credited and the arrival of its trip has not released yet (their `transit`
 account). Both are at least zero. A new player starts with the `starting_credits` of
-`gameconfig/new-station.json` in the wallet and nothing in transit. The route settles the station
+`gameconfig/new-station.json` (0 today) in the wallet and nothing in transit. The route settles the station
 first, as `GET /v1/station` does (section 1.3), and reads the balances in the same transaction.
 The settle moves the credits a trade trip left in transit to the wallet at the trip's arrival,
 with a `transit_release` entry dated then, so the first read after the arrival shows them in the
@@ -1059,7 +1071,7 @@ The response holds up to 50 `entries` of the player's wallet and transit account
 - `amount_credits`: the signed change of the account, positive when credits reached it, never zero;
 - `effective_at`: the effective time of the command or settle that wrote it.
 
-A new player gets a `starting_grant`. A trade trip commit (section 1.9) writes `hub_sale`,
+A new player gets a `starting_grant` when the config sets starting credits. A trade trip commit (section 1.9) writes `hub_sale`,
 `commission` and `hub_purchase` entries, and the arrival of its trip a `transit_release`. The
 contract items of roadmap Phase 6 write `contract_reward`. The other side of each movement (the treasury, a hub or a contract account)
 is not shown.
@@ -1350,9 +1362,9 @@ a network failure or a `502`, `503` or `504` (`docs/web_architecture.md`, sectio
 
 Contracts: `apiRoutes.leaderboard` (`packages/contracts/src/leaderboard.ts`).
 
-| Method | Path              | Contract         | Purpose                                                      | Input schemas | 200 body                            | Errors             |
-| ------ | ----------------- | ---------------- | ------------------------------------------------------------ | ------------- | ----------------------------------- | ------------------ |
-| `GET`  | `/v1/leaderboard` | `getLeaderboard` | Every player ranked by net worth, with the caller's own row. | none          | `netWorthLeaderboardResponseSchema` | `401 unauthorized` |
+| Method | Path              | Contract         | Purpose                                                      | Input schemas                          | 200 body                            | Errors                                    |
+| ------ | ----------------- | ---------------- | ------------------------------------------------------------ | -------------------------------------- | ----------------------------------- | ----------------------------------------- |
+| `GET`  | `/v1/leaderboard` | `getLeaderboard` | Every player ranked by net worth, with the caller's own row. | query `netWorthLeaderboardQuerySchema` | `netWorthLeaderboardResponseSchema` | `400 invalid_payload`, `401 unauthorized` |
 
 This is the net worth leaderboard of [ADR-0012](adr/0012-net-worth-leaderboard.md), one board of
 all players. The participation leaderboard of each delivery contract (ADR-0011, section 9) is a
@@ -1362,15 +1374,20 @@ response holds:
 - `computed_at`: when the board was read, the clock time of the request;
 - `player_count`: the players on the board, every player whose station has a stored net worth;
 - `entries`: the top of the board in rank order, at most `NET_WORTH_LEADERBOARD_TOP_SIZE` (50)
-  rows, each with `rank`, `display_name`, `net_worth_credits` and `is_own`, which marks the
+  rows, each with `rank`, `station_id`, `display_name`, `net_worth_credits` and `is_own`, which marks the
   caller's row. Players with the same net worth share a rank and the next rank skips as many places
-  ("1, 2, 2, 4"); within a shared rank the rows are ordered by player id. No player id is shown;
+  ("1, 2, 2, 4"); within a shared rank the rows are ordered by player id. No player id is shown.
+  `station_id` leads to the station on the map; it is `null` while the map hides the station
+  (section 1.4);
 - `own`: the caller's row wherever it stands, with the parts of their net worth in whole credits:
   `credits` (wallet and transit account), `inventory_credits`, `freighter_cargo_credits` (goods
   bought at a hub that are on a freighter) and `buildings_credits` (the construction cost of every
   level of every building, including a level under construction). `own` is `null` for a caller who
   is not on the board: a player without a station, or whose station has no stored net worth yet
-  (one that the previous release created during a rollout, until its next settle).
+  (one that the previous release created during a rollout, until its next settle);
+- `focus`: with the optional query parameter `station`, a station id, the row of that station's
+  owner in the shape of an entry, wherever it stands. It is `null` without the parameter, and for
+  a station that is hidden from the map, unknown or not on the board.
 
 Goods and building costs count at the `base_value_credits` of each resource, never at a hub price.
 The route reads the net worth that the last settle of each station stored (`station_net_worth`,
@@ -1642,14 +1659,14 @@ are deleted after `CHAT_MESSAGE_RETENTION_DAYS` (default 30).
 | -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/`            | Conditional   | Redirects to `/station` (auth), or the landing page (no auth).                                                                                                                                                      |
 | `/login`       | No            | Sign in / Start now entry page.                                                                                                                                                                                     |
-| `/station`     | Yes           | Station canvas home page.                                                                                                                                                                                           |
+| `/station`     | Yes           | Station canvas home page; `?building=<type>` opens the panel of a building.                                                                                                                                         |
 | `/station/*`   | Yes           | Station-area not-found for unknown station subpaths.                                                                                                                                                                |
 | `/journal`     | Yes           | Player journal history.                                                                                                                                                                                             |
-| `/map`         | Yes           | World map canvas page.                                                                                                                                                                                              |
+| `/map`         | Yes           | World map canvas page; `?station=<id>` opens on a station and selects it.                                                                                                                                           |
 | `/market`      | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub, `?sell=<resourceId>` opens a sale; `?destination=cycler` (with `&contract=<id>`) opens the delivery builder for the Aldrin Cycler.                            |
 | `/contracts`   | Yes           | Delivery contracts of the week with the cycler and their leaderboards; `?week=<date>` shows a past week read-only, `?board=<id>` a contract's full board. The navigation entry appears only at the Trade Dock gate. |
-| `/leaderboard` | Yes           | Net worth leaderboard of all players.                                                                                                                                                                               |
-| `/account`     | Yes           | Account settings page, with the wallet balances and the ledger entries.                                                                                                                                             |
+| `/leaderboard` | Yes           | Net worth leaderboard of all players; `?station=<id>` shows the row of a station's owner.                                                                                                                           |
+| `/account`     | Yes           | Account settings page.                                                                                                                                                                                              |
 | `*`            | Conditional   | Any other path redirects to `/station` (auth) or `/login` (no auth).                                                                                                                                                |
 
 Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/contracts`,

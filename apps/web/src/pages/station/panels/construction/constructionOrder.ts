@@ -1,4 +1,5 @@
 import type {
+  BuildableBuildingRow,
   BuildingRow,
   ConstructionLevelRow,
   InventoryRow,
@@ -72,6 +73,19 @@ export function assessConstructionOrder(
   }
 
   return { costLines, blockers, canOrder: blockers.length === 0 }
+}
+
+/**
+ * The building the player looks for comes first, and those whose prerequisites are not met last.
+ * Each group keeps its order.
+ */
+export function sortBuildableBuildings(
+  buildings: BuildableBuildingRow[],
+  wantedType: string | null = null,
+): BuildableBuildingRow[] {
+  const place = ({ id, unmetPrerequisites }: BuildableBuildingRow) =>
+    id === wantedType ? 0 : unmetPrerequisites.length === 0 ? 1 : 2
+  return [...buildings].sort((a, b) => place(a) - place(b))
 }
 
 type ConstructionJobProgress = {

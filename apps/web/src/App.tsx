@@ -160,7 +160,10 @@ function AppRoutes() {
   }
 
   return (
-    <main className="relative isolate flex h-screen min-h-0 flex-col p-5 text-slate-100 max-[740px]:p-3">
+    // The shell docks its bars to the edges of the window, so only the login page has a margin here.
+    <main
+      className={`relative isolate flex h-dvh min-h-0 flex-col text-slate-100 ${screen === 'login' ? 'p-5 max-[740px]:p-3' : ''}`}
+    >
       {/* Fixed to the window, since a page taller than the window overflows `main`. */}
       <div
         aria-hidden="true"

@@ -12,7 +12,7 @@ import {
 import { JournalToolbar } from './journal/JournalToolbar'
 
 const journalPageClassName =
-  'relative overflow-hidden rounded-[28px] border border-slate-300/14 bg-[linear-gradient(160deg,rgba(5,10,18,0.96),rgba(13,22,30,0.9))] shadow-[0_24px_80px_rgba(0,0,0,0.42)] backdrop-blur-md'
+  'relative rounded-[28px] border border-slate-300/14 bg-[linear-gradient(160deg,rgba(5,10,18,0.96),rgba(13,22,30,0.9))] shadow-[0_24px_80px_rgba(0,0,0,0.42)] backdrop-blur-md'
 
 function formatWindowSummary(status: JournalEventsStatus, shownCount: number): string {
   switch (status) {
@@ -119,7 +119,8 @@ export function JournalPage() {
         filterSummary={formatJournalFilterSummary(filters)}
       />
       <JournalToolbar filters={filters} onChange={changeFilters} />
-      <div className="px-5 py-5 sm:px-7 sm:py-6">
+      {/* At least as tall as the longest filter list, which the shell would cut off otherwise. */}
+      <div className="min-h-76 px-5 py-5 sm:px-7 sm:py-6">
         {status === 'loading' ? <JournalSkeletonList /> : null}
         {status === 'empty' ? (
           <JournalStatePanel

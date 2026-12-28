@@ -1,4 +1,4 @@
-import { apiRoutes } from '@beltwork/contracts'
+import { apiRoutes, type StationProfileResponse } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
 import type { MapArea, MapSnapshot, ProductionOrder, StationSnapshot } from '../../types/app'
 import { toMapSnapshot, toStationSnapshot } from './snapshotMapping'
@@ -108,4 +108,9 @@ function toBoundingBoxParameter(area: MapArea): string {
 /** The caller reloads the map to show the scan. */
 export async function scanAsteroid(asteroidId: string): Promise<void> {
   await callRoute(apiRoutes.map.scanAsteroid, { params: { id: asteroidId } })
+}
+
+/** The owner of a station of the map. */
+export function fetchStationProfile(stationId: string): Promise<StationProfileResponse> {
+  return callRoute(apiRoutes.map.getStationProfile, { params: { id: stationId } })
 }

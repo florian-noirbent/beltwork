@@ -1,4 +1,4 @@
-import { apiRoutes, COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
+import { COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -6,32 +6,16 @@ import {
   AuthSessionContext,
   type AuthSessionContextValue,
 } from '../features/auth/authSessionContext'
-import { WalletContext } from '../features/wallet/walletContext'
 import { expectNoAxeViolations } from '../test/axe'
-import { routeResponse } from '../test/fixtures/apiResponses'
-import { buildWalletContextValue } from '../test/fixtures/walletContext'
-import { buildWalletEntriesResponse, buildWalletEntry } from '../test/fixtures/walletResponses'
 import { AccountPage } from './AccountPage'
 
 function renderPage(session: AuthSessionContextValue) {
   return render(
     <MemoryRouter>
       <AuthSessionContext.Provider value={session}>
-        <WalletContext.Provider value={buildWalletContextValue()}>
-          <AccountPage />
-        </WalletContext.Provider>
+        <AccountPage />
       </AuthSessionContext.Provider>
     </MemoryRouter>,
-  )
-}
-
-function mockLedger() {
-  vi.spyOn(window, 'fetch').mockResolvedValue(
-    routeResponse(
-      apiRoutes.wallet.listEntries,
-      200,
-      buildWalletEntriesResponse({ entries: [buildWalletEntry({ id: 1 })], next_cursor: null }),
-    ),
   )
 }
 
@@ -63,11 +47,9 @@ function buildAuthSession(): AuthSessionContextValue {
 }
 
 describe('AccountPage', () => {
-  it('labels every settings field, and has no axe violation with the ledger loaded', async () => {
-    mockLedger()
+  it('labels every settings field, and has no axe violation', async () => {
     const { container } = renderPage(buildAuthSession())
 
-    expect(await screen.findByRole('list', { name: 'Ledger entries' })).toBeInTheDocument()
     expect(screen.getByLabelText('Display name')).toHaveValue('Pilot Ada')
     expect(screen.getByLabelText('Email')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(/characters/)
@@ -76,7 +58,6 @@ describe('AccountPage', () => {
   })
 
   it('picks a commander portrait among all of them', async () => {
-    mockLedger()
     const session = buildAuthSession()
     renderPage(session)
 
@@ -87,7 +68,6 @@ describe('AccountPage', () => {
   })
 
   it('disconnects from the account page', async () => {
-    mockLedger()
     const session = buildAuthSession()
     renderPage(session)
 

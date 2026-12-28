@@ -1023,6 +1023,16 @@ describe('route contracts', () => {
       })
       expectContractResponse(routes.scanAsteroid, 200, await scan(scannedId))
 
+      const profile = (id: string) =>
+        app.inject({
+          method: 'GET',
+          url: fillPath(routes.getStationProfile, { id }),
+          headers: { cookie },
+        })
+      expectContractResponse(routes.getStationProfile, 200, await profile(station.id))
+      expectContractResponse(routes.getStationProfile, 400, await profile('not-a-uuid'))
+      expectContractResponse(routes.getStationProfile, 404, await profile(unknownUuid))
+
       const map = expectContractResponse(
         routes.getMap,
         200,
@@ -1726,6 +1736,15 @@ describe('route contracts', () => {
         route,
         200,
         await app.inject({ method: 'GET', url: route.path, headers: { cookie } }),
+      )
+      expectContractResponse(
+        route,
+        400,
+        await app.inject({
+          method: 'GET',
+          url: `${route.path}?station=not-a-uuid`,
+          headers: { cookie },
+        }),
       )
       expect(body).toMatchObject({ player_count: 1, entries: [{ rank: 1, is_own: true }] })
       expect(body.own?.rank).toBe(1)

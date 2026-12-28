@@ -1,16 +1,17 @@
-import { Link } from 'react-router-dom'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useWallet } from '../../features/wallet/useWallet'
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber'
 import { UiIcon } from '../icons/UiIcon'
 
-const LEDGER_PATH = '/account'
+/** One line on a phone in portrait, two short ones beside the gauges from 35rem up. */
+const balancesClassName =
+  'flex min-w-0 flex-wrap items-baseline gap-x-4 min-[35rem]:flex-col min-[35rem]:leading-tight'
 
 /**
  * Credits pay for hub trades only, never for a building. The values come from `WalletProvider`,
- * which reloads them with the station.
+ * which reloads them with the station. Pressing them opens the ledger behind them.
  */
-export function WalletBalance() {
+export function WalletBalance({ onOpenLedger }: { onOpenLedger: () => void }) {
   const { status, wallet } = useWallet()
 
   let content
@@ -30,32 +31,35 @@ export function WalletBalance() {
     content = <span className="text-slate-300">No wallet</span>
   } else {
     content = (
-      <>
-        <span className="flex items-baseline gap-2">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        title="Open the wallet ledger"
+        onClick={onOpenLedger}
+        className={`${balancesClassName} -mx-1.5 -my-0.5 cursor-pointer rounded-lg px-1.5 py-0.5 text-left transition hover:bg-slate-700/40`}
+      >
+        <span className="flex items-baseline gap-1.5">
           <UiIcon name="credits" className="size-4 self-center text-amber-300" />
-          <span className="text-slate-400">Credits </span>
-          <AnimatedCredits credits={wallet.balanceCredits} className="text-base text-amber-100" />
+          <span className="text-slate-400 max-lg:sr-only">Credits </span>
+          <AnimatedCredits
+            credits={wallet.balanceCredits}
+            className="text-base leading-tight text-amber-100"
+          />
         </span>
-        <span className="flex items-baseline gap-2">
+        <span className="flex items-baseline gap-1.5">
           <span className="text-slate-400">In transit </span>
           <AnimatedCredits credits={wallet.inTransitCredits} className="text-slate-100" />
         </span>
-      </>
+      </button>
     )
   }
 
   return (
     <section
       aria-label="Credits"
-      className="bw-glass mb-2 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl px-4 py-2.5 text-xs text-slate-200"
+      className={`${balancesClassName} flex-1 text-xs whitespace-nowrap text-slate-200 min-[35rem]:flex-none`}
     >
       {content}
-      <Link
-        to={LEDGER_PATH}
-        className="ml-auto rounded-full px-2.5 py-1 text-sky-200 transition hover:bg-sky-400/10 hover:text-sky-100"
-      >
-        Ledger
-      </Link>
     </section>
   )
 }

@@ -7,6 +7,10 @@ import { AbstractPanel } from './AbstractPanel'
 import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
 import { buildMarketFeed } from '../../../test/fixtures/mapPanelContext'
 
+vi.mock('../../../features/station/api', () => ({
+  fetchStationProfile: () => new Promise(() => {}),
+}))
+
 const baseProps = {
   onClose: vi.fn(),
   market: buildMarketFeed(),
@@ -30,7 +34,6 @@ describe('AbstractPanel', () => {
       </StationContext.Provider>,
     )
 
-    expect(screen.getByText('Station')).toBeInTheDocument()
     expect(screen.getByText('Commander Base')).toBeInTheDocument()
   })
 

@@ -1093,7 +1093,8 @@ completed and the paid building levels, at the `base_value_credits` of the confi
   rollout gets its row there.
 - `GET /v1/leaderboard` reads the top through `station_net_worth_board_idx`, the caller's row
   through `station_net_worth_player_id_unique_idx` with its rank (one more than the count of rows
-  with a larger `net_worth`), and the count of rows, without a lock.
+  with a larger `net_worth`), the row of a station that the request names, and the count of rows,
+  without a lock. `GET /v1/stations/:id/profile` reads one row and its rank.
 - The row is deleted with its station or its player.
 
 Key constraints:

@@ -1,17 +1,28 @@
 import { z } from 'zod'
-import { countSchema, isoDateTimeSchema } from './common.js'
-import { unauthorizedErrorSchema } from './errors.js'
+import { countSchema, entityIdSchema, isoDateTimeSchema, requestUuidSchema } from './common.js'
+import { invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
 import type { RouteContract } from './route.js'
 
 export const NET_WORTH_LEADERBOARD_TOP_SIZE = 50
 
-/** Equal net worths share a rank ("1, 2, 2, 4", ADR-0012). */
+/** `station` asks for the row of one station as `focus`. */
+export const netWorthLeaderboardQuerySchema = z.object({
+  station: requestUuidSchema.optional(),
+})
+
+/**
+ * Equal net worths share a rank ("1, 2, 2, 4", ADR-0012). `station_id` is `null` while the station
+ * is hidden from the map.
+ */
 const netWorthLeaderboardEntrySchema = z.strictObject({
   rank: z.int().positive(),
+  station_id: entityIdSchema.nullable(),
   display_name: z.string(),
   net_worth_credits: countSchema,
   is_own: z.boolean(),
 })
+
+export type NetWorthLeaderboardEntry = z.infer<typeof netWorthLeaderboardEntrySchema>
 
 /**
  * `credits` includes the credits in transit. The other parts are counted at the
@@ -35,6 +46,11 @@ export const netWorthLeaderboardResponseSchema = z.strictObject({
   entries: z.array(netWorthLeaderboardEntrySchema).max(NET_WORTH_LEADERBOARD_TOP_SIZE),
   /** Also when it is not in `entries`. `null` for a player who is not on the board. */
   own: ownNetWorthEntrySchema.nullable(),
+  /**
+   * The row of the query's `station`, also when it is not in `entries`. `null` without that query,
+   * and for a station that is not on the map or not on the board.
+   */
+  focus: netWorthLeaderboardEntrySchema.nullable(),
 })
 
 export type NetWorthLeaderboardResponse = z.infer<typeof netWorthLeaderboardResponseSchema>
@@ -44,8 +60,10 @@ export const leaderboardRoutes = {
     method: 'GET',
     path: '/v1/leaderboard',
     summary: "Rank every player by net worth, with the caller's own row.",
+    query: netWorthLeaderboardQuerySchema,
     responses: {
       200: netWorthLeaderboardResponseSchema,
+      400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
     },
   },

@@ -32,11 +32,30 @@ describe('unit formats', () => {
 })
 
 describe('stationGauges', () => {
+  it('drops the decimals of large figures in the short text', () => {
+    const status = buildStationStatusRow({
+      storage: { used_cm3: 1_234_560_000, capacity_cm3: 2_000_000_000, over_capacity: false },
+    })
+    expect(stationGauges(status)[2]?.shortText).toBe('1,235 / 2,000 m³')
+  })
+
   it('fills each gauge to the share of its limit in use, all within limits at full speed', () => {
     expect(stationGauges(buildStationStatusRow())).toEqual([
-      { name: 'Power', text: '35 kW of 120 kW', fill: 35 / 120, tone: 'ok' },
-      { name: 'Heat', text: '2.7 hps of 3.6 hps', fill: 0.75, tone: 'ok' },
-      { name: 'Storage', text: '15 m³ of 60 m³', fill: 0.25, tone: 'ok' },
+      {
+        name: 'Power',
+        text: '35 kW of 120 kW',
+        shortText: '35 / 120 kW',
+        fill: 35 / 120,
+        tone: 'ok',
+      },
+      {
+        name: 'Heat',
+        text: '2.7 hps of 3.6 hps',
+        shortText: '2.7 / 3.6 hps',
+        fill: 0.75,
+        tone: 'ok',
+      },
+      { name: 'Storage', text: '15 m³ of 60 m³', shortText: '15 / 60 m³', fill: 0.25, tone: 'ok' },
     ])
   })
 

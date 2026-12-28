@@ -25,15 +25,20 @@ export function parseTestGameCatalog(raw: RawGameConfig): GameCatalog {
 }
 
 /**
- * The repository's config, with one change: a new station starts bare, with no startup buildings,
- * so each test places exactly the buildings its feature needs (`test/stationFixtures.ts`).
+ * The repository's config, with two changes. A new station starts bare, with no startup buildings,
+ * so each test places exactly the buildings its feature needs (`test/stationFixtures.ts`). It starts
+ * with credits, which the repository's does not, so a test can buy at a hub at once.
  *
  * Tests read balancing values from here instead of hard-coding them.
  */
 export const testGameConfig: ApiGameConfig = apiGameConfigFromCatalog(
   parseTestGameCatalog({
     ...repositoryGameConfig.catalog.config,
-    newStation: { ...repositoryGameConfig.catalog.config.newStation, startup_buildings: [] },
+    newStation: {
+      ...repositoryGameConfig.catalog.config.newStation,
+      startup_buildings: [],
+      starting_credits: 10_000,
+    },
   }),
 )
 

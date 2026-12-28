@@ -292,8 +292,9 @@
 body {
   margin: 0;
   min-width: 320px;
-  min-height: 100vh;
+  /* Not `vh`, which on a phone counts the space under the browser's own bars and so scrolls. */
+  min-height: 100dvh;
 }
 #root {
-  min-height: 100vh;
+  min-height: 100dvh;
 }

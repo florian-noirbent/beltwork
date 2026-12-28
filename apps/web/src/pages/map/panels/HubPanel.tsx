@@ -1,3 +1,4 @@
+import { SidePanelTitle } from '../../../components/SidePanel'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../../features/catalog/useCatalog'
 import { marketHubPath } from '../../../features/market/hubLink'
@@ -27,7 +28,7 @@ type HubPanelProps = {
 export function HubPanel({ hub, market }: HubPanelProps) {
   return (
     <div className="grid gap-3">
-      <h3 className="text-lg text-sky-100">Trading hub</h3>
+      <SidePanelTitle>Trading hub</SidePanelTitle>
       <div className={boxClassName}>
         <p className="font-semibold text-sky-100">{hub.name}</p>
         <p>Run by {hubOperatorName(hub.operator)}</p>

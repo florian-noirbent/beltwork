@@ -31,6 +31,8 @@ const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () =
 
 vi.mock('../features/station/api', () => ({
   scanAsteroid: (asteroidId: string) => scanAsteroidMock(asteroidId),
+  // It never answers: `StationPanel.test.tsx` covers the loaded panel.
+  fetchStationProfile: () => new Promise(() => {}),
 }))
 
 function buildBaseState() {
@@ -64,16 +66,20 @@ function buildBaseState() {
   })
 }
 
-function renderWithState(state: StationContextValue) {
-  return render(
-    <MemoryRouter>
+function pageWithState(state: StationContextValue, path = '/map') {
+  return (
+    <MemoryRouter initialEntries={[path]}>
       <StationContext.Provider value={state}>
         <CatalogTestProvider>
           <MapPage />
         </CatalogTestProvider>
       </StationContext.Provider>
-    </MemoryRouter>,
+    </MemoryRouter>
   )
+}
+
+function renderWithState(state: StationContextValue, path?: string) {
+  return render(pageWithState(state, path))
 }
 
 // The map page polls the market feed for the hub panel and the freighters.
@@ -89,7 +95,6 @@ describe('MapPage details panel', () => {
     renderWithState(state)
 
     const panel = within(screen.getByRole('dialog', { name: 'Commander Base' }))
-    expect(panel.getByText('Station')).toBeInTheDocument()
     expect(panel.getByText('Commander Base')).toBeInTheDocument()
     expect(panel.getByText('X: 140 | Y: -25')).toBeInTheDocument()
   })
@@ -167,22 +172,23 @@ describe('MapPage keyboard access and accessibility', () => {
     expect(state.clearSelectedElement).toHaveBeenCalledTimes(2)
   })
 
-  it('closes the panel when a pointer goes down on the backdrop, without selecting under it', () => {
+  it('closes the panel on a click on the backdrop, not on the press, so nothing under it is clicked', () => {
     // The player station is drawn at (172, 7) in this viewport (see 'MapPage camera').
     stubCanvasViewport({ width: 800, height: 600 })
     const state = buildBaseState()
     state.selectedElementRef = { type: 'hub', id: 'ares_depot' }
     renderWithState(state)
 
-    fireEvent.pointerDown(screen.getByTestId('side-panel-backdrop'))
+    const backdrop = screen.getByTestId('side-panel-backdrop')
+    fireEvent.pointerDown(backdrop)
+    expect(state.clearSelectedElement).not.toHaveBeenCalled()
+    fireEvent.click(backdrop)
     expect(state.clearSelectedElement).toHaveBeenCalledTimes(1)
-    // The pointer up that follows lands on the canvas, over the station: it selects nothing.
-    const canvas = document.querySelector('canvas')
-    expect(canvas).not.toBeNull()
-    fireEvent.pointerUp(canvas!, { clientX: 172, clientY: 7 })
     expect(state.setSelectedElementRef).not.toHaveBeenCalled()
 
     // The next click on the station selects it.
+    const canvas = document.querySelector('canvas')
+    expect(canvas).not.toBeNull()
     fireEvent.pointerUp(canvas!, { clientX: 172, clientY: 7 })
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
   })
@@ -281,13 +287,7 @@ describe('MapPage camera', () => {
       ...state,
       playerStation: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
     }
-    view.rerender(
-      <StationContext.Provider value={withPlayer}>
-        <CatalogTestProvider>
-          <MapPage />
-        </CatalogTestProvider>
-      </StationContext.Provider>,
-    )
+    view.rerender(pageWithState(withPlayer))
     clickMapAt(172, 7)
     expect(state.setSelectedElementRef).toHaveBeenLastCalledWith({
       type: 'station',
@@ -299,13 +299,7 @@ describe('MapPage camera', () => {
       ...withPlayer,
       playerStation: { id: 'station-1', x: 5000, y: 5000, tier: { tier: 1, name: 'Outpost' } },
     }
-    view.rerender(
-      <StationContext.Provider value={movedPlayer}>
-        <CatalogTestProvider>
-          <MapPage />
-        </CatalogTestProvider>
-      </StationContext.Provider>,
-    )
+    view.rerender(pageWithState(movedPlayer))
     vi.mocked(state.setSelectedElementRef).mockClear()
     clickMapAt(172, 7)
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
@@ -323,17 +317,45 @@ describe('MapPage camera', () => {
         worldBounds: { minX: 100, maxX: 10000, minY: 0, maxY: 10000 },
       },
     }
-    view.rerender(
-      <StationContext.Provider value={shiftedWorld}>
-        <CatalogTestProvider>
-          <MapPage />
-        </CatalogTestProvider>
-      </StationContext.Provider>,
-    )
+    view.rerender(pageWithState(shiftedWorld))
 
     // The left edge now clamps the offset to 32 - 100 = -68, so the station moves to x = 72.
     clickMapAt(72, 7)
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
+  })
+
+  it('opens on the station of the address, selected', () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    const state = buildBaseState()
+    state.mapSnapshot.stations.push({
+      id: 'station-2',
+      name: 'Far Base',
+      x: 6000,
+      y: 7000,
+      tier: 1,
+    })
+    state.mapEntities = toMapEntities(state.mapSnapshot)
+    renderWithState(state, '/map?station=station-2')
+
+    expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-2' })
+    expect(getDrawnCamera(spies)).toEqual({ offsetX: 400 - 6000, offsetY: 300 - 7000, scale: 1 })
+    expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('loads the map again, once, for a station of the address that it does not hold yet', async () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    const state = buildBaseState()
+    renderWithState(state, '/map?station=station-9')
+
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
+    // Still unknown after that: the page opens on the player's station.
+    await waitFor(() =>
+      expect(getDrawnCamera(spies)).toEqual({ offsetX: 32, offsetY: 32, scale: 1 }),
+    )
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
+    expect(state.setSelectedElementRef).not.toHaveBeenCalled()
   })
 
   it('clamps the view again when the canvas is resized', () => {

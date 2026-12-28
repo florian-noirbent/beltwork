@@ -8,7 +8,7 @@ const CHAT_PANEL_ID = 'world-chat-panel'
 const MAX_UNREAD_SHOWN = 99
 
 /**
- * The world chat of the shell: a bar at the bottom of every page, which opens the conversation in a
+ * The world chat of the shell: a bar docked to the bottom edge of the window on every page, which opens the conversation in a
  * panel above it. The panel is not modal: the page behind it stays usable.
  */
 export function WorldChat() {
@@ -40,13 +40,13 @@ export function WorldChat() {
   }
 
   return (
-    <div className="sticky bottom-0 z-20 mt-3">
+    <div className="sticky bottom-0 z-20">
       {isOpen ? (
         <section
           id={CHAT_PANEL_ID}
           aria-label="World chat"
           onKeyDown={handlePanelKeyDown}
-          className="absolute bottom-full left-0 mb-2 flex h-[min(28rem,60vh)] w-full flex-col overflow-hidden rounded-xl border border-slate-300/25 bg-slate-950/95 shadow-2xl backdrop-blur-md sm:w-96"
+          className="absolute bottom-full left-0 flex h-[min(28rem,60dvh)] w-full flex-col overflow-hidden rounded-t-xl border border-slate-300/25 bg-slate-950/95 shadow-2xl backdrop-blur-md sm:w-96"
         >
           <ChatMessageList chat={chat} />
           <ChatMessageForm onSend={chat.send} />
@@ -59,7 +59,7 @@ export function WorldChat() {
         aria-controls={isOpen ? CHAT_PANEL_ID : undefined}
         aria-label={unreadCount > 0 ? `World chat, ${unreadLabel} unread` : 'World chat'}
         onClick={() => (isOpen ? close() : setIsOpen(true))}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-md border border-slate-300/20 bg-slate-950/90 px-3 py-2 text-left text-sm text-slate-200 backdrop-blur-md transition hover:border-sky-300/40"
+        className="flex w-full cursor-pointer items-center gap-3 border-t border-slate-300/20 bg-slate-950/90 px-3 py-2 text-left text-sm text-slate-200 backdrop-blur-md transition hover:border-sky-300/40 lg:px-5"
       >
         <span className="shrink-0 text-sky-100">World chat</span>
         {unreadCount > 0 ? (

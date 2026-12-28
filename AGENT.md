@@ -97,11 +97,11 @@ documents that match the code matter as much as features.
   panel (`P4-06`). A factory's next level names the life support gate before an upgrade is
   refused for it.
 - **Credits.** Every new player gets a wallet with the starting credits of
-  `gameconfig/new-station.json`, paid from the world's treasury through a double-entry ledger
+  `gameconfig/new-station.json` (none today), paid from the world's treasury through a double-entry ledger
   ([ADR-0008](docs/adr/0008-currency-and-ledger.md)). `GET /v1/wallet` and
   `GET /v1/wallet/entries` read it. A player earns and spends credits by trading with the hubs
-  (below). The shell header of the web client shows the balance and the credits in transit, and the
-  account page lists the ledger entries.
+  (below). The shell header of the web client shows the balance and the credits in transit, and
+  pressing them opens the ledger entries in a side panel.
 - **Hubs.** The world bootstrap creates the trading hubs of `gameconfig/hubs.json`, each with a
   ledger account and its commodities at their target stock ([ADR-0009](docs/adr/0009-hub-markets.md)).
   `GET /v1/hubs` shows their stocks, price estimates, 24-hour price change and traded volume, and

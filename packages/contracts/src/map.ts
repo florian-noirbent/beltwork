@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { commanderPortraitSchema } from './auth.js'
 import {
   coordinateSchema,
   countSchema,
@@ -146,6 +147,27 @@ export const mapSnapshotResponseSchema = z.strictObject({
 
 export type MapSnapshotResponse = z.infer<typeof mapSnapshotResponseSchema>
 
+/** `GET /v1/stations/:id/profile` path parameters. */
+const stationProfileParamsSchema = z.object({
+  id: requestUuidSchema,
+})
+
+/**
+ * What any player sees of a station's owner. `standing` is their row of the net worth leaderboard,
+ * `null` while they are not on it. `last_seen_at` is recorded once every few minutes, and
+ * `is_online` allows for that delay.
+ */
+export const stationProfileResponseSchema = z.strictObject({
+  station_id: entityIdSchema,
+  display_name: z.string(),
+  portrait: commanderPortraitSchema,
+  standing: z.strictObject({ rank: z.int().positive(), net_worth_credits: countSchema }).nullable(),
+  is_online: z.boolean(),
+  last_seen_at: isoDateTimeSchema.nullable(),
+})
+
+export type StationProfileResponse = z.infer<typeof stationProfileResponseSchema>
+
 /** `POST /v1/asteroids/:id/scan` path parameters. */
 const asteroidParamsSchema = z.object({
   id: requestUuidSchema,
@@ -171,6 +193,18 @@ export const mapRoutes = {
       200: mapSnapshotResponseSchema,
       400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
+    },
+  },
+  getStationProfile: {
+    method: 'GET',
+    path: '/v1/stations/:id/profile',
+    summary: 'Show the owner of a station of the map: portrait, leaderboard rank, last connection.',
+    params: stationProfileParamsSchema,
+    responses: {
+      200: stationProfileResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      404: apiErrorSchema(['station_not_found']),
     },
   },
   scanAsteroid: {

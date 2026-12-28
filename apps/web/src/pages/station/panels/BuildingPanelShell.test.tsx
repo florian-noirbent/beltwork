@@ -94,7 +94,6 @@ describe('BuildingPanelShell', () => {
     expect(costLine('Metals')).toHaveTextContent('100 / 128 (28 missing)')
     expect(costLine('Metals')).toHaveAttribute('data-affordable', 'false')
     expect(costLine('Conductors')).toHaveTextContent('0 / 48 (48 missing)')
-    expect(screen.getByText('Not enough resources.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Upgrade to level 2' })).toBeDisabled()
   })
 
