@@ -105,7 +105,7 @@ describe('first-hour scenario', () => {
     expect(sensibleAsteroid(catalog.config)).toEqual({
       templateId: 'common_chondrite',
       distance: 559,
-      units: 9_000,
+      units: 640,
       yieldMultiplier: 1,
     })
   })

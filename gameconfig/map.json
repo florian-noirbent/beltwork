@@ -26,7 +26,7 @@
     "top_up_interval_sec": 3600,
     "station_scan_guarantee": {
       "enabled": true,
-      "min_asteroids": 1
+      "min_asteroids": 5
     }
   }
 }

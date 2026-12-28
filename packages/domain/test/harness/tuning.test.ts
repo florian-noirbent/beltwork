@@ -7,8 +7,8 @@ import { runEconomy } from './run.js'
 /**
  * What only a run of the economy harness can measure about the contract budgets, on the
  * repository's config. The budgets are tuned to the live bots the harness plays: over 12 weeks
- * station parts pay 1.04 times their reference value with 10 players and 1.42 with 14, rig kits
- * 0.99 and 1.22. Any change to the bots or to the new station moves these by up to 0.2.
+ * station parts pay 1.12 times their reference value with 10 players and 1.36 with 14, rig kits
+ * 1.05 and 1.35. Any change to the bots or to the new station moves these by up to 0.2.
  */
 
 /** Long enough for the rewards to leave their seeds. */
