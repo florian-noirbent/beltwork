@@ -1,0 +1,27 @@
+# What the shared server of beltwork.nofl.uk changes in compose.yml (docs/deployment.md, "Behind
+# the nginx of a shared server"): nginx in front terminates TLS, and everything, Docker included,
+# shares 1 GB of memory. The limits of the services that keep running add up to 880 MB.
+#
+# COMPOSE_FILE=compose.yml:compose.vps.yml in .env makes every `docker compose` command read both.
+services:
+  postgres:
+    mem_limit: 256m
+  api:
+    mem_limit: 256m
+  worker:
+    mem_limit: 128m
+  bots:
+    mem_limit: 128m
+  web:
+    mem_limit: 48m
+  proxy:
+    mem_limit: 64m
+    command: ['caddy', 'run', '--config', '/etc/caddy/Caddyfile.vps', '--adapter', 'caddyfile']
+    environment:
+      # Plain HTTP: nginx holds the certificate of the domain.
+      BELTWORK_SITE_ADDRESS: ':80'
+    # The address nginx reaches the host at, never a public one.
+    ports: !override
+      - '172.20.0.1:8300:80'
+    volumes:
+      - ./Caddyfile.vps:/etc/caddy/Caddyfile.vps:ro
