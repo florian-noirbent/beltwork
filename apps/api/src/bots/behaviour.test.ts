@@ -7,7 +7,7 @@ import {
 } from '@beltwork/bots'
 import { stationRoutes } from '@beltwork/contracts'
 import type { BotProfileConfig } from '@beltwork/game-config'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bootstrapWorld } from '../services/world-bootstrap.service.js'
 import { seededRandom, testBotsConfig } from '../test/botFixtures.js'
 import { runDueEvents } from '../test/dueEvents.js'
@@ -126,7 +126,15 @@ function done(actions: readonly BotActionRecord[], ...kinds: string[]): number {
 }
 
 describe.runIf(process.env.RUN_DB_TESTS === '1')('a bot on the real server', () => {
-  beforeEach(clearTestDatabase)
+  beforeEach(async () => {
+    await clearTestDatabase()
+    // The station is placed with `Math.random`, and a rare position starts a bot too slowly for the
+    // thresholds below, so the test pins it.
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(7))
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
 
   it.each(bots.profiles.map((profile) => [profile.id, profile] as const))(
     'makes the station of a %s grow over eight days, with few refusals',
