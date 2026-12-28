@@ -293,6 +293,8 @@ function stationSnapshot(world: EconomyWorld, botId: string): StationSnapshotRes
           move_speed_units_per_min: docks.rig.moveSpeedUnitsPerMin,
         }
       : null,
+    construction_queue: { capacity: 0, jobs: [] },
+    mining_queue: { capacity: 0, trips: [] },
     active_mining_operations: state.miningOperations
       .filter((operation) => operation.completedAt === null)
       .map((operation) => ({

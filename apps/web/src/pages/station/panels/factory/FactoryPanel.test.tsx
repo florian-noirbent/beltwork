@@ -365,7 +365,7 @@ describe('FactoryPanel', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade to level 2' }))
-    expect(onUpgradeBuilding).toHaveBeenCalledWith(fixtureId(202))
+    expect(onUpgradeBuilding).toHaveBeenCalledWith(fixtureId(202), false)
   })
 
   it('names the life support gate of the next level and disables the upgrade', () => {

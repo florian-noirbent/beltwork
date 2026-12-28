@@ -4,6 +4,7 @@ import type {
   ConstructionLevelRow,
   InventoryRow,
   ResourceAmountRow,
+  StationSnapshot,
   UnmetPrerequisiteRow,
 } from '../../../../types/app'
 
@@ -18,12 +19,15 @@ export type ConstructionBlocker =
   | { kind: 'prerequisites_not_met'; prerequisites: UnmetPrerequisiteRow[] }
   | { kind: 'life_support_gate'; allowedLevel: number }
   | { kind: 'queue_busy'; runningJob: BuildingRow }
+  | { kind: 'queue_full'; capacity: number }
   | { kind: 'missing_resources'; lines: CostLine[] }
 
 export type ConstructionOrderAssessment = {
   costLines: CostLine[]
   blockers: ConstructionBlocker[]
   canOrder: boolean
+  /** The order would wait behind the running job. */
+  joinsQueue: boolean
 }
 
 export function toCostLines(cost: ResourceAmountRow[], inventory: InventoryRow[]): CostLine[] {
@@ -34,12 +38,32 @@ export function toCostLines(cost: ResourceAmountRow[], inventory: InventoryRow[]
   })
 }
 
-/**
- * The API runs one construction job at a time (ADR-0005), so while this returns a building no other
- * can start.
- */
+/** The API runs one construction job at a time (ADR-0005), so any other has to wait. */
 export function findRunningConstructionJob(buildings: BuildingRow[]): BuildingRow | undefined {
   return buildings.find((building) => building.status !== 'idle')
+}
+
+type ConstructionLine = {
+  buildings: BuildingRow[]
+  constructionQueue: StationSnapshot['constructionQueue']
+}
+
+/** Why no job may be ordered now, whatever it is, or whether it would wait. */
+export function constructionLineState({ buildings, constructionQueue }: ConstructionLine): {
+  blocker: Extract<ConstructionBlocker, { kind: 'queue_busy' | 'queue_full' }> | null
+  joinsQueue: boolean
+} {
+  const { capacity, jobs } = constructionQueue
+  const runningJob = findRunningConstructionJob(buildings)
+  if (runningJob === undefined) {
+    return { blocker: null, joinsQueue: false }
+  }
+  if (capacity === 0) {
+    return { blocker: { kind: 'queue_busy', runningJob }, joinsQueue: false }
+  }
+  return jobs.length < capacity
+    ? { blocker: null, joinsQueue: true }
+    : { blocker: { kind: 'queue_full', capacity }, joinsQueue: false }
 }
 
 /**
@@ -49,7 +73,7 @@ export function findRunningConstructionJob(buildings: BuildingRow[]): BuildingRo
 export function assessConstructionOrder(
   level: ConstructionLevelRow & { lifeSupportGateLevel?: number | null },
   inventory: InventoryRow[],
-  buildings: BuildingRow[],
+  line: ConstructionLine,
 ): ConstructionOrderAssessment {
   const costLines = toCostLines(level.cost, inventory)
   const blockers: ConstructionBlocker[] = []
@@ -62,9 +86,9 @@ export function assessConstructionOrder(
     blockers.push({ kind: 'life_support_gate', allowedLevel: level.lifeSupportGateLevel })
   }
 
-  const runningJob = findRunningConstructionJob(buildings)
-  if (runningJob) {
-    blockers.push({ kind: 'queue_busy', runningJob })
+  const { blocker, joinsQueue } = constructionLineState(line)
+  if (blocker) {
+    blockers.push(blocker)
   }
 
   const missingLines = costLines.filter((line) => line.shortfall > 0)
@@ -72,7 +96,7 @@ export function assessConstructionOrder(
     blockers.push({ kind: 'missing_resources', lines: missingLines })
   }
 
-  return { costLines, blockers, canOrder: blockers.length === 0 }
+  return { costLines, blockers, canOrder: blockers.length === 0, joinsQueue }
 }
 
 /**

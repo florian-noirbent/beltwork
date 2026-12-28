@@ -5,6 +5,7 @@ import { assessConstructionOrder, formatConstructionDuration } from './construct
 import { ConstructionProgress } from './ConstructionProgress'
 import { CostList } from './CostList'
 import { LevelEffectList } from './LevelEffectList'
+import { WaitingBuildList } from './WaitingBuildList'
 
 type BuildingConstructionSectionProps = {
   data: Omit<BuildingPanelData, 'buildingType' | 'buildingName' | 'factoryJob'>
@@ -12,22 +13,41 @@ type BuildingConstructionSectionProps = {
 }
 
 export function BuildingConstructionSection({ data, context }: BuildingConstructionSectionProps) {
-  if (data.status !== 'idle') {
-    return (
-      <ConstructionProgress
-        key={`${data.buildingId}-${data.upgradeStartedAt}`}
-        building={data}
-        targetLevel={data.level + 1}
-        isCancelDisabled={context.isActionPending}
-        onCancel={() => {
-          void context.onCancelConstruction(data.buildingId)
-        }}
-      />
-    )
-  }
+  const isRunning = data.status !== 'idle'
+  const { capacity, jobs } = context.constructionQueue
+  return (
+    <>
+      {isRunning ? (
+        <ConstructionProgress
+          key={`${data.buildingId}-${data.upgradeStartedAt}`}
+          building={data}
+          targetLevel={data.level + 1}
+          isCancelDisabled={context.isActionPending}
+          onCancel={() => {
+            void context.onCancelConstruction(data.buildingId)
+          }}
+        />
+      ) : null}
+      <WaitingBuildList context={context} />
+      {!isRunning || capacity > 0 ? (
+        <NextLevel
+          data={data}
+          context={context}
+          hasJob={isRunning || jobs.some((job) => job.buildingId === data.buildingId)}
+        />
+      ) : null}
+    </>
+  )
+}
 
+/** `hasJob` when an upgrade of this building runs or waits. */
+function NextLevel({
+  data,
+  context,
+  hasJob,
+}: BuildingConstructionSectionProps & { hasJob: boolean }) {
   if (data.nextLevel === null) {
-    return (
+    return hasJob ? null : (
       <p className="m-0 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-300">
         Maximum level reached.
       </p>
@@ -51,15 +71,19 @@ function NextLevelCard({
   context: StationPanelContext
 }) {
   const detailsId = useId()
-  const { blockers, canOrder, costLines } = assessConstructionOrder(
+  const { blockers, canOrder, costLines, joinsQueue } = assessConstructionOrder(
     nextLevel,
     context.inventory,
-    context.buildings,
+    context,
   )
   const hasUnmetRequirement = blockers.some(
     ({ kind }) => kind === 'prerequisites_not_met' || kind === 'life_support_gate',
   )
-  const title = context.isActionPending ? 'Upgrading...' : `Upgrade to level ${nextLevel.level}`
+  const title = joinsQueue
+    ? `Add upgrade to level ${nextLevel.level} to the queue`
+    : context.isActionPending
+      ? 'Upgrading...'
+      : `Upgrade to level ${nextLevel.level}`
   const isDisabled = context.isActionPending || !canOrder
 
   return (
@@ -71,7 +95,7 @@ function NextLevelCard({
         disabled={isDisabled}
         className="absolute inset-0 cursor-pointer rounded-md border border-sky-300/40 bg-sky-400/10 transition hover:bg-sky-400/20 active:bg-sky-400/30 disabled:cursor-not-allowed disabled:border-slate-400/30 disabled:bg-slate-900/55"
         onClick={() => {
-          void context.onUpgradeBuilding(buildingId)
+          void context.onUpgradeBuilding(buildingId, joinsQueue)
         }}
       />
       <div id={detailsId} className="pointer-events-none relative grid gap-2 p-3">

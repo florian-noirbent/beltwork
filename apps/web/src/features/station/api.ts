@@ -9,22 +9,27 @@ export async function fetchStationSnapshot(): Promise<StationSnapshot> {
   return toStationSnapshot(await callRoute(apiRoutes.station.getStation))
 }
 
+/** With `queue`, the player chose to wait behind the running job. */
 export async function createStationBuilding(
   buildingType: string,
   slotIndex: number,
+  queue: boolean,
 ): Promise<StationSnapshot> {
   return toStationSnapshot(
     await callRoute(apiRoutes.station.createBuilding, {
-      body: { building_type: buildingType, slot_index: slotIndex },
+      body: { building_type: buildingType, slot_index: slotIndex, queue },
     }),
   )
 }
 
-export async function upgradeStationBuilding(buildingId: string): Promise<StationSnapshot> {
+export async function upgradeStationBuilding(
+  buildingId: string,
+  queue: boolean,
+): Promise<StationSnapshot> {
   return toStationSnapshot(
     await callRoute(apiRoutes.station.updateBuilding, {
       params: { buildingId },
-      body: { action: 'upgrade' },
+      body: { action: 'upgrade', queue },
     }),
   )
 }
@@ -36,6 +41,13 @@ export async function cancelStationConstruction(buildingId: string): Promise<Sta
       params: { buildingId },
       body: { action: 'cancel' },
     }),
+  )
+}
+
+/** The API gives the full cost back. */
+export async function cancelWaitingBuild(jobId: string): Promise<StationSnapshot> {
+  return toStationSnapshot(
+    await callRoute(apiRoutes.station.cancelWaitingBuild, { params: { jobId } }),
   )
 }
 
@@ -77,9 +89,19 @@ export async function stopProduction(buildingId: string): Promise<StationSnapsho
   )
 }
 
-export async function startMiningOperation(asteroidId: string): Promise<StationSnapshot> {
+/** With `queue`, the player chose to wait for a rig. */
+export async function startMiningOperation(
+  asteroidId: string,
+  queue: boolean,
+): Promise<StationSnapshot> {
   return toStationSnapshot(
-    await callRoute(apiRoutes.mining.startOperation, { body: { asteroid_id: asteroidId } }),
+    await callRoute(apiRoutes.mining.startOperation, { body: { asteroid_id: asteroidId, queue } }),
+  )
+}
+
+export async function cancelWaitingTrip(tripId: string): Promise<StationSnapshot> {
+  return toStationSnapshot(
+    await callRoute(apiRoutes.mining.cancelWaitingTrip, { params: { tripId } }),
   )
 }
 

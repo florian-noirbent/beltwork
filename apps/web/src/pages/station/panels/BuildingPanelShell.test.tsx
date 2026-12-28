@@ -81,7 +81,52 @@ describe('BuildingPanelShell', () => {
     expect(screen.getByText('4m 21s')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade to level 2' }))
-    expect(onUpgradeBuilding).toHaveBeenCalledWith(fixtureId(201))
+    expect(onUpgradeBuilding).toHaveBeenCalledWith(fixtureId(201), false)
+  })
+
+  it('queues the level after the running one for a VIP, and lists what waits', () => {
+    const running = {
+      status: 'upgrading' as const,
+      upgrade_started_at: '2026-03-12T17:00:00.000Z',
+      upgrade_finish_at: '2026-03-12T17:05:00.000Z',
+      next_level: buildBuildingNextLevel({ level: 4, cost: [] }),
+    }
+    const context = buildStationPanelContext({
+      buildings: [buildBuildingRow(running)],
+      constructionQueue: {
+        capacity: 2,
+        jobs: [
+          {
+            id: 'job-1',
+            position: 1,
+            buildingId: fixtureId(201),
+            buildingType: 'refinery',
+            slotIndex: 1,
+            level: 3,
+          },
+        ],
+      },
+    })
+    renderShell(running, context)
+
+    expect(screen.getByText('Upgrading to level 2')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add upgrade to level 4 to the queue' }))
+    expect(context.onUpgradeBuilding).toHaveBeenCalledWith(fixtureId(201), true)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel: Upgrade Refinery to level 3' }))
+    expect(context.onCancelWaitingBuild).toHaveBeenCalledWith('job-1')
+  })
+
+  it('offers a non-VIP nothing more while an upgrade runs', () => {
+    const running = {
+      status: 'upgrading' as const,
+      upgrade_started_at: '2026-03-12T17:00:00.000Z',
+      upgrade_finish_at: '2026-03-12T17:05:00.000Z',
+      next_level: NEXT_LEVEL,
+    }
+    renderShell(running, buildStationPanelContext({ buildings: [buildBuildingRow(running)] }))
+
+    expect(screen.queryByRole('region', { name: 'Next level' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/queue/i)).not.toBeInTheDocument()
   })
 
   it('marks the missing resources and disables the upgrade when the station cannot pay', () => {

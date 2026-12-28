@@ -168,7 +168,9 @@ describe('StationHomePage', () => {
     clickSlotOne()
     fireEvent.click(await screen.findByRole('button', { name: /fusion reactor/i }))
 
-    await waitFor(() => expect(buildBuildingInSlot).toHaveBeenCalledWith(1, 'fusion_reactor'))
+    await waitFor(() =>
+      expect(buildBuildingInSlot).toHaveBeenCalledWith(1, 'fusion_reactor', false),
+    )
   })
 
   it('opens fusion reactor placeholder panel for occupied slot', async () => {
@@ -261,7 +263,7 @@ describe('StationHomePage', () => {
     clickSlotOneBuilding()
     fireEvent.click(await screen.findByRole('button', { name: /upgrade/i }))
 
-    await waitFor(() => expect(upgradeBuildingById).toHaveBeenCalledWith('building-1'))
+    await waitFor(() => expect(upgradeBuildingById).toHaveBeenCalledWith('building-1', false))
   })
 
   it('shows a build refusal by its code and reloads the station snapshot', async () => {
