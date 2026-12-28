@@ -1,5 +1,5 @@
 import { apiRoutes } from '@beltwork/contracts'
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError } from '../../api/errors'
 import { openStripeForm, type StripeForm } from '../../features/shop/stripe'
@@ -60,6 +60,13 @@ describe('PaymentPopup', () => {
     expect(screen.getByRole('dialog', { name: 'Pay for Starter pack' })).toBeInTheDocument()
     await settle()
     expect(openStripeForm).toHaveBeenCalledExactlyOnceWith({ kind: 'deal', deal: deals[0] })
+
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'By paying, you ask to get your purchase right away and accept the terms of sale',
+    )
+    const terms = within(screen.getByRole('dialog')).getByRole('link', { name: /terms of sale/ })
+    expect(terms).toHaveAttribute('href', '/legal/sales')
+    expect(terms).toHaveAttribute('target', '_blank')
 
     fireEvent.click(screen.getByRole('button', { name: 'Pay with secret' }))
     const thanks = screen.getByRole('dialog', { name: 'Thank you!' })

@@ -1,31 +1,37 @@
 import { useState } from 'react'
+import { requestErrorMessage } from '../../api/requestErrorMessage'
 
 export type StartNow = {
   start: () => void
   isStarting: boolean
-  hasFailed: boolean
+  /** Why no guest could be created, or `null`. */
+  error: string | null
 }
 
 /** Shared by the page's buttons, so a second press never creates a second guest. */
 export function useStartNow(onStartNow: () => Promise<void>): StartNow {
-  const [status, setStatus] = useState<'idle' | 'starting' | 'failed'>('idle')
+  const [isStarting, setIsStarting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   async function start() {
-    if (status === 'starting') {
+    if (isStarting) {
       return
     }
-    setStatus('starting')
+    setIsStarting(true)
+    setError(null)
     try {
       await onStartNow()
-      setStatus('idle')
-    } catch {
-      setStatus('failed')
+    } catch (startError) {
+      setError(
+        requestErrorMessage(
+          startError,
+          'Your station could not be created. Check your connection and try again.',
+        ),
+      )
+    } finally {
+      setIsStarting(false)
     }
   }
 
-  return {
-    start: () => void start(),
-    isStarting: status === 'starting',
-    hasFailed: status === 'failed',
-  }
+  return { start: () => void start(), isStarting, error }
 }

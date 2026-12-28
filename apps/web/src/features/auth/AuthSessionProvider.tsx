@@ -22,6 +22,8 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
       saveSettings: sessionState.saveSettings,
       disconnect: sessionState.disconnect,
       linkCurrentAccountWithGoogle: sessionState.linkCurrentAccountWithGoogle,
+      resetPassword: sessionState.resetPassword,
+      deleteAccount: sessionState.deleteAccount,
       setSettingsDisplayName: (nextDisplayName: string) =>
         sessionState.setSettingsForm((current) => ({ ...current, displayName: nextDisplayName })),
       setSettingsEmail: (nextEmail: string) =>

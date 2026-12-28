@@ -78,7 +78,8 @@ export async function deleteAbandonedGuests(
   const playerIds = await findAbandonedGuestIds(services, at, GUEST_CLEANUP_BATCH_SIZE)
   let deleted = 0
   for (const playerId of playerIds) {
-    if (await deletePlayerUnderStationLock(services, playerId, abandonedGuestCondition(at))) {
+    const onlyIf = abandonedGuestCondition(at)
+    if (await deletePlayerUnderStationLock(services, playerId, { onlyIf })) {
       deleted += 1
     }
   }

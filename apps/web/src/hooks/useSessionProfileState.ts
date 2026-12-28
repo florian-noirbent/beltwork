@@ -1,9 +1,12 @@
 import type { AuthProfile } from '@beltwork/contracts'
-import { type SubmitEvent, useEffect, useState } from 'react'
+import { type SubmitEvent, useCallback, useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   bootstrapSession,
+  deleteAccount as deleteAccountApi,
   linkGoogleAccount,
   logoutSession,
+  resetPassword as resetPasswordApi,
   saveAccountSettings,
   signInWithEmailPassword,
   signInWithGoogle,
@@ -53,14 +56,21 @@ export function useSessionProfileState() {
   const [profile, setProfile] = useState<Profile>(getDefaultGuestProfile)
   const [settingsForm, setSettingsForm] = useState<SettingsForm>(emptySettingsForm)
 
+  const showSignedOut = useCallback(() => {
+    setHasSession(false)
+    setProfile(getDefaultGuestProfile())
+    setSettingsForm(emptySettingsForm)
+  }, [])
+
+  const showSignedIn = useCallback((authProfile: AuthProfile) => {
+    const nextProfile = toProfile(authProfile)
+    setHasSession(true)
+    setProfile(nextProfile)
+    setSettingsForm(settingsFormOf(nextProfile))
+  }, [])
+
   useEffect(() => {
     let isMounted = true
-
-    function showSignedOut() {
-      setHasSession(false)
-      setProfile(getDefaultGuestProfile())
-      setSettingsForm(emptySettingsForm)
-    }
 
     async function loadSession() {
       try {
@@ -74,10 +84,7 @@ export function useSessionProfileState() {
           return
         }
 
-        const nextProfile = toProfile(response.profile)
-        setHasSession(true)
-        setProfile(nextProfile)
-        setSettingsForm(settingsFormOf(nextProfile))
+        showSignedIn(response.profile)
       } catch {
         // The session could not be resolved: show the sign-in page, from which the player can start
         // again.
@@ -96,16 +103,11 @@ export function useSessionProfileState() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [showSignedIn, showSignedOut])
 
   async function startNowAsGuest(): Promise<boolean> {
     const response = await startNowAsGuestApi()
-    const nextProfile = toProfile(response.profile)
-
-    setHasSession(true)
-    setProfile(nextProfile)
-    setSettingsForm(settingsFormOf(nextProfile))
-
+    showSignedIn(response.profile)
     return true
   }
 
@@ -121,23 +123,13 @@ export function useSessionProfileState() {
     }
 
     const response = await signInWithEmailPassword(email, password)
-    const nextProfile = toProfile(response.profile)
-
-    setHasSession(true)
-    setProfile(nextProfile)
-    setSettingsForm(settingsFormOf(nextProfile))
-
+    showSignedIn(response.profile)
     return true
   }
 
   async function signInWithGoogleToken(idToken: string): Promise<boolean> {
     const response = await signInWithGoogle(idToken)
-    const nextProfile = toProfile(response.profile)
-
-    setHasSession(true)
-    setProfile(nextProfile)
-    setSettingsForm(settingsFormOf(nextProfile))
-
+    showSignedIn(response.profile)
     return true
   }
 
@@ -177,12 +169,21 @@ export function useSessionProfileState() {
     }
 
     await logoutSession()
-
-    setHasSession(false)
-    setProfile(getDefaultGuestProfile())
-    setSettingsForm(emptySettingsForm)
+    showSignedOut()
 
     return true
+  }
+
+  async function resetPassword(token: string, password: string): Promise<void> {
+    const response = await resetPasswordApi(token, password)
+    showSignedIn(response.profile)
+  }
+
+  async function deleteAccount(password?: string): Promise<void> {
+    await deleteAccountApi(password)
+    // The shell leaves for the login page as soon as it renders without a session. That must be over
+    // when this resolves, or it would undo the caller's own navigation.
+    flushSync(showSignedOut)
   }
 
   async function linkCurrentAccountWithGoogle(idToken: string): Promise<boolean> {
@@ -205,5 +206,7 @@ export function useSessionProfileState() {
     saveSettings,
     disconnect,
     linkCurrentAccountWithGoogle,
+    resetPassword,
+    deleteAccount,
   }
 }

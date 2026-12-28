@@ -1,13 +1,26 @@
 import { Suspense, type SubmitEvent, useEffect } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
 import { AmbientBackdrop } from './components/canvas/AmbientBackdrop'
 import { lazyPage } from './components/errors/lazyPage'
 import { AppErrorBoundary, RouteErrorBoundary } from './components/errors/RouteErrorBoundary'
 import { LoadingState } from './components/feedback/StateMessages'
+import { SiteLayout } from './components/site/SiteLayout'
 import { AuthSessionProvider } from './features/auth/AuthSessionProvider'
 import { useAuthSession } from './features/auth/useAuthSession'
 import { STORE_PATH } from './features/shop/shopModels'
+import {
+  ABOUT_PATH,
+  CONTACT_PATH,
+  FORGOT_PASSWORD_PATH,
+  HELP_PATH,
+  LEGAL_NOTICE_PATH,
+  PRIVACY_PATH,
+  RESET_PASSWORD_PATH,
+  SALES_TERMS_PATH,
+  TERMS_PATH,
+  WITHDRAWAL_PATH,
+} from './features/site/sitePaths'
 import { LoginPage } from './pages/LoginPage'
 
 /** The providers and the layout around the shell pages. */
@@ -15,7 +28,7 @@ const authenticatedShell = lazyPage(() =>
   import('./components/station/AuthenticatedShell').then((module) => module.AuthenticatedShell),
 )
 
-/** Only visitors without a session see it, so players do not download it. */
+/** At `/` without a session, and at `/about`. */
 const landingPage = lazyPage(() =>
   import('./pages/LandingPage').then((module) => module.LandingPage),
 )
@@ -68,6 +81,69 @@ const SHELL_PAGES = [
   },
 ]
 
+/** The pages of the public site, open with and without a session, in the frame of `SiteLayout`. */
+const SITE_PAGES = [
+  {
+    path: HELP_PATH,
+    name: 'help',
+    ...lazyPage(() => import('./pages/HelpPage').then((module) => module.HelpPage)),
+  },
+  {
+    path: CONTACT_PATH,
+    name: 'contact',
+    ...lazyPage(() => import('./pages/ContactPage').then((module) => module.ContactPage)),
+  },
+  {
+    path: FORGOT_PASSWORD_PATH,
+    name: 'password',
+    ...lazyPage(() =>
+      import('./pages/ForgotPasswordPage').then((module) => module.ForgotPasswordPage),
+    ),
+  },
+  {
+    path: RESET_PASSWORD_PATH,
+    name: 'password',
+    ...lazyPage(() =>
+      import('./pages/ResetPasswordPage').then((module) => module.ResetPasswordPage),
+    ),
+  },
+  {
+    path: TERMS_PATH,
+    name: 'terms',
+    ...lazyPage(() => import('./pages/legal/TermsPage').then((module) => module.TermsPage)),
+  },
+  {
+    path: SALES_TERMS_PATH,
+    name: 'terms of sale',
+    ...lazyPage(() =>
+      import('./pages/legal/SalesTermsPage').then((module) => module.SalesTermsPage),
+    ),
+  },
+  {
+    path: PRIVACY_PATH,
+    name: 'privacy',
+    ...lazyPage(() => import('./pages/legal/PrivacyPage').then((module) => module.PrivacyPage)),
+  },
+  {
+    path: LEGAL_NOTICE_PATH,
+    name: 'legal notice',
+    ...lazyPage(() =>
+      import('./pages/legal/LegalNoticePage').then((module) => module.LegalNoticePage),
+    ),
+  },
+  {
+    path: WITHDRAWAL_PATH,
+    name: 'withdrawal',
+    ...lazyPage(() => import('./pages/WithdrawalPage').then((module) => module.WithdrawalPage)),
+  },
+  // Any address that no other route takes.
+  {
+    path: '*',
+    name: 'requested',
+    ...lazyPage(() => import('./pages/NotFoundPage').then((module) => module.NotFoundPage)),
+  },
+]
+
 type ShellPage = (typeof SHELL_PAGES)[number]
 
 /** How long after the current page the other pages are downloaded. */
@@ -88,15 +164,14 @@ function AppRoutes() {
     useAuthSession()
 
   const shellPage = SHELL_PAGES.find((page) => location.pathname.startsWith(shellPathPrefix(page)))
-  const screen = shellPage ? 'station' : 'login'
-  const isAtRoot = location.pathname === '/'
+  const sitePage =
+    location.pathname === '/' || location.pathname === ABOUT_PATH
+      ? landingPage
+      : SITE_PAGES.find((page) => page.path === location.pathname)
 
-  // Alongside the session check, since most visitors of `/` have no session.
-  useEffect(() => {
-    if (isAtRoot) {
-      landingPage.preload()
-    }
-  }, [isAtRoot])
+  // Alongside the session check, since these pages show whatever it answers, and most visitors of
+  // `/` have no session.
+  useEffect(() => sitePage?.preload(), [sitePage])
 
   // The current page downloads with the shell, not after the catalog. The others follow, so that a
   // navigation shows them at once, even in a tab older than the last deployment.
@@ -147,24 +222,94 @@ function AppRoutes() {
     )
   }
 
-  // The landing page scrolls with the window and brings its own background, so it stands outside
-  // the frame of the other pages.
-  if (isAtRoot && !hasSession) {
-    return (
-      <RouteErrorBoundary pageName="landing">
-        <Suspense
-          fallback={
-            <div className="grid h-screen place-items-center">
-              <LoadingState>Starting Beltwork...</LoadingState>
-            </div>
+  const landing = (
+    <RouteErrorBoundary pageName="landing">
+      <Suspense
+        fallback={
+          <div className="grid h-screen place-items-center">
+            <LoadingState>Starting Beltwork...</LoadingState>
+          </div>
+        }
+      >
+        <landingPage.Component onStartNow={handleStartNowAsGuest} />
+      </Suspense>
+    </RouteErrorBoundary>
+  )
+
+  return (
+    <Routes>
+      <Route path="/" element={hasSession ? <Navigate replace to="/station" /> : landing} />
+      <Route path={ABOUT_PATH} element={landing} />
+      <Route element={<SiteLayout />}>
+        {SITE_PAGES.map((page) => (
+          <Route
+            key={page.path}
+            path={page.path}
+            element={
+              <RouteErrorBoundary pageName={page.name}>
+                <Suspense fallback={<LoadingState>Loading the {page.name} page...</LoadingState>}>
+                  <page.Component />
+                </Suspense>
+              </RouteErrorBoundary>
+            }
+          />
+        ))}
+      </Route>
+      <Route element={<GameFrame screen={shellPage ? 'station' : 'login'} />}>
+        <Route
+          path="/login"
+          element={
+            hasSession ? (
+              <Navigate replace to="/station" />
+            ) : (
+              <RouteErrorBoundary pageName="login">
+                <LoginPage
+                  onSignIn={handleSignIn}
+                  onStartNow={handleStartNowAsGuest}
+                  onGoogleSignIn={handleGoogleSignIn}
+                />
+              </RouteErrorBoundary>
+            )
+          }
+        />
+        <Route
+          element={
+            !hasSession ? (
+              <Navigate replace to="/login" />
+            ) : (
+              <Suspense
+                fallback={
+                  <div className="grid h-full place-items-center">
+                    <LoadingState>Starting Beltwork...</LoadingState>
+                  </div>
+                }
+              >
+                <authenticatedShell.Component />
+              </Suspense>
+            )
           }
         >
-          <landingPage.Component onStartNow={handleStartNowAsGuest} />
-        </Suspense>
-      </RouteErrorBoundary>
-    )
-  }
+          {SHELL_PAGES.map((page) => (
+            <Route
+              key={page.path}
+              path={page.path}
+              element={
+                <RouteErrorBoundary pageName={page.name} homePath="/station">
+                  <Suspense fallback={<LoadingState>Loading the {page.name} page...</LoadingState>}>
+                    <page.Component />
+                  </Suspense>
+                </RouteErrorBoundary>
+              }
+            />
+          ))}
+        </Route>
+      </Route>
+    </Routes>
+  )
+}
 
+/** Around the login page and the shell: the height of the window, over a painted background. */
+function GameFrame({ screen }: { screen: 'station' | 'login' }) {
   return (
     // The shell docks its bars to the edges of the window, so only the login page has a margin here.
     <main
@@ -178,59 +323,7 @@ function AppRoutes() {
         <AmbientBackdrop strength={screen === 'login' ? 1 : 0.45} />
       </div>
       <div className="relative z-10 min-h-0 flex-1">
-        <Routes>
-          <Route path="/" element={<Navigate replace to="/station" />} />
-          <Route
-            path="/login"
-            element={
-              hasSession ? (
-                <Navigate replace to="/station" />
-              ) : (
-                <RouteErrorBoundary pageName="login">
-                  <LoginPage
-                    onSignIn={handleSignIn}
-                    onStartNow={handleStartNowAsGuest}
-                    onGoogleSignIn={handleGoogleSignIn}
-                  />
-                </RouteErrorBoundary>
-              )
-            }
-          />
-          <Route
-            element={
-              !hasSession ? (
-                <Navigate replace to="/login" />
-              ) : (
-                <Suspense
-                  fallback={
-                    <div className="grid h-full place-items-center">
-                      <LoadingState>Starting Beltwork...</LoadingState>
-                    </div>
-                  }
-                >
-                  <authenticatedShell.Component />
-                </Suspense>
-              )
-            }
-          >
-            {SHELL_PAGES.map((page) => (
-              <Route
-                key={page.path}
-                path={page.path}
-                element={
-                  <RouteErrorBoundary pageName={page.name} homePath="/station">
-                    <Suspense
-                      fallback={<LoadingState>Loading the {page.name} page...</LoadingState>}
-                    >
-                      <page.Component />
-                    </Suspense>
-                  </RouteErrorBoundary>
-                }
-              />
-            ))}
-          </Route>
-          <Route path="*" element={<Navigate replace to={hasSession ? '/station' : '/login'} />} />
-        </Routes>
+        <Outlet />
       </div>
     </main>
   )

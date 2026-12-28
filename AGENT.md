@@ -191,6 +191,12 @@ documents that match the code matter as much as features.
   Stripe's, inside the page: a player never leaves the game to pay. Only the signed webhook gives
   what was bought, under the station lock. `SHOP_ENABLED` is off by default.
 
+- **Accounts and site.** A player can reset a forgotten password by email and delete their account,
+  which ends a subscription and deletes the station. `GET /v1/site` tells who publishes the game, and
+  the contact and withdrawal forms write to them by email. The mail server and the publisher's details
+  are settings (`docs/deployment.md`, "Email and legal details"): never write them in the repository.
+  The store cannot be on in production without them.
+
 - **Bot players.** A separate process (`apps/api/src/bots.ts`, `npm run dev:bots`) plays bot players
   while fewer than 50 real players are active a day
   ([ADR-0015](docs/adr/0015-bot-players.md)). It creates and retires them, plans their sessions from
@@ -216,6 +222,9 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
 - A guest gets a generated display name (for example `Calm Prospector 0421`).
 - The account settings let a player set an email and a password, link a Google account, and
   rename the display name. Upgrading a guest to an account keeps all progress.
+- A player who forgot their password sets a new one through a link sent by email, which works once and
+  for one hour and signs every other browser out. A player can delete their account in the API
+  (`POST /v1/settings/account/delete`), with their password if they have one.
 
 ## Architecture Constraints
 

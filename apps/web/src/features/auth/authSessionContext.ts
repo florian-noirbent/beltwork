@@ -13,6 +13,10 @@ export type AuthSessionContextValue = {
   saveSettings: (event: SubmitEvent<HTMLFormElement>) => Promise<boolean>
   disconnect: () => Promise<boolean>
   linkCurrentAccountWithGoogle: (idToken: string) => Promise<boolean>
+  /** Signs the player in with the new password. Rejects when the API refuses the token. */
+  resetPassword: (token: string, password: string) => Promise<void>
+  /** Deletes the player for good and signs out. Rejects when the API refuses it. */
+  deleteAccount: (password?: string) => Promise<void>
   setSettingsDisplayName: (value: string) => void
   setSettingsEmail: (value: string) => void
   setSettingsPassword: (value: string) => void

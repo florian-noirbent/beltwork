@@ -36,6 +36,21 @@ export async function saveAccountSettings(
   return callRoute(apiRoutes.auth.accountSettings, { body: payload })
 }
 
+export async function requestPasswordReset(email: string): Promise<void> {
+  await callRoute(apiRoutes.auth.requestPasswordReset, { body: { email } })
+}
+
+export async function resetPassword(
+  token: string,
+  password: string,
+): Promise<AuthenticatedSessionResponse> {
+  return callRoute(apiRoutes.auth.resetPassword, { body: { token, password } })
+}
+
+export async function deleteAccount(password?: string): Promise<void> {
+  await callRoute(apiRoutes.auth.deleteAccount, { body: { password } })
+}
+
 /** Signing out locally does not depend on the answer, so an error status is ignored. */
 export async function logoutSession(): Promise<void> {
   try {

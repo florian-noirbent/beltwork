@@ -21,6 +21,7 @@ import { WorldChat } from '../chat/WorldChat'
 import { SidePanel } from '../SidePanel'
 import { WalletLedger } from '../wallet/WalletLedger'
 import { StoreLink } from '../shop/StoreLink'
+import { SiteLinks } from '../site/SiteLinks'
 import { FirstSessionObjectives } from './FirstSessionObjectives'
 import { StationStatusBar } from './StationStatusBar'
 import { WalletBalance } from './WalletBalance'
@@ -167,32 +168,34 @@ export function StationLayout({
           <FirstSessionObjectives />
         </div>
 
-        <div className="grid shrink-0 gap-2 border-t border-slate-300/10 p-3">
+        {/* On a phone in landscape the card takes one line, to leave the height to the menu. */}
+        <div className="grid shrink-0 gap-2 border-t border-slate-300/10 px-3 pt-3 pb-1.5">
           {showsStore ? <StoreLink onClick={closeSidebar} /> : null}
           <Link
             to="/account"
             onClick={closeSidebar}
             aria-label={`Commander profile: ${profile.displayName}`}
-            className="group flex items-center gap-3 rounded-2xl border border-slate-300/10 bg-slate-900/50 p-2.5 transition duration-200 ease-out hover:border-sky-300/25 hover:bg-slate-800/60"
+            className="group flex items-center gap-3 rounded-2xl border border-slate-300/10 bg-slate-900/50 p-2.5 transition [@media(max-height:30rem)]:p-1.5 duration-200 ease-out hover:border-sky-300/25 hover:bg-slate-800/60"
           >
             <CommanderPortrait
               portrait={profile.portrait}
-              className="size-12 shrink-0 rounded-xl ring-1 ring-sky-300/20 transition duration-300 ease-out-soft group-hover:ring-sky-300/50"
+              className="size-12 shrink-0 rounded-xl ring-1 ring-sky-300/20 transition [@media(max-height:30rem)]:size-8 duration-300 ease-out-soft group-hover:ring-sky-300/50"
             />
             <span className="grid min-w-0">
-              <span className="text-[11px] font-medium tracking-[0.2em] text-sky-200/80 uppercase">
+              <span className="text-[11px] font-medium tracking-[0.2em] text-sky-200/80 uppercase [@media(max-height:30rem)]:hidden">
                 Commander
               </span>
               <span className="truncate font-display text-[15px] text-slate-50">
                 {profile.displayName}
               </span>
               <span
-                className={`w-fit rounded-full px-1.5 py-px text-[10px] tracking-wide uppercase ${profile.authType === 'guest' ? 'bg-amber-400/12 text-amber-200' : 'bg-emerald-400/12 text-emerald-200'}`}
+                className={`w-fit rounded-full [@media(max-height:30rem)]:hidden px-1.5 py-px text-[10px] tracking-wide uppercase ${profile.authType === 'guest' ? 'bg-amber-400/12 text-amber-200' : 'bg-emerald-400/12 text-emerald-200'}`}
               >
                 {profile.authType === 'guest' ? 'guest' : 'activated'}
               </span>
             </span>
           </Link>
+          <SiteLinks label="Help and legal" onClick={closeSidebar} />
         </div>
       </aside>
 

@@ -5,6 +5,7 @@ import { players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
 import { requireSession } from '../http/session.js'
+import { deleteAccount } from '../services/account-deletion.service.js'
 import {
   createGuestPlayer,
   findPlayerByEmail,
@@ -15,6 +16,11 @@ import {
   resolvePlayerForGoogleSignIn,
   sessionTokenOfRequest,
 } from '../services/auth.service.js'
+import {
+  deletePasswordResetTokens,
+  resetPassword,
+  startPasswordReset,
+} from '../services/password-reset.service.js'
 import {
   createSessionForPlayer,
   replaceSession,
@@ -78,7 +84,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
   }
 
-  /** The one route that reads an optional session, so it does not use `requireSession`. */
+  /** Its session is optional, so it does not use `requireSession`. */
   const handleSessionBootstrap: ContractRouteHandler<typeof routes.sessionBootstrap> = async (
     request,
   ) => {
@@ -208,7 +214,12 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
 
     await throwOnUniqueViolation(
       'email_already_used',
-      services.db.update(players).set(nextValues).where(eq(players.id, auth.playerId)),
+      services.db.transaction(async (tx) => {
+        await tx.update(players).set(nextValues).where(eq(players.id, auth.playerId))
+        if (nextValues.passwordHash !== undefined) {
+          await deletePasswordResetTokens(tx, auth.playerId)
+        }
+      }),
     )
 
     if (nextValues.passwordHash !== undefined) {
@@ -216,6 +227,34 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     }
 
     return loadAuthenticatedSession(services, auth.playerId)
+  }
+
+  const handleRequestPasswordReset: ContractRouteHandler<typeof routes.requestPasswordReset> = (
+    _request,
+    _reply,
+    { body },
+  ) => {
+    startPasswordReset(services, normalizeEmail(body.email))
+    return { ok: true }
+  }
+
+  const handleResetPassword: ContractRouteHandler<typeof routes.resetPassword> = async (
+    request,
+    reply,
+    { body },
+  ) => {
+    const playerId = await resetPassword(services, body.token, body.password)
+    await startSession(request, reply, playerId)
+    return loadAuthenticatedSession(services, playerId)
+  }
+
+  const handleDeleteAccount: ContractRouteHandler<
+    typeof routes.deleteAccount,
+    ResolvedAuthSession
+  > = async (_request, reply, { auth, body }) => {
+    await deleteAccount(services, auth.playerId, body.password)
+    reply.header('Set-Cookie', serializeExpiredSessionCookie(services.env))
+    return { ok: true }
   }
 
   const handleLogout: ContractRouteHandler<typeof routes.logout> = async (request, reply) => {
@@ -236,5 +275,8 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
   registerContractRoute(app, routes.googleSignIn, handleGoogleSignIn)
   registerContractRoute(app, routes.googleLink, handleGoogleLink, session)
   registerContractRoute(app, routes.accountSettings, handleSaveSettings, session)
+  registerContractRoute(app, routes.requestPasswordReset, handleRequestPasswordReset)
+  registerContractRoute(app, routes.resetPassword, handleResetPassword)
+  registerContractRoute(app, routes.deleteAccount, handleDeleteAccount, session)
   registerContractRoute(app, routes.logout, handleLogout)
 }

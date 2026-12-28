@@ -131,6 +131,25 @@ describe('StripePayments', () => {
     })
   })
 
+  it('expires an open checkout, and only reads one that is done', async () => {
+    const open = stripeAnswering(
+      { ...SESSION, status: 'open', payment_status: 'unpaid', payment_intent: null },
+      {
+        '/v1/checkout/sessions/cs_1/expire': {
+          ...SESSION,
+          status: 'expired',
+          payment_status: 'unpaid',
+          payment_intent: null,
+        },
+      },
+    )
+    expect(await open.payments.closeCheckout('cs_1')).toMatchObject({ status: 'expired' })
+
+    const paid = stripeAnswering(SESSION)
+    expect(await paid.payments.closeCheckout('cs_1')).toMatchObject({ status: 'paid' })
+    expect(paid.requests.map(({ path }) => path)).toEqual(['/v1/checkout/sessions/cs_1'])
+  })
+
   it('reads the signed events of a checkout and of a full refund', () => {
     const paid = {
       kind: 'checkout',

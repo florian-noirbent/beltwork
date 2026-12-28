@@ -1,26 +1,48 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '../test/axe'
+import { buildAuthSession } from '../test/fixtures/authSession'
+import { renderOnSite } from '../test/fixtures/siteHarness'
 import { LandingPage } from './LandingPage'
 
 function renderLandingPage(onStartNow: () => Promise<void> = () => Promise.resolve()) {
-  return render(
-    <MemoryRouter>
-      <LandingPage onStartNow={onStartNow} />
-    </MemoryRouter>,
-  )
+  return renderOnSite(<LandingPage onStartNow={onStartNow} />)
 }
 
 describe('LandingPage', () => {
   it('presents the game and links to the login page, with no axe violation', async () => {
-    const { container } = renderLandingPage()
+    const { page } = renderLandingPage()
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/trading station/i)
     expect(
       within(screen.getByRole('banner')).getByRole('link', { name: 'Log in' }),
     ).toHaveAttribute('href', '/login')
-    await expectNoAxeViolations(container)
+    await expectNoAxeViolations(page)
+  })
+
+  it('links to the terms and the privacy policy under each start button', () => {
+    renderLandingPage()
+
+    expect(screen.getAllByRole('link', { name: 'terms' })).toHaveLength(2)
+    expect(screen.getAllByRole('link', { name: 'privacy policy' })[0]).toHaveAttribute(
+      'href',
+      '/legal/privacy',
+    )
+  })
+
+  it('leads a player back to their station and creates no guest', async () => {
+    const { page } = renderOnSite(<LandingPage onStartNow={() => Promise.resolve()} />, {
+      path: '/about',
+      session: buildAuthSession(),
+    })
+
+    // In the header, at the top and at the end of the page.
+    const links = screen.getAllByRole('link', { name: 'Back to your station' })
+    expect(links).toHaveLength(3)
+    links.forEach((link) => expect(link).toHaveAttribute('href', '/station'))
+    expect(screen.queryByRole('button', { name: 'Start now' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Log in' })).not.toBeInTheDocument()
+    await expectNoAxeViolations(page)
   })
 
   it('describes its three screenshots', () => {

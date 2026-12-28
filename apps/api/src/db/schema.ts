@@ -622,6 +622,26 @@ export const sessions = pgTable(
   ],
 )
 
+/** The links of the password reset emails. Using one deletes every row of its player. */
+export const passwordResetTokens = pgTable(
+  'password_reset_tokens',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    playerId: uuid('player_id')
+      .references(() => players.id, { onDelete: 'cascade' })
+      .notNull(),
+    /** SHA-256 (hex), so that reading the table opens no account. */
+    tokenHash: text('token_hash').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('password_reset_tokens_token_hash_unique_idx').on(table.tokenHash),
+    index('password_reset_tokens_player_id_idx').on(table.playerId),
+    index('password_reset_tokens_expires_idx').on(table.expiresAt),
+  ],
+)
+
 /**
  * `IDEMPOTENCY_KEY_MAX_LENGTH` of `@beltwork/contracts`, written out like `account_kind`.
  * `idempotency-keys.test.ts` checks it.

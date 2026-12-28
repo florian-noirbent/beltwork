@@ -147,6 +147,57 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('email rate limit', () => {
+    it('defaults to 5 requests per 10 minutes, and refuses zero', () => {
+      const env = parseEnv({})
+      expect(env.EMAIL_RATE_LIMIT_MAX).toBe(5)
+      expect(env.EMAIL_RATE_LIMIT_WINDOW_MS).toBe(600_000)
+      expect(refusal({ EMAIL_RATE_LIMIT_MAX: '0' })).toMatch(/EMAIL_RATE_LIMIT_MAX/)
+    })
+  })
+
+  describe('emails', () => {
+    const email = {
+      SMTP_HOST: 'smtp.example.com',
+      MAIL_FROM: 'game@example.com',
+      CONTACT_EMAIL: 'owner@example.com',
+    }
+
+    it('is off when nothing or only empty values are set, and needs no user', () => {
+      expect(parseEnv({ SMTP_HOST: '', SMTP_PORT: '', MAIL_FROM: '' })).toMatchObject({
+        SMTP_HOST: undefined,
+        SMTP_PORT: 587,
+        MAIL_FROM: undefined,
+      })
+      expect(parseEnv({ ...email, SMTP_PORT: '465' })).toMatchObject({ ...email, SMTP_PORT: 465 })
+    })
+
+    it('refuses partial settings, and says which one is missing', () => {
+      for (const name of Object.keys(email)) {
+        expect(refusal({ ...email, [name]: '' })).toMatch(`${name}: must be set to send emails`)
+      }
+      expect(refusal({ SMTP_USER: 'game', SMTP_PASSWORD: 'secret' })).toMatch(/SMTP_HOST: must be/)
+      expect(refusal({ ...email, SMTP_USER: 'game' })).toMatch(/SMTP_PASSWORD: must be set/)
+      expect(refusal({ ...email, SMTP_PASSWORD: 'secret' })).toMatch(/SMTP_USER: must be set/)
+    })
+
+    it('refuses an address that is not one, or that adds a recipient', () => {
+      for (const address of ['nobody', 'a@example.com, b@example.com', 'a@example.com\nBcc: b']) {
+        expect(refusal({ ...email, MAIL_FROM: address })).toMatch(/MAIL_FROM/)
+      }
+    })
+  })
+
+  describe('publisher', () => {
+    it('reads each line of text, trimmed, and an empty one as not set', () => {
+      const env = parseEnv({ LEGAL_NAME: ' Example Games ', LEGAL_ADDRESS: '  ' })
+      expect(env.LEGAL_NAME).toBe('Example Games')
+      expect(env.LEGAL_ADDRESS).toBeUndefined()
+      expect(refusal({ LEGAL_ADDRESS: 'one\ntwo' })).toMatch(/LEGAL_ADDRESS: must be one line/)
+      expect(refusal({ LEGAL_EMAIL: 'nobody' })).toMatch(/LEGAL_EMAIL/)
+    })
+  })
+
   describe('live update stream', () => {
     it('defaults to 30 openings per minute, 4 streams per player and 1000 per process', () => {
       const env = parseEnv({})
@@ -198,6 +249,18 @@ describe('parseEnv', () => {
       STRIPE_SECRET_KEY: 'sk_test_x',
       STRIPE_WEBHOOK_SECRET: 'whsec_x',
     }
+    const seller = {
+      SMTP_HOST: 'smtp.example.com',
+      MAIL_FROM: 'game@example.com',
+      CONTACT_EMAIL: 'owner@example.com',
+      LEGAL_NAME: 'Example Games',
+      LEGAL_ADDRESS: '1 Example Street, Example Town',
+      LEGAL_PHONE: '+00 0 00 00 00 00',
+      LEGAL_EMAIL: 'legal@example.com',
+      LEGAL_REGISTRATION: '000 000 000',
+      LEGAL_HOST: 'Example Hosting',
+      LEGAL_MEDIATOR: 'Example Mediation',
+    }
 
     it('is off by default, and needs the Stripe secrets when on', () => {
       expect(parseEnv({})).toMatchObject({ SHOP_ENABLED: false, STRIPE_MANAGED_PAYMENTS: true })
@@ -213,7 +276,18 @@ describe('parseEnv', () => {
       expect(refusal({ ...validProduction, ...shop })).toMatch(
         /STRIPE_SECRET_KEY: must not be a test key in production/,
       )
-      expect(parseEnv({ ...validProduction, ...liveKey }).SHOP_ENABLED).toBe(true)
+      expect(parseEnv({ ...validProduction, ...seller, ...liveKey }).SHOP_ENABLED).toBe(true)
+    })
+
+    it('opens in production only once the seller is named and can be written to', () => {
+      const open = { ...validProduction, ...shop, ...seller, STRIPE_SECRET_KEY: 'sk_live_x' }
+      for (const name of Object.keys(seller)) {
+        expect(refusal({ ...open, [name]: '' })).toMatch(`- ${name}: must be set`)
+      }
+      const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } = open
+      const unnamed = { ...validProduction, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET }
+      expect(refusal({ ...unnamed, SHOP_ENABLED: 'true' }).match(/^- /gm)).toHaveLength(10)
+      expect(parseEnv({ ...unnamed, SHOP_ENABLED: 'false' }).SHOP_ENABLED).toBe(false)
     })
   })
 

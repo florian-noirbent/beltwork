@@ -5,6 +5,7 @@ import { domainEvents } from '../../../db/schema.js'
 import {
   deleteDepletedAsteroids,
   deleteEndedSessions,
+  deleteExpiredPasswordResetTokens,
   deleteOldJournalEntries,
 } from '../../../infra/old-rows.js'
 import type { AppServices } from '../../../types/api.js'
@@ -27,7 +28,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 /**
  * Handler of `world.old_rows.cleanup.v1`, a world-scoped event: it takes no station lock (ADR-0003,
- * section 5). It deletes a batch of ended sessions, old journal entries and old depleted
+ * section 5). It deletes a batch of ended sessions, expired password reset tokens, old journal entries and old depleted
  * asteroids, each judged at the event's `due_at`, then moves its own row one
  * `OLD_ROWS_CLEANUP_INTERVAL_MS` later. The deletes skip locked rows, so they wait for no one.
  */
@@ -45,6 +46,11 @@ export const oldRowsCleanupEventHandler: DomainEventHandlerDefinition<
     const sessions = await deleteEndedSessions(
       tx,
       daysBefore(ENDED_SESSION_RETENTION_DAYS),
+      OLD_ROWS_CLEANUP_BATCH_SIZE,
+    )
+    const passwordResetTokens = await deleteExpiredPasswordResetTokens(
+      tx,
+      effectiveAt,
       OLD_ROWS_CLEANUP_BATCH_SIZE,
     )
     const journalEntries = await deleteOldJournalEntries(tx, {
@@ -72,6 +78,9 @@ export const oldRowsCleanupEventHandler: DomainEventHandlerDefinition<
       })
       .where(eq(domainEvents.id, eventId))
 
-    services.logger.info({ sessions, journalEntries, ...asteroids, nextDueAt }, 'old_rows_deleted')
+    services.logger.info(
+      { sessions, passwordResetTokens, journalEntries, ...asteroids, nextDueAt },
+      'old_rows_deleted',
+    )
   },
 }

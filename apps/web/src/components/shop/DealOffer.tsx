@@ -4,6 +4,7 @@ import { useNowMs } from '../../hooks/useNowMs'
 import { formatDuration } from '../formatDuration'
 import { BuyButton } from './BuyButton'
 import { DealContents } from './DealContents'
+import { SaleConditions } from './SaleConditions'
 import { StoreImage } from './StoreImage'
 
 const COUNTDOWN_TICK_MS = 1_000
@@ -30,6 +31,7 @@ export function DealOffer({ deal, onBuy }: DealOfferProps) {
             {formatPrice(deal.price_cents, deal.currency)}
           </p>
           <p className="m-0 text-xs text-slate-300">One payment, taxes included</p>
+          {isOver ? null : <SaleConditions />}
           {leftMs !== null && !isOver ? (
             <p className="m-0 text-xs text-amber-200">Ends in {formatDuration(leftMs / 1_000)}</p>
           ) : null}

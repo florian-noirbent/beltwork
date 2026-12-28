@@ -24,6 +24,8 @@ export function buildAuthSession(profile: Partial<Profile> = {}): AuthSessionCon
     saveSettings: vi.fn(async () => true),
     disconnect: vi.fn(async () => true),
     linkCurrentAccountWithGoogle: vi.fn(async () => true),
+    resetPassword: vi.fn(async () => undefined),
+    deleteAccount: vi.fn(async () => undefined),
     setSettingsDisplayName: vi.fn(),
     setSettingsEmail: vi.fn(),
     setSettingsPassword: vi.fn(),

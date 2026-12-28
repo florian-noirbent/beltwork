@@ -84,6 +84,21 @@ services:
     environment:
       <<: *api-environment
       PORT: 3000
+      # Optional: the mail server, which must accept TLS, and the publisher of the legal pages.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      LEGAL_NAME: ${LEGAL_NAME:-}
+      LEGAL_ADDRESS: ${LEGAL_ADDRESS:-}
+      LEGAL_PHONE: ${LEGAL_PHONE:-}
+      LEGAL_EMAIL: ${LEGAL_EMAIL:-}
+      LEGAL_REGISTRATION: ${LEGAL_REGISTRATION:-}
+      LEGAL_VAT_NUMBER: ${LEGAL_VAT_NUMBER:-}
+      LEGAL_HOST: ${LEGAL_HOST:-}
+      LEGAL_MEDIATOR: ${LEGAL_MEDIATOR:-}
       # The `worker` service runs the domain event agent. This is already the production default,
       # stated here so the split is visible.
       RUN_WORKER_IN_PROCESS: 'false'

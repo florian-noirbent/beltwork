@@ -13,6 +13,7 @@ import { registerMiningRoutes } from './mining.routes.js'
 import { registerObjectiveRoutes } from './objectives.routes.js'
 import { registerProductionRoutes } from './production.routes.js'
 import { registerShopRoutes } from './shop.routes.js'
+import { registerSiteRoutes } from './site.routes.js'
 import { registerStationRoutes } from './station.routes.js'
 import { registerStreamRoutes } from './stream.routes.js'
 import { registerTestClockRoutes } from './test-clock.routes.js'
@@ -23,6 +24,7 @@ import { registerWalletRoutes } from './wallet.routes.js'
 export function registerApiRoutes(app: FastifyInstance, services: AppServices): void {
   registerHealthRoutes(app, services)
   registerAuthRoutes(app, services)
+  registerSiteRoutes(app, services)
   registerStationRoutes(app, services)
   registerProductionRoutes(app, services)
   registerJournalRoutes(app, services)

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { apiErrorCodeOf } from '../../api/errors'
 import { productName, type ShopProduct } from '../../features/shop/shopModels'
 import type { StripeForm } from '../../features/shop/stripe'
 import { useShop } from '../../features/shop/useShop'
+import { SALES_TERMS_PATH } from '../../features/site/sitePaths'
 import { ErrorState, LoadingState } from '../feedback/StateMessages'
 import { Popup } from '../popup/Popup'
 import { stationButtonClassName, stationSecondaryButtonClassName } from '../styles'
@@ -111,12 +113,27 @@ function PaymentForm({ form, onRetry }: PaymentFormProps) {
     return <LoadingState>Opening the payment form...</LoadingState>
   }
   return (
-    <div className="overflow-hidden rounded-xl bg-white">
-      <opened.Checkout
-        stripe={opened.stripe}
-        clientSecret={opened.clientSecret}
-        onPaid={markPaid}
-      />
-    </div>
+    <>
+      <p className="m-0 text-xs text-slate-300">
+        By paying, you ask to get your purchase right away and accept the{' '}
+        {/* In a new tab, so that the payment form stays. */}
+        <Link
+          to={SALES_TERMS_PATH}
+          target="_blank"
+          rel="noopener"
+          className="text-sky-200 underline underline-offset-2"
+        >
+          terms of sale<span className="sr-only"> (opens in a new tab)</span>
+        </Link>
+        .
+      </p>
+      <div className="overflow-hidden rounded-xl bg-white">
+        <opened.Checkout
+          stripe={opened.stripe}
+          clientSecret={opened.clientSecret}
+          onPaid={markPaid}
+        />
+      </div>
+    </>
   )
 }

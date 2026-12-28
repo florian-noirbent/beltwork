@@ -76,6 +76,32 @@ const booleanFlagSchema = z.preprocess(
   z.enum(['true', 'false'], { error: 'must be true or false' }).optional(),
 )
 
+/** One line of text that the emails or the legal pages show. */
+const textSettingSchema = z.preprocess(
+  (value) => (typeof value === 'string' ? emptyAsUnset(value.trim()) : value),
+  z
+    .string()
+    .max(500)
+    .regex(/^\P{Cc}*$/u, 'must be one line of text')
+    .optional(),
+)
+
+const emailSettingSchema = z.preprocess(emptyAsUnset, z.email().optional())
+
+/** Emails are sent once all of them are set. */
+const REQUIRED_EMAIL_SETTINGS = ['SMTP_HOST', 'MAIL_FROM', 'CONTACT_EMAIL'] as const
+
+/** What the law makes a seller show, besides a way to be written to. A VAT number is not for all. */
+const REQUIRED_SELLER_SETTINGS = [
+  'LEGAL_NAME',
+  'LEGAL_ADDRESS',
+  'LEGAL_PHONE',
+  'LEGAL_EMAIL',
+  'LEGAL_REGISTRATION',
+  'LEGAL_HOST',
+  'LEGAL_MEDIATOR',
+] as const
+
 /** A database timeout in milliseconds. `0` turns it off, as in PostgreSQL. */
 const databaseTimeoutSchema = (defaultMs: number) =>
   z.preprocess(emptyAsUnset, z.coerce.number().int().nonnegative().default(defaultMs))
@@ -103,7 +129,8 @@ function moderatesChat(values: {
 /**
  * The environment of the API, the worker and the scripts. Outside production every variable has a
  * default for local development. Production refuses to start with a default or short secret,
- * without `METRICS_TOKEN` or `WEB_APP_URL`, or with `TEST_CLOCK_ENABLED`.
+ * without `METRICS_TOKEN` or `WEB_APP_URL`, with `TEST_CLOCK_ENABLED`, or with a store that does not
+ * say who sells.
  */
 const envSchema = z
   .object({
@@ -137,6 +164,9 @@ const envSchema = z
     TRADE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
     WRITE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
     WRITE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+    /** For the routes that send an email. */
+    EMAIL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
+    EMAIL_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(600_000),
     /** Openings of `GET /v1/stream` per client and window. */
     STREAM_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
     STREAM_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
@@ -194,6 +224,31 @@ const envSchema = z
     STRIPE_WEBHOOK_SECRET: z.preprocess(emptyAsUnset, z.string().optional()),
     /** Whether Stripe is the seller and handles the taxes. `true` by default. */
     STRIPE_MANAGED_PAYMENTS: booleanFlagSchema,
+    /**
+     * The server that sends the emails. Without it, the contact form, the withdrawal form and the
+     * password reset are off.
+     */
+    SMTP_HOST: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** 465 is TLS from the start. Any other port starts plain, and production then requires TLS. */
+    SMTP_PORT: z.preprocess(emptyAsUnset, z.coerce.number().int().min(1).max(65_535).default(587)),
+    SMTP_USER: z.preprocess(emptyAsUnset, z.string().optional()),
+    SMTP_PASSWORD: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** The address that the emails come from. */
+    MAIL_FROM: emailSettingSchema,
+    /** Receives the messages of the contact form and the withdrawals. */
+    CONTACT_EMAIL: emailSettingSchema,
+    /** Who publishes the game, for the legal pages (`GET /v1/site`). */
+    LEGAL_NAME: textSettingSchema,
+    LEGAL_ADDRESS: textSettingSchema,
+    LEGAL_PHONE: textSettingSchema,
+    LEGAL_EMAIL: emailSettingSchema,
+    /** The company number, SIREN in France. */
+    LEGAL_REGISTRATION: textSettingSchema,
+    LEGAL_VAT_NUMBER: textSettingSchema,
+    /** The name, address and phone number of the company that hosts the server. */
+    LEGAL_HOST: textSettingSchema,
+    /** The name, address and website of the consumer mediator. */
+    LEGAL_MEDIATOR: textSettingSchema,
     /** See `trustProxySchema`. */
     TRUST_PROXY: trustProxySchema,
     GOOGLE_CLIENT_ID: z.string().default(''),
@@ -321,6 +376,30 @@ const envSchema = z
       }
     }
 
+    const hasEmailSetting = [
+      ...REQUIRED_EMAIL_SETTINGS,
+      'SMTP_USER' as const,
+      'SMTP_PASSWORD' as const,
+    ].some((name) => values[name] !== undefined)
+    if (hasEmailSetting) {
+      for (const name of REQUIRED_EMAIL_SETTINGS) {
+        if (values[name] === undefined) {
+          context.addIssue({
+            code: 'custom',
+            path: [name],
+            message: `must be set to send emails: ${REQUIRED_EMAIL_SETTINGS.join(', ')} go together`,
+          })
+        }
+      }
+    }
+    if ((values.SMTP_USER === undefined) !== (values.SMTP_PASSWORD === undefined)) {
+      context.addIssue({
+        code: 'custom',
+        path: [values.SMTP_USER === undefined ? 'SMTP_USER' : 'SMTP_PASSWORD'],
+        message: 'must be set: SMTP_USER and SMTP_PASSWORD go together',
+      })
+    }
+
     if (values.TEST_CLOCK_ENABLED === 'true') {
       if (values.NODE_ENV === 'production') {
         context.addIssue({
@@ -376,6 +455,22 @@ const envSchema = z
         path: ['WEB_APP_URL'],
         message: 'must be set in production: it is the only origin CORS allows',
       })
+    }
+
+    if (values.SHOP_ENABLED === 'true') {
+      // A partial email setting is already refused above.
+      const missing = [
+        ...(hasEmailSetting ? [] : REQUIRED_EMAIL_SETTINGS),
+        ...REQUIRED_SELLER_SETTINGS.filter((name) => values[name] === undefined),
+      ]
+      for (const name of missing) {
+        context.addIssue({
+          code: 'custom',
+          path: [name],
+          message:
+            'must be set in production when SHOP_ENABLED is true: a seller must say who they are and answer buyers',
+        })
+      }
     }
   })
   .transform(

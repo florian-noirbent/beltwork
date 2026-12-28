@@ -267,6 +267,13 @@
       "when": 1798492719671,
       "tag": "0037_shop_vip",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798498241267,
+      "tag": "0038_password_reset_tokens",
+      "breakpoints": true
     }
   ]
 }

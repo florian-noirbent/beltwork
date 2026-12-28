@@ -1,7 +1,8 @@
 import { COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { PopupQueueProvider } from '../components/popup/PopupQueueProvider'
 import {
   AuthSessionContext,
   type AuthSessionContextValue,
@@ -14,7 +15,9 @@ function renderPage(session: AuthSessionContextValue) {
   return render(
     <MemoryRouter>
       <AuthSessionContext.Provider value={session}>
-        <AccountPage />
+        <PopupQueueProvider>
+          <AccountPage />
+        </PopupQueueProvider>
       </AuthSessionContext.Provider>
     </MemoryRouter>,
   )
@@ -48,5 +51,18 @@ describe('AccountPage', () => {
     expect(screen.getByText(/deletes its progress/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
     expect(session.disconnect).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers to delete the account, and links to the site', () => {
+    renderPage(buildAuthSession())
+
+    expect(screen.getByRole('button', { name: 'Delete account' })).toBeInTheDocument()
+    const links = within(screen.getByRole('navigation', { name: 'About this game' }))
+    expect(links.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/help',
+      '/contact',
+      '/legal/notice',
+      '/about',
+    ])
   })
 })

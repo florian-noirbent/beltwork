@@ -179,15 +179,16 @@ It starts in two ways:
   tag is deployed once its images are published. Without the variable, a release deploys nothing.
 
 The workflow checks that Runware accepts the key of the secret `RUNWARE`, then sends the version,
-that key and the settings of the store (section "The store") to the server over SSH. On the server, `deploy/server/deploy.sh`, from the tag of the
+that key, the settings of the store (section "The store") and those of the section "Email and legal
+details" to the server over SSH. On the server, `deploy/server/deploy.sh`, from the tag of the
 release:
 
 1. downloads the Compose files, the Caddyfiles and `.env.example` of the tag;
 2. on the first deployment, creates `.env` with new secrets, which never leave the server, and with
    the bot players on; later, backs the database up in `~/beltwork/backups`, which keeps the last 7
    files;
-3. sets `BELTWORK_VERSION`, `CHAT_MODERATION_API_KEY`, `SHOP_ENABLED` and the two Stripe secrets in
-   `.env`, and changes no other value of it;
+3. sets `BELTWORK_VERSION`, `CHAT_MODERATION_API_KEY`, `SHOP_ENABLED`, the two Stripe secrets
+   and the email and legal details in `.env`, and changes no other value of it;
 4. downloads the images, runs the migrations and the bootstrap while the old release still serves,
    then replaces the containers;
 5. checks that the home page and `/v1/catalog` answer, then removes the images of older releases.
@@ -217,7 +218,8 @@ Once, before the first deployment:
 
    With this line the key opens no shell and no tunnel. It runs that one command, which accepts the
    version of a release and nothing else, so a stolen key can deploy a published release and
-   replace the Runware key and the settings of the store, and no more.
+   replace the Runware key, the settings of the store, the mail server and the legal details, and no
+   more.
 
 3. In the repository settings, store the private key as the Actions secret `DEPLOY_SSH_KEY`, next to
    `RUNWARE`, the live key of Runware, then delete the file of the private key.
@@ -268,6 +270,20 @@ missing, and the API refuses a secret or token shorter than 32 characters.
 | `CHAT_MODERATION_MODEL`     | no                           | The Jev model, as that API names it. Default `typesafe:jev@1.16`.                                                                                                                                                                                                                                                                                                                                                       |
 | `CHAT_MODERATION_THRESHOLD` | no                           | Probability, above 0 and up to 1, from which a problem Jev sees refuses the message. Default `0.7`. Lower refuses more messages, harmless ones included.                                                                                                                                                                                                                                                                |
 | `CHAT_MODERATION_ENABLED`   | no                           | `false` posts every message unchecked. Default `true`.                                                                                                                                                                                                                                                                                                                                                                  |
+| `SMTP_HOST`                 | for emails and the store     | The mail server. Section "Email and legal details" explains this row and the next ones.                                                                                                                                                                                                                                                                                                                                 |
+| `SMTP_PORT`                 | no                           | Default `587`. Port 465 is TLS from the start; on any other port the server must offer STARTTLS.                                                                                                                                                                                                                                                                                                                        |
+| `SMTP_USER`                 | no                           | User of the mail server. Needs `SMTP_PASSWORD`.                                                                                                                                                                                                                                                                                                                                                                         |
+| `SMTP_PASSWORD`             | no                           | Password of that user.                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `MAIL_FROM`                 | for emails and the store     | The address the emails come from. The mail server must be allowed to send for its domain.                                                                                                                                                                                                                                                                                                                               |
+| `CONTACT_EMAIL`             | for emails and the store     | Receives the messages of the contact and withdrawal forms. No route shows it.                                                                                                                                                                                                                                                                                                                                           |
+| `LEGAL_NAME`                | for the store                | Name of the publisher. This value and the next ones are public.                                                                                                                                                                                                                                                                                                                                                         |
+| `LEGAL_ADDRESS`             | for the store                | Postal address of the publisher.                                                                                                                                                                                                                                                                                                                                                                                        |
+| `LEGAL_PHONE`               | for the store                | Phone number of the publisher.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `LEGAL_EMAIL`               | for the store                | Email address shown on the legal pages.                                                                                                                                                                                                                                                                                                                                                                                 |
+| `LEGAL_REGISTRATION`        | for the store                | Company number (SIREN in France).                                                                                                                                                                                                                                                                                                                                                                                       |
+| `LEGAL_VAT_NUMBER`          | no                           | VAT number, if the publisher has one.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `LEGAL_HOST`                | for the store                | Name, address and phone number of the company that hosts the server.                                                                                                                                                                                                                                                                                                                                                    |
+| `LEGAL_MEDIATOR`            | for the store                | Name, address and website of the consumer mediator.                                                                                                                                                                                                                                                                                                                                                                     |
 | `COMPOSE_PROFILES`          | no                           | `bots` runs the bot players. Empty leaves them out.                                                                                                                                                                                                                                                                                                                                                                     |
 | `BOTS_LLM_PROVIDER`         | no                           | `anthropic` (default) or `openai_compatible`.                                                                                                                                                                                                                                                                                                                                                                           |
 | `BOTS_LLM_MODEL`            | no                           | Model of the bots. Empty: no model is called.                                                                                                                                                                                                                                                                                                                                                                           |
@@ -329,8 +345,9 @@ until all of this is done:
    | `STRIPE_WEBHOOK_SECRET` | signing secret of the webhook endpoint      | `STRIPE_WEBHOOK_SECRET` in `.env`      |
    | `STRIPE_PUBLISHEABLE`   | live publishable key (spelled as it is set) | the web image, when a release is built |
 
-5. **The switch** is the repository variable `SHOP_ENABLED`, set to `true`. The deploy workflow stops
-   before it changes anything when the store is on and a key is missing or is a test key.
+5. **The mail server and the publisher** are set (section "Email and legal details").
+6. **The switch** is the repository variable `SHOP_ENABLED`, set to `true`. The deploy workflow stops
+   before it changes anything when the store is on and a key is missing or is a test key, or an email or legal detail is missing.
 
 A release built before `STRIPE_PUBLISHEABLE` was set has no payment form: make a new one. To close
 the store, set `SHOP_ENABLED` to `false` and deploy the same version again. Keep the keys: renewals
@@ -338,6 +355,35 @@ and refunds are still applied, and players can still cancel.
 
 A restricted key needs write access to Checkout Sessions and Subscriptions, and read access to
 Prices, Invoices, Invoice Payments, Payment Intents and Charges.
+
+## Email and legal details
+
+The mail server sends the contact form, the withdrawal form and the password reset. Without it the
+game runs, and these answer `503 email_unavailable`. The publisher's details are on the legal pages,
+which everyone can read. They are settings because the repository is public: never write them in it.
+
+**Before the store opens**, set all of the table but the VAT number, the port, the user and the
+password (most mail servers need the last two). With `SHOP_ENABLED=true` and one missing, the deploy
+workflow stops, and the API does not start.
+
+| Actions secrets                                                  | Actions variables                                                                                                                                         |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SMTP_PASSWORD`, `CONTACT_EMAIL`, `LEGAL_ADDRESS`, `LEGAL_PHONE` | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `MAIL_FROM`, `LEGAL_NAME`, `LEGAL_EMAIL`, `LEGAL_REGISTRATION`, `LEGAL_VAT_NUMBER`, `LEGAL_HOST`, `LEGAL_MEDIATOR` |
+
+The deploy workflow writes them into `.env` under the same names. By hand, write them there, a value
+with spaces between single quotes.
+
+- **Characters.** A value is one line without `'`, `"`, `\`, `$` or a backtick: the workflow refuses
+  them. Write an apostrophe as `’`, and choose a password without these characters.
+- **Removing a value.** A secret or variable that is not set changes nothing on the server: `.env`
+  keeps the old value. Empty it there.
+- **Logs.** The logs of a public repository's workflows are public, and GitHub hides secrets in them
+  but not variables. Expect the variables to be read by anyone.
+- **Rollback.** The `deploy.sh` of a release older than these settings refuses them. To go back to
+  such a release, deploy it by hand (section "Rollback").
+
+After the first deployment with a mail server, send a message through the contact form and ask for a
+password reset: the API checks the settings only when it sends an email.
 
 ## What runs on every release
 
@@ -427,7 +473,8 @@ that the tagged commit is on `master`: that is step 1 below.
 
 ## Rollback
 
-With the deploy workflow, run it with the previous version. By hand, to run the previous release again, set `BELTWORK_VERSION` back to it in `.env` and run
+With the deploy workflow, run it with the previous version (section "Email and legal details" names
+an exception). By hand, to run the previous release again, set `BELTWORK_VERSION` back to it in `.env` and run
 `docker compose up --detach --wait`. Its `migrate` finds no migration to apply (the database is
 ahead of it, which its readiness check accepts), its `bootstrap` stores the hub parameters of its
 own config again, and its `api` and `worker` replace the new ones. This works because every

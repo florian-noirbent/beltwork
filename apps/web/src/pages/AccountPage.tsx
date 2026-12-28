@@ -6,8 +6,10 @@ import {
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiErrorCodeOf } from '../api/errors'
+import { DeleteAccount } from '../components/account/DeleteAccount'
 import { CommanderPortrait } from '../components/station/CommanderPortrait'
 import { UiIcon } from '../components/icons/UiIcon'
+import { SiteLinks } from '../components/site/SiteLinks'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
 import { useAuthSession } from '../features/auth/useAuthSession'
 import {
@@ -189,6 +191,8 @@ export function AccountPage() {
           Disconnect
         </button>
       </section>
+      <DeleteAccount />
+      <SiteLinks label="About this game" />
     </div>
   )
 }

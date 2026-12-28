@@ -4,7 +4,7 @@
 #   deploy.sh <version> < file-with-the-values
 #
 # The first line of the values is the Runware key. Each other line is NAME=value, for a variable of
-# `passed_variables`.
+# `passed_variables` or `passed_texts`.
 #
 # entrypoint.sh runs it from the tag of the release. It takes the files of that tag, backs the
 # database up, migrates while the old release still serves, replaces the containers, and checks that
@@ -24,7 +24,13 @@ readonly domain=beltwork.nofl.uk
 # The address compose.vps.yml publishes the proxy on.
 readonly origin=http://172.20.0.1:8300
 readonly files=(compose.yml compose.vps.yml Caddyfile Caddyfile.vps .env.example)
-readonly passed_variables=(SHOP_ENABLED STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET)
+readonly passed_variables=(SHOP_ENABLED STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET SMTP_PORT)
+# Names, addresses and a password: any character but those of `is_text`.
+readonly passed_texts=(
+  SMTP_HOST SMTP_USER SMTP_PASSWORD MAIL_FROM CONTACT_EMAIL
+  LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL
+  LEGAL_REGISTRATION LEGAL_VAT_NUMBER LEGAL_HOST LEGAL_MEDIATOR
+)
 readonly backups_kept=7
 # Seconds. A container that ends and restarts all the time would otherwise be waited for forever.
 readonly start_timeout=300
@@ -33,6 +39,12 @@ log() { echo "==> $*" || true; }
 fail() {
   echo "Error: $*" >&2 || true
   exit 1
+}
+
+# Whether .env can hold the value between single quotes, where Compose reads every character as it
+# is. The other refused characters mean nothing there, but would in a shell or a careless edit.
+is_text() {
+  [[ -n $1 && $1 != *[\'\"\\\$\`]* && $1 != *[[:cntrl:]]* ]]
 }
 
 # Sets NAME=value in .env: replaces the line of the variable, or adds one.
@@ -121,9 +133,16 @@ fi
 passed_values=()
 while IFS= read -r line || [[ -n $line ]]; do
   name=${line%%=*}
-  [[ $line == *=* && " ${passed_variables[*]} " == *" $name "* ]] || fail 'a passed line is not NAME=value of a known variable.'
-  [[ ${line#*=} =~ ^[A-Za-z0-9_-]+$ ]] || fail "the value of $name has characters it should not have."
-  passed_values+=("$line")
+  value=${line#*=}
+  if [[ $line == *=* && " ${passed_variables[*]} " == *" $name "* ]]; then
+    [[ $value =~ ^[A-Za-z0-9_-]+$ ]] || fail "the value of $name has characters it should not have."
+    passed_values+=("$line")
+  elif [[ $line == *=* && " ${passed_texts[*]} " == *" $name "* ]]; then
+    is_text "$value" || fail "the value of $name is empty or has a quote, a backslash, a \$, a backtick or a control character."
+    passed_values+=("$name='$value'")
+  else
+    fail 'a passed line is not NAME=value of a known variable.'
+  fi
 done
 
 has_previous=false  # a release was deployed here before

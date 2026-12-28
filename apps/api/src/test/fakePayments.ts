@@ -41,6 +41,14 @@ export class FakePayments implements PaymentProvider {
     )
   }
 
+  async closeCheckout(checkoutSessionId: string): Promise<CheckoutState> {
+    const checkout = await this.readCheckout(checkoutSessionId)
+    if (checkout.status === 'open') {
+      this.checkouts.set(checkoutSessionId, { ...checkout, status: 'expired' })
+    }
+    return this.readCheckout(checkoutSessionId)
+  }
+
   async readSubscription(subscriptionId: string): Promise<SubscriptionState> {
     await Promise.resolve()
     const subscription = this.subscriptions.get(subscriptionId)
