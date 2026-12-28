@@ -40,8 +40,18 @@ const productShape = {
   currency: z.enum(['usd', 'eur']),
 } as const
 
+const speedMultiplierSchema = z.number().min(1)
+
 /** The monthly subscription. */
-const vipSchema = z.strictObject(productShape)
+const vipSchema = z.strictObject({
+  ...productShape,
+  /** Divides the time of a construction or an upgrade that starts during VIP. */
+  build_speed_multiplier: speedMultiplierSchema,
+  /** For the flights of rigs and freighters that leave during VIP. */
+  ship_speed_multiplier: speedMultiplierSchema,
+  /** Stripe charges a renewal about an hour after the period ends: VIP goes on for this long. */
+  renewal_grace_hours: positiveIntSchema,
+})
 
 /** A deal that a player can buy once, for real money (ADR-0016). */
 const shopDealSchema = z.strictObject({

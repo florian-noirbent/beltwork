@@ -96,6 +96,8 @@ export {
   type DeliveryTripRules,
   type DeliveryTripStationRefusal,
 } from './station/commands/delivery-trip.js'
+export { isVip } from './station/vip.js'
+export { launchedCraft, stationBuildSpeed, type VipRules } from './station/vip-speed.js'
 export { upgradeStationBuilding } from './station/commands/upgrade.js'
 export {
   essentialDemandWithNewRigW,
@@ -219,6 +221,7 @@ export {
   stationTradeDockLevel,
   tradeDockLevelStats,
   tradeDockRulesFromCatalog,
+  type Freighter,
   type TradeDockRules,
 } from './hub/trade-dock.js'
 export {

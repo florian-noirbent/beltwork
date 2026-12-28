@@ -96,6 +96,14 @@ export function toStationJournalRecord(
         occurredAt: entry.occurredAt,
         metadata: { trip_id: entry.tripId, contract_week_id: entry.contractWeekId },
       }
+    case 'vip_ended':
+      return {
+        eventType: 'station.vip.ended.v1',
+        importance: 'important',
+        description: 'Your VIP time is over.',
+        occurredAt: entry.occurredAt,
+        metadata: {},
+      }
     case 'mining_rig_arrived':
     case 'mining_rig_returned':
       return toMiningJournalRecord(entry, catalog)

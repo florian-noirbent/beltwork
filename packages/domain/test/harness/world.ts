@@ -412,12 +412,12 @@ export class EconomyWorld {
     if (definition === undefined) {
       return this.refuse({ at, botId, action: 'build', code: 'building_type_not_found' })
     }
-    const result = buildStationBuilding(station, at, {
-      id: `${botId}-${buildingType}`,
-      buildingType,
-      slotIndex,
-      definition,
-    })
+    const result = buildStationBuilding(
+      station,
+      at,
+      { id: `${botId}-${buildingType}`, buildingType, slotIndex, definition },
+      this.rules.scenario.station,
+    )
     if (!result.ok) {
       return this.refuse({ at, botId, action: 'build', code: result.refusal.code })
     }

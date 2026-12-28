@@ -22,7 +22,8 @@ export type ShopDeal = z.infer<typeof shopDealSchema>
 
 /**
  * - `none`: the player can subscribe;
- * - `active`: it renews at `paid_until`;
+ * - `active`: it renews at `paid_until`. A past or missing one says that the last payment failed or
+ *   was refunded: the player has no VIP, and can cancel, or open a new checkout, which replaces it;
  * - `cancelled`: it runs until `paid_until` and does not renew.
  */
 const vipStatusSchema = z.enum(['none', 'active', 'cancelled'])

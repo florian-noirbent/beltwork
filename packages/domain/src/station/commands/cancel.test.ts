@@ -189,12 +189,17 @@ describe('cancelStationConstruction', () => {
             ['water', (cost.water ?? 0) + water],
           ]),
         }
-        const built = buildStationBuilding(before, AT, {
-          id: 'b-life',
-          buildingType: 'life_support',
-          slotIndex: 3,
-          definition: lifeSupportDefinition,
-        })
+        const built = buildStationBuilding(
+          before,
+          AT,
+          {
+            id: 'b-life',
+            buildingType: 'life_support',
+            slotIndex: 3,
+            definition: lifeSupportDefinition,
+          },
+          rules,
+        )
         expect(built.ok).toBe(true)
         if (!built.ok) {
           return

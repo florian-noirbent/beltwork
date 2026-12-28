@@ -12,8 +12,10 @@ import {
   constructionCost,
   constructionDurationMs,
   factoryLevelGate,
+  launchedCraft,
   miningRateUnitsPerMin,
   stationBuildingLevels,
+  stationBuildSpeed,
   stationBuildingStatus,
   stationStatus,
   stationTier,
@@ -82,13 +84,14 @@ function toConstructionLevel(
   building: BuildingConstruction,
   level: number,
   levels: BuildingLevels,
+  speed: number,
 ): Pick<BuildingNextLevel, 'cost' | 'duration_sec' | 'unmet_prerequisites'> {
   return {
     cost: Object.entries(constructionCost(building, level)).map(([resourceKey, amount]) => ({
       resource_key: resourceKey,
       amount,
     })),
-    duration_sec: constructionDurationMs(building, level) / 1000,
+    duration_sec: constructionDurationMs(building, level, speed) / 1000,
     unmet_prerequisites: unmetPrerequisites(building.unlock_prereqs.buildings_required, levels).map(
       (requirement) => ({
         building_type: requirement.buildingId,
@@ -102,8 +105,13 @@ function toConstructionLevel(
 function toBuildableBuilding(
   building: BuildableBuildingDefinition,
   levels: BuildingLevels,
+  buildSpeed: number,
 ): BuildableBuilding {
-  return { id: building.id, name: building.name, ...toConstructionLevel(building, 1, levels) }
+  return {
+    id: building.id,
+    name: building.name,
+    ...toConstructionLevel(building, 1, levels, buildSpeed),
+  }
 }
 
 /** For a factory, it carries the life support gate that refuses the level. */
@@ -111,6 +119,7 @@ function toNextLevel(
   building: StationBuildingState,
   definition: BuildingConstruction | undefined,
   levels: BuildingLevels,
+  buildSpeed: number,
   rules: StationRules,
 ): BuildingNextLevel | null {
   const level = building.level + 1
@@ -120,7 +129,7 @@ function toNextLevel(
   const gate = factoryLevelGate(building.buildingType, levels, rules)
   return {
     level,
-    ...toConstructionLevel(definition, level, levels),
+    ...toConstructionLevel(definition, level, levels, buildSpeed),
     effects: buildingLevelEffects(building.buildingType, building.level, level, rules),
     life_support_gate: gate !== undefined && level > gate ? { allowed_level: gate } : null,
   }
@@ -130,6 +139,7 @@ function toStationBuilding(
   building: StationBuildingState,
   context: StationSnapshotContext,
   levels: BuildingLevels,
+  buildSpeed: number,
   slowdownReason: SlowdownReason | null,
 ): StationBuilding {
   const { upgrade } = building
@@ -146,6 +156,7 @@ function toStationBuilding(
       building,
       context.buildingDefinitions.get(building.buildingType),
       levels,
+      buildSpeed,
       context.stationRules,
     ),
   }
@@ -228,6 +239,8 @@ export function toStationSnapshot(
   const miningDocks = miningDocksCapacity(state, context.miningDockRig)
   const builtTypes = new Set(state.buildings.map((building) => building.buildingType))
   const levels = stationBuildingLevels(state)
+  const { vip } = context.stationRules
+  const buildSpeed = stationBuildSpeed(state, state.lastSimulatedAt, vip)
   const status = stationStatus(state, context.stationRules)
 
   return {
@@ -238,7 +251,7 @@ export function toStationSnapshot(
       .sort(([a], [b]) => compareCodeUnits(a, b))
       .map(([resourceKey, amount]) => ({ resource_key: resourceKey, amount })),
     buildings: state.buildings.map((building) =>
-      toStationBuilding(building, context, levels, status.slowdownReason),
+      toStationBuilding(building, context, levels, buildSpeed, status.slowdownReason),
     ),
     mining_rig_capacity: miningDocks?.rigSlots ?? 0,
     docks_mining_rate_units_per_min: miningDocks
@@ -251,13 +264,18 @@ export function toStationSnapshot(
     mining_rig: miningDocks
       ? {
           cargo_units: miningDocks.cargoUnits,
-          move_speed_units_per_min: context.miningDockRig.moveSpeedUnitsPerMin,
+          move_speed_units_per_min: launchedCraft(
+            context.miningDockRig,
+            state,
+            state.lastSimulatedAt,
+            vip,
+          ).moveSpeedUnitsPerMin,
         }
       : null,
     active_mining_operations: [...context.activeMiningOperations],
     buildable_buildings: context.buildableBuildings
       .filter((building) => !builtTypes.has(building.id))
-      .map((building) => toBuildableBuilding(building, levels)),
+      .map((building) => toBuildableBuilding(building, levels, buildSpeed)),
     status: toStationStatus(status),
     next_change_at: toContractInstant(context.nextChangeAt),
     tier: toVisualTier(state, context.stationTiers),

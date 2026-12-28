@@ -13,6 +13,7 @@ import {
   type StationBuildingState,
   type StationState,
 } from '../state.js'
+import { stationBuildSpeed } from '../vip-speed.js'
 import type { BuildingConstruction } from './build.js'
 import { debitCost, resourceShortfall } from './cost.js'
 
@@ -27,7 +28,7 @@ type UpgradeRefusal =
   | ConstructionBlocker
   | { readonly code: 'insufficient_resources'; readonly missing: ResourceQuantities }
 
-type UpgradeRules = Pick<StationRules, 'factoryBuildings' | 'lifeSupport'>
+type UpgradeRules = Pick<StationRules, 'factoryBuildings' | 'lifeSupport' | 'vip'>
 
 type UpgradeResult =
   | {
@@ -90,7 +91,11 @@ export function upgradeStationBuilding(
 
   const upgraded: StationBuildingState = {
     ...building,
-    upgrade: { startedAt: at, finishAt: at + constructionDurationMs(definition, level) },
+    upgrade: {
+      startedAt: at,
+      finishAt:
+        at + constructionDurationMs(definition, level, stationBuildSpeed(state, at, rules.vip)),
+    },
   }
   return {
     ok: true,

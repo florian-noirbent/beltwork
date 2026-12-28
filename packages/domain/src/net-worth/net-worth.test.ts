@@ -189,12 +189,17 @@ describe('net worth across the construction commands', () => {
   it('is unchanged by a construction, its completion, an upgrade and their cancels', () => {
     const before = netWorth(holdingsOf(empty)).totalCredits
 
-    const built = buildStationBuilding(empty, AT, {
-      id: 'b-storage',
-      buildingType: 'storage',
-      slotIndex: 1,
-      definition: storageDefinition,
-    })
+    const built = buildStationBuilding(
+      empty,
+      AT,
+      {
+        id: 'b-storage',
+        buildingType: 'storage',
+        slotIndex: 1,
+        definition: storageDefinition,
+      },
+      testStationRules,
+    )
     expect(built.ok).toBe(true)
     if (!built.ok) return
     expect(netWorth(holdingsOf(built.state)).totalCredits).toBe(before)
