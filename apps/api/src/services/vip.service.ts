@@ -23,8 +23,8 @@ export async function readShopVip(
 }
 
 /**
- * A subscription that no longer gives VIP, because its payment failed or was refunded, ends when
- * the player subscribes again, so only the new one is charged.
+ * A subscription that no longer gives VIP, because its payment failed, ends when the player
+ * subscribes again, so only the new one is charged.
  */
 export async function createVipCheckoutForPlayer(
   services: AppServices,

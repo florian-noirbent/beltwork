@@ -66,7 +66,7 @@ the normal speed.
 
 Stripe charges a renewal some time after the period ended, so VIP goes on for a few hours while a
 renewal is due (`renewal_grace_hours`). A renewal that fails gives no time. Cancelling keeps the paid
-time. A full refund ends VIP at once. A refunded pack is not taken back, and cannot be bought again.
+time. A full refund ends VIP and the subscription at once. A refunded pack is not taken back, and cannot be bought again.
 
 ### 5. The queues
 

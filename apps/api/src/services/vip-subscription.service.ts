@@ -56,6 +56,7 @@ export async function refreshRefundedVip(services: AppServices, paymentId: strin
 /**
  * Stores what the provider says of a subscription now, and the VIP time it gives. An answer is
  * dropped and asked again when another one was stored meanwhile, so an old one never wins.
+ * A subscription that must not charge again ends first.
  */
 export async function refreshVipSubscription(
   services: AppServices,
@@ -71,8 +72,12 @@ export async function refreshVipSubscription(
       services.logger.warn({ subscriptionId }, 'purchase_of_subscription_not_found')
       return
     }
-    if (origin.playerId === null && current.status !== 'ended') {
-      services.logger.error({ subscriptionId }, 'subscription_without_player_ended')
+    if (current.status !== 'ended' && (origin.playerId === null || isRefunded(current))) {
+      if (origin.playerId === null) {
+        services.logger.error({ subscriptionId }, 'subscription_without_player_ended')
+      } else {
+        services.logger.info({ subscriptionId }, 'refunded_subscription_ended')
+      }
       await askProvider(services, (payments) => payments.endSubscription(subscriptionId))
       continue
     }
@@ -82,6 +87,11 @@ export async function refreshVipSubscription(
     }
   }
   throw new Error(`the subscription ${subscriptionId} kept changing while it was read`)
+}
+
+/** The last payment was made and gives no time: the provider would still charge the next period. */
+function isRefunded({ paymentId, paidUntil }: SubscriptionState): boolean {
+  return paymentId !== null && paidUntil === null
 }
 
 type Origin = Pick<VipSubscription, 'playerId' | 'purchaseId'>
