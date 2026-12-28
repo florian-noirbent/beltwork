@@ -2,15 +2,16 @@
  * Paths of the generated icons: the WebP copies that `build/optimizedImages.ts` writes.
  *
  * The catalog gives most entries their icon id. The helpers below pick among the looks and variants
- * that exist (`virtual:beltwork-icons`), so art that is not generated yet falls back to a base
+ * that exist (`virtual:beltwork-images`), so art that is not generated yet falls back to a base
  * image. A variant is picked from a hash of the entity's id, so one entity always shows the same
  * image.
  */
 
 import type { HubOperator } from '@beltwork/contracts'
-import { availableIcons } from 'virtual:beltwork-icons'
+import { imageVersions } from 'virtual:beltwork-images'
+import { getImagePath } from '../assets/imagePath'
 
-const ICON_ROOT = '/img/icons'
+const ICON_ROOT = 'icons'
 
 /** `ressources` is the folder name the generator uses. */
 const iconFamilyFolders = {
@@ -29,7 +30,11 @@ export type IconFamily = keyof typeof iconFamilyFolders
 /** As `<folder>/<icon id>`, such as `asteroids/ast_icy_rare_v2`. */
 type AvailableIcons = ReadonlySet<string>
 
-const servedIcons: AvailableIcons = new Set(availableIcons)
+const servedIcons: AvailableIcons = new Set(
+  Object.keys(imageVersions)
+    .filter((name) => name.startsWith(`${ICON_ROOT}/`))
+    .map((name) => name.slice(ICON_ROOT.length + 1)),
+)
 
 function exists(family: IconFamily, iconId: string, available: AvailableIcons): boolean {
   return available.has(`${iconFamilyFolders[family]}/${iconId}`)
@@ -60,7 +65,7 @@ function pickVariant(
 }
 
 export function getIconPath(family: IconFamily, iconId: string): string {
-  return `${ICON_ROOT}/${iconFamilyFolders[family]}/${iconId}.webp`
+  return getImagePath(`${ICON_ROOT}/${iconFamilyFolders[family]}/${iconId}`)
 }
 
 /** For an icon that is unknown or fails to load. */

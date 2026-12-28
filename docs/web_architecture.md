@@ -333,7 +333,7 @@ Files:
   `cyclers/cycler_mars.png` or `cycler_moon.png`), as the Aldrin Cycler (`aldrin_cycler.png`, roadmap
   item `P7-11`) while that ship is not generated, and as an amber disk while no image loads.
   Several entities have more than one image, and the helpers pick among the images that exist,
-  from the list `build/optimizedImages.ts` serves as the module `virtual:beltwork-icons` (empty
+  from the list `build/optimizedImages.ts` serves as the module `virtual:beltwork-images` (empty
   under Vitest): a built building shows the look of the highest stage at or below its level
   (`getBuildingIcon`, `<icon>_lv<level>`, the `icon_level_visuals` of `buildings.json`), drawn
   at a scale that grows with the level its look starts at (`buildingIconScale`, from 0.5 for the
@@ -1637,6 +1637,13 @@ Aldrin Cycler of the landing page, 640
 for the station's elements, 2048 for its platform, 1920 for page art). The client loads only those copies (`features/station/iconPaths.ts`); the
 1024 pixel PNGs stay in Git LFS as the sources. A copy is written again only when its source is
 newer, and a source that is not a PNG (an LFS pointer) is skipped with a warning.
+
+Images are downloaded once. `getImagePath` (`features/assets/imagePath.ts`) adds the hash of the
+file to the address of each image, from the list the plugin serves, and the plugin does the same in
+the stylesheets, so the browser keeps an image until a release changes it (`apps/web/nginx.conf`).
+Always build an address with `getImagePath`. The canvases also share their loaded images for the
+life of the tab (`sharedImages` of `pages/render/loadImage.ts`), so the station and the map are
+drawn at once when the player comes back to them.
 
 ## 14. State and Ownership Boundaries
 

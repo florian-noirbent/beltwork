@@ -9,6 +9,12 @@ describe('getBuildingBase', () => {
     )
   })
 
+  it('ignores the version in the address of an image', () => {
+    expect(getBuildingBase('/img/icons/buildings/bld_refinery_lv5.webp?v=0a1b2c3d4e')).toEqual(
+      measuredBases.bld_refinery_lv5,
+    )
+  })
+
   it('has a usual base for an image that was not measured', () => {
     const base = getBuildingBase('/img/icons/buildings/bld_unknown.webp')
 
