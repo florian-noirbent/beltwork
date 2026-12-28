@@ -17,7 +17,12 @@ export default defineConfig({
     },
   },
   test: {
-    // Every test file truncates the same database, so two files never run at the same time.
-    maxWorkers: 1,
+    // Every test file truncates its database, so each worker has its own.
+    maxWorkers: 4,
+    globalSetup: ['./src/test/workerDatabases.ts'],
+    setupFiles: ['./src/test/useWorkerDatabase.ts'],
+    // `npm run coverage` runs every workspace: Vitest wants projects with different `maxWorkers` in
+    // different groups, which run one after the other.
+    sequence: { groupOrder: 1 },
   },
 })

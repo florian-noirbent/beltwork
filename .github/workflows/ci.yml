@@ -18,10 +18,10 @@ on:
     branches: [master]
   pull_request:
 
-# A new push to a PR cancels the run it supersedes. Runs on master are never cancelled, so every
-# commit there keeps a result.
+# A new push to a PR cancels the run it supersedes. Every commit on master has a group of its own, so
+# its run neither waits for the one before nor is cancelled, and every commit there keeps a result.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -145,9 +145,18 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Apply migrations to the test database
-        # With NODE_ENV=test, db:migrate targets DATABASE_URL_TEST.
-        run: npm run db:migrate --workspace @beltwork/api
+      # The database is thrown away with the job, so it need not survive a crash: without waiting for
+      # the disk the tests take about half the time.
+      - name: Turn off the disk syncing of PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: >-
+          psql --host localhost --username postgres --set ON_ERROR_STOP=1
+          --command 'ALTER SYSTEM SET fsync = off'
+          --command 'ALTER SYSTEM SET synchronous_commit = off'
+          --command 'ALTER SYSTEM SET full_page_writes = off'
+          --command 'SELECT pg_reload_conf()'
+      # The run creates and migrates a database for each of its workers.
       - run: npm test --workspace @beltwork/api
 
   e2e:
