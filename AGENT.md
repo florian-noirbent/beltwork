@@ -114,8 +114,9 @@ documents that match the code matter as much as features.
   the wallet when the freighter arrives at the hub and the goods bought reach the inventory when it
   is home, also while the player is away. `POST /v1/hubs/:hubId/quotes` estimates a trip and
   `GET /v1/trade/trips` lists the player's trips. The market page (`/market`) builds a trip with a
-  live estimate priced in the browser with the domain's hub pricing, confirms it with a quote and
-  commits it with a price tolerance. The Trade Dock panel of the station shows the freighters, the
+  live estimate priced in the browser with the domain's hub pricing, and commits
+  it in one step within the player's price tolerance: only a price that moved further asks for a
+  confirmation. The Trade Dock panel of the station shows the freighters, the
   trips and the commission, and the storage panel has a "Sell" shortcut to the market. On the map,
   a hub's panel shows its prices, its distance and the round trip of a freighter and opens the
   trip builder of the hub, and the freighters on their trips are drawn like rigs. The market

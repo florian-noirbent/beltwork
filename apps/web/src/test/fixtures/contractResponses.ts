@@ -2,13 +2,11 @@ import {
   contractLeaderboardResponseSchema,
   contractSchema,
   contractsResponseSchema,
-  deliveryQuoteResponseSchema,
   leaderboardEntrySchema,
   type ContractResponse,
   type ContractsResponse,
-  type DeliveryQuoteResponse,
 } from '@beltwork/contracts'
-import { closestApproach, lastDeliveryInstant, meetCycler } from '@beltwork/domain'
+import { closestApproach, lastDeliveryInstant } from '@beltwork/domain'
 import { fixtureBuilder, fixtureId } from './apiResponses'
 
 /**
@@ -122,42 +120,3 @@ export const buildContractLeaderboardResponse = fixtureBuilder(contractLeaderboa
   entries: [buildLeaderboardEntry()],
   next_cursor: null,
 })
-
-/** For a trip from the fixture station that leaves at an instant. */
-export function buildDeliveryQuoteResponse(
-  atMs: number,
-  lines: readonly {
-    contractId: string
-    resourceId: string
-    quantity: number
-    rewardPerUnit: number
-    maxQuantity: number
-  }[],
-): DeliveryQuoteResponse {
-  const meeting = meetCycler(
-    FIXTURE_CYCLER_PATH,
-    FIXTURE_WEEK,
-    FIXTURE_STATION.position,
-    FIXTURE_STATION.speedUnitsPerMin,
-    atMs,
-  )
-  if (!meeting.ok) {
-    throw new Error('the fixture quote must meet the cycler')
-  }
-  return deliveryQuoteResponseSchema.parse({
-    contract_week_id: fixtureId(900),
-    lines: lines.map((line) => ({
-      contract_id: line.contractId,
-      resource_id: line.resourceId,
-      quantity: line.quantity,
-      reward_per_unit_credits: line.rewardPerUnit,
-      reward_credits: line.quantity * line.rewardPerUnit,
-      max_quantity: line.maxQuantity,
-    })),
-    reward_credits: lines.reduce((sum, line) => sum + line.quantity * line.rewardPerUnit, 0),
-    departs_at: new Date(atMs).toISOString(),
-    arrive_at: new Date(meeting.meeting.arriveAt).toISOString(),
-    meeting_point: meeting.meeting.meetingPoint,
-    return_at: new Date(meeting.meeting.returnAt).toISOString(),
-  })
-}

@@ -1,13 +1,11 @@
-import { type Dispatch, useMemo } from 'react'
+import { type Dispatch, type FormEvent, useMemo } from 'react'
 import { newIdempotencyKey } from '../../api/contractClient'
 import { useCatalog } from '../../features/catalog/useCatalog'
-import { commitDeliveryTrip, requestDeliveryQuote } from '../../features/contracts/api'
+import { commitDeliveryTrip } from '../../features/contracts/api'
 import type { ContractsSnapshot } from '../../features/contracts/contractModels'
-import {
-  confirmedDeliveryQuoteOf,
-  type ConfirmedDeliveryQuote,
-  type DeliveryBuilderAction,
-  type DeliveryBuilderState,
+import type {
+  DeliveryBuilderAction,
+  DeliveryBuilderState,
 } from '../../features/contracts/deliveryBuilder'
 import {
   contractDemandLimitDetailsOf,
@@ -25,11 +23,14 @@ import {
 } from '../../features/market/marketModels'
 import { activeTripCount } from '../../features/market/tripEstimate'
 import { formatCredits } from '../../features/wallet/creditsFormat'
+import { useWallet } from '../../features/wallet/useWallet'
 import { useNowMs } from '../../hooks/useNowMs'
-import { stationButtonClassName, stationFieldClassName } from '../../components/styles'
+import { stationButtonClassName, stationSmallButtonClassName } from '../../components/styles'
 import { CargoBar } from './CargoBar'
 import { formatClockTime, formatDayTime, formatDurationMs, formatUnits } from './marketFormat'
 import { CYCLER_NAME, tradeErrorMessage } from './marketPresentation'
+import { TripLineEditor } from './TripLineEditor'
+import { TripSummary } from './TripSummary'
 
 type DeliveryBuilderProps = {
   snapshot: ContractsSnapshot
@@ -42,19 +43,13 @@ type DeliveryBuilderProps = {
   state: DeliveryBuilderState
   dispatch: Dispatch<DeliveryBuilderAction>
   onCommitted: () => void
-  /** Called when the player leaves a sent delivery for a new one: the contracts load again. */
-  onNewTrip: () => void
 }
 
 const CLOCK_TICK_MS = 1_000
 
-const smallButtonClassName =
-  'rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
-const disabledButtonClassName = 'disabled:cursor-not-allowed disabled:opacity-60'
-
 /**
- * The trip builder of a delivery trip to the Aldrin Cycler. The reward is fixed, and the times are
- * estimated in the browser and confirmed by the quote route.
+ * The trip builder of a delivery trip to the Aldrin Cycler. The reward is fixed, so nothing
+ * is left to confirm: `Send delivery` commits it.
  */
 export function DeliveryBuilder({
   snapshot,
@@ -64,11 +59,11 @@ export function DeliveryBuilder({
   state,
   dispatch,
   onCommitted,
-  onNewTrip,
 }: DeliveryBuilderProps) {
   const { resources } = useCatalog()
   const { step } = state
-  const nowMs = useNowMs(step.kind === 'editing' || step.kind === 'confirming', CLOCK_TICK_MS)
+  const { wallet } = useWallet()
+  const nowMs = useNowMs(step.kind === 'editing', CLOCK_TICK_MS)
   const lines = useMemo(() => filledDeliveryLines(state.lines), [state.lines])
   const station = snapshot.station
   const estimate = useMemo(
@@ -99,30 +94,13 @@ export function DeliveryBuilder({
     return <p className="text-sm text-amber-100">You have no station yet.</p>
   }
 
-  const freightersAway = trips === null ? null : activeTripCount(trips)
-  const hasFreeFreighter = freightersAway !== null && freightersAway < tradeDock.maxActiveFreighters
+  const hasFreeFreighter = trips !== null && activeTripCount(trips) < tradeDock.maxActiveFreighters
+  const isCommitting = step.kind === 'committing'
 
-  async function handleReview() {
-    dispatch({ type: 'quoteStarted' })
+  async function send(idempotencyKey: string) {
+    dispatch({ type: 'commitStarted', idempotencyKey })
     try {
-      const response = await requestDeliveryQuote(lines)
-      dispatch({
-        type: 'quoteSucceeded',
-        quote: confirmedDeliveryQuoteOf(response),
-        idempotencyKey: newIdempotencyKey(),
-      })
-    } catch (error) {
-      handleRefusal(error)
-    }
-  }
-
-  async function handleConfirm(quote: ConfirmedDeliveryQuote, idempotencyKey: string) {
-    dispatch({ type: 'commitStarted' })
-    try {
-      const response = await commitDeliveryTrip(
-        quote.lines.map(({ contractId, quantity }) => ({ contractId, quantity })),
-        idempotencyKey,
-      )
+      const response = await commitDeliveryTrip(lines, idempotencyKey)
       dispatch({ type: 'committed', trip: toMarketTrip(response.trip) })
       onCommitted()
     } catch (error) {
@@ -144,196 +122,122 @@ export function DeliveryBuilder({
     dispatch({ type: 'requestFailed', message: tradeErrorMessage(error) })
   }
 
-  const errorAlert =
-    state.error === null ? null : (
-      <p role="alert" className="text-sm text-rose-200">
-        {state.error}
-      </p>
-    )
-
-  if (step.kind === 'committed') {
-    return (
-      <section aria-label="Delivery sent" className="grid gap-2 text-sm">
-        <p className="text-emerald-200">
-          Delivery sent: it counts for the contracts now. The freighter meets the {CYCLER_NAME} at{' '}
-          {formatClockTime(step.trip.arriveAtMs)}, when the reward of{' '}
-          {formatCredits(step.trip.transitCredits)} reaches your wallet, and is back at{' '}
-          {formatClockTime(step.trip.returnAtMs)}.
-        </p>
-        <button
-          type="button"
-          className={`${stationButtonClassName} justify-self-start`}
-          onClick={() => {
-            dispatch({ type: 'newTrip' })
-            onNewTrip()
-          }}
-        >
-          New trip
-        </button>
-      </section>
-    )
-  }
-
-  if (step.kind === 'confirming' || step.kind === 'committing') {
-    const isCommitting = step.kind === 'committing'
-    return (
-      <section aria-label="Confirm delivery" className="grid gap-3 text-sm">
-        <ul className="grid gap-1 text-xs">
-          {step.quote.lines.map((line) => (
-            <li key={line.contractId} aria-label={`Quote of ${lineName(line.contractId)}`}>
-              Deliver {formatUnits(line.quantity)} {lineName(line.contractId)}:{' '}
-              {formatCredits(line.rewardCredits)} ({formatCredits(line.rewardPerUnitCredits)} per
-              unit)
-            </li>
-          ))}
-        </ul>
-        <DeliveryTimesList
-          rewardCredits={step.quote.rewardCredits}
-          arriveAtMs={step.quote.arriveAtMs}
-          returnAtMs={step.quote.returnAtMs}
-          fromMs={step.quote.departsAtMs}
-        />
-        <p className="text-xs text-slate-300">
-          The reward is fixed for the week. The units count for the contracts when the freighter
-          leaves, and the reward is paid when it meets the cycler.
-        </p>
-        {errorAlert}
-        <div className="flex gap-2">
-          <button
-            type="button"
-            disabled={isCommitting}
-            className={`${stationButtonClassName} ${disabledButtonClassName}`}
-            onClick={() => void handleConfirm(step.quote, step.idempotencyKey)}
-          >
-            {isCommitting ? 'Sending...' : 'Confirm delivery'}
-          </button>
-          <button
-            type="button"
-            disabled={isCommitting}
-            className={smallButtonClassName}
-            onClick={() => dispatch({ type: 'backToEditing' })}
-          >
-            Back
-          </button>
-        </div>
-      </section>
-    )
-  }
-
   const maxQuantities = new Map<string, number>([
     ...(estimate?.kind === 'demand_limit' ? estimate.maxQuantities : []),
     ...Object.entries(state.refusedMaxQuantities),
   ])
   const cargoUnits = deliveryCargoUnits(state.lines)
   const overCargo = cargoUnits > tradeDock.cargoUnits
-  const pricedLines =
-    estimate?.kind === 'priced'
-      ? new Map(estimate.quote.lines.map((line) => [line.contractId, line]))
-      : new Map()
   const outOfReach =
     estimate?.kind === 'out_of_reach'
       ? { lastDeliveryAtMs: estimate.lastDeliveryAtMs }
       : state.outOfReach
-  const canReview =
+  const canSend =
     estimate?.kind === 'priced' &&
     maxQuantities.size === 0 &&
     outOfReach === null &&
     !overCargo &&
     hasFreeFreighter &&
-    step.kind === 'editing'
+    !isCommitting
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (canSend) {
+      void send(state.retryKey ?? newIdempotencyKey())
+    }
+  }
 
   return (
-    <section aria-label="Delivery builder" className="grid gap-3 text-sm">
-      <p className="text-xs text-slate-300">
-        Freighters away: {freightersAway ?? '...'} of {tradeDock.maxActiveFreighters}. No commission
-        is taken on a delivery.
-      </p>
+    <form
+      aria-label="Delivery builder"
+      noValidate
+      className="grid gap-3 text-sm"
+      onSubmit={handleSubmit}
+    >
+      {state.sentTrip === null ? null : (
+        <p role="status" className="text-emerald-200">
+          Delivery sent: it counts for the contracts now. The reward of{' '}
+          {formatCredits(state.sentTrip.transitCredits)} is paid at{' '}
+          {formatClockTime(state.sentTrip.arriveAtMs)}.
+        </p>
+      )}
       {state.lines.length === 0 ? (
         <p className="text-slate-300">Add a contract from the list above.</p>
       ) : (
-        <ul className="grid gap-2">
-          {state.lines.map((line) => {
-            const name = lineName(line.contractId)
-            const contract = contractById.get(line.contractId)
-            const priced = pricedLines.get(line.contractId)
-            const maxQuantity = maxQuantities.get(line.contractId)
-            return (
-              <li
-                key={line.key}
-                aria-label={`Delivery of ${name}`}
-                className="grid gap-1 rounded-lg border border-slate-300/14 p-2"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-28">{name}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    aria-label={`Quantity of ${name}`}
-                    value={line.quantity === 0 ? '' : line.quantity}
-                    onChange={(event) =>
-                      dispatch({
-                        type: 'setQuantity',
-                        key: line.key,
-                        quantity: Math.max(0, Math.floor(Number(event.target.value) || 0)),
-                      })
+        <>
+          {/* Nothing changes while the trip is being sent. */}
+          <fieldset disabled={isCommitting} className="m-0 min-w-0 border-0 p-0">
+            <ul className="grid gap-3">
+              {state.lines.map((line) => {
+                const name = lineName(line.contractId)
+                const contract = contractById.get(line.contractId)
+                const refusedMaxQuantity = maxQuantities.get(line.contractId)
+                const otherUnits = cargoUnits - line.quantity
+                const setQuantity = (quantity: number) =>
+                  dispatch({ type: 'setQuantity', key: line.key, quantity })
+                return (
+                  <TripLineEditor
+                    key={line.key}
+                    label={`Delivery of ${name}`}
+                    verb="Deliver"
+                    name={name}
+                    quantity={line.quantity}
+                    maxQuantity={
+                      contract === undefined
+                        ? 0
+                        : Math.max(
+                            0,
+                            Math.min(
+                              heldUnits.get(contract.resourceId) ?? 0,
+                              contract.demandUnits - contract.committedUnits,
+                              tradeDock.cargoUnits - otherUnits,
+                              refusedMaxQuantity ?? Infinity,
+                            ),
+                          )
                     }
-                    className={`${stationFieldClassName} w-28`}
-                  />
-                  <button
-                    aria-label={`Remove ${name}`}
-                    type="button"
-                    className={smallButtonClassName}
-                    onClick={() => dispatch({ type: 'removeLine', key: line.key })}
+                    onQuantityChange={setQuantity}
+                    onRemove={() => dispatch({ type: 'removeLine', key: line.key })}
                   >
-                    Remove
-                  </button>
-                </div>
-                {contract === undefined ? null : (
-                  <span className="text-xs text-slate-400">
-                    Your station holds {formatUnits(heldUnits.get(contract.resourceId) ?? 0)}.{' '}
-                    {formatCredits(contract.rewardPerUnitCredits)} per unit.
-                  </span>
+                    {refusedMaxQuantity === undefined ? null : (
+                      <span role="alert" className="flex items-center gap-2 text-xs text-amber-200">
+                        {refusedMaxQuantity > 0
+                          ? `The contract can take at most ${formatUnits(refusedMaxQuantity)} more.`
+                          : 'The contract takes no more units.'}
+                        {refusedMaxQuantity > 0 ? (
+                          <button
+                            type="button"
+                            className={stationSmallButtonClassName}
+                            onClick={() => setQuantity(refusedMaxQuantity)}
+                          >
+                            Use {formatUnits(refusedMaxQuantity)}
+                          </button>
+                        ) : null}
+                      </span>
+                    )}
+                  </TripLineEditor>
+                )
+              })}
+            </ul>
+          </fieldset>
+
+          <CargoBar label="Cargo" units={cargoUnits} capacity={tradeDock.cargoUnits} />
+          {estimate?.kind === 'priced' ? (
+            <>
+              <TripSummary
+                netCredits={estimate.quote.totalRewardCredits}
+                balanceCredits={wallet?.balanceCredits ?? null}
+              />
+              <p className="text-xs text-slate-300">
+                Meets the cycler in{' '}
+                {formatDurationMs(
+                  estimate.quote.meeting.arriveAt - estimate.quote.meeting.departAt,
                 )}
-                {maxQuantity === undefined ? null : (
-                  <span role="alert" className="flex items-center gap-2 text-xs text-amber-200">
-                    {maxQuantity > 0
-                      ? `The contract can take at most ${formatUnits(maxQuantity)} more.`
-                      : 'The contract takes no more units.'}
-                    {maxQuantity > 0 ? (
-                      <button
-                        type="button"
-                        className={smallButtonClassName}
-                        onClick={() =>
-                          dispatch({ type: 'setQuantity', key: line.key, quantity: maxQuantity })
-                        }
-                      >
-                        Use {formatUnits(maxQuantity)}
-                      </button>
-                    ) : null}
-                  </span>
-                )}
-                {priced === undefined ? null : (
-                  <span className="text-xs text-slate-200">
-                    Reward: {formatCredits(priced.rewardCredits)}
-                  </span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+                .
+              </p>
+            </>
+          ) : null}
+        </>
       )}
-
-      <CargoBar label="Cargo" units={cargoUnits} capacity={tradeDock.cargoUnits} />
-
-      {estimate?.kind === 'priced' ? (
-        <DeliveryTimesList
-          rewardCredits={estimate.quote.totalRewardCredits}
-          arriveAtMs={estimate.quote.meeting.arriveAt}
-          returnAtMs={estimate.quote.meeting.returnAt}
-          fromMs={estimate.quote.meeting.departAt}
-        />
-      ) : null}
       {outOfReach === null ? null : (
         <p role="alert" className="text-xs text-amber-200">
           The cycler leaves the map before a freighter that leaves now can reach it.
@@ -351,49 +255,23 @@ export function DeliveryBuilder({
           them only.
         </p>
       ) : null}
-      {freightersAway !== null && !hasFreeFreighter ? (
+      {trips !== null && !hasFreeFreighter ? (
         <p className="text-xs text-amber-200">Every freighter is away.</p>
       ) : null}
-
-      {errorAlert}
-      <button
-        type="button"
-        disabled={!canReview}
-        className={`${stationButtonClassName} ${disabledButtonClassName} justify-self-start`}
-        onClick={() => void handleReview()}
-      >
-        {step.kind === 'quoting' ? 'Checking...' : 'Review delivery'}
-      </button>
-    </section>
-  )
-}
-
-type DeliveryTimesListProps = {
-  rewardCredits: number
-  arriveAtMs: number
-  returnAtMs: number
-  /** The departure the times count from. */
-  fromMs: number
-}
-
-function DeliveryTimesList({
-  rewardCredits,
-  arriveAtMs,
-  returnAtMs,
-  fromMs,
-}: DeliveryTimesListProps) {
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-      <dt className="text-slate-400">Reward (fixed)</dt>
-      <dd>{formatCredits(rewardCredits)}</dd>
-      <dt className="text-slate-400">Meets the cycler</dt>
-      <dd>
-        {formatClockTime(arriveAtMs)} (in {formatDurationMs(arriveAtMs - fromMs)})
-      </dd>
-      <dt className="text-slate-400">Back home</dt>
-      <dd>
-        {formatClockTime(returnAtMs)} (in {formatDurationMs(returnAtMs - fromMs)})
-      </dd>
-    </dl>
+      {state.error === null ? null : (
+        <p role="alert" className="text-sm text-rose-200">
+          {state.error}
+        </p>
+      )}
+      {state.lines.length === 0 ? null : (
+        <button
+          type="submit"
+          disabled={!canSend}
+          className={`${stationButtonClassName} justify-self-start disabled:cursor-not-allowed disabled:opacity-60`}
+        >
+          {isCommitting ? 'Sending...' : 'Send delivery'}
+        </button>
+      )}
+    </form>
   )
 }

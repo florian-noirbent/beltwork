@@ -5,13 +5,12 @@ import type { MapPanelContext } from '../../types/app'
 import { buildHubsResponse } from './marketResponses'
 
 /**
- * The two hubs and the Trade Dock of `buildHubsResponse`, no trip and a wallet of 5,000 credits.
+ * The two hubs and the Trade Dock of `buildHubsResponse`, and no trip.
  */
 export function buildMarketSnapshot(overrides: Partial<MarketSnapshot> = {}): MarketSnapshot {
   return {
     ...toMarketHubs(buildHubsResponse()),
     trips: [],
-    wallet: { balanceCredits: 5_000, inTransitCredits: 0 },
     ...overrides,
   }
 }

@@ -3,7 +3,6 @@ import {
   hubPriceHistoryResponseSchema,
   hubSchema,
   hubsResponseSchema,
-  tradeQuoteResponseSchema,
   deliveryTripSchema,
   tradeTripSchema,
   type HubCommodity,
@@ -84,30 +83,6 @@ export const buildHubsResponse = fixtureBuilder(hubsResponseSchema, {
     }),
   ],
   trade_dock: { level: 1, commission_rate: 0.05, cargo_units: 500, max_active_freighters: 1 },
-})
-
-/** A quote of one sale of 10 water at the Ares depot. */
-export const buildTradeQuoteResponse = fixtureBuilder(tradeQuoteResponseSchema, {
-  hub_id: 'ares_depot',
-  commission_rate: 0.05,
-  leg_duration_ms: 300_000,
-  lines: [
-    {
-      resource_id: 'water',
-      side: 'sale',
-      quantity: 10,
-      total_credits: 945,
-      average_unit_price_credits: 94.5,
-      commission_credits: 48,
-      max_quantity: 1_000,
-      stock_after_units: 1_010,
-      spot_price_after_credits: 99,
-    },
-  ],
-  gross_proceeds_credits: 945,
-  commission_credits: 48,
-  net_proceeds_credits: 897,
-  purchase_cost_credits: 0,
 })
 
 /** An outbound trip to the Ares depot that sold 10 water. */

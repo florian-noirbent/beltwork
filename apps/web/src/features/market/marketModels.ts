@@ -8,7 +8,6 @@ import type {
   TradeTripPhaseValue,
 } from '@beltwork/contracts'
 import type { HubCommodityParameters } from '@beltwork/domain'
-import type { Wallet } from '../wallet/walletModels'
 
 /**
  * The view models of the market page. Every price is an estimate that binds nobody until a trip
@@ -91,8 +90,6 @@ export type MarketSnapshot = {
   tradeDock: MarketTradeDock | null
   /** Active trips and the latest completed ones, newest launch first. `null` while they load. */
   trips: MarketTrip[] | null
-  /** `null` while it loads, or for a player created before the ledger. */
-  wallet: Wallet | null
 }
 
 export function toMarketCommodity(commodity: HubCommodity): MarketCommodity {

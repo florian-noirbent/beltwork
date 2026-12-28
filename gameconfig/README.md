@@ -591,9 +591,9 @@ stored stocks with them. The trade quote and the trip commit (`POST /v1/hubs/:hu
   applies by default to the estimate of each trade line to set its `limit_total_credits`, a whole
   number in `[0, 1000)`. A sale accepts proceeds down to the estimate times `1 - tolerance`, a
   purchase a cost up to the estimate times `1 + tolerance`. Its value is 10 (one percent), above
-  zero so that a small trade by another player between the estimate and the commit does not send
-  the player back to the confirmation step (roadmap section 12, point 3). The player can change it
-  on the market page; the API applies no tolerance of its own and serves the default in
+  zero so that a small trade by another player between the estimate and the commit does not ask
+  the player to confirm a new price (roadmap section 12, point 3). The player can change it in the
+  settings of the market page; the API applies no tolerance of its own and serves the default in
   `GET /v1/catalog`. Added by `P7-04`.
 - No cap limits one trade line or what one player buys beyond the stock limits and the
   freighter's cargo ([ADR-0013](../docs/adr/0013-market-abuse-guards.md)). The `market_guards`

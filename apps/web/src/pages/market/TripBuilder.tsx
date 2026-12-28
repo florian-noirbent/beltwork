@@ -1,15 +1,14 @@
-import { type Dispatch, useId, useMemo } from 'react'
+import { type Dispatch, type FormEvent, useMemo } from 'react'
+import { tradeTripCommitCredits } from '@beltwork/domain'
 import { newIdempotencyKey } from '../../api/contractClient'
 import { useCatalog } from '../../features/catalog/useCatalog'
-import { commitTrip, requestQuote } from '../../features/market/api'
+import { commitTrip } from '../../features/market/api'
 import {
   toMarketTrip,
   type MarketHub,
   type MarketTradeDock,
   type MarketTrip,
 } from '../../features/market/marketModels'
-import { formatCredits } from '../../features/wallet/creditsFormat'
-import type { Wallet } from '../../features/wallet/walletModels'
 import {
   priceMovedDetailsOf,
   quantityLimitRefusalOf,
@@ -17,12 +16,9 @@ import {
 } from '../../features/market/tradeErrors'
 import {
   commitLinesOf,
-  confirmedQuoteOf,
   filledLines,
-  quoteTotals,
-  type ConfirmedLine,
-  type ConfirmedQuote,
-  type QuoteTotals,
+  pricedLinesOf,
+  type PricedLine,
   type TripBuilderAction,
   type TripBuilderState,
 } from '../../features/market/tripBuilder'
@@ -30,18 +26,21 @@ import {
   activeTripCount,
   cargoLoad,
   estimateTrip,
-  limitTotalCredits,
+  maxLineQuantity,
   type TripEstimate,
 } from '../../features/market/tripEstimate'
-import { useNowMs } from '../../hooks/useNowMs'
+import { formatCredits } from '../../features/wallet/creditsFormat'
+import { useWallet } from '../../features/wallet/useWallet'
 import {
   stationButtonClassName,
-  stationFieldClassName,
-  stationLabelClassName,
+  stationSecondaryButtonClassName,
+  stationSmallButtonClassName,
 } from '../../components/styles'
 import { CargoBar } from './CargoBar'
-import { formatClockTime, formatDurationMs, formatRate, formatUnits } from './marketFormat'
-import { quantityLimitMessage, tradeErrorMessage, tripLineVerb } from './marketPresentation'
+import { formatClockTime, formatRate, formatUnits } from './marketFormat'
+import { quantityLimitMessage, tradeErrorMessage } from './marketPresentation'
+import { TripLineEditor } from './TripLineEditor'
+import { TripSummary } from './TripSummary'
 
 type TripBuilderProps = {
   hub: MarketHub
@@ -49,20 +48,15 @@ type TripBuilderProps = {
   tradeDock: MarketTradeDock | null
   /** `null` while they load. */
   trips: readonly MarketTrip[] | null
-  wallet: Wallet | null
   /** By resource id. */
   heldUnits: ReadonlyMap<string, number>
+  /** The player's setting: a price that moves further asks for a confirmation. */
+  tolerancePermille: number
   state: TripBuilderState
   dispatch: Dispatch<TripBuilderAction>
   onCommitted: () => void
-  /** Called when the player leaves a sent trip for a new one: the market loads its prices again. */
-  onNewTrip: () => void
 }
 
-const CLOCK_TICK_MS = 1_000
-
-const smallButtonClassName =
-  'rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
 const disabledButtonClassName = 'disabled:cursor-not-allowed disabled:opacity-60'
 
 /** The largest quantity of a line that does not fit, and the cap that sets it. */
@@ -84,32 +78,41 @@ function lineLimitsOf(state: TripBuilderState, estimate: TripEstimate): Map<stri
   return limits
 }
 
+/** The sales pay for the purchases of the same trip, and the wallet pays or gets the rest. */
+function netCreditsOf(lines: readonly PricedLine[]): number {
+  const credits = tradeTripCommitCredits(lines)
+  return credits.transitCredits - credits.purchaseFromWalletCredits
+}
+
+function sideVerb(side: PricedLine['side']): string {
+  return side === 'sale' ? 'Sell' : 'Buy'
+}
+
 /**
- * The live estimate comes from the browser. Every price is labelled as an estimate until the trip
- * is committed.
+ * The browser estimates the trip, and `Send freighter` commits it at that price within the
+ * player's tolerance. The player confirms only a price that moved further.
  */
 export function TripBuilder({
   hub,
   tradeDock,
   trips,
-  wallet,
   heldUnits,
+  tolerancePermille,
   state,
   dispatch,
   onCommitted,
-  onNewTrip,
 }: TripBuilderProps) {
   const { resources } = useCatalog()
+  const { wallet } = useWallet()
+  const balanceCredits = wallet?.balanceCredits ?? null
   const { step } = state
-  const toleranceHintId = useId()
-  const nowMs = useNowMs(step.kind === 'editing' || step.kind === 'confirming', CLOCK_TICK_MS)
   const lines = useMemo(() => filledLines(state.lines), [state.lines])
   const estimate = useMemo(
     () => (tradeDock === null ? null : estimateTrip(hub, lines, tradeDock.commissionRate)),
     [hub, lines, tradeDock],
   )
 
-  if (tradeDock === null) {
+  if (tradeDock === null || estimate === null) {
     return (
       <p className="text-sm text-amber-100">
         Build a Trade Dock on your station to send freighters to this hub.
@@ -117,34 +120,12 @@ export function TripBuilder({
     )
   }
 
-  const freightersAway = trips === null ? null : activeTripCount(trips)
-  const hasFreeFreighter = freightersAway !== null && freightersAway < tradeDock.maxActiveFreighters
-
-  async function handleReview() {
-    dispatch({ type: 'quoteStarted' })
-    try {
-      const response = await requestQuote(hub.id, lines)
-      dispatch({
-        type: 'quoteSucceeded',
-        quote: confirmedQuoteOf(response),
-        idempotencyKey: newIdempotencyKey(),
-      })
-    } catch (error) {
-      const quantityLimit = quantityLimitRefusalOf(error)
-      if (quantityLimit !== null) {
-        dispatch({ type: 'quantityLimitRefused', ...quantityLimit })
-        return
-      }
-      dispatch({ type: 'requestFailed', message: tradeErrorMessage(error) })
-    }
-  }
-
-  async function handleConfirm(quote: ConfirmedQuote, idempotencyKey: string) {
-    dispatch({ type: 'commitStarted' })
+  async function send(pricedLines: readonly PricedLine[], idempotencyKey: string) {
+    dispatch({ type: 'commitStarted', lines: pricedLines, idempotencyKey })
     try {
       const response = await commitTrip(
         hub.id,
-        commitLinesOf(quote, state.tolerancePermille),
+        commitLinesOf(pricedLines, tolerancePermille),
         idempotencyKey,
       )
       dispatch({ type: 'committed', trip: toMarketTrip(response.trip) })
@@ -164,109 +145,47 @@ export function TripBuilder({
     }
   }
 
-  const toleranceField = (
-    <div className="grid gap-1 text-sm">
-      <label className="grid gap-1">
-        <span className={stationLabelClassName}>Price tolerance (%)</span>
-        <input
-          type="number"
-          min={0}
-          max={99.9}
-          step={0.1}
-          value={state.tolerancePermille / 10}
-          aria-describedby={toleranceHintId}
-          onChange={(event) =>
-            dispatch({ type: 'setTolerance', tolerancePermille: Number(event.target.value) * 10 })
-          }
-          className={`${stationFieldClassName} w-28`}
-        />
-      </label>
-      <span id={toleranceHintId} className="text-xs text-slate-400">
-        A sale accepts proceeds down to the estimate minus this share, a purchase a cost up to the
-        estimate plus this share. A price that moves further asks you again.
-      </span>
-    </div>
-  )
-
   const errorAlert =
     state.error === null ? null : (
       <p role="alert" className="text-sm text-rose-200">
         {state.error}
       </p>
     )
+  const isCommitting = step.kind === 'committing'
 
-  if (step.kind === 'committed') {
+  if (step.kind !== 'editing' && step.movedFrom !== null) {
     return (
-      <section aria-label="Trip sent" className="grid gap-2 text-sm">
-        <p className="text-emerald-200">
-          Trip sent. It reaches {hub.name} at {formatClockTime(step.trip.arriveAtMs)} and comes home
-          at {formatClockTime(step.trip.returnAtMs)}. Final prices:
+      <section aria-label="Confirm trip" className="grid gap-3 text-sm">
+        <p role="alert" className="text-amber-200">
+          The price moved by more than your tolerance of {formatRate(tolerancePermille / 1000)}.
+          Nothing was sent.
         </p>
         <ul className="grid gap-1">
-          {step.trip.lines.map((line) => (
+          {step.lines.map((line) => (
             <li key={line.resourceId}>
-              {tripLineVerb(line.side)} {formatUnits(line.quantity)}{' '}
-              {resources.name(line.resourceId)} for {formatCredits(line.totalCredits)}
-              {line.commissionCredits > 0
-                ? ` (commission ${formatCredits(line.commissionCredits)})`
-                : ''}
+              {sideVerb(line.side)} {formatUnits(line.quantity)} {resources.name(line.resourceId)}
             </li>
           ))}
         </ul>
-        <button
-          type="button"
-          className={`${stationButtonClassName} justify-self-start`}
-          onClick={() => {
-            dispatch({ type: 'newTrip' })
-            onNewTrip()
-          }}
-        >
-          New trip
-        </button>
-      </section>
-    )
-  }
-
-  if (step.kind === 'confirming' || step.kind === 'committing') {
-    const totals = quoteTotals(step.quote.lines)
-    const isCommitting = step.kind === 'committing'
-    return (
-      <section aria-label="Confirm trip" className="grid gap-3 text-sm">
-        {step.priceMoved ? (
-          <p role="alert" className="text-amber-200">
-            Prices moved since your estimate. Here is the new quote: confirm it or go back.
-          </p>
-        ) : null}
-        <p className="text-xs text-slate-300">
-          Estimated prices: they become final only when the trip is confirmed. The hub refuses the
-          trip if a line ends up worse than its limit.
-        </p>
-        <QuoteLinesTable
-          lines={step.quote.lines}
-          tolerancePermille={state.tolerancePermille}
-          resourceName={resources.name}
+        <TripSummary
+          netCredits={netCreditsOf(step.lines)}
+          previousNetCredits={netCreditsOf(step.movedFrom)}
+          balanceCredits={balanceCredits}
         />
-        <QuoteTotalsList
-          totals={totals}
-          commissionRate={step.quote.commissionRate}
-          legDurationMs={step.quote.legDurationMs}
-          nowMs={nowMs}
-        />
-        {toleranceField}
         {errorAlert}
         <div className="flex gap-2">
           <button
             type="button"
             disabled={isCommitting}
             className={`${stationButtonClassName} ${disabledButtonClassName}`}
-            onClick={() => void handleConfirm(step.quote, step.idempotencyKey)}
+            onClick={() => void send(step.lines, step.idempotencyKey)}
           >
-            {isCommitting ? 'Sending...' : 'Confirm trip'}
+            {isCommitting ? 'Sending...' : 'Send at the new price'}
           </button>
           <button
             type="button"
             disabled={isCommitting}
-            className={smallButtonClassName}
+            className={stationSecondaryButtonClassName}
             onClick={() => dispatch({ type: 'backToEditing' })}
           >
             Back
@@ -276,232 +195,137 @@ export function TripBuilder({
     )
   }
 
-  const lineLimits =
-    estimate === null ? new Map<string, LineLimit>() : lineLimitsOf(state, estimate)
+  const hasFreeFreighter = trips !== null && activeTripCount(trips) < tradeDock.maxActiveFreighters
+  const lineLimits = lineLimitsOf(state, estimate)
   const load = cargoLoad(lines)
   const overCargo =
     load.outboundUnits > tradeDock.cargoUnits || load.returnUnits > tradeDock.cargoUnits
-  const pricedLines =
-    estimate?.kind === 'priced'
-      ? new Map(estimate.quote.lines.map((line) => [line.resourceId, line]))
-      : new Map()
-  const canReview =
-    estimate?.kind === 'priced' &&
-    lineLimits.size === 0 &&
-    !overCargo &&
-    hasFreeFreighter &&
-    step.kind === 'editing'
+  const pricedLines = estimate.kind === 'priced' ? pricedLinesOf(estimate.quote) : null
+  const netCredits = pricedLines === null ? null : netCreditsOf(pricedLines)
+  const canPay = netCredits === null || balanceCredits === null || balanceCredits + netCredits >= 0
+  const canSend =
+    pricedLines !== null && lineLimits.size === 0 && !overCargo && hasFreeFreighter && canPay
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (canSend && pricedLines !== null && !isCommitting) {
+      void send(pricedLines, state.retryKey ?? newIdempotencyKey())
+    }
+  }
 
   return (
-    <section aria-label="Trip builder" className="grid gap-3 text-sm">
-      <p className="text-xs text-slate-300">
-        Freighters away: {freightersAway ?? '...'} of {tradeDock.maxActiveFreighters}. Commission on
-        sales: {formatRate(tradeDock.commissionRate)}.
-        {wallet === null ? '' : ` Wallet: ${formatCredits(wallet.balanceCredits)}.`}
-      </p>
-      {state.lines.length === 0 ? (
-        <p className="text-slate-300">Add a sale or a purchase from the table above.</p>
-      ) : (
-        <ul className="grid gap-2">
-          {state.lines.map((line) => {
-            const name = resources.name(line.resourceId)
-            const priced = pricedLines.get(line.resourceId)
-            const limit = lineLimits.get(line.resourceId)
-            return (
-              <li
-                key={line.key}
-                aria-label={`${line.side === 'sale' ? 'Sale' : 'Purchase'} of ${name}`}
-                className="grid gap-1 rounded-lg border border-slate-300/14 p-2"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-28">{name}</span>
-                  <select
-                    aria-label={`Side of ${name}`}
-                    value={line.side}
-                    onChange={(event) =>
-                      dispatch({
-                        type: 'setSide',
-                        key: line.key,
-                        side: event.target.value === 'sale' ? 'sale' : 'purchase',
-                      })
-                    }
-                    className={stationFieldClassName}
-                  >
-                    <option value="sale">Sell</option>
-                    <option value="purchase">Buy</option>
-                  </select>
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    aria-label={`Quantity of ${name}`}
-                    value={line.quantity === 0 ? '' : line.quantity}
-                    onChange={(event) =>
-                      dispatch({
-                        type: 'setQuantity',
-                        key: line.key,
-                        quantity: Math.max(0, Math.floor(Number(event.target.value) || 0)),
-                      })
-                    }
-                    className={`${stationFieldClassName} w-28`}
-                  />
-                  <button
-                    aria-label={`Remove ${name}`}
-                    type="button"
-                    className={smallButtonClassName}
-                    onClick={() => dispatch({ type: 'removeLine', key: line.key })}
-                  >
-                    Remove
-                  </button>
-                </div>
-                {line.side === 'sale' ? (
-                  <span className="text-xs text-slate-400">
-                    Your station holds {formatUnits(heldUnits.get(line.resourceId) ?? 0)}.
-                  </span>
-                ) : null}
-                {limit === undefined ? null : (
-                  <span role="alert" className="flex items-center gap-2 text-xs text-amber-200">
-                    {quantityLimitMessage(limit.cap, limit.maxQuantity)}
-                    {limit.maxQuantity > 0 ? (
-                      <button
-                        type="button"
-                        className={smallButtonClassName}
-                        onClick={() =>
-                          dispatch({
-                            type: 'setQuantity',
-                            key: line.key,
-                            quantity: limit.maxQuantity,
-                          })
-                        }
-                      >
-                        Use {formatUnits(limit.maxQuantity)}
-                      </button>
-                    ) : null}
-                  </span>
-                )}
-                {priced === undefined ? null : (
-                  <span className="text-xs text-slate-200">
-                    Estimate: {formatCredits(priced.totalCredits)}
-                    {priced.commissionCredits > 0
-                      ? `, commission ${formatCredits(priced.commissionCredits)}`
-                      : ''}
-                    . Limit:{' '}
-                    {formatCredits(
-                      limitTotalCredits(line.side, priced.totalCredits, state.tolerancePermille),
-                    )}
-                  </span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-
-      <CargoBar label="Outbound cargo" units={load.outboundUnits} capacity={tradeDock.cargoUnits} />
-      <CargoBar label="Return cargo" units={load.returnUnits} capacity={tradeDock.cargoUnits} />
-
-      {estimate?.kind === 'priced' ? (
-        <QuoteTotalsList
-          totals={estimate.quote}
-          commissionRate={tradeDock.commissionRate}
-          legDurationMs={hub.legDurationMs}
-          nowMs={nowMs}
-        />
-      ) : null}
-      {estimate?.kind === 'not_traded' ? (
-        <p className="text-xs text-amber-200">The hub does not take one of these lines.</p>
-      ) : null}
-      {estimate?.kind === 'zero_proceeds' ? (
-        <p className="text-xs text-amber-200">
-          A sale would pay nothing once the commission is taken. Sell more or elsewhere.
+    <form
+      aria-label="Trip builder"
+      noValidate
+      className="grid gap-3 text-sm"
+      onSubmit={handleSubmit}
+    >
+      {state.sentTrip === null ? null : (
+        <p role="status" className="text-emerald-200">
+          Freighter sent. It is back at {formatClockTime(state.sentTrip.returnAtMs)}.
         </p>
-      ) : null}
-      {freightersAway !== null && !hasFreeFreighter ? (
-        <p className="text-xs text-amber-200">Every freighter is away.</p>
-      ) : null}
-
-      {toleranceField}
-      {errorAlert}
-      <button
-        type="button"
-        disabled={!canReview}
-        className={`${stationButtonClassName} ${disabledButtonClassName} justify-self-start`}
-        onClick={() => void handleReview()}
-      >
-        {step.kind === 'quoting' ? 'Checking prices...' : 'Review trip'}
-      </button>
-    </section>
-  )
-}
-
-type QuoteLinesTableProps = {
-  lines: readonly ConfirmedLine[]
-  tolerancePermille: number
-  resourceName: (id: string) => string
-}
-
-function QuoteLinesTable({ lines, tolerancePermille, resourceName }: QuoteLinesTableProps) {
-  return (
-    <table className="w-full text-left text-xs">
-      <caption className="sr-only">Quote to confirm</caption>
-      <thead className="text-slate-400">
-        <tr>
-          <th className="font-normal">Line</th>
-          <th className="font-normal">Estimate</th>
-          <th className="font-normal">Commission</th>
-          <th className="font-normal">Limit</th>
-        </tr>
-      </thead>
-      <tbody>
-        {lines.map((line) => (
-          <tr key={line.resourceId} aria-label={`Quote of ${resourceName(line.resourceId)}`}>
-            <td>
-              {line.side === 'sale' ? 'Sell' : 'Buy'} {formatUnits(line.quantity)}{' '}
-              {resourceName(line.resourceId)}
-            </td>
-            <td>{formatCredits(line.totalCredits)}</td>
-            <td>{formatCredits(line.commissionCredits)}</td>
-            <td>
-              {line.side === 'sale' ? 'at least ' : 'at most '}
-              {formatCredits(limitTotalCredits(line.side, line.totalCredits, tolerancePermille))}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-type QuoteTotalsListProps = {
-  totals: QuoteTotals
-  commissionRate: number
-  legDurationMs: number | null
-  nowMs: number
-}
-
-function QuoteTotalsList({ totals, commissionRate, legDurationMs, nowMs }: QuoteTotalsListProps) {
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-      <dt className="text-slate-400">Sales (est.)</dt>
-      <dd>{formatCredits(totals.grossProceedsCredits)}</dd>
-      <dt className="text-slate-400">Commission ({formatRate(commissionRate)})</dt>
-      <dd>{formatCredits(totals.commissionCredits)}</dd>
-      <dt className="text-slate-400">Net proceeds (est.)</dt>
-      <dd>{formatCredits(totals.netProceedsCredits)}</dd>
-      <dt className="text-slate-400">Purchases (est.)</dt>
-      <dd>{formatCredits(totals.purchaseCostCredits)}</dd>
-      {legDurationMs === null ? null : (
+      )}
+      {state.lines.length === 0 ? (
+        <p className="text-slate-300">Press a price in the table to sell or to buy.</p>
+      ) : (
         <>
-          <dt className="text-slate-400">Arrives</dt>
-          <dd>
-            {formatClockTime(nowMs + legDurationMs)} (in {formatDurationMs(legDurationMs)})
-          </dd>
-          <dt className="text-slate-400">Returns</dt>
-          <dd>
-            {formatClockTime(nowMs + 2 * legDurationMs)} (in {formatDurationMs(2 * legDurationMs)})
-          </dd>
+          {/* Nothing changes while the trip is being sent. */}
+          <fieldset disabled={isCommitting} className="m-0 min-w-0 border-0 p-0">
+            <ul className="grid gap-3">
+              {state.lines.map((line) => {
+                const name = resources.name(line.resourceId)
+                const limit = lineLimits.get(line.resourceId)
+                const setQuantity = (quantity: number) =>
+                  dispatch({ type: 'setQuantity', key: line.key, quantity })
+                return (
+                  <TripLineEditor
+                    // The other side of a commodity is a new line, which takes the focus.
+                    key={`${line.key}-${line.side}`}
+                    label={`${line.side === 'sale' ? 'Sale' : 'Purchase'} of ${name}`}
+                    verb={sideVerb(line.side)}
+                    name={name}
+                    quantity={line.quantity}
+                    maxQuantity={Math.min(
+                      maxLineQuantity(
+                        hub,
+                        line,
+                        lines.filter((other) => other.resourceId !== line.resourceId),
+                        {
+                          cargoUnits: tradeDock.cargoUnits,
+                          commissionRate: tradeDock.commissionRate,
+                          heldUnits: heldUnits.get(line.resourceId) ?? 0,
+                          balanceCredits,
+                        },
+                      ),
+                      limit?.maxQuantity ?? Infinity,
+                    )}
+                    onQuantityChange={setQuantity}
+                    onRemove={() => dispatch({ type: 'removeLine', key: line.key })}
+                  >
+                    {limit === undefined ? null : (
+                      <span role="alert" className="flex items-center gap-2 text-xs text-amber-200">
+                        {quantityLimitMessage(limit.cap, limit.maxQuantity)}
+                        {limit.maxQuantity > 0 ? (
+                          <button
+                            type="button"
+                            className={stationSmallButtonClassName}
+                            onClick={() => setQuantity(limit.maxQuantity)}
+                          >
+                            Use {formatUnits(limit.maxQuantity)}
+                          </button>
+                        ) : null}
+                      </span>
+                    )}
+                  </TripLineEditor>
+                )
+              })}
+            </ul>
+          </fieldset>
+
+          {load.outboundUnits > 0 ? (
+            <CargoBar
+              label="Outbound cargo"
+              units={load.outboundUnits}
+              capacity={tradeDock.cargoUnits}
+            />
+          ) : null}
+          {load.returnUnits > 0 ? (
+            <CargoBar
+              label="Return cargo"
+              units={load.returnUnits}
+              capacity={tradeDock.cargoUnits}
+            />
+          ) : null}
+          {netCredits === null ? null : (
+            <TripSummary netCredits={netCredits} balanceCredits={balanceCredits} />
+          )}
+
+          {estimate.kind === 'not_traded' ? (
+            <p className="text-xs text-amber-200">The hub does not take one of these lines.</p>
+          ) : null}
+          {estimate.kind === 'zero_proceeds' ? (
+            <p className="text-xs text-amber-200">
+              A sale would pay nothing once the commission is taken. Sell more or elsewhere.
+            </p>
+          ) : null}
+          {canPay || balanceCredits === null ? null : (
+            <p className="text-xs text-amber-200">
+              Your wallet holds {formatCredits(balanceCredits)}, less than the trip costs.
+            </p>
+          )}
+          {trips !== null && !hasFreeFreighter ? (
+            <p className="text-xs text-amber-200">Every freighter is away.</p>
+          ) : null}
+          {errorAlert}
+          <button
+            type="submit"
+            disabled={!canSend || isCommitting}
+            className={`${stationButtonClassName} ${disabledButtonClassName} justify-self-start`}
+          >
+            {isCommitting ? 'Sending...' : 'Send freighter'}
+          </button>
         </>
       )}
-    </dl>
+    </form>
   )
 }

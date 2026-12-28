@@ -5,15 +5,18 @@ import {
   MARKET_CONTRACT_PARAM,
   MARKET_DESTINATION_PARAM,
 } from '../features/contracts/contractLinks'
+import { useCatalog } from '../features/catalog/useCatalog'
 import { MARKET_HUB_PARAM } from '../features/market/hubLink'
 import { hubForSale, MARKET_SELL_PARAM } from '../features/market/sellShortcut'
+import { useRefreshOnReturn } from '../features/market/useRefreshOnReturn'
 import { useMarketFeed } from '../features/market/useMarketFeed'
+import { usePriceTolerance } from '../features/market/usePriceTolerance'
 import { useStation } from '../features/station/useStation'
 import { useWallet } from '../features/wallet/useWallet'
 import { HubList } from './market/HubList'
 import { HubMarket } from './market/HubMarket'
 import { CyclerTrip } from './market/CyclerTrip'
-import { TripList } from './market/TripList'
+import { FreighterBoard } from './market/FreighterBoard'
 import { stationSectionWrapperClassName } from '../components/styles'
 import { ErrorState, LoadingState } from '../components/feedback/StateMessages'
 
@@ -28,6 +31,11 @@ export function MarketPage() {
   const feed = useMarketFeed()
   const { refreshStationSnapshot, stationStatus, inventoryError } = useStation()
   const { refresh: refreshWallet } = useWallet()
+  const catalog = useCatalog()
+  const [tolerancePermille, setTolerancePermille] = usePriceTolerance(
+    catalog.defaultPriceTolerancePermille,
+  )
+  useRefreshOnReturn(feed.snapshot?.trips ?? null, feed.refresh)
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedHubId = searchParams.get(MARKET_HUB_PARAM)
   const saleResourceId = searchParams.get(MARKET_SELL_PARAM)
@@ -76,7 +84,7 @@ export function MarketPage() {
     )
   }
 
-  const { hubs, tradeDock, trips, wallet } = feed.snapshot
+  const { hubs, tradeDock, trips } = feed.snapshot
   const selectedHub = toCycler
     ? null
     : (hubs.find((hub) => hub.id === requestedHubId) ??
@@ -84,34 +92,36 @@ export function MarketPage() {
       hubs[0] ??
       null)
 
-  /**
-   * The market's own data loads again only when the player starts a new trip, so the sent trip
-   * stays on screen as it was priced.
-   */
+  /** The trip shows at the top, and the stocks it moved in the prices. */
   function handleCommitted() {
+    feed.refresh()
     refreshWallet()
     void refreshStationSnapshot()
   }
 
   return (
-    <div className="grid min-h-0 gap-4 overflow-y-auto pb-4 2xl:grid-cols-[18rem_1fr]">
+    <div className="grid min-h-0 content-start gap-3 overflow-y-auto pb-4">
       {feed.isStale ? (
-        <p role="status" className="text-xs text-amber-200 2xl:col-span-2">
+        <p role="status" className="text-xs text-amber-200">
           The market could not be refreshed: these are the last prices loaded.
         </p>
       ) : null}
-      <div className="grid content-start gap-4">
-        <HubList
-          hubs={hubs}
-          selectedHubId={selectedHub?.id ?? null}
-          onSelect={(hubId) => {
-            if (hubId !== selectedHub?.id) {
-              setSearchParams({ [MARKET_HUB_PARAM]: hubId })
-            }
-          }}
-        />
-        <TripList trips={trips} hubs={hubs} />
-      </div>
+      <FreighterBoard
+        trips={trips}
+        hubs={hubs}
+        tradeDock={tradeDock}
+        tolerancePermille={tolerancePermille}
+        onToleranceChange={setTolerancePermille}
+      />
+      <HubList
+        hubs={hubs}
+        selectedHubId={selectedHub?.id ?? null}
+        onSelect={(hubId) => {
+          if (hubId !== selectedHub?.id) {
+            setSearchParams({ [MARKET_HUB_PARAM]: hubId })
+          }
+        }}
+      />
       {toCycler ? (
         <CyclerTrip
           key={deliveryContractId ?? ''}
@@ -127,10 +137,9 @@ export function MarketPage() {
           hub={selectedHub}
           tradeDock={tradeDock}
           trips={trips}
-          wallet={wallet}
+          tolerancePermille={tolerancePermille}
           saleResourceId={saleResourceId}
           onCommitted={handleCommitted}
-          onNewTrip={feed.refresh}
         />
       )}
     </div>
