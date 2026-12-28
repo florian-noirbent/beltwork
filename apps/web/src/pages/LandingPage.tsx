@@ -3,6 +3,7 @@ import { getIconPath } from '../features/station/iconPaths'
 import { BeltShowcase } from './landing/BeltShowcase'
 import { LandingHero } from './landing/LandingHero'
 import { ProductionChain } from './landing/ProductionChain'
+import { Screenshots } from './landing/Screenshots'
 import { StartNowButton } from './landing/StartNowButton'
 import { useStartNow } from './landing/useStartNow'
 import { stationSecondaryButtonClassName } from '../components/styles'
@@ -121,6 +122,15 @@ export function LandingPage({ onStartNow }: LandingPageProps) {
                 Contracts open to you once your Trade Dock has grown.
               </p>
             </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="landing-screenshots" className="bg-ink-base py-20 md:py-28">
+          <div className={contentClassName}>
+            <h2 id="landing-screenshots" className={titleClassName}>
+              See the game in play
+            </h2>
+            <Screenshots />
           </div>
         </section>
 
