@@ -34,7 +34,12 @@ export function MarketPage() {
   const toCycler = searchParams.get(MARKET_DESTINATION_PARAM) === CYCLER_DESTINATION
   const deliveryContractId = searchParams.get(MARKET_CONTRACT_PARAM)
 
-  const loadedHubs = feed.snapshot?.hubs ?? null
+  /**
+   * A sale is filled once, from the prices and the Trade Dock, so it waits for the current ones and
+   * does not start from those of the last visit.
+   */
+  const awaitsPrices = saleResourceId !== null && feed.isFromCache
+  const loadedHubs = awaitsPrices ? null : (feed.snapshot?.hubs ?? null)
   /** When the URL names a sale and no hub of the market. */
   const saleHubIdToPin =
     loadedHubs === null ||
@@ -59,7 +64,7 @@ export function MarketPage() {
   const awaitsInventory =
     saleResourceId !== null && stationStatus === null && inventoryError === null
 
-  if (feed.snapshot === null || awaitsInventory) {
+  if (feed.snapshot === null || awaitsPrices || awaitsInventory) {
     return (
       <section aria-label="Market" className={stationSectionWrapperClassName}>
         {feed.snapshot === null && feed.status === 'error' ? (

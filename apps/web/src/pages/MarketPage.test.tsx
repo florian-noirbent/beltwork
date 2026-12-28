@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { hubStateOf } from '../features/market/tripEstimate'
 import { toMarketHub } from '../features/market/marketModels'
+import { MarketCacheProvider } from '../features/market/MarketCacheProvider'
 import { StationContext, type StationContextValue } from '../features/station/stationContext'
 import { fixtureId, requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
 import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
@@ -165,6 +166,42 @@ describe('MarketPage', () => {
       ),
     )
 
+    expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(200)
+  })
+
+  it('fills the sale of the sell shortcut from new prices, not from those of the last visit', async () => {
+    let hubs = buildHubsResponse({ trade_dock: null })
+    stubMarketApi({ listHubs: () => routeResponse(apiRoutes.hub.listHubs, 200, hubs) })
+    const view = (path: string | null) => (
+      <MarketCacheProvider>
+        {path === null ? null : (
+          <MemoryRouter key={path} initialEntries={[path]}>
+            <StationContext.Provider
+              value={buildStationContextValue({
+                inventory: [{ resourceKey: 'water', amount: 200 }],
+                stationStatus: buildStationStatusRow(),
+              })}
+            >
+              <WalletContext.Provider value={buildWalletContextValue()}>
+                <CatalogTestProvider>
+                  <MarketPage />
+                </CatalogTestProvider>
+              </WalletContext.Provider>
+            </StationContext.Provider>
+          </MemoryRouter>
+        )}
+      </MarketCacheProvider>
+    )
+    const { rerender } = render(view('/market'))
+    await findHubMarket('Ares Freight Depot')
+    await vi.waitFor(() => expect(screen.queryByText('Loading the trips...')).toBeNull())
+
+    // The Trade Dock is finished between the two visits.
+    hubs = buildHubsResponse()
+    rerender(view('/market?sell=water'))
+
+    expect(screen.getByText('Loading the market...')).toBeInTheDocument()
     expect(await findHubMarket('Tranquility Relay')).toBeInTheDocument()
     expect(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveValue(200)
   })
