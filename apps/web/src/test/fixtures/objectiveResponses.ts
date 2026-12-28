@@ -5,6 +5,7 @@ function buildObjective(overrides: Partial<Objective> = {}): Objective {
     id: 'send_rig',
     title: 'Send a mining rig',
     hint: 'Open the Map and deploy a mining rig.',
+    blueprint_id: null,
     completed_at: null,
     ...overrides,
   }

@@ -6,6 +6,7 @@ import { expectNoAxeViolations } from '../../test/axe'
 import { requestErrorResponse, routeResponse } from '../../test/fixtures/apiResponses'
 import { buildEmptyAwaySummary } from '../../test/fixtures/awaySummary'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
+import { PopupQueueProvider } from '../popup/PopupQueueProvider'
 import { AwaySummaryDialog } from './AwaySummaryDialog'
 
 /** The read answers `summary`, and the seen mark is recorded. */
@@ -31,7 +32,9 @@ function renderDialog() {
   return render(
     <MemoryRouter>
       <CatalogTestProvider>
-        <AwaySummaryDialog />
+        <PopupQueueProvider>
+          <AwaySummaryDialog />
+        </PopupQueueProvider>
       </CatalogTestProvider>
     </MemoryRouter>,
   )
@@ -93,11 +96,11 @@ describe('AwaySummaryDialog', () => {
     outside.textContent = 'Outside'
     document.body.append(outside)
     outside.focus()
-    const { container } = renderDialog()
+    const { baseElement } = renderDialog()
 
     const dialog = await screen.findByRole('dialog', { name: 'While you were away' })
     expect(dialog).toHaveFocus()
-    await expectNoAxeViolations(container)
+    await expectNoAxeViolations(baseElement)
 
     const journalLink = screen.getByRole('link', { name: 'Open the journal' })
     const closeButton = screen.getByRole('button', { name: 'Close' })

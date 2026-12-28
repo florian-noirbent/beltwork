@@ -300,11 +300,12 @@ not reach these variables: to change one, add it to the `environment` of the `ap
 `worker` service for the two retentions, of each process for the timeouts) in `compose.yml`.
 
 The web image reads no variable at run time. Its `VITE_*` values are compiled in by the release
-workflow: an empty `VITE_API_URL`, and the repository variable `VITE_GOOGLE_CLIENT_ID` (Settings,
-Secrets and variables, Actions, Variables). Its Content-Security-Policy is written into
+workflow: an empty `VITE_API_URL`, and the repository variables `VITE_GOOGLE_CLIENT_ID` and
+`VITE_STRIPE_PUBLISHABLE_KEY` (Settings, Secrets and variables, Actions, Variables). The
+publishable key is public, and must be of the same Stripe account and mode as the API's secret key. Its Content-Security-Policy is written into
 `index.html` from the same values (`apps/web/build/contentSecurityPolicy.ts`): scripts, styles,
 images, fonts and connections from its own origin only, plus Google Identity Services when the
-build has a client id.
+build has a client id and Stripe when it has a publishable key.
 
 ## What runs on every release
 

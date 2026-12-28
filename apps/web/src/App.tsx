@@ -7,6 +7,7 @@ import { AppErrorBoundary, RouteErrorBoundary } from './components/errors/RouteE
 import { LoadingState } from './components/feedback/StateMessages'
 import { AuthSessionProvider } from './features/auth/AuthSessionProvider'
 import { useAuthSession } from './features/auth/useAuthSession'
+import { STORE_PATH } from './features/shop/shopModels'
 import { LoginPage } from './pages/LoginPage'
 
 /** The providers and the layout around the shell pages. */
@@ -54,6 +55,11 @@ const SHELL_PAGES = [
     path: '/leaderboard',
     name: 'leaderboard',
     ...lazyPage(() => import('./pages/LeaderboardPage').then((module) => module.LeaderboardPage)),
+  },
+  {
+    path: STORE_PATH,
+    name: 'store',
+    ...lazyPage(() => import('./pages/StorePage').then((module) => module.StorePage)),
   },
   {
     path: '/account',

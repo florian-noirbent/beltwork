@@ -37,6 +37,12 @@ const paths = {
       <path d="M14.5 3.5V8H19M10 12.5h6M10 16h4" />
     </>
   ),
+  store: (
+    <>
+      <path d="M5 8.5h14l1 12H4z" />
+      <path d="M8.5 11.5V7a3.5 3.5 0 0 1 7 0v4.5" />
+    </>
+  ),
   leaderboard: (
     <>
       <path d="M8 21V11H3.5v10M15.5 21V14H20.5v7M8 21h7.5V6H8z" />

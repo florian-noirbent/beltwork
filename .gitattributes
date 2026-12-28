@@ -26,3 +26,6 @@
 
 # Documentation screenshots are plain Git blobs, so that GitHub renders them without LFS.
 docs/images/*.png -filter -diff -merge -text
+
+# The art of the store is plain Git blobs too, since it is served as it is.
+apps/web/public/assets/store/*.webp -filter -diff -merge -text

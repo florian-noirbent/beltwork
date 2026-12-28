@@ -1,12 +1,13 @@
 import { COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   AuthSessionContext,
   type AuthSessionContextValue,
 } from '../features/auth/authSessionContext'
 import { expectNoAxeViolations } from '../test/axe'
+import { buildAuthSession } from '../test/fixtures/authSession'
 import { AccountPage } from './AccountPage'
 
 function renderPage(session: AuthSessionContextValue) {
@@ -17,33 +18,6 @@ function renderPage(session: AuthSessionContextValue) {
       </AuthSessionContext.Provider>
     </MemoryRouter>,
   )
-}
-
-function buildAuthSession(): AuthSessionContextValue {
-  return {
-    hasSession: true,
-    isBootstrapping: false,
-    profile: {
-      id: 'player-1',
-      authType: 'guest',
-      displayName: 'Pilot Ada',
-      email: '',
-      googleLinked: false,
-      googleLinkedEmail: '',
-      portrait: 3,
-    },
-    settingsForm: { displayName: 'Pilot Ada', email: '', password: '', portrait: 3 },
-    startNowAsGuest: vi.fn(async () => true),
-    signIn: vi.fn(async () => true),
-    signInWithGoogleToken: vi.fn(async () => true),
-    saveSettings: vi.fn(async () => true),
-    disconnect: vi.fn(async () => true),
-    linkCurrentAccountWithGoogle: vi.fn(async () => true),
-    setSettingsDisplayName: vi.fn(),
-    setSettingsEmail: vi.fn(),
-    setSettingsPassword: vi.fn(),
-    setSettingsPortrait: vi.fn(),
-  }
 }
 
 describe('AccountPage', () => {

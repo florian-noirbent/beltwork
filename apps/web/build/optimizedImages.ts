@@ -183,15 +183,8 @@ export function optimizedImagesPlugin(): Plugin {
       if (process.env.VITEST || !publicDirectory || !outputDirectory) {
         return
       }
-      // Only the folders of the sources: the build's own files share the `assets` folder.
-      const sourceFolders = await readdir(path.join(publicDirectory, SOURCE_ROOT), {
-        withFileTypes: true,
-      })
-      for (const folder of sourceFolders.filter((entry) => entry.isDirectory())) {
-        await rm(path.join(outputDirectory, SOURCE_ROOT, folder.name), {
-          recursive: true,
-          force: true,
-        })
+      for (const relative of await listPngs(path.join(publicDirectory, SOURCE_ROOT))) {
+        await rm(path.join(outputDirectory, SOURCE_ROOT, relative), { force: true })
       }
     },
     async buildStart() {

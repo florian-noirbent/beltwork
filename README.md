@@ -604,15 +604,16 @@ validates it at start. It holds the run-time dependencies only, and not `db:rese
 Configuration, read from the shell or a root `.env` file (see `.env.example`), all optional for
 local use:
 
-| Variable                  | Used by                         | Default                 | Purpose                                                                                                                                     |
-| ------------------------- | ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SESSION_COOKIE_SECRET`   | API, worker, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
-| `WEB_APP_URL`             | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
-| `METRICS_TOKEN`           | API, worker, migrate, bootstrap | public local-only value | Bearer token of `GET /metrics` on the API and the workers. At least 32 characters. Set it before exposing the stack.                        |
-| `CHAT_MODERATION_ENABLED` | API, worker, migrate, bootstrap | `true`                  | Whether Jev checks the messages players post to the world chat.                                                                             |
-| `CHAT_MODERATION_API_KEY` | API, worker, migrate, bootstrap | empty                   | API key of Runware, which serves Jev. While the check is on, no chat message can be posted without it.                                      |
-| `VITE_API_URL`            | web image build                 | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
-| `VITE_GOOGLE_CLIENT_ID`   | web image build                 | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
+| Variable                      | Used by                         | Default                 | Purpose                                                                                                                                     |
+| ----------------------------- | ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_COOKIE_SECRET`       | API, worker, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack. |
+| `WEB_APP_URL`                 | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                         |
+| `METRICS_TOKEN`               | API, worker, migrate, bootstrap | public local-only value | Bearer token of `GET /metrics` on the API and the workers. At least 32 characters. Set it before exposing the stack.                        |
+| `CHAT_MODERATION_ENABLED`     | API, worker, migrate, bootstrap | `true`                  | Whether Jev checks the messages players post to the world chat.                                                                             |
+| `CHAT_MODERATION_API_KEY`     | API, worker, migrate, bootstrap | empty                   | API key of Runware, which serves Jev. While the check is on, no chat message can be posted without it.                                      |
+| `VITE_API_URL`                | web image build                 | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                |
+| `VITE_GOOGLE_CLIENT_ID`       | web image build                 | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                         |
+| `VITE_STRIPE_PUBLISHABLE_KEY` | web image build                 | empty                   | Publishable key of Stripe, of the same mode as the API's secret key. Compiled into the bundle. Without it the store opens no payment form.  |
 
 `worker`, `migrate` and `bootstrap` sign no cookie and answer no browser: they receive
 `SESSION_COOKIE_SECRET` and `WEB_APP_URL` only because they validate the same environment as the
@@ -621,7 +622,8 @@ API. `migrate` and `bootstrap` receive `METRICS_TOKEN` for the same reason.
 `VITE_*` values are build arguments, not run-time variables: after changing one, rebuild with
 `docker compose build web`. The build writes its Content-Security-Policy into `index.html` from
 the same values, so the page may connect to its own origin and to the origin of `VITE_API_URL`
-only, and load Google Identity Services only when `VITE_GOOGLE_CLIENT_ID` is set. An empty
+only, and load Google Identity Services only when `VITE_GOOGLE_CLIENT_ID` is set, and Stripe only
+when `VITE_STRIPE_PUBLISHABLE_KEY` is. An empty
 `VITE_API_URL` makes the app call the API on its own origin, as the production stack does. The web server answers `index.html` for any path that is not a file
 (client-side routes), caches the hashed bundles for a year, and makes the browser revalidate
 `index.html` and the unhashed images.

@@ -8,6 +8,8 @@ const objectiveSchema = z.strictObject({
   title: z.string(),
   /** How to do it in the web client. */
   hint: z.string(),
+  /** The blueprint to produce, or `null` for another kind of goal. */
+  blueprint_id: z.string().nullable(),
   /** The earliest journal entry that the goal names, or `null`. */
   completed_at: isoDateTimeSchema.nullable(),
 })

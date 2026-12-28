@@ -164,6 +164,11 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
     await scene.getByLabel('Cycles').fill('1')
     await scene.getByRole('button', { name: 'Start production' }).click()
     await expect(scene.getByText('Idle: no blueprint is running.')).toBeHidden()
+    // The first metal of a guest: the game asks them to save their account.
+    await page
+      .getByRole('dialog', { name: 'Save your account' })
+      .getByRole('button', { name: 'Later' })
+      .click()
 
     await api.advanceClockUntil(
       'the batch is finished',

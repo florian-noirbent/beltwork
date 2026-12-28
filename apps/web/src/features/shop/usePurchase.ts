@@ -1,0 +1,118 @@
+import type { ShopResponse } from '@beltwork/contracts'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { isDelivered, type ShopProduct } from './shopModels'
+import { openStripeForm, type StripeForm } from './stripe'
+
+/** The payment event reaches the API within seconds. */
+const DELIVERY_CHECK_MS = 2_000
+
+/** After about two minutes the journal tells the player instead. */
+const MAX_DELIVERY_CHECKS = 60
+
+type Purchase = {
+  product: ShopProduct
+  /** Rises when the player opens the payment form again after a failure. */
+  attempt: number
+  form: Promise<StripeForm>
+  isPaid: boolean
+  /** The player may close the payment form and wait for the delivery in the game. */
+  isPopupOpen: boolean
+}
+
+export type PurchaseState = {
+  purchase: (Purchase & { isDelivered: boolean }) | null
+  /** A guest tried to buy, and must save their account first. */
+  isAccountRequired: boolean
+  buy: (product: ShopProduct) => void
+  requireAccount: () => void
+  dismissAccountRequirement: () => void
+  markPaid: () => void
+  closePurchase: () => void
+}
+
+/** The purchase in progress. `refreshAll` loads the store and what a purchase changes. */
+export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): PurchaseState {
+  const [purchase, setPurchase] = useState<Purchase | null>(null)
+  const [isAccountRequired, setIsAccountRequired] = useState(false)
+  const needsAccount = shop?.account_required ?? false
+  const isPaid = purchase?.isPaid ?? false
+  const hasArrived = isPaid && shop !== null && isDelivered(purchase!.product, shop)
+
+  useEffect(() => {
+    if (!isPaid) {
+      return
+    }
+    // Also once it has arrived: the wallet may have been read just before.
+    refreshAll()
+    if (hasArrived) {
+      return
+    }
+    let checks = 0
+    const timer = setInterval(() => {
+      checks += 1
+      if (checks >= MAX_DELIVERY_CHECKS) {
+        clearInterval(timer)
+      }
+      refreshAll()
+    }, DELIVERY_CHECK_MS)
+    return () => clearInterval(timer)
+  }, [isPaid, hasArrived, refreshAll])
+
+  const requireAccount = useCallback(() => {
+    setPurchase(null)
+    setIsAccountRequired(true)
+  }, [])
+
+  const buy = useCallback(
+    (product: ShopProduct) => {
+      if (needsAccount) {
+        requireAccount()
+      } else {
+        // Here and not in an effect of the form, so that one press opens one checkout.
+        const form = openStripeForm(product)
+        setPurchase((current) => ({
+          product,
+          attempt: (current?.attempt ?? 0) + 1,
+          form,
+          isPaid: false,
+          isPopupOpen: true,
+        }))
+      }
+    },
+    [needsAccount, requireAccount],
+  )
+
+  const dismissAccountRequirement = useCallback(() => setIsAccountRequired(false), [])
+
+  const markPaid = useCallback(
+    () => setPurchase((current) => current && { ...current, isPaid: true }),
+    [],
+  )
+
+  const closePurchase = useCallback(
+    () => setPurchase((current) => (current?.isPaid ? { ...current, isPopupOpen: false } : null)),
+    [],
+  )
+
+  return useMemo(
+    () => ({
+      purchase: purchase === null ? null : { ...purchase, isDelivered: hasArrived },
+      isAccountRequired,
+      buy,
+      requireAccount,
+      dismissAccountRequirement,
+      markPaid,
+      closePurchase,
+    }),
+    [
+      purchase,
+      hasArrived,
+      isAccountRequired,
+      buy,
+      requireAccount,
+      dismissAccountRequirement,
+      markPaid,
+      closePurchase,
+    ],
+  )
+}
