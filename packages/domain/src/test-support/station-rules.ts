@@ -178,6 +178,7 @@ export const testStationRules: StationRules = {
   rigCargoScaling: new Map([
     ['mining_docks', { stat: 'rig_cargo_units', base: 150, per_level_add: 100 }],
   ]),
+  vip: { buildSpeedMultiplier: 1.5, shipSpeedMultiplier: 1.25 },
 }
 
 /**

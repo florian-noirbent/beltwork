@@ -4,6 +4,7 @@ import {
   isLaunchUnderpowered,
   isMiningOperationActive,
   isStationOverCapacity,
+  launchedCraft,
   launchMiningOperation,
   miningRecallRefusal,
   recallMiningOperation,
@@ -106,7 +107,12 @@ function launchCommand(services: AppServices, asteroidId: string): MiningCommand
           at,
           // Without docks the launch is refused for want of a rig slot, and reads neither the cargo
           // nor the rate.
-          rig: { ...services.miningDockRig, cargoUnits: docks?.cargoUnits ?? 0 },
+          rig: launchedCraft(
+            { ...services.miningDockRig, cargoUnits: docks?.cargoUnits ?? 0 },
+            station,
+            at,
+            services.stationRules.vip,
+          ),
           rigSlots: docks?.rigSlots ?? 0,
           docksRateMultiplier: docks?.rateMultiplier ?? 1,
           activeOperations: stationRigsAway(station),

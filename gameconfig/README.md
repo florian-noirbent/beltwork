@@ -956,6 +956,25 @@ part of every chat prompt of the bot. A change applies to bots created later.
 `profiles[]` are the kinds of bots, drawn for a new bot in proportion to `weight`. The schema
 (`packages/game-config/src/schemas/bots.ts`) describes every field.
 
+### `shop.json`: the store
+
+What the game sells for real money: `vip`, the monthly subscription, and `deals`, each bought once.
+The `id` of each is also the lookup key of its price in Stripe, whose amount and currency must be
+`price_cents` (taxes included) and `currency`.
+
+`vip` also has:
+
+- `build_speed_multiplier`: the time of a construction or an upgrade is divided by it, rounded up to
+  a whole second. `1.2` builds 20% faster, so the time is 1/1.2 of the normal one.
+- `ship_speed_multiplier`: multiplies `move_speed_units_per_min` of the mining rigs and of the
+  freighters, to the hubs and to the cycler. Mining itself is no faster.
+- `renewal_grace_hours`: how long VIP goes on after the end of a paid month while the subscription is
+  due to renew. Stripe charges a renewal about an hour after the month ends; without this time, VIP
+  would stop during that hour.
+
+A job or a trip keeps the speed it started with, whether VIP starts or ends meanwhile. Both
+multipliers are at least 1: VIP never slows a station down.
+
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 
 - `game_assets[]` / `page_assets[]`: `id`, `output_path` (repository-relative `.png`), `size`

@@ -262,10 +262,14 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     const creditMoves = creditMovesBetween(loaded, next)
     const writtenAt = new Date(next.lastSimulatedAt)
 
-    if (next.lastSimulatedAt !== loaded.lastSimulatedAt) {
+    if (next.lastSimulatedAt !== loaded.lastSimulatedAt || next.vipUntil !== loaded.vipUntil) {
       await tx
         .update(stations)
-        .set({ lastSimulatedAt: writtenAt, updatedAt: writtenAt })
+        .set({
+          lastSimulatedAt: writtenAt,
+          vipUntil: next.vipUntil === null ? null : new Date(next.vipUntil),
+          updatedAt: writtenAt,
+        })
         .where(eq(stations.id, next.id))
     }
 

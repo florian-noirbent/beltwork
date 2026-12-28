@@ -7,16 +7,21 @@ import type { Tx } from '../db/client.js'
 import { purchases } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
 import { settleStationDeps } from './station-settlement.js'
+import { refreshRefundedVip, refreshVipSubscription } from './vip-subscription.service.js'
 
 type Purchase = typeof purchases.$inferSelect
 
 /** The provider sends an event again until it is answered, so each one may arrive several times. */
 export async function applyPaymentEvent(services: AppServices, event: PaymentEvent): Promise<void> {
-  if (event.kind === 'refund') {
-    await markRefunded(services, event.paymentId)
-    return
+  switch (event.kind) {
+    case 'checkout':
+      return applyCheckoutState(services, event)
+    case 'subscription':
+      return refreshVipSubscription(services, event.subscriptionId)
+    case 'refund':
+      await markRefunded(services, event.paymentId)
+      return refreshRefundedVip(services, event.paymentId)
   }
-  await applyCheckoutState(services, event)
 }
 
 /**
@@ -42,6 +47,11 @@ export async function applyCheckoutState(
       'purchase_of_checkout_not_found',
     )
     return
+  }
+
+  if (checkout.subscriptionId !== null) {
+    // First, so that a failure leaves the purchase unfinished and is tried again.
+    await refreshVipSubscription(services, checkout.subscriptionId)
   }
 
   await services.stationTransactions.run(async (tx) => {
@@ -71,12 +81,18 @@ export async function applyCheckoutState(
       .update(purchases)
       .set({ status: 'paid', paymentId: checkout.paymentId, paidAt })
       .where(eq(purchases.id, purchase.id))
+    if (checkout.subscriptionId !== null) {
+      return
+    }
     if (stationId === null) {
       services.logger.error({ purchaseId: purchase.id }, 'purchase_paid_without_station')
       return
     }
     await grantPurchase(services, tx, stationId, purchase, paidAt)
-    services.logger.info({ purchaseId: purchase.id, dealId: purchase.dealId }, 'purchase_granted')
+    services.logger.info(
+      { purchaseId: purchase.id, productId: purchase.productId },
+      'purchase_granted',
+    )
   })
 }
 
@@ -106,10 +122,10 @@ async function grantPurchase(
     {
       eventType: 'shop.purchase.received.v1',
       importance: 'important',
-      description: `${purchase.dealName} received. Thank you for supporting the game.`,
+      description: `${purchase.productName} received. Thank you for supporting the game.`,
       occurredAt: state.lastSimulatedAt,
       metadata: {
-        deal_id: purchase.dealId,
+        deal_id: purchase.productId,
         credits: purchase.credits,
         resources: purchase.resources,
       },

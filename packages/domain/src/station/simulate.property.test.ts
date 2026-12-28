@@ -320,10 +320,12 @@ const storedStationArbitrary: fc.Arbitrary<StationState> = fc
     inventory: inventoryArbitrary,
     waterRemainder: waterRemainderArbitrary,
     operations: miningOperationsArbitrary,
+    vipOffset: fc.option(fc.integer({ min: -HOUR_MS, max: 3 * HOUR_MS }), { nil: null }),
   })
-  .map(({ buildings, inventory, waterRemainder, operations }) =>
-    stationOf(buildings, inventory, waterRemainder, operations),
-  )
+  .map(({ buildings, inventory, waterRemainder, operations, vipOffset }) => ({
+    ...stationOf(buildings, inventory, waterRemainder, operations),
+    vipUntil: vipOffset === null ? null : START + vipOffset,
+  }))
 
 /**
  * In the middle of a cycle or blocked, with or without an upgrade that finishes in the hours to
@@ -669,14 +671,15 @@ describe('simulateStation properties', () => {
           if (next !== null) {
             // At the instant, a level, a job or an amount changes beyond the burn, or the water
             // runs dry and the buildings that burn it are no longer supplied, or burning brings
-            // the station to capacity.
-            const at = simulateStation(settled, from, next, rules).state
+            // the station to capacity, or the journal gets an entry.
+            const { state: at, journal } = simulateStation(settled, from, next, rules)
             const justBefore = burnedOnly(next - 1)
             const runsDry =
               fuelMillionths(justBefore, 'water') > 0n && fuelMillionths(at, 'water') === 0n
             const fits =
               isStationOverCapacity(justBefore, rules) && !isStationOverCapacity(at, rules)
-            expect(runsDry || fits || canonical(at) !== canonical(burnedOnly(next))).toBe(true)
+            const changes = canonical(at) !== canonical(burnedOnly(next))
+            expect(runsDry || fits || journal.length > 0 || changes).toBe(true)
           }
         },
       ),

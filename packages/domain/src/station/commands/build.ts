@@ -16,6 +16,8 @@ import {
   type StationBuildingState,
   type StationState,
 } from '../state.js'
+import type { StationRules } from '../rules.js'
+import { stationBuildSpeed } from '../vip-speed.js'
 import { debitCost, resourceShortfall } from './cost.js'
 
 export type BuildingConstruction = ConstructionGate & ConstructionCurve
@@ -52,6 +54,7 @@ export function buildStationBuilding(
   state: StationState,
   at: number,
   order: BuildOrder,
+  rules: Pick<StationRules, 'vip'>,
 ): BuildResult {
   if (state.buildings.some((existing) => existing.buildingType === order.buildingType)) {
     return { ok: false, refusal: { code: 'building_type_already_exists' } }
@@ -93,7 +96,11 @@ export function buildStationBuilding(
     buildingType: order.buildingType,
     slotIndex: order.slotIndex,
     level: 0,
-    upgrade: { startedAt: at, finishAt: at + constructionDurationMs(order.definition, 1) },
+    upgrade: {
+      startedAt: at,
+      finishAt:
+        at + constructionDurationMs(order.definition, 1, stationBuildSpeed(state, at, rules.vip)),
+    },
     job: null,
   }
   return {

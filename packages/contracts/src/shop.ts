@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { countSchema, isoDateTimeSchema } from './common.js'
-import { apiErrorSchema, rateLimitedErrorSchema, unauthorizedErrorSchema } from './errors.js'
+import {
+  apiErrorSchema,
+  invalidPayloadErrorSchema,
+  rateLimitedErrorSchema,
+  unauthorizedErrorSchema,
+} from './errors.js'
 import type { RouteContract } from './route.js'
 import { resourceAmountSchema } from './station.js'
 
@@ -22,7 +27,8 @@ export type ShopDeal = z.infer<typeof shopDealSchema>
 
 /**
  * - `none`: the player can subscribe;
- * - `active`: it renews at `paid_until`;
+ * - `active`: it renews at `paid_until`. A past or missing one says that the last payment failed or
+ *   was refunded: the player has no VIP, and can cancel, or open a new checkout, which replaces it;
  * - `cancelled`: it runs until `paid_until` and does not renew.
  */
 const vipStatusSchema = z.enum(['none', 'active', 'cancelled'])
@@ -82,6 +88,7 @@ export const shopRoutes = {
     params: dealParamsSchema,
     responses: {
       200: shopDealSchema,
+      400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       409: dealNotAvailableErrorSchema,
       429: rateLimitedErrorSchema,
@@ -95,6 +102,7 @@ export const shopRoutes = {
     params: dealParamsSchema,
     responses: {
       200: shopCheckoutResponseSchema,
+      400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       409: apiErrorSchema(['deal_not_available', 'account_required']),
       429: rateLimitedErrorSchema,

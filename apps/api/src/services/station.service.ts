@@ -7,12 +7,11 @@ import { randomUUID } from 'node:crypto'
 import {
   buildStationBuilding,
   cancelStationConstruction,
-  distanceUnits,
   findPointWithFallback,
-  travelDurationMs,
   upgradeStationBuilding,
   type BuildOrder,
   type MiningOperation,
+  type StationRules,
   type StationState,
 } from '@beltwork/domain'
 import { and, eq, inArray } from 'drizzle-orm'
@@ -28,19 +27,12 @@ import {
 import { recordStationNetWorth } from '../application/leaderboard/station-net-worth.js'
 import { openPlayerWallet } from '../application/wallet.js'
 import type { Tx } from '../db/client.js'
-import {
-  asteroid,
-  scannedAsteroids,
-  stationBuildings,
-  stationInventory,
-  stations,
-} from '../db/schema.js'
+import { scannedAsteroids, stationBuildings, stationInventory, stations } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
 import { readStationPlacementRules, stationArea } from './station-placement.js'
-import type { MiningDockRigConfig } from './mining-config.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
@@ -219,13 +211,12 @@ export async function createStationForPlayer(
 
 /**
  * The active mining operations of a settled station in the form of the snapshot, oldest first. It
- * reads only what the aggregate does not hold: the asteroid positions, for the progress of a
- * return, and the player's latest scan of each asteroid, for its estimated remaining units.
+ * reads only what the aggregate does not hold: the player's latest scan of each asteroid, for its
+ * estimated remaining units.
  */
 async function readActiveMiningOperations(
   tx: Tx,
   station: StationState,
-  rigConfig: MiningDockRigConfig,
 ): Promise<ActiveMiningOperation[]> {
   const operations = station.miningOperations
     .filter((operation) => operation.completedAt === null)
@@ -234,44 +225,33 @@ async function readActiveMiningOperations(
     return []
   }
 
-  const asteroidRows = await tx
+  const scans = await tx
     .select({
-      id: asteroid.id,
-      x: asteroid.x,
-      y: asteroid.y,
-      scannedRemainingUnits: scannedAsteroids.remainingUnits,
+      asteroidId: scannedAsteroids.asteroidId,
+      remainingUnits: scannedAsteroids.remainingUnits,
     })
-    .from(asteroid)
-    .leftJoin(
-      scannedAsteroids,
-      and(
-        eq(scannedAsteroids.asteroidId, asteroid.id),
-        eq(scannedAsteroids.playerId, station.playerId),
-      ),
-    )
+    .from(scannedAsteroids)
     .where(
-      inArray(
-        asteroid.id,
-        operations.map((operation) => operation.asteroidId),
+      and(
+        eq(scannedAsteroids.playerId, station.playerId),
+        inArray(
+          scannedAsteroids.asteroidId,
+          operations.map((operation) => operation.asteroidId),
+        ),
       ),
     )
-  const asteroidById = new Map(asteroidRows.map((row) => [row.id, row]))
+  const scannedUnits = new Map(scans.map((scan) => [scan.asteroidId, scan.remainingUnits]))
 
   const returnOriginProgress = (operation: MiningOperation) => {
     if (operation.phase !== 'returning') {
       return null
     }
-    const target = asteroidById.get(operation.asteroidId)
-    if (!target || operation.phaseFinishAt === null) {
+    if (operation.phaseFinishAt === null || operation.travelMs <= 0) {
       return 1
     }
-    const fullTravelMs = travelDurationMs(
-      distanceUnits(station.position, target),
-      rigConfig.moveSpeedUnitsPerMin,
+    return clampUnitInterval(
+      (operation.phaseFinishAt - operation.phaseStartedAt) / operation.travelMs,
     )
-    return fullTravelMs <= 0
-      ? 1
-      : clampUnitInterval((operation.phaseFinishAt - operation.phaseStartedAt) / fullTravelMs)
   }
 
   return operations.map((operation) => ({
@@ -286,8 +266,7 @@ async function readActiveMiningOperations(
     quantity_target: operation.quantityTarget,
     cargo_capacity: operation.cargoCapacity,
     estimated_asteroid_remaining_units:
-      asteroidById.get(operation.asteroidId)?.scannedRemainingUnits ??
-      operation.estimatedAsteroidRemainingUnits,
+      scannedUnits.get(operation.asteroidId) ?? operation.estimatedAsteroidRemainingUnits,
     asteroid_remaining_units_at_launch: operation.asteroidRemainingUnitsAtLaunch,
     mining_rate_units_per_min: operation.miningRateUnitsPerMin,
     travel_ms: operation.travelMs,
@@ -305,7 +284,7 @@ export async function readStationSnapshot(
     buildableBuildings: buildableBuildings(services),
     buildingDefinitions: services.catalog.buildingsById,
     miningDockRig: services.miningDockRig,
-    activeMiningOperations: await readActiveMiningOperations(tx, station, services.miningDockRig),
+    activeMiningOperations: await readActiveMiningOperations(tx, station),
     nextChangeAt: settled.nextChangeAt,
     stationRules: services.stationRules,
     stationTiers: services.catalog.config.buildings.station_tiers,
@@ -345,9 +324,9 @@ export function getStationSnapshotForPlayer(
 }
 
 /** A refusal is thrown, and the settle rolls back with it. */
-function buildCommand(order: BuildOrder): StationCommand {
+function buildCommand(order: BuildOrder, rules: StationRules): StationCommand {
   return (state, at) => {
-    const result = buildStationBuilding(state, at, order)
+    const result = buildStationBuilding(state, at, order, rules)
     if (!result.ok) {
       throw new StationBuildError(result.refusal.code)
     }
@@ -411,12 +390,15 @@ export async function createStationBuildingForPlayer(
   const snapshot = await settleAndSnapshot(
     services,
     playerId,
-    buildCommand({
-      id: randomUUID(),
-      buildingType: input.buildingType,
-      slotIndex: input.slotIndex,
-      definition,
-    }),
+    buildCommand(
+      {
+        id: randomUUID(),
+        buildingType: input.buildingType,
+        slotIndex: input.slotIndex,
+        definition,
+      },
+      services.stationRules,
+    ),
     idempotency,
   )
   if (!snapshot) {

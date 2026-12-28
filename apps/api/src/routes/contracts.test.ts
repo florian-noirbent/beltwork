@@ -22,10 +22,12 @@ import {
   asteroid,
   miningOperations,
   playerJournalEntries,
+  players,
   stations,
 } from '../db/schema.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
 import { registerErrorHandler } from '../http/error-handler.js'
+import { readPurchases, sendEvent, startBuyer } from '../test/buyerFixtures.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
 import { recordScan } from '../test/miningFixtures.js'
@@ -1804,6 +1806,63 @@ describe('route contracts', () => {
         const refused = await post('rude', rudeCookie)
         expect(expectContractResponse(postMessage, 409, refused).error).toBe(error)
       }
+    })
+
+    it('shop routes', async () => {
+      const shop = apiRoutes.shop
+      const { deals } = testGameCatalog.config.shop
+      const buyer = await startBuyer()
+      const { app, payments, services } = buyer
+      const call = (route: RouteContract, dealId = deals[0].id) =>
+        app.inject({
+          method: route.method,
+          url: fillPath(route, { dealId }),
+          headers: { cookie: buyer.cookie },
+        })
+
+      expectContractResponse(shop.getShop, 200, await call(shop.getShop))
+      expectContractResponse(shop.showDeal, 200, await call(shop.showDeal))
+      expectContractResponse(shop.showDeal, 409, await call(shop.showDeal, 'unknown'))
+      expectContractResponse(shop.createCheckout, 409, await call(shop.createCheckout, 'unknown'))
+      for (const route of [shop.showDeal, shop.createCheckout]) {
+        expectContractResponse(route, 400, await call(route, ''))
+      }
+      expectContractResponse(shop.cancelVip, 409, await call(shop.cancelVip))
+
+      for (const route of [shop.createCheckout, shop.createVipCheckout]) {
+        payments.isDown = true
+        expectContractResponse(route, 503, await call(route))
+        payments.isDown = false
+        expectContractResponse(route, 200, await call(route))
+        await db.update(players).set({ authType: 'guest' })
+        expectContractResponse(route, 409, await call(route))
+        await db.update(players).set({ authType: 'local' })
+      }
+
+      const purchase = (await readPurchases()).find((row) => row.productId !== deals[0].id)!
+      payments.subscriptions.set('sub_1', {
+        subscriptionId: 'sub_1',
+        purchaseId: purchase.id,
+        customerId: 'cus_1',
+        status: 'active',
+        paidUntil: new Date(buyer.clock.now().getTime() + 60_000),
+        paymentId: 'pi_1',
+      })
+      const event = { kind: 'subscription', subscriptionId: 'sub_1' } as const
+      expectContractResponse(shop.stripeWebhook, 400, await sendEvent(buyer, event, 'forged'))
+      payments.isDown = true
+      expectContractResponse(shop.stripeWebhook, 503, await sendEvent(buyer, event))
+      payments.isDown = false
+      expectContractResponse(shop.stripeWebhook, 200, await sendEvent(buyer, event))
+
+      expectContractResponse(shop.createVipCheckout, 409, await call(shop.createVipCheckout))
+      payments.isDown = true
+      expectContractResponse(shop.cancelVip, 503, await call(shop.cancelVip))
+      payments.isDown = false
+      expectContractResponse(shop.cancelVip, 200, await call(shop.cancelVip))
+
+      services.env = { ...services.env, SHOP_ENABLED: false }
+      expectContractResponse(shop.createVipCheckout, 409, await call(shop.createVipCheckout))
     })
 
     it('stream routes', async () => {

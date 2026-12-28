@@ -1,6 +1,7 @@
 import type { TradeTripCommitResponse } from '@beltwork/contracts'
 import {
   commitTradeTrip,
+  launchedCraft,
   quoteTrip,
   saleCommissionRate,
   stationTradeDockLevel,
@@ -147,7 +148,11 @@ function prepareTripCommit<TTx>(
     if (!priced.ok) {
       return refuse(hubRefusalError(priced.refusal, lines))
     }
-    const legMs = tradeTripLegMs(settled.position, hub, rules.tradeDock.freighter)
+    const legMs = tradeTripLegMs(
+      settled.position,
+      hub,
+      launchedCraft(rules.tradeDock.freighter, settled, settled.lastSimulatedAt, deps.config.vip),
+    )
 
     return (station: StationState, at: number) => {
       const result = commitTradeTrip(

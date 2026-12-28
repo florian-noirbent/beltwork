@@ -69,10 +69,12 @@ const TRADE_DOCK: TradeDockRules = {
 const READER = 'player-1'
 
 function stationAt(tradeDockLevel: number): TradingStation {
-  return { stationId: 'station-1', position: { x: 0, y: 0 }, tradeDockLevel }
+  return { stationId: 'station-1', position: { x: 0, y: 0 }, tradeDockLevel, vipUntil: null }
 }
 
-const INPUT = { hubs: HUBS, tradeDock: TRADE_DOCK, playerId: READER, now: NOW }
+const VIP = { buildSpeedMultiplier: 1, shipSpeedMultiplier: 1.5 }
+
+const INPUT = { hubs: HUBS, tradeDock: TRADE_DOCK, vip: VIP, playerId: READER, now: NOW }
 
 /** A quiet window: the price did not move and nothing was traded. */
 const QUIET = { openingSpotPrice: 100, tradedUnits: 0 }

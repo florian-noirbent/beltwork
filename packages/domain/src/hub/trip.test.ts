@@ -422,7 +422,6 @@ describe('tradeTripCommitCredits', () => {
       purchaseFromTransitCredits: 44_015,
       purchaseFromWalletCredits: 5_985,
       transitCredits: 0,
-      vipUntil: null,
     })
     expect(tradeTripCommitCredits([PURCHASE]).purchaseFromWalletCredits).toBe(21_106)
   })

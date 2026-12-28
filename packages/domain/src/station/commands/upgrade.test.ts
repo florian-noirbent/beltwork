@@ -134,6 +134,18 @@ describe('upgradeStationBuilding', () => {
     })
   })
 
+  it('upgrades faster while the station is VIP, in whole seconds', () => {
+    const atLevelTwo = { ...station, vipUntil: AT + 1, buildings: [{ ...storage, level: 1 }] }
+    const result = upgradeStationBuilding(atLevelTwo, AT, 'b-storage', definitions, rules)
+
+    // Level 2: 120 * 1.4 = 168 seconds.
+    expect(result).toMatchObject({
+      building: {
+        upgrade: { finishAt: AT + Math.ceil(168 / rules.vip.buildSpeedMultiplier) * 1000 },
+      },
+    })
+  })
+
   it('does not change the state it is given', () => {
     const inventoryBefore = new Map(station.inventory)
     upgradeStationBuilding(station, AT, 'b-storage', definitions, rules)

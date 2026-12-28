@@ -6,6 +6,7 @@ import type { BuildingActiveHeat, BuildingHeatRules, HeatRules } from './heat.js
 import type { LifeSupportRules } from './life-support.js'
 import type { BuildingPowerRole, BuildingPowerRules, PowerRules } from './power.js'
 import { cubicMetresToWholeCm3, type StorageRules } from './storage.js'
+import type { VipRules } from './vip-speed.js'
 import {
   consumptionRateMillionthsPerMs,
   type ConsumptionRate,
@@ -55,12 +56,13 @@ export interface StationRules {
   readonly mining: MiningRules
   /** By building type. A rig that is away keeps the cargo its launch fixed. */
   readonly rigCargoScaling: ReadonlyMap<string, DeepReadonly<LevelScaling>>
+  readonly vip: VipRules
 }
 
 type StationRulesCatalog = {
   readonly config: Pick<
     GameCatalog['config'],
-    'asteroids' | 'blueprints' | 'buildings' | 'resources'
+    'asteroids' | 'blueprints' | 'buildings' | 'resources' | 'shop'
   >
 }
 
@@ -120,6 +122,10 @@ export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRu
     efficiencyFloorPermille: efficiencyFloorPermille(
       catalog.config.buildings.station_constraints.efficiency_floor,
     ),
+    vip: {
+      buildSpeedMultiplier: catalog.config.shop.vip.build_speed_multiplier,
+      shipSpeedMultiplier: catalog.config.shop.vip.ship_speed_multiplier,
+    },
     maxBatchCycles: globalRules.max_batch_cycles,
     mining: {
       compositions: new Map(

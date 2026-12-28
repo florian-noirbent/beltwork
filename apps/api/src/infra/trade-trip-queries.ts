@@ -26,6 +26,7 @@ export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
         stationId: stations.id,
         x: stations.x,
         y: stations.y,
+        vipUntil: stations.vipUntil,
         tradeDockLevel: stationBuildings.level,
       })
       .from(stations)
@@ -45,6 +46,7 @@ export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
       stationId: row.stationId,
       position: { x: row.x, y: row.y },
       tradeDockLevel: row.tradeDockLevel ?? 0,
+      vipUntil: row.vipUntil?.getTime() ?? null,
     }
   }
 

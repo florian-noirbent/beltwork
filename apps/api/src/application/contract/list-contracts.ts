@@ -88,7 +88,9 @@ export async function listContracts<TTx>(
       },
     },
     station:
-      isCurrent && read.station !== null ? stationReach(week, read.station, deps.config) : null,
+      isCurrent && read.station !== null
+        ? stationReach(week, read.station, deps.config, input.now)
+        : null,
     delivery_gate: {
       min_trade_dock_level: deps.config.minTradeDockLevel,
       trade_dock_level: tradeDockLevel,
@@ -125,8 +127,9 @@ function stationReach(
   week: StoredContractWeek,
   station: TradingStation,
   config: DeliveryConfig,
+  now: number,
 ): NonNullable<ContractsResponse['station']> {
-  const speedUnitsPerMin = deliveryFreighter(config).speedUnitsPerMin
+  const speedUnitsPerMin = deliveryFreighter(config, station, now).speedUnitsPerMin
   const last = lastDeliveryInstant(week.path, week, station.position, speedUnitsPerMin)
   return {
     position: { x: station.position.x, y: station.position.y },

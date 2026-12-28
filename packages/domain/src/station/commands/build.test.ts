@@ -2,6 +2,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { constructionCost, constructionDurationMs } from '../../construction/level-cost.js'
 import { expectDomainError } from '../../test-support/expect-domain-error.js'
+import { testStationRules as rules } from '../../test-support/station-rules.js'
 import { quantityMap } from '../../test-support/quantity-map.js'
 import { assertStationState, type StationBuildingState, type StationState } from '../state.js'
 import { buildStationBuilding, type BuildingConstruction } from './build.js'
@@ -65,7 +66,7 @@ const reactorOrder = {
 
 describe('buildStationBuilding', () => {
   it('adds the building at level 0 with its construction and takes the cost of level 1', () => {
-    const result = buildStationBuilding(station, AT, reactorOrder)
+    const result = buildStationBuilding(station, AT, reactorOrder, rules)
 
     expect(result).toEqual({
       ok: true,
@@ -105,9 +106,18 @@ describe('buildStationBuilding', () => {
     }
   })
 
+  it('builds faster while the station is VIP at the start, whatever happens later', () => {
+    const finishAt = (vipUntil: number | null) => {
+      const result = buildStationBuilding({ ...station, vipUntil }, AT, reactorOrder, rules)
+      return result.ok ? result.building.upgrade?.finishAt : undefined
+    }
+    expect(finishAt(AT + 1)).toBe(AT + 180_000 / rules.vip.buildSpeedMultiplier)
+    expect(finishAt(AT)).toBe(AT + 180_000)
+  })
+
   it('does not change the state it is given', () => {
     const inventoryBefore = new Map(station.inventory)
-    buildStationBuilding(station, AT, reactorOrder)
+    buildStationBuilding(station, AT, reactorOrder, rules)
 
     expect(station.buildings).toEqual([storage])
     expect(station.inventory).toEqual(inventoryBefore)
@@ -121,16 +131,21 @@ describe('buildStationBuilding', () => {
     }
     for (const existing of [storage, constructing]) {
       expect(
-        buildStationBuilding({ ...station, buildings: [existing] }, AT, {
-          ...reactorOrder,
-          buildingType: 'storage',
-        }),
+        buildStationBuilding(
+          { ...station, buildings: [existing] },
+          AT,
+          {
+            ...reactorOrder,
+            buildingType: 'storage',
+          },
+          rules,
+        ),
       ).toEqual({ ok: false, refusal: { code: 'building_type_already_exists' } })
     }
   })
 
   it('refuses an occupied slot', () => {
-    expect(buildStationBuilding(station, AT, { ...reactorOrder, slotIndex: 2 })).toEqual({
+    expect(buildStationBuilding(station, AT, { ...reactorOrder, slotIndex: 2 }, rules)).toEqual({
       ok: false,
       refusal: { code: 'slot_occupied' },
     })
@@ -148,7 +163,7 @@ describe('buildStationBuilding', () => {
     const order = { ...reactorOrder, buildingType: 'refinery', definition: refinery }
 
     for (const buildings of [[storage], [storage, lifeSupport]]) {
-      expect(buildStationBuilding({ ...station, buildings }, AT, order)).toEqual({
+      expect(buildStationBuilding({ ...station, buildings }, AT, order, rules)).toEqual({
         ok: false,
         refusal: {
           code: 'prerequisite_not_met',
@@ -165,7 +180,9 @@ describe('buildStationBuilding', () => {
       upgrade: { startedAt: 0, finishAt: AT + 1 },
     }
 
-    expect(buildStationBuilding({ ...station, buildings: [upgrading] }, AT, reactorOrder)).toEqual({
+    expect(
+      buildStationBuilding({ ...station, buildings: [upgrading] }, AT, reactorOrder, rules),
+    ).toEqual({
       ok: false,
       refusal: { code: 'construction_queue_full', slots: 1 },
     })
@@ -176,11 +193,16 @@ describe('buildStationBuilding', () => {
       ...storage,
       upgrade: { startedAt: 0, finishAt: AT + 1 },
     }
-    const result = buildStationBuilding({ ...station, buildings: [upgrading] }, AT, {
-      ...reactorOrder,
-      buildingType: 'refinery',
-      definition: refinery,
-    })
+    const result = buildStationBuilding(
+      { ...station, buildings: [upgrading] },
+      AT,
+      {
+        ...reactorOrder,
+        buildingType: 'refinery',
+        definition: refinery,
+      },
+      rules,
+    )
 
     expect(result.ok ? null : result.refusal.code).toBe('prerequisite_not_met')
   })
@@ -194,7 +216,7 @@ describe('buildStationBuilding', () => {
       ]),
     }
 
-    expect(buildStationBuilding(poor, AT, reactorOrder)).toEqual({
+    expect(buildStationBuilding(poor, AT, reactorOrder, rules)).toEqual({
       ok: false,
       refusal: { code: 'insufficient_resources', missing: { metals: 1, conductors: 30 } },
     })
@@ -203,10 +225,15 @@ describe('buildStationBuilding', () => {
   it('throws invalid_level for a definition whose max_level is below 1', () => {
     expectDomainError(
       () =>
-        buildStationBuilding(station, AT, {
-          ...reactorOrder,
-          definition: { ...fusionReactor, max_level: 0 },
-        }),
+        buildStationBuilding(
+          station,
+          AT,
+          {
+            ...reactorOrder,
+            definition: { ...fusionReactor, max_level: 0 },
+          },
+          rules,
+        ),
       'invalid_level',
     )
   })
@@ -220,7 +247,7 @@ describe('buildStationBuilding', () => {
           ['conductors', conductors],
           ['carbon_materials', carbon],
         ])
-        const result = buildStationBuilding({ ...station, inventory }, AT, reactorOrder)
+        const result = buildStationBuilding({ ...station, inventory }, AT, reactorOrder, rules)
         const cost = constructionCost(fusionReactor, 1)
         const affordable = Object.keys(resourceShortfall(inventory, cost)).length === 0
 

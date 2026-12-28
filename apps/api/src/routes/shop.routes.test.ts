@@ -7,78 +7,19 @@ import type {
   WalletResponse,
 } from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
-import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import type { CheckoutStatus, PaymentEvent } from '../application/ports/payments.js'
 import { db } from '../db/client.js'
-import { playerJournalEntries, players, purchases, stations } from '../db/schema.js'
-import { FAKE_SIGNATURE, FakePayments } from '../test/fakePayments.js'
+import { players } from '../db/schema.js'
+import { get, readPurchases, sendEvent, startBuyer, type Buyer } from '../test/buyerFixtures.js'
 import { expectLedgerConsistent } from '../test/invariants.js'
-import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { readTestStationId } from '../test/stationFixtures.js'
-import { createTestClock, type TestClock } from '../test/testClock.js'
-import { clearTestDatabase } from '../test/testDatabase.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
-import { buildTestServerWithServices } from '../test/testServer.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
 const DEAL = testGameCatalog.config.shop.deals[0]
 const DEAL_PATH = `/v1/shop/deals/${DEAL.id}`
 const OFFER_MS = DEAL.offer_duration_minutes * 60_000
-
-type Buyer = {
-  app: FastifyInstance
-  clock: TestClock
-  payments: FakePayments
-  cookie: string
-  playerId: string
-  stationId: string
-}
-
-/** With a saved account and a finished Trade Dock, unless told otherwise. */
-async function startBuyer(
-  options: { hasTradeDock?: boolean; isGuest?: boolean; shopEnabled?: boolean } = {},
-): Promise<Buyer> {
-  await clearTestDatabase()
-  const clock = createTestClock()
-  const payments = new FakePayments()
-  const { app, services } = buildTestServerWithServices({ clock, payments })
-  services.env = { ...services.env, SHOP_ENABLED: options.shopEnabled ?? true }
-
-  const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
-  const cookie = getSessionCookiePair(started.headers['set-cookie'])
-  const stationId = await readTestStationId(app, cookie)
-  const [station] = await db
-    .select({ playerId: stations.playerId })
-    .from(stations)
-    .where(eq(stations.id, stationId))
-  const { playerId } = station
-  if (options.isGuest !== true) {
-    await db
-      .update(players)
-      .set({ authType: 'local', email: 'buyer@example.com', passwordHash: 'scrypt$x$y' })
-      .where(eq(players.id, playerId))
-  }
-  if (options.hasTradeDock ?? true) {
-    await db.insert(playerJournalEntries).values({
-      playerId,
-      stationId,
-      eventType: 'station.building.construction.completed.v1',
-      importance: 'info',
-      description: 'Trade Dock built.',
-      occurredAt: clock.now(),
-      metadataJson: { building_type: 'trade_dock' },
-    })
-  }
-  return { app, clock, payments, cookie, playerId, stationId }
-}
-
-function get<T>(buyer: Buyer, url: string): Promise<T> {
-  return buyer.app
-    .inject({ method: 'GET', url, headers: { cookie: buyer.cookie } })
-    .then((response) => response.json<T>())
-}
 
 function post(buyer: Buyer, action: 'show' | 'checkout') {
   return buyer.app.inject({
@@ -88,21 +29,8 @@ function post(buyer: Buyer, action: 'show' | 'checkout') {
   })
 }
 
-function sendEvent(buyer: Buyer, event: PaymentEvent | null, signature = FAKE_SIGNATURE) {
-  return buyer.app.inject({
-    method: 'POST',
-    url: '/v1/shop/webhook/stripe',
-    headers: { 'content-type': 'application/json', 'stripe-signature': signature },
-    payload: JSON.stringify(event),
-  })
-}
-
-async function readPurchases() {
-  return db.select().from(purchases).orderBy(purchases.createdAt)
-}
-
 function checkoutEvent(checkoutSessionId: string, status: CheckoutStatus = 'paid'): PaymentEvent {
-  return { kind: 'checkout', checkoutSessionId, status, paymentId: 'pi_1' }
+  return { kind: 'checkout', checkoutSessionId, status, paymentId: 'pi_1', subscriptionId: null }
 }
 
 async function openCheckout(buyer: Buyer): Promise<string> {
@@ -192,7 +120,8 @@ describe.runIf(runDbTests)('the store', () => {
     expect(new Set(secrets).size).toBe(1)
     expect(await readPurchases()).toHaveLength(1)
     expect(buyer.payments.orders[0]).toMatchObject({
-      dealId: DEAL.id,
+      productId: DEAL.id,
+      billing: 'once',
       amountCents: DEAL.price_cents,
       currency: DEAL.currency,
     })
@@ -272,6 +201,7 @@ describe.runIf(runDbTests)('the store', () => {
       checkoutSessionId: first,
       status: 'expired',
       paymentId: null,
+      subscriptionId: null,
     })
 
     const second = await openCheckout(buyer)
@@ -289,6 +219,7 @@ describe.runIf(runDbTests)('the store', () => {
       checkoutSessionId: session,
       status: 'paid',
       paymentId: 'pi_1',
+      subscriptionId: null,
     })
 
     expect((await post(buyer, 'checkout')).json()).toEqual({ error: 'deal_not_available' })

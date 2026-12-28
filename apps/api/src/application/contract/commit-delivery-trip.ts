@@ -142,7 +142,7 @@ function prepareDeliveryCommit<TTx>(
       target,
       await repository.hasWeekAfter(tx, target.week.opensAt),
       lines,
-      settled.position,
+      settled,
       deps.config,
       departAt,
     )
@@ -161,7 +161,7 @@ function prepareDeliveryCommit<TTx>(
       locked,
       await repository.hasWeekAfter(tx, target.week.opensAt),
       lines,
-      settled.position,
+      settled,
       deps.config,
       departAt,
     )

@@ -304,6 +304,11 @@ describe('apiRoutes', () => {
       'mining.startOperation',
       'mining.recallOperation',
       'journal.awaySummarySeen',
+      'shop.showDeal',
+      'shop.createCheckout',
+      'shop.createVipCheckout',
+      'shop.cancelVip',
+      'shop.stripeWebhook',
       'chat.postMessage',
     ])
     for (const { name, route } of routes) {

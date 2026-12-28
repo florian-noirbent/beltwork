@@ -11,28 +11,34 @@ const SESSION = {
   status: 'complete',
   payment_status: 'paid',
   payment_intent: 'pi_1',
+  subscription: null,
 }
 
 const ORDER = {
   purchaseId: 'purchase-1',
-  dealId: 'starter_pack',
+  productId: 'starter_pack',
+  billing: 'once',
   amountCents: 300,
   currency: 'usd',
   expiresAt: new Date('2026-03-11T18:35:00.500Z'),
-}
+} as const
 
 type SentRequest = { path: string; form: URLSearchParams; headers: Headers }
 
-/** Stripe's API, which answers every request with one session. */
-function stripeAnswering(session: Record<string, unknown>) {
+/** Stripe's API, which answers by path, and any other request with one session. */
+function stripeAnswering(
+  session: Record<string, unknown>,
+  byPath: Readonly<Record<string, Record<string, unknown>>> = {},
+) {
   const requests: SentRequest[] = []
   const httpClient = Stripe.createFetchHttpClient(((url: string | URL, init?: RequestInit) => {
+    const { pathname } = new URL(url)
     requests.push({
-      path: new URL(url).pathname,
+      path: pathname,
       form: new URLSearchParams(typeof init?.body === 'string' ? init.body : ''),
       headers: new Headers(init?.headers),
     })
-    return Promise.resolve(Response.json(session))
+    return Promise.resolve(Response.json(byPath[pathname] ?? session))
   }) as typeof fetch)
   const payments = new StripePayments({
     secretKey: 'sk_test_x',
@@ -82,6 +88,24 @@ describe('StripePayments', () => {
     })
   })
 
+  it('opens a monthly subscription that names its purchase', async () => {
+    const { payments, requests } = stripeAnswering({
+      ...SESSION,
+      client_secret: 'cs_1_secret',
+      data: [{ id: 'price_1', unit_amount: 300, currency: 'usd' }],
+    })
+
+    await payments.createCheckout({ ...ORDER, billing: 'monthly' })
+
+    expect(Object.fromEntries(requests.at(-1)?.form ?? [])).toMatchObject({
+      mode: 'subscription',
+      ui_mode: 'embedded_page',
+      redirect_on_completion: 'never',
+      'managed_payments[enabled]': 'true',
+      'subscription_data[metadata][beltwork_purchase_id]': 'purchase-1',
+    })
+  })
+
   it.each([[[]], [[{ id: 'price_1', unit_amount: 400, currency: 'usd' }]]])(
     'sells nothing when the Stripe price is missing or differs: %j',
     async (data) => {
@@ -103,6 +127,7 @@ describe('StripePayments', () => {
       checkoutSessionId: 'cs_1',
       status,
       paymentId,
+      subscriptionId: null,
     })
   })
 
@@ -112,6 +137,7 @@ describe('StripePayments', () => {
       checkoutSessionId: 'cs_1',
       status: 'paid',
       paymentId: 'pi_1',
+      subscriptionId: null,
     }
     expect(readEvent('checkout.session.completed', SESSION)).toEqual(paid)
     expect(readEvent('checkout.session.async_payment_succeeded', SESSION)).toEqual(paid)
@@ -126,6 +152,23 @@ describe('StripePayments', () => {
     expect(readEvent('customer.created', {})).toBeNull()
   })
 
+  it('reads the events of a subscription as a reason to read it again', () => {
+    const changed = { kind: 'subscription', subscriptionId: 'sub_1' }
+    const invoice = { parent: { subscription_details: { subscription: 'sub_1' } } }
+    expect(readEvent('customer.subscription.updated', { id: 'sub_1' })).toEqual(changed)
+    expect(readEvent('customer.subscription.deleted', { id: 'sub_1' })).toEqual(changed)
+    expect(readEvent('invoice.paid', invoice)).toEqual(changed)
+    expect(readEvent('invoice.payment_failed', invoice)).toEqual(changed)
+    expect(readEvent('invoice.paid', { parent: null })).toBeNull()
+    expect(readEvent('checkout.session.completed', { ...SESSION, subscription: 'sub_1' })).toEqual({
+      kind: 'checkout',
+      checkoutSessionId: 'cs_1',
+      status: 'paid',
+      paymentId: 'pi_1',
+      subscriptionId: 'sub_1',
+    })
+  })
+
   it('refuses an event with another signature or a changed body', () => {
     const { payments } = stripeAnswering(SESSION)
     const { body, signature } = signedEvent('checkout.session.completed', SESSION)
@@ -133,6 +176,71 @@ describe('StripePayments', () => {
     expect(() => payments.readEvent(Buffer.concat([body, Buffer.from(' ')]), signature)).toThrow(
       InvalidPaymentEventError,
     )
+  })
+})
+
+describe('a subscription of StripePayments', () => {
+  const PERIOD_END = Date.UTC(2027, 0, 11)
+
+  function subscriptionOf(
+    changes: Record<string, unknown>,
+    options: { isPaid?: boolean; isRefunded?: boolean } = {},
+  ) {
+    const { isPaid = true, isRefunded = false } = options
+    return stripeAnswering(SESSION, {
+      '/v1/subscriptions/sub_1': {
+        id: 'sub_1',
+        status: 'active',
+        cancel_at_period_end: false,
+        cancel_at: null,
+        customer: 'cus_1',
+        metadata: { beltwork_purchase_id: 'purchase-1' },
+        ...changes,
+      },
+      '/v1/invoices': {
+        data: isPaid
+          ? [{ id: 'in_1', lines: { data: [{ period: { end: PERIOD_END / 1000 } }] } }]
+          : [],
+      },
+      '/v1/invoice_payments': {
+        data: [
+          { payment: { payment_intent: { id: 'pi_1', latest_charge: { refunded: isRefunded } } } },
+        ],
+      },
+    }).payments
+  }
+
+  it('is paid until the end of its last paid invoice', async () => {
+    expect(await subscriptionOf({}).readSubscription('sub_1')).toEqual({
+      subscriptionId: 'sub_1',
+      purchaseId: 'purchase-1',
+      customerId: 'cus_1',
+      status: 'active',
+      paidUntil: new Date(PERIOD_END),
+      paymentId: 'pi_1',
+    })
+  })
+
+  it('has no paid time without a paid invoice or after its refund', async () => {
+    expect(await subscriptionOf({}, { isPaid: false }).readSubscription('sub_1')).toMatchObject({
+      paidUntil: null,
+      paymentId: null,
+    })
+    expect(await subscriptionOf({}, { isRefunded: true }).readSubscription('sub_1')).toMatchObject({
+      paidUntil: null,
+      paymentId: 'pi_1',
+    })
+  })
+
+  it.each([
+    [{ cancel_at_period_end: true }, 'cancelled'],
+    [{ cancel_at: PERIOD_END / 1000 }, 'cancelled'],
+    [{ status: 'past_due' }, 'past_due'],
+    [{ status: 'unpaid' }, 'past_due'],
+    [{ status: 'canceled' }, 'ended'],
+    [{ status: 'incomplete_expired' }, 'ended'],
+  ])('reads the status of %j', async (changes, status) => {
+    expect(await subscriptionOf(changes).readSubscription('sub_1')).toMatchObject({ status })
   })
 })
 
