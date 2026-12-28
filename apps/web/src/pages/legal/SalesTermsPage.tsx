@@ -1,5 +1,168 @@
-import { SitePage } from '../../components/site/SitePage'
+import { Link } from 'react-router-dom'
+import { PublisherDetails, PublisherValue } from '../../components/site/PublisherDetails'
+import { SitePage, SiteSection } from '../../components/site/SitePage'
+import {
+  CONTACT_PATH,
+  LEGAL_NOTICE_PATH,
+  PRIVACY_PATH,
+  WITHDRAWAL_PATH,
+} from '../../features/site/sitePaths'
+import { ConformityNotice } from './ConformityNotice'
+import { LEGAL_UPDATED_ON } from './legalDates'
+
+/** The buyer's customer terms of Link, the reseller of Stripe Managed Payments (ADR-0016). */
+const LINK_TERMS_URL = 'https://link.com/terms'
+const LINK_REFUNDS_URL = 'https://support.link.com/questions/sold-through-link-refunds'
 
 export function SalesTermsPage() {
-  return <SitePage title="Terms of sale">{null}</SitePage>
+  return (
+    <SitePage
+      title="Terms of sale"
+      updatedOn={LEGAL_UPDATED_ON}
+      intro="What you can buy in Beltwork, how you pay, and how you get your money back."
+    >
+      <SiteSection title="In short">
+        <ul>
+          <li>The game is free. The store is optional.</li>
+          <li>You can withdraw from any purchase within 14 days and get all your money back.</li>
+          <li>VIP renews every month until you cancel. You can cancel in the store at any time.</li>
+        </ul>
+      </SiteSection>
+
+      <SiteSection title="Who sells">
+        <PublisherDetails
+          rows={[
+            { label: 'Seller', field: 'name' },
+            { label: 'Address', field: 'address' },
+            { label: 'Email', field: 'email' },
+            { label: 'Phone', field: 'phone' },
+            { label: 'Company number', field: 'registration' },
+          ]}
+        />
+        <p>
+          The payment is handled by Link, a company of the Stripe group, as the reseller. The
+          payment form says "Sold through Link", Link sends you the receipt, and the charge on your
+          statement starts with LINK.COM. <a href={LINK_TERMS_URL}>Link's terms</a> apply to the
+          payment.
+        </p>
+      </SiteSection>
+
+      <SiteSection title="What we sell">
+        <h3>Starter pack</h3>
+        <p>
+          One payment for credits and resources, added to your station. You can buy it once, during
+          the time shown with the offer. The store lists exactly what is in it before you pay.
+        </p>
+        <h3>VIP</h3>
+        <p>
+          A subscription that lets you queue buildings and mining trips, and makes construction and
+          ships faster while it runs. The store lists what it gives before you pay.
+        </p>
+        <p>
+          Both work only in Beltwork, in a current web browser with an internet connection, and need
+          a saved account.
+        </p>
+      </SiteSection>
+
+      <SiteSection title="Price and payment">
+        <p>
+          The store shows the full price in US dollars, taxes included. Your bank may add a fee if
+          your card uses another currency. If you are under 18, ask a parent before you buy.
+        </p>
+      </SiteSection>
+
+      <SiteSection title="Delivery">
+        <p>
+          When you pay, you ask us to deliver right away. Your purchase reaches your station within
+          a few minutes. If it doesn't, <Link to={`${CONTACT_PATH}?topic=purchase`}>tell us</Link>,
+          and we deliver it or refund you.
+        </p>
+      </SiteSection>
+
+      <SiteSection title="How VIP renews, and how to cancel" id="cancel">
+        <p>
+          VIP has no minimum time. It is paid for one month at a time, and renews at the same price
+          until you cancel. To cancel, open the store in the game, press "Cancel renewal" and
+          confirm. You keep VIP until the end of the month you paid for, and you are not charged
+          again. The store then shows the date it ends.
+        </p>
+        <p>
+          If the price goes up, we tell you at least 30 days before, and you can cancel before it
+          applies. If you delete your account, VIP ends at once.
+        </p>
+      </SiteSection>
+
+      <SiteSection title="Your right to withdraw" id="withdrawal">
+        <p>
+          You have 14 days from the day of your purchase to change your mind, without giving a
+          reason. For VIP, the days count from the day you subscribed.
+        </p>
+        <p>
+          Use the page <Link to={WITHDRAWAL_PATH}>Withdraw from a purchase</Link>, or tell us in any
+          other clear way, for example through the <Link to={CONTACT_PATH}>contact page</Link> or
+          with the form below. You can use the page at any time during the 14 days, and we confirm
+          by email that we got your message.
+        </p>
+        <p>
+          We refund everything you paid for that purchase, also if you already used it, within 14
+          days of your message, to the payment method you used, and at no cost to you. VIP ends when
+          it is refunded.
+        </p>
+        <h3>Model withdrawal form</h3>
+        <p>You can copy this text. You don't have to use it.</p>
+        <blockquote className="my-4 border-l-2 border-slate-400/40 pl-5 text-slate-300">
+          <p>
+            To <PublisherValue field="name" />, <PublisherValue field="address" />,{' '}
+            <PublisherValue field="email" />:
+          </p>
+          <p>
+            I hereby give notice that I withdraw from my contract for the following purchase:
+            (starter pack or VIP subscription)
+          </p>
+          <p>Ordered on: (date)</p>
+          <p>Name:</p>
+          <p>Address:</p>
+          <p>Date:</p>
+        </blockquote>
+      </SiteSection>
+
+      <SiteSection title="Other refunds" id="refunds">
+        <p>
+          After 14 days, a purchase is not refunded just because you changed your mind. If something
+          went wrong, <Link to={`${CONTACT_PATH}?topic=purchase`}>write to us</Link>: you may still
+          have a right to a refund, for example under the guarantee below. You can also ask Link,
+          which explains <a href={LINK_REFUNDS_URL}>how its refunds work</a>.
+        </p>
+      </SiteSection>
+
+      <SiteSection title="Legal guarantee" id="guarantee">
+        <p>
+          What you buy must work as described. If it doesn't, you can ask us to fix it for free, and
+          if we can't, to lower the price or refund you. For the starter pack this lasts two years
+          from delivery, and for VIP as long as the subscription runs. French law asks us to show
+          its exact words:
+        </p>
+        <ConformityNotice />
+      </SiteSection>
+
+      <SiteSection title="If we disagree">
+        <p>
+          <Link to={`${CONTACT_PATH}?topic=purchase`}>Write to us</Link> first, so that we can sort
+          it out. If we can't, consumers can ask our mediator for help, for free:{' '}
+          <PublisherValue field="mediator" />.
+        </p>
+        <p>
+          French law applies. If you live elsewhere, you also keep the protection that the law of
+          your country gives consumers, and you can go to its courts.
+        </p>
+      </SiteSection>
+
+      <SiteSection title="More">
+        <p>
+          The <Link to={PRIVACY_PATH}>privacy policy</Link> says what we keep about a purchase, and
+          the <Link to={LEGAL_NOTICE_PATH}>legal notice</Link> who we are.
+        </p>
+      </SiteSection>
+    </SitePage>
+  )
 }
