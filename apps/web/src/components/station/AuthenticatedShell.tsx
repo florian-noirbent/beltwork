@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { CatalogProvider } from '../../features/catalog/CatalogProvider'
 import { JournalNotificationsProvider } from '../../features/journal/JournalNotificationsProvider'
@@ -6,24 +7,42 @@ import { MarketCacheProvider } from '../../features/market/MarketCacheProvider'
 import { StationProvider } from '../../features/station/StationProvider'
 import { WalletProvider } from '../../features/wallet/WalletProvider'
 import { AwaySummaryDialog } from './AwaySummaryDialog'
-import { StationLayout } from './StationLayout'
+import { ShellStoragePanel } from '../../pages/station/panels/ShellStoragePanel'
+import { StationLayout, type ShellPanelName } from './StationLayout'
 
 /**
  * The layout route of every authenticated page: the providers, the station layout and the outlet.
  * It is a chunk of its own, so the login page does not download it.
  */
 export function AuthenticatedShell() {
-  const { pathname } = useLocation()
+  const { pathname, key: locationKey } = useLocation()
+  // Tied to the location, so any navigation closes it, such as a link of the menu or of the panel.
+  const [shellPanel, setShellPanel] = useState<{
+    name: ShellPanelName
+    locationKey: string
+  } | null>(null)
+  const [panelContainer, setPanelContainer] = useState<HTMLDivElement | null>(null)
+  const openPanel = shellPanel?.locationKey === locationKey ? shellPanel.name : null
 
   return (
     <LiveUpdatesProvider>
       <StationProvider>
         <WalletProvider>
           <JournalNotificationsProvider>
-            <StationLayout>
+            <StationLayout
+              openPanel={openPanel}
+              panelContainerRef={setPanelContainer}
+              onOpenPanel={(name) => setShellPanel(name === null ? null : { name, locationKey })}
+            >
               <CatalogProvider>
                 <MarketCacheProvider>
                   <AwaySummaryDialog />
+                  <ShellStoragePanel
+                    key={locationKey}
+                    container={panelContainer}
+                    isOpen={openPanel === 'storage'}
+                    onClose={() => setShellPanel(null)}
+                  />
                   {/* Keyed by the page (the first segment of the path), so a new page fades in while
                     moves inside one page, such as between station slots, keep it mounted. */}
                   <div

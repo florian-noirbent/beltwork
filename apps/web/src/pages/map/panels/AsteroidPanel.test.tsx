@@ -41,6 +41,23 @@ describe('AsteroidPanel', () => {
     expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
   })
 
+  it('puts the actions above the information on the asteroid', () => {
+    render(
+      <StationContext.Provider value={buildState()}>
+        <CatalogTestProvider>
+          <AsteroidPanel
+            asteroid={{ id: 'ast-1', x: 10, y: 20, isScanned: false, inScanRange: true }}
+            context={buildMapPanelContext()}
+          />
+        </CatalogTestProvider>
+      </StationContext.Provider>,
+    )
+
+    const actions = screen.getByRole('group', { name: 'Actions' })
+    const information = screen.getByText('Unknown Asteroid')
+    expect(actions.compareDocumentPosition(information)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
   it('shows failure when scan request fails', async () => {
     const state = buildState()
     scanAsteroidMock.mockRejectedValueOnce(new Error('boom'))
@@ -408,6 +425,19 @@ describe('AsteroidPanel', () => {
     function tripSection() {
       return within(screen.getByText('Trip of a rig sent now').parentElement!)
     }
+
+    it('shows the units left of each resource at the last scan, richest first', () => {
+      renderTrip(rich)
+
+      const left = within(screen.getByRole('region', { name: 'Resources left' }))
+      expect(left.getByText('5,000')).toBeInTheDocument()
+      expect(left.getByText(/^At your last scan:/)).toBeInTheDocument()
+      expect(left.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'Metals3,50070%',
+        'Conductors1,00020%',
+        'Water Ice50010%',
+      ])
+    })
 
     it('previews the haul per resource and the time of each part of the trip', () => {
       renderTrip(rich)
