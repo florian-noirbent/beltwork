@@ -469,7 +469,7 @@ materials have a use ("Review of the balancing pass", finding R1).
   station away from the edge of the world has about 9 asteroids within 1200 units on average
   (200 times the share of the world's area that the disk covers, less the 250 units around the
   station where no asteroid spawns), and the station scan guarantee (`map.json`
-  `asteroid_spawn_rules.station_scan_guarantee`) keeps at least one there.
+  `asteroid_spawn_rules.station_scan_guarantee`) keeps at least five there.
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 Intent of the values (`P7-12`). The five templates stay, with their weights, compositions and
@@ -1220,7 +1220,7 @@ These are questions the pass may not decide. Each states what the pass would do 
    scanner from its kit. Later, a station in a quiet world that has emptied its range gets no new
    asteroid there, because a new one appears only when another is emptied, anywhere on the map.
    The larger deposits of this pass delay that by weeks and do not prevent it (the deposits are
-   small again since 2026-12-28). One guaranteed
+   small again since 2026-12-28, and the guarantee is 5). One guaranteed
    asteroid of a random template keeps every station playable and leaves the scanner its purpose,
    which is choice. The value stays off in this pass because the question is the owner's. The owner turned
    it on on 2026-12-22.
@@ -1724,10 +1724,10 @@ stations at random docks and scanner levels that launch every rig four times a d
 A belt with 50 or 100 active stations keeps up, so `target_non_depleted_asteroids` stays at 200: 400
 or 600 change the load by at most a point. A belt with few active stations does not: a station
 empties its own scan range, and the replacements land anywhere on the map, so it is left with the
-asteroids of the station scan guarantee, one with `min_asteroids` 1. Alone on the map and in the same
-play, a station finds no asteroid for about 10 percent of its launches at level 3, 40 percent at
-level 5 and 80 percent at level 10 (0 percent before). With `min_asteroids` 5, one for each rig of
-docks at level 10, it always finds one.
+asteroids of the station scan guarantee. With `min_asteroids` 1, the value until then, a station
+alone on the map in the same play finds no asteroid for about 10 percent of its launches at level 3, 40 percent at
+level 5 and 80 percent at level 10 (0 percent before). The owner therefore raised `min_asteroids` to 5 the same day, one for
+each rig of docks at level 10: the station then always finds one.
 
 What changes is the load: only `icy_rare` fills a rig of
 docks at level 10, and docks above level 6 (650 units) carry more only from `metal_rich` and
