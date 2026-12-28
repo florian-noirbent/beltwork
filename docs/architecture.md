@@ -90,9 +90,10 @@ an optional service more, `bots` (the API image again), behind the Compose profi
 
 ### 3.1 Authenticated Shell and Routes
 
-Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + `WalletProvider` + journal notification provider). The shell header shows the player's credits and credits in transit (`P7-05`), and its sidebar the objectives of the guided first session (`P8-01`, section 4.20). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
+Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + `WalletProvider` + journal notification provider + `ShopProvider`). The shell header shows the player's credits and credits in transit (`P7-05`), and its sidebar the objectives of the guided first session (`P8-01`, section 4.20). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
 
 - `/station`: station canvas home
+- `/store`: VIP subscription and deals, paid in the game with Stripe's embedded form
 - `/journal`: player journal history
 - `/map`: map canvas
 - `/market`: hub market and trip builder (`?hub=<id>` opens one hub, `?sell=<resourceId>` opens a
@@ -1009,7 +1010,7 @@ unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
   changes an image changes its address. `index.html` and any other file are `no-cache`, so the
   browser revalidates them. Bundles and copied files are told apart by path: Vite writes bundles directly under `assets/`, and `public/` files
   stay in subfolders of `assets/` (see the comment in `nginx.conf`).
-- Configuration: Vite compiles `VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID` into the bundle, so they
+- Configuration: Vite compiles `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID` and `VITE_STRIPE_PUBLISHABLE_KEY` into the bundle, so they
   are build arguments of the image (Compose passes them from the shell or the root `.env`), not
   run-time variables. Changing the API URL means rebuilding the web image. An empty
   `VITE_API_URL` makes the app call the API on its own origin (`src/api/apiUrl.ts`): the release
@@ -1018,16 +1019,18 @@ unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
   includes, because an `add_header` in a location replaces those of the server block):
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy` that turns off the
-  camera, microphone, geolocation and payment, and a `Content-Security-Policy` header of
+  camera, microphone and geolocation and leaves payment requests to the page and Stripe's frames
+  (Apple Pay and Google Pay), and a `Content-Security-Policy` header of
   `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`.
 - Content-Security-Policy of the build (roadmap item P8-07, [`docs/security.md`](security.md)):
   the Vite plugin of `apps/web/build/contentSecurityPolicy.ts` writes a
   `<meta http-equiv="Content-Security-Policy">` as the first element of the `<head>` of
   `index.html`, on `vite build` only. It is derived from the same `VITE_*` values the bundle is
   compiled with: scripts, styles, images, fonts and connections from the page's own origin, plus
-  the origin of `VITE_API_URL` when it is another one, and the sources of Google Identity Services
-  only when `VITE_GOOGLE_CLIENT_ID` is set; no inline script or style, no worker, and no frame
-  but Google's. A browser enforces both policies, the header's and the build's. `frame-ancestors`
+  the origin of `VITE_API_URL` when it is another one, the sources of Google Identity Services
+  only when `VITE_GOOGLE_CLIENT_ID` is set, and those of Stripe only when
+  `VITE_STRIPE_PUBLISHABLE_KEY` is; no inline script or style, no worker, and no frame
+  but theirs. A browser enforces both policies, the header's and the build's. `frame-ancestors`
   stays in the header, because browsers ignore it in a `<meta>` element.
 
 ### 4.10 Time and Deferred Events

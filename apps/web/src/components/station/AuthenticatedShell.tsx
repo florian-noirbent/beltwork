@@ -4,8 +4,13 @@ import { CatalogProvider } from '../../features/catalog/CatalogProvider'
 import { JournalNotificationsProvider } from '../../features/journal/JournalNotificationsProvider'
 import { LiveUpdatesProvider } from '../../features/liveUpdates/LiveUpdatesProvider'
 import { MarketCacheProvider } from '../../features/market/MarketCacheProvider'
+import { ShopProvider } from '../../features/shop/ShopProvider'
 import { StationProvider } from '../../features/station/StationProvider'
 import { WalletProvider } from '../../features/wallet/WalletProvider'
+import { PopupQueueProvider } from '../popup/PopupQueueProvider'
+import { DealPopup } from '../shop/DealPopup'
+import { PaymentPopup } from '../shop/PaymentPopup'
+import { SaveAccountPopup } from '../shop/SaveAccountPopup'
 import { AwaySummaryDialog } from './AwaySummaryDialog'
 import { ShellStoragePanel } from '../../pages/station/panels/ShellStoragePanel'
 import { StationLayout, type ShellPanelName } from './StationLayout'
@@ -29,31 +34,40 @@ export function AuthenticatedShell() {
       <StationProvider>
         <WalletProvider>
           <JournalNotificationsProvider>
-            <StationLayout
-              openPanel={openPanel}
-              panelContainerRef={setPanelContainer}
-              onOpenPanel={(name) => setShellPanel(name === null ? null : { name, locationKey })}
-            >
-              <CatalogProvider>
-                <MarketCacheProvider>
-                  <AwaySummaryDialog />
-                  <ShellStoragePanel
-                    key={locationKey}
-                    container={panelContainer}
-                    isOpen={openPanel === 'storage'}
-                    onClose={() => setShellPanel(null)}
-                  />
-                  {/* Keyed by the page (the first segment of the path), so a new page fades in while
+            <ShopProvider>
+              <PopupQueueProvider>
+                <StationLayout
+                  openPanel={openPanel}
+                  panelContainerRef={setPanelContainer}
+                  onOpenPanel={(name) =>
+                    setShellPanel(name === null ? null : { name, locationKey })
+                  }
+                >
+                  <CatalogProvider>
+                    <MarketCacheProvider>
+                      <AwaySummaryDialog />
+                      <SaveAccountPopup />
+                      <DealPopup />
+                      <PaymentPopup />
+                      <ShellStoragePanel
+                        key={locationKey}
+                        container={panelContainer}
+                        isOpen={openPanel === 'storage'}
+                        onClose={() => setShellPanel(null)}
+                      />
+                      {/* Keyed by the page (the first segment of the path), so a new page fades in while
                     moves inside one page, such as between station slots, keep it mounted. */}
-                  <div
-                    key={pathname.split('/')[1]}
-                    className="min-w-0 min-h-0 flex-1 flex flex-col animate-fade-in"
-                  >
-                    <Outlet />
-                  </div>
-                </MarketCacheProvider>
-              </CatalogProvider>
-            </StationLayout>
+                      <div
+                        key={pathname.split('/')[1]}
+                        className="min-w-0 min-h-0 flex-1 flex flex-col animate-fade-in"
+                      >
+                        <Outlet />
+                      </div>
+                    </MarketCacheProvider>
+                  </CatalogProvider>
+                </StationLayout>
+              </PopupQueueProvider>
+            </ShopProvider>
           </JournalNotificationsProvider>
         </WalletProvider>
       </StationProvider>

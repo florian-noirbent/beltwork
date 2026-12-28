@@ -9,6 +9,8 @@ import {
 } from '../../features/journal/journalBannerPresentation'
 import { journalEventTypeLabel } from '../../features/journal/journalEventTypes'
 import { useJournalNotifications } from '../../features/journal/useJournalNotifications'
+import { isStoreShown, STORE_PATH } from '../../features/shop/shopModels'
+import { useShop } from '../../features/shop/useShop'
 import { useStation } from '../../features/station/useStation'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { stationSecondaryButtonClassName } from '../styles'
@@ -18,6 +20,7 @@ import { UiIcon, type UiIconName } from '../icons/UiIcon'
 import { WorldChat } from '../chat/WorldChat'
 import { SidePanel } from '../SidePanel'
 import { WalletLedger } from '../wallet/WalletLedger'
+import { StoreLink } from '../shop/StoreLink'
 import { FirstSessionObjectives } from './FirstSessionObjectives'
 import { StationStatusBar } from './StationStatusBar'
 import { WalletBalance } from './WalletBalance'
@@ -60,6 +63,8 @@ export function StationLayout({
   const { playerStation, stationStatus } = useStation()
   const { notifications, dismissNotification } = useJournalNotifications()
   const showsContracts = useContractsUnlocked()
+  const { shop } = useShop()
+  const showsStore = isStoreShown(shop)
   const closeSidebar = () => setIsSidebarOpen(false)
   // From `lg` up the menu is always shown, and the button that opens the drawer is hidden.
   const drawerFocusProps = useDialogFocus<HTMLElement>({
@@ -162,7 +167,8 @@ export function StationLayout({
           <FirstSessionObjectives />
         </div>
 
-        <div className="shrink-0 border-t border-slate-300/10 p-3">
+        <div className="grid shrink-0 gap-2 border-t border-slate-300/10 p-3">
+          {showsStore ? <StoreLink onClick={closeSidebar} /> : null}
           <Link
             to="/account"
             onClick={closeSidebar}
@@ -250,6 +256,15 @@ export function StationLayout({
           <span className="min-[35rem]:max-md:sr-only">Menu</span>
         </button>
         <WalletBalance onOpenLedger={() => onOpenPanel('ledger')} />
+        {showsStore ? (
+          <Link
+            to={STORE_PATH}
+            className={`${stationSecondaryButtonClassName} flex items-center gap-2 lg:hidden`}
+          >
+            <UiIcon name="store" className="size-4 text-amber-300" />
+            Store
+          </Link>
+        ) : null}
         <StationStatusBar status={stationStatus} onOpenStorage={() => onOpenPanel('storage')} />
       </header>
 

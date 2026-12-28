@@ -1548,7 +1548,8 @@ Contracts: `apiRoutes.objective` (`packages/contracts/src/objectives.ts`).
 | `GET`  | `/v1/objectives` | `listObjectives` | The objectives of the guided first session, with the caller's progress. | none          | `objectivesResponseSchema` | `401 unauthorized` |
 
 The response holds `objectives`: every objective of `gameconfig/objectives.json`, in the order of
-the file (roadmap item `P8-01`), each with its `id`, `title` and `hint` from the config, and
+the file (roadmap item `P8-01`), each with its `id`, `title` and `hint` from the config,
+`blueprint_id`, the blueprint that the goal asks to produce (`null` for another kind of goal), and
 `completed_at`, the instant of the earliest entry of the caller's journal that completes it, or
 `null` while there is none. The goal of each objective names the journal event types and the
 metadata of the entry (`gameconfig/README.md`, `objectives.json`), so an objective done out of the
