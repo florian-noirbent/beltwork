@@ -7,7 +7,7 @@ import { EmptyState } from '../../components/feedback/StateMessages'
 type CommodityTableProps = {
   commodities: readonly MarketCommodity[]
   chartResourceId: string | null
-  onShowChart: (resourceId: string) => void
+  onSelectChart: (resourceId: string) => void
   /** `null` when a line cannot be added. */
   onAddLine: ((resourceId: string, side: 'sale' | 'purchase') => void) | null
   /** A trip trades a commodity at most once. */
@@ -22,11 +22,14 @@ const smallButtonClassName =
 /**
  * The price range is the most the hub can ever reach: the bid at `max_stock` and the ask at a stock
  * of zero.
+ *
+ * A click anywhere on a row but its actions selects the commodity for the chart. The name is a
+ * button, so that the keyboard and screen readers can do it too: its click bubbles to the row.
  */
 export function CommodityTable({
   commodities,
   chartResourceId,
-  onShowChart,
+  onSelectChart,
   onAddLine,
   linedResourceIds,
 }: CommodityTableProps) {
@@ -64,17 +67,22 @@ export function CommodityTable({
               <tr
                 key={commodity.resourceId}
                 aria-label={name}
-                className={`border-t border-slate-400/12 transition-colors duration-150 ${commodity.resourceId === chartResourceId ? 'bg-sky-500/10' : 'hover:bg-slate-700/25'}`}
+                onClick={() => onSelectChart(commodity.resourceId)}
+                className={`cursor-pointer border-t border-slate-400/12 transition-colors duration-150 ${commodity.resourceId === chartResourceId ? 'bg-sky-500/10' : 'hover:bg-slate-700/25'}`}
               >
                 <th scope="row" className={`${cellClassName} text-left font-normal`}>
-                  <span className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={commodity.resourceId === chartResourceId}
+                    className="flex items-center gap-2 text-left"
+                  >
                     <img
                       src={resources.iconPath(commodity.resourceId)}
                       alt=""
                       className="bw-icon-tile h-6 w-6"
                     />
                     {name}
-                  </span>
+                  </button>
                 </th>
                 <td className={cellClassName}>
                   {commodity.bidPriceCredits === null
@@ -103,17 +111,11 @@ export function CommodityTable({
                 >
                   {formatPriceChange(change)}
                 </td>
-                <td className={`${cellClassName} whitespace-nowrap`}>
+                <td
+                  className={`${cellClassName} cursor-default whitespace-nowrap`}
+                  onClick={(event) => event.stopPropagation()}
+                >
                   <span className="flex gap-1">
-                    <button
-                      aria-label={`Chart of ${name}`}
-                      type="button"
-                      className={smallButtonClassName}
-                      aria-pressed={commodity.resourceId === chartResourceId}
-                      onClick={() => onShowChart(commodity.resourceId)}
-                    >
-                      Chart
-                    </button>
                     {onAddLine === null ? null : (
                       <>
                         <button

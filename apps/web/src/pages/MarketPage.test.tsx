@@ -326,6 +326,52 @@ describe('MarketPage', () => {
     expect(water).toHaveTextContent('1,000 / 1,000')
   })
 
+  it('shows the price chart of the row the player selects, but not from its actions', async () => {
+    const scrollIntoView = vi.fn()
+    // jsdom has none.
+    HTMLElement.prototype.scrollIntoView = scrollIntoView
+    stubMarketApi({
+      listHubs: () =>
+        routeResponse(
+          apiRoutes.hub.listHubs,
+          200,
+          buildHubsResponse({
+            hubs: [
+              buildHub({
+                commodities: [
+                  buildPricedHubCommodity('water', 5_000),
+                  buildPricedHubCommodity('metals', 5_000),
+                ],
+              }),
+            ],
+          }),
+        ),
+    })
+    renderMarket()
+    const market = await findHubMarket('Ares Freight Depot')
+    const water = within(market).getByRole('button', { name: 'Water Ice' })
+    const metals = within(market).getByRole('button', { name: 'Metals' })
+    expect(within(market).getByRole('region', { name: 'Price chart of Water Ice' })).toBeVisible()
+    expect(water).toHaveAttribute('aria-pressed', 'true')
+
+    // A click on any cell of the row.
+    fireEvent.click(
+      within(within(market).getByRole('row', { name: 'Metals' })).getAllByRole('cell')[0],
+    )
+    expect(within(market).getByRole('region', { name: 'Price chart of Metals' })).toBeVisible()
+    // The chart can be off screen.
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(metals).toHaveAttribute('aria-pressed', 'true')
+    expect(water).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(within(market).getByRole('button', { name: 'Sell Water Ice' }))
+    expect(within(market).getByRole('region', { name: 'Price chart of Metals' })).toBeVisible()
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(water)
+    expect(within(market).getByRole('region', { name: 'Price chart of Water Ice' })).toBeVisible()
+  })
+
   it('marks a commodity whose stock is full as not bought and one whose stock is empty as not sold', async () => {
     stubMarketApi({
       listHubs: () =>

@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useState } from 'react'
+import { useMemo, useReducer, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import type { MarketHub, MarketTradeDock, MarketTrip } from '../../features/market/marketModels'
 import {
@@ -72,6 +72,16 @@ export function HubMarket({
   const [chartChoice, setChartChoice] = useState<string | null>(null)
   const chartCommodity =
     hub.commodities.find((commodity) => commodity.resourceId === chartChoice) ?? hub.commodities[0]
+  const chartRef = useRef<HTMLDivElement | null>(null)
+  /** The chart is below the table, often off screen, so the page scrolls just enough to show it. */
+  function selectChart(resourceId: string) {
+    setChartChoice(resourceId)
+    const reducesMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    chartRef.current?.scrollIntoView?.({
+      block: 'nearest',
+      behavior: reducesMotion ? 'auto' : 'smooth',
+    })
+  }
   const heldUnits = useMemo(
     () => new Map(inventory.map((row) => [row.resourceKey, row.amount])),
     [inventory],
@@ -97,12 +107,12 @@ export function HubMarket({
         <h2 className={stationSectionTitleClassName}>{hub.name}</h2>
         <p className="text-xs text-slate-300">
           Prices are estimates per unit: they move only when someone trades at this hub, and a trip
-          fixes them when you confirm it.
+          fixes them when you confirm it. Select a commodity to see its price chart.
         </p>
         <CommodityTable
           commodities={hub.commodities}
           chartResourceId={chartCommodity?.resourceId ?? null}
-          onShowChart={setChartChoice}
+          onSelectChart={selectChart}
           onAddLine={
             canAddLines
               ? (resourceId, side) => dispatch({ type: 'addLine', resourceId, side })
@@ -111,13 +121,14 @@ export function HubMarket({
           linedResourceIds={linedResourceIds}
         />
         {chartCommodity === undefined ? null : (
-          <PriceChart
-            hubId={hub.id}
-            commodities={hub.commodities}
-            onSelectResource={setChartChoice}
-            resourceId={chartCommodity.resourceId}
-            spotPriceCredits={chartCommodity.spotPriceCredits}
-          />
+          // The margin keeps the bottom of the chart clear of the chat bar when it scrolls into view.
+          <div ref={chartRef} className="min-w-0 scroll-mb-14">
+            <PriceChart
+              hubId={hub.id}
+              resourceId={chartCommodity.resourceId}
+              spotPriceCredits={chartCommodity.spotPriceCredits}
+            />
+          </div>
         )}
       </section>
       <section aria-label="Trip" className={stationSectionWrapperClassName}>
