@@ -127,6 +127,35 @@ describe.runIf(runDbTests)('the store', () => {
     })
   })
 
+  it('keeps the checkout of a request while the provider refuses a second one for it', async () => {
+    const buyer = await startBuyer()
+    const { payments } = buyer
+    const createCheckout = payments.createCheckout.bind(payments)
+    let refuseSecond = () => {}
+    const secondAsked = new Promise<void>((resolve) => {
+      refuseSecond = resolve
+    })
+    let calls = 0
+    payments.createCheckout = async (order) => {
+      calls += 1
+      if (calls > 1) {
+        refuseSecond()
+        throw new Error('the same request is still running')
+      }
+      await secondAsked
+      return createCheckout(order)
+    }
+
+    await Promise.all([post(buyer, 'checkout'), post(buyer, 'checkout')])
+
+    const [purchase, ...others] = await readPurchases()
+    expect(others).toEqual([])
+    expect(purchase.status).toBe('open')
+    expect((await post(buyer, 'checkout')).json<ShopCheckoutResponse>().client_secret).toBe(
+      purchase.checkoutClientSecret,
+    )
+  })
+
   it('gives the contents once, when the payment is confirmed', async () => {
     const buyer = await startBuyer()
     const before = await readAssets(buyer)

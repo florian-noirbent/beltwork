@@ -1,6 +1,6 @@
 import type { ShopCheckoutResponse } from '@beltwork/contracts'
 import { and, eq, isNull } from 'drizzle-orm'
-import type { CheckoutOrder, OpenedCheckout } from '../application/ports/payments.js'
+import type { CheckoutOrder } from '../application/ports/payments.js'
 import type { Tx } from '../db/client.js'
 import { players, purchases } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
@@ -48,11 +48,24 @@ export async function openCheckout(
   request: CheckoutRequest,
 ): Promise<ShopCheckoutResponse> {
   await closeStaleCheckout(services, request.playerId, request.product.productId)
-  const purchase = await openPurchase(services, request)
+  const { purchase, isNew } = await openPurchase(services, request)
   if (purchase.checkoutClientSecret !== null) {
     return { client_secret: purchase.checkoutClientSecret }
   }
-  return openForm(services, purchase, request.billing)
+  try {
+    return await openForm(services, purchase, request.billing)
+  } catch (error) {
+    if (isNew) {
+      await failCheckout(services, purchase.id)
+      throw error
+    }
+    // The request that made the purchase is opening the same form, and may have it by now.
+    const clientSecret = await readClientSecret(services, purchase.id)
+    if (clientSecret === null) {
+      throw error
+    }
+    return { client_secret: clientSecret }
+  }
 }
 
 function isOpenPurchase(playerId: string, productId: string) {
@@ -97,7 +110,10 @@ async function closeStaleCheckout(
 }
 
 /** The unfinished purchase of the product, or a new one. */
-async function openPurchase(services: AppServices, request: CheckoutRequest): Promise<Purchase> {
+async function openPurchase(
+  services: AppServices,
+  request: CheckoutRequest,
+): Promise<{ purchase: Purchase; isNew: boolean }> {
   const { playerId, product, assertSellable } = request
   return services.stationTransactions.run(async (tx) => {
     const stationId = await services.stationRepository.findStationIdOfPlayer(tx, playerId)
@@ -110,7 +126,7 @@ async function openPurchase(services: AppServices, request: CheckoutRequest): Pr
       .from(purchases)
       .where(isOpenPurchase(playerId, product.productId))
     if (open !== undefined) {
-      return open
+      return { purchase: open, isNew: false }
     }
 
     const createdAt = services.clock.now()
@@ -126,7 +142,7 @@ async function openPurchase(services: AppServices, request: CheckoutRequest): Pr
     if (created === undefined) {
       throw new Error('the purchase was not inserted')
     }
-    return created
+    return { purchase: created, isNew: true }
   })
 }
 
@@ -135,22 +151,16 @@ async function openForm(
   purchase: Purchase,
   billing: CheckoutOrder['billing'],
 ): Promise<ShopCheckoutResponse> {
-  let checkout: OpenedCheckout
-  try {
-    checkout = await askProvider(services, (payments) =>
-      payments.createCheckout({
-        purchaseId: purchase.id,
-        productId: purchase.productId,
-        billing,
-        amountCents: purchase.amountCents,
-        currency: purchase.currency,
-        expiresAt: purchase.expiresAt,
-      }),
-    )
-  } catch (error) {
-    await failCheckout(services, purchase.id)
-    throw error
-  }
+  const checkout = await askProvider(services, (payments) =>
+    payments.createCheckout({
+      purchaseId: purchase.id,
+      productId: purchase.productId,
+      billing,
+      amountCents: purchase.amountCents,
+      currency: purchase.currency,
+      expiresAt: purchase.expiresAt,
+    }),
+  )
   await services.db
     .update(purchases)
     .set({
@@ -159,6 +169,17 @@ async function openForm(
     })
     .where(eq(purchases.id, purchase.id))
   return { client_secret: checkout.clientSecret }
+}
+
+async function readClientSecret(
+  services: Pick<AppServices, 'db'>,
+  purchaseId: string,
+): Promise<string | null> {
+  const [purchase] = await services.db
+    .select({ clientSecret: purchases.checkoutClientSecret })
+    .from(purchases)
+    .where(eq(purchases.id, purchaseId))
+  return purchase?.clientSecret ?? null
 }
 
 /** Only without a form: another request for the same purchase may have got one meanwhile. */

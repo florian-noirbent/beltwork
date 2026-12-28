@@ -19,6 +19,8 @@ import {
 /** In the test rules, level `n` of every building costs `10 * 2 ^ (n - 1)` metals and takes `2 ^ (n - 1)` minutes. */
 const MINUTE = 60_000
 const AT = 1_000_000
+/** The first minute of a job that starts during VIP. */
+const VIP_MINUTE = MINUTE / rules.vip.buildSpeedMultiplier
 
 function building(
   buildingType: string,
@@ -110,7 +112,7 @@ describe('the construction queue', () => {
     ])
     expect(queued.inventory.get('metals')).toBe(1_000 - 10 - 40)
     expect(queued.buildings).toBe(vip.buildings)
-    expect(nextWakeAt(queued, rules)).toBe(AT + MINUTE)
+    expect(nextWakeAt({ ...queued, vipUntil: null }, rules)).toBe(AT + MINUTE)
 
     // The VIP time is over by then: a queued job still starts.
     const after = simulateStation(queued, AT, AT + 10 * MINUTE, rules)
@@ -153,7 +155,7 @@ describe('the construction queue', () => {
     const idle = { ...vip, buildings: [building('storage', 1, 1)] }
     const started = accepted(upgrade(idle, 'b-storage', true))
     expect(started.waitingBuilds).toEqual([])
-    expect(started.buildings[0]?.upgrade).toEqual({ startedAt: AT, finishAt: AT + 2 * MINUTE })
+    expect(started.buildings[0]?.upgrade).toEqual({ startedAt: AT, finishAt: AT + 2 * VIP_MINUTE })
   })
 
   it('refuses without VIP as before, and names it only to a player who asks to queue', () => {
@@ -187,7 +189,7 @@ describe('the construction queue', () => {
       building('storage', 1, 1),
       {
         ...building('life_support', 2, 0),
-        upgrade: { startedAt: AT, finishAt: AT + MINUTE },
+        upgrade: { startedAt: AT, finishAt: AT + VIP_MINUTE },
       },
     ])
     expect(next.waitingBuilds).toEqual([])

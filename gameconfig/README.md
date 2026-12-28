@@ -1870,10 +1870,10 @@ SD3.5 Large fp8 39 to 48 s. Krea 2 gives the bolder silhouettes that read best a
 is the only one of the two with a style reference; Ming-Image renders more detail and follows
 lighting instructions more literally. Both follow the background and "no planet, no ground"
 constraints that SD3.5 ignored.
-Beltwork is not a commercial project, so the non-commercial licenses of MiniMax H3-Image and
-Qwen-Image 2.1 are acceptable here. FLUX 3 Klein is released under the FLUX Kommunity License (free under a revenue threshold, see
+Beltwork has a store, so its art needs a license that allows commercial use. The non-commercial
+licenses of MiniMax H3-Image and Qwen-Image 2.1 do not. FLUX 3 Klein is released under the FLUX Kommunity License (free under a revenue threshold, see
 the license). Krea 2 is released under the Krea 2 Community License: Krea claims no rights on the images it
-generates, but read the license before a commercial release.
+generates, but read the license before using a new image.
 
 ## Generation record
 

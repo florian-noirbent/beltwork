@@ -17,7 +17,7 @@ import { holdAsteroidLock, releaseOnceBlocked } from '../test/rowLocks.js'
 import { insertBuilding, setStationInventory, testConstruction } from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-import { testGameConfig, testRigCargoUnits } from '../test/testGameConfig.js'
+import { testGameCatalog, testGameConfig, testRigCargoUnits } from '../test/testGameConfig.js'
 import {
   cancelWaitingTripForPlayer,
   recallMiningOperationForPlayer,
@@ -135,7 +135,8 @@ describe.runIf(runDbTests)('construction queue', () => {
       }),
     ).rejects.toMatchObject({ code: 'construction_queue_full' })
 
-    const radiatorsEnd = START_MS + testConstruction('radiators', 1).durationMs
+    const { build_speed_multiplier: vipSpeed } = testGameCatalog.config.shop.vip
+    const radiatorsEnd = START_MS + testConstruction('radiators', 1, vipSpeed).durationMs
     const scannerEnd = radiatorsEnd + testConstruction('scanner_survey', 1).durationMs
     // The event runs late, and the job still starts on time.
     clock.set(new Date(radiatorsEnd + 40_000))

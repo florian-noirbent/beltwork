@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Deploys one release on the shared server (docs/deployment.md, "Automated deployment").
 #
-#   deploy.sh <version> < file-with-the-runware-key
+#   deploy.sh <version> < file-with-the-values
+#
+# The first line of the values is the Runware key. Each other line is NAME=value, for a variable of
+# `passed_variables`.
 #
 # entrypoint.sh runs it from the tag of the release. It takes the files of that tag, backs the
 # database up, migrates while the old release still serves, replaces the containers, and checks that
 # the game answers. When a step fails, the release that ran before runs again.
 #
 # The secrets of the database, the sessions and the metrics are created here on the first deployment
-# and never leave the server. An empty standard input keeps the Runware key that .env holds.
+# and never leave the server. A value that is not passed stays as .env holds it.
 set -euo pipefail
 umask 077
 # When the connection drops, a write fails instead of ending the script: `finish` still runs.
@@ -21,6 +24,7 @@ readonly domain=beltwork.nofl.uk
 # The address compose.vps.yml publishes the proxy on.
 readonly origin=http://172.20.0.1:8300
 readonly files=(compose.yml compose.vps.yml Caddyfile Caddyfile.vps .env.example)
+readonly passed_variables=(SHOP_ENABLED STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET)
 readonly backups_kept=7
 # Seconds. A container that ends and restarts all the time would otherwise be waited for forever.
 readonly start_timeout=300
@@ -114,6 +118,13 @@ IFS= read -r runware_key || true
 if [[ -n $runware_key && ! $runware_key =~ ^[A-Za-z0-9_-]+$ ]]; then
   fail 'the Runware key has characters a key does not have.'
 fi
+passed_values=()
+while IFS= read -r line || [[ -n $line ]]; do
+  name=${line%%=*}
+  [[ $line == *=* && " ${passed_variables[*]} " == *" $name "* ]] || fail 'a passed line is not NAME=value of a known variable.'
+  [[ ${line#*=} =~ ^[A-Za-z0-9_-]+$ ]] || fail "the value of $name has characters it should not have."
+  passed_values+=("$line")
+done
 
 has_previous=false  # a release was deployed here before
 installed=false     # the files of the new release took the place of the old ones, unproven
@@ -150,6 +161,9 @@ set_variable BELTWORK_VERSION "$version"
 if [[ -n $runware_key ]]; then
   set_variable CHAT_MODERATION_API_KEY "$runware_key"
 fi
+for line in "${passed_values[@]}"; do
+  set_variable "${line%%=*}" "${line#*=}"
+done
 
 log 'Downloading the images'
 docker compose pull --quiet </dev/null

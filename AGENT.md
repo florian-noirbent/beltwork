@@ -184,6 +184,12 @@ documents that match the code matter as much as features.
   further time. Messages are
   deleted after 30 days. New ones arrive through the live update stream.
 
+- **Store and VIP.** `/store` sells a starter pack, once and for a limited time after the Trade Dock is
+  finished, and a monthly VIP subscription: waiting builds and mining trips, faster constructions and
+  flights ([ADR-0016](docs/adr/0016-store-and-vip.md), `gameconfig/shop.json`). The payment form is
+  Stripe's, inside the page: a player never leaves the game to pay. Only the signed webhook gives
+  what was bought, under the station lock. `SHOP_ENABLED` is off by default.
+
 - **Bot players.** A separate process (`apps/api/src/bots.ts`, `npm run dev:bots`) plays bot players
   while fewer than 50 real players are active a day
   ([ADR-0015](docs/adr/0015-bot-players.md)). It creates and retires them, plans their sessions from

@@ -1109,13 +1109,13 @@ The response holds up to 50 `entries` of the player's wallet and transit account
 - `transaction_id`: the ledger transaction it belongs to, shared by every entry written for one
   cause (a starting grant, a trip commit);
 - `account`: `wallet` or `transit`;
-- `kind`: the entry kind, one of `starting_grant`, `hub_sale`, `contract_reward`, `hub_purchase`,
+- `kind`: the entry kind, one of `starting_grant`, `shop_grant`, `hub_sale`, `contract_reward`, `hub_purchase`,
   `commission`, `transit_release`;
 - `tag`: `faucet`, `sink` or `transfer`, the tag of the kind (ADR-0008, section 4);
 - `amount_credits`: the signed change of the account, positive when credits reached it, never zero;
 - `effective_at`: the effective time of the command or settle that wrote it.
 
-A new player gets a `starting_grant` when the config sets starting credits. A trade trip commit (section 1.9) writes `hub_sale`,
+A new player gets a `starting_grant` when the config sets starting credits, and the buyer of a pack a `shop_grant`. A trade trip commit (section 1.9) writes `hub_sale`,
 `commission` and `hub_purchase` entries, and the arrival of its trip a `transit_release`. The
 contract items of roadmap Phase 6 write `contract_reward`. The other side of each movement (the treasury, a hub or a contract account)
 is not shown.

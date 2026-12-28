@@ -113,6 +113,12 @@ services:
     environment:
       <<: *api-environment
       PORT: 3000
+      # The store. Only the API talks to Stripe. It refuses to start with the store on and a secret
+      # missing, and accepts no test key.
+      SHOP_ENABLED: ${SHOP_ENABLED:-false}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_MANAGED_PAYMENTS: ${STRIPE_MANAGED_PAYMENTS:-true}
       # The worker service runs the domain event agent (the production default, stated here).
       RUN_WORKER_IN_PROCESS: 'false'
     # Ready once the database answers and every migration of the image is applied.
@@ -167,7 +173,7 @@ services:
       BOTS_CONSOLE_TOKEN: ${BOTS_CONSOLE_TOKEN:-}
 
   # The static web build, served by nginx with its security headers. The build's
-  # Content-Security-Policy allows the own origin only (and Google sign-in when configured).
+  # Content-Security-Policy allows the own origin only (and Google sign-in and Stripe when configured).
   web:
     <<: *logging
     image: ${BELTWORK_WEB_IMAGE:-ghcr.io/florian-noirbent/beltwork-web}:${BELTWORK_VERSION}

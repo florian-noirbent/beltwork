@@ -178,15 +178,16 @@ It starts in two ways:
 - **After a release:** when the repository variable `DEPLOY_ON_RELEASE` is `true`, a pushed version
   tag is deployed once its images are published. Without the variable, a release deploys nothing.
 
-The workflow checks that Runware accepts the key of the secret `RUNWARE`, then sends the version and
-that key to the server over SSH. On the server, `deploy/server/deploy.sh`, from the tag of the
+The workflow checks that Runware accepts the key of the secret `RUNWARE`, then sends the version,
+that key and the settings of the store (section "The store") to the server over SSH. On the server, `deploy/server/deploy.sh`, from the tag of the
 release:
 
 1. downloads the Compose files, the Caddyfiles and `.env.example` of the tag;
 2. on the first deployment, creates `.env` with new secrets, which never leave the server, and with
    the bot players on; later, backs the database up in `~/beltwork/backups`, which keeps the last 7
    files;
-3. sets `BELTWORK_VERSION` and `CHAT_MODERATION_API_KEY` in `.env`, and changes no other value of it;
+3. sets `BELTWORK_VERSION`, `CHAT_MODERATION_API_KEY`, `SHOP_ENABLED` and the two Stripe secrets in
+   `.env`, and changes no other value of it;
 4. downloads the images, runs the migrations and the bootstrap while the old release still serves,
    then replaces the containers;
 5. checks that the home page and `/v1/catalog` answer, then removes the images of older releases.
@@ -216,7 +217,7 @@ Once, before the first deployment:
 
    With this line the key opens no shell and no tunnel. It runs that one command, which accepts the
    version of a release and nothing else, so a stolen key can deploy a published release and
-   replace the Runware key, and no more.
+   replace the Runware key and the settings of the store, and no more.
 
 3. In the repository settings, store the private key as the Actions secret `DEPLOY_SSH_KEY`, next to
    `RUNWARE`, the live key of Runware, then delete the file of the private key.
@@ -300,12 +301,43 @@ not reach these variables: to change one, add it to the `environment` of the `ap
 `worker` service for the two retentions, of each process for the timeouts) in `compose.yml`.
 
 The web image reads no variable at run time. Its `VITE_*` values are compiled in by the release
-workflow: an empty `VITE_API_URL`, and the repository variables `VITE_GOOGLE_CLIENT_ID` and
-`VITE_STRIPE_PUBLISHABLE_KEY` (Settings, Secrets and variables, Actions, Variables). The
-publishable key is public, and must be of the same Stripe account and mode as the API's secret key. Its Content-Security-Policy is written into
+workflow: an empty `VITE_API_URL`, the repository variable `VITE_GOOGLE_CLIENT_ID`
+(Settings, Secrets and variables, Actions, Variables), and the Actions secret `STRIPE_PUBLISHEABLE` as
+`VITE_STRIPE_PUBLISHABLE_KEY`. The publishable key is public, and must be of the same Stripe account and mode as the API's secret key. Its Content-Security-Policy is written into
 `index.html` from the same values (`apps/web/build/contentSecurityPolicy.ts`): scripts, styles,
 images, fonts and connections from its own origin only, plus Google Identity Services when the
 build has a client id and Stripe when it has a publishable key.
+
+## The store
+
+The store sells for real money through Stripe ([ADR-0016](adr/0016-store-and-vip.md)). It is off
+until all of this is done:
+
+1. **Products.** `npm run stripe:products --workspace @beltwork/api`, with the key in
+   `STRIPE_PRODUCTS_KEY`, creates the products and prices of `gameconfig/shop.json`. Run it again
+   after a change of a price or a product.
+2. **Managed Payments** is activated in the Stripe dashboard (Settings, Managed Payments), or
+   `STRIPE_MANAGED_PAYMENTS=false` makes the owner of the account the seller, who then declares the
+   taxes.
+3. **The webhook endpoint** `https://<BELTWORK_DOMAIN>/v1/shop/webhook/stripe` exists in the live
+   account, with the events listed in `docs/architecture.md`, section 4.24.
+4. **The keys** are Actions secrets of the repository:
+
+   | Actions secret          | Value                                       | Goes to                                |
+   | ----------------------- | ------------------------------------------- | -------------------------------------- |
+   | `STRIPE_SECRET`         | live secret or restricted key               | `STRIPE_SECRET_KEY` in `.env`          |
+   | `STRIPE_WEBHOOK_SECRET` | signing secret of the webhook endpoint      | `STRIPE_WEBHOOK_SECRET` in `.env`      |
+   | `STRIPE_PUBLISHEABLE`   | live publishable key (spelled as it is set) | the web image, when a release is built |
+
+5. **The switch** is the repository variable `SHOP_ENABLED`, set to `true`. The deploy workflow stops
+   before it changes anything when the store is on and a key is missing or is a test key.
+
+A release built before `STRIPE_PUBLISHEABLE` was set has no payment form: make a new one. To close
+the store, set `SHOP_ENABLED` to `false` and deploy the same version again. Keep the keys: renewals
+and refunds are still applied, and players can still cancel.
+
+A restricted key needs write access to Checkout Sessions and Subscriptions, and read access to
+Prices, Invoices, Invoice Payments, Payment Intents and Charges.
 
 ## What runs on every release
 

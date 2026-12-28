@@ -13,7 +13,9 @@ const AT = 1_000_000
 const TRAVEL_MS = 120_000
 /** 150 units at 60 per minute. */
 const MINING_MS = 150_000
-const TRIP_MS = TRAVEL_MS + MINING_MS + TRAVEL_MS
+const VIP_TRAVEL_MS = TRAVEL_MS / rules.vip.shipSpeedMultiplier
+/** Of a trip that leaves during VIP. */
+const TRIP_MS = VIP_TRAVEL_MS + MINING_MS + VIP_TRAVEL_MS
 
 function asteroid(id: string, change: Partial<LockedAsteroid> = {}): LockedAsteroid {
   return {

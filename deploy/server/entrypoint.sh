@@ -23,5 +23,5 @@ trap 'rm -f "$script"' EXIT
 curl --fail --silent --show-error --location --retry 3 --output "$script" \
   "$repository/v$version/deploy/server/deploy.sh"
 
-# deploy.sh reads the API key from the standard input, which it inherits.
+# deploy.sh reads the API keys from the standard input, which it inherits.
 bash "$script" "$version"

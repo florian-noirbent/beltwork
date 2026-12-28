@@ -77,7 +77,8 @@ money supply from the ledger.
 
 ### 1. One soft currency in whole credits
 
-The game has one currency, the credit. There is no premium currency and no second soft currency. An
+The game has one currency, the credit. There is no premium currency and no second soft currency. Since
+[ADR-0016](0016-store-and-vip.md) a pack sold for real money may contain credits. An
 amount of credits is always a whole number: it is stored as `bigint`, computed with integers, and
 any real-valued price is rounded to whole credits once, at the point named in section 5. No balance
 and no entry is ever fractional, so the ledger sums exactly.
@@ -157,6 +158,7 @@ The MVP has these kinds and no others:
 | Entry kind        | From             | To      | Tag      | Written by                                                 |
 | ----------------- | ---------------- | ------- | -------- | ---------------------------------------------------------- |
 | `starting_grant`  | treasury         | wallet  | faucet   | the creation of a player (`P6-02`)                         |
+| `shop_grant`      | treasury         | wallet  | faucet   | the payment of a pack of the store (ADR-0016)              |
 | `hub_sale`        | hub              | transit | faucet   | the commit of a trip with a sale line (`P6-05`)            |
 | `contract_reward` | contract account | transit | faucet   | the commit of a delivery trip (`P6-18`)                    |
 | `hub_purchase`    | transit, wallet  | hub     | sink     | the commit of a trip with a purchase line (`P6-05`)        |
@@ -264,8 +266,7 @@ ledger, but the hubs and the contracts both price in one unit, and a contract th
 would add goods to the game instead of taking them out. It would also give a player no way to save
 value except as stock in storage.
 
-**A soft and a premium currency (D8 option c).** A premium currency is a monetisation tool. The
-project has no monetisation (roadmap section 15), and two currencies double every price and every
+**A soft and a premium currency (D8 option c).** A premium currency is a monetisation tool, and two currencies double every price and every
 invariant.
 
 **A balance column on `players` instead of a ledger.** Simpler to write, but nothing would show where

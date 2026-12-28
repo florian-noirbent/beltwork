@@ -45,6 +45,7 @@ import { isStationOverCapacity } from './storage.js'
 import { waitingTripAsteroidIds } from './terms/waiting-trips.js'
 import { burnFor, burnRates, fuelMillionths } from './water.js'
 import type { StationSimulation, StationTerm } from './term.js'
+import { stationBuildSpeed } from './vip-speed.js'
 import { nextWakeAt, nextWakeAtWithTerms, STATION_WAKE_WINDOW_MS, wakeWindowEnd } from './wake.js'
 
 const START = Date.UTC(2027, 0, 1)
@@ -674,13 +675,13 @@ describe('simulateStation properties', () => {
             ? [entry.occurredAt]
             : [],
         )
-        const durations = station.waitingBuilds.map(({ level }) => 60_000 * 2 ** (level - 1))
         const runningEnd = Math.max(
           ...station.buildings.map(({ upgrade }) => upgrade?.finishAt ?? -Infinity),
         )
-        durations.reduce((startedAt, duration, index) => {
-          const end = startedAt + duration
-          expect(ends.at(index - durations.length)).toBe(end)
+        station.waitingBuilds.reduce((startedAt, { level }, index) => {
+          const speed = stationBuildSpeed(station, startedAt, rules.vip)
+          const end = startedAt + (60_000 * 2 ** (level - 1)) / speed
+          expect(ends.at(index - station.waitingBuilds.length)).toBe(end)
           return end
         }, runningEnd)
       }),
