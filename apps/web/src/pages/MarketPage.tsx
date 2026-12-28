@@ -104,7 +104,11 @@ export function MarketPage() {
         <HubList
           hubs={hubs}
           selectedHubId={selectedHub?.id ?? null}
-          onSelect={(hubId) => setSearchParams({ [MARKET_HUB_PARAM]: hubId })}
+          onSelect={(hubId) => {
+            if (hubId !== selectedHub?.id) {
+              setSearchParams({ [MARKET_HUB_PARAM]: hubId })
+            }
+          }}
         />
         <TripList trips={trips} hubs={hubs} />
       </div>
@@ -118,7 +122,8 @@ export function MarketPage() {
         />
       ) : selectedHub === null ? null : (
         <HubMarket
-          key={selectedHub.id}
+          // The storage panel of the shell can ask for another sale while the hub stays the same.
+          key={`${selectedHub.id}:${saleResourceId ?? ''}`}
           hub={selectedHub}
           tradeDock={tradeDock}
           trips={trips}

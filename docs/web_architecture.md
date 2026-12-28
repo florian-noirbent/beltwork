@@ -971,13 +971,16 @@ Core responsibilities:
   The station panel loads the owner (`fetchStationProfile`) and shows their portrait, whether they
   are online or when they last were, their leaderboard rank and net worth, and a "View on
   leaderboard" link.
-  The asteroid panel scans, sends a rig when one is free, and recalls the player's operations on
-  that asteroid. It disables the scan when the map snapshot has no `scanArea` or the asteroid is not
+  The asteroid panel scans and sends a rig when one is free, with the two buttons at its top, and
+  recalls the player's operations on that asteroid. It disables the scan when the map snapshot has no `scanArea` or the asteroid is not
   `inScanRange`. It disables the launch without built docks (`miningRig` is `null`), while every rig
   is out, until the asteroid is scanned, and when the last scan found no units left, in that order,
   with a button label and a line that say why. It names the cause when the API refuses a scan
   (`scanner_required`, `out_of_range`) or a launch (`scan_required`, `asteroid_exhausted`,
-  `storage_full`, `insufficient_power`). For a scanned asteroid it previews the trip of a rig sent
+  `storage_full`, `insufficient_power`). For a scanned asteroid it shows, under
+  the name, the units that the player's last scan found, in total and per resource
+  (`allocateResourceBreakdown` of the domain, as for a haul), with the time of that scan: the
+  figures do not follow the rigs until a new scan. It previews the trip of a rig sent
   now (`previewTripToAsteroid`, section 10): the haul per resource and the time of each part of the
   trip
 - The hub panel (`pages/map/panels/HubPanel.tsx`) shows the hub's name, operator and position,
@@ -1031,6 +1034,12 @@ Core responsibilities:
   docked rigs and lists the active operations)
 - Right-side contextual panel rendering via station renderer registry, inside the shared
   `SidePanel` (section 10.1), named after the slot, with the same backdrop handling as the map
+
+`useStationPanelContext` gives the panels what they read and do, and `useStationEntities` the slots
+with their buildings. `ShellStoragePanel` uses both, so the storage gauge of the shell opens the
+same storage panel over any page, or the construction panel while the station has no storage.
+`AuthenticatedShell` renders it below `CatalogProvider`, in a portal outside the page, and holds which panel of the header is open,
+this one or the wallet ledger, tied to the current location: any navigation closes it.
 
 ## 9.5 `JournalPage`
 
@@ -1200,10 +1209,10 @@ dry or the station is over capacity, the state in which the asteroid panel's lau
 `storage_full`. A power or heat gauge turns amber while its factor is below full speed, and the
 storage gauge red while the station is over capacity. The factories' speed, with the reason they are
 slowed, is a tooltip of the heat gauge under a mouse and with the keyboard focus; a dot marks the
-gauge while the factories are slowed. Each gauge is a link that opens the building it is about, from
-any page: the fusion reactor, the radiators, whose panel starts with the factories' speed, and the
-storage. It renders nothing before the first
-snapshot. It sits outside `CatalogProvider`, so it names no resource.
+gauge while the factories are slowed. Each gauge opens the building it is about, from any page. Power
+and heat are links to the fusion reactor and the radiators on the station page, whose panel starts
+with the factories' speed. Storage is a button that opens the storage panel over the current page
+(`ShellStoragePanel`, section 9.4). It renders nothing before the first snapshot. It sits outside `CatalogProvider`, so it names no resource.
 `components/station/stationStatusModel.ts` holds its pure helpers, which the building panels share:
 the unit formats (whole watts as kW, thousandths of a heat unit per second as hps, cubic centimetres
 as m³, thousandths as a percentage), `stationGauges`, `factorySpeedText` and `levelEffectLine`, the
@@ -1427,8 +1436,9 @@ when it refuses the level (`lifeSupportGateLevel`).
   with `409 construction_not_running`; with a browser clock behind the server's, a click just
   before the finish can still get that refusal. At the maximum level
   (`nextLevel` is `null`) it says so. Otherwise it shows the next level with what it changes
-  (`LevelEffectList`, such as `Power generation (with water): 120 kW -> 153.6 kW`), its cost,
-  duration and blockers, and the upgrade button.
+  (`LevelEffectList`, such as `Power generation (with water): 120 kW -> 153.6 kW`), its duration, its
+  cost and its blockers, on a card that is a button as a whole. Unmet prerequisites and the life
+  support gate show instead of the cost.
 - `CostList` is the shared cost component: each resource of a cost with its catalog name and icon,
   the units the station holds and the units it takes, and the units missing on a line the station
   cannot pay.

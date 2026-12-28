@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, type Ref, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useAuthSession } from '../../features/auth/useAuthSession'
 import { CONTRACTS_PATH } from '../../features/contracts/contractLinks'
@@ -33,7 +33,14 @@ const navItems: ReadonlyArray<{ to: string; label: string; icon: UiIconName; end
 
 const STATION_MENU_ID = 'station-menu'
 
+export type ShellPanelName = 'ledger' | 'storage'
+
 type StationLayoutProps = {
+  /** The side panel that the header opened over the page. The shell renders the storage itself. */
+  openPanel: ShellPanelName | null
+  onOpenPanel: (panel: ShellPanelName | null) => void
+  /** Receives the element that holds the side panels of the shell. */
+  panelContainerRef: Ref<HTMLDivElement>
   children: ReactNode
 }
 
@@ -42,19 +49,18 @@ type StationLayoutProps = {
  * for the keyboard (`useDialogFocus`). A closed drawer is invisible, so Tab does not reach its
  * links off screen.
  */
-export function StationLayout({ children }: StationLayoutProps) {
+export function StationLayout({
+  openPanel,
+  onOpenPanel,
+  panelContainerRef,
+  children,
+}: StationLayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-  const [isLedgerOpen, setIsLedgerOpen] = useState(false)
   const { profile } = useAuthSession()
   const { playerStation, stationStatus } = useStation()
   const { notifications, dismissNotification } = useJournalNotifications()
   const showsContracts = useContractsUnlocked()
   const closeSidebar = () => setIsSidebarOpen(false)
-  // On a wide screen the menu stays usable beside the open ledger.
-  const leavePage = () => {
-    closeSidebar()
-    setIsLedgerOpen(false)
-  }
   // From `lg` up the menu is always shown, and the button that opens the drawer is hidden.
   const drawerFocusProps = useDialogFocus<HTMLElement>({
     isOpen: isSidebarOpen,
@@ -131,7 +137,7 @@ export function StationLayout({ children }: StationLayoutProps) {
                   key={item.to}
                   to={item.to}
                   end={item.end}
-                  onClick={leavePage}
+                  onClick={closeSidebar}
                   className={({ isActive }) =>
                     `group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition duration-200 ease-out ${isActive ? 'bg-sky-400/10 text-sky-50' : 'text-slate-300 hover:bg-slate-800/55 hover:text-slate-50'}`
                   }
@@ -159,7 +165,7 @@ export function StationLayout({ children }: StationLayoutProps) {
         <div className="shrink-0 border-t border-slate-300/10 p-3">
           <Link
             to="/account"
-            onClick={leavePage}
+            onClick={closeSidebar}
             aria-label={`Commander profile: ${profile.displayName}`}
             className="group flex items-center gap-3 rounded-2xl border border-slate-300/10 bg-slate-900/50 p-2.5 transition duration-200 ease-out hover:border-sky-300/25 hover:bg-slate-800/60"
           >
@@ -243,8 +249,8 @@ export function StationLayout({ children }: StationLayoutProps) {
           <UiIcon name="menu" />
           <span className="min-[35rem]:max-md:sr-only">Menu</span>
         </button>
-        <WalletBalance onOpenLedger={() => setIsLedgerOpen(true)} />
-        <StationStatusBar status={stationStatus} />
+        <WalletBalance onOpenLedger={() => onOpenPanel('ledger')} />
+        <StationStatusBar status={stationStatus} onOpenStorage={() => onOpenPanel('storage')} />
       </header>
 
       {/* An open details panel covers the header and the chat bar, and stays under the menu. */}
@@ -255,8 +261,8 @@ export function StationLayout({ children }: StationLayoutProps) {
       <WorldChat />
 
       {/* Outside the header, whose blur would hold the fixed panel inside it. */}
-      <div className="relative z-30">
-        <SidePanel isOpen={isLedgerOpen} label="Wallet" onClose={() => setIsLedgerOpen(false)}>
+      <div ref={panelContainerRef} className="relative z-30">
+        <SidePanel isOpen={openPanel === 'ledger'} label="Wallet" onClose={() => onOpenPanel(null)}>
           <WalletLedger />
         </SidePanel>
       </div>

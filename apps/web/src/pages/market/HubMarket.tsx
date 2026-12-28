@@ -32,9 +32,9 @@ type HubMarketProps = {
 }
 
 /**
- * Mounted with the hub id as key, so a trip being built belongs to its hub. A sale given by the
- * sell shortcut is filled in with as much as the station holds, one freighter carries and the hub
- * buys.
+ * Mounted with the hub id and the sale as key, so a trip being built belongs to its hub. A sale
+ * given by the sell shortcut is filled in with as much as the station holds, one freighter carries
+ * and the hub buys.
  */
 export function HubMarket({
   hub,

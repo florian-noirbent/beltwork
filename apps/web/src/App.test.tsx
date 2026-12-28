@@ -456,6 +456,22 @@ describe('Login page', () => {
     expect(screen.queryByRole('dialog', { name: 'Wallet' })).not.toBeInTheDocument()
   })
 
+  it('opens the storage over the current page from the storage gauge', async () => {
+    sessionExists = true
+    renderAppAt('/account')
+    await screen.findByRole('heading', { name: /account settings/i })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the storage' }))
+
+    const panel = screen.getByRole('dialog')
+    expect(window.location.pathname).toBe('/account')
+    expect(panel).toHaveTextContent(/storage/i)
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(window.location.pathname).toBe('/account')
+  })
+
   it('redirects map to login without session', async () => {
     renderAppAt('/map')
 
