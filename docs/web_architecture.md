@@ -800,7 +800,7 @@ The store (`docs/route.md`), which the store page, the popups of the shell and t
   Stripe says the payment is done, it reads the store, the wallet and the station every 2 s until
   the purchase shows, for two minutes at most. After that the journal entry of the purchase tells.
 - `stripe.ts`: opens a checkout and loads Stripe.js, only when the player presses Buy or Subscribe.
-  Without `VITE_STRIPE_PUBLISHABLE_KEY` the payment popup says that payments are not available.
+  Without `VITE_STRIPE_PUBLISHABLE_KEY` the payment popup says that the form could not be opened.
 - `shopModels.ts`: the products, their prices and dates as text, and whether a purchase has arrived.
 
 ## 8. Hooks Layer (Role of `hooks/`)
