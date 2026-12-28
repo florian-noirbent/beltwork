@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { stationButtonClassName, stationSectionWrapperClassName } from '../../pages/styles'
+import { stationButtonClassName, stationSectionWrapperClassName } from '../styles'
 import { ErrorBoundary } from './ErrorBoundary'
 import { PageLoadError } from './lazyPage'
 

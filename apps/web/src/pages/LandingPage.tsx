@@ -5,7 +5,7 @@ import { LandingHero } from './landing/LandingHero'
 import { ProductionChain } from './landing/ProductionChain'
 import { StartNowButton } from './landing/StartNowButton'
 import { useStartNow } from './landing/useStartNow'
-import { stationSecondaryButtonClassName } from './styles'
+import { stationSecondaryButtonClassName } from '../components/styles'
 
 const SOURCE_CODE_URL = 'https://github.com/florian-noirbent/beltwork'
 

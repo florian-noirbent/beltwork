@@ -4,9 +4,8 @@ const IMAGE_ROOT = '/img'
 
 /**
  * The address of a WebP copy that `build/optimizedImages.ts` writes. It carries the hash of the
- * file, so the browser keeps the image until a release changes it (`apps/web/nginx.conf`).
- *
- * @param name The image without its extension, such as `station/platform`.
+ * file, so the browser keeps the image until a release changes it (`apps/web/nginx.conf`). `name`
+ * has no extension, such as `station/platform`.
  */
 export function getImagePath(
   name: string,

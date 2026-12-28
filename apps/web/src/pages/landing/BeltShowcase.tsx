@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
 import { AnimatedLayer } from '../../components/canvas/AnimatedLayer'
+import { useElementSize } from '../../hooks/useElementSize'
 import { useIsOnScreen } from '../../hooks/useIsOnScreen'
 import { MapAmbientCanvas } from '../map/MapAmbientCanvas'
 import { drawCraftOnRoute } from '../map/render/mapCanvas'
@@ -16,24 +16,8 @@ const SCAN_RANGE_SHARE = 0.4
 
 /** The map of the game in small: hubs, stations, asteroids and the craft that fly between them. */
 export function BeltShowcase() {
-  const containerRef = useRef<HTMLDivElement | null>(null)
+  const { ref: containerRef, size } = useElementSize<HTMLDivElement>()
   const isOnScreen = useIsOnScreen(containerRef)
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
-
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container) {
-      return
-    }
-    const measure = () => {
-      const { width, height } = container.getBoundingClientRect()
-      setSize({ width: Math.round(width), height: Math.round(height) })
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(container)
-    return () => observer.disconnect()
-  }, [])
 
   return (
     <div

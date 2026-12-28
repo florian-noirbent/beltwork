@@ -1,11 +1,8 @@
 import type { StationProfileResponse } from '@beltwork/contracts'
-import { and, eq } from 'drizzle-orm'
-import { players, stationNetWorth, stations } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
-import { netWorthRank } from '../infra/net-worth-board.js'
-import { isActiveStation } from '../infra/station-activity.js'
+import { readStationOwner } from '../infra/station-owners.js'
 import { mapRules } from '../map/config.js'
-import { commanderPortrait } from '../profile/portrait.js'
+import { commanderPortrait } from '../utils/commander-portrait.js'
 import type { AppServices } from '../types/api.js'
 
 /**
@@ -23,19 +20,7 @@ export async function getStationProfile(
   stationId: string,
 ): Promise<StationProfileResponse> {
   const now = services.clock.now()
-  const [row] = await services.db
-    .select({
-      playerId: players.id,
-      displayName: players.displayName,
-      portrait: players.portrait,
-      lastSeenAt: players.lastSeenAt,
-      netWorth: stationNetWorth.netWorth,
-      rank: netWorthRank,
-    })
-    .from(stations)
-    .innerJoin(players, eq(players.id, stations.playerId))
-    .leftJoin(stationNetWorth, eq(stationNetWorth.stationId, stations.id))
-    .where(and(eq(stations.id, stationId), isActiveStation(now, mapRules(services.catalog))))
+  const row = await readStationOwner(services.db, stationId, now, mapRules(services.catalog))
   if (!row) {
     throw new ApiError('station_not_found')
   }

@@ -1,4 +1,4 @@
-export const LEADERBOARD_PATH = '/leaderboard'
+const LEADERBOARD_PATH = '/leaderboard'
 
 /** Names the station whose owner the leaderboard shows, wherever they stand. */
 export const LEADERBOARD_STATION_PARAM = 'station'

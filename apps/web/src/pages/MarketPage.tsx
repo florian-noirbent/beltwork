@@ -14,7 +14,7 @@ import { HubList } from './market/HubList'
 import { HubMarket } from './market/HubMarket'
 import { CyclerTrip } from './market/CyclerTrip'
 import { TripList } from './market/TripList'
-import { stationSectionWrapperClassName } from './styles'
+import { stationSectionWrapperClassName } from '../components/styles'
 import { ErrorState, LoadingState } from '../components/feedback/StateMessages'
 
 /**

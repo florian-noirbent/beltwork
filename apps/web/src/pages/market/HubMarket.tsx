@@ -8,7 +8,10 @@ import {
 import { initialTripBuilderState, tripBuilderReducer } from '../../features/market/tripBuilder'
 import { useStation } from '../../features/station/useStation'
 import type { Wallet } from '../../features/wallet/walletModels'
-import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
+import {
+  stationSectionTitleClassName,
+  stationSectionWrapperClassName,
+} from '../../components/styles'
 import { CommodityTable } from './CommodityTable'
 import { PriceChart } from './PriceChart'
 import { TripBuilder } from './TripBuilder'
