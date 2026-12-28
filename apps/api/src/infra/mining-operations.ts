@@ -1,17 +1,17 @@
-import type { AsteroidUnitsChange, Point } from '@beltwork/domain'
+import type { AsteroidUnitsChange } from '@beltwork/domain'
 import { and, eq, sql } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { lockAsteroidRow } from '../db/row-locks.js'
 import { asteroid, scannedAsteroids } from '../db/schema.js'
+import { asteroidCourseColumns, type AsteroidCourse } from './asteroid-position.js'
 
 /**
  * The asteroid and the player's scan of it, which only the launch and the recall change (ADR-0010).
  */
 
-type MiningAsteroidRow = {
+type MiningAsteroidRow = AsteroidCourse & {
   readonly id: string
   readonly templateId: string
-  readonly position: Point
   readonly remainingUnits: number
   readonly isDepleted: boolean
 }
@@ -32,23 +32,14 @@ export async function loadMiningAsteroid(
     .select({
       id: asteroid.id,
       templateId: asteroid.templateId,
-      x: asteroid.x,
-      y: asteroid.y,
+      ...asteroidCourseColumns,
       remainingUnits: asteroid.remainingUnits,
       isDepleted: asteroid.isDepleted,
     })
     .from(asteroid)
     .where(eq(asteroid.id, asteroidId))
     .limit(1)
-  return row
-    ? {
-        id: row.id,
-        templateId: row.templateId,
-        position: { x: row.x, y: row.y },
-        remainingUnits: row.remainingUnits,
-        isDepleted: row.isDepleted,
-      }
-    : null
+  return row ?? null
 }
 
 export async function loadScannedRemainingUnits(

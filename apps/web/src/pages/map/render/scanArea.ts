@@ -32,7 +32,7 @@ export function drawScanArea(
   context.restore()
 }
 
-/** The server decides which asteroids are in range (`inScanRange`), with the edge included. */
+/** `driftAsteroids` tells which asteroids are in range, with the edge included. */
 export function drawScanRangeMarkers(
   context: CanvasRenderingContext2D,
   camera: CameraState,

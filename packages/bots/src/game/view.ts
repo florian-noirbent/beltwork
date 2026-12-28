@@ -8,21 +8,29 @@ import {
   type ContractsResponse,
   type FreighterTripResponse,
   type HubsResponse,
+  type MapAsteroid,
   type MapSnapshotResponse,
   type StationBuilding,
   type StationSnapshotResponse,
   type WalletResponse,
 } from '@beltwork/contracts'
-import { isConstructionQueueFull, scanRangeUnits } from '@beltwork/domain'
+import { driftAt, isConstructionQueueFull, isInScanArea, scanRangeUnits } from '@beltwork/domain'
 import type { GameApi } from '../ports.js'
 import type { GameRules } from './rules.js'
 import { addUnits, unitsOf, type Units } from './units.js'
+
+/** At the instant of the read: `x` and `y` are where it was then. */
+export type PlacedAsteroid = MapAsteroid & { readonly in_scan_range: boolean }
+
+export type PlacedMap = Omit<MapSnapshotResponse, 'asteroids'> & {
+  readonly asteroids: PlacedAsteroid[]
+}
 
 /** The answers of the API, read together. */
 export interface GameView {
   readonly at: number
   readonly station: StationSnapshotResponse
-  readonly map: MapSnapshotResponse
+  readonly map: PlacedMap
   readonly hubs: HubsResponse
   readonly wallet: WalletResponse
   readonly trips: readonly FreighterTripResponse[]
@@ -75,18 +83,19 @@ export async function readGame(api: GameApi, rules: GameRules, at: number): Prom
   return {
     at,
     station,
-    map: await readMap(api, rules, station),
+    map: await readMap(api, rules, station, at),
     ...(await readTrade(api)),
     contracts: await readContracts(api),
   }
 }
 
-/** Only the part that the station can scan: the whole map is far larger. */
+/** Only the stations and hubs that the station can scan. The asteroids always come whole. */
 export async function readMap(
   api: GameApi,
   rules: GameRules,
   station: StationSnapshotResponse,
-): Promise<MapSnapshotResponse> {
+  at: number,
+): Promise<PlacedMap> {
   const range = Math.ceil(
     scanRangeUnits(
       station.buildings.map(({ building_type, level }) => ({ buildingType: building_type, level })),
@@ -94,7 +103,33 @@ export async function readMap(
     ) ?? 0,
   )
   const bbox = [station.x - range, station.y - range, station.x + range, station.y + range]
-  return bodyOf('the map', await api.request(mapRoutes.getMap, { query: { bbox: bbox.join(',') } }))
+  return placeAsteroids(
+    bodyOf('the map', await api.request(mapRoutes.getMap, { query: { bbox: bbox.join(',') } })),
+    at,
+  )
+}
+
+function placeAsteroids(map: MapSnapshotResponse, at: number): PlacedMap {
+  const { min_x, max_x, min_y, max_y } = map.world_bounds
+  const bounds = { minX: min_x, maxX: max_x, minY: min_y, maxY: max_y }
+  const area = map.scan_area && { center: map.scan_area, rangeUnits: map.scan_area.range_units }
+  return {
+    ...map,
+    asteroids: map.asteroids.map((asteroid) => {
+      const position = driftAt(
+        asteroid,
+        asteroid.drift,
+        at - Date.parse(asteroid.positioned_at),
+        bounds,
+      )
+      return {
+        ...asteroid,
+        x: position.x,
+        y: position.y,
+        in_scan_range: area !== null && isInScanArea(area, position),
+      }
+    }),
+  }
 }
 
 async function readTrade(api: GameApi): Promise<Pick<GameView, 'hubs' | 'wallet' | 'trips'>> {

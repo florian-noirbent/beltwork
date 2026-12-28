@@ -10,7 +10,7 @@ import type {
 import type {
   ConstructionLevelRow,
   FactoryJobRow,
-  MapAsteroid,
+  MapAsteroidCourse,
   MapSnapshot,
   StationSnapshot,
   StationStatusRow,
@@ -61,6 +61,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
       id: operation.id,
       asteroidId: operation.asteroid_id,
       status: operation.status,
+      startedAt: operation.started_at,
       phaseStartedAt: operation.phase_started_at,
       phaseFinishAt: operation.phase_finish_at,
       returnOriginProgress: operation.return_origin_progress,
@@ -181,15 +182,16 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
   }
 }
 
-/** An unscanned asteroid has its position only. */
-function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroid {
+/** An unscanned asteroid has its course only. */
+function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroidCourse {
   if (!asteroid.is_scanned) {
     return {
       id: asteroid.id,
       x: asteroid.x,
       y: asteroid.y,
+      positionedAtMs: Date.parse(asteroid.positioned_at),
+      drift: asteroid.drift,
       isScanned: false,
-      inScanRange: asteroid.in_scan_range,
     }
   }
 
@@ -197,8 +199,9 @@ function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroid {
     id: asteroid.id,
     x: asteroid.x,
     y: asteroid.y,
+    positionedAtMs: Date.parse(asteroid.positioned_at),
+    drift: asteroid.drift,
     isScanned: true,
-    inScanRange: asteroid.in_scan_range,
     name: asteroid.name,
     yieldMultiplier: asteroid.yield_multiplier,
     composition: asteroid.composition,

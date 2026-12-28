@@ -253,8 +253,12 @@ export const asteroid = pgTable(
   {
     id: uuid('id').defaultRandom().primaryKey(),
     templateId: text('template_id').notNull(),
+    /** Where the asteroid was at `createdAt` (`asteroidPositionAt`). */
     x: integer('x').notNull(),
     y: integer('y').notNull(),
+    /** In map units per hour. */
+    driftX: doublePrecision('drift_x').default(0).notNull(),
+    driftY: doublePrecision('drift_y').default(0).notNull(),
     remainingUnits: integer('remaining_units').notNull(),
     isDepleted: boolean('is_depleted').default(false).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -262,7 +266,6 @@ export const asteroid = pgTable(
   },
   (table) => [
     index('asteroid_depleted_template_idx').on(table.isDepleted, table.templateId),
-    index('asteroid_x_y_idx').on(table.x, table.y),
     index('asteroid_depleted_updated_idx')
       .on(table.updatedAt)
       .where(sql`${table.isDepleted}`),

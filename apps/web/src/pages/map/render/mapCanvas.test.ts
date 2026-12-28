@@ -13,7 +13,17 @@ import {
 describe('mapCanvas hit testing', () => {
   it('picks nearest hit regardless of entity order', () => {
     const entities: MapElement[] = [
-      { type: 'asteroid', data: { id: 'a-1', x: 10, y: 10, isScanned: false, inScanRange: true } },
+      {
+        type: 'asteroid',
+        data: {
+          id: 'a-1',
+          x: 10,
+          y: 10,
+          isScanned: false,
+          inScanRange: true,
+          drift: { x: 0, y: 0 },
+        },
+      },
       { type: 'station', data: { id: 's-1', name: 'Base', x: 12, y: 10, tier: 1 } },
     ]
 
@@ -107,9 +117,9 @@ describe('mapCanvas border', () => {
       { scale: 1, offsetX: 0, offsetY: 0 },
       {
         playerStation: { id: 'station-1', x: 10, y: 10 },
-        asteroidById: new Map([
-          ['ast-1', { x: 20, y: 20 }],
-          ['ast-2', { x: 30, y: 30 }],
+        targetByOperationId: new Map([
+          ['op-1', { x: 20, y: 20 }],
+          ['op-2', { x: 30, y: 30 }],
         ]),
         nowMs: Date.parse('2026-03-11T18:00:05.000Z'),
         operations: [
@@ -117,6 +127,7 @@ describe('mapCanvas border', () => {
             id: 'op-1',
             asteroidId: 'ast-1',
             status: 'flying_to_destination',
+            startedAt: '2026-03-11T18:00:00.000Z',
             phaseStartedAt: '2026-03-11T18:00:00.000Z',
             phaseFinishAt: '2026-03-11T18:00:10.000Z',
             returnOriginProgress: null,
@@ -132,6 +143,7 @@ describe('mapCanvas border', () => {
             id: 'op-2',
             asteroidId: 'ast-2',
             status: 'mining',
+            startedAt: '2026-03-11T18:00:00.000Z',
             phaseStartedAt: '2026-03-11T18:00:00.000Z',
             phaseFinishAt: '2026-03-11T18:00:10.000Z',
             returnOriginProgress: null,
@@ -160,13 +172,14 @@ describe('mapCanvas border', () => {
       { scale: 1, offsetX: 0, offsetY: 0 },
       {
         playerStation: { id: 'station-1', x: 0, y: 0 },
-        asteroidById: new Map([['ast-1', { x: 100, y: 0 }]]),
+        targetByOperationId: new Map([['op-1', { x: 100, y: 0 }]]),
         nowMs: Date.parse('2026-03-11T18:00:05.000Z'),
         operations: [
           {
             id: 'op-1',
             asteroidId: 'ast-1',
             status: 'returning',
+            startedAt: '2026-03-11T18:00:00.000Z',
             phaseStartedAt: '2026-03-11T18:00:00.000Z',
             phaseFinishAt: '2026-03-11T18:00:10.000Z',
             returnOriginProgress: 0.25,
@@ -196,13 +209,14 @@ describe('mapCanvas border', () => {
       { scale: 1, offsetX: 0, offsetY: 0 },
       {
         playerStation: { id: 'station-1', x: 0, y: 0 },
-        asteroidById: new Map([['ast-1', { x: 100, y: 0 }]]),
+        targetByOperationId: new Map([['op-1', { x: 100, y: 0 }]]),
         nowMs: Date.parse('2026-03-11T18:00:05.000Z'),
         operations: [
           {
             id: 'op-1',
             asteroidId: 'ast-1',
             status: 'returning',
+            startedAt: '2026-03-11T18:00:00.000Z',
             phaseStartedAt: '2026-03-11T18:00:00.000Z',
             phaseFinishAt: '2026-03-11T18:00:10.000Z',
             returnOriginProgress: null,

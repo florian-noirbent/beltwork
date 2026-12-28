@@ -1,5 +1,6 @@
 import { cyclerPosition } from '@beltwork/domain'
 import type {
+  MapAsteroid,
   MapCycler,
   MapElement,
   MapElementRef,
@@ -8,11 +9,11 @@ import type {
 } from '../../types/app'
 
 /**
- * In drawing order, so an asteroid is drawn above a station or hub at the same place. The cycler
- * moves, so the map page places it and adds it last.
+ * In drawing order, so an asteroid is drawn above a station or hub at the same place. The map page
+ * passes the asteroids at its clock (`driftAsteroids`), and adds the placed cycler last.
  */
 export function toMapElements(
-  snapshot: Pick<MapSnapshot, 'stations' | 'hubs' | 'asteroids'>,
+  snapshot: Pick<MapSnapshot, 'stations' | 'hubs'> & { asteroids: MapAsteroid[] },
 ): MapElement[] {
   return [
     ...snapshot.stations.map((data): MapElement => ({ type: 'station', data })),

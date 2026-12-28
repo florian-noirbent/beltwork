@@ -4,6 +4,7 @@ import { eq, sql } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.js'
 import { asteroid, domainEvents, players, stations } from '../db/schema.js'
+import { asteroidCourseColumns, asteroidPositionAt } from '../infra/asteroid-position.js'
 import { isOnMap } from '../infra/map-asteroids.js'
 import { isActiveStation } from '../infra/station-activity.js'
 import { mapRules, spawnDistances } from '../map/config.js'
@@ -94,7 +95,7 @@ export async function topUpAsteroidBeltInTransaction(
   }
 
   const asteroidRows = await tx
-    .select({ x: asteroid.x, y: asteroid.y, isDepleted: asteroid.isDepleted })
+    .select({ ...asteroidCourseColumns, isDepleted: asteroid.isDepleted })
     .from(asteroid)
     .where(isOnMap(tx))
   const stationRows = await tx
@@ -111,10 +112,11 @@ export async function topUpAsteroidBeltInTransaction(
     hubs: mapConfig.hubPoints,
     stations: stationRows.map((row) => ({ id: row.id, position: { x: row.x, y: row.y } })),
     asteroids: asteroidRows.map((row) => ({
-      position: { x: row.x, y: row.y },
+      position: asteroidPositionAt(row, at.getTime(), mapConfig.worldBounds),
       isDepleted: row.isDepleted,
     })),
     targetNonDepleted: target,
+    driftSpeed: mapConfig.asteroidSpawnRules.driftSpeed,
     stationScanGuarantee,
   })
 
@@ -124,6 +126,8 @@ export async function topUpAsteroidBeltInTransaction(
         templateId: generated.templateId,
         x: generated.position.x,
         y: generated.position.y,
+        driftX: generated.drift.x,
+        driftY: generated.drift.y,
         remainingUnits: generated.remainingUnits,
         isDepleted: false,
         createdAt: at,

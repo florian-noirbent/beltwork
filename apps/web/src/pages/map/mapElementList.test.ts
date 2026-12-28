@@ -4,7 +4,7 @@ import { mapElementKey, mapElementListItems, mapElementRef } from './mapElementL
 
 const asteroid = (id: string, x: number, y: number, name?: string): MapElement => ({
   type: 'asteroid',
-  data: { id, x, y, isScanned: name !== undefined, inScanRange: true, name },
+  data: { id, x, y, isScanned: name !== undefined, drift: { x: 0, y: 0 }, inScanRange: true, name },
 })
 
 describe('mapElementListItems', () => {

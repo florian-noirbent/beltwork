@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { fetchMapSnapshot } from '../features/station/api'
-import { selectionOnMap, toMapElements } from '../features/station/mapElements'
+import { selectionOnMap } from '../features/station/mapElements'
 import type { MapElementRef, MapSnapshot } from '../types/app'
 
 const EMPTY_MAP: MapSnapshot = {
@@ -18,8 +18,6 @@ export function useMapSnapshot() {
   const [selectedElementRef, setSelectedElementRef] = useState<MapElementRef | null>(null)
   const [mapError, setMapError] = useState<string | null>(null)
   const [isMapLoading, setIsMapLoading] = useState(true)
-
-  const mapEntities = useMemo(() => toMapElements(mapSnapshot), [mapSnapshot])
 
   const applyMapSnapshot = useCallback((snapshot: MapSnapshot) => {
     setMapSnapshot(snapshot)
@@ -65,7 +63,6 @@ export function useMapSnapshot() {
 
   return {
     mapSnapshot,
-    mapEntities,
     mapError,
     isMapLoading,
     selectedElementRef,

@@ -24,6 +24,9 @@ function asteroidRow(overrides: Partial<MapAsteroidRow> = {}): MapAsteroidRow {
     id: '00000000-0000-4000-8000-000000000001',
     x: 10,
     y: -20,
+    positionedAt: new Date('2026-12-14T06:00:00.000Z'),
+    driftX: 30,
+    driftY: -4.5,
     templateId: 'metal_rich',
     scannedRemainingUnits: null,
     scannedAt: null,
@@ -32,13 +35,14 @@ function asteroidRow(overrides: Partial<MapAsteroidRow> = {}): MapAsteroidRow {
 }
 
 describe('toMapAsteroid', () => {
-  it('shows only the position of an asteroid the reader has not scanned', () => {
-    expect(toMapAsteroid(asteroidRow(), templateById, null)).toEqual({
+  it('shows only the course of an asteroid the reader has not scanned', () => {
+    expect(toMapAsteroid(asteroidRow(), templateById)).toEqual({
       id: '00000000-0000-4000-8000-000000000001',
       x: 10,
       y: -20,
+      positioned_at: '2026-12-14T06:00:00.000Z',
+      drift: { x: 30, y: -4.5 },
       is_scanned: false,
-      in_scan_range: false,
     })
   })
 
@@ -51,14 +55,14 @@ describe('toMapAsteroid', () => {
           scannedAt: new Date('2026-12-15T08:00:00.000Z'),
         }),
         templateById,
-        null,
       ),
     ).toEqual({
       id: '00000000-0000-4000-8000-000000000001',
       x: 10,
       y: -20,
+      positioned_at: '2026-12-14T06:00:00.000Z',
+      drift: { x: 30, y: -4.5 },
       is_scanned: true,
-      in_scan_range: false,
       name: template?.name,
       yield_multiplier: template?.yield_multiplier,
       composition: template?.composition,
@@ -76,7 +80,6 @@ describe('toMapAsteroid', () => {
         scannedAt: new Date('2026-12-15T08:00:00.000Z'),
       }),
       templateById,
-      null,
     )
 
     expect(entry).toMatchObject({ is_scanned: true, template_id: 'retired_template' })
@@ -249,7 +252,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('getMapSnapshot at scale', () =
     expect(scanned.every((entry) => entry.scanned_remaining_units === 900)).toBe(true)
   })
 
-  it('reads only the stations and asteroids inside a bounding box, bounds included', async () => {
+  it('reads only the stations inside a bounding box, bounds included, and every asteroid', async () => {
     await clearTestDatabase()
     const playerId = await seedLargeWorld()
     const { services, queryCount } = countingServices()
@@ -265,12 +268,13 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('getMapSnapshot at scale', () =
     expect(queryCount()).toBe(QUERIES_PER_MAP_READ)
     // The box does not cut the cycler, which crosses the whole map.
     expect(snapshot.cycler).not.toBeNull()
-    // x in {100, 150, 200} and y in {0, 50}: six grid points, each with a station and an asteroid.
+    // x in {100, 150, 200} and y in {0, 50}: six grid points, each with a station.
     const expectedPoints = [100, 150, 200].flatMap((x) => [0, 50].map((y) => `${x},${y}`))
     const pointsOf = (entries: { x: number; y: number }[]) =>
       entries.map((entry) => `${entry.x},${entry.y}`).sort()
     expect(pointsOf(snapshot.stations)).toEqual([...expectedPoints].sort())
-    expect(pointsOf(snapshot.asteroids)).toEqual([...expectedPoints].sort())
+    // The asteroids drift, so the box does not cut them.
+    expect(snapshot.asteroids).toHaveLength(ASTEROID_COUNT)
     expect(snapshot.world_bounds).toEqual({
       min_x: services.catalog.config.map.world_bounds.min_x,
       max_x: services.catalog.config.map.world_bounds.max_x,

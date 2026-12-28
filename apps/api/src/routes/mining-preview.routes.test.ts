@@ -1,5 +1,10 @@
 import type { MapSnapshotResponse, StationSnapshotResponse } from '@beltwork/contracts'
-import { miningOperationHomeAt, miningRateAtAsteroid, previewMiningTrip } from '@beltwork/domain'
+import {
+  driftAt,
+  miningOperationHomeAt,
+  miningRateAtAsteroid,
+  previewMiningTrip,
+} from '@beltwork/domain'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
@@ -7,6 +12,8 @@ import { asteroid, scannedAsteroids, stations } from '../db/schema.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { buildLaunchSupport, placeBuilding, readTestStationId } from '../test/stationFixtures.js'
 import { createTestClock } from '../test/testClock.js'
+import { mapRules } from '../map/config.js'
+import { testGameCatalog } from '../test/testGameConfig.js'
 import { clearTestDatabaseWithIssuingHubs } from '../test/contractFixtures.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 
@@ -38,8 +45,11 @@ describe.runIf(runDbTests)('mining trip preview', () => {
       .insert(asteroid)
       .values({
         templateId: 'metal_rich',
-        x: station.x + 500,
+        x: station.x + 500 - 60,
         y: station.y + 1_200,
+        // It was 60 units west of there two hours ago.
+        driftX: 30,
+        createdAt: new Date(clock.now().getTime() - 2 * 3_600_000),
         remainingUnits: 250,
         isDepleted: false,
       })
@@ -75,7 +85,12 @@ describe.runIf(runDbTests)('mining trip preview', () => {
       },
       miningRateUnitsPerMin: previewedRate,
       stationPosition: { x: snapshot.x, y: snapshot.y },
-      asteroidPosition: { x: mapEntry.x, y: mapEntry.y },
+      asteroidPosition: driftAt(
+        mapEntry,
+        mapEntry.drift,
+        clock.now().getTime() - Date.parse(mapEntry.positioned_at),
+        mapRules(testGameCatalog).worldBounds,
+      ),
       asteroidRemainingUnits: mapEntry.scanned_remaining_units,
       composition: mapEntry.composition!,
     })

@@ -8,7 +8,7 @@ import type {
   MapSnapshotResponse,
   MapStation,
 } from '@beltwork/contracts'
-import { isInScanArea, stationScanArea, stationTier, type ScanArea } from '@beltwork/domain'
+import { stationScanArea, stationTier, type ScanArea } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
 import { and, between, eq, gte, inArray, sql } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
@@ -102,29 +102,34 @@ export type MapAsteroidRow = {
   id: string
   x: number
   y: number
+  positionedAt: Date
+  driftX: number
+  driftY: number
   templateId: string
   scannedRemainingUnits: number | null
   scannedAt: Date | null
 }
 
-/** An asteroid the reader has not scanned shows its position only. */
+/** An asteroid the reader has not scanned shows its course only. */
 export function toMapAsteroid(
   row: MapAsteroidRow,
   templateById: GameCatalog['asteroidTemplatesById'],
-  scanArea: ScanArea | null,
 ): MapAsteroid {
-  const inScanRange = scanArea !== null && isInScanArea(scanArea, row)
+  const course = {
+    id: row.id,
+    x: row.x,
+    y: row.y,
+    positioned_at: row.positionedAt.toISOString(),
+    drift: { x: row.driftX, y: row.driftY },
+  }
   if (row.scannedRemainingUnits === null || row.scannedAt === null) {
-    return { id: row.id, x: row.x, y: row.y, is_scanned: false, in_scan_range: inScanRange }
+    return { ...course, is_scanned: false }
   }
 
   const template = templateById.get(row.templateId)
   return {
-    id: row.id,
-    x: row.x,
-    y: row.y,
+    ...course,
     is_scanned: true,
-    in_scan_range: inScanRange,
     name: template?.name,
     yield_multiplier: template?.yield_multiplier,
     composition: template?.composition,
@@ -134,13 +139,17 @@ export function toMapAsteroid(
   }
 }
 
-const readMapAsteroidRows: MapReader<MapAsteroidRow[]> = async ({ db }, { playerId, area }) => {
+/** The asteroids drift, so they are read whole, whatever the area, and the client places them. */
+const readMapAsteroidRows: MapReader<MapAsteroidRow[]> = async ({ db }, { playerId }) => {
   return db
     .select({
       id: asteroid.id,
       templateId: asteroid.templateId,
       x: asteroid.x,
       y: asteroid.y,
+      positionedAt: asteroid.createdAt,
+      driftX: asteroid.driftX,
+      driftY: asteroid.driftY,
       scannedRemainingUnits: scannedAsteroids.remainingUnits,
       scannedAt: scannedAsteroids.scannedAt,
     })
@@ -149,13 +158,12 @@ const readMapAsteroidRows: MapReader<MapAsteroidRow[]> = async ({ db }, { player
       scannedAsteroids,
       and(eq(scannedAsteroids.asteroidId, asteroid.id), eq(scannedAsteroids.playerId, playerId)),
     )
-    .where(and(isOnMap(db), inArea(asteroid, area)))
+    .where(isOnMap(db))
 }
 
 /**
  * It does not settle the station, so a scanner upgrade that has finished since the last settle
- * shows at the next one. The range only grows, so the map never marks in range an asteroid that a
- * scan would refuse.
+ * shows at the next one.
  */
 const readMapScanArea: MapReader<ScanArea | null> = async ({ db, scannerRules }, { playerId }) => {
   const rows = await db
@@ -193,7 +201,7 @@ export function scanAsteroidForPlayer(
   return scanAsteroid(
     {
       ...settleStationDeps(services),
-      asteroidScans: new DrizzleAsteroidScans(),
+      asteroidScans: new DrizzleAsteroidScans(mapRules(services.catalog).worldBounds),
       scannerRules: services.scannerRules,
     },
     { playerId, asteroidId, at: services.clock.now().getTime() },
@@ -256,7 +264,7 @@ export async function getMapSnapshot(
     stations: mapStations,
     hubs: mapHubs,
     asteroids: asteroidRows.map((row) =>
-      toMapAsteroid(row, services.catalog.asteroidTemplatesById, scanArea),
+      toMapAsteroid(row, services.catalog.asteroidTemplatesById),
     ),
     scan_area: scanArea === null ? null : toMapScanArea(scanArea),
     cycler,

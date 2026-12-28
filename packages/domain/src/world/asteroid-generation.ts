@@ -1,4 +1,5 @@
 import type { Point } from '../geometry/point.js'
+import { drawDrift, type DriftSpeedRange, type DriftVelocity } from '../map/drift.js'
 import { findConstrainedPoint, type Random01, type WorldBounds } from '../map/placement.js'
 import { asteroidSpawnRules, type SpawnDistances } from '../map/spawn-rules.js'
 import { seededRandom01 } from '../random/seeded.js'
@@ -18,10 +19,11 @@ export type AsteroidSpawnTemplate = {
   readonly depletion_units: number
 }
 
-/** A new asteroid: a template, a whole-number position and a full deposit. */
+/** A new asteroid: a template, a whole-number position, a drift and a full deposit. */
 export type GeneratedAsteroid = {
   readonly templateId: string
   readonly position: Point
+  readonly drift: DriftVelocity
   readonly remainingUnits: number
 }
 
@@ -57,6 +59,7 @@ export type AsteroidBeltTopUpInput = {
   readonly stations: readonly BeltStation[]
   readonly asteroids: readonly BeltAsteroid[]
   readonly targetNonDepleted: number
+  readonly driftSpeed: DriftSpeedRange
   /** `null` when it is off. */
   readonly stationScanGuarantee: StationScanGuaranteeRule | null
 }
@@ -126,6 +129,7 @@ export function planAsteroidBeltTopUp(input: AsteroidBeltTopUpInput): AsteroidBe
     placed.push({
       templateId: template.id,
       position,
+      drift: drawDrift(input.driftSpeed, random01),
       remainingUnits: template.depletion_units,
     })
     return true

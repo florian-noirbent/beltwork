@@ -25,6 +25,7 @@ function operation(overrides: Partial<ActiveMiningOperationRow>): ActiveMiningOp
     id: 'aaaaaaaa-0000-4000-8000-000000000001',
     asteroidId: 'ast-1',
     status: 'flying_to_destination',
+    startedAt: '2026-03-11T12:00:00.000Z',
     phaseStartedAt: '2026-03-11T12:00:00.000Z',
     phaseFinishAt: '2026-03-11T12:04:00.000Z',
     returnOriginProgress: null,
@@ -50,6 +51,7 @@ describe('MiningDocksPanel', () => {
         operation({
           id: 'bbbbbbbb-0000-4000-8000-000000000002',
           status: 'returning',
+          startedAt: '2026-03-11T12:00:30.000Z',
           phaseStartedAt: '2026-03-11T12:00:30.000Z',
           phaseFinishAt: '2026-03-11T12:02:00.000Z',
           returnOriginProgress: 1,

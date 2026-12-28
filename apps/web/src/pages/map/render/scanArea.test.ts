@@ -33,9 +33,9 @@ describe('drawScanRangeMarkers', () => {
   it('rings the asteroids in range and leaves the others plain', () => {
     const { context, spies } = createCanvasContextDouble()
     const asteroids: MapAsteroid[] = [
-      { id: 'near', x: 300, y: 400, isScanned: false, inScanRange: true },
-      { id: 'far', x: 9000, y: 9000, isScanned: false, inScanRange: false },
-      { id: 'edge', x: 1400, y: 400, isScanned: true, inScanRange: true },
+      { id: 'near', x: 300, y: 400, isScanned: false, inScanRange: true, drift: { x: 0, y: 0 } },
+      { id: 'far', x: 9000, y: 9000, isScanned: false, inScanRange: false, drift: { x: 0, y: 0 } },
+      { id: 'edge', x: 1400, y: 400, isScanned: true, inScanRange: true, drift: { x: 0, y: 0 } },
     ]
 
     drawScanRangeMarkers(context, camera, asteroids)

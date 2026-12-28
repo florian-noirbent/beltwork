@@ -87,10 +87,6 @@ async function readMap(pilot: Pilot): Promise<MapSnapshotResponse> {
   return response.json<MapSnapshotResponse>()
 }
 
-async function inRangeById(pilot: Pilot): Promise<Record<string, boolean>> {
-  return Object.fromEntries((await readMap(pilot)).asteroids.map((a) => [a.id, a.in_scan_range]))
-}
-
 async function countScans(): Promise<number> {
   return (await db.select({ id: scannedAsteroids.id }).from(scannedAsteroids)).length
 }
@@ -107,7 +103,6 @@ describe.runIf(runDbTests)('scanner rules (decision D18)', () => {
     expect(await countScans()).toBe(0)
     const map = await readMap(pilot)
     expect(map.scan_area).toBeNull()
-    expect(map.asteroids.map((entry) => entry.in_scan_range)).toEqual([false])
   })
 
   it('refuses a scan while the scanner is still under construction', async () => {
@@ -143,10 +138,40 @@ describe.runIf(runDbTests)('scanner rules (decision D18)', () => {
     expect(beyond.json()).toEqual({ error: 'out_of_range' })
     expect(await countScans()).toBe(1)
 
-    // The map marks the same two asteroids, and states the scan area.
+    // The map states the scan area, from which a client tells which asteroids are in range.
     const map = await readMap(pilot)
     expect(map.scan_area).toEqual({ x: pilot.station.x, y: pilot.station.y, range_units: range })
-    expect(await inRangeById(pilot)).toEqual({ [edgeId]: true, [beyondId]: false })
+  })
+
+  it('checks the range where the asteroid has drifted to, not where it appeared', async () => {
+    const pilot = await startPilot()
+    await placeBuilding(pilot.app, pilot.cookie, 'scanner_survey', 1)
+    const range = scannerRange(1)
+    // Towards the middle of the map, so that neither asteroid crosses its edge.
+    const inwards = pilot.station.x < 5_000 ? 1 : -1
+    const course = async (distance: number, speed: number) => {
+      const id = await insertAsteroidEast(pilot, inwards * distance)
+      await db
+        .update(asteroid)
+        .set({ driftX: inwards * speed, createdAt: pilot.clock.now() })
+        .where(eq(asteroid.id, id))
+      return id
+    }
+    const leavingId = await course(range - 50, 60)
+    const comingId = await course(range + 50, -60)
+
+    expect((await scan(pilot, comingId)).json()).toEqual({ error: 'out_of_range' })
+    expect((await scan(pilot, leavingId)).statusCode).toBe(200)
+
+    pilot.clock.advance(3_600_000)
+    expect((await scan(pilot, comingId)).statusCode).toBe(200)
+    expect((await scan(pilot, leavingId)).json()).toEqual({ error: 'out_of_range' })
+    // Nothing writes the new positions.
+    const [stored] = await db
+      .select({ x: asteroid.x })
+      .from(asteroid)
+      .where(eq(asteroid.id, leavingId))
+    expect(stored?.x).toBe(pilot.station.x + inwards * (range - 50))
   })
 
   it('refuses an unknown asteroid with 404 asteroid_not_found, before the scanner check', async () => {
@@ -177,11 +202,10 @@ describe.runIf(runDbTests)('scanner rules (decision D18)', () => {
 
     pilot.clock.advance(testConstruction('scanner_survey', 2).durationMs)
     // The map reads the levels of the last settle, so it lags until the station is settled.
-    expect(await inRangeById(pilot)).toEqual({ [farId]: false })
+    expect((await readMap(pilot)).scan_area?.range_units).toBe(scannerRange(1))
     // The scan settles the station first, so it sees the finished upgrade.
     const response = await scan(pilot, farId)
     expect(response.statusCode, response.body).toBe(200)
-    expect(await inRangeById(pilot)).toEqual({ [farId]: true })
     expect((await readMap(pilot)).scan_area?.range_units).toBe(scannerRange(2))
   })
 
