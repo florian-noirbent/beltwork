@@ -23,6 +23,13 @@ describe('LandingPage', () => {
     await expectNoAxeViolations(container)
   })
 
+  it('describes its three screenshots', () => {
+    renderLandingPage()
+
+    const section = screen.getByRole('region', { name: 'See the game in play' })
+    expect(within(section).getAllByRole('img', { name: /./ })).toHaveLength(3)
+  })
+
   it('creates one guest, however often the buttons are pressed', async () => {
     let finish = () => {}
     const onStartNow = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
