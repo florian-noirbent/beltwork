@@ -6,7 +6,7 @@ import {
   stationButtonClassName,
   stationSectionTitleClassName,
   stationSectionWrapperClassName,
-} from '../styles'
+} from '../../components/styles'
 import { ContractBoardRows } from './ContractBoardRows'
 import { formatPlayers } from './contractFormat'
 import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/StateMessages'

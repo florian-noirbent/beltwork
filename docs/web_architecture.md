@@ -256,8 +256,6 @@ of the board opens `/map?station=<id>` (`mapStationPath` of `features/station/ma
   links off screen
 - The player's credits and credits in transit (`WalletBalance`, section 10), a button that opens
   the wallet ledger (`WalletLedger`) in a `SidePanel`
-- Real refresh button that reloads the station snapshot, then the map snapshot, and updates the
-  shell timestamp on success
 - Shell-wide completion banner overlay for newly detected journal events. The overlay is a polite
   live region (`aria-live="polite"`), so a screen reader announces each new banner, and each
   banner is a labelled group
@@ -619,7 +617,7 @@ Files:
   give `null` for a player created before the ledger (`404 wallet_not_found`).
 - `walletContext.ts`, `WalletProvider.tsx`, `useWallet.ts`: the balances of the shell. The
   provider loads them at once and again each time `snapshotRefreshRevision` of `useStation`
-  changes: after a station command, after the shell's refresh button, and at the station's next
+  changes: after a station command and at the station's next
   change (`next_change_at`, section 8.2). The arrival of a trade trip at its hub is a term of
   `next_change_at`, and `GET /v1/wallet` settles the station first, so the header shows the
   released credits at the arrival without a full reload. `refresh()` loads them now; the market
@@ -723,8 +721,8 @@ The data of the guided first session (roadmap item `P8-01`), which the shell sho
   the list blocks nothing. `isObjectiveDone` reads `completed_at`.
 - `useObjectives.ts`: loads the list once the first station snapshot is in or has failed
   (`playerStation` or `inventoryError` of the station state), and again whenever
-  `snapshotRefreshRevision` changes (section 8.2): after a station action, a due-event refresh or
-  the refresh button. Each of these settles the station, which writes the journal entry that
+  `snapshotRefreshRevision` changes (section 8.2): after a station action or a due-event refresh.
+  Each of these settles the station, which writes the journal entry that
   completes an objective, and the route itself settles nothing, so the first load waits for the
   first snapshot instead of racing it and the list follows the station without a poll of its own. A failed load keeps the last list, and a response that arrives after a newer request
   or after the shell unmounted is dropped. It returns `null` until the first load succeeds.
@@ -785,7 +783,7 @@ This hook is the auth state machine for UI.
 Owns:
 
 - `hasSession`, `isBootstrapping`
-- `profile`, `settingsForm`, `lastUpdatedAt`
+- `profile`, `settingsForm`
 - Actions: `startNowAsGuest`, `signIn`, `signInWithGoogleToken`, `saveSettings`, `disconnect`, `linkCurrentAccountWithGoogle`
 
 Lifecycle:
@@ -817,8 +815,8 @@ It exposes:
   map page places it at its own clock and resolves the selected element among its own elements
   (section 9.3)
 - Loading/error state for map/station actions: `inventoryError`, `mapError`, `isMapLoading`,
-  `isStationActionPending`, `isShellRefreshPending`
-- Actions: `refreshMapSnapshot`, `refreshStationSnapshot`, `refreshShellData`,
+  `isStationActionPending`
+- Actions: `refreshMapSnapshot`, `refreshStationSnapshot`,
   `buildBuildingInSlot`, `upgradeBuildingById`, `cancelConstructionById` (cancel a running
   construction or upgrade), `discardInventoryGoods`, `startProductionInBuilding`,
   `stopProductionInBuilding`, `deployMiningRigToAsteroid` (start a mining operation),
@@ -848,8 +846,8 @@ Important behavior:
   construction or an upgrade finishes at or before the next change (`dueEventReloadsMap`): a rig
   phase end changes what the map shows, and a scanner that reaches a new level changes its scan
   area (decision D18); the hook does not know which building types scan, so any finish counts. A
-  factory cycle end, a trade trip or a water instant reloads the station alone. The order matters,
-  here and for the refresh button (`refreshSnapshots`): `GET /v1/station` settles the station
+  factory cycle end, a trade trip or a water instant reloads the station alone. The order matters
+  (`refreshSnapshots`): `GET /v1/station` settles the station
   and `GET /v1/map` does not, so the map read after it sees the scan area of a scanner upgrade that
   has just finished. A reload that fails is retried one second later. A reload that succeeds
   stores a new station snapshot, which restarts the effect.
@@ -1326,7 +1324,7 @@ the Menu button of the shell.
 **Contrast and focus.** Every text colour reaches WCAG AA (4.5:1) on `slate-800`, the lightest
 surface text sits on, and every text reaches it on the background set with it in the same class
 string (section 15.2 checks both). `slate-500` and darker are not used for text. The primary
-button (`stationButtonClassName` of `pages/styles.ts`) is a sky-700 to sky-900 gradient under
+button (`stationButtonClassName` of `components/styles.ts`) is a sky-700 to sky-900 gradient under
 sky-50 text, about 4.6:1 at its lighter end; it brightens on hover with a filter, not a lighter
 colour, so the ratio holds. `index.css` draws a two pixel sky-300 outline around
 the element that has the keyboard focus (`:focus-visible`), since the browser default is hard to
@@ -1340,7 +1338,7 @@ market only from `2xl` (1536 pixels), because at 1280 pixels the commodity table
 sideways in its column. The commodity table scrolls inside its card on a narrow window, never the
 page. The canvas pages fill the shell's content slot at every size: the space below the
 header (Menu button, credits and station status bar) and above the chat bar, beside the sidebar from
-`lg` up. Their section (`canvasPageClassName` of `pages/styles.ts`) is in the shell's flow and
+`lg` up. Their section (`canvasPageClassName` of `components/styles.ts`) is in the shell's flow and
 grows to the bottom of the window, since the shell is at least as tall as the window
 (`min-h-full`). It is not `fixed`: a fixed canvas section with a z-index covered the credits and
 the status bar. It is `isolate`, so the z-indexes of its chips and tooltip stay
@@ -1566,7 +1564,8 @@ Map and station canvases both implement:
 
 `useCanvasCamera({ scene, getInitialView, clampOffset })` owns the camera of both pages:
 
-- Measures the canvas container with a `ResizeObserver`. A measurement that matches the stored
+- Measures the canvas container with a `ResizeObserver` (`useElementSize`, which the belt of the
+  landing page uses too). A measurement that matches the stored
   size keeps the stored object, so it does not re-render the page.
 - Applies the page's initial view the first time `getInitialView` returns one (the map waits
   for the player position), and applies it again for each new canvas size until the page sets a

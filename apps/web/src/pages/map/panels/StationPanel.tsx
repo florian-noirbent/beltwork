@@ -11,7 +11,7 @@ import { formatCredits } from '../../../features/wallet/creditsFormat'
 import { useNowMs } from '../../../hooks/useNowMs'
 import { usePollingFeed } from '../../../hooks/usePollingFeed'
 import type { MapStation } from '../../../types/app'
-import { stationButtonClassName } from '../../styles'
+import { stationButtonClassName } from '../../../components/styles'
 import { formatCoordinates } from './panelUtils'
 
 type StationPanelProps = {

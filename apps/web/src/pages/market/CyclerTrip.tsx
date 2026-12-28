@@ -12,7 +12,10 @@ import type { MarketTradeDock, MarketTrip } from '../../features/market/marketMo
 import { useStation } from '../../features/station/useStation'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useNowMs } from '../../hooks/useNowMs'
-import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
+import {
+  stationSectionTitleClassName,
+  stationSectionWrapperClassName,
+} from '../../components/styles'
 import { DeliveryBuilder } from './DeliveryBuilder'
 import { formatUnits } from './marketFormat'
 import { CYCLER_NAME } from './marketPresentation'

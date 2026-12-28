@@ -6,7 +6,7 @@ import {
   stationCardClassName as cardClassName,
   stationFieldClassName as fieldClassName,
   stationLabelClassName as labelClassName,
-} from './styles'
+} from '../components/styles'
 
 type LoginPageProps = {
   onSignIn: (event: SubmitEvent<HTMLFormElement>) => void

@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { contractWeekParam, pastWeekOpenings } from '../../features/contracts/contractLinks'
-import { stationFieldClassName, stationLabelClassName } from '../styles'
+import { stationFieldClassName, stationLabelClassName } from '../../components/styles'
 
 type WeekSelectorProps = {
   /** The UTC date of a past week, or `null` for the current week. */

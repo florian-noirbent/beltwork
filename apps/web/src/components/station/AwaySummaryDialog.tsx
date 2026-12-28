@@ -5,7 +5,7 @@ import { useCatalog } from '../../features/catalog/useCatalog'
 import { fetchAwaySummary, markAwaySummarySeen } from '../../features/journal/api'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { formatDurationMs, formatUnits } from '../../pages/market/marketFormat'
-import { stationButtonClassName, stationSectionTitleClassName } from '../../pages/styles'
+import { stationButtonClassName, stationSectionTitleClassName } from '../styles'
 import { awaySummarySections, isAwaySummaryEmpty } from './awaySummaryModel'
 
 /**

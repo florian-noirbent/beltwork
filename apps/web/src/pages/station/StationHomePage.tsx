@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { STATION_BUILDING_PARAM } from '../../features/station/stationLinks'
 import { useStation } from '../../features/station/useStation'
+import { useRedraw } from '../../hooks/useRedraw'
 import { CanvasElementList } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
 import { stationSlotListItems } from './stationSlotList'
@@ -20,7 +21,11 @@ import {
 import { sharedImages } from '../render/loadImage'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from '../render/useCanvasCamera'
 import { useCanvasWheel } from '../render/useCanvasWheel'
-import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from '../styles'
+import {
+  canvasOverlayClassName,
+  canvasPageClassName,
+  canvasViewportClassName,
+} from '../../components/styles'
 import { StationFxLayer, StationSpaceLayer } from './StationLayers'
 import { waitingRigCount } from './stationShips'
 import { useStationPanelContext } from './panels/useStationPanelContext'
@@ -72,8 +77,7 @@ export function StationHomePage() {
     getInitialView: getFittingView,
     clampOffset: clampToStationImage,
   })
-  const [imageVersion, setImageVersion] = useState(0)
-  const redraw = useCallback(() => setImageVersion((version) => version + 1), [])
+  const { revision: imageVersion, redraw } = useRedraw()
   const [isDragging, setIsDragging] = useState(false)
   const [chosenSlotIndex, setChosenSlotIndex] = useState<number | null>(null)
   const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null)

@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
+import { useElementSize, type ElementSize } from '../../hooks/useElementSize'
 
-export type CanvasSize = {
-  width: number
-  height: number
-}
+export type CanvasSize = ElementSize
 
 export type CameraOffset = {
   x: number
@@ -71,36 +69,8 @@ export function useCanvasCamera<TScene>({
   getInitialView,
   clampOffset,
 }: CanvasCameraOptions<TScene>) {
-  const containerRef = useRef<HTMLDivElement | null>(null)
-  const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null)
+  const { ref: containerRef, size: canvasSize } = useElementSize<HTMLDivElement>()
   const [camera, setCamera] = useState<CameraState>({ source: 'none', view: DEFAULT_VIEW })
-
-  useEffect(() => {
-    const element = containerRef.current
-    if (!element) {
-      return
-    }
-
-    const measure = () => {
-      const rect = element.getBoundingClientRect()
-      const measured = {
-        width: Math.max(1, Math.floor(rect.width)),
-        height: Math.max(1, Math.floor(rect.height)),
-      }
-      // Keep the stored object when the size is unchanged, so an observer callback that reports the
-      // same size does not re-render the page.
-      setCanvasSize((previous) =>
-        previous && isSameSize(previous, measured) ? previous : measured,
-      )
-    }
-
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-    }
-  }, [])
 
   function clampView(view: CameraView, size: CanvasSize): CameraView {
     return { scale: view.scale, offset: clampOffset(view.offset, view.scale, size, scene) }

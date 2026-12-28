@@ -132,10 +132,9 @@ export const players = pgTable(
      */
     awaySince: timestamp('away_since', { withTimezone: true }),
     /**
-     * The commander portrait the player picked on the account page, from 1 to
-     * `COMMANDER_PORTRAIT_COUNT`. `null` until they pick one: the profile then shows the portrait
-     * that a hash of the player id gives (`defaultCommanderPortrait`), so every player, a bot
-     * included, has one from the start.
+     * The commander portrait, from 1 to `COMMANDER_PORTRAIT_COUNT`: a random one at creation, then
+     * the one picked on the account page. `null` only for a player older than the portraits, whose
+     * profile shows `defaultCommanderPortrait` until they pick one.
      */
     portrait: smallint('portrait'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

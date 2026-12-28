@@ -31,7 +31,6 @@ export function useStationState() {
     useStationSnapshot()
   const map = useMapSnapshot()
   const { refreshMapSnapshot } = map
-  const [isShellRefreshPending, setIsShellRefreshPending] = useState(false)
   const [snapshotRefreshRevision, setSnapshotRefreshRevision] = useState(0)
 
   const markSnapshotsRefreshed = useCallback(() => {
@@ -55,18 +54,6 @@ export function useStationState() {
   )
 
   useDueEventRefresh(station, refreshSnapshots)
-
-  const refreshShellData = useCallback(async () => {
-    setIsShellRefreshPending(true)
-    try {
-      await refreshSnapshots({ withMap: true })
-      return true
-    } catch {
-      return false
-    } finally {
-      setIsShellRefreshPending(false)
-    }
-  }, [refreshSnapshots])
 
   const applyCommandSnapshot = useCallback(
     (snapshot: StationSnapshot) => {
@@ -102,8 +89,6 @@ export function useStationState() {
     refreshStationSnapshot,
     ...map,
     ...commands,
-    isShellRefreshPending,
     snapshotRefreshRevision,
-    refreshShellData,
   }
 }

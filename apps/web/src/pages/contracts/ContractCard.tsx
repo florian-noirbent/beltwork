@@ -12,7 +12,7 @@ import {
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { formatDayTime, formatDurationMs, formatUnits } from '../market/marketFormat'
 import { formatPlayers } from './contractFormat'
-import { stationButtonClassName } from '../styles'
+import { stationButtonClassName } from '../../components/styles'
 import { ContractBoardRows } from './ContractBoardRows'
 import { EmptyState } from '../../components/feedback/StateMessages'
 

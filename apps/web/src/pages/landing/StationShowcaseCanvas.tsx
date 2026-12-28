@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { useRedraw } from '../../hooks/useRedraw'
 import { canvasPixelRatio } from '../../components/canvas/canvasPixelRatio'
 import { sharedImages } from '../render/loadImage'
 import { drawStationScene, type StationCameraState } from '../station/render/stationScene'
@@ -25,8 +26,7 @@ export function StationShowcaseCanvas({
   isAnimated,
 }: StationShowcaseCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const [imageVersion, setImageVersion] = useState(0)
-  const redraw = useCallback(() => setImageVersion((version) => version + 1), [])
+  const { revision: imageVersion, redraw } = useRedraw()
   const entities = useMemo(() => showcaseEntities(stage), [stage])
   const traffic = useMemo(() => showcaseTraffic(stage), [stage])
 

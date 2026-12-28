@@ -57,7 +57,7 @@ const literals = Object.entries(SOURCES).flatMap(([file, source]) =>
 
 describe('colour contrast of the web palette', () => {
   it('reads the sources and their classes', () => {
-    expect(Object.keys(SOURCES)).toContain('/src/pages/styles.ts')
+    expect(Object.keys(SOURCES)).toContain('/src/components/styles.ts')
     expect(colorClasses("'rounded text-rose-200/80 disabled:text-slate-500'", ['text-'])).toEqual([
       { utility: 'text-rose-200/80', color: { hue: 'rose', shade: '200', alpha: 0.8 } },
     ])

@@ -34,7 +34,11 @@ import {
   type TripEstimate,
 } from '../../features/market/tripEstimate'
 import { useNowMs } from '../../hooks/useNowMs'
-import { stationButtonClassName, stationFieldClassName, stationLabelClassName } from '../styles'
+import {
+  stationButtonClassName,
+  stationFieldClassName,
+  stationLabelClassName,
+} from '../../components/styles'
 import { CargoBar } from './CargoBar'
 import { formatClockTime, formatDurationMs, formatRate, formatUnits } from './marketFormat'
 import { quantityLimitMessage, tradeErrorMessage, tripLineVerb } from './marketPresentation'
