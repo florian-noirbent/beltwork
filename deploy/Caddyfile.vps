@@ -1,0 +1,9 @@
+# Beltwork behind the nginx of the shared server, which terminates TLS (compose.vps.yml).
+# nginx is the only way in: keep the address of the player that it sends in X-Forwarded-For.
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+import /etc/caddy/Caddyfile

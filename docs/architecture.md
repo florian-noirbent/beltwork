@@ -967,7 +967,9 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
 The production stack, `deploy/compose.yml` (roadmap item P8-07, `docs/deployment.md`), runs the
 same chain on the images of a release, without published ports except those of `proxy`: Caddy,
 which obtains the TLS certificate, routes `/v1/*` to `api` and everything else to `web`, and so
-serves both on one origin. `migrate` and `bootstrap` run on every release. The end-to-end tests
+serves both on one origin. `migrate` and `bootstrap` run on every release. On the shared server of the
+public game, an nginx in front holds the certificate instead, and `deploy/compose.vps.yml` with
+`deploy/Caddyfile.vps` puts `proxy` behind it in plain HTTP. The end-to-end tests
 (roadmap item P8-04) run that stack, built from the checkout, with the changes of
 `deploy/compose.e2e.yml`, as their own Compose project (`beltwork-e2e`): the database in memory,
 so always empty when it starts, `api` with the test clock and the domain event agent in its

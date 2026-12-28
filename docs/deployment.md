@@ -6,8 +6,10 @@ written by roadmap item `P8-07` and describes the files as they are: the stack i
 release workflow in `.github/workflows/release.yml`.
 
 The setup does not depend on a hosting provider. It needs one Linux host with Docker, reachable
-from the internet on ports 80 and 443, and a domain name that points at it. The owner has not
-chosen the host or the domain yet; the questions left open are listed at the end.
+from the internet on ports 80 and 443, and a domain name that points at it. The public game,
+`beltwork.nofl.uk`, runs on a server shared with other projects, whose nginx holds these ports: the
+section "Behind the nginx of a shared server" says what changes there. The questions left open are
+listed at the end.
 
 ## The stack
 
@@ -127,15 +129,47 @@ service), as the end-to-end stack does, and publish only port 80. Caddy then see
 balancer as the client and gives its address to the API, so all players would share one
 rate-limit budget. Name the load balancer's addresses in the global options of the `Caddyfile`
 (`servers { trusted_proxies static <ranges> }`), so that Caddy keeps the `X-Forwarded-For` it
-sends, and add them to `TRUST_PROXY` in `compose.yml` when they are not private addresses. The
-stack is tested without such a platform only.
+sends, and add them to `TRUST_PROXY` in `compose.yml` when they are not private addresses. The next
+section is such a setup, with its two files. The end-to-end tests run the stack without one.
+
+## Behind the nginx of a shared server
+
+`beltwork.nofl.uk` runs on a server that other projects share. The nginx of that server holds ports
+80 and 443 and the certificate of the domain, and forwards plain HTTP to Beltwork. Two files change
+the stack for it, without a change of `compose.yml` or `Caddyfile`:
+
+- `deploy/compose.vps.yml` publishes the proxy on `172.20.0.1:8300` only, the address at which nginx
+  reaches the host, sets its site address to `:80`, and limits the memory of every service that
+  keeps running. The limits add up to 880 MB, because everything, Docker included, shares 1 GB.
+- `deploy/Caddyfile.vps` imports `Caddyfile` and trusts private addresses as proxies, so Caddy keeps
+  the address of the player that nginx sends in `X-Forwarded-For`, and the rate limits count players
+  and not nginx.
+
+Copy both next to `compose.yml`, and add this line to `.env`, so that every command of this document
+reads the two Compose files:
+
+```bash
+COMPOSE_FILE=compose.yml:compose.vps.yml
+```
+
+The rest of this document applies unchanged, with these differences:
+
+- The `A` record of the domain points at the server, without an `AAAA` record. nginx serves the
+  domain once its own configuration names it, which this repository does not contain.
+- Before nginx serves the domain, check the stack from the server itself:
+  `curl -s -o /dev/null -w '%{http_code}\n' http://172.20.0.1:8300/v1/catalog` answers `200`.
+- Never build an image there: a build can use up the memory.
+- The disk holds 12 GB. Once a release works, remove the images of the old ones with
+  `docker image prune -a`.
+- `cron` is turned off for the user that runs the stack. Schedule the backups with a systemd timer
+  of that user (`systemctl --user`).
 
 ## First setup
 
 On the host, in a directory of its own:
 
 1. Copy `deploy/compose.yml`, `deploy/Caddyfile` and `deploy/.env.example` from the release's tag
-   of the repository.
+   of the repository, and on the shared server the two files of the section above.
 2. Copy `.env.example` to `.env` and fill it in (next section). Keep `.env` readable by its owner
    only (`chmod 600 .env`): it holds the secrets.
 3. Start the stack:
@@ -278,7 +312,7 @@ that the tagged commit is on `master`: that is step 1 below.
    lists the pushed tags.
 
 4. On the host, back the database up (section "Backups"), then set `BELTWORK_VERSION=1.2.3` in
-   `.env`, take the `compose.yml` and `Caddyfile` of the new tag if they changed, and run:
+   `.env`, take the `compose.yml` and `Caddyfile` of the new tag (and their `.vps` files) if they changed, and run:
 
    ```bash
    docker compose pull
@@ -353,9 +387,6 @@ Content-Security-Policy are production's.
 
 ## Open questions for the owner
 
-- **Host and domain.** Any Linux host with Docker fits: a virtual machine of any cloud, or a
-  dedicated server. A platform that runs containers but not Compose would need the same services
-  described in its own format.
 - **The database.** The stack runs PostgreSQL in a container with a local volume. A managed
   PostgreSQL 17 of the chosen provider would bring its own backups and point-in-time recovery; it
   would replace the `postgres` service and the database URL of `compose.yml`.

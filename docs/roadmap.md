@@ -5853,6 +5853,6 @@ free-text display names on the leaderboards, and the origin check that lets a re
 ### 16.6 Deployment
 
 `docs/deployment.md` ("Open questions for the owner") lists the choices the production setup waits
-for: the host and the domain, a database in a container or a managed PostgreSQL, the visibility
+for: a database in a container or a managed PostgreSQL, the visibility
 of the images on ghcr.io, where backups go and how long they are kept, and the Google client id of
 the chosen domain.
