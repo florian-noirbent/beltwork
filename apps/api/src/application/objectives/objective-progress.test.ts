@@ -93,11 +93,18 @@ describe('readObjectiveProgress', () => {
 
     await expect(readObjectiveProgress({ journal, objectives }, 'player-1')).resolves.toEqual({
       objectives: [
-        { id: 'send_rig', title: 'Send a rig', hint: 'Open the Map.', completed_at: null },
+        {
+          id: 'send_rig',
+          title: 'Send a rig',
+          hint: 'Open the Map.',
+          blueprint_id: null,
+          completed_at: null,
+        },
         {
           id: 'first_sale',
           title: 'Sell',
           hint: 'Open the Market.',
+          blueprint_id: null,
           completed_at: '2026-03-11T18:05:00.000Z',
         },
       ],
