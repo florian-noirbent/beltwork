@@ -1,4 +1,8 @@
-import type { FactoryBatchFinishedEntry, FactoryBlockedEntry } from '@beltwork/domain'
+import type {
+  FactoryBatchFinishedEntry,
+  FactoryBlockedEntry,
+  FactoryFirstCycleFinishedEntry,
+} from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
 import { resolveBlueprintDisplayName, resolveBuildingDisplayName } from './catalog-names.js'
 import { BLOCKED_REASON_TEXT } from './condition-journal-records.js'
@@ -6,7 +10,7 @@ import type { StationJournalRecord } from './ports/station-journal.js'
 
 /** A building type or a blueprint that left the config is named by its id. */
 export function toFactoryJournalRecord(
-  entry: FactoryBatchFinishedEntry | FactoryBlockedEntry,
+  entry: FactoryBatchFinishedEntry | FactoryBlockedEntry | FactoryFirstCycleFinishedEntry,
   catalog: GameCatalog,
 ): StationJournalRecord {
   const building = resolveBuildingDisplayName(catalog, entry.buildingType)
@@ -17,6 +21,14 @@ export function toFactoryJournalRecord(
     blueprint_id: entry.blueprintId,
   }
   switch (entry.kind) {
+    case 'factory_first_cycle_finished':
+      return {
+        eventType: 'station.factory.first_cycle.finished.v1',
+        importance: 'info',
+        description: `${building} finished its first cycle of ${blueprint}.`,
+        occurredAt: entry.occurredAt,
+        metadata: job,
+      }
     case 'factory_batch_finished':
       return {
         eventType: 'station.factory.batch.finished.v1',

@@ -128,11 +128,39 @@ describe.runIf(runDbTests)('DrizzleObjectiveJournal', () => {
         { kind: 'building_upgraded', level: 4 },
         { kind: 'building_upgraded', building_id: 'storage', level: 2 },
         { kind: 'building_upgraded', building_id: 'refinery', level: 2 },
-        { kind: 'factory_batch_finished', blueprint_id: 'refine_metal_plates' },
-        { kind: 'factory_batch_finished', blueprint_id: 'refine_wire_spools' },
+        { kind: 'blueprint_produced', blueprint_id: 'refine_metal_plates' },
+        { kind: 'blueprint_produced', blueprint_id: 'refine_wire_spools' },
         { kind: 'hub_sale' },
       ]),
     ).toEqual([5, 3, null, 30, 50, null, 30, null, 25, null, 45])
+  })
+
+  it('counts the first cycle of a job that never finishes, and a batch of one cycle', async () => {
+    await clearTestDatabase()
+    const owner = await insertStation(0)
+    const job = { buildingId: 'b-1', buildingType: 'refinery' }
+    await writeJournal(owner, [
+      {
+        kind: 'factory_first_cycle_finished',
+        occurredAt: at(4),
+        ...job,
+        blueprintId: 'refine_metal_plates',
+      },
+      {
+        kind: 'factory_batch_finished',
+        occurredAt: at(8),
+        ...job,
+        blueprintId: 'refine_wire_spools',
+        cyclesCompleted: 1,
+      },
+    ])
+
+    expect(
+      await minutesOf(owner.playerId, [
+        { kind: 'blueprint_produced', blueprint_id: 'refine_metal_plates' },
+        { kind: 'blueprint_produced', blueprint_id: 'refine_wire_spools' },
+      ]),
+    ).toEqual([4, 8])
   })
 
   it('does not count a contract reward as a sale, nor the entries of another player', async () => {

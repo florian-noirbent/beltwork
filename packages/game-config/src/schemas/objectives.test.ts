@@ -32,7 +32,7 @@ describe('objectivesConfigSchema on the real file', () => {
       ['build_life_support', { kind: 'building_built', building_id: 'life_support' }],
       ['build_radiators', { kind: 'building_built', building_id: 'radiators' }],
       ['build_refinery', { kind: 'building_built', building_id: 'refinery' }],
-      ['refine_plates', { kind: 'factory_batch_finished', blueprint_id: 'refine_metal_plates' }],
+      ['refine_plates', { kind: 'blueprint_produced', blueprint_id: 'refine_metal_plates' }],
       ['first_upgrade', { kind: 'building_upgraded', level: 2 }],
       ['build_trade_dock', { kind: 'building_built', building_id: 'trade_dock' }],
       ['first_sale', { kind: 'hub_sale' }],

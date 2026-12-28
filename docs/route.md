@@ -896,7 +896,8 @@ Query parameters, all optional and each given at most once:
   `station.trade.trip.returned.v1`, `station.contract.delivery.committed.v1`,
   `station.contract.reward.received.v1`, `station.contract.delivery.returned.v1`,
   `station.inventory.discarded.v1`,
-  `station.factory.batch.finished.v1`, `station.factory.blocked.v1`,
+  `station.factory.first_cycle.finished.v1`, `station.factory.batch.finished.v1`,
+  `station.factory.blocked.v1`,
   `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1`,
   `station.constraint.supply.v1` and `station.relocated.v1`. Any other value answers
   `400 invalid_payload`.
@@ -914,7 +915,9 @@ the event type `station.building.construction.completed.v1`. A completed upgrade
 type `station.building.upgrade.finalize.v1`.
 
 Factory jobs write an entry when they change, not at each cycle, so a long absence of a job
-that has its inputs gives a few entries however many cycles ran (ADR-0006). A batch that runs the last cycle of its target writes
+that has its inputs gives a few entries however many cycles ran (ADR-0006). A job, continuous or batch, that ends its first cycle writes
+`station.factory.first_cycle.finished.v1` (`info`, such as `Refinery finished its first cycle of
+Metal Plating.`), except a batch of one cycle. A batch that runs the last cycle of its target writes
 `station.factory.batch.finished.v1` (`important`, such as `Refinery finished its batch of Metal
 Plating: 3 cycles.`), dated at the end of that cycle. A job that becomes blocked, or whose blocked
 reason changes, writes `station.factory.blocked.v1` (`warning`, such as `Refinery stopped Metal
@@ -1547,7 +1550,7 @@ Contracts: `apiRoutes.objective` (`packages/contracts/src/objectives.ts`).
 The response holds `objectives`: every objective of `gameconfig/objectives.json`, in the order of
 the file (roadmap item `P8-01`), each with its `id`, `title` and `hint` from the config, and
 `completed_at`, the instant of the earliest entry of the caller's journal that completes it, or
-`null` while there is none. The goal of each objective names one journal event type and the
+`null` while there is none. The goal of each objective names the journal event types and the
 metadata of the entry (`gameconfig/README.md`, `objectives.json`), so an objective done out of the
 order of the list is done too, and stays done. No goal matches a contract entry (decision D30).
 

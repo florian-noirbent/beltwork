@@ -363,7 +363,8 @@ the example. The reasons for the values are in `gameconfig/README.md`.
   and no one outside the station sees it, which is the rule of ADR-0003, section 3, and the block
   that may follow it is a wake instant through its entry. A job that never blocks causes about one
   wake every twelve hours, two wake windows of six hours, on a station that nothing else settles.
-- **The journal records changes, not cycles.** A batch that completes and a job that becomes
+- **The journal records changes, not cycles.** Amended on 2026-12-28: the end of a job's first cycle
+  is a journal entry too, and so a wake instant, since the guided first session counts it. A batch that completes and a job that becomes
   blocked are journal entries. Each cycle is not (`P3-07`). As built, a job that resumes and
   blocks again writes one entry for each block, so a factory that a slower one feeds writes almost
   one per cycle; `P4-07` summarises them. Amended on 2026-12-16, as `P4-07` built it: a block that

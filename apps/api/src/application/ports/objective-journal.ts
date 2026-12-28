@@ -1,13 +1,13 @@
 import type { JournalEventType } from '@beltwork/contracts'
 
 /**
- * Which journal entries complete an objective: entries of `eventType` whose metadata holds every
+ * Which journal entries complete an objective: entries of one of `eventTypes` whose metadata holds every
  * value of `metadataEquals` as is, and a number of at least the value of each key of
  * `metadataAtLeast`. An entry whose metadata lacks a key, or holds a value of another JSON type
  * there, does not match.
  */
 export type JournalEntryMatch = {
-  readonly eventType: JournalEventType
+  readonly eventTypes: readonly JournalEventType[]
   readonly metadataEquals: Readonly<Record<string, string>>
   readonly metadataAtLeast: Readonly<Record<string, number>>
 }

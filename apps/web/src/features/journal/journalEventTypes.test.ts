@@ -22,6 +22,7 @@ describe('journal event types', () => {
     ['station.contract.delivery.committed.v1', 'Delivery launch'],
     ['station.contract.reward.received.v1', 'Contract reward'],
     ['station.contract.delivery.returned.v1', 'Delivery return'],
+    ['station.factory.first_cycle.finished.v1', 'Production'],
     ['station.factory.batch.finished.v1', 'Batch finished'],
     ['station.factory.blocked.v1', 'Factory blocked'],
     ['station.constraint.slowdown.v1', 'Slowdown'],

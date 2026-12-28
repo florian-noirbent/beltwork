@@ -32,6 +32,8 @@ const START = clock(8, 0)
 const LOOK_AHEAD_END = clock(18, 0)
 /** Metal Plating at level 1 (10 metals in, 6 plates out, 60 s). */
 const CYCLE = { startedAt: START, durationMs: MINUTE_MS, outputPermille: 1000 }
+/** A job whose first cycle, which writes a journal entry, is over. */
+const PAST_FIRST = { cyclesCompleted: 1 }
 
 function station(
   buildings: readonly StationBuildingState[],
@@ -85,26 +87,36 @@ describe('nextWakeAt', () => {
     expect(wakes(pending)).toEqual([START, START])
   })
 
-  it('skips the cycle ends of a continuous job and wakes when the start pass blocks it', () => {
+  it('wakes at the end of the first cycle of a job, continuous or batch', () => {
+    for (const targetCycles of [null, 1, 5]) {
+      const state = refineryWith(runningJob('refine_metal_plates', CYCLE, { targetCycles }), 900)
+      expect(wakes(state)).toEqual([START + MINUTE_MS, START + MINUTE_MS])
+    }
+  })
+
+  it('skips the later cycle ends of a continuous job and wakes when the start pass blocks it', () => {
     // The running cycle took its inputs; 900 metals start 90 more, and the start pass at the end
     // of the 91st cycle blocks the job.
-    const state = refineryWith(runningJob('refine_metal_plates', CYCLE), 900)
+    const state = refineryWith(runningJob('refine_metal_plates', CYCLE, PAST_FIRST), 900)
     expect(nextChangeAt(state, rules)).toBe(START + MINUTE_MS)
     expect(wakes(state)).toEqual([START + 91 * MINUTE_MS, START + 91 * MINUTE_MS])
   })
 
   it('wakes at the cycle end at which a batch reaches its target', () => {
-    const state = refineryWith(runningJob('refine_metal_plates', CYCLE, { targetCycles: 5 }), 1_000)
+    const state = refineryWith(
+      runningJob('refine_metal_plates', CYCLE, { ...PAST_FIRST, targetCycles: 6 }),
+      1_000,
+    )
     expect(wakes(state)).toEqual([START + 5 * MINUTE_MS, START + 5 * MINUTE_MS])
   })
 
   it('wakes at the first cycle end at or after the look-ahead when nothing else happens', () => {
     // 50 000 metals last far beyond 18:00, which is the end of the 600th cycle.
-    const state = refineryWith(runningJob('refine_metal_plates', CYCLE), 50_000)
+    const state = refineryWith(runningJob('refine_metal_plates', CYCLE, PAST_FIRST), 50_000)
     expect(wakes(state)).toEqual([LOOK_AHEAD_END, LOOK_AHEAD_END])
 
     const offGrid = refineryWith(
-      runningJob('refine_metal_plates', { ...CYCLE, durationMs: 70_000 }),
+      runningJob('refine_metal_plates', { ...CYCLE, durationMs: 70_000 }, PAST_FIRST),
       50_000,
     )
     // The running cycle takes 70 s and the next ones 60 s: the cycle ends at 70 s plus a whole
@@ -113,7 +125,7 @@ describe('nextWakeAt', () => {
   })
 
   it('finds the same wake from every settle of the window before it', () => {
-    const state = refineryWith(runningJob('refine_metal_plates', CYCLE), 50_000)
+    const state = refineryWith(runningJob('refine_metal_plates', CYCLE, PAST_FIRST), 50_000)
     for (const at of [START + 1, START + 30 * MINUTE_MS + 7, clock(11, 59, 59, 999)]) {
       const settled = simulateStation(state, START, at, rules).state
       expect(nextChangeAt(settled, rules)).toBeLessThan(LOOK_AHEAD_END)
@@ -127,7 +139,7 @@ describe('nextWakeAt', () => {
   it('wakes a station that changes only quietly, and that only its wake settles, every two windows', () => {
     // Each wake falls at the start of a window, and the look-ahead from there ends two windows
     // later: 18:00, then 06:00 and 18:00 of the next day.
-    let state = refineryWith(runningJob('refine_metal_plates', CYCLE), 50_000)
+    let state = refineryWith(runningJob('refine_metal_plates', CYCLE, PAST_FIRST), 50_000)
     const wakeInstants: number[] = []
     for (let settles = 0; settles < 3; settles += 1) {
       const wake = nextWakeAt(state, rules)
@@ -146,12 +158,12 @@ describe('nextWakeAt', () => {
     const started = runStartPass(
       station(
         [
-          factoryBuilding('refinery', 3, 2, pendingJob('refine_polymer_parts')),
+          factoryBuilding('refinery', 3, 2, pendingJob('refine_polymer_parts', PAST_FIRST)),
           factoryBuilding(
             'assembler',
             4,
             1,
-            pendingJob('assemble_emergency_coolant_pack', { targetCycles: 2 }),
+            pendingJob('assemble_emergency_coolant_pack', { ...PAST_FIRST, targetCycles: 3 }),
           ),
           storageBuilding(9),
         ],
@@ -172,7 +184,7 @@ describe('nextWakeAt', () => {
   })
 
   it('wakes at a change of a term that is not quiet before the factory changes', () => {
-    const running = refineryWith(runningJob('refine_metal_plates', CYCLE), 900)
+    const running = refineryWith(runningJob('refine_metal_plates', CYCLE, PAST_FIRST), 900)
     const finishAt = START + 10 * MINUTE_MS + 500
     const upgrading: StationState = {
       ...running,
@@ -193,7 +205,7 @@ describe('nextWakeAt', () => {
       throw new Error('expected one operation')
     }
     const state: StationState = {
-      ...refineryWith(runningJob('refine_metal_plates', CYCLE), 900),
+      ...refineryWith(runningJob('refine_metal_plates', CYCLE, PAST_FIRST), 900),
       miningOperations: [{ ...mining, phaseFinishAt: phaseEnd }],
     }
     expect(nextChangeAt(state, rules)).toBe(START + MINUTE_MS)
@@ -203,7 +215,7 @@ describe('nextWakeAt', () => {
   it('wakes at the arrival and at the return of a trade trip before the factory changes', () => {
     const legMs = 90_000
     const state: StationState = {
-      ...refineryWith(runningJob('refine_metal_plates', CYCLE), 900),
+      ...refineryWith(runningJob('refine_metal_plates', CYCLE, PAST_FIRST), 900),
       tradeTrips: [tradeTrip({ id: 'trip-1', launchedAt: START, legMs })],
       transitCredits: EXAMPLE_TRIP_TRANSIT_CREDITS,
     }
@@ -227,7 +239,7 @@ describe('nextWakeAt', () => {
           'refinery',
           3,
           1,
-          blockedJob('refine_metal_plates', { targetCycles: 2 }, 'storage_full'),
+          blockedJob('refine_metal_plates', { ...PAST_FIRST, targetCycles: 3 }, 'storage_full'),
         ),
         stationBuilding('life_support', 4),
         storageBuilding(9),
@@ -283,7 +295,7 @@ describe('nextWakeAt', () => {
     }
 
     it('wakes at every instant of a term that is not quiet, and only at the journal of a quiet one', () => {
-      const state = refineryWith(runningJob('refine_metal_plates', CYCLE), 900)
+      const state = refineryWith(runningJob('refine_metal_plates', CYCLE, PAST_FIRST), 900)
       const at = START + 5 * MINUTE_MS + 1
       expect(nextWakeAtWithTerms([alarm(at, false), ...STATION_TERMS], state, rules)).toBe(at)
       expect(nextWakeAtWithTerms([alarm(at, true), ...STATION_TERMS], state, rules)).toBe(

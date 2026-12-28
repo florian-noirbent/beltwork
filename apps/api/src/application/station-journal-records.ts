@@ -99,6 +99,7 @@ export function toStationJournalRecord(
     case 'mining_rig_arrived':
     case 'mining_rig_returned':
       return toMiningJournalRecord(entry, catalog)
+    case 'factory_first_cycle_finished':
     case 'factory_batch_finished':
     case 'factory_blocked':
       return toFactoryJournalRecord(entry, catalog)

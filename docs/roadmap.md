@@ -5332,11 +5332,13 @@ this a finished portfolio piece.
   the list because the refinery requires it as well as the radiators (`P7-12`), and the hint of the
   rig asks for both while it flies, as the first-hour scenario plays it. Each objective has a goal
   of one of five kinds (`rig_reaches_asteroid`, `building_built`, `building_upgraded`,
-  `factory_batch_finished`, `hub_sale`), and each kind names one journal event type and the
+  `factory_batch_finished`, since replaced, see below, `hub_sale`), and each kind names one journal event type and the
   metadata the settle sequence already writes, so the item adds no journal entry, no table and no
   migration. A launch writes no journal entry, so the rig counts when it reaches its asteroid; a
   continuous factory job writes none either, so the plates count when a batch finishes, and the
-  hint asks for one; a sale counts when the freighter reaches the hub with proceeds. The read model
+  hint asks for one; a sale counts when the freighter reaches the hub with proceeds. (Changed since:
+  players left the default continuous mode on and the step never completed, so a job now writes an
+  entry for its first cycle, and the goal kind `blueprint_produced` counts any job.) The read model
   is `GET /v1/objectives` (`DrizzleObjectiveJournal`, one statement with one subquery per
   objective), which gives each objective the instant of its first matching entry, in any order. The
   web component is the sidebar list of the shell (`FirstSessionObjectives`), which reloads after

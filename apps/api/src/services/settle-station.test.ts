@@ -513,7 +513,12 @@ describe('settle on request', () => {
         const station = await snapshot(game)
 
         const blockedAt = new Date(T0 + cycles * cycleMs)
-        expect(station.next_change_at).toBe(new Date(T0 + cycleMs).toISOString())
+        // The end of the first cycle writes a journal entry, so it is a wake of its own.
+        const firstCycleEnd = new Date(T0 + cycleMs)
+        expect(station.next_change_at).toBe(firstCycleEnd.toISOString())
+        expect((await wakeRows(game.stationId)).map((row) => row.due_at)).toEqual([firstCycleEnd])
+        game.clock.set(firstCycleEnd)
+        await snapshot(game)
         expect((await wakeRows(game.stationId)).map((row) => row.due_at)).toEqual([blockedAt])
 
         // The wake at that instant writes the block, and the job no longer changes.

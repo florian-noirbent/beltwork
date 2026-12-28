@@ -1518,7 +1518,7 @@ describe(objectivesFollowPrerequisites.name, () => {
         setAt(config, ['blueprints', 'blueprints', 0, 'unlock_prereqs', 'building_level_min'], 2)
         setAt(config, goalAt(4), { kind: 'building_upgraded', building_id: 'refinery', level: 2 })
         setAt(config, goalAt(5), {
-          kind: 'factory_batch_finished',
+          kind: 'blueprint_produced',
           blueprint_id: 'refine_metal_plates',
         })
       }),
