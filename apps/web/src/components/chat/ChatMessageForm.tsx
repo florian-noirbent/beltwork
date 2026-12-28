@@ -1,7 +1,9 @@
 import { CHAT_MESSAGE_MAX_LENGTH, chatMessageBodySchema } from '@beltwork/contracts'
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { apiErrorCodeOf } from '../../api/errors'
 import { chatBanSecondsOf } from '../../features/chat/chatBan'
+import { REPORT_PATH } from '../../features/site/sitePaths'
 import { useNowMs } from '../../hooks/useNowMs'
 import { stationButtonClassName } from '../styles'
 import { formatDuration } from '../formatDuration'
@@ -19,9 +21,9 @@ function sendErrorMessage(error: unknown): string {
     case 'rate_limited':
       return 'You are sending messages too fast. Wait a moment and try again.'
     case 'chat_message_refused':
-      return 'This message was not sent: it does not follow the chat rules (no abuse, sexual content, advertising or scams). Change it before you send it again.'
+      return 'This message was not sent: an automated check found that it does not follow the chat rules (no abuse, sexual content, advertising or scams). Change it before you send it again.'
     case 'chat_banned':
-      return 'This message was not sent: an earlier one did not follow the chat rules.'
+      return 'This message was not sent: an automated check found that an earlier one did not follow the chat rules.'
     case 'chat_check_unavailable':
       return 'Messages cannot be checked right now, so yours was not sent. Try again in a moment.'
     default:
@@ -38,6 +40,8 @@ export function ChatMessageForm({ onSend }: ChatMessageFormProps) {
   const [draft, setDraft] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Whether the automated check refused this message or an earlier one. */
+  const [isRefused, setIsRefused] = useState(false)
   /** End of the ban from posting, on the browser's clock. */
   const [bannedUntilMs, setBannedUntilMs] = useState<number | null>(null)
   const nowMs = useNowMs(bannedUntilMs !== null, COUNTDOWN_TICK_MS)
@@ -62,7 +66,9 @@ export function ChatMessageForm({ onSend }: ChatMessageFormProps) {
       await onSend(draft)
       setDraft('')
     } catch (sendError) {
+      const code = apiErrorCodeOf(sendError)
       setError(sendErrorMessage(sendError))
+      setIsRefused(code === 'chat_message_refused' || code === 'chat_banned')
       const banSeconds = chatBanSecondsOf(sendError)
       setBannedUntilMs(banSeconds === null ? null : Date.now() + banSeconds * 1000)
     } finally {
@@ -78,6 +84,14 @@ export function ChatMessageForm({ onSend }: ChatMessageFormProps) {
       {error !== null ? (
         <p role="alert" className="m-0 text-xs text-rose-200">
           {error}
+          {isRefused ? (
+            <>
+              {' '}
+              <Link to={REPORT_PATH} className="text-sky-200 underline underline-offset-2">
+                Think this is a mistake? Tell us
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
       {banSecondsLeft > 0 ? (

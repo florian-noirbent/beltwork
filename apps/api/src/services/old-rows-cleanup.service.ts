@@ -3,8 +3,8 @@ import type { AppServices } from '../types/api.js'
 import { WORLD_EVENT_SCOPE } from './domain-events/event-scope.js'
 
 /**
- * The world-scoped event that deletes the rows nothing needs any more: ended sessions, old journal
- * entries, and old depleted asteroids with their finished mining operations. There is one row of
+ * The world-scoped event that deletes the rows nothing needs any more: ended sessions, expired
+ * password reset tokens, old journal entries, and old depleted asteroids with their finished mining operations. There is one row of
  * it, whose `idempotency_key` is the event type itself; its handler
  * (`handlers/old-rows-cleanup.handler.ts`) moves the row to its next run.
  */

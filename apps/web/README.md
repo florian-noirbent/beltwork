@@ -32,15 +32,16 @@ Run from the repository root with `--workspace @beltwork/web`, or from `apps/web
 
 - `src/main.tsx`, `src/App.tsx`: entry point, routes and providers.
 - `src/features/`: API clients, models and context per domain (auth, catalog, contracts, journal,
-  leaderboard, live updates, market, objectives, station, wallet).
+  leaderboard, live updates, market, objectives, shop, site, station, wallet).
 - `src/hooks/`: state orchestration hooks.
 - `src/pages/`: route pages (login, station, map, journal, market, contracts, leaderboard,
-  account). The station and the map are
+  account, store) and the public site (landing, help, contact, legal, password reset, withdrawal). The station and the map are
   canvas scenes: their renderers are in `src/pages/station/render/` and `src/pages/map/render/`,
   and the shared camera and image loading in `src/pages/render/`.
 - `src/components/`: shared presentational components.
 - `src/types/`: client-side view types.
 - `src/test/`: test setup (`setup.ts`) and fixtures for the canvas and the station context.
+- `public/`: the game art and `robots.txt`, served unchanged.
 - `build/`: build tooling run by `vite.config.ts`: the Vite plugin that writes the
   Content-Security-Policy of the build into `index.html`, derived from `VITE_API_URL`,
   `VITE_GOOGLE_CLIENT_ID` and `VITE_STRIPE_PUBLISHABLE_KEY` (`contentSecurityPolicy.ts`).

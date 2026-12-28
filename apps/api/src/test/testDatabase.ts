@@ -22,6 +22,7 @@ const testTables = [
   'hub_commodities',
   'hubs',
   'player_identities',
+  'password_reset_tokens',
   'sessions',
   'player_journal_entries',
   'domain_events',

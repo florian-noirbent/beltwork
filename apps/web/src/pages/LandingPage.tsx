@@ -1,4 +1,6 @@
-import { Link } from 'react-router-dom'
+import { SiteFooter } from '../components/site/SiteFooter'
+import { SiteHeader } from '../components/site/SiteHeader'
+import { siteContentClassName } from '../components/site/siteStyles'
 import { getIconPath } from '../features/station/iconPaths'
 import { BeltShowcase } from './landing/BeltShowcase'
 import { LandingHero } from './landing/LandingHero'
@@ -6,11 +8,8 @@ import { ProductionChain } from './landing/ProductionChain'
 import { Screenshots } from './landing/Screenshots'
 import { StartNowButton } from './landing/StartNowButton'
 import { useStartNow } from './landing/useStartNow'
-import { stationSecondaryButtonClassName } from '../components/styles'
+import { useScrollToStart } from '../hooks/useScrollToStart'
 
-const SOURCE_CODE_URL = 'https://github.com/florian-noirbent/beltwork'
-
-const contentClassName = 'mx-auto max-w-[88rem] px-5 md:px-10'
 const titleClassName =
   'm-0 text-3xl leading-[1.1] font-semibold text-balance text-slate-50 md:text-[2.75rem]'
 const textClassName = 'mt-4 mb-0 max-w-xl text-lg leading-relaxed text-pretty text-slate-300'
@@ -38,25 +37,16 @@ type LandingPageProps = {
   onStartNow: () => Promise<void>
 }
 
-/** What a visitor without a session sees at `/`. */
+/** What a visitor without a session sees at `/`, and everybody at `/about`. */
 export function LandingPage({ onStartNow }: LandingPageProps) {
   const startNow = useStartNow(onStartNow)
+  useScrollToStart()
 
   return (
     <div className="overflow-x-clip bg-ink-void text-slate-100">
-      <header className="absolute inset-x-0 top-0 z-10">
-        <div className="mx-auto flex max-w-[88rem] items-center justify-between gap-4 px-5 py-5 md:px-10">
-          <span className="font-display text-xl font-semibold tracking-[0.18em] text-slate-50 uppercase">
-            Beltwork
-          </span>
-          <Link
-            to="/login"
-            className={`${stationSecondaryButtonClassName} inline-flex min-h-11 items-center px-5`}
-          >
-            Log in
-          </Link>
-        </div>
-      </header>
+      <div className="absolute inset-x-0 top-0 z-10">
+        <SiteHeader />
+      </div>
 
       <main>
         <LandingHero startNow={startNow} />
@@ -66,7 +56,7 @@ export function LandingPage({ onStartNow }: LandingPageProps) {
           className="bg-gradient-to-b from-ink-base to-ink-void py-20 md:py-28"
         >
           <div
-            className={`${contentClassName} grid items-center gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]`}
+            className={`${siteContentClassName} grid items-center gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]`}
           >
             <div>
               <h2 id="landing-chain" className={titleClassName}>
@@ -86,7 +76,7 @@ export function LandingPage({ onStartNow }: LandingPageProps) {
         </section>
 
         <section aria-labelledby="landing-belt" className="bg-ink-void pt-20 md:pt-28">
-          <div className={`${contentClassName} grid gap-x-12 lg:grid-cols-2 lg:items-end`}>
+          <div className={`${siteContentClassName} grid gap-x-12 lg:grid-cols-2 lg:items-end`}>
             <h2 id="landing-belt" className={titleClassName}>
               Every station shares one belt
             </h2>
@@ -102,7 +92,7 @@ export function LandingPage({ onStartNow }: LandingPageProps) {
           aria-labelledby="landing-cycler"
           className="relative overflow-hidden bg-gradient-to-br from-amber-900 to-amber-950 py-20 md:py-28"
         >
-          <div className={`${contentClassName} grid items-center gap-8 lg:grid-cols-2`}>
+          <div className={`${siteContentClassName} grid items-center gap-8 lg:grid-cols-2`}>
             <img
               src={getIconPath('cycler', 'aldrin_cycler')}
               alt="The Aldrin Cycler, a long cargo ship with a rotating ring"
@@ -126,7 +116,7 @@ export function LandingPage({ onStartNow }: LandingPageProps) {
         </section>
 
         <section aria-labelledby="landing-screenshots" className="bg-ink-base py-20 md:py-28">
-          <div className={contentClassName}>
+          <div className={siteContentClassName}>
             <h2 id="landing-screenshots" className={titleClassName}>
               See the game in play
             </h2>
@@ -135,7 +125,7 @@ export function LandingPage({ onStartNow }: LandingPageProps) {
         </section>
 
         <section aria-labelledby="landing-day" className="py-20 md:py-28">
-          <div className={contentClassName}>
+          <div className={siteContentClassName}>
             <h2 id="landing-day" className={titleClassName}>
               Visit for ten minutes, then get on with your day
             </h2>
@@ -161,7 +151,7 @@ export function LandingPage({ onStartNow }: LandingPageProps) {
         </section>
 
         <section aria-labelledby="landing-start" className="bw-bg-login bg-cover bg-center">
-          <div className={`${contentClassName} py-24 md:py-36`}>
+          <div className={`${siteContentClassName} py-24 md:py-36`}>
             <h2 id="landing-start" className={titleClassName}>
               Your first rig is ready to launch
             </h2>
@@ -172,24 +162,7 @@ export function LandingPage({ onStartNow }: LandingPageProps) {
         </section>
       </main>
 
-      <footer className="border-t border-slate-300/14">
-        <div
-          className={`${contentClassName} flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-6 text-sm text-slate-300`}
-        >
-          <span>Beltwork, a portfolio project</span>
-          <nav aria-label="Footer" className="flex gap-6">
-            <Link to="/login" className="inline-flex min-h-11 items-center hover:text-slate-50">
-              Log in
-            </Link>
-            <a
-              href={SOURCE_CODE_URL}
-              className="inline-flex min-h-11 items-center hover:text-slate-50"
-            >
-              Source code
-            </a>
-          </nav>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   )
 }

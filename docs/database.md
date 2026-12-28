@@ -5,7 +5,7 @@ This document describes the current PostgreSQL schema implemented in
 
 ## Diagrams
 
-The overview shows all 35 tables and every reference between them. An arrow goes from the table
+The overview shows all 36 tables and every reference between them. An arrow goes from the table
 that holds the foreign key to the table it references. The diagrams after it show one area each.
 
 In the area diagrams:
@@ -31,6 +31,7 @@ flowchart LR
     players
     player_identities
     sessions
+    password_reset_tokens
     idempotency_keys
     player_connection_days
     player_journal_entries
@@ -97,6 +98,7 @@ flowchart LR
   ledger_entries --> accounts
   mining_operations --> stations
   mining_operations --> asteroid
+  password_reset_tokens --> players
   player_connection_days --> players
   player_identities --> players
   player_journal_entries --> players
@@ -139,6 +141,11 @@ erDiagram
     uuid player_id FK
     text session_token UK
   }
+  password_reset_tokens {
+    uuid id PK
+    uuid player_id FK
+    text token_hash UK
+  }
   idempotency_keys {
     uuid player_id PK, FK
     text key PK
@@ -162,6 +169,7 @@ erDiagram
   players |o--o{ chat_messages : "player_id"
   players ||--o| chat_standings : "player_id"
   players ||--o{ idempotency_keys : "player_id"
+  players ||--o{ password_reset_tokens : "player_id"
   players ||--o{ player_connection_days : "player_id"
   players ||--o{ player_identities : "player_id"
   players ||--o{ player_journal_entries : "player_id"
@@ -439,6 +447,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0035_asteroid_drift.sql`               | Adds `asteroid.drift_x` and `asteroid.drift_y`, `0` for the asteroids that exist, which so stand still until they are mined out, and drops `asteroid_x_y_idx`, since no query filters by the start position. No wipe is needed.                                                                                                                                                                                                                                                                                                                                                         |
 | `0036_shop.sql`                         | Creates `shop_offers`, `purchases` and `purchase_status`, and adds `stations.vip_until` and the ledger kind `shop_grant` ([ADR-0016](adr/0016-store-and-vip.md))                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `0037_shop_vip.sql`                     | Creates `vip_subscriptions`, adds `stations.waiting_builds` and `stations.waiting_trips`, and renames `purchases.deal_id` and `deal_name` to `product_id` and `product_name`                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `0038_password_reset_tokens.sql`        | Creates `password_reset_tokens`. Changes no row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -463,8 +472,9 @@ these:
   past week stays readable (ADR-0011, section 8).
 - `contract_contributions.player_id` is `ON DELETE SET NULL`: a deleted player's contributions stay,
   so the contributions of a contract still sum to its `committed_units`.
-- `chat_messages.player_id` is `ON DELETE SET NULL`: a deleted player's chat messages stay, under the
-  name stored with them, until the chat cleanup deletes them.
+- `chat_messages.player_id` is `ON DELETE SET NULL`: the chat messages of a guest that logs out or is
+  cleaned up stay, under the name stored with them, until the chat cleanup deletes them. A player who
+  deletes their account takes their messages with them (below).
 - `purchases.player_id` and `vip_subscriptions.player_id` are `ON DELETE SET NULL`: they are records
   of payments, so they stay without their player. `vip_subscriptions.purchase_id` has no `ON DELETE`
   action: a purchase is never deleted.
@@ -473,7 +483,7 @@ these:
   still part of the money supply, and the ledger refuses any movement on an account without an
   owner.
 
-Deleting a player therefore deletes their station, sessions, identities, scans, journal entries,
+Deleting a player therefore deletes their station, sessions, password reset tokens, identities, scans, journal entries,
 idempotency keys, connection days and chat standing, and everything that belongs to the station, and keeps their
 accounts, their contract contributions, their chat messages, their purchases and their VIP subscriptions. Logout deletes a
 guest player that has no email, no password and no linked identity this way
@@ -483,6 +493,11 @@ that takes the station lock first (see "Row locks"). The world-scoped event
 guest: such a guest, none of whose sessions is live (each is revoked or expired), created at
 least a day before the event's `due_at` (`abandonedGuestCondition`,
 `apps/api/src/services/guest-cleanup.service.ts`).
+
+A player can also delete their account (`deleteAccount`,
+`apps/api/src/services/account-deletion.service.ts`), in a transaction that deletes their chat
+messages too. What stays then holds no name, email or identity: the accounts of the ledger, the
+contributions, and the records of payments with the provider's ids.
 
 ## Row locks
 
@@ -530,6 +545,12 @@ clause.
   operations are part of its aggregate, covered by the station lock. Rows covered by a lock the
   transaction already holds may be written at any point: a mining command's settle writes the
   station's wake row after the command has locked the asteroid.
+- **Player rows.** The deletion of an account takes, after the station lock, the player's open
+  `purchases` (`lockOpenPurchases`), then the `players` row `FOR UPDATE`
+  (`lockPlayerRowForDeletion`), which waits for a chat message being posted. A password reset takes
+  the `players` row alone (`lockPlayerRow`, `lockPlayerRowByEmail`) before it writes
+  `password_reset_tokens`, and the account settings update that row first too, so the tokens of a
+  player are changed by one transaction at a time.
 - **Event rows.** The event processor claims an event row with `claimDomainEventRow`, a
   `SELECT ... FOR UPDATE SKIP LOCKED`. For a station-scoped event it does so only after it has taken
   the station lock, as the lock order requires, so a worker and a command for the same station never
@@ -1264,7 +1285,7 @@ Current runtime behavior:
   handler deletes the old `chat_messages` (section `chat_messages`) and moves the row one hour after
   its `due_at`.
 - `world.old_rows.cleanup.v1` has one row too, inserted the same way, with the payload `{}`. Its
-  handler deletes a batch of ended `sessions`, old `player_journal_entries` and old depleted
+  handler deletes a batch of ended `sessions`, expired `password_reset_tokens`, old `player_journal_entries` and old depleted
   `asteroid` rows with their finished `mining_operations`, and moves the row one hour after its
   `due_at` (`docs/architecture.md`, section 4.8).
 - `world.asteroid_belt.top_up.v1` tops the asteroid belt up at the row's `due_at` (section
@@ -1832,6 +1853,30 @@ Key constraints:
 | `expires_at`    | `timestamptz`         | Creation time plus 30 days. An expired session is not accepted.                                                                                             |
 | `revoked_at`    | `timestamptz \| null` | Revocation time: logout, a later sign-in in the same browser, or a change of credentials (`docs/route.md`, section 1.2). A revoked session is not accepted. |
 
+### `password_reset_tokens`
+
+Purpose: the links of the password reset emails that still work. Added by migration
+`0038_password_reset_tokens.sql`.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign key: `player_id -> players.id`
+- Unique `token_hash`
+- Indexes: `player_id`, and `expires_at` for the cleanup
+
+| Column       | Type          | Description                                                            |
+| ------------ | ------------- | ---------------------------------------------------------------------- |
+| `id`         | `uuid`        | Row id.                                                                |
+| `player_id`  | `uuid`        | The player whose password the link sets.                               |
+| `token_hash` | `text`        | SHA-256 (hex) of the token. The token itself is only in the email.     |
+| `created_at` | `timestamptz` | When the link was made. The next email waits until 2 minutes after it. |
+| `expires_at` | `timestamptz` | One hour later. An expired token is not accepted.                      |
+
+Using a token deletes every row of its player, and so does saving an email and a password. The row of
+an email that could not be sent is deleted at once. The world-scoped event
+`world.old_rows.cleanup.v1` deletes the expired ones.
+
 ### `idempotency_keys`
 
 Purpose: the response of each idempotent command a player sent with an `Idempotency-Key` header
@@ -1886,7 +1931,7 @@ Key constraints:
 | Column        | Type          | Description                                                  |
 | ------------- | ------------- | ------------------------------------------------------------ |
 | `id`          | `bigint`      | Identity, always generated. It is the cursor of the readers. |
-| `player_id`   | `uuid`        | The author, or `null` once the player is deleted.            |
+| `player_id`   | `uuid`        | The author, or `null` once a guest is deleted.               |
 | `author_name` | `text`        | The author's display name when they posted.                  |
 | `body`        | `text`        | The normalized text, on one line.                            |
 | `sent_at`     | `timestamptz` | The clock time of the post, not the database's `now()`.      |

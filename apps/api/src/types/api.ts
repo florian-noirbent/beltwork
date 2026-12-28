@@ -5,6 +5,7 @@
 import type { FastifyBaseLogger } from 'fastify'
 import type { AsteroidLocks } from '../application/ports/asteroid-locks.js'
 import type { ChatModerator } from '../application/ports/chat-moderator.js'
+import type { EmailSender } from '../application/ports/email.js'
 import type { IdempotencyKeys } from '../application/ports/idempotency-keys.js'
 import type { Ledger, LedgerQueries } from '../application/ports/ledger.js'
 import type { PaymentProvider } from '../application/ports/payments.js'
@@ -46,6 +47,8 @@ export type BuildServerOptions = ApiGameConfig & {
   chatModerator?: ChatModerator
   /** `createPaymentProvider` by default. */
   payments?: PaymentProvider | null
+  /** `createEmailSender` by default. */
+  email?: EmailSender | null
 }
 
 export type ResolvedAuthSession = {
@@ -80,6 +83,8 @@ export type AppServices = ApiGameConfig & {
   chatModerator: ChatModerator
   /** `null` without the provider's keys. */
   payments: PaymentProvider | null
+  /** `null` without the settings of an SMTP server. */
+  email: EmailSender | null
   /**
    * Throws `NotReadyError` with the reason that `GET /ready` reports, or any other error for
    * `check_failed`.

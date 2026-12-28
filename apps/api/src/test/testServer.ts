@@ -4,13 +4,17 @@ import type { BuildServerOptions } from '../types/api.js'
 import { createTestClock } from './testClock.js'
 import { testGameConfig } from './testGameConfig.js'
 
-/** The clock stands at `TEST_CLOCK_START`, the chat moderator allows every message, and there are no payments. */
+/**
+ * The clock stands at `TEST_CLOCK_START`, the chat moderator allows every message, and there are
+ * no payments and no emails.
+ */
 function testServerOptions(overrides: Partial<BuildServerOptions>): BuildServerOptions {
   return {
     ...testGameConfig,
     clock: createTestClock(),
     chatModerator: allowAllChatModerator,
     payments: null,
+    email: null,
     ...overrides,
   }
 }

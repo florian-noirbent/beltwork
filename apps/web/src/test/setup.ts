@@ -5,6 +5,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
+import { forgetSite } from '../features/site/siteCache'
 import { createCanvasContextDouble } from './fixtures/canvasContext'
 
 // The library measures text and draws, which the canvas context double cannot answer.
@@ -27,6 +28,10 @@ beforeEach(() => {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock)
   }
 
+  // jsdom has no layout, so it implements neither.
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+  Element.prototype.scrollIntoView = () => undefined
+
   // jsdom does not implement canvas rendering: every canvas gets a fresh 2D context double.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
     () => createCanvasContextDouble().context,
@@ -36,6 +41,7 @@ beforeEach(() => {
 afterEach(() => {
   // Unmount first so effect cleanups run while the test's mocks and timers still exist.
   cleanup()
+  forgetSite()
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.clearAllMocks()

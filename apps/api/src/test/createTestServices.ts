@@ -26,6 +26,7 @@ export function createTestServices(overrides: Partial<AppServices> = {}): AppSer
     liveUpdateStreams: createLiveUpdateStreams(env, { ...base, ...overrides }),
     chatModerator: allowAllChatModerator,
     payments: null,
+    email: null,
     checkReadiness: () => Promise.resolve(),
     verifyGoogleIdToken: () => Promise.reject(new Error('invalid_google_token')),
     metrics: createAppMetrics(),

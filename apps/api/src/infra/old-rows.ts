@@ -5,6 +5,7 @@ import { deleteUnlockedRows } from '../db/row-locks.js'
 import {
   asteroid,
   miningOperations,
+  passwordResetTokens,
   playerJournalEntries,
   scannedAsteroids,
   sessions,
@@ -17,6 +18,17 @@ import { journalMatchCondition } from './objective-journal.js'
 export function deleteEndedSessions(tx: Tx, endedBefore: Date, limit: number): Promise<number> {
   return deleteUnlockedRows(tx, sessions, {
     where: or(lt(sessions.expiresAt, endedBefore), lt(sessions.revokedAt, endedBefore)),
+    limit,
+  })
+}
+
+export function deleteExpiredPasswordResetTokens(
+  tx: Tx,
+  expiredBefore: Date,
+  limit: number,
+): Promise<number> {
+  return deleteUnlockedRows(tx, passwordResetTokens, {
+    where: lt(passwordResetTokens.expiresAt, expiredBefore),
     limit,
   })
 }

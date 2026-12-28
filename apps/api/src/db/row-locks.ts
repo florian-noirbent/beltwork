@@ -9,6 +9,7 @@ import {
   domainEvents,
   hubs,
   players,
+  purchases,
   stationNetWorth,
   stations,
 } from './schema.js'
@@ -23,7 +24,8 @@ import {
  * A transaction acquires its locks in this order and never goes back up the list:
  *
  * 1. the station row (`withStationLock`), at most one, which covers every row the station owns
- *    and its player's wallet and transit accounts;
+ *    and its player's wallet and transit accounts, then, for the deletion of the player, their
+ *    open purchases (`lockOpenPurchases`) and their row (`lockPlayerRowForDeletion`);
  * 2. `domain_events` rows of that station (`claimDomainEventRow`);
  * 3. mining operation rows (none is locked on its own today);
  * 4. asteroid rows (`lockAsteroidRow`);
@@ -31,6 +33,9 @@ import {
  *    creation of a week locks two weeks, in the order of their `opens_at`, and it holds no station
  *    or hub lock;
  * 6. ledger account rows (`lockLedgerAccountRows`), in ascending id.
+ *
+ * A change of a player's credentials locks their row alone (`lockPlayerRow`,
+ * `lockPlayerRowByEmail`), before their password reset tokens.
  *
  * `lockChatStanding` is outside this order: a transaction that locks a standing takes no other
  * lock, but for the player's row when it creates the standing (`keySharePlayer`).
@@ -82,6 +87,46 @@ export async function lockStationRowForDeletion(tx: Tx, stationId: string): Prom
     .for('update')
 
   return lockedRows.length > 0
+}
+
+/** After the station lock. It waits for the transactions that insert a row of the player. */
+export async function lockPlayerRowForDeletion(tx: Tx, playerId: string): Promise<void> {
+  await tx.select({ id: players.id }).from(players).where(eq(players.id, playerId)).for('update')
+}
+
+/**
+ * After the station lock, for the deletion of the player. A payment form that is being opened
+ * writes its id into its purchase without the station lock, so it waits here.
+ */
+export async function lockOpenPurchases(
+  tx: Tx,
+  playerId: string,
+): Promise<{ checkoutSessionId: string | null; expiresAt: Date }[]> {
+  return tx
+    .select({ checkoutSessionId: purchases.checkoutSessionId, expiresAt: purchases.expiresAt })
+    .from(purchases)
+    .where(and(eq(purchases.playerId, playerId), eq(purchases.status, 'open')))
+    .orderBy(asc(purchases.id))
+    .for('no key update')
+}
+
+/** So that the changes of a player's credentials run one after the other. */
+export async function lockPlayerRow(tx: Tx, playerId: string): Promise<void> {
+  await tx
+    .select({ id: players.id })
+    .from(players)
+    .where(eq(players.id, playerId))
+    .for('no key update')
+}
+
+/** Like `lockPlayerRow`. `null` when no player has the email once the lock is held. */
+export async function lockPlayerRowByEmail(tx: Tx, email: string): Promise<string | null> {
+  const [player] = await tx
+    .select({ id: players.id })
+    .from(players)
+    .where(eq(players.email, email))
+    .for('no key update')
+  return player?.id ?? null
 }
 
 export type ClaimedDomainEventRow = {

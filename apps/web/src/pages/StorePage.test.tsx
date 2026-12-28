@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '../test/axe'
 import { requestErrorResponse } from '../test/fixtures/apiResponses'
@@ -26,6 +26,27 @@ describe('StorePage', () => {
     expect(await screen.findByText(/^Ends in /)).toBeInTheDocument()
     expect(api.requests.filter((request) => request.endsWith('/show'))).toHaveLength(1)
     await expectNoAxeViolations(container)
+  })
+
+  it('tells a buyer the conditions beside each button, and links to the withdrawal', async () => {
+    stubShopApi({ deals: [buildShopDeal()] })
+    renderPage()
+
+    const vip = await screen.findByRole('region', { name: 'VIP' })
+    const deal = screen.getByRole('region', { name: 'Starter pack' })
+    expect(vip).toHaveTextContent('Billed monthly until you cancel')
+    expect(deal).toHaveTextContent('One payment')
+    for (const card of [vip, deal]) {
+      expect(card).toHaveTextContent('You can withdraw within 14 days.')
+      expect(within(card).getByRole('link', { name: 'Terms of sale' })).toHaveAttribute(
+        'href',
+        '/legal/sales',
+      )
+    }
+    expect(screen.getByRole('link', { name: 'Withdraw from a purchase' })).toHaveAttribute(
+      'href',
+      '/withdraw',
+    )
   })
 
   it('no longer sells a deal whose time is over', async () => {

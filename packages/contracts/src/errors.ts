@@ -83,6 +83,8 @@ export const API_ERROR_CODES = [
   'vip_not_active',
   'payments_unavailable',
   'invalid_webhook_signature',
+  'invalid_reset_token',
+  'email_unavailable',
   'stream_limit_reached',
   'rate_limited',
   'origin_not_allowed',
@@ -109,6 +111,7 @@ export const API_ERROR_STATUS = {
   invalid_slot_index: 400,
   invalid_batch_count: 400,
   invalid_webhook_signature: 400,
+  invalid_reset_token: 400,
   unauthorized: 401,
   invalid_credentials: 401,
   invalid_google_token: 401,
@@ -182,6 +185,7 @@ export const API_ERROR_STATUS = {
   internal_error: 500,
   chat_check_unavailable: 503,
   payments_unavailable: 503,
+  email_unavailable: 503,
 } as const satisfies Record<ApiErrorCode, ApiErrorStatus>
 
 const apiErrorCodeSchema = z.enum(API_ERROR_CODES)

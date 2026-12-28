@@ -161,14 +161,31 @@ async function openForm(
       expiresAt: purchase.expiresAt,
     }),
   )
-  await services.db
+  const [stored] = await services.db
     .update(purchases)
     .set({
       checkoutSessionId: checkout.checkoutSessionId,
       checkoutClientSecret: checkout.clientSecret,
     })
     .where(eq(purchases.id, purchase.id))
+    .returning({ playerId: purchases.playerId })
+  if (stored?.playerId == null) {
+    // The player deleted their account while the form was opening.
+    await closeCheckout(services, checkout.checkoutSessionId)
+    throw new ApiError('deal_not_available')
+  }
   return { client_secret: checkout.clientSecret }
+}
+
+/** Makes sure that nobody can pay it any more. One that is already paid gives its contents. */
+export async function closeCheckout(
+  services: AppServices,
+  checkoutSessionId: string,
+): Promise<void> {
+  await applyCheckoutState(
+    services,
+    await askProvider(services, (payments) => payments.closeCheckout(checkoutSessionId)),
+  )
 }
 
 async function readClientSecret(

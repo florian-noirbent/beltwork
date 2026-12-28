@@ -7,7 +7,8 @@ It focuses on responsibilities, data flow, and how React concepts are applied in
 
 The web app is a React SPA responsible for:
 
-- The landing page that presents the game to visitors (`/`)
+- The landing page that presents the game to visitors (`/`, and `/about` for everybody)
+- The public site: help, contact, legal pages, password reset, withdrawal from a purchase (section 6.8)
 - Authentication UX (`/login`, Start now, Google sign-in)
 - Authenticated gameplay shell (`/station`, `/journal`, `/map`, `/account`)
 - Station canvas interactions (slot selection, build, upgrade, cancel of a construction or
@@ -47,7 +48,7 @@ App root:
   classes (`errors.ts`) and the base URL of the API (`apiUrl.ts`), shared by every feature
   (section 7.4)
 - `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet,
-  leaderboard, objectives, shop and chat API, context and state, and the live update stream)
+  leaderboard, objectives, shop, site and chat API, context and state, and the live update stream)
 - `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
   clock (`useNowMs`), polling (`usePollingFeed`) and polling replaced by the live update stream
   (`useLiveFeed`)
@@ -75,7 +76,7 @@ This app uses three practical levels of components:
 
 - Route/page components: `LandingPage`, `LoginPage`, `StationPage`, `JournalPage`, `MapPage`, `AccountPage`,
   `LeaderboardPage`
-- Layout components: `AuthenticatedShell`, `StationLayout`
+- Layout components: `AuthenticatedShell`, `StationLayout`, `SiteLayout`
 - Feature/presentational components: map panels, station panels, building panel variants
 
 ### 4.2 Hooks
@@ -88,6 +89,8 @@ Hooks are the main unit of behavior:
 - `useAuthSession`, `useStation`, `useJournalNotifications`: safe context accessors
 - `useNowMs`: the current time, re-read at a fixed interval while a component shows a live
   countdown or live progress (section 8.2)
+- `useDocumentTitle` and `useScrollToStart`: the browser tab and the start position of a page of the
+  public site (section 6.8)
 - `useDialogFocus`: the keyboard behaviour of a dialog (focus on open, Tab kept inside, Escape,
   focus return), section 10.1
 
@@ -136,6 +139,9 @@ graph TD
     EB --> D[AuthSessionProvider]
     D --> E[AppRoutes]
 
+    E --> AB["/about -> RouteErrorBoundary -> LandingPage (lazy)"]
+    E --> SL[SiteLayout]
+    SL --> SP["RouteErrorBoundary and Suspense per lazy page: help, contact, legal, password reset, withdrawal, page not found"]
     E --> F{hasSession}
     F -->|false| LA["/ -> RouteErrorBoundary -> LandingPage (lazy)"]
     F -->|false| G["/login -> RouteErrorBoundary -> LoginPage"]
@@ -183,8 +189,12 @@ Responsibilities:
 
 - Chooses route tree based on auth state
 - Shows "Starting Beltwork..." as a status line while the session bootstrap runs
-- Shows the landing page at `/` without a session, outside the frame of the other pages because it
-  scrolls with the window, and redirects `/` to `/station` with one
+- Shows the landing page at `/` without a session, and redirects `/` to `/station` with one. `/about`
+  shows it to everybody
+- Lists the pages of the public site in a second table (`SITE_PAGES`), inside `SiteLayout`. Its last
+  entry takes any address that no other route takes and shows "Page not found" (section 6.8)
+- Frames the login page and the shell with `GameFrame`: the height of the window, over a painted
+  background. The landing page and the site scroll with the window and stand outside it
 - Lists the shell pages in one table (`SHELL_PAGES`: path, name, lazy page). Each one becomes a route
   wrapped in its own `RouteErrorBoundary` and `Suspense`, and a path under one of them gets the station
   background instead of the login background
@@ -192,7 +202,7 @@ Responsibilities:
 - Wires login actions (`startNowAsGuest`, `signIn`, `signInWithGoogleToken`)
 - Splits the code (`lazyPage`, `components/errors/lazyPage.ts`): the landing page and each shell
   page are chunks of their own, and so is `components/station/AuthenticatedShell.tsx`, which holds the providers and the
-  layout around the pages. The landing page downloads during the session check of `/`. The login page
+  layout around the pages. The landing page and the pages of the site download during the session check of their address. The login page
   is in the entry chunk and downloads none of them. With a
   session, the current page downloads together with the shell, and the other pages two seconds later,
   so a navigation usually shows its page at once. A page still downloading shows "Loading the <name>
@@ -258,7 +268,8 @@ of the board opens `/map?station=<id>` (`mapStationPath` of `features/station/ma
 - The Store button (`StoreLink`), pinned above the commander card, and one more in the header below
   `lg`, where the menu is closed. Both show only while the store has something to sell or the
   player has a VIP subscription (`isStoreShown`, section 7.13)
-- Commander card, the link to `/account`
+- Commander card, the link to `/account`, and under it one line of links to the public site
+  (`SiteLinks`), which the account page repeats. They navigate inside the app
 - The menu is a fixed sidebar from the `lg` breakpoint (1024 pixels) up. Below it, a Menu button
   (`aria-expanded`, `aria-controls`) opens it as a drawer over the page, which takes the focus,
   keeps Tab inside and closes on Escape, its "Close menu" button or a pointer on the backdrop
@@ -298,6 +309,32 @@ final boards, read-only. The query parameter `board` names a contract of the wee
 leaderboard is open (`/contracts?board=<id>`, with `week` kept). The page is open to every player by
 its address, but the shell links to it only at the Trade Dock gate (section 6.6).
 
+### 6.8 Public Site
+
+The pages of `features/site/sitePaths.ts` open with and without a session. `SiteLayout` gives them
+one header and one footer, which the landing page uses too. The header's button is "Log in", or
+"Back to your station" with a session. A page builds its content with `SitePage` (title of the page
+and of the browser tab, a column of about 70 characters) and `SiteSection`, which styles plain
+elements so that a text needs no class names. The browser tab says "Beltwork" everywhere else.
+
+- `/about`: the landing page. With a session its buttons lead back to the station, so it never
+  creates a guest
+- `/help` and `/legal/terms`, `/legal/sales`, `/legal/privacy`, `/legal/notice`: texts
+- `/contact`: the contact form. `?topic=report` selects a topic, which the chat opens from a refused
+  message
+- `/forgot-password`: asks for a reset link. Its answer never says whether the account exists
+- `/reset-password#token=...`: opened by the email. The page keeps the token in memory and takes it
+  out of the address at once. A new password signs the player in
+- `/withdraw`: the withdrawal function that EU law asks of an online store: the form, a second step
+  that restates the request, then a dated confirmation
+
+The three forms that need an email from the server show `EmailUnavailable` instead while
+`GET /v1/site` says that it cannot send any. A form that fails keeps what was typed. The contact and
+withdrawal forms hold a field that only a bot fills in (`HoneypotField`).
+
+No page of the site loads a script of Google or Stripe. `public/robots.txt` lets crawlers read
+everything but `/reset-password`; nginx serves it as a file.
+
 ## 7. Feature Modules (Role of `features/`)
 
 ## 7.1 Auth Feature (`features/auth`)
@@ -315,6 +352,7 @@ What this feature owns:
 - Session bootstrap flow
 - Login/start-now/logout commands
 - Account update and Google linking commands
+- Password reset and account deletion
 - Profile shape used by UI
 
 ## 7.2 Station Feature (`features/station`)
@@ -807,6 +845,15 @@ The store (`docs/route.md`), which the store page, the popups of the shell and t
   Without `VITE_STRIPE_PUBLISHABLE_KEY` the payment popup says that the form could not be opened.
 - `shopModels.ts`: the products, their prices and dates as text, and whether a purchase has arrived.
 
+## 7.14 Site Feature (`features/site`)
+
+- `sitePaths.ts`: the addresses of the public site (section 6.8).
+- `useSite.ts` and `siteCache.ts`: who publishes the game and whether the server can send emails
+  (`GET /v1/site`), loaded once per page load. A failed load is tried again by the next page.
+- `api.ts`: the contact and withdrawal requests.
+
+`api/requestErrorMessage.ts` words the failures that every form shares, such as the rate limit.
+
 ## 8. Hooks Layer (Role of `hooks/`)
 
 ## 8.1 `useSessionProfileState`
@@ -817,7 +864,7 @@ Owns:
 
 - `hasSession`, `isBootstrapping`
 - `profile`, `settingsForm`
-- Actions: `startNowAsGuest`, `signIn`, `signInWithGoogleToken`, `saveSettings`, `disconnect`, `linkCurrentAccountWithGoogle`
+- Actions: `startNowAsGuest`, `signIn`, `signInWithGoogleToken`, `saveSettings`, `disconnect`, `linkCurrentAccountWithGoogle`, `resetPassword`, `deleteAccount`
 
 Lifecycle:
 
@@ -942,7 +989,9 @@ tests compare them with `gameconfig/`. The canvases stop while they are off scre
 
 - Email/password form -> delegated to parent handler
 - Start now button -> delegated to parent handler
-- `GoogleSignInButton` integration + local error messaging
+- `GoogleSignInButton` integration
+- Says why a sign-in or a new station failed. The parent's handlers reject, and the page words the error
+- Links to the password reset, and to the terms and the privacy policy under **Start now**
 
 ## 9.2 `AccountPage`
 
@@ -951,6 +1000,9 @@ Account settings UI:
 - Reads and writes settings form via auth context setters
 - Submits settings via `saveSettings`
 - Handles Google linking via `linkCurrentAccountWithGoogle`
+- Deletes the account (`components/account/DeleteAccount.tsx`): what is lost, then a popup that asks
+  for the password of a player who has one. A Google player can have one too, which only the API
+  knows: the popup asks for it after a `401 invalid_credentials`. Then `/` opens, signed out
 
 ## 9.3 `MapPage`
 
@@ -1229,7 +1281,11 @@ one popup shows at a time, the "While you were away" dialog included.
   (`features/auth/saveAccountReminder.ts`). The first case does not depend on the store.
 - `DealPopup` shows each new deal once, when the page is visible, and marks it shown.
 - `PaymentPopup` holds Stripe's embedded payment form (`StripeCheckout`), so the player never leaves
-  the game, then the thank-you message until the purchase has arrived.
+  the game, then the thank-you message until the purchase has arrived. Above the form it says that
+  paying accepts the terms of sale, whose link opens a new tab so that the form stays.
+
+Each button that opens a payment has `SaleConditions` beside it: the 14 days to withdraw and the terms
+of sale. The store page also links to the withdrawal.
 
 `components/chat/WorldChat.tsx` is the world chat of the shell: a bar in a row of its own under every
 page, which sticks to the bottom of the window on a page longer than it, with the last message and the
@@ -1237,7 +1293,8 @@ number of messages that arrived unread since the shell opened. It opens a panel 
 modal, so the page stays usable: it takes the focus in the message field, and Escape closes it.
 `ChatMessageList.tsx` is a `log` that follows new messages while it is scrolled to the end and stays
 in place otherwise; it renders each message as text. `ChatMessageForm.tsx` keeps the draft of a
-message that was refused and says why. While the player is banned from posting, it counts down the time
+message that was refused and says why. After a refusal by the automated check it links to the contact
+page. While the player is banned from posting, it counts down the time
 left and its button is disabled.
 
 `components/station/WalletBalance.tsx` (roadmap item `P7-05`) shows the `wallet` of `useWallet`

@@ -103,6 +103,8 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['vip_not_active', 409],
   ['invalid_webhook_signature', 400],
   ['payments_unavailable', 503],
+  ['invalid_reset_token', 400],
+  ['email_unavailable', 503],
   ['idempotency_key_reused', 422],
   ['payload_too_large', 413],
   ['unsupported_media_type', 415],

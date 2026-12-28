@@ -11,6 +11,7 @@ import { DrizzleIdempotencyKeys } from './infra/idempotency-keys.js'
 import { PgLiveUpdateListener, pgNotificationConnection } from './infra/live-update-listener.js'
 import { DrizzleLedger } from './infra/ledger.js'
 import { createPaymentProvider } from './infra/stripe-payments.js'
+import { createEmailSender } from './infra/smtp-email.js'
 import { DrizzleStationJournal } from './infra/station-journal.js'
 import { DrizzleStationNetWorths } from './infra/station-net-worths.js'
 import { DrizzleStationTransactions } from './infra/station-transactions.js'
@@ -114,6 +115,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     metrics,
     chatModerator: options.chatModerator ?? createChatModerator(env, logger, metrics),
     payments: options.payments === undefined ? createPaymentProvider(env) : options.payments,
+    email: options.email === undefined ? createEmailSender(env) : options.email,
     verifyGoogleIdToken: options.verifyGoogleIdToken ?? createDefaultVerifyGoogleIdToken(env),
     catalog: options.catalog,
     miningDockRig: options.miningDockRig,

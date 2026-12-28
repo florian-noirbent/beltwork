@@ -1,4 +1,8 @@
 import { useCallback, useState, type SubmitEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { apiErrorCodeOf } from '../api/errors'
+import { requestErrorMessage } from '../api/requestErrorMessage'
+import { StartConditions } from '../components/site/StartConditions'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
 import {
   stationButtonClassName as buttonClassName,
@@ -7,15 +11,57 @@ import {
   stationFieldClassName as fieldClassName,
   stationLabelClassName as labelClassName,
 } from '../components/styles'
+import { FORGOT_PASSWORD_PATH } from '../features/site/sitePaths'
+import { useStartNow } from './landing/useStartNow'
 
+/** Each rejects when the API refuses it. */
 type LoginPageProps = {
-  onSignIn: (event: SubmitEvent<HTMLFormElement>) => void
-  onStartNow: () => void
-  onGoogleSignIn: (idToken: string) => void
+  onSignIn: (event: SubmitEvent<HTMLFormElement>) => Promise<void>
+  onStartNow: () => Promise<void>
+  onGoogleSignIn: (idToken: string) => Promise<void>
 }
 
 export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPageProps) {
   const [googleError, setGoogleError] = useState<string | null>(null)
+  const [signInError, setSignInError] = useState<string | null>(null)
+  const [isSigningIn, setIsSigningIn] = useState(false)
+  const startNow = useStartNow(onStartNow)
+
+  async function handleSignIn(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (isSigningIn) {
+      return
+    }
+    setIsSigningIn(true)
+    setSignInError(null)
+    try {
+      await onSignIn(event)
+    } catch (error) {
+      const code = apiErrorCodeOf(error)
+      setSignInError(
+        code === 'invalid_credentials' || code === 'invalid_payload'
+          ? 'The email or the password is not right.'
+          : requestErrorMessage(
+              error,
+              'You could not be signed in. Check your connection and try again.',
+            ),
+      )
+    } finally {
+      setIsSigningIn(false)
+    }
+  }
+
+  const handleGoogleSignIn = useCallback(
+    async (idToken: string) => {
+      setGoogleError(null)
+      try {
+        await onGoogleSignIn(idToken)
+      } catch (error) {
+        setGoogleError(requestErrorMessage(error, 'Google sign-in failed. Please try again.'))
+      }
+    },
+    [onGoogleSignIn],
+  )
 
   const handleGoogleError = useCallback((message: string) => {
     if (message === 'missing_google_client_id') {
@@ -45,14 +91,22 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPagePro
       <div className="grid animate-rise-in gap-3 [animation-delay:80ms]">
         <button
           type="button"
-          onClick={onStartNow}
+          onClick={startNow.start}
+          disabled={startNow.isStarting}
           className={`${buttonClassName} w-full py-3 text-base`}
         >
-          Start now
+          {startNow.isStarting ? 'Starting...' : 'Start now'}
         </button>
-        <p className="m-0 text-center text-xs text-slate-400">
-          No account needed. Add an email or Google later to keep your station.
-        </p>
+        {startNow.error !== null ? (
+          <p role="alert" className="m-0 text-center text-sm text-rose-300">
+            {startNow.error}
+          </p>
+        ) : (
+          <p className="m-0 text-center text-xs text-slate-400">
+            No account needed. Add an email or Google later to keep your station.
+          </p>
+        )}
+        <StartConditions className="text-center" />
       </div>
 
       <div
@@ -65,7 +119,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPagePro
       </div>
 
       <div className={`${cardClassName} p-5 [animation-delay:160ms]`}>
-        <form onSubmit={onSignIn} className="grid w-full gap-2">
+        <form onSubmit={(event) => void handleSignIn(event)} className="grid w-full gap-2">
           <label htmlFor="email" className={labelClassName}>
             Email
           </label>
@@ -74,6 +128,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPagePro
             type="email"
             name="email"
             autoComplete="email"
+            required
             className={fieldClassName}
           />
 
@@ -85,17 +140,34 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPagePro
             type="password"
             name="password"
             autoComplete="current-password"
+            required
             className={fieldClassName}
           />
 
-          <button type="submit" className={`${secondaryButtonClassName} mt-2`}>
-            Sign in
+          <Link
+            to={FORGOT_PASSWORD_PATH}
+            className="justify-self-end py-1 text-sm text-sky-200 underline underline-offset-4 hover:text-sky-100"
+          >
+            Forgot your password?
+          </Link>
+
+          {signInError !== null ? (
+            <p role="alert" className="m-0 text-sm text-rose-300">
+              {signInError}
+            </p>
+          ) : null}
+          <button
+            type="submit"
+            disabled={isSigningIn}
+            className={`${secondaryButtonClassName} mt-1`}
+          >
+            {isSigningIn ? 'Signing in...' : 'Sign in'}
           </button>
 
           <div className="mt-1 flex justify-center">
             <GoogleSignInButton
               mode="login"
-              onSuccess={onGoogleSignIn}
+              onSuccess={handleGoogleSignIn}
               onError={handleGoogleError}
             />
           </div>

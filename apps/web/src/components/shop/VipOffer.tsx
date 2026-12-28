@@ -6,6 +6,7 @@ import { ErrorState } from '../feedback/StateMessages'
 import { Popup } from '../popup/Popup'
 import { stationButtonClassName, stationSecondaryButtonClassName } from '../styles'
 import { BuyButton } from './BuyButton'
+import { SaleConditions } from './SaleConditions'
 import { StoreImage } from './StoreImage'
 
 /** In the player's locale. */
@@ -44,8 +45,11 @@ export function VipOffer({ vip }: { vip: ShopVip }) {
             {price} <span className="text-sm text-slate-300">per month</span>
           </p>
           <p className="m-0 text-xs text-slate-300">
-            {vip.status === 'none' ? 'Taxes included. Cancel any time.' : 'Taxes included'}
+            {vip.status === 'none'
+              ? 'Billed monthly until you cancel, taxes included'
+              : 'Taxes included'}
           </p>
+          {vip.status === 'none' ? <SaleConditions /> : null}
           <VipStatus vip={vip} />
         </div>
         {vip.status === 'none' ? (

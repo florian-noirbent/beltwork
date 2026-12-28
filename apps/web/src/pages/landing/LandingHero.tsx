@@ -28,7 +28,7 @@ export function LandingHero({ startNow }: { startNow: StartNow }) {
         className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-ink-base"
       />
 
-      <div className="relative mx-auto grid max-w-[88rem] items-center gap-x-6 gap-y-8 px-5 pt-28 pb-12 md:px-10 lg:min-h-[min(56rem,100svh)] lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:pt-24">
+      <div className="relative mx-auto grid max-w-[88rem] items-center gap-x-6 gap-y-8 px-5 pt-34 pb-12 sm:pt-28 md:px-10 lg:min-h-[min(56rem,100svh)] lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:pt-24">
         <div className="max-w-xl">
           <h1
             id="landing-title"

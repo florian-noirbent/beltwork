@@ -6,6 +6,7 @@ import {
   asteroid,
   domainEvents,
   miningOperations,
+  passwordResetTokens,
   playerJournalEntries,
   scannedAsteroids,
   sessions,
@@ -131,6 +132,22 @@ describe.runIf(runDbTests)('old rows cleanup', () => {
 
     const rows = await db.select({ token: sessions.sessionToken }).from(sessions)
     expect(rows.map((row) => row.token).sort()).toEqual(['just expired', 'just revoked', 'live'])
+  })
+
+  it('deletes the password reset tokens that have expired', async () => {
+    const { playerId } = await seedMiningStation(0, 0)
+    const seed = (tokenHash: string, expiresAt: number) => ({
+      playerId,
+      tokenHash,
+      createdAt: new Date(T0 - DAY_MS),
+      expiresAt: new Date(expiresAt),
+    })
+    await db.insert(passwordResetTokens).values([seed('expired', T0 - 1), seed('live', T0 + 1)])
+
+    await runCleanup()
+
+    const rows = await db.select({ hash: passwordResetTokens.tokenHash }).from(passwordResetTokens)
+    expect(rows).toEqual([{ hash: 'live' }])
   })
 
   it('deletes old journal entries but never the one that completes an objective', async () => {

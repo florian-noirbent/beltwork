@@ -80,27 +80,30 @@ replaced with a new UUID.
 
 Contracts: `apiRoutes.auth` (`packages/contracts/src/auth.ts`). Every `200` body is
 `authenticatedSessionResponseSchema` (`{ "authenticated": true, "profile": AuthProfile }`),
-except the two routes that say otherwise.
+except the routes that say otherwise.
 
-| Method | Path                               | Contract           | Purpose                                              | Body schema                    | Errors                                                                                                                                                                                         |
-| ------ | ---------------------------------- | ------------------ | ---------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/session/bootstrap`            | `sessionBootstrap` | Resolve auth state from the session cookie.          | none                           | none. `200` body: `sessionBootstrapResponseSchema` (`{ "authenticated": false }` or the authenticated body)                                                                                    |
-| `POST` | `/v1/session/start-now`            | `startNow`         | Create guest player, station and session.            | none                           | `404 player_not_found`, `429 rate_limited`                                                                                                                                                     |
-| `POST` | `/v1/auth/login`                   | `login`            | Email and password login.                            | `loginRequestSchema`           | `400 invalid_payload`, `401 invalid_credentials`, `404 player_not_found`, `429 rate_limited`                                                                                                   |
-| `POST` | `/auth/login`                      | `loginAlias`       | Alias for `/v1/auth/login`.                          | `loginRequestSchema`           | same as `/v1/auth/login`                                                                                                                                                                       |
-| `POST` | `/v1/auth/google`                  | `googleSignIn`     | Google sign-in, creating the player if needed.       | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `429 rate_limited`                                                                     |
-| `POST` | `/v1/settings/account`             | `accountSettings`  | Rename, pick a portrait, or save email and password. | `accountSettingsRequestSchema` | `400 invalid_payload`, `401 unauthorized`, `404 player_not_found`, `409 email_already_used`, `429 rate_limited`                                                                                |
-| `POST` | `/v1/settings/account/google-link` | `googleLink`       | Link a Google identity to the current account.       | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `409 google_identity_in_use \| email_already_used`, `429 rate_limited` |
-| `POST` | `/v1/session/logout`               | `logout`           | Revoke the session, if any, and clear the cookie.    | none                           | `429 rate_limited`. `200` body: `logoutResponseSchema` (`{ "ok": true }`)                                                                                                                      |
+| Method | Path                               | Contract               | Purpose                                                     | Body schema                    | Errors                                                                                                                                                                                         |
+| ------ | ---------------------------------- | ---------------------- | ----------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/session/bootstrap`            | `sessionBootstrap`     | Resolve auth state from the session cookie.                 | none                           | none. `200` body: `sessionBootstrapResponseSchema` (`{ "authenticated": false }` or the authenticated body)                                                                                    |
+| `POST` | `/v1/session/start-now`            | `startNow`             | Create guest player, station and session.                   | none                           | `404 player_not_found`, `429 rate_limited`                                                                                                                                                     |
+| `POST` | `/v1/auth/login`                   | `login`                | Email and password login.                                   | `loginRequestSchema`           | `400 invalid_payload`, `401 invalid_credentials`, `404 player_not_found`, `429 rate_limited`                                                                                                   |
+| `POST` | `/auth/login`                      | `loginAlias`           | Alias for `/v1/auth/login`.                                 | `loginRequestSchema`           | same as `/v1/auth/login`                                                                                                                                                                       |
+| `POST` | `/v1/auth/google`                  | `googleSignIn`         | Google sign-in, creating the player if needed.              | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `429 rate_limited`                                                                     |
+| `POST` | `/v1/settings/account`             | `accountSettings`      | Rename, pick a portrait, or save email and password.        | `accountSettingsRequestSchema` | `400 invalid_payload`, `401 unauthorized`, `404 player_not_found`, `409 email_already_used`, `429 rate_limited`                                                                                |
+| `POST` | `/v1/settings/account/google-link` | `googleLink`           | Link a Google identity to the current account.              | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `409 google_identity_in_use \| email_already_used`, `429 rate_limited` |
+| `POST` | `/v1/auth/password-reset/request`  | `requestPasswordReset` | Email a link to set a new password.                         | `passwordResetRequestSchema`   | `400 invalid_payload`, `429 rate_limited`, `503 email_unavailable`. `200` body: `{ "ok": true }`, whether or not an account has the email                                                      |
+| `POST` | `/v1/auth/password-reset`          | `resetPassword`        | Set a new password with the token of the link, and sign in. | `passwordResetSchema`          | `400 invalid_payload \| invalid_reset_token`, `404 player_not_found`, `429 rate_limited`                                                                                                       |
+| `POST` | `/v1/settings/account/delete`      | `deleteAccount`        | Delete the player and their station for good.               | `deleteAccountRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_credentials`, `429 rate_limited`, `503 payments_unavailable`. `200` body: `{ "ok": true }`                                                 |
+| `POST` | `/v1/session/logout`               | `logout`               | Revoke the session, if any, and clear the cookie.           | none                           | `429 rate_limited`. `200` body: `logoutResponseSchema` (`{ "ok": true }`)                                                                                                                      |
 
 Rate limit: a route contract that names a rate-limit budget (`rateLimit`, `RATE_LIMIT_BUDGETS`)
 declares `429 rate_limited` (`rateLimitedErrorSchema`), and the API limits exactly those routes
 (`apps/api/src/http/rate-limit.ts`). Every route that changes state names one, and so does the
-live update stream. There are four budgets, each counted per client IP address and apart from the
+live update stream. There are five budgets, each counted per client IP address and apart from the
 others, in the memory of the API process:
 
 - `auth`: the routes that sign in, create a guest or change credentials (every route of this table
-  except `sessionBootstrap` and `logout`), `AUTH_RATE_LIMIT_MAX` requests (default 20) per
+  except `sessionBootstrap`, `requestPasswordReset` and `logout`), `AUTH_RATE_LIMIT_MAX` requests (default 20) per
   `AUTH_RATE_LIMIT_WINDOW_MS` (default 60 000 ms);
 - `trade`: the hub quote and the trip commit (section 1.9) and the delivery quote (section 1.12),
   `TRADE_RATE_LIMIT_MAX` requests (default 120) per `TRADE_RATE_LIMIT_WINDOW_MS` (default
@@ -109,6 +112,9 @@ others, in the memory of the API process:
   1.3), the production commands (section 1.3a), the asteroid scan (section 1.4), the mining
   commands (section 1.5) and the posts to the world chat (section 1.16), `WRITE_RATE_LIMIT_MAX` requests (default 300) per
   `WRITE_RATE_LIMIT_WINDOW_MS` (default 60 000 ms);
+- `email`: the routes that send an email: `requestPasswordReset` above and the two forms of the site
+  (section 1.18), `EMAIL_RATE_LIMIT_MAX` requests (default 5) per `EMAIL_RATE_LIMIT_WINDOW_MS`
+  (default 600 000 ms, ten minutes);
 - `stream`: the opening of the live update stream (section 1.15), `STREAM_RATE_LIMIT_MAX` openings
   (default 30) per `STREAM_RATE_LIMIT_WINDOW_MS` (default 60 000 ms).
 
@@ -141,6 +147,22 @@ Session rotation: a session token is never carried across a sign-in or a change 
   no cookie.
 - `googleLink` answers with a new session cookie and revokes the request's session when it links
   the identity, and keeps the session when the identity was already the player's.
+- `resetPassword` revokes every session of the player and answers with a new session cookie.
+
+Password reset. `requestPasswordReset` answers `{ "ok": true }` before it looks the account up, so
+neither the answer nor its time tells whether the email has one; `503 email_unavailable` means only
+that the server has no mail server. An account gets at most one email per 2 minutes. The link is
+`<WEB_APP_URL>/reset-password#token=<token>`: the token is in the fragment, which reaches no server.
+It works for one hour and once, and stops working when the player saves an email and a password or
+uses another link. A player who only used Google may set a password this way, and still signs in with
+Google. A used, expired or unknown token answers `400 invalid_reset_token`.
+
+Account deletion. A player who has a password must send it, or the answer is
+`401 invalid_credentials`. The API first closes the player's open payment forms at Stripe and ends a
+subscription that would renew, at once and without a refund. When Stripe does not answer, the route
+answers `503 payments_unavailable` and deletes nothing, though a subscription that already ended
+stays ended. Then it deletes the player, their station and their chat messages in one transaction and
+clears the cookie. What stays, without the player, is in `docs/database.md`, "Foreign Keys".
 
 ## 1.3 Station
 
@@ -1753,6 +1775,31 @@ subscription changes nothing and answers `409 vip_not_active` only once no VIP t
 While a station is VIP, constructions, upgrades, mining rigs and freighters that start take less time
 (`gameconfig/README.md`, `shop.json`). Every duration and speed that the API answers includes it.
 
+## 1.18 Site
+
+Contracts: `apiRoutes.site` (`packages/contracts/src/site.ts`). No route needs a session. When a form
+comes with one, the email to the publisher names the player.
+
+| Method | Path                  | Contract             | Purpose                                          | Body schema               | 200 body             | Errors                                                             |
+| ------ | --------------------- | -------------------- | ------------------------------------------------ | ------------------------- | -------------------- | ------------------------------------------------------------------ |
+| `GET`  | `/v1/site`            | `getSite`            | Who publishes the game, and whether emails work. | none                      | `siteResponseSchema` | none                                                               |
+| `POST` | `/v1/site/contact`    | `sendContactMessage` | Email a message to the publisher.                | `contactRequestSchema`    | `{ "ok": true }`     | `400 invalid_payload`, `429 rate_limited`, `503 email_unavailable` |
+| `POST` | `/v1/site/withdrawal` | `requestWithdrawal`  | Withdraw from a purchase.                        | `withdrawalRequestSchema` | `{ "ok": true }`     | `400 invalid_payload`, `429 rate_limited`, `503 email_unavailable` |
+
+`publisher` holds the `LEGAL_*` settings of the server, each `null` when it is not set.
+`email_available` is `false` without the settings of a mail server: the two forms and the password
+reset then answer `503 email_unavailable`.
+
+A form is sent as an email to `CONTACT_EMAIL`, with the sender's address as the one to reply to.
+`200` means that the mail server took it, and `503 email_unavailable` that it did not. Nothing is
+stored. A form whose `website` field is filled in, which people do not see, answers `200` and sends
+nothing.
+
+A withdrawal also sends the buyer a receipt with the product, their address and the time (UTC) at
+which it was received. The receipt leaves out the name and the details, since anyone can type a
+stranger's address. When only the receipt cannot be sent, the withdrawal still counts and the answer
+is `200`. The publisher gives the money back by hand.
+
 ## 2. Frontend Route Contract (Implemented)
 
 | Path           | Auth Required | Purpose                                                                                                                                                                                                             |
@@ -1893,6 +1940,8 @@ table written out by hand, so moving a code to another status fails a test.
 | `vip_already_active`                 | `409`  | The player still has VIP time, or a payment for it is being processed                                             |
 | `vip_not_active`                     | `409`  | The player has no VIP subscription to cancel                                                                      |
 | `invalid_webhook_signature`          | `400`  | The event was not signed by Stripe with the secret of the endpoint, or is too old                                 |
+| `invalid_reset_token`                | `400`  | The password reset link is unknown, used or older than one hour                                                   |
+| `email_unavailable`                  | `503`  | The mail server did not take the email, or is not set                                                             |
 | `payments_unavailable`               | `503`  | Stripe did not answer, or its keys are not set                                                                    |
 
 ### 3.2 Errors Outside the Route Contracts

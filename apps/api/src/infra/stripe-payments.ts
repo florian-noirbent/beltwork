@@ -74,6 +74,15 @@ export class StripePayments implements PaymentProvider {
     return toCheckoutState(await this.stripe.checkout.sessions.retrieve(checkoutSessionId))
   }
 
+  async closeCheckout(checkoutSessionId: string): Promise<CheckoutState> {
+    const { sessions } = this.stripe.checkout
+    const session = await sessions.retrieve(checkoutSessionId)
+    // Stripe refuses to expire one that is not open.
+    return toCheckoutState(
+      session.status === 'open' ? await sessions.expire(checkoutSessionId) : session,
+    )
+  }
+
   /**
    * The period comes from the last paid invoice: that of the subscription itself moves on at the
    * renewal, before the charge.

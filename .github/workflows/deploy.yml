@@ -7,8 +7,9 @@
 # - The release workflow (release.yml) calls it after it published a version tag, once the
 #   repository variable DEPLOY_ON_RELEASE is `true`. Unset, a release deploys nothing.
 #
-# The job only passes the version, the Runware key and the settings of the store over SSH. Its key may run one command on the
-# server, deploy/server/entrypoint.sh, which deploys the release with the files of its tag.
+# The job only passes the version, the Runware key and the settings of the store, the mail server and
+# the publisher over SSH. Its key may run one command on the server, deploy/server/entrypoint.sh,
+# which deploys the release with the files of its tag.
 
 name: Deploy
 
@@ -55,6 +56,20 @@ jobs:
           STRIPE_SECRET: ${{ secrets.STRIPE_SECRET }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           STRIPE_PUBLISHEABLE: ${{ secrets.STRIPE_PUBLISHEABLE }}
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USER: ${{ vars.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+          LEGAL_NAME: ${{ vars.LEGAL_NAME }}
+          LEGAL_ADDRESS: ${{ secrets.LEGAL_ADDRESS }}
+          LEGAL_PHONE: ${{ secrets.LEGAL_PHONE }}
+          LEGAL_EMAIL: ${{ vars.LEGAL_EMAIL }}
+          LEGAL_REGISTRATION: ${{ vars.LEGAL_REGISTRATION }}
+          LEGAL_VAT_NUMBER: ${{ vars.LEGAL_VAT_NUMBER }}
+          LEGAL_HOST: ${{ vars.LEGAL_HOST }}
+          LEGAL_MEDIATOR: ${{ vars.LEGAL_MEDIATOR }}
         run: |
           version=${REQUESTED_VERSION#v}
           if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -82,6 +97,24 @@ jobs:
           check_stripe STRIPE_SECRET '^(sk|rk)_live_[A-Za-z0-9_]+$'
           check_stripe STRIPE_WEBHOOK_SECRET '^whsec_[A-Za-z0-9_-]+$'
           check_stripe STRIPE_PUBLISHEABLE '^pk_live_[A-Za-z0-9_]+$'
+          # The API refuses these too, but only once the deployment has started.
+          email='SMTP_HOST MAIL_FROM CONTACT_EMAIL'
+          publisher='LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_HOST LEGAL_MEDIATOR'
+          if [ "$SHOP_ENABLED" = 'true' ]; then
+            for name in $email $publisher; do
+              if [ -z "${!name}" ]; then
+                echo "::error::SHOP_ENABLED is true, but $name is not set (docs/deployment.md, \"Email and legal details\")."
+                exit 1
+              fi
+            done
+          fi
+          # deploy.sh refuses them, since they could end the quotes around a value in .env.
+          for name in SMTP_PORT SMTP_USER SMTP_PASSWORD LEGAL_VAT_NUMBER $email $publisher; do
+            if [[ "${!name}" == *[\'\"\\\$\`]* || "${!name}" == *[[:cntrl:]]* ]]; then
+              echo "::error::$name has a quote, a backslash, a \$, a backtick or a line break. Write an apostrophe as ’."
+              exit 1
+            fi
+          done
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       # A refused key would leave the bots silent and the world chat closed. Runware being
@@ -110,6 +143,20 @@ jobs:
           SHOP_ENABLED: ${{ vars.SHOP_ENABLED }}
           STRIPE_SECRET: ${{ secrets.STRIPE_SECRET }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USER: ${{ vars.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+          LEGAL_NAME: ${{ vars.LEGAL_NAME }}
+          LEGAL_ADDRESS: ${{ secrets.LEGAL_ADDRESS }}
+          LEGAL_PHONE: ${{ secrets.LEGAL_PHONE }}
+          LEGAL_EMAIL: ${{ vars.LEGAL_EMAIL }}
+          LEGAL_REGISTRATION: ${{ vars.LEGAL_REGISTRATION }}
+          LEGAL_VAT_NUMBER: ${{ vars.LEGAL_VAT_NUMBER }}
+          LEGAL_HOST: ${{ vars.LEGAL_HOST }}
+          LEGAL_MEDIATOR: ${{ vars.LEGAL_MEDIATOR }}
         run: |
           umask 077
           directory=$(mktemp --directory)
@@ -121,6 +168,11 @@ jobs:
             if [ "$SHOP_ENABLED" = 'true' ]; then echo 'SHOP_ENABLED=true'; else echo 'SHOP_ENABLED=false'; fi
             if [ -n "$STRIPE_SECRET" ]; then printf 'STRIPE_SECRET_KEY=%s\n' "$STRIPE_SECRET"; fi
             if [ -n "$STRIPE_WEBHOOK_SECRET" ]; then printf 'STRIPE_WEBHOOK_SECRET=%s\n' "$STRIPE_WEBHOOK_SECRET"; fi
+            for name in SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD MAIL_FROM CONTACT_EMAIL \
+              LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_VAT_NUMBER \
+              LEGAL_HOST LEGAL_MEDIATOR; do
+              if [ -n "${!name}" ]; then printf '%s=%s\n' "$name" "${!name}"; fi
+            done
           }
           values | ssh -T -i "$directory/key" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \

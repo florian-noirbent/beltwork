@@ -9,9 +9,10 @@ type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
  * - `auth`: sign in, create players or change credentials.
  * - `trade`: the quotes and the trip commit (ADR-0013).
  * - `write`: every other route that changes state.
+ * - `email`: every route that sends an email.
  * - `stream`: the opening of the live update stream.
  */
-export const RATE_LIMIT_BUDGETS = ['auth', 'trade', 'write', 'stream'] as const
+export const RATE_LIMIT_BUDGETS = ['auth', 'trade', 'write', 'email', 'stream'] as const
 
 export type RateLimitBudget = (typeof RATE_LIMIT_BUDGETS)[number]
 

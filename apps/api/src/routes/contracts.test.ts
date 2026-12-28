@@ -29,6 +29,7 @@ import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.
 import { registerErrorHandler } from '../http/error-handler.js'
 import { readPurchases, sendEvent, startBuyer } from '../test/buyerFixtures.js'
 import { createTestServices } from '../test/createTestServices.js'
+import { FakeEmail } from '../test/fakeEmail.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
 import { recordScan } from '../test/miningFixtures.js'
 import { joinTrader, TEST_TRADE_DOCK_SLOT } from '../test/tradeTripFixtures.js'
@@ -121,6 +122,7 @@ const UNREACHABLE_RESPONSES = new Map<string, string>([
     apiRoutes.auth.googleSignIn,
     apiRoutes.auth.googleLink,
     apiRoutes.auth.accountSettings,
+    apiRoutes.auth.resetPassword,
   ].map((route): [string, string] => [
     responseKey(route, 404, 'player_not_found'),
     'the player was found or authenticated earlier in the same request; deleting a player also deletes its sessions',
@@ -216,7 +218,7 @@ function fakeVerifyGoogleIdToken(idToken: string): Promise<GoogleIdentityClaims>
 
 function buildContractTestServer(
   clock: TestClock = createTestClock(),
-  overrides: Pick<BuildServerOptions, 'chatModerator'> = {},
+  overrides: Pick<BuildServerOptions, 'chatModerator' | 'email'> = {},
 ): FastifyInstance {
   return buildTestServer({
     checkReadiness: () => Promise.resolve(),
@@ -337,6 +339,31 @@ describe('route contracts', () => {
     })
   })
 
+  describe('site', () => {
+    it('answers the publisher, and the forms with and without emails', async () => {
+      const { getSite, sendContactMessage, requestWithdrawal } = apiRoutes.site
+      const withEmail = buildContractTestServer(undefined, { email: new FakeEmail() })
+      const withoutEmail = buildContractTestServer()
+      expectContractResponse(
+        getSite,
+        200,
+        await withoutEmail.inject({ method: 'GET', url: getSite.path }),
+      )
+
+      const email = 'visitor@example.com'
+      for (const [route, payload] of [
+        [sendContactMessage, { topic: 'question', email, message: 'Hello' }],
+        [requestWithdrawal, { name: 'Ada', email, product: 'vip' }],
+      ] as const) {
+        const send = (app: FastifyInstance, body: Record<string, unknown>) =>
+          app.inject({ method: 'POST', url: route.path, payload: body })
+        expectContractResponse(route, 200, await send(withEmail, payload))
+        expectContractResponse(route, 400, await send(withEmail, {}))
+        expectContractResponse(route, 503, await send(withoutEmail, payload))
+      }
+    })
+  })
+
   describe('unauthenticated requests', () => {
     it('answers 401 unauthorized on every route that needs a session', async () => {
       const app = buildContractTestServer()
@@ -426,6 +453,11 @@ describe('route contracts', () => {
       status: 401,
       max: env.WRITE_RATE_LIMIT_MAX,
     }
+    const contact: BudgetProbe = {
+      route: apiRoutes.site.sendContactMessage,
+      status: 400,
+      max: env.EMAIL_RATE_LIMIT_MAX,
+    }
     const openStream: BudgetProbe = {
       route: apiRoutes.stream.open,
       status: 401,
@@ -436,6 +468,7 @@ describe('route contracts', () => {
       ['auth', login, commit],
       ['trade', commit, login],
       ['write', launch, commit],
+      ['email', contact, login],
       ['stream', openStream, launch],
     ] as const)(
       'answers 429 rate_limited on every route of the %s budget once it is used, and not on the other budget',
@@ -645,6 +678,51 @@ describe('route contracts', () => {
           headers: { cookie: accountCookie },
         }),
       )
+    })
+
+    it('password reset and account deletion', async () => {
+      await clearTestDatabase()
+      const { requestPasswordReset, resetPassword, accountSettings, deleteAccount } = apiRoutes.auth
+      const sender = new FakeEmail()
+      const app = buildContractTestServer(undefined, { email: sender })
+      const send = (
+        route: RouteContract,
+        payload: Record<string, unknown>,
+        cookie = '',
+        server = app,
+      ) => server.inject({ method: 'POST', url: route.path, payload, headers: { cookie } })
+      const email = 'reset@example.com'
+      const password = 'long secret'
+      const guest = await startGuestSession(app)
+      expectContractResponse(
+        accountSettings,
+        200,
+        await send(accountSettings, { email, password }, guest),
+      )
+
+      expectContractResponse(
+        requestPasswordReset,
+        503,
+        await send(requestPasswordReset, { email }, '', buildContractTestServer()),
+      )
+      expectContractResponse(requestPasswordReset, 400, await send(requestPasswordReset, {}))
+      expectContractResponse(requestPasswordReset, 200, await send(requestPasswordReset, { email }))
+      await vi.waitFor(() => expect(sender.sent).toHaveLength(1))
+      const token = sender.sent[0].text.match(/#token=(\S+)/)?.[1]
+
+      expectContractResponse(resetPassword, 400, await send(resetPassword, {}))
+      expectContractResponse(
+        resetPassword,
+        400,
+        await send(resetPassword, { token: 'x', password }),
+      )
+      const reset = await send(resetPassword, { token, password })
+      expectContractResponse(resetPassword, 200, reset)
+      const cookie = getSessionCookiePair(reset.headers['set-cookie'])
+
+      expectContractResponse(deleteAccount, 400, await send(deleteAccount, { password: 1 }, cookie))
+      expectContractResponse(deleteAccount, 401, await send(deleteAccount, {}, cookie))
+      expectContractResponse(deleteAccount, 200, await send(deleteAccount, { password }, cookie))
     })
 
     it('account settings answer 409 email_already_used for a taken email', async () => {
@@ -1997,6 +2075,15 @@ describe('route contracts', () => {
       expectContractResponse(shop.createVipCheckout, 409, await call(shop.createVipCheckout))
       payments.isDown = true
       expectContractResponse(shop.cancelVip, 503, await call(shop.cancelVip))
+      await db.update(players).set({ passwordHash: null })
+      const { deleteAccount } = apiRoutes.auth
+      const undeleted = await app.inject({
+        method: 'POST',
+        url: deleteAccount.path,
+        headers: { cookie: buyer.cookie },
+        payload: {},
+      })
+      expectContractResponse(deleteAccount, 503, undeleted)
       payments.isDown = false
       expectContractResponse(shop.cancelVip, 200, await call(shop.cancelVip))
 

@@ -7,6 +7,7 @@ import { expectNoAxeViolations } from './test/axe'
 import { buildContractsResponse } from './test/fixtures/contractResponses'
 import { buildHubsResponse } from './test/fixtures/marketResponses'
 import { buildShopResponse } from './test/fixtures/shopResponses'
+import { buildSiteResponse } from './test/fixtures/siteHarness'
 import { buildWalletEntriesResponse, buildWalletResponse } from './test/fixtures/walletResponses'
 import {
   buildAuthenticatedSession,
@@ -37,6 +38,7 @@ describe('Login page', () => {
   }
 
   let sessionExists = false
+  let isLoginRefused = false
   let journalCallCount = 0
   let bootstrapBody: unknown = null
   let catalogFailuresLeft = 0
@@ -89,6 +91,24 @@ describe('Login page', () => {
     if (pathname.endsWith('/v1/session/logout')) {
       sessionExists = false
       return routeResponse(apiRoutes.auth.logout, 200, { ok: true })
+    }
+
+    if (pathname.endsWith('/v1/site')) {
+      return routeResponse(apiRoutes.site.getSite, 200, buildSiteResponse())
+    }
+
+    if (pathname.endsWith('/v1/settings/account/delete')) {
+      sessionExists = false
+      return routeResponse(apiRoutes.auth.deleteAccount, 200, { ok: true })
+    }
+
+    if (pathname.endsWith('/v1/auth/password-reset')) {
+      sessionExists = true
+      return routeResponse(apiRoutes.auth.resetPassword, 200, buildAuthenticatedSession())
+    }
+
+    if (pathname.endsWith('/v1/auth/login') && isLoginRefused) {
+      return routeResponse(apiRoutes.auth.login, 401, { error: 'invalid_credentials' })
     }
 
     if (pathname.endsWith('/v1/auth/login') && method === 'POST') {
@@ -212,6 +232,7 @@ describe('Login page', () => {
 
   beforeEach(() => {
     sessionExists = false
+    isLoginRefused = false
     journalCallCount = 0
     nextChangeAtOnce = null
     bootstrapBody = null
@@ -274,6 +295,105 @@ describe('Login page', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/station')
+  })
+
+  it.each([
+    { path: '/help', title: 'Help' },
+    { path: '/contact', title: 'Contact' },
+    { path: '/forgot-password', title: 'Forgot your password?' },
+    { path: '/reset-password', title: 'Choose a new password' },
+    { path: '/legal/terms', title: null },
+    { path: '/legal/sales', title: null },
+    { path: '/legal/privacy', title: null },
+    { path: '/legal/notice', title: null },
+    { path: '/withdraw', title: 'Withdraw from a purchase' },
+  ])('opens $path with and without a session', async ({ path, title }) => {
+    const { unmount } = renderAppAt(path)
+    const heading = await screen.findByRole('heading', { level: 1 })
+    if (title !== null) {
+      expect(heading).toHaveTextContent(title)
+    }
+    expect(
+      within(screen.getByRole('banner')).getByRole('link', { name: 'Log in' }),
+    ).toBeInTheDocument()
+    unmount()
+
+    sessionExists = true
+    renderAppAt(path)
+    expect(await screen.findByRole('link', { name: 'Back to your station' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe(path)
+  })
+
+  it('shows the landing page to a player at /about', async () => {
+    sessionExists = true
+    renderAppAt('/about')
+
+    expect(await screen.findByRole('heading', { level: 1, name: /trading station/i })).toBeVisible()
+    expect(window.location.pathname).toBe('/about')
+    expect(screen.queryByRole('button', { name: 'Start now' })).not.toBeInTheDocument()
+  })
+
+  it('says when an address leads nowhere, with a way home', async () => {
+    const { container, unmount } = renderAppAt('/nowhere')
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/nowhere')
+    expect(screen.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/')
+    await expectNoAxeViolations(container)
+    unmount()
+
+    sessionExists = true
+    renderAppAt('/nowhere')
+    expect(await screen.findByRole('link', { name: 'Go to your station' })).toHaveAttribute(
+      'href',
+      '/station',
+    )
+  })
+
+  it('goes from the game to the help and back', async () => {
+    sessionExists = true
+    renderAppAt('/station')
+    const menu = await screen.findByRole('complementary', { name: 'Station menu' })
+    fireEvent.click(within(menu).getByRole('link', { name: 'Help' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument()
+    expect(document.title).toBe('Help - Beltwork')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Back to your station' }))
+    expect(await screen.findByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
+    expect(document.title).toBe('Beltwork')
+  })
+
+  it('says when the password is wrong, and stays on the login page', async () => {
+    isLoginRefused = true
+    renderAppAt('/login')
+    fireEvent.change(await screen.findByLabelText('Email'), {
+      target: { value: 'pilot@example.com' },
+    })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('the password is not right')
+    expect(window.location.pathname).toBe('/login')
+  })
+
+  it('opens the station with a new password, and drops the token from the address', async () => {
+    renderAppAt('/reset-password#token=secret')
+    const field = await screen.findByLabelText('New password')
+    expect(window.location.hash).toBe('')
+
+    fireEvent.change(field, { target: { value: 'new-password' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save and open my station' }))
+    expect(await screen.findByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/station')
+  })
+
+  it('shows the landing page once the account is deleted', async () => {
+    sessionExists = true
+    renderAppAt('/account')
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete for good' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: /trading station/i })).toBeVisible()
+    expect(window.location.pathname).toBe('/')
   })
 
   it('redirects login to station when a session exists', async () => {

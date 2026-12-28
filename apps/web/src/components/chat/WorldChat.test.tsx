@@ -5,6 +5,7 @@ import {
   type ChatMessagesResponse,
 } from '@beltwork/contracts'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LiveUpdatesProvider } from '../../features/liveUpdates/LiveUpdatesProvider'
 import { expectNoAxeViolations } from '../../test/axe'
@@ -71,9 +72,11 @@ function stubApi() {
 async function renderChat() {
   const sources = stubEventSource()
   const view = render(
-    <LiveUpdatesProvider>
-      <WorldChat />
-    </LiveUpdatesProvider>,
+    <MemoryRouter>
+      <LiveUpdatesProvider>
+        <WorldChat />
+      </LiveUpdatesProvider>
+    </MemoryRouter>,
   )
   await act(async () => sources.latest().open())
   return {
@@ -192,18 +195,21 @@ describe('WorldChat', () => {
     {
       answer: () => routeResponse(postMessage, 429, { error: 'chat_too_fast' }),
       reason: /too fast/,
+      isRefused: false,
     },
     {
       answer: () => routeResponse(postMessage, 409, banned('chat_message_refused', 60)),
-      reason: /does not follow the chat rules/,
+      reason: /an automated check found that it does not follow the chat rules/,
+      isRefused: true,
     },
     {
       answer: () => routeResponse(postMessage, 503, { error: 'chat_check_unavailable' }),
       reason: /cannot be checked right now/,
+      isRefused: false,
     },
   ])(
     'keeps the draft and says why when the API refuses it: $reason',
-    async ({ answer, reason }) => {
+    async ({ answer, reason, isRefused }) => {
       refusal = answer
       await renderChat()
       fireEvent.click(bar())
@@ -212,6 +218,9 @@ describe('WorldChat', () => {
 
       expect(await screen.findByRole('alert')).toHaveTextContent(reason)
       expect(field()).toHaveValue('spam')
+      expect(
+        screen.queryAllByRole('link', { name: 'Think this is a mistake? Tell us' }),
+      ).toHaveLength(isRefused ? 1 : 0)
     },
   )
 
@@ -228,6 +237,10 @@ describe('WorldChat', () => {
       await act(async () => vi.advanceTimersByTimeAsync(1))
       expect(screen.getByRole('alert')).toHaveTextContent(
         /an earlier one did not follow the chat rules/,
+      )
+      expect(screen.getByRole('link', { name: /think this is a mistake/i })).toHaveAttribute(
+        'href',
+        '/contact?topic=report',
       )
       expect(screen.getByText('You can write again in 1 min 30 s.')).toBeVisible()
       expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()

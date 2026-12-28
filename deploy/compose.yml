@@ -119,6 +119,23 @@ services:
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       STRIPE_MANAGED_PAYMENTS: ${STRIPE_MANAGED_PAYMENTS:-true}
+      # The mail server. Only the API sends emails.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      # Who publishes the game, on the legal pages. The API refuses to start with the store on and one
+      # of them or the mail server missing, but for the VAT number.
+      LEGAL_NAME: ${LEGAL_NAME:-}
+      LEGAL_ADDRESS: ${LEGAL_ADDRESS:-}
+      LEGAL_PHONE: ${LEGAL_PHONE:-}
+      LEGAL_EMAIL: ${LEGAL_EMAIL:-}
+      LEGAL_REGISTRATION: ${LEGAL_REGISTRATION:-}
+      LEGAL_VAT_NUMBER: ${LEGAL_VAT_NUMBER:-}
+      LEGAL_HOST: ${LEGAL_HOST:-}
+      LEGAL_MEDIATOR: ${LEGAL_MEDIATOR:-}
       # The worker service runs the domain event agent (the production default, stated here).
       RUN_WORKER_IN_PROCESS: 'false'
     # Ready once the database answers and every migration of the image is applied.

@@ -1,6 +1,7 @@
 import { gt, and, eq, exists, inArray, isNull, ne, not, sql, type SQL } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
 import { playerIdentities, sessions, players } from '../db/schema.js'
+import type { Tx } from '../db/client.js'
 import { lockStationRowForDeletion } from '../db/row-locks.js'
 import type { AppServices } from '../types/api.js'
 
@@ -64,6 +65,13 @@ export async function revokeSessionByToken(
     .update(sessions)
     .set({ revokedAt: services.clock.now() })
     .where(and(eq(sessions.sessionToken, sessionToken), isNull(sessions.revokedAt)))
+}
+
+export async function revokeSessionsOfPlayer(tx: Tx, playerId: string, at: Date): Promise<void> {
+  await tx
+    .update(sessions)
+    .set({ revokedAt: at })
+    .where(and(eq(sessions.playerId, playerId), isNull(sessions.revokedAt)))
 }
 
 /** Which sessions of the player `replaceSession` revokes. */
@@ -155,7 +163,9 @@ export async function revokeSessionAndDeleteEphemeralGuestIfNeeded(
     .where(isGuestWithoutCredentials)
     .limit(1)
   if (guest) {
-    await deletePlayerUnderStationLock(services, guest.id, guestWithoutCredentialsCondition())
+    await deletePlayerUnderStationLock(services, guest.id, {
+      onlyIf: guestWithoutCredentialsCondition(),
+    })
   }
 }
 
@@ -167,7 +177,11 @@ export async function revokeSessionAndDeleteEphemeralGuestIfNeeded(
 export async function deletePlayerUnderStationLock(
   services: Pick<AppServices, 'stationTransactions' | 'stationRepository'>,
   playerId: string,
-  onlyIf?: SQL,
+  options: {
+    onlyIf?: SQL
+    /** Under the station lock, in the same transaction. An error keeps the player. */
+    beforeDelete?: (tx: Tx) => Promise<void>
+  } = {},
 ): Promise<boolean> {
   return services.stationTransactions.run(async (tx) => {
     const stationId = await services.stationRepository.findStationIdOfPlayer(tx, playerId)
@@ -175,9 +189,10 @@ export async function deletePlayerUnderStationLock(
       await services.stationTransactions.lockStation(tx, stationId)
       await lockStationRowForDeletion(tx, stationId)
     }
+    await options.beforeDelete?.(tx)
     const deleted = await tx
       .delete(players)
-      .where(and(eq(players.id, playerId), onlyIf))
+      .where(and(eq(players.id, playerId), options.onlyIf))
       .returning({ id: players.id })
     return deleted.length > 0
   })

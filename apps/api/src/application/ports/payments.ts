@@ -68,6 +68,9 @@ export interface PaymentProvider {
 
   readCheckout(checkoutSessionId: string): Promise<CheckoutState>
 
+  /** So that it can no longer be paid. The state says how one that was already done went. */
+  closeCheckout(checkoutSessionId: string): Promise<CheckoutState>
+
   readSubscription(subscriptionId: string): Promise<SubscriptionState>
 
   /** The paid period stays. */
