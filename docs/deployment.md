@@ -271,7 +271,8 @@ that the tagged commit is on `master`: that is step 1 below.
    git push origin v1.2.3
    ```
 
-   The workflow builds `beltwork-api` and `beltwork-web`, starts the end-to-end stack on those
+   The workflow downloads the art from Git LFS, builds `beltwork-api` and `beltwork-web`, fails if
+   an image of the game is missing from the web image, starts the end-to-end stack on those
    exact images (`deploy/compose.yml` with `deploy/compose.e2e.yml`), runs the golden path, and
    only if it passes pushes the tags `1.2.3`, `1.2` and `sha-<commit>` of both images. Its summary
    lists the pushed tags.
