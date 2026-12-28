@@ -304,13 +304,10 @@ function ResourcesLeft({
       aria-label="Resources left"
       className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200"
     >
-      <p className="flex items-baseline justify-between gap-2 font-semibold text-sky-100">
-        <span>Resources left</span>
-        <span>
-          {scannedRemainingUnits === undefined
-            ? 'n/a'
-            : `${unitsFormat.format(scannedRemainingUnits)} units`}
-        </span>
+      <p className="font-semibold text-sky-100">Resources left</p>
+      <p className="bw-figure text-4xl leading-tight font-semibold text-sky-50">
+        {scannedRemainingUnits === undefined ? 'n/a' : unitsFormat.format(scannedRemainingUnits)}
+        <span className="ml-1.5 text-sm font-normal text-slate-300">units</span>
       </p>
       <p className="mb-2 text-xs text-slate-400">
         At your last scan: {formatTimestamp(asteroid.scannedAt)}

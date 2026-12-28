@@ -110,7 +110,7 @@ describe('MapPage details panel', () => {
     expect(screen.getByText('Yield multiplier: 1.15')).toBeInTheDocument()
     // Resource names come from the catalog fixture, where `water` is "Water Ice".
     const resources = within(screen.getByRole('region', { name: 'Resources left' }))
-    expect(resources.getByText('999 units')).toBeInTheDocument()
+    expect(resources.getByText('999')).toBeInTheDocument()
     expect(resources.getByText('Metals')).toBeInTheDocument()
     expect(resources.getByText('Water Ice')).toBeInTheDocument()
     expect(resources.getByText('5%')).toBeInTheDocument()

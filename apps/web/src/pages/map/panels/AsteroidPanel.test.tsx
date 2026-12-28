@@ -430,7 +430,7 @@ describe('AsteroidPanel', () => {
       renderTrip(rich)
 
       const left = within(screen.getByRole('region', { name: 'Resources left' }))
-      expect(left.getByText('5,000 units')).toBeInTheDocument()
+      expect(left.getByText('5,000')).toBeInTheDocument()
       expect(left.getByText(/^At your last scan:/)).toBeInTheDocument()
       expect(left.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
         'Metals3,50070%',
