@@ -4,7 +4,9 @@
     "name": "VIP",
     "description": "Queue buildings, upgrades and mining trips, build 20% faster and fly 20% faster.",
     "price_cents": 500,
-    "currency": "usd"
+    "currency": "usd",
+    "waiting_builds": 2,
+    "waiting_trips_per_rig": 1
   },
   "deals": [
     {

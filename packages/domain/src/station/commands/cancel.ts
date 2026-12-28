@@ -5,7 +5,7 @@ import type { BuildingConstruction } from './build.js'
 import { refundCost } from './cost.js'
 
 /** `construction_not_running` is also the answer when it finished by the settle instant. */
-type CancelRefusal =
+export type CancelRefusal =
   { readonly code: 'building_not_found' } | { readonly code: 'construction_not_running' }
 
 type CancelResult =

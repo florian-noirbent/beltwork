@@ -7,13 +7,15 @@ import type { StationState } from './state.js'
  *
  * 1. `level_changes`: due constructions and upgrades complete.
  * 2. `arrivals`: everything that adds to the inventory is added.
- * 3. `start_pass`: jobs that can start a cycle start it, in ascending slot order.
- * 4. `station_factor`: the factor fixes the duration of the cycles that started.
- * 5. `conditions`: the conditions that the journal watches are read.
+ * 3. `launches`: waiting mining trips take the rigs that are free.
+ * 4. `start_pass`: jobs that can start a cycle start it, in ascending slot order.
+ * 5. `station_factor`: the factor fixes the duration of the cycles that started.
+ * 6. `conditions`: the conditions that the journal watches are read.
  */
 export const STATION_INSTANT_STEPS = [
   'level_changes',
   'arrivals',
+  'launches',
   'start_pass',
   'station_factor',
   'conditions',

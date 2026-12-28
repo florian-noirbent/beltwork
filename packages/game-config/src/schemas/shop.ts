@@ -41,7 +41,13 @@ const productShape = {
 } as const
 
 /** The monthly subscription. */
-const vipSchema = z.strictObject(productShape)
+const vipSchema = z.strictObject({
+  ...productShape,
+  /** The constructions and upgrades that may wait behind the running one. */
+  waiting_builds: nonNegativeIntSchema,
+  /** The mining trips that may wait for each rig of the docks. */
+  waiting_trips_per_rig: nonNegativeIntSchema,
+})
 
 /** A deal that a player can buy once, for real money (ADR-0016). */
 const shopDealSchema = z.strictObject({

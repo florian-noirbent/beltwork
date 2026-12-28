@@ -1,0 +1,79 @@
+import { miningOperationHomeAt } from '../../mining/home-at.js'
+import type { MiningJournalEntry } from '../../mining/journal.js'
+import { isMiningOperationActive } from '../../mining/operation.js'
+import { endDueMiningPhases } from '../../mining/phase-ends.js'
+import { launchMiningTrip, rigSlots } from '../commands/mining-trip.js'
+import type { StationRules } from '../rules.js'
+import { replaceMiningOperation, stationRigsAway, type StationState } from '../state.js'
+import type { StationSimulation, StationTerm } from '../term.js'
+
+function hasFreeRig(state: StationState, rules: StationRules): boolean {
+  return stationRigsAway(state) < rigSlots(state, rules)
+}
+
+/**
+ * The asteroids of the waiting trips when one of them may start by `at`, which the settle must lock
+ * before it simulates up to there. A rig is free when one comes home or when the docks get a slot.
+ */
+export function waitingTripAsteroidIds(
+  state: StationState,
+  at: number,
+  rules: StationRules,
+): readonly string[] {
+  if (state.waitingTrips.length === 0) {
+    return []
+  }
+  const mayStart =
+    hasFreeRig(state, rules) ||
+    state.buildings.some(({ upgrade }) => upgrade !== null && upgrade.finishAt <= at) ||
+    state.miningOperations.some((operation) => {
+      const homeAt = isMiningOperationActive(operation) ? miningOperationHomeAt(operation) : null
+      return homeAt !== null && homeAt <= at
+    })
+  return mayStart ? state.waitingTrips.map((trip) => trip.asteroidId) : []
+}
+
+/**
+ * Launches the waiting trips at the instant a rig is free, the oldest first. A launch that is
+ * refused drops its trip, and the next one takes the rig. Its own instant is `lastSimulatedAt` when
+ * a trip waits for a rig that is already free, which only a change of the config causes, and it
+ * launches nothing before it.
+ */
+export const waitingTripsTerm: StationTerm = {
+  name: 'waiting_trips',
+  step: 'launches',
+
+  nextChangeAt(state: StationState, rules: StationRules): number | null {
+    return state.waitingTrips.length > 0 && hasFreeRig(state, rules) ? state.lastSimulatedAt : null
+  },
+
+  applyAt(state: StationState, at: number, rules: StationRules): StationSimulation {
+    const journal: MiningJournalEntry[] = []
+    let current = state
+    for (const trip of state.waitingTrips) {
+      if (at < state.lastSimulatedAt || !hasFreeRig(current, rules)) {
+        break
+      }
+      current = { ...current, waitingTrips: current.waitingTrips.slice(1) }
+      const launch = launchMiningTrip(current, at, trip, rules)
+      if (!launch.ok) {
+        journal.push({
+          kind: 'mining_trip_dropped',
+          occurredAt: at,
+          asteroidId: trip.asteroidId,
+          reason: launch.refusal.code,
+        })
+        continue
+      }
+      current = launch.state
+      const operation = current.miningOperations.find(({ id }) => id === trip.id)
+      if (operation !== undefined) {
+        // An asteroid at the station's own position is reached at once.
+        const arrived = endDueMiningPhases(operation, at, rules.mining)
+        journal.push(...arrived.journal)
+        current = replaceMiningOperation(current, arrived.operation)
+      }
+    }
+    return { state: current, journal }
+  },
+}

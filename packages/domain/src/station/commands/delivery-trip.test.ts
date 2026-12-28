@@ -92,6 +92,9 @@ const ADA: StationState = {
   walletCredits: 1_000,
   transitCredits: 0,
   vipUntil: null,
+  waitingBuilds: [],
+  waitingTrips: [],
+  asteroids: new Map(),
 }
 
 function deliver(contractId: string, quantity: number): DeliveryLine {
