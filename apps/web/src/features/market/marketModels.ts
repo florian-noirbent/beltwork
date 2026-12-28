@@ -89,9 +89,9 @@ export type MarketSnapshot = {
   hubs: MarketHub[]
   /** `null` without a built Trade Dock, which a trip needs. */
   tradeDock: MarketTradeDock | null
-  /** Active trips and the latest completed ones, newest launch first. */
-  trips: MarketTrip[]
-  /** `null` for a player created before the ledger. */
+  /** Active trips and the latest completed ones, newest launch first. `null` while they load. */
+  trips: MarketTrip[] | null
+  /** `null` while it loads, or for a player created before the ledger. */
   wallet: Wallet | null
 }
 

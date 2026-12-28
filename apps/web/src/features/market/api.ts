@@ -34,16 +34,20 @@ export async function fetchTrips(): Promise<MarketTrip[]> {
 }
 
 /**
- * Loads everything the market page polls, in parallel: the hubs with the Trade Dock, the trips and
- * the wallet.
+ * Loads everything the market page shows, in parallel: the hubs with the Trade Dock, the trips and
+ * the wallet. The hubs go to `showPartial` when they arrive, since the trips settle the station
+ * first and take longer.
  */
-export async function fetchMarketSnapshot(): Promise<MarketSnapshot> {
-  const [hubs, trips, wallet] = await Promise.all([
-    callRoute(apiRoutes.hub.listHubs),
-    fetchTrips(),
-    fetchWallet(),
-  ])
-  return { ...toMarketHubs(hubs), trips, wallet }
+export async function fetchMarketSnapshot(
+  showPartial: (partial: MarketSnapshot) => void,
+): Promise<MarketSnapshot> {
+  const loadHubs = async () => {
+    const hubs = toMarketHubs(await callRoute(apiRoutes.hub.listHubs))
+    showPartial({ ...hubs, trips: null, wallet: null })
+    return hubs
+  }
+  const [hubs, trips, wallet] = await Promise.all([loadHubs(), fetchTrips(), fetchWallet()])
+  return { ...hubs, trips, wallet }
 }
 
 /** Loads the spot price of one hub commodity over a range. */

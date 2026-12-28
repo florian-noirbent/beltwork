@@ -161,7 +161,7 @@ function drawDecorationLamps(
       return
     }
     // The image gives the proportions the lamp's place is measured in.
-    const image = loadImage(decoration.path, images, () => {})
+    const image = loadImage(decoration.path, images)
     if (!image.complete || image.naturalWidth <= 0) {
       return
     }
@@ -214,7 +214,7 @@ function drawShip(
   isBlinkLit: boolean,
 ) {
   const sprite = shipSprites[visit.ship]
-  const image = loadImage(sprite.path, images, () => {})
+  const image = loadImage(sprite.path, images)
   if (!image.complete || image.naturalWidth <= 0 || visit.opacity <= 0) {
     return
   }

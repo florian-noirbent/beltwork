@@ -22,7 +22,8 @@ type CyclerTripProps = {
   /** Of the first delivery line (`?contract=<id>`). */
   contractId: string | null
   tradeDock: MarketTradeDock | null
-  trips: readonly MarketTrip[]
+  /** `null` while they load. */
+  trips: readonly MarketTrip[] | null
   onCommitted: () => void
 }
 

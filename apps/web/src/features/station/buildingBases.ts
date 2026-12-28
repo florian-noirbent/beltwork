@@ -16,6 +16,6 @@ const DEFAULT_BASE: BuildingBase = { left: 0.05, right: 0.95, bottom: 0.93, flat
 
 /** As measured by `npm run assets:measure`. */
 export function getBuildingBase(iconPath: string): BuildingBase {
-  const iconId = iconPath.slice(iconPath.lastIndexOf('/') + 1).replace(/\.\w+$/, '')
+  const iconId = iconPath.slice(iconPath.lastIndexOf('/') + 1).replace(/\.\w+(\?.*)?$/, '')
   return bases[iconId] ?? DEFAULT_BASE
 }
