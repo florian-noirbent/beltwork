@@ -8,8 +8,8 @@ const CHAT_PANEL_ID = 'world-chat-panel'
 const MAX_UNREAD_SHOWN = 99
 
 /**
- * The world chat of the shell: a bar docked to the bottom edge of the window on every page, which opens the conversation in a
- * panel above it. The panel is not modal: the page behind it stays usable.
+ * The world chat of the shell: a bar docked to the bottom edge of the window on every page, which
+ * opens the conversation in a panel above it. The panel is not modal: the page behind it stays usable.
  */
 export function WorldChat() {
   const chat = useWorldChat()

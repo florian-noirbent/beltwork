@@ -1,0 +1,112 @@
+# Deploys a published release on the server of the public game. docs/deployment.md, "Automated
+# deployment", is the procedure and says how to set the server and the secrets up.
+#
+# It starts in two ways:
+#
+# - "Run workflow", with the version to run. An older version is a rollback.
+# - The release workflow (release.yml) calls it after it published a version tag, once the
+#   repository variable DEPLOY_ON_RELEASE is `true`. Unset, a release deploys nothing.
+#
+# The job only passes the version and the Runware key over SSH. Its key may run one command on the
+# server, deploy/server/entrypoint.sh, which deploys the release with the files of its tag.
+
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The published release to run, such as 1.2.3
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        description: The published release to run, with or without the v of its tag
+        required: true
+        type: string
+
+# One deployment at a time; a deployment in progress is never cancelled.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy to beltwork.nofl.uk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://beltwork.nofl.uk
+    env:
+      SERVER: 217.182.64.232
+      # The public host key of the server: ssh refuses any other one.
+      SERVER_HOST_KEY: ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPmUU2ql+tiZ+jsx1GwtawNpmW9HpObYQKccxET6NlggKuA5FzIk/vJVTE/KUt7oG7s11It+cKiOTs1YllNc6M8=
+      REQUESTED_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check the version and the secrets
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          RUNWARE: ${{ secrets.RUNWARE }}
+        run: |
+          version=${REQUESTED_VERSION#v}
+          if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo '::error::The version must have the form 1.2.3.'
+            exit 1
+          fi
+          for name in DEPLOY_SSH_KEY RUNWARE; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The secret $name is not set (docs/deployment.md, \"Automated deployment\")."
+              exit 1
+            fi
+          done
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # A refused key would leave the bots silent and the world chat closed. Runware being
+      # unreachable is no reason to hold a release back.
+      - name: Check that Runware accepts its key
+        env:
+          RUNWARE: ${{ secrets.RUNWARE }}
+        run: |
+          status=$(printf 'Authorization: Bearer %s' "$RUNWARE" | curl --silent --output /dev/null \
+            --write-out '%{http_code}' --max-time 20 --header @- \
+            --header 'Content-Type: application/json' --data '[{"taskType":"ping","ping":true}]' \
+            https://api.runware.ai/v1) || true
+          case "$status" in
+            200) echo 'Runware accepts the key.' ;;
+            401 | 403)
+              echo '::error::Runware refuses the key of the secret RUNWARE. Nothing was deployed.'
+              exit 1
+              ;;
+            *) echo "::warning::Runware could not check the key (status $status)." ;;
+          esac
+
+      - name: Deploy the release
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          RUNWARE: ${{ secrets.RUNWARE }}
+        run: |
+          umask 077
+          directory=$(mktemp --directory)
+          trap 'rm -rf "$directory"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$directory/key"
+          printf '%s %s\n' "$SERVER" "$SERVER_HOST_KEY" > "$directory/known_hosts"
+          printf '%s\n' "$RUNWARE" | ssh -T -i "$directory/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$directory/known_hosts" \
+            "beltwork@$SERVER" "$VERSION"
+
+      # deploy.sh checked the game on the server; this checks the way players take. It only warns,
+      # because the domain and nginx are not part of a release.
+      - name: Check the public address
+        run: |
+          if curl --fail --silent --show-error --output /dev/null --max-time 10 \
+            --retry 3 --retry-all-errors https://beltwork.nofl.uk/v1/catalog; then
+            echo "Beltwork $VERSION runs at https://beltwork.nofl.uk." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Beltwork $VERSION runs on the server, but https://beltwork.nofl.uk does not answer. Check the DNS record and the nginx of the server."
+          fi

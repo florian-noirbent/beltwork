@@ -1,6 +1,7 @@
 import { SidePanelTitle } from '../../../components/SidePanel'
 import { useState } from 'react'
 import type { ApiErrorCode } from '@beltwork/contracts'
+import { allocateResourceBreakdown } from '@beltwork/domain'
 import { apiErrorCodeOf } from '../../../api/errors'
 import { formatDuration } from '../../../components/formatDuration'
 import { MiningOperationCard } from '../../../components/mining/MiningOperationCard'
@@ -18,6 +19,8 @@ import { useStation } from '../../../features/station/useStation'
 import type { MapAsteroid, MapPanelContext } from '../../../types/app'
 import { formatCoordinates } from './panelUtils'
 import { EmptyState } from '../../../components/feedback/StateMessages'
+
+const unitsFormat = new Intl.NumberFormat('en-US')
 
 /** Also the case of a station without a storage building (ADR-0007, section 8). */
 const STORAGE_FULL_MESSAGE =
@@ -180,10 +183,39 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   return (
     <div className="grid gap-3">
       <SidePanelTitle>Asteroid</SidePanelTitle>
+      <div role="group" aria-label="Actions" className="grid gap-2">
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={scanBlocked !== null}
+            className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-center text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => {
+              void handleScanAsteroid()
+            }}
+          >
+            Scan
+          </button>
+          <button
+            type="button"
+            disabled={isStationActionPending || launchBlocked !== null}
+            className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-center text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => {
+              void handleDeployMiningRig()
+            }}
+          >
+            {launchBlocked?.label ?? 'Deploy mining rig'}
+          </button>
+        </div>
+        {scanBlocked ? <p className="text-xs text-slate-300">{scanBlocked}</p> : null}
+        {launchBlocked ? <p className="text-xs text-slate-300">{launchBlocked.message}</p> : null}
+        {actionMessage ? <p className="text-xs text-amber-200">{actionMessage}</p> : null}
+      </div>
       <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
         <p className="font-semibold text-sky-100">{label}</p>
         <p>{formatCoordinates(asteroid.x, asteroid.y)}</p>
       </div>
+
+      {isScanned ? <ResourcesLeft asteroid={asteroid} resourceName={resources.name} /> : null}
 
       {isScanned ? (
         <div className="rounded-md border border-emerald-400/30 bg-emerald-950/25 p-3 text-sm text-emerald-100">
@@ -196,23 +228,13 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
                 ? 'n/a (no built mining docks)'
                 : 'n/a'}
           </p>
-          <p>Remaining units (scan): {asteroid.scannedRemainingUnits ?? 'n/a'}</p>
-          <p>Scanned at: {formatTimestamp(asteroid.scannedAt)}</p>
         </div>
       ) : (
         <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-300">
           <p>Yield multiplier: Unknown (scan required)</p>
-          <p>Remaining units: Unknown (scan required)</p>
-          <p>Resources: Unknown (scan required)</p>
+          <p>Resources left: Unknown (scan required)</p>
         </div>
       )}
-
-      {isScanned ? (
-        <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
-          <p className="mb-2 font-semibold text-sky-100">Resources</p>
-          {renderComposition(asteroid.composition, resources.name)}
-        </div>
-      ) : null}
 
       {isScanned ? (
         <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
@@ -241,33 +263,6 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
           </ul>
         )}
       </div>
-
-      <div className="grid gap-2 rounded-md border border-slate-400/30 bg-slate-900/55 p-3">
-        <p className="text-sm font-semibold text-sky-100">Actions</p>
-        <button
-          type="button"
-          disabled={scanBlocked !== null}
-          className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-left text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
-          onClick={() => {
-            void handleScanAsteroid()
-          }}
-        >
-          Scan
-        </button>
-        {scanBlocked ? <p className="text-xs text-slate-300">{scanBlocked}</p> : null}
-        <button
-          type="button"
-          disabled={isStationActionPending || launchBlocked !== null}
-          className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-left text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
-          onClick={() => {
-            void handleDeployMiningRig()
-          }}
-        >
-          {launchBlocked?.label ?? 'Deploy mining rig'}
-        </button>
-        {launchBlocked ? <p className="text-xs text-slate-300">{launchBlocked.message}</p> : null}
-        {actionMessage ? <p className="text-xs text-amber-200">{actionMessage}</p> : null}
-      </div>
     </div>
   )
 }
@@ -285,31 +280,56 @@ function formatTimestamp(value: string | undefined) {
   return parsed.toLocaleString()
 }
 
-/** Richest first. */
-function renderComposition(
-  composition: Record<string, number> | undefined,
-  resourceName: (resourceId: string) => string,
-) {
-  if (!composition) {
-    return <p className="text-slate-300">Unavailable</p>
-  }
-
-  const entries = Object.entries(composition)
-  if (entries.length === 0) {
-    return <p className="text-slate-300">Unavailable</p>
-  }
+/**
+ * What the player's last scan found, richest resource first. A rig mines every resource in the
+ * share of the composition, so the units left split the same way as a haul.
+ */
+function ResourcesLeft({
+  asteroid,
+  resourceName,
+}: {
+  asteroid: MapAsteroid
+  resourceName: (resourceId: string) => string
+}) {
+  const { composition, scannedRemainingUnits } = asteroid
+  const shares = Object.entries(composition ?? {}).sort((a, b) => b[1] - a[1])
+  const unitsLeft = new Map(
+    composition === undefined || scannedRemainingUnits === undefined
+      ? []
+      : allocateResourceBreakdown(scannedRemainingUnits, composition),
+  )
 
   return (
-    <ul className="grid gap-1 text-sm">
-      {entries
-        .sort((a, b) => b[1] - a[1])
-        .map(([resourceKey, ratio]) => (
-          <li key={resourceKey} className="flex items-center justify-between gap-2">
-            <span>{resourceName(resourceKey)}</span>
-            <span>{(ratio * 100).toFixed(0)}%</span>
-          </li>
-        ))}
-    </ul>
+    <section
+      aria-label="Resources left"
+      className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200"
+    >
+      <p className="font-semibold text-sky-100">Resources left</p>
+      <p className="bw-figure text-4xl leading-tight font-semibold text-sky-50">
+        {scannedRemainingUnits === undefined ? 'n/a' : unitsFormat.format(scannedRemainingUnits)}
+        <span className="ml-1.5 text-sm font-normal text-slate-300">units</span>
+      </p>
+      <p className="mb-2 text-xs text-slate-400">
+        At your last scan: {formatTimestamp(asteroid.scannedAt)}
+      </p>
+      {shares.length === 0 ? (
+        <p className="text-slate-300">Unavailable</p>
+      ) : (
+        <ul className="grid gap-1">
+          {shares.map(([resourceKey, share]) => (
+            <li key={resourceKey} className="grid grid-cols-[1fr_auto_3rem] items-baseline gap-2">
+              <span>{resourceName(resourceKey)}</span>
+              <span className="font-medium">
+                {scannedRemainingUnits === undefined
+                  ? 'n/a'
+                  : unitsFormat.format(unitsLeft.get(resourceKey) ?? 0)}
+              </span>
+              <span className="text-right text-xs text-slate-400">{(share * 100).toFixed(0)}%</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 

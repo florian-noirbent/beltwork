@@ -22,9 +22,12 @@ import { FloorBurn } from './floor-burn.js'
 import { FloorEfficiency } from './floor-efficiency.js'
 import { FloorInventory } from './floor-inventory.js'
 import { closeFloorJob, openFloorJob, type FloorJob, type FloorLine } from './floor-job.js'
-import type { FactoryBatchFinishedEntry } from './journal.js'
+import type { FactoryBatchFinishedEntry, FactoryFirstCycleFinishedEntry } from './journal.js'
 import type { StationRules } from './rules.js'
 import type { StationState } from './state.js'
+
+type FloorJournalEntry =
+  FactoryBatchFinishedEntry | FactoryFirstCycleFinishedEntry | StationConditionWarningEntry
 
 /** The `resource_dry` condition of a burned resource, by index. */
 interface FloorDryCondition {
@@ -65,7 +68,7 @@ export class FactoryFloor {
    */
   private observedMayChange = true
   private observedOverCapacity: boolean | null = null
-  private readonly entries: (FactoryBatchFinishedEntry | StationConditionWarningEntry)[] = []
+  private readonly entries: FloorJournalEntry[] = []
 
   private constructor(state: StationState, rules: StationRules) {
     this.state = state
@@ -165,6 +168,15 @@ export class FactoryFloor {
         })
       } else {
         job.status = 'pending'
+        if (job.cyclesCompleted === 1) {
+          this.entries.push({
+            kind: 'factory_first_cycle_finished',
+            occurredAt: at,
+            buildingId: job.building.id,
+            buildingType: job.building.buildingType,
+            blueprintId: job.original.blueprintId,
+          })
+        }
       }
       job.changed = true
     }
@@ -287,7 +299,7 @@ export class FactoryFloor {
   }
 
   /** The journal entries of the changes the floor applied, in the order it applied them. */
-  journal(): (FactoryBatchFinishedEntry | StationConditionWarningEntry)[] {
+  journal(): FloorJournalEntry[] {
     return [...this.entries]
   }
 

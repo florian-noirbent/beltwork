@@ -35,6 +35,18 @@ describe('toFactoryJournalRecord', () => {
     })
   })
 
+  it('writes the first cycle of a job', () => {
+    expect(
+      toFactoryJournalRecord({ kind: 'factory_first_cycle_finished', ...JOB }, testGameCatalog),
+    ).toEqual({
+      eventType: 'station.factory.first_cycle.finished.v1',
+      importance: 'info',
+      description: 'Refinery finished its first cycle of Metal Plating.',
+      occurredAt: AT,
+      metadata: JOB_METADATA,
+    })
+  })
+
   it.each([
     ['missing_inputs', 'Refinery stopped Metal Plating: missing inputs.'],
     ['storage_full', 'Refinery stopped Metal Plating: storage is full.'],

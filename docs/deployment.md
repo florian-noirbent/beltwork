@@ -3,7 +3,8 @@
 This document describes how Beltwork runs in production: the stack, its configuration, what runs
 on every release, how to release, how to roll back, and how to back the database up. It was
 written by roadmap item `P8-07` and describes the files as they are: the stack in `deploy/`, the
-release workflow in `.github/workflows/release.yml`.
+release workflow in `.github/workflows/release.yml`, and the deployment workflow in
+`.github/workflows/deploy.yml`.
 
 The setup does not depend on a hosting provider. It needs one Linux host with Docker, reachable
 from the internet on ports 80 and 443, and a domain name that points at it. The public game,
@@ -164,6 +165,68 @@ The rest of this document applies unchanged, with these differences:
 - `cron` is turned off for the user that runs the stack. Schedule the backups with a systemd timer
   of that user (`systemctl --user`).
 
+## Automated deployment
+
+The workflow `.github/workflows/deploy.yml` deploys a published release on the shared server of the
+section above. It is the way `beltwork.nofl.uk` is deployed, the first time included; the manual
+steps of the next sections do the same by hand, on any host.
+
+It starts in two ways:
+
+- **By hand:** Actions, Deploy, "Run workflow", with the version, such as `1.2.3`. An older version
+  is a rollback.
+- **After a release:** when the repository variable `DEPLOY_ON_RELEASE` is `true`, a pushed version
+  tag is deployed once its images are published. Without the variable, a release deploys nothing.
+
+The workflow checks that Runware accepts the key of the secret `RUNWARE`, then sends the version and
+that key to the server over SSH. On the server, `deploy/server/deploy.sh`, from the tag of the
+release:
+
+1. downloads the Compose files, the Caddyfiles and `.env.example` of the tag;
+2. on the first deployment, creates `.env` with new secrets, which never leave the server, and with
+   the bot players on; later, backs the database up in `~/beltwork/backups`, which keeps the last 7
+   files;
+3. sets `BELTWORK_VERSION` and `CHAT_MODERATION_API_KEY` in `.env`, and changes no other value of it;
+4. downloads the images, runs the migrations and the bootstrap while the old release still serves,
+   then replaces the containers;
+5. checks that the home page and `/v1/catalog` answer, then removes the images of older releases.
+
+When a step fails, the workflow fails, and the script puts the files of the previous release back and
+starts it again if its containers were already replaced. The migrations stay, as in a rollback. A
+variable that a later release adds to `.env.example` is not added to an existing `.env`: add it on
+the server when the release needs one. These backups stay on the disk of the server, so they do not
+replace a copy elsewhere (section "Backups").
+
+### Setting it up
+
+Once, before the first deployment:
+
+1. Make a key pair for the workflow only, without a passphrase, never the key a person signs in with:
+
+   ```bash
+   ssh-keygen -t ed25519 -N '' -C beltwork-actions -f beltwork-actions
+   ```
+
+2. On the server, install `deploy/server/entrypoint.sh` as `/home/beltwork/bin/beltwork-deploy`,
+   executable, and add the public key to `~/.ssh/authorized_keys` on a line of its own:
+
+   ```text
+   restrict,command="/home/beltwork/bin/beltwork-deploy" ssh-ed25519 AAAA... beltwork-actions
+   ```
+
+   With this line the key opens no shell and no tunnel. It runs that one command, which accepts the
+   version of a release and nothing else, so a stolen key can deploy a published release and
+   replace the Runware key, and no more.
+
+3. In the repository settings, store the private key as the Actions secret `DEPLOY_SSH_KEY`, next to
+   `RUNWARE`, the live key of Runware, then delete the file of the private key.
+4. After the first release, check that the two packages on ghcr.io are public, or log the server in
+   (section "Requirements").
+
+The workflow names the address of the server and its public host key, and refuses any other host
+key. When the server changes, change both in `deploy.yml`. When `entrypoint.sh` changes, install it
+again; every other file comes from the tag of the release.
+
 ## First setup
 
 On the host, in a directory of its own:
@@ -311,7 +374,7 @@ that the tagged commit is on `master`: that is step 1 below.
    only if it passes pushes the tags `1.2.3`, `1.2` and `sha-<commit>` of both images. Its summary
    lists the pushed tags.
 
-4. On the host, back the database up (section "Backups"), then set `BELTWORK_VERSION=1.2.3` in
+4. Deploy it with the deploy workflow (section "Automated deployment"), or by hand: on the host, back the database up (section "Backups"), then set `BELTWORK_VERSION=1.2.3` in
    `.env`, take the `compose.yml` and `Caddyfile` of the new tag (and their `.vps` files) if they changed, and run:
 
    ```bash
@@ -331,7 +394,7 @@ that the tagged commit is on `master`: that is step 1 below.
 
 ## Rollback
 
-To run the previous release again, set `BELTWORK_VERSION` back to it in `.env` and run
+With the deploy workflow, run it with the previous version. By hand, to run the previous release again, set `BELTWORK_VERSION` back to it in `.env` and run
 `docker compose up --detach --wait`. Its `migrate` finds no migration to apply (the database is
 ahead of it, which its readiness check accepts), its `bootstrap` stores the hub parameters of its
 own config again, and its `api` and `worker` replace the new ones. This works because every

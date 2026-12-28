@@ -34,6 +34,9 @@ const OUTPUT_WIDTHS: Readonly<Record<string, number>> = {
   station: 640,
   'station/platform': 2048,
   page: 1920,
+  // The screenshots of the landing page.
+  landing: 720,
+  'landing/station': 2560,
 }
 
 const WEBP_QUALITY = 82

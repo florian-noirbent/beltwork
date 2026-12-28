@@ -8,32 +8,36 @@ export function journalEntryMatchOfGoal(goal: DeepReadonly<ObjectiveGoal>): Jour
   switch (goal.kind) {
     case 'rig_reaches_asteroid':
       return {
-        eventType: 'station.mining.rig.arrived.v1',
+        eventTypes: ['station.mining.rig.arrived.v1'],
         metadataEquals: NO_METADATA,
         metadataAtLeast: NO_METADATA,
       }
     case 'building_built':
       return {
-        eventType: 'station.building.construction.completed.v1',
+        eventTypes: ['station.building.construction.completed.v1'],
         metadataEquals: { building_type: goal.building_id },
         metadataAtLeast: NO_METADATA,
       }
     case 'building_upgraded':
       return {
-        eventType: 'station.building.upgrade.finalize.v1',
+        eventTypes: ['station.building.upgrade.finalize.v1'],
         metadataEquals:
           goal.building_id === undefined ? NO_METADATA : { building_type: goal.building_id },
         metadataAtLeast: { level: goal.level },
       }
-    case 'factory_batch_finished':
+    case 'blueprint_produced':
       return {
-        eventType: 'station.factory.batch.finished.v1',
+        // A batch of one cycle writes only the second.
+        eventTypes: [
+          'station.factory.first_cycle.finished.v1',
+          'station.factory.batch.finished.v1',
+        ],
         metadataEquals: { blueprint_id: goal.blueprint_id },
         metadataAtLeast: NO_METADATA,
       }
     case 'hub_sale':
       return {
-        eventType: 'station.trade.trip.arrived.v1',
+        eventTypes: ['station.trade.trip.arrived.v1'],
         metadataEquals: NO_METADATA,
         metadataAtLeast: { released_credits: 1 },
       }

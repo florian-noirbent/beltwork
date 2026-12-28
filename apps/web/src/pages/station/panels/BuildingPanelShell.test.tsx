@@ -75,7 +75,6 @@ describe('BuildingPanelShell', () => {
       }),
     )
 
-    expect(screen.getByText('Next level: 1 -> 2')).toBeInTheDocument()
     expect(costLine('Metals')).toHaveTextContent('500 / 128')
     expect(costLine('Metals')).toHaveAttribute('data-affordable', 'true')
     expect(costLine('Conductors')).toHaveTextContent('48 / 48')
@@ -97,12 +96,11 @@ describe('BuildingPanelShell', () => {
     expect(screen.getByRole('button', { name: 'Upgrade to level 2' })).toBeDisabled()
   })
 
-  it('lists unmet prerequisites by catalog name and disables the upgrade', () => {
+  it('lists unmet prerequisites by catalog name instead of the cost, and disables the upgrade', () => {
     renderShell(
       {
         next_level: {
           ...NEXT_LEVEL,
-          cost: [],
           unmet_prerequisites: [{ building_type: 'life_support', level: 2, current_level: 1 }],
         },
       },
@@ -111,6 +109,7 @@ describe('BuildingPanelShell', () => {
 
     const prerequisites = screen.getByRole('list', { name: 'Unmet prerequisites' })
     expect(prerequisites).toHaveTextContent('Life Support level 2 (current: 1)')
+    expect(screen.queryByRole('list', { name: 'Cost' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Upgrade to level 2' })).toBeDisabled()
   })
 

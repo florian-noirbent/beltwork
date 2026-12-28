@@ -17,7 +17,10 @@ import { useContractsFeed } from '../../features/contracts/useContractsFeed'
 import { useStation } from '../../features/station/useStation'
 import { useNowMs } from '../../hooks/useNowMs'
 import { formatDayTime, formatDurationMs } from '../market/marketFormat'
-import { stationSectionTitleClassName, stationSectionWrapperClassName } from '../styles'
+import {
+  stationSectionTitleClassName,
+  stationSectionWrapperClassName,
+} from '../../components/styles'
 import { ContractCard } from './ContractCard'
 import { CyclerSummary } from './CyclerSummary'
 import { FullBoard } from './FullBoard'

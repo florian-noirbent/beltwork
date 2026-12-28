@@ -34,6 +34,7 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.contract.reward.received.v1': { label: 'Contract reward' },
   'station.contract.delivery.returned.v1': { label: 'Delivery return' },
   'station.inventory.discarded.v1': { label: 'Discard' },
+  'station.factory.first_cycle.finished.v1': { label: 'Production' },
   'station.factory.batch.finished.v1': { label: 'Batch finished' },
   'station.factory.blocked.v1': { label: 'Factory blocked' },
   'station.constraint.slowdown.v1': { label: 'Slowdown' },

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { stationButtonClassName } from '../../pages/styles'
+import { stationButtonClassName } from '../styles'
 
 /**
  * The three states that every page and panel shows while its data is not there. `LoadingState` is a

@@ -23,14 +23,14 @@ const entry = {
 } as const
 
 /**
- * The condition of one match on a row of `player_journal_entries`: the event type, the metadata
+ * The condition of one match on a row of `player_journal_entries`: one of the event types, the metadata
  * that contains `metadataEquals` (`@>`), and a JSON number of at least the bound for every key of
  * `metadataAtLeast`. The `case` reads the number only when the value is one, so a row that holds
  * text there does not match instead of failing the cast.
  */
 export function journalMatchCondition(row: JournalRowColumns, match: JournalEntryMatch): SQL {
   const conditions = [
-    sql`${row.eventType} = ${match.eventType}`,
+    sql`${row.eventType} in ${match.eventTypes}`,
     sql`${row.metadata} @> ${JSON.stringify(match.metadataEquals)}::jsonb`,
     ...Object.entries(match.metadataAtLeast).map(
       ([key, bound]) =>

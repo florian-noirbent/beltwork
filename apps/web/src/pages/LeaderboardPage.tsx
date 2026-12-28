@@ -7,18 +7,13 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { LEADERBOARD_STATION_PARAM } from '../features/leaderboard/leaderboardLinks'
 import { useLeaderboard } from '../features/leaderboard/useLeaderboard'
 import { mapStationPath } from '../features/station/mapLinks'
+import { formatCredits } from '../features/wallet/creditsFormat'
 import {
   stationButtonClassName,
   stationCardClassName,
   stationSectionTitleClassName,
-} from './styles'
+} from '../components/styles'
 import { EmptyState, ErrorState, LoadingState } from '../components/feedback/StateMessages'
-
-const creditsFormat = new Intl.NumberFormat('en-US')
-
-function formatCredits(credits: number): string {
-  return `${creditsFormat.format(credits)} cr`
-}
 
 const rowClassName =
   'grid grid-cols-[4rem_1fr_auto] items-center gap-3 rounded-lg px-2 py-1.5 transition-colors duration-150'

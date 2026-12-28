@@ -2,14 +2,15 @@ import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useWallet } from '../../features/wallet/useWallet'
 import { useWalletEntries } from '../../features/wallet/useWalletEntries'
 import { ledgerEntryKindLabel, walletAccountLabel } from '../../features/wallet/walletModels'
-import { stationButtonClassName } from '../../pages/styles'
+import { stationButtonClassName } from '../styles'
 import { EmptyState, ErrorState, LoadingState } from '../feedback/StateMessages'
 import { SidePanelTitle } from '../SidePanel'
 import { formatEntryTime, formatSignedCredits } from './ledgerFormat'
 
 /**
- * The content of the side panel that the credits of the shell header open. The list loads its first page again when the balances change, so an entry written by a
- * freighter's arrival shows at the top.
+ * The content of the side panel that the credits of the shell header open. The list loads its first
+ * page again when the balances change, so an entry written by a freighter's arrival shows at the
+ * top.
  */
 export function WalletLedger() {
   const { wallet } = useWallet()

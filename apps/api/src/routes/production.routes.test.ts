@@ -1,6 +1,7 @@
 import type {
   JournalEvent,
   JournalEventsResponse,
+  ObjectivesResponse,
   StationSnapshotResponse,
 } from '@beltwork/contracts'
 import { simulateStation, type StationState } from '@beltwork/domain'
@@ -295,6 +296,42 @@ describe('production routes', () => {
     },
   )
 
+  it.runIf(runDbTests)(
+    'completes the refining objective with a continuous job, also once the job and its plates are gone',
+    async () => {
+      await clearTestDatabase()
+      const { app, clock } = buildApp()
+      const pilot = await refineryPilot(app)
+      const refinedAt = async () => {
+        const response = await app.inject({
+          method: 'GET',
+          url: '/v1/objectives',
+          headers: { cookie: pilot.cookie },
+        })
+        return response
+          .json<ObjectivesResponse>()
+          .objectives.find((objective) => objective.id === 'refine_plates')?.completed_at
+      }
+      await startProduction(app, pilot, pilot.refineryId, {
+        blueprint_id: 'refine_metal_plates',
+        mode: 'continuous',
+      })
+      expect(await refinedAt()).toBeNull()
+
+      clock.advance(1.5 * METAL_PLATING_MS)
+      await stopProduction(app, pilot, pilot.refineryId)
+      const discarded = await app.inject({
+        method: 'POST',
+        url: '/v1/station/inventory/discard',
+        headers: { cookie: pilot.cookie },
+        payload: { resource_key: 'metal_plates', amount: 6 },
+      })
+
+      expect(discarded.statusCode, discarded.body).toBe(200)
+      expect(await refinedAt()).toBe(new Date(START_MS + METAL_PLATING_MS).toISOString())
+    },
+  )
+
   it.runIf(runDbTests)('clears a completed batch', async () => {
     await clearTestDatabase()
     const { app, clock } = buildApp()
@@ -438,15 +475,16 @@ describe('production routes', () => {
       const sinceStart = (await readJournal(app, pilot)).filter(
         (entry) => Date.parse(entry.occurred_at) > START_MS,
       )
-      expect(sinceStart).toHaveLength(2)
+      // The first cycle of each factory, the batch and the block of the refinery.
+      expect(sinceStart).toHaveLength(4)
     },
   )
 
   it.runIf(runDbTests)(
-    'sends the end of the first cycle as the next change and moves the wake row to the block',
+    'sends the end of the first cycle as the next change and as the wake, then moves the wake row to the block',
     async () => {
       await clearTestDatabase()
-      const { app } = buildApp()
+      const { app, clock } = buildApp()
       const pilot = await refineryPilot(app)
       const input = testGameConfig.stationRules.blueprints.get('refine_metal_plates')?.inputs[0]
       if (!input) {
@@ -459,23 +497,27 @@ describe('production routes', () => {
       })
       const station = started.json<StationSnapshotResponse>()
 
-      // The wake is due when the inputs run out and the job blocks, not at each cycle end, while
-      // the snapshot names the first cycle end.
+      // The wake is due at the end of the first cycle, which the journal records, then when the
+      // inputs run out and the job blocks, not at each cycle end.
       const left =
         station.inventory.find((line) => line.resource_key === input.resourceKey)?.amount ?? 0
       const cycles = 1 + Math.floor(left / input.amount)
       expect(cycles).toBeGreaterThan(1)
       expect(station.next_change_at).toBe(new Date(START_MS + METAL_PLATING_MS).toISOString())
-      const wakes = await db
-        .select({ dueAt: domainEvents.dueAt })
-        .from(domainEvents)
-        .where(
-          and(
-            eq(domainEvents.stationId, pilot.stationId),
-            eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
-          ),
-        )
-      expect(wakes).toEqual([{ dueAt: new Date(START_MS + cycles * METAL_PLATING_MS) }])
+      const readWakes = () =>
+        db
+          .select({ dueAt: domainEvents.dueAt })
+          .from(domainEvents)
+          .where(
+            and(
+              eq(domainEvents.stationId, pilot.stationId),
+              eq(domainEvents.eventType, STATION_WAKE_EVENT_TYPE),
+            ),
+          )
+      expect(await readWakes()).toEqual([{ dueAt: new Date(START_MS + METAL_PLATING_MS) }])
+      clock.advance(METAL_PLATING_MS)
+      await readStation(app, pilot)
+      expect(await readWakes()).toEqual([{ dueAt: new Date(START_MS + cycles * METAL_PLATING_MS) }])
     },
   )
 

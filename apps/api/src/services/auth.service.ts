@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { playerIdentities, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { isConnectionRecorded, recordPlayerConnection } from '../infra/player-connections.js'
-import { commanderPortrait, randomCommanderPortrait } from '../profile/portrait.js'
+import { commanderPortrait, randomCommanderPortrait } from '../utils/commander-portrait.js'
 import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
 import { isUniqueViolation, throwOnUniqueViolation } from '../utils/postgres-errors.js'
@@ -42,13 +42,7 @@ const GUEST_NAME_NOUNS = [
   'Warden',
 ] as const
 
-/**
- * Picks one value of a list.
- *
- * @param values The list, not empty.
- * @param random Source of numbers in [0, 1).
- * @returns The value.
- */
+/** `values` is not empty, and `random` gives numbers in [0, 1). */
 function pickOne<T>(values: readonly T[], random: () => number): T {
   const index = Math.min(values.length - 1, Math.max(0, Math.floor(random() * values.length)))
   return values[index]
@@ -57,9 +51,6 @@ function pickOne<T>(values: readonly T[], random: () => number): T {
 /**
  * The name of a new guest, such as "Keen Surveyor 4821": an adjective, a noun and a four-digit
  * number. The player can change it on the account page.
- *
- * @param random Source of numbers in [0, 1); `Math.random` by default.
- * @returns The name.
  */
 export function buildGuestDisplayName(random: () => number = Math.random): string {
   const adjective = pickOne(GUEST_NAME_ADJECTIVES, random)

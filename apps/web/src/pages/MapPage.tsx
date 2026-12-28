@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { MarketTrip } from '../features/market/marketModels'
 import { useMarketFeed } from '../features/market/useMarketFeed'
@@ -6,6 +6,7 @@ import { findMapElement, placeCycler, withPlacedCycler } from '../features/stati
 import { MAP_STATION_PARAM } from '../features/station/mapLinks'
 import { useStation } from '../features/station/useStation'
 import { LIVE_PROGRESS_TICK_MS, useNowMs } from '../hooks/useNowMs'
+import { useRedraw } from '../hooks/useRedraw'
 import type { MapElement, MapElementRef, MapWorldBounds } from '../types/app'
 import { CanvasElementList } from '../components/CanvasElementList'
 import { mapElementKey, mapElementListItems, mapElementRef } from './map/mapElementList'
@@ -25,7 +26,11 @@ import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
 import { sharedImages } from './render/loadImage'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
 import { useCanvasWheel } from './render/useCanvasWheel'
-import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from './styles'
+import {
+  canvasOverlayClassName,
+  canvasPageClassName,
+  canvasViewportClassName,
+} from '../components/styles'
 import { MapAmbientCanvas } from './map/MapAmbientCanvas'
 import type { AmbientFocus } from './map/render/ambient'
 
@@ -94,8 +99,8 @@ export function MapPage() {
     }
   }, [foundStationId, setSelectedElementRef])
 
-  // Centre on the linked station, else on the player station, framing its scan area, once the canvas size, the player position
-  // and the map snapshot are known.
+  // Centre on the linked station, else on the player station, framing its scan area, once the
+  // canvas size, the player position and the map snapshot are known.
   const {
     containerRef,
     canvasSize,
@@ -116,8 +121,7 @@ export function MapPage() {
   const [isDragging, setIsDragging] = useState(false)
   const [hoveredElementRef, setHoveredElementRef] = useState<MapElementRef | null>(null)
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null)
-  const [imageVersion, setImageVersion] = useState(0)
-  const redraw = useCallback(() => setImageVersion((version) => version + 1), [])
+  const { revision: imageVersion, redraw } = useRedraw()
 
   // The cycler moves on a timer of its own, computed from its week's path with no request.
   const cyclerNowMs = useNowMs(mapSnapshot.cycler !== null, CYCLER_TICK_MS)

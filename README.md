@@ -449,7 +449,9 @@ lower one until their maintainers publish a fix.
 the API and web images, runs the golden path against the end-to-end stack on those images, and
 then publishes them to the GitHub Container Registry. "Run workflow" on any branch, and a pull
 request that changes the images or `deploy/`, run it as a dry run that builds and tests and
-publishes nothing. [`docs/deployment.md`](docs/deployment.md) describes releases.
+publishes nothing. `.github/workflows/deploy.yml` deploys a published release on the server of the
+public game, by hand, or after each release once the repository variable `DEPLOY_ON_RELEASE` is
+`true`. [`docs/deployment.md`](docs/deployment.md) describes both.
 
 ### Run the CI checks locally
 

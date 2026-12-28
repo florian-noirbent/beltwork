@@ -82,6 +82,20 @@ function blockedEntry(
   }
 }
 
+function firstCycleEntry(
+  buildingType: 'refinery' | 'assembler',
+  blueprintId: string,
+  occurredAt: number,
+): StationJournalEntry {
+  return {
+    kind: 'factory_first_cycle_finished',
+    occurredAt,
+    buildingId: `b-${buildingType}`,
+    buildingType,
+    blueprintId,
+  }
+}
+
 function batchFinishedEntry(
   buildingType: 'refinery' | 'assembler',
   blueprintId: string,
@@ -595,18 +609,21 @@ describe('factory journal entries', () => {
   const refineryWith = (job: FactoryJob, metals: number) =>
     station([factoryBuilding('refinery', 3, 1, job)], { metals }, START)
 
-  it('writes no entry for 8 hours of continuous production with enough inputs', () => {
+  it('writes only the first cycle for 8 hours of continuous production with enough inputs', () => {
     const state = refineryWith(runningJob('refine_metal_plates', CYCLE), 10_000)
     const { state: end, journal } = simulateStation(state, START, START + 8 * HOUR, rules)
     expect(jobOf(end, 'refinery')).toMatchObject({ status: 'running', cyclesCompleted: 480 })
-    expect(journal).toEqual([])
+    expect(journal).toEqual([firstCycleEntry('refinery', 'refine_metal_plates', START + 60_000)])
   })
 
-  it('writes one entry for 8 hours in which the inputs run out once', () => {
+  it('writes the first cycle and one block for 8 hours in which the inputs run out once', () => {
     const state = refineryWith(runningJob('refine_metal_plates', CYCLE), 1_000)
     const { journal } = simulateStation(state, START, START + 8 * HOUR, rules)
     // 1 000 metals are 100 cycles after the running one: the job blocks at the end of cycle 101.
-    expect(journal).toEqual([blockedEntry('refinery', 'refine_metal_plates', START + 101 * 60_000)])
+    expect(journal).toEqual([
+      firstCycleEntry('refinery', 'refine_metal_plates', START + 60_000),
+      blockedEntry('refinery', 'refine_metal_plates', START + 101 * 60_000),
+    ])
   })
 
   it('writes the same entries with and without the fast path, and wherever the settle stops', () => {
@@ -622,15 +639,23 @@ describe('factory journal entries', () => {
     expect([...first.journal, ...second.journal]).toEqual(fast.journal)
   })
 
+  it('writes no first cycle for a batch of one cycle, only its end', () => {
+    const state = refineryWith(runningJob('refine_metal_plates', CYCLE, { targetCycles: 1 }), 0)
+    expect(simulateStation(state, START, START + HOUR, rules).journal).toEqual([
+      batchFinishedEntry('refinery', 'refine_metal_plates', START + 60_000, 1),
+    ])
+  })
+
   it('writes a batch that finishes once, at the end of its last cycle', () => {
     const state = refineryWith(runningJob('refine_metal_plates', CYCLE, { targetCycles: 3 }), 1_000)
     const { journal } = simulateStation(state, START, START + 8 * HOUR, rules)
     expect(journal).toEqual([
+      firstCycleEntry('refinery', 'refine_metal_plates', START + 60_000),
       batchFinishedEntry('refinery', 'refine_metal_plates', START + 180_000, 3),
     ])
   })
 
-  it('writes the changes of ADR-0006 worked example 2, and not its cycles', () => {
+  it('writes the changes of ADR-0006 worked example 2, and not its later cycles', () => {
     const placed = station(
       [
         factoryBuilding('refinery', 3, 2, pendingJob('refine_polymer_parts')),
@@ -651,7 +676,9 @@ describe('factory journal entries', () => {
 
     const { journal } = simulateStation(started.state, clock(9, 0, 0), clock(9, 30, 0), rules)
     expect(journal).toEqual([
+      firstCycleEntry('refinery', 'refine_polymer_parts', clock(9, 0, 55, 358)),
       blockedEntry('refinery', 'refine_polymer_parts', clock(9, 1, 50, 716)),
+      firstCycleEntry('assembler', 'assemble_emergency_coolant_pack', clock(9, 2, 30, 358)),
       batchFinishedEntry('assembler', 'assemble_emergency_coolant_pack', clock(9, 4, 5, 358), 2),
     ])
   })
@@ -680,12 +707,16 @@ describe('factory journal entries', () => {
     const end = START + 8 * HOUR
     const fast = simulateStation(started.state, START, end, rules)
 
-    const finished = fast.journal[0]
+    const finished = fast.journal[2]
     expect(finished).toMatchObject({ kind: 'factory_batch_finished', cyclesCompleted: 300 })
     const finishedAt = finished?.occurredAt ?? 0
     const lastWaitEnd = finishedAt - 40_290
     const closeAt = lastWaitEnd + STATION_CONDITION_HOLD_MS
-    expect(fast.journal).toEqual([
+    expect(fast.journal.slice(0, 2).map((entry) => entry.kind)).toEqual([
+      'factory_first_cycle_finished',
+      'factory_first_cycle_finished',
+    ])
+    expect(fast.journal.slice(2)).toEqual([
       finished,
       {
         kind: 'station_condition_cleared',

@@ -15,10 +15,9 @@ const failedAtMs = new WeakMap<HTMLImageElement, number>()
 const waiting = new WeakMap<HTMLImageElement, Set<() => void>>()
 
 /**
- * Safe to call on every frame: an image is requested once.
- *
- * @param onReady Called once the image is loaded or has failed. Pass the same function on every
- *   call, so it is called once. A canvas that redraws all the time needs none.
+ * Safe to call on every frame: an image is requested once. `onReady` is called once the image is
+ * loaded or has failed; pass the same function on every call, so it is called once. A canvas that
+ * redraws all the time needs none.
  */
 export function loadImage(path: string, cache: ImageCache, onReady?: () => void): HTMLImageElement {
   const existing = cache.get(path)

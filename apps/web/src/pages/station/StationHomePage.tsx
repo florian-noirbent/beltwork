@@ -1,22 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { buildingLevelIcon } from '../../features/catalog/catalog'
-import { useCatalog } from '../../features/catalog/useCatalog'
-import { apiErrorCodeOf } from '../../api/errors'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { STATION_BUILDING_PARAM } from '../../features/station/stationLinks'
 import { useStation } from '../../features/station/useStation'
+import { useRedraw } from '../../hooks/useRedraw'
 import { CanvasElementList } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
 import { stationSlotListItems } from './stationSlotList'
 import { StationPanel } from './panels/StationPanel'
-import {
-  constructionErrorMessage,
-  isConstructionRefusal,
-  type ConstructionCommand,
-} from './panels/construction/constructionErrors'
 import { findRunningConstructionJob } from './panels/construction/constructionOrder'
-import type { StationSlotEntity } from './panels/types'
-import type { ProductionOrder } from '../../types/app'
 import { canvasPixelRatio } from '../../components/canvas/canvasPixelRatio'
 import { hasBuiltTradeDock } from '../../features/station/tradeDock'
 import { clampCameraOffset, drawStationScene, findStationSlotAt } from './render/stationScene'
@@ -25,15 +16,20 @@ import {
   getFitScale,
   getFittingView,
   stationImageSize,
-  stationSlotLayout,
   type StationImageSize,
 } from './slotLayout'
 import { sharedImages } from '../render/loadImage'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from '../render/useCanvasCamera'
 import { useCanvasWheel } from '../render/useCanvasWheel'
-import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from '../styles'
+import {
+  canvasOverlayClassName,
+  canvasPageClassName,
+  canvasViewportClassName,
+} from '../../components/styles'
 import { StationFxLayer, StationSpaceLayer } from './StationLayers'
 import { waitingRigCount } from './stationShips'
+import { useStationPanelContext } from './panels/useStationPanelContext'
+import { findSlotOfBuildingType, useStationEntities } from './useStationEntities'
 import { useStationTrips } from './useStationTrips'
 import { WaitingRigNote } from './WaitingRigNote'
 
@@ -62,26 +58,8 @@ function clampToStationImage(
 }
 
 export function StationHomePage() {
-  const navigate = useNavigate()
-  const {
-    inventory,
-    buildings,
-    buildableBuildings,
-    miningRigCapacity,
-    activeMiningOperations,
-    stationStatus,
-    buildBuildingInSlot,
-    upgradeBuildingById,
-    cancelConstructionById,
-    discardInventoryGoods,
-    startProductionInBuilding,
-    stopProductionInBuilding,
-    recallMiningOperationById,
-    refreshStationSnapshot,
-    inventoryError,
-    isStationActionPending,
-  } = useStation()
-  const catalog = useCatalog()
+  const { buildings, miningRigCapacity, activeMiningOperations, stationStatus, inventoryError } =
+    useStation()
   const trips = useStationTrips()
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -99,13 +77,11 @@ export function StationHomePage() {
     getInitialView: getFittingView,
     clampOffset: clampToStationImage,
   })
-  const [imageVersion, setImageVersion] = useState(0)
-  const redraw = useCallback(() => setImageVersion((version) => version + 1), [])
+  const { revision: imageVersion, redraw } = useRedraw()
   const [isDragging, setIsDragging] = useState(false)
   const [chosenSlotIndex, setChosenSlotIndex] = useState<number | null>(null)
   const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null)
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
   // Bumped while a building is constructing or upgrading, so the canvas redraws its progress bar.
   const [constructionProgressFrame, setConstructionProgressFrame] = useState(0)
 
@@ -114,42 +90,15 @@ export function StationHomePage() {
     [buildings],
   )
 
-  const stationEntities = useMemo<StationSlotEntity[]>(() => {
-    const buildingBySlotIndex = new Map(buildings.map((building) => [building.slotIndex, building]))
-    return stationSlotLayout.map((slot) => {
-      const building = buildingBySlotIndex.get(slot.slotIndex)
-      if (!building) {
-        return {
-          kind: 'empty_slot',
-          slot,
-        }
-      }
-
-      return {
-        kind: 'building_slot',
-        slot,
-        building,
-        presentation: {
-          name: catalog.buildings.name(building.type),
-          ...buildingLevelIcon(catalog, building.type, building.level),
-        },
-      }
-    })
-  }, [buildings, catalog])
+  const stationEntities = useStationEntities()
 
   // A link to the page may name a building type (`stationBuildingPath`): its slot is selected, or
   // the first empty one while the station has no such building. The next selection drops the link.
   const [searchParams, setSearchParams] = useSearchParams()
   const linkedType = stationStatus === null ? null : searchParams.get(STATION_BUILDING_PARAM)
-  const linkedBuildingSlot = stationEntities.find(
-    (entity) => entity.kind === 'building_slot' && entity.building.type === linkedType,
-  )
-  const linkedSlot =
-    linkedType === null
-      ? undefined
-      : (linkedBuildingSlot ?? stationEntities.find((entity) => entity.kind === 'empty_slot'))
-  const selectedSlotIndex = linkedSlot?.slot.slotIndex ?? chosenSlotIndex
-  const missingBuildingType = linkedBuildingSlot === undefined ? linkedType : null
+  const linked = linkedType === null ? null : findSlotOfBuildingType(stationEntities, linkedType)
+  const selectedSlotIndex = linked?.entity?.slot.slotIndex ?? chosenSlotIndex
+  const missingBuildingType = linked?.isMissing ? linkedType : null
 
   function setSelectedSlotIndex(slotIndex: number | null) {
     setChosenSlotIndex(slotIndex)
@@ -157,6 +106,11 @@ export function StationHomePage() {
       setSearchParams({}, { replace: true })
     }
   }
+
+  const { panelContext, clearActionError } = useStationPanelContext({
+    onBuilt: setSelectedSlotIndex,
+  })
+  const { actionError } = panelContext
 
   const selectedEntity = useMemo(() => {
     if (selectedSlotIndex === null) {
@@ -323,7 +277,7 @@ export function StationHomePage() {
 
     const hit = findStationSlotAt(world.x, world.y, stationEntities)
     setSelectedSlotIndex(hit)
-    setActionError(null)
+    clearActionError()
   }
 
   function handleWheel(event: WheelEvent) {
@@ -353,101 +307,6 @@ export function StationHomePage() {
   }
 
   useCanvasWheel(canvasRef, canvasSize !== null, handleWheel)
-
-  /**
-   * A refusal carries only its code, so the snapshot is reloaded for the panel to show the current
-   * cost, prerequisites, queue and slots.
-   */
-  async function reportConstructionFailure(command: ConstructionCommand, error: unknown) {
-    setActionError(constructionErrorMessage(command, error))
-    if (!isConstructionRefusal(error)) {
-      return
-    }
-
-    try {
-      await refreshStationSnapshot()
-    } catch {
-      // The message stays; the next refresh brings the snapshot up to date.
-    }
-  }
-
-  async function handleBuildBuilding(slotIndex: number, buildingType: string) {
-    try {
-      setActionError(null)
-      await buildBuildingInSlot(slotIndex, buildingType)
-      setSelectedSlotIndex(slotIndex)
-    } catch (error) {
-      await reportConstructionFailure('build', error)
-    }
-  }
-
-  async function handleUpgradeBuilding(buildingId: string) {
-    try {
-      setActionError(null)
-      await upgradeBuildingById(buildingId)
-    } catch (error) {
-      await reportConstructionFailure('upgrade', error)
-    }
-  }
-
-  /**
-   * The slot stays selected: a cancelled construction leaves an empty slot, so the panel becomes
-   * the empty slot's.
-   */
-  async function handleCancelConstruction(buildingId: string) {
-    try {
-      setActionError(null)
-      await cancelConstructionById(buildingId)
-    } catch (error) {
-      await reportConstructionFailure('cancel', error)
-    }
-  }
-
-  /** A refusal means the station holds none any more, so the snapshot is reloaded. */
-  async function handleDiscardGoods(resourceKey: string, amount: number) {
-    try {
-      setActionError(null)
-      await discardInventoryGoods(resourceKey, amount)
-    } catch (error) {
-      if (apiErrorCodeOf(error) !== 'insufficient_inventory') {
-        setActionError('Discard failed. Please try again.')
-        return
-      }
-      setActionError('The station no longer holds these goods.')
-      try {
-        await refreshStationSnapshot()
-      } catch {
-        // The message stays; the next refresh brings the snapshot up to date.
-      }
-    }
-  }
-
-  async function handleStartProduction(buildingId: string, order: ProductionOrder) {
-    try {
-      setActionError(null)
-      await startProductionInBuilding(buildingId, order)
-    } catch {
-      setActionError('Production start failed. Please try again.')
-    }
-  }
-
-  async function handleStopProduction(buildingId: string) {
-    try {
-      setActionError(null)
-      await stopProductionInBuilding(buildingId)
-    } catch {
-      setActionError('Production stop failed. Please try again.')
-    }
-  }
-
-  async function handleRecallMiningOperation(operationId: string) {
-    try {
-      setActionError(null)
-      await recallMiningOperationById(operationId)
-    } catch {
-      setActionError('Recall failed. Please try again.')
-    }
-  }
 
   const tooltipStyle =
     canvasSize && hoverPosition
@@ -560,25 +419,7 @@ export function StationHomePage() {
         <StationPanel
           selectedEntity={selectedEntity}
           onClose={() => setSelectedSlotIndex(null)}
-          context={{
-            inventory,
-            buildings,
-            buildableBuildings,
-            missingBuildingType,
-            miningRigCapacity,
-            activeMiningOperations,
-            stationStatus,
-            isActionPending: isStationActionPending,
-            actionError,
-            onBuildBuilding: handleBuildBuilding,
-            onUpgradeBuilding: handleUpgradeBuilding,
-            onCancelConstruction: handleCancelConstruction,
-            onDiscardGoods: handleDiscardGoods,
-            onStartProduction: handleStartProduction,
-            onStopProduction: handleStopProduction,
-            onRecallMiningOperation: handleRecallMiningOperation,
-            onGoToMap: () => navigate('/map'),
-          }}
+          context={{ ...panelContext, missingBuildingType }}
         />
       </div>
     </section>

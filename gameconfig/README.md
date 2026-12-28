@@ -896,9 +896,9 @@ as the player's journal holds an entry that its goal names, whatever the order. 
   - `building_upgraded` with `level` (2 or more) and an optional `building_id`: that building, or
     any building without one, finished an upgrade to `level` or higher
     (`station.building.upgrade.finalize.v1`);
-  - `factory_batch_finished` with `blueprint_id`: a factory job of that blueprint in batch mode ran
-    its last cycle (`station.factory.batch.finished.v1`). A continuous job writes no such entry,
-    so the hint asks for a batch;
+  - `blueprint_produced` with `blueprint_id`: a factory job of that blueprint, continuous or batch,
+    ran its first cycle (`station.factory.first_cycle.finished.v1`, or
+    `station.factory.batch.finished.v1` for a batch of one cycle);
   - `hub_sale`: a freighter reached a hub and moved sale proceeds to the wallet
     (`station.trade.trip.arrived.v1` with more than zero credits released). A trip that only buys
     releases nothing and does not count.

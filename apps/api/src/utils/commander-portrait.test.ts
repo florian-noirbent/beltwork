@@ -1,6 +1,10 @@
 import { COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
 import { describe, expect, it } from 'vitest'
-import { commanderPortrait, defaultCommanderPortrait, randomCommanderPortrait } from './portrait.js'
+import {
+  commanderPortrait,
+  defaultCommanderPortrait,
+  randomCommanderPortrait,
+} from './commander-portrait.js'
 
 describe('commander portraits', () => {
   it('gives every player id the same portrait each time, within the range', () => {

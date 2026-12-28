@@ -116,6 +116,7 @@ export { burnedResources, burnRates } from './station/water.js'
 export { stationStatus, type StationStatus } from './station/status.js'
 export type {
   FactoryBatchFinishedEntry,
+  FactoryFirstCycleFinishedEntry,
   FactoryBlockedEntry,
   ResourceDryEntry,
   StationConditionClearedEntry,
