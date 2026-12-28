@@ -279,6 +279,17 @@ describe('apiRoutes', () => {
       'auth.googleSignIn',
       'auth.googleLink',
       'auth.accountSettings',
+      'auth.resetPassword',
+      'auth.deleteAccount',
+    ])
+  })
+
+  it('rate-limits every route that sends an email on a budget of its own', () => {
+    const email = routes.filter(({ route }) => route.rateLimit === 'email')
+    expect(email.map(({ name }) => name)).toEqual([
+      'auth.requestPasswordReset',
+      'site.sendContactMessage',
+      'site.requestWithdrawal',
     ])
   })
 

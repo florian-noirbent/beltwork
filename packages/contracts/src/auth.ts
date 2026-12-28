@@ -88,6 +88,21 @@ export const accountSettingsRequestSchema = z.object({
 
 export type AccountSettingsRequest = z.infer<typeof accountSettingsRequestSchema>
 
+export const passwordResetRequestSchema = z.object({
+  email: z.string().trim().email(),
+})
+
+export const passwordResetSchema = z.object({
+  /** From the link of the email. */
+  token: z.string().min(1).max(200),
+  password: newPasswordSchema,
+})
+
+export const deleteAccountRequestSchema = z.object({
+  /** Required when the player has one. */
+  password: z.string().min(1).optional(),
+})
+
 /** Sent with status 401. */
 const GOOGLE_TOKEN_ERROR_CODES = [
   'invalid_google_token',
@@ -186,6 +201,47 @@ export const authRoutes = {
       404: playerNotFoundErrorSchema,
       409: apiErrorSchema(['email_already_used']),
       429: rateLimitedErrorSchema,
+    },
+  },
+  requestPasswordReset: {
+    method: 'POST',
+    path: '/v1/auth/password-reset/request',
+    summary:
+      'Email a link to set a new password. The answer never tells whether an account exists.',
+    rateLimit: 'email',
+    body: passwordResetRequestSchema,
+    responses: {
+      200: z.strictObject({ ok: z.literal(true) }),
+      400: invalidPayloadErrorSchema,
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['email_unavailable']),
+    },
+  },
+  resetPassword: {
+    method: 'POST',
+    path: '/v1/auth/password-reset',
+    summary: 'Set a new password with the token of the email, end every session and sign in.',
+    rateLimit: 'auth',
+    body: passwordResetSchema,
+    responses: {
+      200: authenticatedSessionResponseSchema,
+      400: z.union([invalidPayloadErrorSchema, apiErrorSchema(['invalid_reset_token'])]),
+      404: playerNotFoundErrorSchema,
+      429: rateLimitedErrorSchema,
+    },
+  },
+  deleteAccount: {
+    method: 'POST',
+    path: '/v1/settings/account/delete',
+    summary: 'Delete the player and their station for good, and end their VIP subscription.',
+    rateLimit: 'auth',
+    body: deleteAccountRequestSchema,
+    responses: {
+      200: z.strictObject({ ok: z.literal(true) }),
+      400: invalidPayloadErrorSchema,
+      401: apiErrorSchema([UNAUTHORIZED_ERROR_CODE, 'invalid_credentials']),
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['payments_unavailable']),
     },
   },
   logout: {
