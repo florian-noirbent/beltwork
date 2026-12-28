@@ -1,0 +1,76 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { canvasPixelRatio } from '../../components/canvas/canvasPixelRatio'
+import { drawStationScene, type StationCameraState } from '../station/render/stationScene'
+import { StationFxLayer, StationSpaceLayer } from '../station/StationLayers'
+import { showcaseEntities, showcaseTraffic, type ShowcaseStage } from './showcaseStation'
+
+type StationShowcaseCanvasProps = {
+  width: number
+  height: number
+  camera: StationCameraState
+  stage: ShowcaseStage
+  isAnimated: boolean
+}
+
+/**
+ * An example station, drawn by the same renderers as the station page
+ * (`station/StationHomePage.tsx`), without the interaction.
+ */
+export function StationShowcaseCanvas({
+  width,
+  height,
+  camera,
+  stage,
+  isAnimated,
+}: StationShowcaseCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
+  const [imageVersion, setImageVersion] = useState(0)
+  const entities = useMemo(() => showcaseEntities(stage), [stage])
+  const traffic = useMemo(() => showcaseTraffic(stage), [stage])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const context = canvas?.getContext('2d')
+    if (!canvas || !context) {
+      return
+    }
+    const pixelRatio = canvasPixelRatio()
+    canvas.width = Math.round(width * pixelRatio)
+    canvas.height = Math.round(height * pixelRatio)
+    if (pixelRatio !== 1) {
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+    }
+    drawStationScene(
+      context,
+      {
+        width,
+        height,
+        camera,
+        entities,
+        selectedSlotIndex: null,
+        hoveredSlotIndex: null,
+        nowMs: Date.now(),
+      },
+      {
+        cache: imageCacheRef.current,
+        onImageReady: () => setImageVersion((version) => version + 1),
+      },
+    )
+  }, [camera, entities, height, imageVersion, width])
+
+  return (
+    <div aria-hidden="true" className="absolute inset-0 isolate">
+      {isAnimated ? <StationSpaceLayer width={width} height={height} /> : null}
+      <canvas ref={canvasRef} className="absolute inset-0 block h-full w-full" />
+      {isAnimated ? (
+        <StationFxLayer
+          width={width}
+          height={height}
+          frame={{ camera, entities, hoveredSlotIndex: null, selectedSlotIndex: null }}
+          traffic={traffic}
+        />
+      ) : null}
+    </div>
+  )
+}

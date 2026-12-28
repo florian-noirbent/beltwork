@@ -7,6 +7,7 @@ It focuses on responsibilities, data flow, and how React concepts are applied in
 
 The web app is a React SPA responsible for:
 
+- The landing page that presents the game to visitors (`/`)
 - Authentication UX (`/login`, Start now, Google sign-in)
 - Authenticated gameplay shell (`/station`, `/journal`, `/map`, `/account`)
 - Station canvas interactions (slot selection, build, upgrade, cancel of a construction or
@@ -72,7 +73,7 @@ without exporting a component, such as the renderer registries (`entityRenderers
 
 This app uses three practical levels of components:
 
-- Route/page components: `LoginPage`, `StationPage`, `JournalPage`, `MapPage`, `AccountPage`,
+- Route/page components: `LandingPage`, `LoginPage`, `StationPage`, `JournalPage`, `MapPage`, `AccountPage`,
   `LeaderboardPage`
 - Layout components: `AuthenticatedShell`, `StationLayout`
 - Feature/presentational components: map panels, station panels, building panel variants
@@ -132,6 +133,7 @@ graph TD
     D --> E[AppRoutes]
 
     E --> F{hasSession}
+    F -->|false| LA["/ -> RouteErrorBoundary -> LandingPage (lazy)"]
     F -->|false| G["/login -> RouteErrorBoundary -> LoginPage"]
     F -->|true| AS["AuthenticatedShell (lazy)"]
     AS --> LU[LiveUpdatesProvider]
@@ -174,15 +176,17 @@ Responsibilities:
 
 - Chooses route tree based on auth state
 - Shows "Starting Beltwork..." as a status line while the session bootstrap runs
-- Redirects `/` to `/station` or `/login`
+- Shows the landing page at `/` without a session, outside the frame of the other pages because it
+  scrolls with the window, and redirects `/` to `/station` with one
 - Lists the shell pages in one table (`SHELL_PAGES`: path, name, lazy page). Each one becomes a route
   wrapped in its own `RouteErrorBoundary` and `Suspense`, and a path under one of them gets the station
   background instead of the login background
 - Wraps the login page in a `RouteErrorBoundary` and the whole app in `AppErrorBoundary`
 - Wires login actions (`startNowAsGuest`, `signIn`, `signInWithGoogleToken`)
-- Splits the code (`lazyPage`, `components/errors/lazyPage.ts`): each shell page is a chunk of its
-  own, and so is `components/station/AuthenticatedShell.tsx`, which holds the providers and the
-  layout around the pages. The login page is in the entry chunk and downloads none of them. With a
+- Splits the code (`lazyPage`, `components/errors/lazyPage.ts`): the landing page and each shell
+  page are chunks of their own, and so is `components/station/AuthenticatedShell.tsx`, which holds the providers and the
+  layout around the pages. The landing page downloads during the session check of `/`. The login page
+  is in the entry chunk and downloads none of them. With a
   session, the current page downloads together with the shell, and the other pages two seconds later,
   so a navigation usually shows its page at once. A page still downloading shows "Loading the <name>
   page..." in its place, inside the shell. Section 10.1 says what a failed download shows
@@ -874,9 +878,24 @@ fresh load. The world chat uses it (section 7.12).
 
 ## 9. Page Layer (Role of `pages/`)
 
-## 9.1 `LoginPage`
+## 9.1 `LandingPage` and `LoginPage`
 
-Pure auth entry UI:
+`LandingPage` presents the game at `/`. It needs no session and requests nothing from the API until
+a press of **Start now** (`pages/landing/useStartNow.ts` keeps a second press from creating a second
+guest and reports a failure). It uses the game's own art and renderers
+instead of screenshots:
+
+- `LandingHero` draws an example station with the renderers of the station page, at three stages
+  (`showcaseStation.ts`). The canvas covers the whole section, and `useStageView` fits the station to
+  the place the layout gives it
+- `ProductionChain` shows the goods from ore to advanced goods (`productionChain.ts`)
+- `BeltShowcase` shows a small example of the map (`showcaseBelt.ts`)
+
+A visitor has no catalog, so the names, recipes and buildings are written in these modules, and their
+tests compare them with `gameconfig/`. The canvases stop while they are off screen
+(`hooks/useIsOnScreen.ts`).
+
+`LoginPage` is a pure auth entry UI:
 
 - Email/password form -> delegated to parent handler
 - Start now button -> delegated to parent handler
@@ -1613,7 +1632,8 @@ The palette, type and motion are tokens in the `@theme` block of `src/index.css`
 
 The art is delivered as WebP copies: `build/optimizedImages.ts`, a Vite plugin, writes a copy of
 each source PNG of `public/assets` into `public/img` (git-ignored) before the dev server or a build
-starts, at the width each family is drawn (512 pixels for buildings, 256 for the other icons, 640
+starts, at the width each family is drawn (512 pixels for buildings, 256 for the other icons, 1024 for the
+Aldrin Cycler of the landing page, 640
 for the station's elements, 2048 for its platform, 1920 for page art). The client loads only those copies (`features/station/iconPaths.ts`); the
 1024 pixel PNGs stay in Git LFS as the sources. A copy is written again only when its source is
 newer, and a source that is not a PNG (an LFS pointer) is skipped with a warning.

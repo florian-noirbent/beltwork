@@ -213,8 +213,30 @@ describe('Login page', () => {
     )
   })
 
-  it('redirects root to login when no session exists', async () => {
+  it('shows the landing page at the root when no session exists', async () => {
     renderAppAt('/')
+
+    expect(await screen.findByRole('heading', { level: 1, name: /trading station/i })).toBeVisible()
+    expect(window.location.pathname).toBe('/')
+    expect(screen.queryByLabelText(/completion banner/i)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByRole('link', { name: /log in/i })[0])
+
+    expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
+  })
+
+  it('opens the station of a new guest from the landing page', async () => {
+    renderAppAt('/')
+
+    fireEvent.click((await screen.findAllByRole('button', { name: /start now/i }))[0])
+
+    expect(await screen.findByRole('heading', { level: 1, name: /^station$/i })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/station')
+  })
+
+  it('shows every way to sign in on the login page', async () => {
+    renderAppAt('/login')
 
     expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/login')

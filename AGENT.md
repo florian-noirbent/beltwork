@@ -20,7 +20,8 @@ documents that match the code matter as much as features.
 
 ## What Is Built Today
 
-- **Start and identity.** A `Start now` button on the login page creates a guest player, their
+- **Start and identity.** A visitor without a session sees the landing page at `/`, which
+  presents the game. A `Start now` button there and on the login page creates a guest player, their
   station and a session in one click. A guest can later add an email and password or link a
   Google account, and can rename themselves, without losing progress. Sign-in works with email
   and password or with Google.
@@ -199,7 +200,7 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
 
 ## Identity and Authentication
 
-- The login page has a `Start now` button that creates a guest.
+- The landing page and the login page have a `Start now` button that creates a guest.
 - A request without a valid session cookie never creates a game: the client lands on the login
   page.
 - The server sets a signed session cookie (`HttpOnly`, `SameSite=Lax`, and `Secure` in
