@@ -997,9 +997,10 @@ unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
 - Single-page app fallback: a path that is not a file answers `index.html`, and React Router
   renders it. A missing file under `/assets/` answers `404`.
 - Caching: bundles that Vite names after their content hash (`/assets/<name>-<hash>.<ext>`) are
-  `public, max-age=31536000, immutable`; `index.html` and the files copied from `public/` with
-  their names unchanged (icons, backgrounds) are `no-cache`, so the browser revalidates them. The
-  two are told apart by path: Vite writes bundles directly under `assets/`, and `public/` files
+  `public, max-age=31536000, immutable`. So is the art under `/img/` when it is asked for with its
+  version (`?v=<hash of the file>`), which the client and the stylesheets always do: a release that
+  changes an image changes its address. `index.html` and any other file are `no-cache`, so the
+  browser revalidates them. Bundles and copied files are told apart by path: Vite writes bundles directly under `assets/`, and `public/` files
   stay in subfolders of `assets/` (see the comment in `nginx.conf`).
 - Configuration: Vite compiles `VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID` into the bundle, so they
   are build arguments of the image (Compose passes them from the shell or the root `.env`), not

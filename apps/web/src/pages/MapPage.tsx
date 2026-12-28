@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { MarketTrip } from '../features/market/marketModels'
 import { useMarketFeed } from '../features/market/useMarketFeed'
 import { findMapElement, placeCycler, withPlacedCycler } from '../features/station/mapElements'
@@ -20,6 +20,7 @@ import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS, drawCyclerPath } from './map/re
 import { drawFreighterTripOverlays, hasActiveFreighterTrip } from './map/render/freighterTrips'
 import { clampMapCameraOffset, initialMapView, zoomMapViewAt } from './map/render/mapCamera'
 import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
+import { sharedImages } from './render/loadImage'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
 import { useCanvasWheel } from './render/useCanvasWheel'
 import { canvasOverlayClassName, canvasPageClassName, canvasViewportClassName } from './styles'
@@ -64,7 +65,6 @@ export function MapPage() {
   const trips = market.snapshot?.trips ?? NO_TRIPS
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
   const didDragRef = useRef(false)
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
@@ -89,6 +89,7 @@ export function MapPage() {
   const [hoveredElementRef, setHoveredElementRef] = useState<MapElementRef | null>(null)
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null)
   const [imageVersion, setImageVersion] = useState(0)
+  const redraw = useCallback(() => setImageVersion((version) => version + 1), [])
 
   // The cycler moves on a timer of its own, computed from its week's path with no request.
   const cyclerNowMs = useNowMs(mapSnapshot.cycler !== null, CYCLER_TICK_MS)
@@ -192,10 +193,8 @@ export function MapPage() {
         entity,
         withMapEntityRenderer,
         camera,
-        imageCacheRef.current,
-        () => {
-          setImageVersion((previous) => previous + 1)
-        },
+        sharedImages,
+        redraw,
         selectedElementRef,
         hoveredElementRef,
       )
@@ -232,6 +231,7 @@ export function MapPage() {
     scale,
     selectedElementRef,
     trips,
+    redraw,
   ])
 
   function toWorldCoordinates(clientX: number, clientY: number) {
