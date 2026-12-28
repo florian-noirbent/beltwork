@@ -13,23 +13,27 @@ import {
   constructionDurationMs,
   factoryLevelGate,
   launchedCraft,
+  isVip,
+  miningDocksCapacity,
   miningRateUnitsPerMin,
+  plannedBuildingLevels,
   stationBuildingLevels,
   stationBuildSpeed,
   stationBuildingStatus,
   stationStatus,
   stationTier,
   unmetPrerequisites,
+  waitingTripLimit,
   type BuildingConstruction,
   type BuildingLevels,
   type FactoryJob,
+  type MiningDocksRules,
   type SlowdownReason,
   type StationBuildingState,
   type StationRules,
   type StationState,
   type StationStatus,
 } from '@beltwork/domain'
-import { miningDocksCapacity, type MiningDockRigConfig } from '../services/mining-config.service.js'
 
 export type BuildableBuildingDefinition = BuildingConstruction & {
   readonly id: string
@@ -41,14 +45,7 @@ export type StationSnapshotContext = {
   buildableBuildings: readonly BuildableBuildingDefinition[]
   /** Every type of the catalog, enabled or not. */
   buildingDefinitions: ReadonlyMap<string, BuildingConstruction>
-  miningDockRig: Pick<
-    MiningDockRigConfig,
-    | 'rigSlotScaling'
-    | 'miningRateScaling'
-    | 'miningSpeedUnitsPerMin'
-    | 'rigCargoScaling'
-    | 'moveSpeedUnitsPerMin'
-  >
+  miningDockRig: MiningDocksRules
   /**
    * Rows read after the settle saved them, with the asteroid position and the player's scan, which
    * the aggregate does not hold.
@@ -122,7 +119,8 @@ function toNextLevel(
   buildSpeed: number,
   rules: StationRules,
 ): BuildingNextLevel | null {
-  const level = building.level + 1
+  const levelBefore = levels.get(building.buildingType) ?? building.level
+  const level = levelBefore + 1
   if (definition === undefined || level > definition.max_level) {
     return null
   }
@@ -130,7 +128,7 @@ function toNextLevel(
   return {
     level,
     ...toConstructionLevel(definition, level, levels, buildSpeed),
-    effects: buildingLevelEffects(building.buildingType, building.level, level, rules),
+    effects: buildingLevelEffects(building.buildingType, levelBefore, level, rules),
     life_support_gate: gate !== undefined && level > gate ? { allowed_level: gate } : null,
   }
 }
@@ -228,6 +226,35 @@ function toStationStatus(status: StationStatus): StationStatusResponse {
   }
 }
 
+/** What waits, and how much may wait at once. */
+function toQueues(
+  state: StationState,
+  vip: boolean,
+  rules: StationRules,
+): Pick<StationSnapshotResponse, 'construction_queue' | 'mining_queue'> {
+  return {
+    construction_queue: {
+      capacity: vip ? rules.queue.waitingBuilds : 0,
+      jobs: state.waitingBuilds.map((job, index) => ({
+        id: job.id,
+        position: index + 1,
+        building_id: job.buildingId,
+        building_type: job.buildingType,
+        slot_index: job.slotIndex,
+        level: job.level,
+      })),
+    },
+    mining_queue: {
+      capacity: vip ? waitingTripLimit(state, rules) : 0,
+      trips: state.waitingTrips.map((trip, index) => ({
+        id: trip.id,
+        position: index + 1,
+        asteroid_id: trip.asteroidId,
+      })),
+    },
+  }
+}
+
 /**
  * The body of `GET /v1/station` and of the command responses. Inventory lines are sorted by
  * resource key in code unit order.
@@ -237,10 +264,16 @@ export function toStationSnapshot(
   context: StationSnapshotContext,
 ): StationSnapshotResponse {
   const miningDocks = miningDocksCapacity(state, context.miningDockRig)
-  const builtTypes = new Set(state.buildings.map((building) => building.buildingType))
-  const levels = stationBuildingLevels(state)
-  const { vip } = context.stationRules
-  const buildSpeed = stationBuildSpeed(state, state.lastSimulatedAt, vip)
+  const vip = isVip(state, state.lastSimulatedAt)
+  const buildSpeed = stationBuildSpeed(state, state.lastSimulatedAt, context.stationRules.vip)
+  // An order that joins the queue starts from the levels that the jobs before it leave.
+  const levels =
+    vip || state.waitingBuilds.length > 0
+      ? plannedBuildingLevels(state)
+      : stationBuildingLevels(state)
+  const takenTypes = new Set(
+    [...state.buildings, ...state.waitingBuilds].map(({ buildingType }) => buildingType),
+  )
   const status = stationStatus(state, context.stationRules)
 
   return {
@@ -268,14 +301,15 @@ export function toStationSnapshot(
             context.miningDockRig,
             state,
             state.lastSimulatedAt,
-            vip,
+            context.stationRules.vip,
           ).moveSpeedUnitsPerMin,
         }
       : null,
     active_mining_operations: [...context.activeMiningOperations],
     buildable_buildings: context.buildableBuildings
-      .filter((building) => !builtTypes.has(building.id))
+      .filter((building) => !takenTypes.has(building.id))
       .map((building) => toBuildableBuilding(building, levels, buildSpeed)),
+    ...toQueues(state, vip, context.stationRules),
     status: toStationStatus(status),
     next_change_at: toContractInstant(context.nextChangeAt),
     tier: toVisualTier(state, context.stationTiers),

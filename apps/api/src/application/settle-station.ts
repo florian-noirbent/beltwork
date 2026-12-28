@@ -4,6 +4,7 @@ import {
   removeUnrunnableFactoryJobs,
   runStartPass,
   simulateStation,
+  waitingTripAsteroidIds,
   type StationJournalEntry,
   type StationRules,
   type StationState,
@@ -14,6 +15,7 @@ import {
   recordStationNetWorth,
   type RecordStationNetWorthDeps,
 } from './leaderboard/station-net-worth.js'
+import type { AsteroidLocks } from './ports/asteroid-locks.js'
 import type { StationJournal } from './ports/station-journal.js'
 import type { StationRepository } from './ports/station-repository.js'
 import type { StationTransactions } from './ports/station-transactions.js'
@@ -57,6 +59,7 @@ export type SettleObservation = {
 export type SettleStationDeps<TTx> = RecordStationNetWorthDeps<TTx> & {
   readonly transactions: StationTransactions<TTx>
   readonly stations: StationRepository<TTx>
+  readonly asteroids: AsteroidLocks<TTx>
   readonly journal: StationJournal<TTx>
   readonly wakeSchedule: StationWakeSchedule<TTx>
   readonly stationRules: StationRules
@@ -74,6 +77,11 @@ export type SettleStationRequest<TTx = never> = {
   readonly command?: StationCommand
   /** A request has a `command` or a `prepareCommand`, not both. */
   readonly prepareCommand?: StationCommandPreparation<TTx>
+  /**
+   * The asteroids whose units the command may move, from the loaded state. The settle locks them
+   * with those of the waiting trips, in one order.
+   */
+  readonly asteroidIds?: (loaded: StationState) => readonly string[]
 }
 
 export type SettledStation = {
@@ -144,7 +152,20 @@ async function runSettleSteps<TTx>(
 
   const runnable = removeUnrunnableFactoryJobs(loaded, deps.stationRules)
   const settleAt = Math.max(loaded.lastSimulatedAt, request.effectiveAt)
-  const simulation = simulateStation(runnable, loaded.lastSimulatedAt, settleAt, deps.stationRules)
+  const asteroidIds = [
+    ...waitingTripAsteroidIds(runnable, settleAt, deps.stationRules),
+    ...(request.asteroidIds?.(runnable) ?? []),
+  ]
+  const asteroids: StationState['asteroids'] =
+    asteroidIds.length === 0
+      ? new Map()
+      : await deps.asteroids.lock(tx, loaded.playerId, asteroidIds)
+  const simulation = simulateStation(
+    { ...runnable, asteroids },
+    loaded.lastSimulatedAt,
+    settleAt,
+    deps.stationRules,
+  )
   const command = request.prepareCommand
     ? await request.prepareCommand(tx, simulation.state)
     : request.command
@@ -156,6 +177,7 @@ async function runSettleSteps<TTx>(
   const wakeAt = nextWakeAt(next, deps.stationRules)
 
   await deps.stations.save(tx, loaded, next)
+  await deps.asteroids.save(tx, next.playerId, asteroids, next.asteroids)
   await deps.journal.append(
     tx,
     next,

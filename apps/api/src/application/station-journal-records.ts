@@ -101,6 +101,7 @@ export function toStationJournalRecord(
       return vipEndedRecord(entry.occurredAt)
     case 'mining_rig_arrived':
     case 'mining_rig_returned':
+    case 'mining_trip_dropped':
       return toMiningJournalRecord(entry, catalog)
     case 'factory_first_cycle_finished':
     case 'factory_batch_finished':

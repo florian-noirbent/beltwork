@@ -89,7 +89,7 @@ describe('EmptySlotPanel', () => {
     const button = screen.getByRole('button', { name: 'Build Fusion Reactor' })
     expect(button).toBeEnabled()
     fireEvent.click(button)
-    expect(onBuildBuilding).toHaveBeenCalledWith(3, 'fusion_reactor')
+    expect(onBuildBuilding).toHaveBeenCalledWith(3, 'fusion_reactor', false)
   })
 
   it('disables an unaffordable building and says how much is missing', () => {
@@ -144,6 +144,52 @@ describe('EmptySlotPanel', () => {
       screen.getByText('Construction queue busy: Storage is under construction.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Build Fusion Reactor' })).toBeDisabled()
+  })
+
+  it('adds a building to the queue of a VIP while a job runs', () => {
+    const context = buildStationPanelContext({
+      buildableBuildings: [reactor],
+      buildings: [
+        buildBuildingRow({
+          status: 'upgrading',
+          upgrade_started_at: '2026-03-12T17:00:00.000Z',
+          upgrade_finish_at: '2026-03-12T17:02:00.000Z',
+        }),
+      ],
+      constructionQueue: { capacity: 2, jobs: [] },
+      inventory: [
+        { resourceKey: 'metals', amount: 500 },
+        { resourceKey: 'conductors', amount: 500 },
+      ],
+    })
+    renderPanel(context)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Fusion Reactor to the queue' }))
+    expect(context.onBuildBuilding).toHaveBeenCalledWith(3, 'fusion_reactor', true)
+  })
+
+  it('shows the waiting construction that reserves the slot, with its cancel', () => {
+    const context = buildStationPanelContext({
+      buildableBuildings: [reactor],
+      constructionQueue: {
+        capacity: 2,
+        jobs: [
+          {
+            id: 'job-1',
+            position: 1,
+            buildingId: 'building-9',
+            buildingType: 'storage',
+            slotIndex: 3,
+            level: 1,
+          },
+        ],
+      },
+    })
+    renderPanel(context)
+
+    expect(screen.queryByRole('list', { name: 'Buildable buildings' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel: Build Storage' }))
+    expect(context.onCancelWaitingBuild).toHaveBeenCalledWith('job-1')
   })
 
   it('shows the error of the last action', () => {

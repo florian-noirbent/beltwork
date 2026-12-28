@@ -77,6 +77,9 @@ const station: StationState = {
   walletCredits: 0,
   transitCredits: 0,
   vipUntil: null,
+  waitingBuilds: [],
+  waitingTrips: [],
+  asteroids: new Map(),
 }
 
 /** `null` when the command succeeded. */

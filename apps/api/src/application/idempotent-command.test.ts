@@ -40,6 +40,9 @@ function emptyStation(): StationState {
     walletCredits: 0,
     transitCredits: 0,
     vipUntil: null,
+    waitingBuilds: [],
+    waitingTrips: [],
+    asteroids: new Map(),
     consumptionRemainders: new Map(),
     conditions: [],
   }
@@ -91,6 +94,10 @@ function inMemoryDeps(store: Store): { deps: IdempotentSettleDeps<FakeTx>; calls
         store.station = next
         return Promise.resolve()
       },
+    },
+    asteroids: {
+      lock: () => Promise.reject(new Error('not used')),
+      save: () => Promise.resolve(),
     },
     journal: {
       append: () => Promise.resolve(),

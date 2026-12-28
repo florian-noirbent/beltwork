@@ -29,10 +29,14 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
     buildableBuildings,
     miningRigCapacity,
     activeMiningOperations,
+    constructionQueue,
+    miningQueue,
     stationStatus,
     buildBuildingInSlot,
     upgradeBuildingById,
     cancelConstructionById,
+    cancelWaitingBuildById,
+    cancelWaitingTripById,
     discardInventoryGoods,
     startProductionInBuilding,
     stopProductionInBuilding,
@@ -59,20 +63,20 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
     }
   }
 
-  async function handleBuildBuilding(slotIndex: number, buildingType: string) {
+  async function handleBuildBuilding(slotIndex: number, buildingType: string, queue: boolean) {
     try {
       setActionError(null)
-      await buildBuildingInSlot(slotIndex, buildingType)
+      await buildBuildingInSlot(slotIndex, buildingType, queue)
       onBuilt?.(slotIndex)
     } catch (error) {
       await reportConstructionFailure('build', error)
     }
   }
 
-  async function handleUpgradeBuilding(buildingId: string) {
+  async function handleUpgradeBuilding(buildingId: string, queue: boolean) {
     try {
       setActionError(null)
-      await upgradeBuildingById(buildingId)
+      await upgradeBuildingById(buildingId, queue)
     } catch (error) {
       await reportConstructionFailure('upgrade', error)
     }
@@ -86,6 +90,15 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
     try {
       setActionError(null)
       await cancelConstructionById(buildingId)
+    } catch (error) {
+      await reportConstructionFailure('cancel', error)
+    }
+  }
+
+  async function handleCancelWaitingBuild(jobId: string) {
+    try {
+      setActionError(null)
+      await cancelWaitingBuildById(jobId)
     } catch (error) {
       await reportConstructionFailure('cancel', error)
     }
@@ -137,6 +150,15 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
     }
   }
 
+  async function handleCancelWaitingTrip(tripId: string) {
+    try {
+      setActionError(null)
+      await cancelWaitingTripById(tripId)
+    } catch {
+      setActionError('Cancel failed. Please try again.')
+    }
+  }
+
   return {
     panelContext: {
       inventory,
@@ -144,12 +166,16 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
       buildableBuildings,
       miningRigCapacity,
       activeMiningOperations,
+      constructionQueue,
+      miningQueue,
       stationStatus,
       isActionPending: isStationActionPending,
       actionError,
       onBuildBuilding: handleBuildBuilding,
       onUpgradeBuilding: handleUpgradeBuilding,
       onCancelConstruction: handleCancelConstruction,
+      onCancelWaitingBuild: handleCancelWaitingBuild,
+      onCancelWaitingTrip: handleCancelWaitingTrip,
       onDiscardGoods: handleDiscardGoods,
       onStartProduction: handleStartProduction,
       onStopProduction: handleStopProduction,

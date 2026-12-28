@@ -253,6 +253,13 @@
       "when": 1798490136382,
       "tag": "0035_shop",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798492719671,
+      "tag": "0036_shop_vip",
+      "breakpoints": true
     }
   ]
 }

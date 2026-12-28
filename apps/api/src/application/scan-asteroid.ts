@@ -46,7 +46,9 @@ export async function scanAsteroid<TTx>(
           if (refusal !== null) {
             throw new AsteroidScanError(refusal.code)
           }
-          allowed = target
+          // A waiting trip that this settle launched has taken units there.
+          const { remainingUnits } = settled.asteroids.get(target.id) ?? target
+          allowed = { ...target, remainingUnits }
           return settled
         }
       },

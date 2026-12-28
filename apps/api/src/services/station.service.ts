@@ -5,13 +5,12 @@ import {
 } from '@beltwork/contracts'
 import { randomUUID } from 'node:crypto'
 import {
-  buildStationBuilding,
-  cancelStationConstruction,
+  cancelRunningConstruction,
+  cancelWaitingConstruction,
   findPointWithFallback,
-  upgradeStationBuilding,
-  type BuildOrder,
+  orderBuild,
+  orderUpgrade,
   type MiningOperation,
-  type StationRules,
   type StationState,
 } from '@beltwork/domain'
 import { and, eq, inArray } from 'drizzle-orm'
@@ -52,11 +51,16 @@ class StationBuildError extends ApiError<
   | 'max_level_reached'
   | 'life_support_level_too_low'
   | 'construction_not_running'
+  | 'vip_required'
+  | 'needed_by_queue'
+  | 'queue_item_not_found'
 > {}
 
 type CreateStationBuildingInput = {
   buildingType: string
   slotIndex: number
+  /** The player asked to queue the job behind the running one. */
+  queue?: boolean
 }
 
 type StationBuildingInput = {
@@ -324,43 +328,16 @@ export function getStationSnapshotForPlayer(
 }
 
 /** A refusal is thrown, and the settle rolls back with it. */
-function buildCommand(order: BuildOrder, rules: StationRules): StationCommand {
+function constructionCommand(
+  order: (
+    state: StationState,
+    at: number,
+  ) =>
+    | { readonly ok: true; readonly state: StationState }
+    | { readonly ok: false; readonly refusal: { readonly code: StationBuildError['code'] } },
+): StationCommand {
   return (state, at) => {
-    const result = buildStationBuilding(state, at, order, rules)
-    if (!result.ok) {
-      throw new StationBuildError(result.refusal.code)
-    }
-    return result.state
-  }
-}
-
-/**
- * With the definitions of every building of the catalog, so a building whose type is no longer
- * `enabled` can still be upgraded.
- */
-function upgradeCommand(services: AppServices, buildingId: string): StationCommand {
-  return (state, at) => {
-    const result = upgradeStationBuilding(
-      state,
-      at,
-      buildingId,
-      services.catalog.buildingsById,
-      services.stationRules,
-    )
-    if (!result.ok) {
-      throw new StationBuildError(result.refusal.code)
-    }
-    return result.state
-  }
-}
-
-/**
- * With the definitions of every building of the catalog, so the job of a building whose type is no
- * longer `enabled` can still be cancelled.
- */
-function cancelCommand(services: AppServices, buildingId: string): StationCommand {
-  return (state, at) => {
-    const result = cancelStationConstruction(state, at, buildingId, services.catalog.buildingsById)
+    const result = order(state, at)
     if (!result.ok) {
       throw new StationBuildError(result.refusal.code)
     }
@@ -390,14 +367,13 @@ export async function createStationBuildingForPlayer(
   const snapshot = await settleAndSnapshot(
     services,
     playerId,
-    buildCommand(
-      {
-        id: randomUUID(),
-        buildingType: input.buildingType,
-        slotIndex: input.slotIndex,
-        definition,
-      },
-      services.stationRules,
+    constructionCommand((state, at) =>
+      orderBuild(
+        state,
+        at,
+        { id: randomUUID(), queue: false, ...input, definition },
+        services.stationRules,
+      ),
     ),
     idempotency,
   )
@@ -410,7 +386,7 @@ export async function createStationBuildingForPlayer(
 export async function upgradeStationBuildingForPlayer(
   services: AppServices,
   playerId: string,
-  input: StationBuildingInput,
+  input: StationBuildingInput & Pick<CreateStationBuildingInput, 'queue'>,
   idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
   if (!uuidLikePattern.test(input.buildingId)) {
@@ -420,7 +396,14 @@ export async function upgradeStationBuildingForPlayer(
   const snapshot = await settleAndSnapshot(
     services,
     playerId,
-    upgradeCommand(services, input.buildingId),
+    constructionCommand((state, at) =>
+      orderUpgrade(
+        state,
+        at,
+        { jobId: randomUUID(), queue: false, ...input },
+        services.stationRules,
+      ),
+    ),
     idempotency,
   )
   if (!snapshot) {
@@ -443,7 +426,28 @@ export async function cancelStationConstructionForPlayer(
   const snapshot = await settleAndSnapshot(
     services,
     playerId,
-    cancelCommand(services, input.buildingId),
+    constructionCommand((state, at) =>
+      cancelRunningConstruction(state, at, input.buildingId, services.stationRules),
+    ),
+    idempotency,
+  )
+  if (!snapshot) {
+    throw new StationBuildError('station_not_found')
+  }
+  return snapshot
+}
+
+/** With a full refund, like the cancel of the running job. */
+export async function cancelWaitingBuildForPlayer(
+  services: AppServices,
+  playerId: string,
+  jobId: string,
+  idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
+): Promise<StationSnapshotResponse> {
+  const snapshot = await settleAndSnapshot(
+    services,
+    playerId,
+    constructionCommand((state) => cancelWaitingConstruction(state, jobId, services.stationRules)),
     idempotency,
   )
   if (!snapshot) {

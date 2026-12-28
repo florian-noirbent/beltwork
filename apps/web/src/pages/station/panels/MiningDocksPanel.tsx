@@ -1,4 +1,5 @@
 import { MiningOperationCard } from '../../../components/mining/MiningOperationCard'
+import { WaitingTripList } from '../../../components/mining/WaitingTripList'
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
 import { EmptyState } from '../../../components/feedback/StateMessages'
@@ -33,6 +34,13 @@ export function MiningDocksPanel({ data, context }: BuildingPanelProps) {
             ))}
           </ul>
         )}
+        <WaitingTripList
+          trips={context.miningQueue.trips}
+          isActionPending={context.isActionPending}
+          onCancel={(tripId) => {
+            void context.onCancelWaitingTrip(tripId)
+          }}
+        />
       </div>
     </BuildingPanelShell>
   )

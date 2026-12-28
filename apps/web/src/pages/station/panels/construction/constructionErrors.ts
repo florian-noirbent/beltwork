@@ -18,6 +18,9 @@ const refusalMessages: Partial<Record<ApiErrorCode, string>> = {
   slot_occupied: 'This slot is no longer empty.',
   building_type_already_exists: 'The station already has this building.',
   construction_not_running: 'The building has no construction or upgrade to cancel any more.',
+  vip_required: 'The queue is no longer open to you: a job can start once the running one ends.',
+  needed_by_queue: 'A waiting job needs this one. Cancel that job first.',
+  queue_item_not_found: 'This job no longer waits: it has started or was cancelled.',
   building_not_found: 'The building no longer exists.',
 }
 

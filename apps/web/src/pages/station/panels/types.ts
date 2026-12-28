@@ -6,6 +6,7 @@ import type {
   FactoryJobRow,
   InventoryRow,
   ProductionOrder,
+  StationSnapshot,
   StationStatusRow,
 } from '../../../types/app'
 import type { StationSlotLayout } from '../slotLayout'
@@ -38,14 +39,20 @@ export type StationPanelContext = {
   missingBuildingType: string | null
   miningRigCapacity: number
   activeMiningOperations: ActiveMiningOperationRow[]
+  constructionQueue: StationSnapshot['constructionQueue']
+  miningQueue: StationSnapshot['miningQueue']
   /** `null` before the first snapshot. */
   stationStatus: StationStatusRow | null
   isActionPending: boolean
   actionError: string | null
-  onBuildBuilding: (slotIndex: number, buildingType: string) => Promise<void>
-  onUpgradeBuilding: (buildingId: string) => Promise<void>
+  /** With `queue`, the job waits behind the running one. */
+  onBuildBuilding: (slotIndex: number, buildingType: string, queue: boolean) => Promise<void>
+  onUpgradeBuilding: (buildingId: string, queue: boolean) => Promise<void>
   /** With a full refund. */
   onCancelConstruction: (buildingId: string) => Promise<void>
+  /** With a full refund. */
+  onCancelWaitingBuild: (jobId: string) => Promise<void>
+  onCancelWaitingTrip: (tripId: string) => Promise<void>
   /** Throws up to `amount` units away, for nothing. */
   onDiscardGoods: (resourceKey: string, amount: number) => Promise<void>
   onStartProduction: (buildingId: string, order: ProductionOrder) => Promise<void>

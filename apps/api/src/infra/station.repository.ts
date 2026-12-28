@@ -7,6 +7,7 @@ import {
   type StationState,
 } from '@beltwork/domain'
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { isDeepStrictEqual } from 'node:util'
 import type { Ledger } from '../application/ports/ledger.js'
 import type { StationRepository } from '../application/ports/station-repository.js'
 import type { Tx } from '../db/client.js'
@@ -34,6 +35,7 @@ import {
   stationConditionsFromRows,
   stationConditionToColumns,
 } from './station-condition-rows.js'
+import { stationQueueColumns, stationQueuesFromRow } from './station-queue-rows.js'
 import { assertSuccessor, creditMovesBetween } from './station-successor.js'
 import { loadActiveTrips, saveTrips } from './station-trade-trips.js'
 
@@ -93,6 +95,8 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
         y: stations.y,
         lastSimulatedAt: stations.lastSimulatedAt,
         vipUntil: stations.vipUntil,
+        waitingBuilds: stations.waitingBuilds,
+        waitingTrips: stations.waitingTrips,
       })
       .from(stations)
       .where(eq(stations.id, stationId))
@@ -130,6 +134,8 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       walletCredits: accounts?.wallet.balance ?? 0,
       transitCredits: accounts?.transit.balance ?? 0,
       vipUntil: stationRow.vipUntil?.getTime() ?? null,
+      ...stationQueuesFromRow(stationRow),
+      asteroids: new Map(),
       consumptionRemainders: new Map(
         inventoryRows
           .filter((row) => row.consumptionRemainder !== 0)
@@ -261,14 +267,20 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     assertSuccessor(loaded, next)
     const creditMoves = creditMovesBetween(loaded, next)
     const writtenAt = new Date(next.lastSimulatedAt)
+    const queues = stationQueueColumns(next)
 
-    if (next.lastSimulatedAt !== loaded.lastSimulatedAt || next.vipUntil !== loaded.vipUntil) {
+    if (
+      next.lastSimulatedAt !== loaded.lastSimulatedAt ||
+      next.vipUntil !== loaded.vipUntil ||
+      !isDeepStrictEqual(queues, stationQueueColumns(loaded))
+    ) {
       await tx
         .update(stations)
         .set({
           lastSimulatedAt: writtenAt,
           vipUntil: next.vipUntil === null ? null : new Date(next.vipUntil),
           updatedAt: writtenAt,
+          ...queues,
         })
         .where(eq(stations.id, next.id))
     }

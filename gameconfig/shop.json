@@ -7,7 +7,9 @@
     "currency": "usd",
     "build_speed_multiplier": 1.2,
     "ship_speed_multiplier": 1.2,
-    "renewal_grace_hours": 6
+    "renewal_grace_hours": 6,
+    "waiting_builds": 2,
+    "waiting_trips_per_rig": 1
   },
   "deals": [
     {

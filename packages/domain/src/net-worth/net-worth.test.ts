@@ -39,6 +39,7 @@ const nothing: NetWorthHoldings = {
   inventory: {},
   freighterCargo: {},
   buildings: [],
+  waitingBuilds: [],
 }
 
 describe('netWorthCalculator', () => {
@@ -138,6 +139,7 @@ describe('netWorthCalculator', () => {
             inventory,
             freighterCargo,
             buildings: [{ buildingType: 'storage', level, status: 'idle' }],
+            waitingBuilds: [],
           })
           const parts = [
             worth.credits,
@@ -173,6 +175,9 @@ describe('net worth across the construction commands', () => {
     position: { x: 0, y: 0 },
     lastSimulatedAt: AT,
     vipUntil: null,
+    waitingBuilds: [],
+    waitingTrips: [],
+    asteroids: new Map(),
     buildings: [],
     inventory: quantityMap([
       ['metals', 1_000],
@@ -237,6 +242,9 @@ describe('stationNetWorthHoldings', () => {
     position: { x: 0, y: 0 },
     lastSimulatedAt: 0,
     vipUntil: null,
+    waitingBuilds: [],
+    waitingTrips: [],
+    asteroids: new Map(),
     buildings: [
       {
         id: 'b-storage',
@@ -273,6 +281,7 @@ describe('stationNetWorthHoldings', () => {
       // are in the inventory, and sale and delivery lines are not goods on a freighter.
       freighterCargo: { water: 400 },
       buildings: [{ buildingType: 'storage', level: 2, status: 'upgrading' }],
+      waitingBuilds: [],
     })
   })
 })

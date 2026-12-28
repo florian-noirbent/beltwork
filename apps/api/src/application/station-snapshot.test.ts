@@ -57,6 +57,9 @@ const station: StationState = {
   walletCredits: 0,
   transitCredits: 0,
   vipUntil: null,
+  waitingBuilds: [],
+  waitingTrips: [],
+  asteroids: new Map(),
   consumptionRemainders: new Map(),
   conditions: [],
 }
@@ -221,10 +224,62 @@ describe('toStationSnapshot', () => {
           ],
         },
       ],
+      construction_queue: { capacity: 0, jobs: [] },
+      mining_queue: { capacity: 0, trips: [] },
       status: expect.any(Object) as unknown,
       next_change_at: '2026-03-11T18:00:30.000Z',
       tier: { tier: 1, name: 'Outpost' },
     })
+  })
+
+  it('gives a VIP the queues, and the orders that come after them', () => {
+    const vip: StationState = {
+      ...station,
+      vipUntil: station.lastSimulatedAt + 1,
+      waitingBuilds: [
+        { id: 'job-1', buildingId: 'b-2', buildingType: 'refinery', slotIndex: 5, level: 3 },
+        { id: 'job-2', buildingId: 'b-9', buildingType: 'storage', slotIndex: 9, level: 1 },
+      ],
+      waitingTrips: [{ id: 'trip-1', asteroidId: 'asteroid-1' }],
+    }
+    const snapshot = toStationSnapshot(vip, context)
+
+    expect(snapshot.construction_queue).toEqual({
+      capacity: 2,
+      jobs: [
+        {
+          id: 'job-1',
+          position: 1,
+          building_id: 'b-2',
+          building_type: 'refinery',
+          slot_index: 5,
+          level: 3,
+        },
+        {
+          id: 'job-2',
+          position: 2,
+          building_id: 'b-9',
+          building_type: 'storage',
+          slot_index: 9,
+          level: 1,
+        },
+      ],
+    })
+    // Docks at level 3 have two rigs.
+    expect(snapshot.mining_queue).toEqual({
+      capacity: 2,
+      trips: [{ id: 'trip-1', position: 1, asteroid_id: 'asteroid-1' }],
+    })
+    // The refinery runs level 2 and waits for level 3.
+    expect(snapshot.buildings.map(({ next_level: next }) => next?.level)).toEqual([4, 4])
+    expect(snapshot.buildable_buildings.map(({ id }) => id)).toEqual(['assembler'])
+    expect(snapshot.buildable_buildings[0]?.unmet_prerequisites).toEqual([
+      { building_type: 'life_support', level: 2, current_level: 0 },
+    ])
+
+    const lapsed = toStationSnapshot({ ...vip, vipUntil: station.lastSimulatedAt }, context)
+    expect(lapsed.construction_queue).toEqual({ ...snapshot.construction_queue, capacity: 0 })
+    expect(lapsed.mining_queue).toEqual({ ...snapshot.mining_queue, capacity: 0 })
   })
 
   it('sends no next change when the station changes only by a command', () => {
@@ -350,6 +405,8 @@ describe('toStationSnapshot', () => {
       'mining_rig',
       'active_mining_operations',
       'buildable_buildings',
+      'construction_queue',
+      'mining_queue',
       'status',
       'next_change_at',
       'tier',

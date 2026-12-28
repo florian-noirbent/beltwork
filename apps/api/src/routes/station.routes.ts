@@ -6,6 +6,7 @@ import { requireSession } from '../http/session.js'
 import { discardGoodsForPlayer } from '../services/inventory.service.js'
 import {
   cancelStationConstructionForPlayer,
+  cancelWaitingBuildForPlayer,
   createStationBuildingForPlayer,
   getStationSnapshotForPlayer,
   upgradeStationBuildingForPlayer,
@@ -35,7 +36,7 @@ export function registerStationRoutes(app: FastifyInstance, services: AppService
     createStationBuildingForPlayer(
       services,
       auth.playerId,
-      { buildingType: body.building_type, slotIndex: body.slot_index },
+      { buildingType: body.building_type, slotIndex: body.slot_index, queue: body.queue },
       idempotency,
     )
 
@@ -46,11 +47,22 @@ export function registerStationRoutes(app: FastifyInstance, services: AppService
     const input = { buildingId: params.buildingId }
     switch (body.action) {
       case 'upgrade':
-        return upgradeStationBuildingForPlayer(services, auth.playerId, input, idempotency)
+        return upgradeStationBuildingForPlayer(
+          services,
+          auth.playerId,
+          { ...input, queue: body.queue },
+          idempotency,
+        )
       case 'cancel':
         return cancelStationConstructionForPlayer(services, auth.playerId, input, idempotency)
     }
   }
+
+  const handleCancelWaitingBuild: ContractRouteHandler<
+    typeof routes.cancelWaitingBuild,
+    ResolvedAuthSession
+  > = (_request, _reply, { auth, params, idempotency }) =>
+    cancelWaitingBuildForPlayer(services, auth.playerId, params.jobId, idempotency)
 
   const handleDiscardGoods: ContractRouteHandler<
     typeof routes.discardGoods,
@@ -67,5 +79,6 @@ export function registerStationRoutes(app: FastifyInstance, services: AppService
   registerContractRoute(app, routes.getStation, handleStation, session)
   registerContractRoute(app, routes.createBuilding, handleCreateBuilding, session)
   registerContractRoute(app, routes.updateBuilding, handleUpdateBuilding, session)
+  registerContractRoute(app, routes.cancelWaitingBuild, handleCancelWaitingBuild, session)
   registerContractRoute(app, routes.discardGoods, handleDiscardGoods, session)
 }

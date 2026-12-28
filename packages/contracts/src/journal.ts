@@ -27,6 +27,7 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.building.upgrade.finalize.v1': { label: 'Upgrade' },
   'station.mining.rig.arrived.v1': { label: 'Mining' },
   'station.mining.rig.returned.v1': { label: 'Return' },
+  'station.mining.trip.dropped.v1': { label: 'Trip dropped' },
   'station.trade.trip.committed.v1': { label: 'Trade launch' },
   'station.trade.trip.arrived.v1': { label: 'Trade arrival' },
   'station.trade.trip.returned.v1': { label: 'Trade return' },

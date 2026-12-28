@@ -21,6 +21,8 @@ import {
 } from '../../test/fixtures/apiResponses'
 import {
   cancelStationConstruction,
+  cancelWaitingBuild,
+  cancelWaitingTrip,
   createStationBuilding,
   discardGoods,
   fetchMapSnapshot,
@@ -89,6 +91,23 @@ describe('station api', () => {
               travel_ms: 240_000,
             }),
           ],
+          construction_queue: {
+            capacity: 2,
+            jobs: [
+              {
+                id: fixtureId(501),
+                position: 1,
+                building_id: fixtureId(202),
+                building_type: 'refinery',
+                slot_index: 5,
+                level: 2,
+              },
+            ],
+          },
+          mining_queue: {
+            capacity: 2,
+            trips: [{ id: fixtureId(502), position: 1, asteroid_id: fixtureId(401) }],
+          },
           next_change_at: '2026-03-12T17:05:00.000Z',
           tier: { tier: 2, name: 'Settlement' },
         }),
@@ -162,6 +181,23 @@ describe('station api', () => {
       miningRigCapacity: 2,
       docksMiningRateUnitsPerMin: 65.4,
       miningRig: { cargoUnits: 500, moveSpeedUnitsPerMin: 250 },
+      constructionQueue: {
+        capacity: 2,
+        jobs: [
+          {
+            id: fixtureId(501),
+            position: 1,
+            buildingId: fixtureId(202),
+            buildingType: 'refinery',
+            slotIndex: 5,
+            level: 2,
+          },
+        ],
+      },
+      miningQueue: {
+        capacity: 2,
+        trips: [{ id: fixtureId(502), position: 1, asteroidId: fixtureId(401) }],
+      },
       activeMiningOperations: [
         {
           id: fixtureId(301),
@@ -296,11 +332,13 @@ describe('station api', () => {
         routeResponse(apiRoutes.station.getStation, 200, buildStationSnapshotResponse()),
       )
 
-    await createStationBuilding('life_support', 3)
-    await upgradeStationBuilding(fixtureId(201))
+    await createStationBuilding('life_support', 3, true)
+    await upgradeStationBuilding(fixtureId(201), false)
     await cancelStationConstruction(fixtureId(201))
+    await cancelWaitingBuild(fixtureId(501))
     await discardGoods('metals', 40)
-    await startMiningOperation(fixtureId(401))
+    await startMiningOperation(fixtureId(401), true)
+    await cancelWaitingTrip(fixtureId(502))
     await recallMiningOperation(fixtureId(301))
     await startProduction(fixtureId(202), {
       blueprintId: 'refine_metal_plates',
@@ -319,12 +357,12 @@ describe('station api', () => {
       [
         'POST',
         'http://localhost:3000/v1/station/buildings',
-        '{"building_type":"life_support","slot_index":3}',
+        '{"building_type":"life_support","slot_index":3,"queue":true}',
       ],
       [
         'PATCH',
         `http://localhost:3000/v1/station/buildings/${fixtureId(201)}`,
-        '{"action":"upgrade"}',
+        '{"action":"upgrade","queue":false}',
       ],
       [
         'PATCH',
@@ -332,11 +370,21 @@ describe('station api', () => {
         '{"action":"cancel"}',
       ],
       [
+        'DELETE',
+        `http://localhost:3000/v1/station/construction-queue/${fixtureId(501)}`,
+        undefined,
+      ],
+      [
         'POST',
         'http://localhost:3000/v1/station/inventory/discard',
         '{"resource_key":"metals","amount":40}',
       ],
-      ['POST', 'http://localhost:3000/v1/mining/operations', `{"asteroid_id":"${fixtureId(401)}"}`],
+      [
+        'POST',
+        'http://localhost:3000/v1/mining/operations',
+        `{"asteroid_id":"${fixtureId(401)}","queue":true}`,
+      ],
+      ['DELETE', `http://localhost:3000/v1/mining/queue/${fixtureId(502)}`, undefined],
       [
         'PATCH',
         `http://localhost:3000/v1/mining/operations/${fixtureId(301)}`,

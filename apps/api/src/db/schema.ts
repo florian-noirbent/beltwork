@@ -175,6 +175,24 @@ export const stations = pgTable(
      * station lock, and a settle only reads it.
      */
     vipUntil: timestamp('vip_until', { withTimezone: true }),
+    /** The constructions and upgrades that wait, in the order they start. They are paid for. */
+    waitingBuilds: jsonb('waiting_builds')
+      .$type<
+        {
+          id: string
+          building_id: string
+          building_type: string
+          slot_index: number
+          level: number
+        }[]
+      >()
+      .default([])
+      .notNull(),
+    /** The mining trips that wait for a rig, in the order they start. */
+    waitingTrips: jsonb('waiting_trips')
+      .$type<{ id: string; asteroid_id: string }[]>()
+      .default([])
+      .notNull(),
     spawnedAt: timestamp('spawned_at', { withTimezone: true }).defaultNow().notNull(),
     lastSimulatedAt: timestamp('last_simulated_at', { withTimezone: true }).defaultNow().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

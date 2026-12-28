@@ -1,14 +1,9 @@
-import type { StationState } from '@beltwork/domain'
+import { miningDocksCapacity, type StationState } from '@beltwork/domain'
 import { parseGameCatalog, type RawGameConfig } from '@beltwork/game-config'
 import { defaultGameConfigDir, readGameConfigFiles } from '@beltwork/game-config/loader'
 import { describe, expect, it } from 'vitest'
 import { testGameCatalog } from '../test/testGameConfig.js'
-import {
-  asteroidYieldMultiplierForTemplate,
-  MINING_DOCKS_BUILDING_ID,
-  miningDockRigConfig,
-  miningDocksCapacity,
-} from './mining-config.service.js'
+import { MINING_DOCKS_BUILDING_ID, miningDockRigConfig } from './mining-config.service.js'
 
 type MutableBuildings = {
   buildings: Array<{ id: string; level_scaling: Array<Record<string, unknown>> }>
@@ -43,6 +38,7 @@ describe('miningDockRigConfig', () => {
     }
 
     expect(miningDockRigConfig(testGameCatalog)).toEqual({
+      buildingType: MINING_DOCKS_BUILDING_ID,
       moveSpeedUnitsPerMin: docks.operational_rules.rig.move_speed_units_per_min,
       miningSpeedUnitsPerMin: docks.operational_rules.rig.mining_speed_units_per_min,
       rigSlotScaling: slotScaling,
@@ -172,6 +168,9 @@ describe('miningDocksCapacity', () => {
     walletCredits: 0,
     transitCredits: 0,
     vipUntil: null,
+    waitingBuilds: [],
+    waitingTrips: [],
+    asteroids: new Map(),
     consumptionRemainders: new Map(),
     conditions: [],
     miningOperations: [],
@@ -201,12 +200,5 @@ describe('miningDocksCapacity', () => {
     expect(
       miningDocksCapacity(station([docks(0, { startedAt: 0, finishAt: 1 })]), rigConfig),
     ).toBeNull()
-  })
-})
-
-describe('asteroidYieldMultiplierForTemplate', () => {
-  it('returns the template yield multiplier, or null for an unknown template', () => {
-    expect(asteroidYieldMultiplierForTemplate(testGameCatalog, 'metal_rich')).toBe(1.15)
-    expect(asteroidYieldMultiplierForTemplate(testGameCatalog, 'unknown')).toBeNull()
   })
 })

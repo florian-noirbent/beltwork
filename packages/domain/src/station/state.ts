@@ -1,5 +1,6 @@
 import type { BuildingLevels } from '../construction/prerequisites.js'
 import type { BuildingStatus } from '../construction/queue.js'
+import type { WaitingBuild } from '../construction/waiting-build.js'
 import { DomainError } from '../errors.js'
 import type { Point } from '../geometry/point.js'
 import {
@@ -15,6 +16,7 @@ import {
   isMiningOperationActive,
   type MiningOperation,
 } from '../mining/operation.js'
+import type { LockedAsteroid, WaitingTrip } from '../mining/waiting-trip.js'
 import { isQuantity, MILLIONTHS_PER_UNIT, type Quantity } from '../quantity.js'
 import { assertStationConditionRecords, type StationConditionRecords } from './conditions.js'
 import { assertFactoryJob, type FactoryJob } from './factory.js'
@@ -61,6 +63,8 @@ export interface StationState {
   readonly lastSimulatedAt: number
   /** In ascending slot order. */
   readonly buildings: readonly StationBuildingState[]
+  /** In queue order. The first one starts at the instant the running job ends. */
+  readonly waitingBuilds: readonly WaitingBuild[]
   readonly inventory: StationInventory
   /**
    * The trips that were not completed at the load, in any order. One that the simulation completes
@@ -77,10 +81,16 @@ export interface StationState {
   readonly consumptionRemainders: ConsumptionRemainders
   /**
    * In ascending order of launch, then of id. An operation that completes stays here with its
-   * `completedAt` until the save. The asteroid rows are not part of the aggregate: only the launch
-   * and the recall change them (ADR-0010).
+   * `completedAt` until the save.
    */
   readonly miningOperations: readonly MiningOperation[]
+  /** In queue order. The first one starts at the instant a rig is free. */
+  readonly waitingTrips: readonly WaitingTrip[]
+  /**
+   * The asteroids that this settle holds locked, since a launch or a recall may move their units
+   * (ADR-0010), by id. `null` for one that no longer exists. Empty in a loaded state.
+   */
+  readonly asteroids: ReadonlyMap<string, LockedAsteroid | null>
   /**
    * The records of the conditions that the journal watches (`conditions.ts`), in ascending key
    * order.
@@ -124,6 +134,11 @@ function compareMiningOperations(left: MiningOperation, right: MiningOperation):
     return left.startedAt - right.startedAt
   }
   return left.id < right.id ? -1 : left.id > right.id ? 1 : 0
+}
+
+/** One job at a time (ADR-0005). */
+export function isConstructionRunning(state: StationState): boolean {
+  return state.buildings.some((building) => building.upgrade !== null)
 }
 
 export function stationBuildingStatus(building: StationBuildingState): BuildingStatus {
@@ -194,6 +209,23 @@ function assertBuilding(building: StationBuildingState): void {
   }
   if (building.job !== null) {
     assertFactoryJob(building, building.job)
+  }
+}
+
+function assertWaitingBuilds(state: StationState): void {
+  if (state.waitingBuilds.length > 0 && !isConstructionRunning(state)) {
+    throw invalidState('a construction waits although no job is running')
+  }
+  const newBuildings = state.waitingBuilds.filter((job) => job.level === 1)
+  for (const job of newBuildings) {
+    const reserved = [...state.buildings, ...newBuildings.filter((other) => other !== job)]
+    if (
+      reserved.some(
+        (other) => other.slotIndex === job.slotIndex || other.buildingType === job.buildingType,
+      )
+    ) {
+      throw invalidState(`the waiting construction ${job.id} has a slot or a type that is taken`)
+    }
   }
 }
 
@@ -335,6 +367,8 @@ export function assertStationState(state: StationState): void {
     ids.add(building.id)
     types.add(building.buildingType)
   }
+
+  assertWaitingBuilds(state)
 
   for (const [resourceKey, amount] of state.inventory) {
     if (!isQuantity(amount)) {

@@ -13,6 +13,17 @@ const ARRIVAL_JOURNAL: Readonly<
   },
 }
 
+const DROPPED_TRIP_CAUSES: Readonly<
+  Record<Extract<MiningJournalEntry, { kind: 'mining_trip_dropped' }>['reason'], string>
+> = {
+  asteroid_exhausted: 'the asteroid has no units left',
+  asteroid_not_found: 'the asteroid no longer exists',
+  scan_required: 'the asteroid is not scanned',
+  storage_full: 'the storage is over its capacity',
+  insufficient_power: 'the station lacks the power to launch a rig',
+  no_available_mining_rig: 'no rig is free',
+}
+
 function returnDescription(returnReason: MiningReturnReason | null, resources: string): string {
   switch (returnReason) {
     case 'asteroid_depleted':
@@ -58,6 +69,14 @@ export function toMiningJournalRecord(
             amount,
           })),
         },
+      }
+    case 'mining_trip_dropped':
+      return {
+        eventType: 'station.mining.trip.dropped.v1',
+        importance: 'warning',
+        description: `A queued mining trip was dropped: ${DROPPED_TRIP_CAUSES[entry.reason]}.`,
+        occurredAt: entry.occurredAt,
+        metadata: { asteroid_id: entry.asteroidId, reason: entry.reason },
       }
   }
 }

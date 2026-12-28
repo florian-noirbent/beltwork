@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import {
   cancelStationConstruction,
+  cancelWaitingBuild,
+  cancelWaitingTrip,
   createStationBuilding,
   discardGoods,
   recallMiningOperation,
@@ -31,16 +33,20 @@ export function useStationCommands(onSnapshot: (snapshot: StationSnapshot) => vo
     }
 
     return {
-      buildBuildingInSlot: (slotIndex: number, buildingType: string) =>
-        run(createStationBuilding(buildingType, slotIndex)),
-      upgradeBuildingById: (buildingId: string) => run(upgradeStationBuilding(buildingId)),
+      buildBuildingInSlot: (slotIndex: number, buildingType: string, queue: boolean) =>
+        run(createStationBuilding(buildingType, slotIndex, queue)),
+      upgradeBuildingById: (buildingId: string, queue: boolean) =>
+        run(upgradeStationBuilding(buildingId, queue)),
       cancelConstructionById: (buildingId: string) => run(cancelStationConstruction(buildingId)),
+      cancelWaitingBuildById: (jobId: string) => run(cancelWaitingBuild(jobId)),
       discardInventoryGoods: (resourceKey: string, amount: number) =>
         run(discardGoods(resourceKey, amount)),
       startProductionInBuilding: (buildingId: string, order: ProductionOrder) =>
         run(startProduction(buildingId, order)),
       stopProductionInBuilding: (buildingId: string) => run(stopProduction(buildingId)),
-      deployMiningRigToAsteroid: (asteroidId: string) => run(startMiningOperation(asteroidId)),
+      deployMiningRigToAsteroid: (asteroidId: string, queue: boolean) =>
+        run(startMiningOperation(asteroidId, queue)),
+      cancelWaitingTripById: (tripId: string) => run(cancelWaitingTrip(tripId)),
       recallMiningOperationById: (operationId: string) => run(recallMiningOperation(operationId)),
     }
   }, [onSnapshot])

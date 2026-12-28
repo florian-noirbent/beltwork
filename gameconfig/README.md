@@ -971,9 +971,14 @@ The `id` of each is also the lookup key of its price in Stripe, whose amount and
 - `renewal_grace_hours`: how long VIP goes on after the end of a paid month while the subscription is
   due to renew. Stripe charges a renewal about an hour after the month ends; without this time, VIP
   would stop during that hour.
+- `waiting_builds`: the constructions and upgrades that a VIP may have waiting behind the running
+  one. `0` turns the queue off.
+- `waiting_trips_per_rig`: the mining trips that a VIP may have waiting for each rig of the mining
+  docks. `0` turns the queue off.
 
 A job or a trip keeps the speed it started with, whether VIP starts or ends meanwhile. Both
-multipliers are at least 1: VIP never slows a station down.
+multipliers are at least 1: VIP never slows a station down. Lowering a queue
+keeps what already waits.
 
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 

@@ -1,36 +1,24 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
 import {
-  depletesAsteroid,
-  isLaunchUnderpowered,
+  cancelWaitingTrip,
   isMiningOperationActive,
-  isStationOverCapacity,
-  launchedCraft,
-  launchMiningOperation,
-  miningRecallRefusal,
+  moveAsteroidUnits,
+  orderMiningTrip,
   recallMiningOperation,
   replaceMiningOperation,
-  stationRigsAway,
-  withMiningOperation,
-  type MiningTransition,
+  type StationState,
 } from '@beltwork/domain'
 import { randomUUID } from 'node:crypto'
 import {
   settleStationOfPlayerIdempotently,
   type IdempotentRequest,
 } from '../application/idempotent-command.js'
-import type { StationCommandPreparation } from '../application/settle-station.js'
+import type { SettleStationRequest } from '../application/settle-station.js'
 import type { Tx } from '../db/client.js'
 import { ApiError } from '../errors/api-error.js'
-import {
-  loadMiningAsteroid,
-  loadScannedRemainingUnits,
-  saveAsteroidUnitsChange,
-} from '../infra/mining-operations.js'
-import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
-import { asteroidYieldMultiplierForTemplate, miningDocksCapacity } from './mining-config.service.js'
+import type { AppServices } from '../types/api.js'
 import { readStationSnapshot } from './station.service.js'
 import { idempotentSettleDeps } from './station-settlement.js'
-import type { AppServices } from '../types/api.js'
 
 /** Within this time after its launch, a recalled rig is home at once with nothing mined. */
 export const IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS = 10_000
@@ -43,139 +31,94 @@ class MiningOperationError extends ApiError<
   | 'operation_not_found'
   | 'operation_not_recallable'
   | 'no_available_mining_rig'
+  | 'vip_required'
+  | 'queue_item_not_found'
   | 'storage_full'
   | 'insufficient_power'
 > {}
 
 type StartMiningOperationInput = {
   asteroidId: string
+  /** The player asked to queue the trip when no rig is free. */
+  queue?: boolean
 }
 
 type RecallMiningOperationInput = {
   operationId: string
 }
 
-/**
- * A mining command in the settle sequence. `decided` gives the transition that the command chose,
- * whose asteroid change the caller writes after the settle, since the settle returns only the
- * station.
- */
-type MiningCommand = {
-  readonly prepareCommand: StationCommandPreparation<Tx>
-  readonly decided: () => MiningTransition
-}
+/** A command, and the asteroids whose units it may move. */
+type MiningCommand = Required<Pick<SettleStationRequest<Tx>, 'command' | 'asteroidIds'>>
 
-function decisionHolder(): {
-  readonly decide: (transition: MiningTransition) => void
-  readonly decided: () => MiningTransition
-} {
-  let held: MiningTransition | null = null
+function launchCommand(
+  services: AppServices,
+  { asteroidId, queue = false }: StartMiningOperationInput,
+): MiningCommand {
   return {
-    decide: (transition) => {
-      held = transition
-    },
-    decided: () => {
-      if (held === null) {
-        throw new Error('the mining command has not run')
+    asteroidIds: () => [asteroidId],
+    command: (station, at) => {
+      const order = { id: randomUUID(), asteroidId, queue }
+      const result = orderMiningTrip(station, at, order, services.stationRules)
+      if (!result.ok) {
+        throw new MiningOperationError(result.refusal.code)
       }
-      return held
+      return result.state
     },
   }
 }
 
-/** Its preparation locks the asteroid after the station (ADR-0003, section 5). */
-function launchCommand(services: AppServices, asteroidId: string): MiningCommand {
-  const decision = decisionHolder()
-  return {
-    decided: decision.decided,
-    prepareCommand: async (tx, settled) => {
-      const asteroidRow = await loadMiningAsteroid(tx, asteroidId, { lock: true })
-      const scannedUnits = asteroidRow
-        ? await loadScannedRemainingUnits(tx, settled.playerId, asteroidRow.id)
-        : null
-      const asteroid = asteroidRow && {
-        ...asteroidRow,
-        yieldMultiplier: asteroidYieldMultiplierForTemplate(
-          services.catalog,
-          asteroidRow.templateId,
-        ),
-      }
-      return (station, at) => {
-        const docks = miningDocksCapacity(station, services.miningDockRig)
-        const launch = launchMiningOperation({
-          id: randomUUID(),
-          at,
-          // Without docks the launch is refused for want of a rig slot, and reads neither the cargo
-          // nor the rate.
-          rig: launchedCraft(
-            { ...services.miningDockRig, cargoUnits: docks?.cargoUnits ?? 0 },
-            station,
-            at,
-            services.stationRules.vip,
-          ),
-          rigSlots: docks?.rigSlots ?? 0,
-          docksRateMultiplier: docks?.rateMultiplier ?? 1,
-          activeOperations: stationRigsAway(station),
-          stationPosition: station.position,
-          asteroid,
-          estimatedAsteroidRemainingUnits: scannedUnits,
-          stationOverCapacity: isStationOverCapacity(station, services.stationRules),
-          launchUnderpowered: isLaunchUnderpowered(station, services.stationRules),
-        })
-        if (!launch.ok) {
-          throw new MiningOperationError(launch.refusal.code)
-        }
-        decision.decide(launch.transition)
-        return withMiningOperation(station, launch.transition.operation)
-      }
-    },
-  }
-}
-
+/** A rig that is home at once takes a waiting trip, so the recall also locks their asteroids. */
 function recallCommand(operationId: string): MiningCommand {
-  const decision = decisionHolder()
+  const find = (station: StationState) =>
+    station.miningOperations.find(
+      (operation) => operation.id === operationId && isMiningOperationActive(operation),
+    )
   return {
-    decided: decision.decided,
-    prepareCommand: async (tx, settled) => {
-      const operation = settled.miningOperations.find(
-        (candidate) => candidate.id === operationId && isMiningOperationActive(candidate),
-      )
-      const asteroidRow =
-        operation && miningRecallRefusal(operation) === null
-          ? await loadMiningAsteroid(tx, operation.asteroidId, { lock: true })
-          : null
-
-      return (station, at) => {
-        if (!operation) {
-          throw new MiningOperationError('operation_not_found')
-        }
-        const refusal = miningRecallRefusal(operation)
-        if (refusal) {
-          throw new MiningOperationError(refusal.code)
-        }
-        if (!asteroidRow) {
-          throw new MiningOperationError('asteroid_not_found')
-        }
-        const recall = recallMiningOperation(operation, {
-          at,
-          asteroidRemainingUnits: asteroidRow.remainingUnits,
-          instantRecallWindowMs: IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS,
-        })
-        if (!recall.ok) {
-          throw new MiningOperationError(recall.refusal.code)
-        }
-        decision.decide(recall.transition)
-        return replaceMiningOperation(station, recall.transition.operation)
+    asteroidIds: (station) => {
+      const operation = find(station)
+      return operation === undefined
+        ? []
+        : [operation, ...station.waitingTrips].map((trip) => trip.asteroidId)
+    },
+    command: (station, at) => {
+      const operation = find(station)
+      if (!operation) {
+        throw new MiningOperationError('operation_not_found')
       }
+      const asteroid = station.asteroids.get(operation.asteroidId)
+      const recall = recallMiningOperation(operation, {
+        at,
+        asteroidRemainingUnits: asteroid?.remainingUnits ?? 0,
+        instantRecallWindowMs: IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS,
+      })
+      if (!recall.ok) {
+        throw new MiningOperationError(recall.refusal.code)
+      }
+      if (!asteroid) {
+        throw new MiningOperationError('asteroid_not_found')
+      }
+      return moveAsteroidUnits(
+        replaceMiningOperation(station, recall.transition.operation),
+        recall.transition,
+        at,
+      )
     },
   }
 }
 
-/**
- * Settles the station, runs the command, writes the asteroid and the player's scan, and reads the
- * snapshot in one transaction. A launch that took the asteroid's last units also asks for a belt
- * top-up.
- */
+function cancelTripCommand(tripId: string): MiningCommand {
+  return {
+    asteroidIds: () => [],
+    command: (station) => {
+      const without = cancelWaitingTrip(station, tripId)
+      if (without === null) {
+        throw new MiningOperationError('queue_item_not_found')
+      }
+      return without
+    },
+  }
+}
+
 async function runMiningCommand(
   services: AppServices,
   playerId: string,
@@ -188,31 +131,10 @@ async function runMiningCommand(
       playerId,
       effectiveAt: services.clock.now().getTime(),
       trigger: 'command',
-      prepareCommand: command.prepareCommand,
+      ...command,
       idempotency,
     },
-    async (tx, settled) => {
-      const station = settled.state
-      const { operation, asteroidChange } = command.decided()
-      if (asteroidChange !== null) {
-        const at = new Date(station.lastSimulatedAt)
-        await saveAsteroidUnitsChange(
-          tx,
-          station.playerId,
-          operation.asteroidId,
-          asteroidChange,
-          at,
-        )
-        if (depletesAsteroid(asteroidChange)) {
-          await requestAsteroidBeltTopUp(tx, {
-            trigger: 'depletion',
-            asteroidId: operation.asteroidId,
-            at,
-          })
-        }
-      }
-      return readStationSnapshot(services, tx, settled)
-    },
+    (tx, settled) => readStationSnapshot(services, tx, settled),
   )
 
   if (!snapshot) {
@@ -223,7 +145,8 @@ async function runMiningCommand(
 
 /**
  * The launch reserves its haul on the asteroid (ADR-0010). Two stations that launch at one asteroid
- * queue on its lock, so the second reserves from what the first left.
+ * queue on its lock, so the second reserves from what the first left. The trip of a VIP whose rigs
+ * are all out waits instead.
  */
 export function startMiningOperationForPlayer(
   services: AppServices,
@@ -231,12 +154,7 @@ export function startMiningOperationForPlayer(
   input: StartMiningOperationInput,
   idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
-  return runMiningCommand(
-    services,
-    playerId,
-    launchCommand(services, input.asteroidId),
-    idempotency,
-  )
+  return runMiningCommand(services, playerId, launchCommand(services, input), idempotency)
 }
 
 /**
@@ -250,4 +168,14 @@ export function recallMiningOperationForPlayer(
   idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
 ): Promise<StationSnapshotResponse> {
   return runMiningCommand(services, playerId, recallCommand(input.operationId), idempotency)
+}
+
+/** Takes a trip that has not started out of the queue. It reserved nothing. */
+export function cancelWaitingTripForPlayer(
+  services: AppServices,
+  playerId: string,
+  tripId: string,
+  idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
+): Promise<StationSnapshotResponse> {
+  return runMiningCommand(services, playerId, cancelTripCommand(tripId), idempotency)
 }

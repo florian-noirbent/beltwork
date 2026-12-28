@@ -4,6 +4,7 @@ import { databaseUrl, db, pool, type Database } from './db/client.js'
 import { createDatabaseReadinessCheck } from './db/readiness.js'
 import type { Env } from './env-schema.js'
 import { LiveUpdateStreams } from './http/live-update-streams.js'
+import { DrizzleAsteroidLocks } from './infra/asteroid-locks.js'
 import { createChatModerator } from './infra/chat-moderator.js'
 import { DrizzleIdempotencyKeys } from './infra/idempotency-keys.js'
 import { PgLiveUpdateListener, pgNotificationConnection } from './infra/live-update-listener.js'
@@ -26,6 +27,7 @@ export function createStationPorts(
   AppServices,
   | 'stationTransactions'
   | 'stationRepository'
+  | 'asteroidLocks'
   | 'stationJournal'
   | 'stationWakeSchedule'
   | 'ledger'
@@ -35,6 +37,7 @@ export function createStationPorts(
   return {
     stationTransactions: new DrizzleStationTransactions(database),
     stationRepository: new DrizzleStationRepository(ledger),
+    asteroidLocks: new DrizzleAsteroidLocks(),
     stationJournal: new DrizzleStationJournal(),
     stationWakeSchedule: new DrizzleStationWakeSchedule(),
     ledger,

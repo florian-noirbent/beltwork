@@ -1,9 +1,5 @@
 import { constructionBlockers, type ConstructionBlocker } from '../../construction/blockers.js'
-import {
-  constructionCost,
-  constructionDurationMs,
-  type ResourceQuantities,
-} from '../../construction/level-cost.js'
+import { constructionCost, type ResourceQuantities } from '../../construction/level-cost.js'
 import { DomainError } from '../../errors.js'
 import { factoryLevelGate } from '../life-support.js'
 import type { StationRules } from '../rules.js'
@@ -13,15 +9,15 @@ import {
   type StationBuildingState,
   type StationState,
 } from '../state.js'
-import { stationBuildSpeed } from '../vip-speed.js'
 import type { BuildingConstruction } from './build.js'
 import { debitCost, resourceShortfall } from './cost.js'
+import { startConstruction } from './start-construction.js'
 
 /**
  * Prerequisites are checked for every level, so a built building fails them only when the config
  * raised them later.
  */
-type UpgradeRefusal =
+export type UpgradeRefusal =
   | { readonly code: 'building_not_found' }
   | { readonly code: 'building_under_construction' }
   | { readonly code: 'building_already_upgrading' }
@@ -89,25 +85,17 @@ export function upgradeStationBuilding(
     return { ok: false, refusal: { code: 'insufficient_resources', missing } }
   }
 
-  const upgraded: StationBuildingState = {
-    ...building,
-    upgrade: {
-      startedAt: at,
-      finishAt:
-        at + constructionDurationMs(definition, level, stationBuildSpeed(state, at, rules.vip)),
-    },
-  }
+  const { buildingType, slotIndex } = building
   return {
     ok: true,
-    building: upgraded,
     level,
     cost,
-    state: {
-      ...state,
-      buildings: state.buildings.map((existing) =>
-        existing.id === buildingId ? upgraded : existing,
-      ),
-      inventory: debitCost(state.inventory, cost),
-    },
+    ...startConstruction(
+      { ...state, inventory: debitCost(state.inventory, cost) },
+      at,
+      { buildingId, buildingType, slotIndex, level },
+      definition,
+      rules,
+    ),
   }
 }

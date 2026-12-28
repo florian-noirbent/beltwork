@@ -37,6 +37,7 @@ export {
   assertStationState,
   findBuiltStationBuilding,
   findStationBuilding,
+  isConstructionRunning,
   isTradeTripActive,
   replaceMiningOperation,
   stationBuildingLevels,
@@ -74,6 +75,27 @@ export {
   storageUseCm3,
   type StorageRules,
 } from './station/storage.js'
+export type { WaitingBuild } from './construction/waiting-build.js'
+export type { LockedAsteroid, WaitingTrip } from './mining/waiting-trip.js'
+export { plannedBuildingLevels } from './station/construction-queue.js'
+export {
+  cancelRunningConstruction,
+  cancelWaitingConstruction,
+  orderBuild,
+  orderUpgrade,
+} from './station/commands/order-construction.js'
+export {
+  cancelWaitingTrip,
+  moveAsteroidUnits,
+  orderMiningTrip,
+  waitingTripLimit,
+} from './station/commands/mining-trip.js'
+export { waitingTripAsteroidIds } from './station/terms/waiting-trips.js'
+export {
+  miningDocksCapacity,
+  type MiningDocksCapacity,
+  type MiningDocksRules,
+} from './mining/docks.js'
 export {
   buildStationBuilding,
   type BuildOrder,
@@ -158,9 +180,7 @@ export {
   type MiningRig,
 } from './mining/operation.js'
 export {
-  depletesAsteroid,
   launchMiningOperation,
-  miningRecallRefusal,
   recallMiningOperation,
   type AsteroidUnitsChange,
   type MiningLaunchRefusal,
