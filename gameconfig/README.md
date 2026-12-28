@@ -956,6 +956,15 @@ part of every chat prompt of the bot. A change applies to bots created later.
 `profiles[]` are the kinds of bots, drawn for a new bot in proportion to `weight`. The schema
 (`packages/game-config/src/schemas/bots.ts`) describes every field.
 
+### `shop.json`: the queues of a VIP
+
+- `vip.waiting_builds`: the constructions and upgrades that a VIP may have waiting behind the running
+  one. `0` turns the queue off.
+- `vip.waiting_trips_per_rig`: the mining trips that a VIP may have waiting for each rig of the mining
+  docks. `0` turns the queue off.
+
+Lowering either keeps what already waits.
+
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 
 - `game_assets[]` / `page_assets[]`: `id`, `output_path` (repository-relative `.png`), `size`

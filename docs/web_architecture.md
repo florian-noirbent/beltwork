@@ -1424,7 +1424,8 @@ when it refuses the level (`lifeSupportGateLevel`).
   name, its duration and its cost. A click anywhere on the item builds it. A building whose
   prerequisites are not met names them instead of its cost and comes last in the list
   (`sortBuildableBuildings`). A busy construction queue blocks them all, so it shows once above the
-  list. When a link opened the slot for a building that the station does not have, the panel says so,
+  list; for a VIP with room in the queue, a line says there that the pick is added to it. A slot that
+  a waiting construction reserves shows the queue instead of the list. When a link opened the slot for a building that the station does not have, the panel says so,
   with the factories' speed for the radiators, and lists that building first.
 - `BuildingPanelShell` ends every building panel with `BuildingConstructionSection`. While the
   building is constructing or upgrading, it shows `ConstructionProgress`: the level being reached,
@@ -1440,6 +1441,11 @@ when it refuses the level (`lifeSupportGateLevel`).
   (`LevelEffectList`, such as `Power generation (with water): 120 kW -> 153.6 kW`), its duration, its
   cost and its blockers, on a card that is a button as a whole. Unmet prerequisites and the life
   support gate show instead of the cost.
+- `WaitingBuildList` lists the jobs that wait, each with its cancel. `EmptySlotPanel` and every
+  building panel show it while a job waits. For a VIP, a building that is upgrading also shows its
+  next level, whose button adds the upgrade to the queue. `WaitingTripList`
+  (`components/mining/`) does the same for the mining trips, in the mining docks panel and in
+  `AsteroidPanel`, whose launch button reads `Add trip to queue` while every rig is out.
 - `CostList` is the shared cost component: each resource of a cost with its catalog name and icon,
   the units the station holds and the units it takes, and the units missing on a line the station
   cannot pay.
@@ -1447,7 +1453,8 @@ when it refuses the level (`lifeSupportGateLevel`).
   one level in the order the API checks them: unmet prerequisites, the life support gate of a
   factory's next level (`Life support allows factories up to level 2: upgrade Life Support
 first.`), a busy construction queue (a building that is constructing or upgrading, since the API
-  runs one job at a time, decision D4), and missing resources. A build or upgrade button is enabled only when there is none and no
+  runs one job at a time, decision D4) or, for a VIP, a full one, and missing resources. Its
+  `joinsQueue` tells that the order would wait, which the web app sends as `queue: true`. A build or upgrade button is enabled only when there is none and no
   station action is pending. The queue and the affordability are read from the last snapshot,
   which can be behind the server (the reactor burns water between snapshots), so the API may
   still refuse an order the panel allows.
@@ -1455,7 +1462,8 @@ first.`), a busy construction queue (a building that is constructing or upgradin
   cancel commands (`insufficient_resources`, `prerequisite_not_met`,
   `life_support_level_too_low`, `construction_queue_full`,
   `max_level_reached`, `building_under_construction`, `building_already_upgrading`,
-  `slot_occupied`, `building_type_already_exists`, `construction_not_running`, and the
+  `slot_occupied`, `building_type_already_exists`, `construction_not_running`, `vip_required`, `needed_by_queue`,
+  `queue_item_not_found`, and the
   `404 building_not_found` of a building that no longer exists, such as a construction cancelled
   in another tab) and a generic sentence for each command for any other failure. The panels show
   the message of the last failed action.

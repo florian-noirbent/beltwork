@@ -766,16 +766,18 @@ Key constraints:
 - One station per player: unique `(player_id)`
 - Coordinate index: `(x, y)`
 
-| Column              | Type          | Description            |
-| ------------------- | ------------- | ---------------------- |
-| `id`                | `uuid`        | Station id.            |
-| `player_id`         | `uuid`        | Owner player id.       |
-| `x`                 | `integer`     | World X coordinate.    |
-| `y`                 | `integer`     | World Y coordinate.    |
-| `spawned_at`        | `timestamptz` | Spawn timestamp.       |
-| `last_simulated_at` | `timestamptz` | Simulation cursor.     |
-| `created_at`        | `timestamptz` | Creation timestamp.    |
-| `updated_at`        | `timestamptz` | Last update timestamp. |
+| Column              | Type          | Description                               |
+| ------------------- | ------------- | ----------------------------------------- |
+| `id`                | `uuid`        | Station id.                               |
+| `player_id`         | `uuid`        | Owner player id.                          |
+| `x`                 | `integer`     | World X coordinate.                       |
+| `y`                 | `integer`     | World Y coordinate.                       |
+| `waiting_builds`    | `jsonb`       | The constructions and upgrades that wait. |
+| `waiting_trips`     | `jsonb`       | The mining trips that wait for a rig.     |
+| `spawned_at`        | `timestamptz` | Spawn timestamp.                          |
+| `last_simulated_at` | `timestamptz` | Simulation cursor.                        |
+| `created_at`        | `timestamptz` | Creation timestamp.                       |
+| `updated_at`        | `timestamptz` | Last update timestamp.                    |
 
 `x` and `y` change only when a hidden station returns. A station whose player's
 `players.last_seen_at` (or its own `spawned_at`, for a player who never connected) is
@@ -789,6 +791,14 @@ column stores. When the player connects again, it moves to the valid position cl
 `max(last_simulated_at, effectiveAt)`, where `effectiveAt` is the clock time of a request or the
 `due_at` of an event, so it never decreases, even when an event is processed late. A settle that
 moves it also sets `updated_at` to the same instant.
+
+`waiting_builds` and `waiting_trips` are the queues of a VIP (`docs/route.md`, "Construction Queue"),
+arrays in the order the items start. A waiting build is
+`{ id, building_id, building_type, slot_index, level }`: its cost has left the inventory, and a new
+building gets its `station_buildings` row, with that `building_id`, when it starts. A waiting trip is
+`{ id, asteroid_id }`; the `id` becomes the one of its `mining_operations` row. Only a settle reads
+or writes them (`infra/station-queue-rows.ts`), always whole, so they need no table of their own.
+A trip may name an asteroid that no longer exists: it is then dropped at its launch.
 
 ### `station_buildings`
 
