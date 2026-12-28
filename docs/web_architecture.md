@@ -1034,6 +1034,12 @@ Core responsibilities:
 - Right-side contextual panel rendering via station renderer registry, inside the shared
   `SidePanel` (section 10.1), named after the slot, with the same backdrop handling as the map
 
+`useStationPanelContext` gives the panels what they read and do, and `useStationEntities` the slots
+with their buildings. `ShellStoragePanel` uses both, so the storage gauge of the shell opens the
+same storage panel over any page, or the construction panel while the station has no storage.
+`AuthenticatedShell` renders it below `CatalogProvider`, in a portal outside the page, and holds which panel of the header is open,
+this one or the wallet ledger, tied to the current location: any navigation closes it.
+
 ## 9.5 `JournalPage`
 
 Journal history screen responsibilities (`pages/JournalPage.tsx` and `pages/journal/`):
@@ -1202,10 +1208,10 @@ dry or the station is over capacity, the state in which the asteroid panel's lau
 `storage_full`. A power or heat gauge turns amber while its factor is below full speed, and the
 storage gauge red while the station is over capacity. The factories' speed, with the reason they are
 slowed, is a tooltip of the heat gauge under a mouse and with the keyboard focus; a dot marks the
-gauge while the factories are slowed. Each gauge is a link that opens the building it is about, from
-any page: the fusion reactor, the radiators, whose panel starts with the factories' speed, and the
-storage. It renders nothing before the first
-snapshot. It sits outside `CatalogProvider`, so it names no resource.
+gauge while the factories are slowed. Each gauge opens the building it is about, from any page. Power
+and heat are links to the fusion reactor and the radiators on the station page, whose panel starts
+with the factories' speed. Storage is a button that opens the storage panel over the current page
+(`ShellStoragePanel`, section 9.4). It renders nothing before the first snapshot. It sits outside `CatalogProvider`, so it names no resource.
 `components/station/stationStatusModel.ts` holds its pure helpers, which the building panels share:
 the unit formats (whole watts as kW, thousandths of a heat unit per second as hps, cubic centimetres
 as m³, thousandths as a percentage), `stationGauges`, `factorySpeedText` and `levelEffectLine`, the
