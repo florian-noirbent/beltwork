@@ -1272,7 +1272,7 @@ away" dialog (section 6.6), the menu drawer (section 6.6) and `SidePanel`.
 
 **Details panel** (`components/SidePanel.tsx`). The map and the station pages show the panel of the
 selected element in the same right-hand panel: a modal dialog (`role="dialog"`, `aria-modal`) named
-after the element, with a Close button at its top, over a dimmed backdrop that a click closes and
+after the element, with a Close button on the line of its title (`SidePanelTitle`), over a dimmed backdrop that a click closes and
 that is hidden from assistive technology. The panel and its backdrop are `fixed`, so they cover the
 header and the chat bar and have the full height of the window. The shell raises the page above its
 bars while a panel is open (`data-side-panel`), but not above the menu. A closed panel stays in the
@@ -1385,8 +1385,11 @@ cost, duration and unmet prerequisites the API computed (`docs/route.md`), and a
 the constraint stats it changes (`effects`) and, for a factory, the level that life support allows
 when it refuses the level (`lifeSupportGateLevel`).
 
-- `EmptySlotPanel` lists one `BuildableBuildingCard` per buildable building: its catalog name and
-  icon, its cost, duration and blockers (`ConstructionRequirements`), and its build button.
+- `EmptySlotPanel` lists one `BuildableBuildingItem` per buildable building: its catalog icon and
+  name, its duration and its cost. A click anywhere on the item builds it. A building whose
+  prerequisites are not met names them instead of its cost and comes last in the list
+  (`sortBuildableBuildings`). A busy construction queue blocks them all, so it shows once above the
+  list.
 - `BuildingPanelShell` ends every building panel with `BuildingConstructionSection`. While the
   building is constructing or upgrading, it shows `ConstructionProgress`: the level being reached,
   a progress bar and a countdown that advances four times a second (`useNowMs`), then

@@ -1,4 +1,5 @@
 import type {
+  BuildableBuildingRow,
   BuildingRow,
   ConstructionLevelRow,
   InventoryRow,
@@ -72,6 +73,15 @@ export function assessConstructionOrder(
   }
 
   return { costLines, blockers, canOrder: blockers.length === 0 }
+}
+
+/** The buildings whose prerequisites are not met come last. Each group keeps its order. */
+export function sortBuildableBuildings(buildings: BuildableBuildingRow[]): BuildableBuildingRow[] {
+  const isLocked = (building: BuildableBuildingRow) => building.unmetPrerequisites.length > 0
+  return [
+    ...buildings.filter((building) => !isLocked(building)),
+    ...buildings.filter((building) => isLocked(building)),
+  ]
 }
 
 type ConstructionJobProgress = {

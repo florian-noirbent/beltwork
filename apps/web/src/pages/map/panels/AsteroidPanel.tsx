@@ -1,3 +1,4 @@
+import { SidePanelTitle } from '../../../components/SidePanel'
 import { useState } from 'react'
 import type { ApiErrorCode } from '@beltwork/contracts'
 import { apiErrorCodeOf } from '../../../api/errors'
@@ -178,7 +179,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
 
   return (
     <div className="grid gap-3">
-      <h3 className="text-lg text-sky-100">Asteroid</h3>
+      <SidePanelTitle>Asteroid</SidePanelTitle>
       <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
         <p className="font-semibold text-sky-100">{label}</p>
         <p>{formatCoordinates(asteroid.x, asteroid.y)}</p>

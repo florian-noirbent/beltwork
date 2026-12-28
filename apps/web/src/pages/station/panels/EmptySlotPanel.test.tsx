@@ -62,6 +62,17 @@ describe('EmptySlotPanel', () => {
     expect(card('Refinery').getByText('4m 00s')).toBeInTheDocument()
   })
 
+  it('titles the panel with the list, and puts the buildings with unmet prerequisites last', () => {
+    renderPanel(buildStationPanelContext({ buildableBuildings: [refinery, reactor] }))
+
+    expect(screen.getByRole('heading')).toHaveTextContent('Buildable buildings')
+    const list = screen.getByRole('list', { name: 'Buildable buildings' })
+    expect(Array.from(list.children, (item) => item.getAttribute('aria-label'))).toEqual([
+      'Fusion Reactor',
+      'Refinery',
+    ])
+  })
+
   it('builds an affordable building in the slot', () => {
     const onBuildBuilding = vi.fn(async () => {})
     renderPanel(
@@ -92,11 +103,10 @@ describe('EmptySlotPanel', () => {
     expect(card('Fusion Reactor').getByText('Metals').closest('li')).toHaveTextContent(
       '50 / 80 (30 missing)',
     )
-    expect(card('Fusion Reactor').getByText('Not enough resources.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Build Fusion Reactor' })).toBeDisabled()
   })
 
-  it('disables a building whose prerequisites are not met and names them', () => {
+  it('disables a building whose prerequisites are not met, and names them instead of its cost', () => {
     renderPanel(
       buildStationPanelContext({
         buildableBuildings: [refinery],
@@ -107,6 +117,7 @@ describe('EmptySlotPanel', () => {
     expect(card('Refinery').getByRole('list', { name: 'Unmet prerequisites' })).toHaveTextContent(
       'Life Support level 1 (current: 0)',
     )
+    expect(card('Refinery').queryByRole('list', { name: 'Cost' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Build Refinery' })).toBeDisabled()
   })
 
@@ -130,7 +141,7 @@ describe('EmptySlotPanel', () => {
     )
 
     expect(
-      card('Fusion Reactor').getByText('Construction queue busy: Storage is under construction.'),
+      screen.getByText('Construction queue busy: Storage is under construction.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Build Fusion Reactor' })).toBeDisabled()
   })

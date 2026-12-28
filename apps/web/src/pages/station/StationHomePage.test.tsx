@@ -150,7 +150,7 @@ describe('StationHomePage', () => {
     await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
     clickSlotOne()
 
-    expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Empty slot #1' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /fusion reactor/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /life support/i })).toBeInTheDocument()
     expect(screen.getByAltText('Fusion Reactor icon')).toHaveAttribute(
@@ -307,7 +307,7 @@ describe('StationHomePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yes, cancel' }))
 
     await waitFor(() => expect(cancelConstructionById).toHaveBeenCalledWith('building-1'))
-    expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Empty slot #1' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Build Storage' })).toBeInTheDocument()
   })
 
@@ -545,7 +545,7 @@ describe('StationHomePage camera', () => {
     expect(screen.getByText('Zoom: 52%')).toBeInTheDocument()
     const { clientX, clientY } = firstSlotPoint()
     fireEvent.pointerUp(getStationCanvas(), { clientX: clientX + 400, clientY })
-    expect(await screen.findByRole('heading', { name: /empty slot #1/i })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Empty slot #1' })).toBeInTheDocument()
   })
 
   it('keeps the page from scrolling while the wheel zooms the canvas', () => {

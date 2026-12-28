@@ -1,3 +1,4 @@
+import { SidePanelTitle } from '../../../components/SidePanel'
 import type { ReactNode } from 'react'
 import type { BuildingPanelData, StationPanelContext } from './types'
 import { BuildingConstructionSection } from './construction/BuildingConstructionSection'
@@ -21,7 +22,7 @@ export function BuildingPanelShell({
 }: BuildingPanelShellProps) {
   return (
     <div className="grid gap-3">
-      <h3 className="text-lg text-sky-100">{data.buildingName}</h3>
+      <SidePanelTitle>{data.buildingName}</SidePanelTitle>
       <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
         <p className="m-0">Slot: {data.slotIndex}</p>
         <p className="m-0">Level: {data.level}</p>
