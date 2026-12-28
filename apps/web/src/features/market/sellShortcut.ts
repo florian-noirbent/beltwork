@@ -49,11 +49,10 @@ export function saleShortcutQuantity(
 
 /** One sale line of the resource, built with the builder's own reducer. */
 export function saleShortcutTripBuilderState(
-  tolerancePermille: number,
   resourceId: string,
   quantity: number,
 ): TripBuilderState {
-  const withLine = tripBuilderReducer(initialTripBuilderState(tolerancePermille), {
+  const withLine = tripBuilderReducer(initialTripBuilderState(), {
     type: 'addLine',
     resourceId,
     side: 'sale',

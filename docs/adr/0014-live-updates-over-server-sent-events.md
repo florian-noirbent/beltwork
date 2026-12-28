@@ -152,10 +152,10 @@ is open only while the page is visible, like the polls.
   stream opens, the feed loads once, since a change made before the stream listened would otherwise
   be missed; when it closes or breaks, the feed loads at once and polls again. The world chat uses
   it.
-- The market feed (`useMarketFeed`: the hubs, the trips and the wallet, which the market page, the
+- The market feed (`useMarketFeed`: the hubs and the trips, which the market page, the
   map and the Trade Dock panel read) follows neither the stream nor a poll. It loads when its page
-  opens, and the market page loads it again when the player presses `New trip` after a sent trip.
-  Hub volumes are meant to be large enough that a price moves slowly, and the review of a trip
+  opens, and the market page loads it again after a sent trip and when a freighter is home.
+  Hub volumes are meant to be large enough that a price moves slowly, and the commit of a trip
   prices it again on the server and refuses a line worse than its limit, so a table a few minutes
   old costs no bad trade. A first version loaded the market at every `journal` event and at every
   event of a hub price change (`hub_prices`, removed since), and while the stream was closed polled
@@ -163,8 +163,8 @@ is open only while the page is visible, like the polls.
   trade on any hub and every settle of the player's station announced a change.
 - The contracts feed (`useContractsFeed`: the contracts page, the trip to the cycler and the
   cycler's panel on the map) works the same way: it loads when its page or panel opens, after the
-  player's own delivery and at `New trip`. The deliveries of other players show at the next load,
-  and the review and the commit check the demand left of a contract on the server.
+  player's own delivery. The deliveries of other players show at the next load,
+  and the commit checks the demand left of a contract on the server.
 - `JournalNotificationsProvider` loads the new entries at each `journal` event, besides the station
   refreshes it already followed.
 - A broken stream is opened again by the browser after the `retry:` delay (`STREAM_RETRY_MS`, 5
@@ -175,8 +175,8 @@ is open only while the page is visible, like the polls.
 ## Consequences
 
 - The market page and the trade panels show the prices of the moment they opened, or of the last
-  `New trip`, and send no request while the player watches them. A price change made by another
-  player meanwhile shows only at the review of a trip. The journal banners
+  trip sent or home, and send no other request while the player watches them. A price change made by another
+  player meanwhile shows only when the player sends a trip. The journal banners
   appear when the worker writes the entry, even before the browser's own refresh at the station's
   next change.
 - Every API process holds one more database connection while any stream is open, and one open

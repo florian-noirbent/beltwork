@@ -57,8 +57,8 @@ buttons to press. A first session goes like this:
    runs slower and says why; nothing ever breaks.
 5. **Upgrade.** Raise a building to level 2. Higher levels mine more, refine faster, store more,
    and later cost the advanced goods of the assembler.
-6. **Trade.** Build a **Trade Dock**, open the **Market**, choose a hub, press **Sell** on a
-   surplus, then **Review trip** and **Confirm trip**. The price is fixed when the freighter leaves,
+6. **Trade.** Build a **Trade Dock**, open the **Market**, choose a hub, press the **Sell**
+   price of a surplus, fill in the quantity and press **Send freighter**. The price is fixed when the freighter leaves,
    and the credits reach the wallet in the header when it reaches the hub, about twenty minutes
    later.
 7. **Come back later.** Production, mining and freighters go on while the player is away. The next

@@ -185,12 +185,10 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
     await page.getByRole('region', { name: 'Hubs' }).getByRole('button', { name: hub.name }).click()
     await page.getByRole('button', { name: `Sell ${platesName}` }).click()
 
-    const builder = page.getByRole('region', { name: 'Trip builder' })
+    const builder = page.getByRole('form', { name: 'Trip builder' })
     await builder.getByLabel(`Quantity of ${platesName}`).fill(String(platesHeld))
-    await builder.getByRole('button', { name: 'Review trip' }).click()
-    const confirmation = page.getByRole('region', { name: 'Confirm trip' })
-    await confirmation.getByRole('button', { name: 'Confirm trip' }).click()
-    await expect(page.getByRole('region', { name: 'Trip sent' })).toContainText(
+    await builder.getByRole('button', { name: 'Send freighter' }).click()
+    await expect(page.getByRole('region', { name: 'Freighters' })).toContainText(
       `Sold ${platesHeld} ${platesName}`,
     )
 

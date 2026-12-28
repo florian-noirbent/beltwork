@@ -134,8 +134,8 @@ Asteroids **properties** that influence mining output:
 
 The belt is shared and renews itself: when a launch takes the last units of an asteroid, a new
 asteroid appears elsewhere in the belt, so the number of asteroids with units left stays the same.
-Emptied asteroids stay where they are. Every station keeps at least one asteroid with units left
-within reach of a first scanner: when none is there, the belt adds one (`station_scan_guarantee` of
+Emptied asteroids stay where they are. Every station keeps at least five asteroids with units left
+within reach of a first scanner: when there are fewer, the belt adds the missing ones (`station_scan_guarantee` of
 `gameconfig/map.json`, roadmap item `P5-04`). A new station also starts away from the borders and the
 corners of the map (`station_spawn_rules.min_border_distance`), so little of its scan range is lost
 outside.

@@ -42,7 +42,7 @@ export interface FactoryBuildingRules {
 }
 
 /** What may wait behind the running construction and the rigs of a VIP. */
-export interface QueueRules {
+interface QueueRules {
   readonly waitingBuilds: number
   readonly waitingTripsPerRig: number
 }

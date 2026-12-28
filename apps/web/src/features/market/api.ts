@@ -2,13 +2,11 @@ import {
   apiRoutes,
   type HubPriceHistoryRange,
   type HubPriceHistoryResponse,
-  type TradeQuoteResponse,
   type TradeTripCommitResponse,
   type TradeTripRequest,
 } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
 import { apiErrorCodeOf } from '../../api/errors'
-import { fetchWallet } from '../wallet/api'
 import { toMarketHubs, toMarketTrip, type MarketSnapshot, type MarketTrip } from './marketModels'
 
 export type MarketTradeLine = {
@@ -17,7 +15,7 @@ export type MarketTradeLine = {
   quantity: number
 }
 
-/** A quote line and its limit. */
+/** A priced line and its limit. */
 export type MarketCommitLine = MarketTradeLine & { limitTotalCredits: number }
 
 /** A player without a station has none. */
@@ -34,20 +32,20 @@ export async function fetchTrips(): Promise<MarketTrip[]> {
 }
 
 /**
- * Loads everything the market page shows, in parallel: the hubs with the Trade Dock, the trips and
- * the wallet. The hubs go to `showPartial` when they arrive, since the trips settle the station
- * first and take longer.
+ * Loads everything the market page shows, in parallel: the hubs with the Trade Dock and the
+ * trips. The hubs go to `showPartial` when they arrive, since the trips settle the station first and
+ * take longer.
  */
 export async function fetchMarketSnapshot(
   showPartial: (partial: MarketSnapshot) => void,
 ): Promise<MarketSnapshot> {
   const loadHubs = async () => {
     const hubs = toMarketHubs(await callRoute(apiRoutes.hub.listHubs))
-    showPartial({ ...hubs, trips: null, wallet: null })
+    showPartial({ ...hubs, trips: null })
     return hubs
   }
-  const [hubs, trips, wallet] = await Promise.all([loadHubs(), fetchTrips(), fetchWallet()])
-  return { ...hubs, trips, wallet }
+  const [hubs, trips] = await Promise.all([loadHubs(), fetchTrips()])
+  return { ...hubs, trips }
 }
 
 /** Loads the spot price of one hub commodity over a range. */
@@ -62,26 +60,9 @@ export function fetchPriceHistory(
   })
 }
 
-/** Asks the API to price exact lines at a hub: an estimate that binds nobody. */
-export function requestQuote(
-  hubId: string,
-  lines: readonly MarketTradeLine[],
-): Promise<TradeQuoteResponse> {
-  return callRoute(apiRoutes.hub.createQuote, {
-    params: { hubId },
-    body: {
-      lines: lines.map((line) => ({
-        resource_id: line.resourceId,
-        side: line.side,
-        quantity: line.quantity,
-      })),
-    },
-  })
-}
-
 /**
- * Commits a trip. The idempotency key is the one of the confirmation, so a confirmation sent twice
- * (a retry after a lost answer) commits at most one trip.
+ * Commits a trip. A retry after a lost answer sends the same idempotency key, so it commits at most
+ * one trip.
  */
 export function commitTrip(
   hubId: string,
