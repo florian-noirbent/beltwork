@@ -1,8 +1,4 @@
-import {
-  apiRoutes,
-  type DeliveryQuoteResponse,
-  type TradeTripCommitResponse,
-} from '@beltwork/contracts'
+import { apiRoutes, type TradeTripCommitResponse } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
 import { apiErrorCodeOf } from '../../api/errors'
 import {
@@ -52,20 +48,8 @@ export async function fetchLeaderboardPage(
   return toLeaderboardPage(response)
 }
 
-/** For a trip that leaves now. It binds nobody. */
-export function requestDeliveryQuote(
-  lines: readonly DeliveryLine[],
-): Promise<DeliveryQuoteResponse> {
-  return callRoute(apiRoutes.contract.createQuote, {
-    body: {
-      lines: lines.map((line) => ({ contract_id: line.contractId, quantity: line.quantity })),
-    },
-  })
-}
-
 /**
- * The idempotency key is the one of the confirmation, so a confirmation sent twice commits at most
- * one trip.
+ * A retry after a lost answer sends the same idempotency key, so it commits at most one trip.
  */
 export function commitDeliveryTrip(
   lines: readonly DeliveryLine[],

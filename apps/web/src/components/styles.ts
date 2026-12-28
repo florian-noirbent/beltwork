@@ -15,6 +15,10 @@ export const stationButtonClassName =
 export const stationSecondaryButtonClassName =
   'cursor-pointer rounded-lg border border-slate-300/14 bg-slate-800/50 px-3 py-2 text-sm text-slate-100 transition duration-200 ease-out hover:border-slate-300/20 hover:bg-slate-700/60 active:bg-slate-800/80 disabled:cursor-not-allowed disabled:opacity-50'
 
+/** For an action inside a row or a line. */
+export const stationSmallButtonClassName =
+  'rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
+
 export const stationSectionWrapperClassName = `${stationCardClassName} grid min-w-0 gap-2 p-4`
 
 /**

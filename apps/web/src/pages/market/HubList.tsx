@@ -1,9 +1,5 @@
 import type { MarketHub } from '../../features/market/marketModels'
-import {
-  stationSectionTitleClassName,
-  stationSectionWrapperClassName,
-} from '../../components/styles'
-import { formatDurationMs, formatUnits } from './marketFormat'
+import { formatDurationMs } from './marketFormat'
 import { hubOperatorName } from './marketPresentation'
 import { EmptyState } from '../../components/feedback/StateMessages'
 
@@ -13,30 +9,27 @@ type HubListProps = {
   onSelect: (hubId: string) => void
 }
 
+/** The hubs side by side, like tabs over the market of the selected one. */
 export function HubList({ hubs, selectedHubId, onSelect }: HubListProps) {
   return (
-    <section aria-label="Hubs" className={stationSectionWrapperClassName}>
-      <h2 className={stationSectionTitleClassName}>Hubs</h2>
+    <section aria-label="Hubs">
       {hubs.length === 0 ? (
         <EmptyState>No hub is open for trade.</EmptyState>
       ) : (
-        <ul className="grid gap-2">
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2">
           {hubs.map((hub) => {
             const isSelected = hub.id === selectedHubId
             return (
-              <li key={hub.id}>
+              <li key={hub.id} className="grid">
                 <button
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => onSelect(hub.id)}
-                  className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition ${isSelected ? 'border-sky-300/50 bg-sky-500/20 text-sky-50' : 'border-slate-300/14 text-slate-200 hover:bg-slate-700/35'}`}
+                  className={`rounded-lg border px-3 py-2 text-left text-sm transition ${isSelected ? 'border-sky-300/50 bg-sky-500/20 text-sky-50' : 'border-slate-300/14 bg-slate-900/60 text-slate-200 hover:bg-slate-700/35'}`}
                 >
                   <span className="block font-medium">{hub.name}</span>
                   <span className="block text-xs text-slate-300">
-                    {hubOperatorName(hub.operator)} operator
-                    {hub.distanceUnits === null
-                      ? ''
-                      : ` · ${formatUnits(hub.distanceUnits)} units away`}
+                    {hubOperatorName(hub.operator)}
                     {hub.legDurationMs === null
                       ? ''
                       : ` · ${formatDurationMs(hub.legDurationMs)} each way`}

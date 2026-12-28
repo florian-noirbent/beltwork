@@ -106,7 +106,6 @@ describe('TradeDockPanel', () => {
     const delivery = within(trips).getByRole('listitem', { name: 'Trip to Aldrin Cycler' })
     expect(delivery).toHaveTextContent('Outbound, arrives in 1h 58m')
     expect(delivery).toHaveTextContent('Delivered 10 Water Ice for 30,000 cr')
-    expect(delivery).not.toHaveTextContent('commission')
   })
 
   it('links to the market', async () => {

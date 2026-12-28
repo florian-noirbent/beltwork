@@ -1,4 +1,5 @@
-import type { PriceMovedDetail, QuantityLimitDetail, TradeQuoteResponse } from '@beltwork/contracts'
+import type { PriceMovedDetail, QuantityLimitDetail } from '@beltwork/contracts'
+import type { TripQuote } from '@beltwork/domain'
 import type { MarketCommitLine, MarketTradeLine } from './api'
 import type { MarketTrip } from './marketModels'
 import type { QuantityLimitCode } from './tradeErrors'
@@ -7,8 +8,9 @@ import { limitTotalCredits } from './tripEstimate'
 /**
  * State of the trip builder of the market page, as a reducer.
  *
- * A refusal by a quantity cap goes back to `editing` with the largest quantity that fits. A
- * `price_moved` of the commit stays in `confirming` with the fresh prices and asks again.
+ * A trip is sent straight from `editing`, at the prices of the estimate and within the player's
+ * tolerance. Only a price that moved further (`price_moved`) asks for a confirmation, with the fresh
+ * prices. A refusal by a quantity cap goes back to `editing` with the largest quantity that fits.
  */
 
 /** A quantity of zero is a line not filled in yet. */
@@ -17,38 +19,33 @@ type DraftLine = MarketTradeLine & {
   key: number
 }
 
-export type ConfirmedLine = MarketTradeLine & {
+export type PricedLine = MarketTradeLine & {
   /** Proceeds of a sale or cost of a purchase, before commission. */
   totalCredits: number
   /** Zero for a purchase. */
   commissionCredits: number
 }
 
-export type ConfirmedQuote = {
-  lines: ConfirmedLine[]
-  legDurationMs: number
-  commissionRate: number
-}
-
 type TripBuilderStep =
   | { kind: 'editing' }
-  | { kind: 'quoting' }
   | {
       kind: 'confirming' | 'committing'
-      quote: ConfirmedQuote
+      lines: readonly PricedLine[]
       /** A retry of the same commit sends it again. */
       idempotencyKey: string
-      /** Whether the quote is the fresh price of a commit refused with `price_moved`. */
-      priceMoved: boolean
+      /** The prices the API refused with `price_moved`. `null` for a trip sent from `editing`. */
+      movedFrom: readonly PricedLine[] | null
     }
-  | { kind: 'committed'; trip: MarketTrip }
 
 export type TripBuilderState = {
   lines: DraftLine[]
   nextKey: number
-  /** A whole number in `[0, 1000)`. */
-  tolerancePermille: number
   step: TripBuilderStep
+  /**
+   * The key of a commit that failed, whose answer may be lost. Sending the same lines again uses it,
+   * so that the trip leaves at most once. A change of the lines clears it.
+   */
+  retryKey: string | null
   /**
    * The largest quantity that fits, by resource id, for the lines the API refused. A change of the
    * line clears its entry.
@@ -58,95 +55,54 @@ export type TripBuilderState = {
   refusedBy: QuantityLimitCode | null
   /** The next action clears it. */
   error: string | null
+  /** The last trip sent, until the player adds a line. */
+  sentTrip: MarketTrip | null
 }
 
 export type TripBuilderAction =
   | { type: 'addLine'; resourceId: string; side: MarketTradeLine['side'] }
   | { type: 'setQuantity'; key: number; quantity: number }
-  | { type: 'setSide'; key: number; side: MarketTradeLine['side'] }
   | { type: 'removeLine'; key: number }
-  | { type: 'setTolerance'; tolerancePermille: number }
-  | { type: 'quoteStarted' }
-  | { type: 'quoteSucceeded'; quote: ConfirmedQuote; idempotencyKey: string }
+  | { type: 'commitStarted'; lines: readonly PricedLine[]; idempotencyKey: string }
   | {
       type: 'quantityLimitRefused'
       code: QuantityLimitCode
       details: readonly QuantityLimitDetail[]
     }
   | { type: 'requestFailed'; message: string }
-  | { type: 'commitStarted' }
   | { type: 'priceMoved'; details: readonly PriceMovedDetail[]; idempotencyKey: string }
   | { type: 'committed'; trip: MarketTrip }
   | { type: 'backToEditing' }
-  | { type: 'newTrip' }
 
-export function initialTripBuilderState(tolerancePermille: number): TripBuilderState {
+export function initialTripBuilderState(): TripBuilderState {
   return {
     lines: [],
     nextKey: 1,
-    tolerancePermille,
     step: { kind: 'editing' },
+    retryKey: null,
     refusedMaxQuantities: {},
     refusedBy: null,
     error: null,
+    sentTrip: null,
   }
 }
 
-/** To a whole number in `[0, 1000)`. */
-export function clampTolerancePermille(permille: number): number {
-  if (!Number.isFinite(permille)) {
-    return 0
-  }
-  return Math.min(999, Math.max(0, Math.round(permille)))
-}
-
-export function confirmedQuoteOf(response: TradeQuoteResponse): ConfirmedQuote {
-  return {
-    lines: response.lines.map((line) => ({
-      resourceId: line.resource_id,
-      side: line.side,
-      quantity: line.quantity,
-      totalCredits: line.total_credits,
-      commissionCredits: line.commission_credits,
-    })),
-    legDurationMs: response.leg_duration_ms,
-    commissionRate: response.commission_rate,
-  }
-}
-
-export type QuoteTotals = {
-  grossProceedsCredits: number
-  commissionCredits: number
-  netProceedsCredits: number
-  purchaseCostCredits: number
-}
-
-export function quoteTotals(lines: readonly ConfirmedLine[]): QuoteTotals {
-  let grossProceedsCredits = 0
-  let commissionCredits = 0
-  let purchaseCostCredits = 0
-  for (const line of lines) {
-    if (line.side === 'sale') {
-      grossProceedsCredits += line.totalCredits
-      commissionCredits += line.commissionCredits
-    } else {
-      purchaseCostCredits += line.totalCredits
-    }
-  }
-  return {
-    grossProceedsCredits,
+export function pricedLinesOf(quote: TripQuote): PricedLine[] {
+  return quote.lines.map(({ resourceId, side, quantity, totalCredits, commissionCredits }) => ({
+    resourceId,
+    side,
+    quantity,
+    totalCredits,
     commissionCredits,
-    netProceedsCredits: grossProceedsCredits - commissionCredits,
-    purchaseCostCredits,
-  }
+  }))
 }
 
-/** Each confirmed line with its limit (`limitTotalCredits`). */
+/** Each line with its limit (`limitTotalCredits`). */
 export function commitLinesOf(
-  quote: ConfirmedQuote,
+  lines: readonly PricedLine[],
   tolerancePermille: number,
 ): MarketCommitLine[] {
-  return quote.lines.map((line) => ({
+  return lines.map((line) => ({
     resourceId: line.resourceId,
     side: line.side,
     quantity: line.quantity,
@@ -183,25 +139,9 @@ function editLine(
     lines: state.lines.map((candidate) =>
       candidate.key === key ? { ...candidate, ...patch } : candidate,
     ),
+    retryKey: null,
     refusedMaxQuantities: withoutRefusal(state.refusedMaxQuantities, line?.resourceId),
     error: null,
-  }
-}
-
-/** After a commit refused with `price_moved`: every line at its fresh price. */
-function movedQuote(
-  previous: ConfirmedQuote,
-  details: readonly PriceMovedDetail[],
-): ConfirmedQuote {
-  return {
-    ...previous,
-    lines: details.map((detail) => ({
-      resourceId: detail.resource_id,
-      side: detail.side,
-      quantity: detail.quantity,
-      totalCredits: detail.total_credits,
-      commissionCredits: detail.commission_credits,
-    })),
   }
 }
 
@@ -210,9 +150,13 @@ export function tripBuilderReducer(
   action: TripBuilderAction,
 ): TripBuilderState {
   switch (action.type) {
-    case 'addLine':
-      if (state.lines.some((line) => line.resourceId === action.resourceId)) {
-        return state
+    case 'addLine': {
+      // A trip trades a commodity once, so the other side takes the place of the first one.
+      const existing = state.lines.find((line) => line.resourceId === action.resourceId)
+      if (existing !== undefined) {
+        return existing.side === action.side
+          ? state
+          : editLine(state, existing.key, { side: action.side, quantity: 0 })
       }
       return {
         ...state,
@@ -221,41 +165,39 @@ export function tripBuilderReducer(
           { key: state.nextKey, resourceId: action.resourceId, side: action.side, quantity: 0 },
         ],
         nextKey: state.nextKey + 1,
+        retryKey: null,
         error: null,
+        sentTrip: null,
       }
+    }
     case 'setQuantity':
       return editLine(state, action.key, { quantity: action.quantity })
-    case 'setSide':
-      return editLine(state, action.key, { side: action.side })
     case 'removeLine': {
       const line = state.lines.find((candidate) => candidate.key === action.key)
       return {
         ...state,
         lines: state.lines.filter((candidate) => candidate.key !== action.key),
+        retryKey: null,
         refusedMaxQuantities: withoutRefusal(state.refusedMaxQuantities, line?.resourceId),
         error: null,
       }
     }
-    case 'setTolerance':
-      return { ...state, tolerancePermille: clampTolerancePermille(action.tolerancePermille) }
-    case 'quoteStarted':
-      return { ...state, step: { kind: 'quoting' }, error: null }
-    case 'quoteSucceeded':
+    case 'commitStarted':
       return {
         ...state,
         step: {
-          kind: 'confirming',
-          quote: action.quote,
+          kind: 'committing',
+          lines: action.lines,
           idempotencyKey: action.idempotencyKey,
-          priceMoved: false,
+          movedFrom: state.step.kind === 'confirming' ? state.step.movedFrom : null,
         },
-        refusedMaxQuantities: {},
-        refusedBy: null,
+        error: null,
       }
     case 'quantityLimitRefused':
       return {
         ...state,
         step: { kind: 'editing' },
+        retryKey: null,
         refusedMaxQuantities: Object.fromEntries(
           action.details.map((detail) => [detail.resource_id, detail.max_quantity]),
         ),
@@ -263,36 +205,39 @@ export function tripBuilderReducer(
         error: null,
       }
     case 'requestFailed':
-      return {
-        ...state,
-        step:
-          state.step.kind === 'committing'
-            ? { ...state.step, kind: 'confirming' }
-            : { kind: 'editing' },
-        error: action.message,
+      if (state.step.kind !== 'committing') {
+        return state
       }
-    case 'commitStarted':
-      return state.step.kind === 'confirming'
-        ? { ...state, step: { ...state.step, kind: 'committing' }, error: null }
-        : state
+      return state.step.movedFrom === null
+        ? {
+            ...state,
+            step: { kind: 'editing' },
+            retryKey: state.step.idempotencyKey,
+            error: action.message,
+          }
+        : { ...state, step: { ...state.step, kind: 'confirming' }, error: action.message }
     case 'priceMoved':
       return state.step.kind === 'committing'
         ? {
             ...state,
             step: {
               kind: 'confirming',
-              quote: movedQuote(state.step.quote, action.details),
+              lines: action.details.map((detail) => ({
+                resourceId: detail.resource_id,
+                side: detail.side,
+                quantity: detail.quantity,
+                totalCredits: detail.total_credits,
+                commissionCredits: detail.commission_credits,
+              })),
               idempotencyKey: action.idempotencyKey,
-              priceMoved: true,
+              movedFrom: state.step.lines,
             },
             error: null,
           }
         : state
     case 'committed':
-      return { ...state, step: { kind: 'committed', trip: action.trip }, error: null }
+      return { ...initialTripBuilderState(), nextKey: state.nextKey, sentTrip: action.trip }
     case 'backToEditing':
-      return { ...state, step: { kind: 'editing' }, error: null }
-    case 'newTrip':
-      return { ...initialTripBuilderState(state.tolerancePermille), nextKey: state.nextKey }
+      return { ...state, step: { kind: 'editing' }, retryKey: null, error: null }
   }
 }

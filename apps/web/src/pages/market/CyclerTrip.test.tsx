@@ -1,5 +1,4 @@
 import { apiRoutes } from '@beltwork/contracts'
-import { meetCycler } from '@beltwork/domain'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -8,13 +7,9 @@ import { WalletContext } from '../../features/wallet/walletContext'
 import { routeResponse } from '../../test/fixtures/apiResponses'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
 import {
-  FIXTURE_CYCLER_PATH,
-  FIXTURE_STATION,
   FIXTURE_WEDNESDAY_NOON,
-  FIXTURE_WEEK,
   MARS_CONTRACT_ID,
   buildContractsResponse,
-  buildDeliveryQuoteResponse,
   fixtureLastDeliveryAt,
 } from '../../test/fixtures/contractResponses'
 import { stubMarketApi } from '../../test/fixtures/marketApi'
@@ -23,7 +18,6 @@ import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { buildBuildingRow, buildStationStatusRow } from '../../test/fixtures/stationRows'
 import { buildWalletContextValue } from '../../test/fixtures/walletContext'
 import { MarketPage } from '../MarketPage'
-import { formatClockTime } from './marketFormat'
 
 const CYCLER_PATH = `/market?destination=cycler&contract=${MARS_CONTRACT_ID}`
 
@@ -59,37 +53,6 @@ function setClock(atMs: number) {
 const PLATES_LINE = 'Delivery of Metal Plates for Ares Freight Depot'
 const PLATES_QUANTITY = 'Quantity of Metal Plates for Ares Freight Depot'
 
-/** From the fixture station. */
-function meetingAt(atMs: number) {
-  const result = meetCycler(
-    FIXTURE_CYCLER_PATH,
-    FIXTURE_WEEK,
-    FIXTURE_STATION.position,
-    FIXTURE_STATION.speedUnitsPerMin,
-    atMs,
-  )
-  if (!result.ok) {
-    throw new Error('expected a meeting')
-  }
-  return result.meeting
-}
-
-function platesQuote(quantity: number) {
-  return routeResponse(
-    apiRoutes.contract.createQuote,
-    200,
-    buildDeliveryQuoteResponse(FIXTURE_WEDNESDAY_NOON, [
-      {
-        contractId: MARS_CONTRACT_ID,
-        resourceId: 'metal_plates',
-        quantity,
-        rewardPerUnit: 3_000,
-        maxQuantity: 760,
-      },
-    ]),
-  )
-}
-
 async function fillPlates(quantity: number) {
   const line = await screen.findByRole('listitem', { name: PLATES_LINE })
   fireEvent.change(within(line).getByRole('spinbutton', { name: PLATES_QUANTITY }), {
@@ -117,10 +80,9 @@ describe('MarketPage, trip to the Aldrin Cycler', () => {
     }
   })
 
-  it('shows the fixed reward and the times of the quote route for the clock, and commits to the cycler', async () => {
+  it('shows the fixed reward and the balance it leaves, and sends the delivery in one step', async () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     const api = stubMarketApi({
-      createDeliveryQuote: () => platesQuote(10),
       commitTrip: () =>
         routeResponse(apiRoutes.trade.commitTrip, 200, {
           trip: buildDeliveryTrip(),
@@ -130,29 +92,18 @@ describe('MarketPage, trip to the Aldrin Cycler', () => {
     renderMarket()
     await fillPlates(10)
 
-    const meeting = meetingAt(FIXTURE_WEDNESDAY_NOON)
-    const builder = screen.getByRole('region', { name: 'Delivery builder' })
-    expect(builder).toHaveTextContent('Reward (fixed)30,000 cr')
-    expect(builder).toHaveTextContent(`Meets the cycler${formatClockTime(meeting.arriveAt)}`)
-    expect(builder).toHaveTextContent(`Back home${formatClockTime(meeting.returnAt)}`)
+    const builder = screen.getByRole('form', { name: 'Delivery builder' })
+    expect(builder).toHaveTextContent('Trip income30,000 crBalance on arrival35,000 cr')
+    expect(builder).toHaveTextContent('Meets the cycler in')
     expect(within(builder).getByRole('progressbar', { name: 'Cargo' })).toHaveAttribute(
       'aria-valuenow',
       '2',
     )
 
-    fireEvent.click(within(builder).getByRole('button', { name: 'Review delivery' }))
-    const confirm = await screen.findByRole('region', { name: 'Confirm delivery' })
-    // The quote route gives the times the page estimated for the same clock time.
-    expect(confirm).toHaveTextContent(`Meets the cycler${formatClockTime(meeting.arriveAt)}`)
-    expect(confirm).toHaveTextContent(`Back home${formatClockTime(meeting.returnAt)}`)
-    expect(api.requestsTo('createDeliveryQuote')[0]?.body).toEqual({
-      lines: [{ contract_id: MARS_CONTRACT_ID, quantity: 10 }],
-    })
-
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Confirm delivery' }))
-    expect(await screen.findByRole('region', { name: 'Delivery sent' })).toHaveTextContent(
-      'Delivery sent: it counts for the contracts now.',
-    )
+    fireEvent.click(within(builder).getByRole('button', { name: 'Send delivery' }))
+    expect(
+      await screen.findByText(/^Delivery sent: it counts for the contracts now\./),
+    ).toBeInTheDocument()
     const commit = api.requestsTo('commitTrip')[0]
     expect(commit?.body).toEqual({
       destination: 'cycler',
@@ -160,16 +111,14 @@ describe('MarketPage, trip to the Aldrin Cycler', () => {
     })
     expect(commit?.headers.get('idempotency-key')).toEqual(expect.any(String))
 
-    // The contracts load at the opening, after the player's delivery and when they start another.
+    // The contracts and the market load at the opening and after the delivery.
     await vi.waitFor(() => expect(api.requestsTo('listContracts')).toHaveLength(2))
-    fireEvent.click(screen.getByRole('button', { name: 'New trip' }))
-    await vi.waitFor(() => expect(api.requestsTo('listContracts')).toHaveLength(3))
+    expect(api.requestsTo('listTrips')).toHaveLength(2)
   })
 
   it('offers the largest quantity that fits on contract_demand_limit', async () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     stubMarketApi({
-      createDeliveryQuote: () => platesQuote(10),
       commitTrip: () =>
         routeResponse(apiRoutes.trade.commitTrip, 409, {
           error: 'contract_demand_limit',
@@ -186,8 +135,7 @@ describe('MarketPage, trip to the Aldrin Cycler', () => {
     })
     renderMarket()
     await fillPlates(10)
-    fireEvent.click(screen.getByRole('button', { name: 'Review delivery' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm delivery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send delivery' }))
 
     const line = await screen.findByRole('listitem', { name: PLATES_LINE })
     expect(await within(line).findByRole('alert')).toHaveTextContent(
@@ -201,8 +149,8 @@ describe('MarketPage, trip to the Aldrin Cycler', () => {
   it('says that the cycler leaves before the freighter can reach it on cycler_out_of_reach', async () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     stubMarketApi({
-      createDeliveryQuote: () =>
-        routeResponse(apiRoutes.contract.createQuote, 409, {
+      commitTrip: () =>
+        routeResponse(apiRoutes.trade.commitTrip, 409, {
           error: 'cycler_out_of_reach',
           details: [
             {
@@ -215,26 +163,26 @@ describe('MarketPage, trip to the Aldrin Cycler', () => {
     })
     renderMarket()
     await fillPlates(10)
-    fireEvent.click(screen.getByRole('button', { name: 'Review delivery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send delivery' }))
 
-    const builder = await screen.findByRole('region', { name: 'Delivery builder' })
+    const builder = await screen.findByRole('form', { name: 'Delivery builder' })
     expect(
       await within(builder).findByText(/The cycler leaves the map before a freighter/),
     ).toBeVisible()
-    expect(within(builder).getByRole('button', { name: 'Review delivery' })).toBeDisabled()
+    expect(within(builder).getByRole('button', { name: 'Send delivery' })).toBeDisabled()
   })
 
-  it("offers no review after the station's last instant", async () => {
+  it("offers no delivery after the station's last instant", async () => {
     setClock(fixtureLastDeliveryAt() + 1)
     stubMarketApi()
     renderMarket()
     await fillPlates(10)
 
-    const builder = screen.getByRole('region', { name: 'Delivery builder' })
+    const builder = screen.getByRole('form', { name: 'Delivery builder' })
     expect(builder).toHaveTextContent(
       'The cycler leaves the map before a freighter that leaves now can reach it.',
     )
-    expect(within(builder).getByRole('button', { name: 'Review delivery' })).toBeDisabled()
+    expect(within(builder).getByRole('button', { name: 'Send delivery' })).toBeDisabled()
   })
 
   it('names the level that opens contracts and offers no delivery below the gate', async () => {
@@ -258,7 +206,7 @@ describe('MarketPage, trip to the Aldrin Cycler', () => {
     expect(
       await screen.findByText(/Contracts open with a Trade Dock at level 5\. Yours is at level 4/),
     ).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Delivery builder' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: 'Delivery builder' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Deliver / })).not.toBeInTheDocument()
   })
 
@@ -278,6 +226,6 @@ describe('MarketPage, trip to the Aldrin Cycler', () => {
     expect(market).toBeInTheDocument()
     expect(screen.queryByRole('listitem', { name: PLATES_LINE })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Deliver / })).not.toBeInTheDocument()
-    expect(api.requestsTo('createDeliveryQuote')).toHaveLength(0)
+    expect(api.requestsTo('commitTrip')).toHaveLength(0)
   })
 })

@@ -500,8 +500,8 @@ What this feature owns:
   response), which bounds the batch input of the factory panel, so the web app does not repeat
   the config value.
 - The default price tolerance of a trade line (`defaultPriceTolerancePermille`, the
-  `default_price_tolerance_permille` of the response), which the trip builder of the market page
-  starts with (section 7.6).
+  `default_price_tolerance_permille` of the response), the setting of the market page until
+  the player changes it (section 7.6).
 - Icon paths. The response gives each entry an icon id from `gameconfig/` (such as `res_carbon`
   for `carbon_materials`), and `createCatalog` turns it into a path with `getIconPath` of
   `features/station/iconPaths.ts`.
@@ -536,24 +536,24 @@ Files:
 
 - `marketModels.ts`: the view models of the page (`MarketHub`, `MarketCommodity`,
   `MarketTradeDock`, `MarketTrip`, `MarketSnapshot`) and their mapping from `GET /v1/hubs` and
-  `GET /v1/trade/trips`; the snapshot holds the `Wallet` of `features/wallet` (section 7.7), and
-  its trips are `null` while they load. A
+  `GET /v1/trade/trips`; the trips of the snapshot are
+  `null` while they load. A
   `MarketTrip` goes to a hub (`hubId`) or to the cycler (`destination: 'cycler'`, `hubId: null`,
   and the `meetingPoint` fixed at commit, where the map draws its freighter going).
   A commodity keeps its pricing
   parameters in the shape of the domain's hub pricing (`HubCommodityParameters`).
 - `api.ts`: the calls through `callRoute` (section 7.4). `fetchMarketSnapshot()` loads the hubs
-  with the Trade Dock, the trips and the wallet (`fetchWallet` of `features/wallet`) in parallel,
+  with the Trade Dock and the trips in parallel,
   and shows the hubs as soon as they arrive, since the trips settle the station first;
-  a player without a station has no trip (`404 station_not_found`) and one created before the
-  ledger no wallet (`404 wallet_not_found`). `fetchPriceHistory`, `requestQuote` and `commitTrip` call the price
-  history, the quote and the commit; `commitTrip` sends the idempotency key of the confirmation.
+  a player without a station has no trip (`404 station_not_found`). `fetchPriceHistory` and
+  `commitTrip` call the price history and the commit, which sends an idempotency key. The page
+  does not call the quote route: the browser prices the trip, and the commit checks the limits.
 - `useMarketFeed.ts`: the hook of the snapshot, `usePollingFeed` with a period of `null` (section
   8.3): it loads once when the page that uses it opens and the browser tab is visible, and neither
   polls nor follows the live update stream (ADR-0014, section 6). Hub volumes are large, so a price
-  moves slowly, and the review of a trip prices it again on the server. `refresh()` loads at once;
-  the market page calls it when the player presses `New trip` after a sent trip, and the error
-  states call it to retry. `MarketCacheProvider`, in the authenticated shell, keeps the last
+  moves slowly, and the commit of a trip prices it again on the server. `refresh()` loads at once;
+  the market page calls it after a sent trip, and the error states call it to retry.
+  `useRefreshOnReturn.ts` calls it when a freighter is home, which frees it for another trip. `MarketCacheProvider`, in the authenticated shell, keeps the last
   snapshot between two visits: a page shows it at once (`isFromCache`) until its own load ends. The
   sell shortcut waits for that load, because it fills its line only once.
 - `tripEstimate.ts`: the live estimate of the trip builder. `estimateTrip` prices the filled lines
@@ -565,21 +565,25 @@ Files:
   line: `floor(estimate * (1000 - tolerance) / 1000)` for a sale and
   `ceil(estimate * (1000 + tolerance) / 1000)` for a purchase, the tolerance in thousandths.
   `cargoLoad` sums the units of each leg and `activeTripCount` the freighters away.
-- `tripBuilder.ts`: the reducer of the trip builder. Its steps are `editing` (the player fills in
-  lines), `quoting` (the quote route confirms the estimate), `confirming` (the quote and the limit
-  of each line, still estimates), `committing` and `committed` (the trip at the prices the commit
-  fixed). A refusal by a quantity cap of the quote or the commit (`409 hub_stock_limit`, the hub's
-  stock moved since the snapshot) goes back to `editing` with the largest quantity that fits each
-  refused line, which the player can take with one click, and with the cap that refused
+  `maxLineQuantity` is the most a line can trade given the others: the goods held for a sale, what
+  the wallet can pay for a purchase, the cargo left and the hub's stock. It does not know the free
+  storage, which the API checks.
+- `tripBuilder.ts`: the reducer of the trip builder. A trip is committed straight from `editing`
+  (`committing`), with the estimate of the browser and the limits of the player's tolerance
+  (`commitLinesOf`): the API refuses a price that is worse than a limit, so a trip within the
+  tolerance needs no confirmation. A `409 price_moved` opens `confirming` with the fresh prices of
+  the refusal beside the ones they replace (`movedFrom`), and a new idempotency key: the player
+  sends the trip at the new price or goes back. A refusal by a quantity cap (`409 hub_stock_limit`,
+  the hub's stock moved since the snapshot) goes back to `editing` with the largest quantity that
+  fits each refused line, which the player can take with one click, and with the cap that refused
   (`refusedBy`), so that the line says why it does not fit (`quantityLimitMessage` in
-  `pages/market/marketPresentation.ts`). A
-  `409 price_moved` of the commit stays in `confirming` with the fresh prices of the refusal,
-  flagged as moved, and a new idempotency key: the player confirms again with new limits. Each
-  confirmation has its own key, so a commit retried after a lost answer sends the trip at most
-  once. If the player changes the tolerance before that retry, the limits differ and the API
-  answers `422 idempotency_key_reused`, which the page reports as a trip already sent
-  (`tradeErrorMessage`). `commitLinesOf` builds the lines of the commit from the confirmed quote
-  and the tolerance.
+  `pages/market/marketPresentation.ts`). After any other failure the answer may be lost, so the
+  same lines sent again carry the same key (`retryKey`) and the trip leaves at most once. If the
+  limits changed before that retry (another tolerance, or prices loaded again), the API answers
+  `422 idempotency_key_reused`, which the page reports as a trip already sent
+  (`tradeErrorMessage`). A sent trip empties the builder and is kept as `sentTrip`.
+- `usePriceTolerance.ts`: the price tolerance, a setting of the market that the browser keeps
+  (`localStorage`), so it applies to every trade and does not follow the player to another device.
 - `tradeErrors.ts`: reads the `details` of `409 price_moved` (`priceMovedDetailsOf`) and of the
   refusals by a quantity cap, `409 hub_stock_limit` (`quantityLimitRefusalOf`, which also gives the
   code of the cap), from the `body` of an
@@ -595,9 +599,9 @@ Files:
   the station holds, the `cargo_units` of one leg and what the hub buys before its stock is full.
   No line is added without a Trade Dock or at a hub that does not buy the resource.
 
-The tolerance starts at the catalog's `defaultPriceTolerancePermille` (one percent in the game
-config), above zero so that a small trade by another player between the estimate and the commit
-does not send the player back to the confirmation step. The player can change it in the builder.
+The tolerance is the catalog's `defaultPriceTolerancePermille` (one percent in the game config)
+until the player changes it. It is above zero so that a small trade by another player between the
+estimate and the commit does not ask the player to confirm a new price.
 
 ## 7.7 Wallet Feature (`features/wallet`)
 
@@ -661,12 +665,12 @@ Files:
 - `api.ts`: the calls through `callRoute` (section 7.4). `fetchContractsSnapshot(week)` loads a
   week and the hubs in parallel, and gives `null` for a week the API does not have
   (`404 contract_week_not_found`). `fetchContractsGateLevel` reads the gate's
-  `min_trade_dock_level`. `fetchLeaderboardPage`, `requestDeliveryQuote` and `commitDeliveryTrip`
-  call the board, the quote and the commit (`POST /v1/trade/trips` with the destination `cycler`
-  and the idempotency key of the confirmation).
+  `min_trade_dock_level`. `fetchLeaderboardPage` and `commitDeliveryTrip`
+  call the board and the commit (`POST /v1/trade/trips` with the destination `cycler`
+  and an idempotency key).
 - `useContractsFeed.ts`: the feed of a week through `usePollingFeed` (section 8.3). It loads when
   its page or panel opens, and again only on `refresh()`: the trip to the cycler calls it after the
-  player's own delivery and at `New trip`. It neither polls nor follows the live update stream, so
+  player's own delivery. It neither polls nor follows the live update stream, so
   the deliveries of other players show at the next load. A caller that changes the week mounts it
   again with the week as key.
 - `cyclerReach.ts`: `cyclerReach(week, station, nowMs)`, computed in the browser with
@@ -690,12 +694,12 @@ Files:
   station's last one).
 - `deliveryBuilder.ts`: the reducer of the delivery builder. Its lines are delivery lines only (a
   contract and a quantity), and the hub trip builder's lines are trade lines only
-  (`features/market/tripBuilder.ts`), so no builder holds both kinds. Its steps are those of the
-  hub builder (`editing`, `quoting`, `confirming`, `committing`, `committed`) without the price
-  tolerance and without `price_moved`, since the reward of a contract is fixed for its week. A
-  `409 contract_demand_limit` of the quote or the commit goes back to `editing` with the largest
-  quantity each refused line can still take; a `409 cycler_out_of_reach` goes back to `editing`
-  with the station's last instant.
+  (`features/market/tripBuilder.ts`), so no builder holds both kinds. The
+  reward of a contract is fixed for its week, so a delivery is committed straight from `editing`,
+  with no price to confirm; a commit that failed keeps its key for a retry as in the hub builder. A
+  `409 contract_demand_limit` goes back to `editing` with the largest quantity each refused line
+  can still take; a `409 cycler_out_of_reach` goes back to `editing` with the station's last
+  instant.
 - `deliveryErrors.ts`: reads the `details` of those two refusals from the `body` of an
   `ApiRequestError` with the schemas of `@beltwork/contracts`.
 - `useContractLeaderboard.ts`: the full board of one contract, a page at a time (`loadMore`), and
@@ -944,8 +948,8 @@ Core responsibilities:
   at the page's 250 ms clock (`drawMiningOperationOverlays`), which runs while a rig or a freighter
   is out
 - Hubs (roadmap item `P7-09`): each hub of the map snapshot drawn with the icon of its operator.
-  The page reads the market feed (`useMarketFeed`, section 7.6), which loads the hubs, the trips
-  and the wallet when the page opens, once for the whole page: the hub
+  The page reads the market feed (`useMarketFeed`, section 7.6), which loads the hubs and the trips
+  when the page opens, once for the whole page: the hub
   panel takes its prices from it through the panel context (`MapPanelContext.market`), and the
   freighters are drawn from its trips
 - Freighter overlays: the freighter of each trip drawn like a rig, as a dot on a dashed line from
@@ -1063,18 +1067,26 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
 - Reads its data from `useMarketFeed` (section 7.6) and shows a loading state, a failure with a
   retry, a note when a reload failed and the prices shown are the last loaded, and an empty state
   when no hub is open
-- `HubList`: the hubs with their operator (`hubOperatorName` of `marketPresentation.ts`, which the
-  hub panel of the map uses too), distance from the station and the time of one leg of a trip; the
-  selected hub is the one of `?hub=<id>` (section 6.4)
+- `FreighterBoard`, at the top: the freighters away against the fleet, and each trip under way with
+  its countdown (`useNowMs`), its goods and a bar that fills from the launch to the return
+  (`tripProgress`). "Past trips" and "Settings" open a `SidePanel` each on the left, in the body of
+  the document so that they stand over the header and the chat bar. The settings hold the price
+  tolerance (section 7.6). The page loads again when a freighter is home
+- `TripRows` (`TripList.tsx`) draws the trips of the board, of the past trips and of the Trade Dock
+  panel, newest first. A sale is shown at what it pays once the commission is taken. A delivery trip
+  to the Aldrin Cycler is listed too, because it takes a freighter
+- `HubList`: the hubs side by side, with their operator (`hubOperatorName` of
+  `marketPresentation.ts`, which the hub panel of the map uses too) and the time of one leg of a
+  trip; the selected hub is the one of `?hub=<id>` (section 6.4)
 - `HubMarket`: the selected hub, mounted with the hub id as key so a trip being built belongs to
-  its hub. It holds the trip builder's reducer and the commodity whose chart is shown
-- `CommodityTable`: per commodity, the bid and ask estimates, the price range the hub can ever
-  reach (the bid at `max_stock` and the ask at a stock of zero, from the API), the stock against
-  its target and the 24-hour change. A commodity the hub does not buy, or whose stock is full, is
-  marked as not bought and cannot be added as a sale; one whose stock is empty is marked as not
-  sold and cannot be added as a purchase (`marketPresentation.ts`). A click on a row, or on the
-  button of its name with the keyboard, shows the commodity in the `PriceChart` below
-  and scrolls to it
+  its hub. It holds the trip builder's reducer and the commodity whose chart is shown. The trip
+  stands beside the table from `xl` up and below it on a narrower window, above the chart
+- `CommodityTable`: per commodity, the estimated price of a sale and of a purchase, the 24-hour
+  change (from `sm` up) and the stock against its target (from `md` up). A price is the button that
+  adds a line at it, and the other price of the same commodity replaces that line. A commodity the
+  hub does not buy, or whose stock is full, is marked in place of its price, and so is one whose
+  stock is empty (`marketPresentation.ts`). A click elsewhere on a row, or on the button of its
+  name with the keyboard, shows the commodity in the `PriceChart` below and scrolls to it
 - `PriceChart`: the spot price of the chosen commodity over 24 hours, 7 days or 30 days, from
   `GET /v1/hubs/:hubId/commodities/:resource/history`, as a step line or as candles. The player
   points at it to read a price, drags it and zooms. `priceSeries.ts` cuts the history into buckets
@@ -1083,15 +1095,12 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   after the page, in a chunk of its own. The history loads again when the feed shows a new spot
   price. The chart has the role `img`, and its accessible name says the first, last, lowest and
   highest price of the range (`chartSummary`)
-- `TripBuilder`: sale and purchase lines, a cargo bar per leg against the freighter's
-  `cargo_units`, the live estimate with the commission, the arrival and return times of a trip
-  that leaves now, and the price tolerance; then the quote to confirm with the limit of each line,
-  and the committed trip with its final prices. It is closed without a Trade Dock, and its review
-  is disabled while every freighter is away, a leg carries too much or a line does not fit. Every
-  price is labelled as an estimate until the trip is confirmed
-- `TripList`: the player's trips, newest first, with live countdowns to the arrival and the return
-  (`useNowMs`) and the prices the commit fixed. A delivery trip to the Aldrin Cycler is listed too,
-  because it takes a freighter, with `Delivered` lines and no commission
+- `TripBuilder`: the sale and purchase lines (`TripLineEditor`: a quantity and its maximum), a cargo
+  bar for each leg that carries goods, and two figures (`TripSummary`): what the trip costs or
+  brings in once the commission is taken, and the balance after it. "Send freighter" commits the
+  trip. Only a price that moved past the tolerance shows a confirmation, with the new figure beside
+  the old one. The builder is closed without a Trade Dock, and sends nothing while every freighter
+  is away, a leg carries too much, a line does not fit or the wallet cannot pay
 - With `?sell=<resourceId>` it opens the hub of `hubForSale`, writes it to the URL (section 6.4)
   and gives `HubMarket` the resource, whose trip builder then starts with a sale line of it
   (section 7.6). The line's quantity comes from the inventory, so the page shows its loading state
@@ -1101,12 +1110,11 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   and lists the open contracts of both issuers, each of which can be added as a delivery line.
   Below the Trade Dock gate it names the level that opens contracts and offers no delivery.
   `DeliveryBuilder` is its trip builder: delivery lines only, one cargo bar (the freighter carries
-  the goods out and comes back empty, `CargoBar`, shared with `TripBuilder`), the fixed reward and
-  the times at which the freighter meets the cycler and is back, estimated in the browser
-  (`estimateDelivery`) and confirmed by the quote route; a line over the demand left offers the
-  largest quantity that fits, and when the cycler leaves the map before a freighter that leaves now
-  can reach it the builder says so and offers no review. A hub's `TripBuilder` offers no delivery
-  line
+  the goods out and comes back empty, `CargoBar`, shared with `TripBuilder`), the fixed reward
+  with the balance on arrival, and the time to the meeting with the cycler, estimated in the browser
+  (`estimateDelivery`). "Send delivery" commits it. A line over the demand left offers the largest
+  quantity that fits, and when the cycler leaves the map before a freighter that leaves now can
+  reach it the builder says so and sends nothing. A hub's `TripBuilder` offers no delivery line
 - After a commit it refreshes the feed, the station snapshot, whose inventory the trip changed,
   and the shell's wallet (`useWallet().refresh`); a delivery also refreshes the contracts feed
 
@@ -1308,7 +1316,8 @@ Escape. It is used by the "While you were
 away" dialog (section 6.6), the menu drawer (section 6.6) and `SidePanel`.
 
 **Details panel** (`components/SidePanel.tsx`). The map and the station pages show the panel of the
-selected element in the same right-hand panel: a modal dialog (`role="dialog"`, `aria-modal`) named
+selected element in the same right-hand panel, and the market opens its past trips and settings from
+the left (`side`): a modal dialog (`role="dialog"`, `aria-modal`) named
 after the element, with a Close button on the line of its title (`SidePanelTitle`), over a dimmed backdrop that a click closes and
 that is hidden from assistive technology. The panel and its backdrop are `fixed`, so they cover the
 header and the chat bar and have the full height of the window. The shell raises the page above its
@@ -1335,9 +1344,8 @@ elements carry `outline-none`, since they take the focus only for the next Tab t
 them.
 
 **Laptop and tablet layout.** The shell switches between the sidebar and the drawer at `lg`. The
-pages are single column below their own breakpoint: the market keeps the hub list beside the hub
-market only from `2xl` (1536 pixels), because at 1280 pixels the commodity table would scroll
-sideways in its column. The commodity table scrolls inside its card on a narrow window, never the
+pages are single column below their own breakpoint: the market keeps the trip beside the commodity
+table only from `xl` (1280 pixels). The commodity table scrolls inside its card on a narrow window, never the
 page. The canvas pages fill the shell's content slot at every size: the space below the
 header (Menu button, credits and station status bar) and above the chat bar, beside the sidebar from
 `lg` up. Their section (`canvasPageClassName` of `components/styles.ts`) is in the shell's flow and

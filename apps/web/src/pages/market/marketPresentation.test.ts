@@ -15,6 +15,7 @@ import {
   tradeErrorMessage,
   tripCountdownText,
   tripLineVerb,
+  tripProgress,
 } from './marketPresentation'
 
 describe('hubOperatorName', () => {
@@ -124,5 +125,14 @@ describe('tradeErrorMessage', () => {
     ).toBe(
       'This trip was already sent with other limits. Check your trips before you send it again.',
     )
+  })
+})
+
+describe('tripProgress', () => {
+  it('goes from 0 at the launch to 1 at the return, and no further', () => {
+    const trip = toMarketTrip(buildTradeTrip())
+    expect(tripProgress(trip, trip.launchedAtMs - 1_000)).toBe(0)
+    expect(tripProgress(trip, trip.arriveAtMs)).toBe(0.5)
+    expect(tripProgress(trip, trip.returnAtMs + 1_000)).toBe(1)
   })
 })

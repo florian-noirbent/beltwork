@@ -13,6 +13,7 @@ import {
   estimateTrip,
   hubStateOf,
   limitTotalCredits,
+  maxLineQuantity,
 } from './tripEstimate'
 
 const hub = toMarketHub(buildHub())
@@ -145,5 +146,47 @@ describe('activeTripCount', () => {
     ]
 
     expect(activeTripCount(trips)).toBe(3)
+  })
+})
+
+describe('maxLineQuantity', () => {
+  const limits = {
+    cargoUnits: 500,
+    commissionRate: 0.05,
+    heldUnits: 200,
+    balanceCredits: 1_000_000,
+  }
+  const sale = { resourceId: 'water', side: 'sale' as const, quantity: 0 }
+  const purchase = { resourceId: 'water', side: 'purchase' as const, quantity: 0 }
+
+  it('is what the station holds, the cargo leaves and the hub takes for a sale', () => {
+    const metals = { resourceId: 'metals', side: 'sale' as const, quantity: 350 }
+    expect(maxLineQuantity(hub, sale, [], limits)).toBe(200)
+    expect(maxLineQuantity(hub, sale, [metals], limits)).toBe(150)
+    expect(maxLineQuantity(hub, sale, [{ ...metals, quantity: 600 }], limits)).toBe(0)
+    expect(maxLineQuantity(hub, sale, [], { ...limits, heldUnits: 9_999, cargoUnits: 9_999 })).toBe(
+      1_000,
+    )
+  })
+
+  it('is what the wallet can pay for a purchase, the sales of the trip included', () => {
+    const balance = { ...limits, balanceCredits: 5_000 }
+    const cost = (quantity: number) => {
+      const estimate = estimateTrip(hub, [{ ...purchase, quantity }], 0.05)
+      return estimate.kind === 'priced' ? estimate.quote.purchaseCostCredits : Infinity
+    }
+    const most = maxLineQuantity(hub, purchase, [], balance)
+    expect(cost(most)).toBeLessThanOrEqual(5_000)
+    expect(cost(most + 1)).toBeGreaterThan(5_000)
+
+    const metals = { resourceId: 'metals', side: 'sale' as const, quantity: 100 }
+    expect(maxLineQuantity(hub, purchase, [metals], balance)).toBeGreaterThan(most)
+    expect(maxLineQuantity(hub, purchase, [], { ...limits, balanceCredits: 0 })).toBe(0)
+    expect(maxLineQuantity(hub, purchase, [], limits)).toBe(500)
+    expect(maxLineQuantity(hub, purchase, [], { ...limits, balanceCredits: null })).toBe(500)
+  })
+
+  it('is zero for a commodity that the hub does not trade', () => {
+    expect(maxLineQuantity(hub, { ...sale, resourceId: 'gold' }, [], limits)).toBe(0)
   })
 })

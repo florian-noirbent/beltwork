@@ -7,17 +7,33 @@ type SidePanelProps = {
   isOpen: boolean
   label: string
   onClose: () => void
+  /** The edge it opens from. On the left it stands beside the menu when the menu is always shown. */
+  side?: 'left' | 'right'
   children: ReactNode
 }
 
+const sideClassNames = {
+  left: {
+    backdrop: 'bg-[radial-gradient(ellipse_at_left,rgb(6_10_19/0.55),rgb(6_10_19/0.25))]',
+    panel: 'left-0 border-r shadow-[30px_0_60px_-20px_rgb(0_0_0/0.8)] lg:left-72',
+    closed: '-translate-x-8',
+  },
+  right: {
+    backdrop: 'bg-[radial-gradient(ellipse_at_right,rgb(6_10_19/0.55),rgb(6_10_19/0.25))]',
+    panel: 'right-0 border-l shadow-[-30px_0_60px_-20px_rgb(0_0_0/0.8)]',
+    closed: 'translate-x-8',
+  },
+} as const
+
 /**
- * The details panel of the map and the station pages, and the wallet ledger of the shell, a modal
- * dialog for the keyboard (`useDialogFocus`). The backdrop is hidden from assistive technology,
+ * The details panel of the map and the station pages, the wallet ledger of the shell, and the past
+ * trips and the settings of the market: a modal dialog for the keyboard (`useDialogFocus`). The backdrop is hidden from assistive technology,
  * since the Close button does the same. Both cover the window and not only the canvas, so the panel
  * has the full height on a phone in landscape; the shell raises the page above its bars while it is
  * open (`StationLayout`). A closed panel stays in the page, off screen and invisible, so it can slide in.
  */
-export function SidePanel({ isOpen, label, onClose, children }: SidePanelProps) {
+export function SidePanel({ isOpen, label, onClose, side = 'right', children }: SidePanelProps) {
+  const classNames = sideClassNames[side]
   const dialogFocusProps = useDialogFocus<HTMLDivElement>({ isOpen, onClose })
 
   return (
@@ -26,7 +42,7 @@ export function SidePanel({ isOpen, label, onClose, children }: SidePanelProps) 
         <div
           aria-hidden="true"
           data-testid="side-panel-backdrop"
-          className="fixed inset-0 z-20 animate-fade-in bg-[radial-gradient(ellipse_at_right,rgb(6_10_19/0.55),rgb(6_10_19/0.25))]"
+          className={`fixed inset-0 z-20 animate-fade-in ${classNames.backdrop}`}
           // Not on the pointer down: the click that follows it would land on what lies under.
           onClick={onClose}
         />
@@ -37,7 +53,7 @@ export function SidePanel({ isOpen, label, onClose, children }: SidePanelProps) 
           : { 'aria-hidden': true })}
         {...dialogFocusProps}
         data-side-panel={isOpen ? 'open' : 'closed'}
-        className={`fixed inset-y-0 right-0 z-30 w-[min(92vw,380px)] overflow-y-auto border-l border-slate-300/12 bg-[linear-gradient(180deg,rgb(17_26_44/0.96),rgb(11_18_32/0.97))] px-4 pt-3 pb-4 shadow-[-30px_0_60px_-20px_rgb(0_0_0/0.8)] outline-none backdrop-blur-xl transition duration-300 ease-out-soft ${isOpen ? 'translate-x-0 opacity-100' : 'invisible translate-x-8 opacity-0'}`}
+        className={`fixed inset-y-0 z-30 w-[min(92vw,380px)] overflow-y-auto border-slate-300/12 bg-[linear-gradient(180deg,rgb(17_26_44/0.96),rgb(11_18_32/0.97))] px-4 pt-3 pb-4 outline-none backdrop-blur-xl transition duration-300 ease-out-soft ${classNames.panel} ${isOpen ? 'translate-x-0 opacity-100' : `invisible opacity-0 ${classNames.closed}`}`}
         onClick={(event) => event.stopPropagation()}
       >
         {isOpen ? (
