@@ -45,7 +45,7 @@
     {
       "id": "first_sale",
       "title": "Sell goods at a hub",
-      "hint": "Open the Market, choose a hub, press Sell on a resource you have to spare, then Review trip and Confirm trip. This is done when the freighter reaches the hub and the credits reach your wallet.",
+      "hint": "Open the Market, choose a hub, press the Sell price of a resource you have to spare, fill in the quantity, then Send freighter. This is done when the freighter reaches the hub and the credits reach your wallet.",
       "goal": { "kind": "hub_sale" }
     },
     {

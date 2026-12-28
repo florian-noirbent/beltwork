@@ -37,7 +37,7 @@ describe('useMarketFeed', () => {
     })
   })
 
-  it('loads the hubs, the trips and the wallet once, and never polls', async () => {
+  it('loads the hubs and the trips once, and never polls', async () => {
     vi.useFakeTimers()
     const api = stubMarketApi()
 
@@ -56,7 +56,6 @@ describe('useMarketFeed', () => {
       cargoUnits: 500,
       maxActiveFreighters: 1,
     })
-    expect(result.current.snapshot?.wallet).toEqual({ balanceCredits: 5_000, inTransitCredits: 0 })
 
     await advance(10 * 60_000)
     expect(api.requestsTo('listHubs')).toHaveLength(1)
@@ -139,20 +138,17 @@ describe('useMarketFeed', () => {
     expect(api.requestsTo('listHubs')).toHaveLength(2)
   })
 
-  it('shows no trip to a player without a station and no wallet to one without a ledger', async () => {
+  it('shows no trip to a player without a station', async () => {
     vi.useFakeTimers()
     stubMarketApi({
       listTrips: () =>
         routeResponse(apiRoutes.trade.listTrips, 404, { error: 'station_not_found' }),
-      getWallet: () =>
-        routeResponse(apiRoutes.wallet.getWallet, 404, { error: 'wallet_not_found' }),
     })
 
     const { result } = renderHook(() => useMarketFeed())
     await settle()
 
     expect(result.current.snapshot?.trips).toEqual([])
-    expect(result.current.snapshot?.wallet).toBeNull()
   })
 })
 

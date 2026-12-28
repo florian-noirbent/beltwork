@@ -2,6 +2,7 @@ import type { ApiErrorCode, HubOperator } from '@beltwork/contracts'
 import { apiErrorCodeOf } from '../../api/errors'
 import type {
   MarketCommodity,
+  MarketHub,
   MarketTrip,
   MarketTripLine,
 } from '../../features/market/marketModels'
@@ -70,6 +71,18 @@ export function tradeErrorMessage(error: unknown): string {
 
 /** The destination of a delivery trip. */
 export const CYCLER_NAME = 'Aldrin Cycler'
+
+export function tripDestinationName(trip: MarketTrip, hubs: readonly MarketHub[]): string {
+  return trip.destination === 'cycler'
+    ? CYCLER_NAME
+    : (hubs.find((hub) => hub.id === trip.hubId)?.name ?? trip.hubId)
+}
+
+/** From 0 at the launch to 1 at the return. */
+export function tripProgress(trip: MarketTrip, nowMs: number): number {
+  const durationMs = trip.returnAtMs - trip.launchedAtMs
+  return durationMs <= 0 ? 1 : Math.min(1, Math.max(0, (nowMs - trip.launchedAtMs) / durationMs))
+}
 
 export function tripLineVerb(side: MarketTripLine['side']): string {
   switch (side) {

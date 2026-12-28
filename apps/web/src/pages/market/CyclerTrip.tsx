@@ -15,6 +15,7 @@ import { useNowMs } from '../../hooks/useNowMs'
 import {
   stationSectionTitleClassName,
   stationSectionWrapperClassName,
+  stationSmallButtonClassName,
 } from '../../components/styles'
 import { DeliveryBuilder } from './DeliveryBuilder'
 import { formatUnits } from './marketFormat'
@@ -32,9 +33,6 @@ type CyclerTripProps = {
 
 /** How often the state of the contracts is read again from the clock. */
 const CLOCK_TICK_MS = 1_000
-
-const smallButtonClassName =
-  'rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
 
 /**
  * The trip of the market page to the week's Aldrin Cycler (`/market?destination=cycler`). Below the
@@ -104,7 +102,7 @@ export function CyclerTrip({ contractId, tradeDock, trips, onCommitted }: Cycler
                     <button
                       type="button"
                       disabled={lined.has(contract.id) || state.step.kind !== 'editing'}
-                      className={smallButtonClassName}
+                      className={stationSmallButtonClassName}
                       onClick={() => dispatch({ type: 'addLine', contractId: contract.id })}
                     >
                       Deliver {name}
@@ -123,7 +121,6 @@ export function CyclerTrip({ contractId, tradeDock, trips, onCommitted }: Cycler
           state={state}
           dispatch={dispatch}
           onCommitted={handleCommitted}
-          onNewTrip={feed.refresh}
         />
       </>
     )

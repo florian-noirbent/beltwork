@@ -469,7 +469,7 @@ materials have a use ("Review of the balancing pass", finding R1).
   station away from the edge of the world has about 9 asteroids within 1200 units on average
   (200 times the share of the world's area that the disk covers, less the 250 units around the
   station where no asteroid spawns), and the station scan guarantee (`map.json`
-  `asteroid_spawn_rules.station_scan_guarantee`) keeps at least one there.
+  `asteroid_spawn_rules.station_scan_guarantee`) keeps at least five there.
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 Intent of the values (`P7-12`). The five templates stay, with their weights, compositions and
@@ -494,12 +494,12 @@ limit in the first hours and has three answers: a better asteroid within the sca
 ten asteroids are `metal_rich` or `conductor_veined`, and a station away from the map's edge has
 about nine in range), a larger scan range, or the Tranquility Relay, which sells conductors.
 
-`depletion_units` are five times those of before the pass: 8,000 to 12,000 units, 13 to 20
-loads of 600 units. With 1,600 to 2,400 units, the nine asteroids within the first scan range held about 28
-loads, which five rigs empty in three sessions, and the asteroid that replaces an emptied one appears
-anywhere on the map, 5 times in 100 within that range. Now the first scan range holds about 140
-loads and the largest about 1,000, against the 285 loads of that size that a whole station
-costs. `yield_multiplier`
+`depletion_units` are 500 to 1,050 units (owner decision of 2026-12-28; 8,000 to 12,000 before), so
+that one rig of docks at level 10, which carries 1,050, empties any asteroid in one trip. Docks at
+level 1 need 4 to 7 trips. The richer the template, the more it holds: 500 `carbonaceous`, 570
+`conductor_veined`, 640 `common_chondrite`, 845 `metal_rich` and 1,050 `icy_rare`, 660 on average.
+The section "Owner decision of 2026-12-28" below has the measured effects.
+`yield_multiplier`
 shortens the mining of a load (2.5 minutes at a yield of 1 from docks at level 1), not the haul,
 and stays at 0.95 to 1.3.
 
@@ -596,9 +596,9 @@ stored stocks with them. The trade quote and the trip commit (`POST /v1/hubs/:hu
   applies by default to the estimate of each trade line to set its `limit_total_credits`, a whole
   number in `[0, 1000)`. A sale accepts proceeds down to the estimate times `1 - tolerance`, a
   purchase a cost up to the estimate times `1 + tolerance`. Its value is 10 (one percent), above
-  zero so that a small trade by another player between the estimate and the commit does not send
-  the player back to the confirmation step (roadmap section 12, point 3). The player can change it
-  on the market page; the API applies no tolerance of its own and serves the default in
+  zero so that a small trade by another player between the estimate and the commit does not ask
+  the player to confirm a new price (roadmap section 12, point 3). The player can change it in the
+  settings of the market page; the API applies no tolerance of its own and serves the default in
   `GET /v1/catalog`. Added by `P7-04`.
 - No cap limits one trade line or what one player buys beyond the stock limits and the
   freighter's cargo ([ADR-0013](../docs/adr/0013-market-abuse-guards.md)). The `market_guards`
@@ -1224,7 +1224,8 @@ These are questions the pass may not decide. Each states what the pass would do 
    its first scan range on average, so about one in ten has none, and it cannot pay for a larger
    scanner from its kit. Later, a station in a quiet world that has emptied its range gets no new
    asteroid there, because a new one appears only when another is emptied, anywhere on the map.
-   The larger deposits of this pass delay that by weeks and do not prevent it. One guaranteed
+   The larger deposits of this pass delay that by weeks and do not prevent it (the deposits are
+   small again since 2026-12-28, and the guarantee is 5). One guaranteed
    asteroid of a random template keeps every station playable and leaves the scanner its purpose,
    which is choice. The value stays off in this pass because the question is the owner's. The owner turned
    it on on 2026-12-22.
@@ -1707,6 +1708,45 @@ after about a week and a half, later than the week that Q10 kept. If that is too
 
 The growth of the money supply (Q5) is not decided. The full storage (Q7), the stations near a border
 (Q2 and Q9) and their values are decided apart from these.
+
+## Owner decision of 2026-12-28: one-trip asteroids
+
+A new asteroid holds 500 to 1,050 units instead of 8,000 to 12,000, so a rig of docks at their last
+level empties it in one trip. An asteroid that already exists keeps the units it has.
+
+The replenishment was played with its own code (`planAsteroidBeltTopUp`) for three weeks with 50
+stations at random docks and scanner levels that launch every rig four times a day:
+
+| Figure                                               | Before | After |
+| ---------------------------------------------------- | ------ | ----- |
+| Asteroids emptied, and replaced, a day               | 45     | 450   |
+| Launches that found no asteroid in range             | 0%     | 0%    |
+| Asteroids in scan range, mean                        | 25     | 23    |
+| Mean load, share of the rig's cargo                  | 98%    | 69%   |
+| The same with every station at level 10              | 96%    | 63%   |
+| Units mined per hour of rig time, stations at random | 2,900  | 1,930 |
+
+A belt with 50 or 100 active stations keeps up, so `target_non_depleted_asteroids` stays at 200: 400
+or 600 change the load by at most a point. A belt with few active stations does not: a station
+empties its own scan range, and the replacements land anywhere on the map, so it is left with the
+asteroids of the station scan guarantee. With `min_asteroids` 1, the value until then, a station
+alone on the map in the same play finds no asteroid for about 10 percent of its launches at level 3, 40 percent at
+level 5 and 80 percent at level 10 (0 percent before). The owner therefore raised `min_asteroids` to 5 the same day, one for
+each rig of docks at level 10: the station then always finds one.
+
+What changes is the load: only `icy_rare` fills a rig of
+docks at level 10, and docks above level 6 (650 units) carry more only from `metal_rich` and
+`icy_rare`.
+
+In the economy harness (12 weeks), whose bots do not share asteroids, the bots fly about a third
+more trips and deliver 8 to 9 percent fewer units, and the contract budgets stay on target:
+
+| Figure                                      | 10 players: before | after  | 14 players: before | after  |
+| ------------------------------------------- | ------------------ | ------ | ------------------ | ------ |
+| Mean reward of `station_parts`, credits     | 9,367              | 10,037 | 12,741             | 12,231 |
+| Mean reward of `rig_kits`, credits          | 7,114              | 7,594  | 8,756              | 9,734  |
+| Units delivered                             | 73,426             | 67,550 | 75,926             | 69,414 |
+| Money supply growth per player and week (M) | 4.77               | 4.69   | 4.54               | 4.40   |
 
 ## Notes
 

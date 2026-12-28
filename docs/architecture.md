@@ -722,8 +722,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
 - Clients: `GET /v1/catalog` (`routes/catalog.routes.ts`) serves the part of the catalog that
   clients display: resources, building types and blueprints, `max_batch_cycles`, the largest
   batch of a production order, which the factory panel bounds its input with, and
-  `default_price_tolerance_permille` of `hubs.json`, the price tolerance the market page starts
-  each trade line with. `toCatalogResponse`
+  `default_price_tolerance_permille` of `hubs.json`, the price tolerance of the market page
+  until the player changes it. `toCatalogResponse`
   (`services/catalog.service.ts`) builds it. It is a projection, not a copy of the files: costs, power,
   heat, level scaling and the image generator prompts stay on the server, and the blueprint
   `mode` is left out because ADR-0006 removes it. The body and its strong entity tag (the

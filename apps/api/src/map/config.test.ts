@@ -36,9 +36,9 @@ describe('mapRules', () => {
     expect(mapRules(testGameCatalog).hideStationAfterMs).toBe(30 * 24 * 60 * 60 * 1000)
   })
 
-  it('has the guarantee on in map.json, with one asteroid', () => {
+  it('has the guarantee on in map.json, with five asteroids', () => {
     expect(mapRules(testGameCatalog).asteroidSpawnRules.stationScanGuarantee).toMatchObject({
-      minAsteroids: 1,
+      minAsteroids: 5,
     })
   })
 

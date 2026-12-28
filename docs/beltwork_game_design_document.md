@@ -138,8 +138,9 @@ Asteroids drift slowly, each in its own random direction at its own speed
 (`drift_speed_units_per_hour` of `gameconfig/map.json`), and one that leaves the map comes back in on
 the opposite side. The map shows the direction and the speed of a selected asteroid. So asteroids
 leave and enter a station's scan range over days. An asteroid already scanned can still be mined
-after it has left the range. A rig's flight time is fixed when it leaves. Every station keeps at least one asteroid with units left
-within reach of a first scanner: when none is there, the belt adds one (`station_scan_guarantee` of
+after it has left the range. A rig's flight time is fixed when it leaves.
+Every station keeps at least five asteroids with units left
+within reach of a first scanner: when there are fewer, the belt adds the missing ones (`station_scan_guarantee` of
 `gameconfig/map.json`, roadmap item `P5-04`). A new station also starts away from the borders and the
 corners of the map (`station_spawn_rules.min_border_distance`), so little of its scan range is lost
 outside.

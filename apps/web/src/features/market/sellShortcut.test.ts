@@ -76,10 +76,9 @@ describe('saleShortcutQuantity', () => {
 
 describe('saleShortcutTripBuilderState', () => {
   it('holds one sale line of the resource with the quantity, still editing', () => {
-    const state = saleShortcutTripBuilderState(10, 'water', 150)
+    const state = saleShortcutTripBuilderState('water', 150)
 
     expect(state.lines).toEqual([{ key: 1, resourceId: 'water', side: 'sale', quantity: 150 }])
-    expect(state.tolerancePermille).toBe(10)
     expect(state.step).toEqual({ kind: 'editing' })
   })
 })

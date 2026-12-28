@@ -1,34 +1,39 @@
 import { useCatalog } from '../../features/catalog/useCatalog'
+import type { MarketTradeLine } from '../../features/market/api'
 import type { MarketCommodity } from '../../features/market/marketModels'
 import { formatPriceChange, formatUnitPrice, formatUnits } from './marketFormat'
 import { notBoughtMark, notSoldMark } from './marketPresentation'
 import { EmptyState } from '../../components/feedback/StateMessages'
 
+type TradeSide = MarketTradeLine['side']
+
 type CommodityTableProps = {
   commodities: readonly MarketCommodity[]
   chartResourceId: string | null
-  onShowChart: (resourceId: string) => void
+  onSelectChart: (resourceId: string) => void
   /** `null` when a line cannot be added. */
-  onAddLine: ((resourceId: string, side: 'sale' | 'purchase') => void) | null
-  /** A trip trades a commodity at most once. */
-  linedResourceIds: ReadonlySet<string>
+  onAddLine: ((resourceId: string, side: TradeSide) => void) | null
+  /** The side of the trip's line, by resource id. A trip trades a commodity at most once. */
+  linedSides: ReadonlyMap<string, TradeSide>
 }
 
-const headerCellClassName = 'px-2 py-1 text-left text-xs font-normal uppercase text-slate-400'
-const cellClassName = 'px-2 py-1 align-top'
-const smallButtonClassName =
-  'rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50'
+const headerCellClassName =
+  'px-1.5 py-1 text-left text-xs font-normal uppercase text-slate-400 sm:px-2'
+const cellClassName = 'px-1.5 py-1 align-middle sm:px-2'
 
 /**
- * The price range is the most the hub can ever reach: the bid at `max_stock` and the ask at a stock
- * of zero.
+ * A price is the button that adds a sale or a purchase at it. The stock and the change of the day
+ * are left out on a narrow window, so that the prices never scroll out of view.
+ *
+ * A click anywhere else on a row selects the commodity for the chart. The name is a button, so that
+ * the keyboard and screen readers can do it too: its click bubbles to the row.
  */
 export function CommodityTable({
   commodities,
   chartResourceId,
-  onShowChart,
+  onSelectChart,
   onAddLine,
-  linedResourceIds,
+  linedSides,
 }: CommodityTableProps) {
   const { resources } = useCatalog()
 
@@ -38,105 +43,71 @@ export function CommodityTable({
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-sm text-slate-100">
+      <table className="w-full text-sm text-slate-100">
         <caption className="sr-only">Commodities, estimated prices per unit</caption>
         <thead>
           <tr>
             <th className={headerCellClassName}>Commodity</th>
-            <th className={headerCellClassName}>Hub buys at (est.)</th>
-            <th className={headerCellClassName}>Hub sells at (est.)</th>
-            <th className={headerCellClassName}>Price range</th>
-            <th className={headerCellClassName}>Stock / target</th>
-            <th className={headerCellClassName}>24h</th>
-            <th className={headerCellClassName}>
-              <span className="sr-only">Actions</span>
-            </th>
+            <th className={headerCellClassName}>Sell at</th>
+            <th className={headerCellClassName}>Buy at</th>
+            <th className={`${headerCellClassName} max-sm:hidden`}>24h</th>
+            <th className={`${headerCellClassName} max-md:hidden`}>Stock / target</th>
           </tr>
         </thead>
         <tbody>
           {commodities.map((commodity) => {
             const name = resources.name(commodity.resourceId)
-            const notBought = notBoughtMark(commodity)
-            const notSold = notSoldMark(commodity)
-            const isLined = linedResourceIds.has(commodity.resourceId)
             const change = commodity.spotPriceChange24hCredits
+            const priceCell = (
+              side: TradeSide,
+              priceCredits: number | null,
+              mark: string | null,
+            ) => (
+              <td className={cellClassName}>
+                {mark !== null || priceCredits === null ? (
+                  <span className="text-xs text-amber-200">{mark}</span>
+                ) : onAddLine === null ? (
+                  formatUnitPrice(priceCredits)
+                ) : (
+                  <PriceButton
+                    label={`${side === 'sale' ? 'Sell' : 'Buy'} ${name}`}
+                    priceCredits={priceCredits}
+                    isLined={linedSides.get(commodity.resourceId) === side}
+                    onAdd={() => onAddLine(commodity.resourceId, side)}
+                  />
+                )}
+              </td>
+            )
             return (
               <tr
                 key={commodity.resourceId}
                 aria-label={name}
-                className={`border-t border-slate-400/12 transition-colors duration-150 ${commodity.resourceId === chartResourceId ? 'bg-sky-500/10' : 'hover:bg-slate-700/25'}`}
+                onClick={() => onSelectChart(commodity.resourceId)}
+                className={`cursor-pointer border-t border-slate-400/12 transition-colors duration-150 ${commodity.resourceId === chartResourceId ? 'bg-sky-500/10' : 'hover:bg-slate-700/25'}`}
               >
                 <th scope="row" className={`${cellClassName} text-left font-normal`}>
-                  <span className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={commodity.resourceId === chartResourceId}
+                    className="flex items-center gap-2 text-left"
+                  >
                     <img
                       src={resources.iconPath(commodity.resourceId)}
                       alt=""
                       className="bw-icon-tile h-6 w-6"
                     />
                     {name}
-                  </span>
+                  </button>
                 </th>
-                <td className={cellClassName}>
-                  {commodity.bidPriceCredits === null
-                    ? '-'
-                    : formatUnitPrice(commodity.bidPriceCredits)}
-                  {notBought === null ? null : (
-                    <span className="block text-xs text-amber-200">{notBought}</span>
-                  )}
-                </td>
-                <td className={cellClassName}>
-                  {formatUnitPrice(commodity.askPriceCredits)}
-                  {notSold === null ? null : (
-                    <span className="block text-xs text-amber-200">{notSold}</span>
-                  )}
-                </td>
-                <td className={`${cellClassName} text-xs text-slate-300`}>
-                  {commodity.lowestBidCredits === null
-                    ? `up to ${formatUnitPrice(commodity.highestAskCredits)}`
-                    : `${formatUnitPrice(commodity.lowestBidCredits)} to ${formatUnitPrice(commodity.highestAskCredits)}`}
-                </td>
-                <td className={cellClassName}>
-                  {formatUnits(commodity.stockUnits)} / {formatUnits(commodity.targetStockUnits)}
-                </td>
+                {priceCell('sale', commodity.bidPriceCredits, notBoughtMark(commodity))}
+                {priceCell('purchase', commodity.askPriceCredits, notSoldMark(commodity))}
                 <td
-                  className={`${cellClassName} ${change > 0 ? 'text-emerald-300' : change < 0 ? 'text-rose-300' : 'text-slate-300'}`}
+                  className={`${cellClassName} max-sm:hidden ${change > 0 ? 'text-emerald-300' : change < 0 ? 'text-rose-300' : 'text-slate-300'}`}
                 >
                   {formatPriceChange(change)}
                 </td>
-                <td className={`${cellClassName} whitespace-nowrap`}>
-                  <span className="flex gap-1">
-                    <button
-                      aria-label={`Chart of ${name}`}
-                      type="button"
-                      className={smallButtonClassName}
-                      aria-pressed={commodity.resourceId === chartResourceId}
-                      onClick={() => onShowChart(commodity.resourceId)}
-                    >
-                      Chart
-                    </button>
-                    {onAddLine === null ? null : (
-                      <>
-                        <button
-                          aria-label={`Sell ${name}`}
-                          type="button"
-                          className={smallButtonClassName}
-                          disabled={isLined || notBought !== null}
-                          onClick={() => onAddLine(commodity.resourceId, 'sale')}
-                        >
-                          Sell
-                        </button>
-                        <button
-                          aria-label={`Buy ${name}`}
-                          type="button"
-                          className={smallButtonClassName}
-                          disabled={isLined || notSold !== null}
-                          onClick={() => onAddLine(commodity.resourceId, 'purchase')}
-                        >
-                          Buy
-                        </button>
-                      </>
-                    )}
-                  </span>
+                <td className={`${cellClassName} text-slate-300 max-md:hidden`}>
+                  {formatUnits(commodity.stockUnits)} / {formatUnits(commodity.targetStockUnits)}
                 </td>
               </tr>
             )
@@ -144,5 +115,31 @@ export function CommodityTable({
         </tbody>
       </table>
     </div>
+  )
+}
+
+type PriceButtonProps = {
+  /** Such as `Sell Water`. The price follows it in the accessible name. */
+  label: string
+  priceCredits: number
+  isLined: boolean
+  onAdd: () => void
+}
+
+function PriceButton({ label, priceCredits, isLined, onAdd }: PriceButtonProps) {
+  const price = formatUnitPrice(priceCredits)
+  return (
+    <button
+      type="button"
+      aria-label={`${label} at ${price}`}
+      aria-pressed={isLined}
+      className={`rounded-md border px-2 py-1 whitespace-nowrap transition ${isLined ? 'border-sky-300/60 bg-sky-500/25 text-sky-50' : 'border-slate-300/18 bg-slate-800/50 hover:border-sky-300/40 hover:bg-slate-700/60'}`}
+      onClick={(event) => {
+        event.stopPropagation()
+        onAdd()
+      }}
+    >
+      {price}
+    </button>
   )
 }
