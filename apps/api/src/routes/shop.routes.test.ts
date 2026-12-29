@@ -77,6 +77,7 @@ describe.runIf(runDbTests)('the store', () => {
     expect((await get<ShopResponse>(buyer, '/v1/shop')).deals).toEqual([
       {
         id: DEAL.id,
+        store_product_id: DEAL.store_product_id,
         name: DEAL.name,
         description: DEAL.description,
         price_cents: DEAL.price_cents,

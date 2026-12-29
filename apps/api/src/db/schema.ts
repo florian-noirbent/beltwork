@@ -116,6 +116,9 @@ export const purchaseStatusEnum = pgEnum('purchase_status', [
   'failed',
 ])
 
+/** `web` is Stripe. */
+export const shopStoreEnum = pgEnum('shop_store', ['web', 'apple', 'google'])
+
 export const botStatusEnum = pgEnum('bot_status', ['active', 'retired'])
 
 export const botSessionStatusEnum = pgEnum('bot_session_status', [
@@ -1434,14 +1437,25 @@ export const purchases = pgTable(
     playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
     /** Of a deal or of the VIP subscription, whose contents are empty. */
     productId: text('product_id').notNull(),
-    /** The name, contents and price at checkout, so a later config change alters no order. */
+    /**
+     * The name, contents and price at checkout, so a later config change alters no order. The price is
+     * that of the web: Apple and Google set and charge their own.
+     */
     productName: text('product_name').notNull(),
     credits: bigint('credits', { mode: 'number' }).notNull(),
     resources: jsonb('resources').$type<{ resource_key: string; amount: number }[]>().notNull(),
     amountCents: integer('amount_cents').notNull(),
     currency: text('currency').notNull(),
     status: purchaseStatusEnum('status').default('open').notNull(),
-    /** `null` until the payment provider has answered. */
+    store: shopStoreEnum('store').default('web').notNull(),
+    /**
+     * Of a deal bought in a phone app: Apple's transaction or Google's purchase token. A subscription
+     * keeps its own id in `vip_subscriptions`.
+     */
+    storeTransactionId: text('store_transaction_id'),
+    /** Paid with the test money of Apple or Google. */
+    isTest: boolean('is_test').default(false).notNull(),
+    /** Stripe's. `null` until it has answered. */
     checkoutSessionId: text('checkout_session_id'),
     /** Opens the payment form in the player's browser. */
     checkoutClientSecret: text('checkout_client_secret'),
@@ -1461,6 +1475,7 @@ export const purchases = pgTable(
       .on(table.playerId, table.productId)
       .where(sql`${table.status} in ('open', 'processing')`),
     uniqueIndex('purchases_checkout_session_unique_idx').on(table.checkoutSessionId),
+    uniqueIndex('purchases_store_transaction_unique_idx').on(table.store, table.storeTransactionId),
     index('purchases_payment_idx').on(table.paymentId),
     check('purchases_amount_positive_chk', sql`${table.amountCents} > 0`),
     check('purchases_credits_non_negative_chk', sql`${table.credits} >= 0`),
@@ -1492,6 +1507,7 @@ export const vipSubscriptions = pgTable(
     purchaseId: uuid('purchase_id')
       .references(() => purchases.id)
       .notNull(),
+    store: shopStoreEnum('store').default('web').notNull(),
     /** The provider's ids. */
     subscriptionId: text('subscription_id').notNull(),
     customerId: text('customer_id'),

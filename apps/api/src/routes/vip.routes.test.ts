@@ -120,6 +120,8 @@ describe.runIf(runDbTests)('the VIP subscription', () => {
   it('opens one monthly checkout at the price of the config, however often it is asked', async () => {
     const buyer = await startBuyer({ hasTradeDock: false })
     expect(await readVip(buyer)).toEqual({
+      store_product_id: VIP.store_product_id,
+      store: null,
       name: VIP.name,
       perks: VIP.perks,
       price_cents: VIP.price_cents,

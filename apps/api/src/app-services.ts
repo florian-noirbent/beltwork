@@ -5,6 +5,7 @@ import { databaseUrl, db, pool, type Database } from './db/client.js'
 import { createDatabaseReadinessCheck } from './db/readiness.js'
 import type { Env } from './env-schema.js'
 import { LiveUpdateStreams } from './http/live-update-streams.js'
+import { createAppStores } from './infra/app-stores.js'
 import { DrizzleAsteroidLocks } from './infra/asteroid-locks.js'
 import { createChatModerator } from './infra/chat-moderator.js'
 import { DrizzleIdempotencyKeys } from './infra/idempotency-keys.js'
@@ -115,6 +116,7 @@ export function createAppServices(options: BuildServerOptions, logger: AppLogger
     metrics,
     chatModerator: options.chatModerator ?? createChatModerator(env, logger, metrics),
     payments: options.payments === undefined ? createPaymentProvider(env) : options.payments,
+    appStores: options.appStores ?? createAppStores(env, clock),
     email: options.email === undefined ? createEmailSender(env) : options.email,
     verifyGoogleIdToken: options.verifyGoogleIdToken ?? createDefaultVerifyGoogleIdToken(env),
     catalog: options.catalog,

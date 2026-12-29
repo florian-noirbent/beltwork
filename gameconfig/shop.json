@@ -1,6 +1,7 @@
 {
   "vip": {
     "id": "vip",
+    "store_product_id": "beltwork_vip_monthly",
     "name": "VIP",
     "perks": [
       "Queue 2 more buildings or upgrades",
@@ -27,6 +28,7 @@
   "deals": [
     {
       "id": "starter_pack",
+      "store_product_id": "beltwork_starter_pack",
       "name": "Starter pack",
       "description": "A one-time head start for your new Trade Dock.",
       "price_cents": 300,

@@ -16,6 +16,7 @@ export const buildShopDeal: (overrides?: Partial<ShopDeal>) => ShopDeal = fixtur
   dealSchema,
   {
     id: 'starter_pack',
+    store_product_id: 'beltwork_starter_pack',
     name: 'Starter pack',
     description: 'A head start.',
     price_cents: 300,
@@ -28,11 +29,13 @@ export const buildShopDeal: (overrides?: Partial<ShopDeal>) => ShopDeal = fixtur
 
 /** That the player can subscribe to. */
 export const buildShopVip: (overrides?: Partial<ShopVip>) => ShopVip = fixtureBuilder(vipSchema, {
+  store_product_id: 'beltwork_vip_monthly',
   name: 'VIP',
   perks: ['Queue buildings', 'Fly faster'],
   price_cents: 500,
   currency: 'usd',
   status: 'none',
+  store: null,
   paid_until: null,
 })
 

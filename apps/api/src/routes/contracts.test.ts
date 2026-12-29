@@ -25,6 +25,8 @@ import {
   players,
   stationBuildings,
   stations,
+  purchases,
+  vipSubscriptions,
 } from '../db/schema.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
 import { registerErrorHandler } from '../http/error-handler.js'
@@ -2211,6 +2213,126 @@ describe('route contracts', () => {
 
       services.env = { ...services.env, SHOP_ENABLED: false }
       expectContractResponse(shop.createVipCheckout, 409, await call(shop.createVipCheckout))
+    })
+
+    it('shop routes of the phone apps', async () => {
+      const shop = apiRoutes.shop
+      const { deals, vip } = testGameCatalog.config.shop
+      const buyer = await startBuyer()
+      const { apple } = buyer.appStores
+      const call = (route: RouteContract, payload: object, cookie = buyer.cookie) =>
+        buyer.app.inject({
+          method: route.method,
+          url: fillPath(route, { dealId: deals[0].id }),
+          headers: { cookie },
+          payload,
+        })
+      const badQuery = await buyer.app.inject({
+        method: 'GET',
+        url: `${shop.getShop.path}?store=other`,
+        headers: { cookie: buyer.cookie },
+      })
+      expectContractResponse(shop.getShop, 400, badQuery)
+
+      const opened = await call(shop.createCheckout, { immediate_delivery: true })
+      expect(opened.statusCode).toBe(200)
+      buyer.payments.isDown = true
+      const order = { store: 'apple' }
+      expectContractResponse(shop.createStoreOrder, 503, await call(shop.createStoreOrder, order))
+      buyer.payments.isDown = false
+      const ordered = expectContractResponse(
+        shop.createStoreOrder,
+        200,
+        await call(shop.createStoreOrder, order),
+      )
+      expectContractResponse(
+        shop.createVipStoreOrder,
+        200,
+        await call(shop.createVipStoreOrder, order),
+      )
+      for (const route of [shop.createStoreOrder, shop.createVipStoreOrder]) {
+        expectContractResponse(route, 400, await call(route, { store: 'web' }))
+      }
+
+      apple.purchases.set('1', {
+        billing: 'once',
+        transactionId: '1',
+        storeProductId: ordered.store_product_id,
+        status: 'paid',
+        orderToken: ordered.order_token,
+        previousTransactionId: null,
+        isTest: false,
+      })
+      const { submitStorePurchase: submit } = shop
+      const purchase = {
+        store: 'apple',
+        store_product_id: ordered.store_product_id,
+        transaction_id: '1',
+      }
+      expectContractResponse(submit, 200, await call(submit, purchase))
+      expectContractResponse(submit, 400, await call(submit, { ...purchase, transaction_id: '/' }))
+      const unknown = await call(submit, { ...purchase, transaction_id: '2' })
+      expectContractResponse(submit, 409, unknown)
+
+      const ref = JSON.stringify({ billing: 'once', transactionId: '1' })
+      const notifications = [
+        [shop.appleWebhook, (data: string) => ({ signedPayload: data })],
+        [shop.googleWebhook, (data: string) => ({ message: { data } })],
+      ] as const
+      buyer.appStores.google.purchases.set('1', apple.purchases.get('1')!)
+      for (const [route, toBody] of notifications) {
+        expectContractResponse(route, 200, await call(route, toBody(ref)))
+        expectContractResponse(route, 400, await call(route, toBody('forged')))
+      }
+      apple.isDown = true
+      buyer.appStores.google.isDown = true
+      for (const [route, toBody] of notifications) {
+        expectContractResponse(route, 503, await call(route, toBody(ref)))
+      }
+      expectContractResponse(submit, 503, await call(submit, purchase))
+      apple.isDown = false
+      const otherCookie = await startGuestSession(buyer.app)
+      expectContractResponse(submit, 409, await call(submit, purchase, otherCookie))
+      for (const [route] of notifications) {
+        expectContractResponse(route, 400, await call(route, {}))
+      }
+
+      const [subscribed] = (await readPurchases()).filter((row) => row.productId === vip.id)
+      await db.insert(vipSubscriptions).values({
+        playerId: buyer.playerId,
+        purchaseId: subscribed.id,
+        store: 'apple',
+        subscriptionId: 's1',
+        status: 'active',
+        paidUntil: new Date(buyer.clock.now().getTime() + 60_000),
+        createdAt: buyer.clock.now(),
+        updatedAt: buyer.clock.now(),
+      })
+      expectContractResponse(
+        shop.createVipStoreOrder,
+        409,
+        await call(shop.createVipStoreOrder, order),
+      )
+      await db.update(vipSubscriptions).set({ status: 'past_due', paidUntil: buyer.clock.now() })
+      expectContractResponse(
+        shop.createVipStoreOrder,
+        503,
+        await call(shop.createVipStoreOrder, order),
+      )
+      expectContractResponse(shop.cancelVip, 409, await call(shop.cancelVip, {}))
+      expectContractResponse(shop.createStoreOrder, 409, await call(shop.createStoreOrder, order))
+
+      await db.delete(purchases).where(eq(purchases.productId, deals[0].id))
+      await db.update(players).set({ authType: 'guest' })
+      for (const route of [shop.createStoreOrder, shop.createVipStoreOrder]) {
+        expectContractResponse(route, 409, await call(route, order))
+      }
+      buyer.services.env = { ...buyer.services.env, APPLE_STORE_ENABLED: false }
+      expectContractResponse(
+        shop.createVipStoreOrder,
+        409,
+        await call(shop.createVipStoreOrder, order),
+      )
     })
 
     it('stream routes', async () => {

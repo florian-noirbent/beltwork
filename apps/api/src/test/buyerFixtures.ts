@@ -4,6 +4,7 @@ import type { PaymentEvent } from '../application/ports/payments.js'
 import { db } from '../db/client.js'
 import { playerJournalEntries, players, purchases, stations } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
+import { FakeAppStore } from './fakeAppStore.js'
 import { FAKE_SIGNATURE, FakePayments } from './fakePayments.js'
 import { getSessionCookiePair } from './sessionCookie.js'
 import { readTestStationId } from './stationFixtures.js'
@@ -16,6 +17,7 @@ export type Buyer = {
   services: AppServices
   clock: TestClock
   payments: FakePayments
+  appStores: { apple: FakeAppStore; google: FakeAppStore }
   cookie: string
   playerId: string
   stationId: string
@@ -33,8 +35,15 @@ export async function startBuyer(
   await clearTestDatabase()
   const clock = createTestClock()
   const payments = new FakePayments()
-  const { app, services } = buildTestServerWithServices({ clock, payments })
-  services.env = { ...services.env, SHOP_ENABLED: options.shopEnabled ?? true }
+  const appStores = { apple: new FakeAppStore('apple'), google: new FakeAppStore('google') }
+  const { app, services } = buildTestServerWithServices({ clock, payments, appStores })
+  const isOpen = options.shopEnabled ?? true
+  services.env = {
+    ...services.env,
+    SHOP_ENABLED: isOpen,
+    APPLE_STORE_ENABLED: isOpen,
+    GOOGLE_PLAY_ENABLED: isOpen,
+  }
 
   const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
   const cookie = getSessionCookiePair(started.headers['set-cookie'])
@@ -57,7 +66,7 @@ export async function startBuyer(
   for (const buildingType of built) {
     await finishConstruction({ playerId, stationId, clock }, buildingType)
   }
-  return { app, services, clock, payments, cookie, playerId, stationId }
+  return { app, services, clock, payments, appStores, cookie, playerId, stationId }
 }
 
 /** Writes the journal entry of a finished construction, and nothing else. */

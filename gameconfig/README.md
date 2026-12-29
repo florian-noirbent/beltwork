@@ -978,7 +978,8 @@ part of every chat prompt of the bot. A change applies to bots created later.
 
 What the game sells for real money: `vip`, the monthly subscription, and `deals`, each bought once,
 and the free `daily_gift`. The `id` of each product is also the lookup key of its price in Stripe, whose amount and currency must be
-`price_cents` (taxes included) and `currency`.
+`price_cents` (taxes included) and `currency`. `store_product_id` is the id of the product in the App Store
+and in Google Play, which set their own prices. It never changes: both stores keep a used id forever.
 
 `vip` also has:
 

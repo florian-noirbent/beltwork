@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNotNull } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNotNull, ne } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { lockOpenPurchases, lockPlayerRowForDeletion } from '../db/row-locks.js'
 import { chatBlocks, chatMessages, chatReports, purchases, vipSubscriptions } from '../db/schema.js'
@@ -7,7 +7,7 @@ import { notifyLiveUpdate } from '../infra/live-update-channel.js'
 import type { AppServices } from '../types/api.js'
 import { assertCurrentPassword } from './auth.service.js'
 import { closeCheckout } from './checkout.service.js'
-import { askProvider } from './payment-provider.js'
+import { askSubscriptionProvider } from './payment-provider.js'
 import { deletePlayerUnderStationLock } from './session.service.js'
 import { refreshVipSubscription } from './vip-subscription.service.js'
 
@@ -20,6 +20,8 @@ const CHARGING_STATUSES = ['active', 'past_due'] as const
  * Deletes the player, their station, their chat messages, and the reports and blocks of them. First
  * it ends what could still charge them: their open payment forms and their subscription. When the payment provider does not answer,
  * nothing is deleted. The purchases stay, without the player.
+ *
+ * Apple lets only the buyer end a subscription, so the app tells them to before they delete.
  */
 export async function deleteAccount(
   services: AppServices,
@@ -69,18 +71,22 @@ async function endPayments(services: AppServices, playerId: string): Promise<voi
   }
 
   const subscriptions = await services.db
-    .select({ subscriptionId: vipSubscriptions.subscriptionId })
+    .select({ store: vipSubscriptions.store, subscriptionId: vipSubscriptions.subscriptionId })
     .from(vipSubscriptions)
     .where(isChargingSubscription(playerId))
-  for (const { subscriptionId } of subscriptions) {
-    await askProvider(services, (payments) => payments.endSubscription(subscriptionId))
-    await refreshVipSubscription(services, subscriptionId)
+  for (const subscription of subscriptions) {
+    await askSubscriptionProvider(services, subscription.store, (provider) =>
+      provider.endSubscription(subscription.subscriptionId),
+    )
+    await refreshVipSubscription(services, subscription)
   }
 }
 
+/** One that the game can stop. */
 function isChargingSubscription(playerId: string) {
   return and(
     eq(vipSubscriptions.playerId, playerId),
+    ne(vipSubscriptions.store, 'apple'),
     inArray(vipSubscriptions.status, [...CHARGING_STATUSES]),
   )
 }

@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
+- **Amended:** 2026-12-29, section 1 (the stores of the phone apps)
 - **Roadmap decision:** changes D8, which excluded any monetisation, and adds a queue to D4
 - **Supersedes:** none
 - **Superseded by:** none
@@ -28,6 +29,9 @@ it gives for one, and what must stay true of the economy.
 There is still one currency. Credits are not sold on their own, and nothing is priced in a premium
 currency. A bought credit enters from the treasury with its own entry kind, `shop_grant`, a faucet,
 so the measures of the economy can tell it apart.
+
+**Amended 2026-12-29.** The phone apps sell the same two products through the stores of Apple and
+Google ([ADR-0019](0019-app-store-purchases.md)). What this record says of Stripe is for the web.
 
 ### 2. Stripe's form inside the page, with Stripe as the seller
 
