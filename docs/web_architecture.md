@@ -1325,8 +1325,8 @@ dry or the station is over capacity, the state in which the asteroid panel's lau
 storage gauge red while the station is over capacity. The factories' speed, with the reason they are
 slowed, is a tooltip of the heat gauge under a mouse and with the keyboard focus; a dot marks the
 gauge while the factories are slowed. Each gauge opens the building it is about, from any page. Power
-and heat are links to the fusion reactor and the radiators on the station page, whose panel starts
-with the factories' speed. Storage is a button that opens the storage panel over the current page
+and heat are links to the fusion reactor and the radiators on the station page, whose panel shows
+the gauge again with the factories' speed. Storage is a button that opens the storage panel over the current page
 (`ShellStoragePanel`, section 9.4). It renders nothing before the first snapshot. It sits outside `CatalogProvider`, so it names no resource.
 `components/station/stationStatusModel.ts` holds its pure helpers, which the building panels share:
 the unit formats (whole watts as kW, thousandths of a heat unit per second as hps, cubic centimetres
@@ -1587,12 +1587,12 @@ first.`), a busy construction queue (a building that is constructing or upgradin
 ### Constraint panels
 
 The fusion reactor, radiators, life support and storage panels (roadmap item `P4-06`) show the
-balance their building acts on, from the `stationStatus` of the panel context, with the pure
-`pages/station/panels/status/stationPanelFigures.ts` and the shared `PanelFigureList`: generation,
-demand and the power factor for the reactor; heat produced, dissipation and the heat factor for
-the radiators; the highest factory level, whether life support is dry and the factories' speed
-for life support; use, capacity and whether the station is over capacity for storage, above its
-inventory. The reactor and life support panels add `BurnedResourceList`: each resource the
+balance their building acts on, from the `stationStatus` of the panel context. The reactor, the
+radiators and the storage show the power, heat or storage gauge of the status bar (`PanelGauge`,
+around the `StatusGauge` of section 10): with the power factor when it is below 100%, the factories'
+speed, or a line that the station is over capacity. Life support lists its figures
+(`stationPanelFigures.ts`, `PanelFigureList`): the highest factory level, whether it is dry and the
+factories' speed. The reactor and life support panels add `BurnedResourceList`: each resource the
 station burns, its rate per hour, and whether it is dry or how long it lasts at that rate, a
 countdown that advances every second (`useNowMs`); a resource that is not dry and has no `dryAt`
 `lasts longer than the game can count`. The effect of the next level shows in the panel's

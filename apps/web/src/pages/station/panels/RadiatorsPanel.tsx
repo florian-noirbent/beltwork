@@ -1,14 +1,24 @@
+import { factorySpeedText } from '../../../components/station/stationStatusModel'
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
-import { PanelFigureList } from './status/PanelFigureList'
-import { heatFigures } from './status/stationPanelFigures'
+import { PanelGauge } from './status/PanelGauge'
 
-/** See ADR-0007, section 5. */
+/**
+ * See ADR-0007, section 5. The factory speed always shows here, since a touch screen has no other
+ * place for it: the heat gauge of the status bar says it in a tooltip.
+ */
 export function RadiatorsPanel({ data, context }: BuildingPanelProps) {
   const status = context.stationStatus
   return (
     <BuildingPanelShell data={data} context={context}>
-      {status ? <PanelFigureList title="Heat" figures={heatFigures(status)} /> : null}
+      {status ? (
+        <PanelGauge
+          status={status}
+          name="Heat"
+          note={factorySpeedText(status)}
+          isNoteWarning={status.slowdownReason !== null}
+        />
+      ) : null}
     </BuildingPanelShell>
   )
 }
