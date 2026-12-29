@@ -69,10 +69,13 @@ export function isAllowedRequestOrigin(
   return allowedOrigins === true || allowedOrigins.includes(origin)
 }
 
-/** A request without a build number passes: it comes from an app that someone built by hand. */
+/** A request without a build number passes, since it says nothing of an old app. */
 function isOutdatedApp(request: FastifyRequest, minAppBuild: number): boolean {
   const build = request.headers[APP_BUILD_HEADER]
-  return isAppOrigin(request.headers.origin) && build !== undefined && Number(build) < minAppBuild
+  if (!isAppOrigin(request.headers.origin) || build === undefined) {
+    return false
+  }
+  return !/^\d+$/.test(String(build)) || Number(build) < minAppBuild
 }
 
 const securityPluginBody: FastifyPluginCallback<SecuritySettings> = (app, settings, done) => {

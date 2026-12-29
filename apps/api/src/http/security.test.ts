@@ -153,6 +153,9 @@ describe('securityPlugin', () => {
       const outdated = await read({ origin, 'x-app-build': '11' })
       expect(outdated.statusCode).toBe(426)
       expect(outdated.json()).toEqual({ error: 'app_outdated' })
+      // Without it the page cannot read the status.
+      expect(outdated.headers['access-control-allow-origin']).toBe(origin)
+      expect((await read({ origin, 'x-app-build': '12, 12' })).statusCode).toBe(426)
       expect((await read({ origin, 'x-app-build': '12' })).statusCode).toBe(200)
       expect((await read({ origin })).statusCode).toBe(200)
     }

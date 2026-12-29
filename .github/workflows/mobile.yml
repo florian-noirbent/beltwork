@@ -81,24 +81,28 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm run sync --workspace @beltwork/mobile
+      - name: Choose a simulator
+        run: |
+          device=$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          echo "SIMULATOR=$device" >> "$GITHUB_ENV"
+      # Signed ad hoc, without which the Keychain refuses the session.
       - name: Build for the simulator
         working-directory: apps/mobile/ios/App
         run: >-
           xcodebuild build -project App.xcodeproj -scheme App -configuration Debug
-          -destination 'generic/platform=iOS Simulator' -derivedDataPath build
-          CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" CODE_SIGNING_ALLOWED=NO -quiet
-      - name: Start it in a simulator
+          -destination "id=$SIMULATOR" -derivedDataPath build
+          CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -quiet
+      - name: Start it in the simulator
         working-directory: apps/mobile/ios/App
         run: |
-          device=$(xcrun simctl list devices available --json |
-            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch "$device" uk.nofl.beltwork
+          xcrun simctl bootstatus "$SIMULATOR" -b
+          xcrun simctl install "$SIMULATOR" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$SIMULATOR" uk.nofl.beltwork
           sleep 20
-          xcrun simctl io "$device" screenshot first-screen.png
+          xcrun simctl io "$SIMULATOR" screenshot first-screen.png
           # Fails when the app has crashed.
-          xcrun simctl spawn "$device" launchctl list | grep uk.nofl.beltwork
+          xcrun simctl spawn "$SIMULATOR" launchctl list | grep uk.nofl.beltwork
       - uses: actions/upload-artifact@v4
         with:
           name: beltwork-ios-simulator

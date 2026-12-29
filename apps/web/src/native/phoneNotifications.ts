@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import type { PlannedNotification } from './stationNotifications'
+import type { PlannedNotification } from './notificationPlan'
 
 const DISABLED_KEY = 'beltwork-notifications-off'
 

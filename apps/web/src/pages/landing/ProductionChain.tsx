@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CatalogIcon } from '../../components/catalog/CatalogIcon'
 import { getIconPath } from '../../features/station/iconPaths'
-import { goodsNeededFor, productionChain, type ChainGood } from './productionChain'
+import { goodsNeededFor, productionChain, type ChainGood } from './chainGoods'
 
 /** The lines are drawn in a box of this size, stretched over the columns. */
 const VIEW_WIDTH = 300

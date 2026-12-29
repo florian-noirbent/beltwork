@@ -12,6 +12,8 @@ vi.mock('@aparajita/capacitor-secure-storage', () => ({
   StorageErrorType: { invalidData: 'invalidData' },
 }))
 
+vi.mock('@capacitor/app', () => ({ App: { getInfo: async () => ({ build: '11' }) } }))
+
 const fetchMock = vi.fn<typeof fetch>()
 
 /** Each app start has modules of its own, and so an empty memory. */
@@ -131,7 +133,6 @@ describe('apiFetch in a phone app', () => {
   })
 
   it('sends its build number, and asks for an update when the API refuses it', async () => {
-    vi.stubEnv('VITE_APP_BUILD', '11')
     const apiFetch = await startApp()
     const { useIsAppOutdated } = await import('../native/outdatedApp')
     const { act, renderHook } = await import('@testing-library/react')

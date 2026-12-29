@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-/** Whether the API refused this app as too old. Only a new version, and so a new start, ends it. */
+/** Whether the API refused this app as too old. It lasts until the page loads again. */
 let isOutdated = false
 const listeners = new Set<() => void>()
 

@@ -236,12 +236,19 @@ function AppRoutes() {
 
   if (isAppOutdated) {
     return (
-      <main className="grid h-dvh place-content-center gap-2 bg-slate-950 p-5 text-slate-100">
+      <main className="grid h-dvh place-content-center justify-items-start gap-3 bg-slate-950 p-5 text-slate-100">
         <h1 className="m-0 text-xl font-semibold">Update Beltwork</h1>
         <p className="m-0">
           This version is too old for the game. Get the new one from the store of your phone. Your
           station is safe.
         </p>
+        <button
+          type="button"
+          className={stationSecondaryButtonClassName}
+          onClick={() => window.location.reload()}
+        >
+          Try again
+        </button>
       </main>
     )
   }

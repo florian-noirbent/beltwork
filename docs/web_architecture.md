@@ -58,7 +58,7 @@ App root:
   (`errors/`), the details panel (`SidePanel`) and the keyboard list of a canvas
   (`CanvasElementList`), section 10.1
 - `native/`: what runs in the phone apps only (ADR-0018): the session token, the back button, the
-  notifications and the splash screen. `isNativeApp()` tells whether the build is for them
+  notifications and the splash screen. `outdatedApp.ts` holds whether the API refused the app as too old. `isNativeApp()` tells whether the build is for them
 - `types/`: shared front-end types
 - `test/`: test environment setup and typed test fixtures
 
@@ -994,7 +994,7 @@ guest and reports a failure). It uses the game's own art and renderers wherever 
 - `LandingHero` draws an example station with the renderers of the station page, at three stages
   (`showcaseStation.ts`). The canvas covers the whole section, and `useStageView` fits the station to
   the place the layout gives it
-- `ProductionChain` shows the goods from ore to advanced goods (`productionChain.ts`)
+- `ProductionChain` shows the goods from ore to advanced goods (`chainGoods.ts`)
 - `BeltShowcase` shows a small example of the map (`showcaseBelt.ts`)
 - `Screenshots` shows three pictures of the game, one on a desktop and two on a phone. They do not
   follow the game: after a visible change, replace the PNGs of `public/assets/landing`

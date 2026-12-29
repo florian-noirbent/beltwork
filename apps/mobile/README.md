@@ -23,6 +23,13 @@ BELTWORK_SERVER_URL=http://localhost:3000 npm run sync   # another one
 npm run open:ios                              # then Run in Xcode
 ```
 
+The variables `APP_BUILD_NUMBER` and `APP_VERSION` number an Android build (on iOS, the build settings
+`CURRENT_PROJECT_VERSION` and `MARKETING_VERSION`). The app sends its build number to the API, which can
+refuse old ones (`MIN_APP_BUILD`).
+
+On iOS the app needs a signature to use the Keychain, an ad hoc one in a simulator. A build with
+`CODE_SIGNING_ALLOWED=NO` cannot keep the player signed in.
+
 Run `npm run sync` again after every change of the web client or of a plugin.
 
 `http://localhost:3000` is the computer itself for the iOS simulator. An Android device reaches it after

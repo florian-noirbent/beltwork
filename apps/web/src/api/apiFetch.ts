@@ -23,16 +23,16 @@ export function apiFetch(path: string, init: RequestInit = {}): Promise<Response
 }
 
 async function fetchWithToken(url: string, init: RequestInit): Promise<Response> {
-  const { readSessionToken, writeSessionToken } = await import('../native/appSession')
+  const [{ readSessionToken, writeSessionToken }, { readAppBuild }] = await Promise.all([
+    import('../native/appSession'),
+    import('../native/appBuild'),
+  ])
   const headers = new Headers(init.headers)
   const token = await readSessionToken()
   if (token !== null) {
     headers.set('authorization', `Bearer ${token}`)
   }
-  const build = import.meta.env.VITE_APP_BUILD
-  if (build) {
-    headers.set(APP_BUILD_HEADER, build)
-  }
+  headers.set(APP_BUILD_HEADER, await readAppBuild())
   const response = await fetch(url, { ...init, headers, credentials: 'omit' })
   const nextToken = response.headers.get(SESSION_TOKEN_HEADER)
   if (nextToken !== null) {

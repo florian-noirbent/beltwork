@@ -4,7 +4,7 @@ import { useCatalog } from '../features/catalog/useCatalog'
 import { fetchTrips } from '../features/market/api'
 import { useStation } from '../features/station/useStation'
 import { askForNotificationsOnce, replaceNotifications } from './phoneNotifications'
-import { planNotifications, stationEvents } from './stationNotifications'
+import { planNotifications, stationEvents } from './notificationPlan'
 
 /**
  * Leaves the messages about the station with the phone when the player leaves the app.

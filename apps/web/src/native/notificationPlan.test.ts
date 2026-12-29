@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ActiveMiningOperationRow } from '../types/app'
-import { planNotifications, type StationEvent, stationEvents } from './stationNotifications'
+import { planNotifications, type StationEvent, stationEvents } from './notificationPlan'
 
 const NOW_MS = Date.parse('2026-06-01T12:00:00Z')
 const MINUTE_MS = 60_000

@@ -40,6 +40,12 @@ describe('parseEnv', () => {
       expect(parseEnv({ NODE_ENV: 'test', SESSION_COOKIE_SECRET: 'short' }).NODE_ENV).toBe('test')
     })
 
+    it('serves every build of the apps unless MIN_APP_BUILD is set', () => {
+      expect(parseEnv({ MIN_APP_BUILD: '' }).MIN_APP_BUILD).toBe(0)
+      expect(parseEnv({ MIN_APP_BUILD: '12' }).MIN_APP_BUILD).toBe(12)
+      expect(refusal({ MIN_APP_BUILD: 'v12' })).toMatch(/MIN_APP_BUILD/)
+    })
+
     it('treats an empty WEB_APP_URL as not set', () => {
       expect(parseEnv({ WEB_APP_URL: '' }).WEB_APP_URL).toBeUndefined()
     })

@@ -220,7 +220,7 @@ documents that match the code matter as much as features.
   ([ADR-0018](docs/adr/0018-phone-apps.md)). An app signs in with a bearer token instead of the cookie,
   and sells nothing yet. When the player leaves it, it tells the phone when to report rigs, freighters
   and buildings (`apps/web/src/native`), with a switch on the account page. Players keep an old version for weeks, so a change of a contract must stay
-  compatible with the apps already released.
+  compatible with the apps already released, or `MIN_APP_BUILD` must turn them off.
 
 The map draws every player's rigs and freighters (`GET /v1/map/ships`), those of the others smaller and
 dimmer, and never tells which belong to a bot.
