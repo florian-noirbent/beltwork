@@ -30,6 +30,7 @@ jobs:
       SERVER: 217.182.64.232
       SERVER_HOST_KEY: ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPmUU2ql+tiZ+jsx1GwtawNpmW9HpObYQKccxET6NlggKuA5FzIk/vJVTE/KUt7oG7s11It+cKiOTs1YllNc6M8=
       MAIL_FROM: noreply@beltwork.nofl.uk
+      CONTACT_EMAIL: florian.noirbent@gmail.com
     steps:
       - name: Check the public address
         run: |
@@ -74,7 +75,6 @@ jobs:
       - name: Email the problems
         env:
           RESEND: ${{ secrets.RESEND }}
-          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if ! [ -s "$RUNNER_TEMP/problems" ]; then
