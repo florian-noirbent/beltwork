@@ -370,8 +370,7 @@ which everyone can read. They are settings because the repository is public: nev
 the address the emails come from, `noreply@beltwork.nofl.uk`. To set it up:
 
 1. Add `beltwork.nofl.uk` at <https://resend.com/domains>. "Sign in to Cloudflare" adds its DNS
-   records: an `MX` and a `TXT` on `send.beltwork`, and a `TXT` on `resend._domainkey.beltwork`. Wait
-   until the domain is verified.
+   records, on `send.beltwork` and `resend._domainkey.beltwork`. Wait until the domain is verified.
 2. Create an API key that may only send, and store it as the Actions secret `RESEND`.
 3. Store the address that receives the visitors' messages as the Actions secret `CONTACT_EMAIL`.
 
