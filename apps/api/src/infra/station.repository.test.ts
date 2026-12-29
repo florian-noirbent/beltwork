@@ -895,7 +895,7 @@ describe('DrizzleStationRepository', () => {
 
         const reloaded = await loadStation(STATION_ID)
         expect(reloaded).toEqual(withBuilding(seededState, REFINERY_ID, { job }))
-        // A new job of the building replaces the job in its row.
+        // A building keeps one row, whatever its job.
         expect((await jobRow(REFINERY_ID))?.id).toBe(rowId)
       })
 

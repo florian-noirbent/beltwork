@@ -146,8 +146,8 @@ remainder = total mod 1000
 
 All of this is integer arithmetic, so the result is exact and the same however the interval is
 split. The remainder belongs to the job (D3). When the job ends (a batch completes, the player stops
-it or replaces it), its remainder is dropped. That is less than one unit per output line, and only
-for a refinery above level 1. A job that has completed `n` cycles has therefore produced exactly
+it), its remainder is dropped. That is less than one unit per output line, and only for a refinery
+above level 1. A job that has completed `n` cycles has therefore produced exactly
 `floor(n * amount * output_permille / 1000)` units of each output, as long as its output permille
 did not change between cycles. This is the conservation rule that the property tests of `P3-02`
 check.
@@ -249,10 +249,11 @@ of that instant sees it.
 ### 7. Commands on a job
 
 - **Start** (`PUT .../production`, `P3-04`): the building must be a factory that runs the
-  blueprint, at no less than its `building_level_min`. Any job the building already has is replaced
-  as if it were stopped first. The new job then goes through the start pass: it is `running` if its
-  first cycle can start at once, and otherwise `blocked`. A start is never refused for missing
-  inputs.
+  blueprint, at no less than its `building_level_min`. A building whose job is `running` or
+  `blocked` refuses the start until the player stops that job (amended on 2026-12-29: a start used
+  to stop and replace it). A `completed` job gives way to the new one. The new job then goes through
+  the start pass: it is `running` if its first cycle can start at once, and otherwise `blocked`. A
+  start is never refused for missing inputs.
 - **Stop** (`DELETE .../production`): the job is removed. If a cycle was running, its inputs are
   returned in full and its outputs are not produced. The remainder is dropped (section 3). Stopping
   a `completed` job only clears it.

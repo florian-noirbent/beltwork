@@ -27,7 +27,7 @@ export const productionRoutes = {
     method: 'PUT',
     path: '/v1/station/buildings/:buildingId/production',
     summary:
-      "Start a factory job in a building, replacing the building's job. Answers with the station snapshot.",
+      'Start a factory job in a building whose last job is completed or stopped. Answers with the station snapshot.',
     params: stationBuildingParamsSchema,
     body: startProductionRequestSchema,
     idempotent: true,
@@ -41,6 +41,7 @@ export const productionRoutes = {
         'blueprint_not_runnable_in_building',
         'building_under_construction',
         'building_level_too_low',
+        'factory_job_active',
       ]),
       422: idempotencyKeyReusedErrorSchema,
       429: rateLimitedErrorSchema,
