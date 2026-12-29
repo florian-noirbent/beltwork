@@ -10,12 +10,17 @@ import {
   type ReferenceRule,
 } from './shared.js'
 
-/** Each objective of `objectives.json` with the issue path of its goal. */
-function objectiveGoals(config: GameConfig) {
-  return config.objectives.objectives.map((objective, index) => ({
-    goal: objective.goal,
-    path: ['objectives', index, 'goal'] as PropertyKey[],
+/** Each goal of one list of `objectives.json` with its issue path. */
+function goalsOf(config: GameConfig, list: 'objectives' | 'contract_steps') {
+  return config.objectives[list].map(({ goal }, index) => ({
+    goal,
+    path: [list, index, 'goal'] as PropertyKey[],
   }))
+}
+
+/** Both lists, in the order a player does them. */
+function allGoals(config: GameConfig) {
+  return [...goalsOf(config, 'objectives'), ...goalsOf(config, 'contract_steps')]
 }
 
 export const objectiveReferencesExist: ReferenceRule = {
@@ -29,7 +34,7 @@ export const objectiveReferencesExist: ReferenceRule = {
       FILE.blueprints,
       config.blueprints.blueprints.map((blueprint) => blueprint.id),
     )
-    return objectiveGoals(config).flatMap(({ goal, path }): GameConfigIssue[] => {
+    return allGoals(config).flatMap(({ goal, path }): GameConfigIssue[] => {
       if (goal.kind === 'blueprint_produced') {
         return blueprints.check(goal.blueprint_id, FILE.objectives, [...path, 'blueprint_id'])
       }
@@ -54,7 +59,7 @@ export const objectiveGoalsReachable: ReferenceRule = {
     )
     const buildings = buildingsById(config)
     const highestMaxLevel = Math.max(...config.buildings.buildings.map((b) => b.max_level))
-    return objectiveGoals(config).flatMap(({ goal, path }): GameConfigIssue[] => {
+    return allGoals(config).flatMap(({ goal, path }): GameConfigIssue[] => {
       if (goal.kind === 'building_built' && startupIds.has(goal.building_id)) {
         return [
           {
@@ -93,7 +98,7 @@ export const objectiveGoalsReachable: ReferenceRule = {
 export const objectivesFollowPrerequisites: ReferenceRule = {
   name: 'objectives-follow-prerequisites',
   description:
-    'A player can do the objectives of objectives.json in their order: what each goal needs (the prerequisites of a building to build, a built building to upgrade, the factory of a blueprint at its unlock level, the rig dock for a rig, the Trade Dock for a sale) is a startup building of new-station.json or the building of an earlier objective.',
+    'A player can do the objectives of objectives.json, then its contract steps, in their order: what each goal needs (the prerequisites of a building to build, a built building to upgrade, the factory of a blueprint at its unlock level, the rig dock for a rig, the Trade Dock for a sale) is a startup building of new-station.json or the building of an earlier objective.',
   check(config) {
     const buildings = buildingsById(config)
     const blueprintsById = new Map(
@@ -105,7 +110,7 @@ export const objectivesFollowPrerequisites: ReferenceRule = {
       config.newStation.startup_buildings.map((startup) => [startup.building_id, startup.level]),
     )
 
-    return objectiveGoals(config).flatMap(({ goal, path }): GameConfigIssue[] => {
+    return allGoals(config).flatMap(({ goal, path }): GameConfigIssue[] => {
       let needs: { buildingId: string; level: number }[] = []
       switch (goal.kind) {
         case 'rig_reaches_asteroid':
@@ -166,7 +171,7 @@ export const objectivesStayBelowContractGate: ReferenceRule = {
   check(config) {
     const gate = config.contracts.min_trade_dock_level
     const dockIds = new Set(freighterBuildings(config).map(({ building }) => building.id))
-    return objectiveGoals(config).flatMap(({ goal, path }): GameConfigIssue[] => {
+    return goalsOf(config, 'objectives').flatMap(({ goal, path }): GameConfigIssue[] => {
       if (
         goal.kind !== 'building_upgraded' ||
         goal.level < gate ||
@@ -182,5 +187,32 @@ export const objectivesStayBelowContractGate: ReferenceRule = {
         },
       ]
     })
+  },
+}
+
+export const contractStepsEndAtContractGate: ReferenceRule = {
+  name: 'contract-steps-end-at-contract-gate',
+  description:
+    'The last contract step of objectives.json is the upgrade of the Trade Dock to min_trade_dock_level of contracts.json, so the list is done exactly when contracts open.',
+  check(config) {
+    const gate = config.contracts.min_trade_dock_level
+    const dockIds = freighterBuildings(config).map(({ building }) => building.id)
+    const last = goalsOf(config, 'contract_steps').at(-1)
+    if (
+      last === undefined ||
+      (last.goal.kind === 'building_upgraded' &&
+        last.goal.building_id !== undefined &&
+        dockIds.includes(last.goal.building_id) &&
+        last.goal.level === gate)
+    ) {
+      return []
+    }
+    return [
+      {
+        file: FILE.objectives,
+        path: last.path,
+        message: `the last contract step must be the upgrade of the Trade Dock to level ${String(gate)}, min_trade_dock_level of ${FILE.contracts}, which opens the contracts`,
+      },
+    ]
   },
 }

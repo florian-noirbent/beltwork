@@ -108,7 +108,8 @@ export function HelpPage() {
         <p>
           Once a week the Aldrin Cycler crosses the belt and collects goods for Mars and the Moon.
           All stations deliver to the same contracts, and you are paid for what you bring. They open
-          to you once your Trade Dock has grown.
+          to you once your Trade Dock has grown: after your first session, the list "Unlock
+          contracts" in the station menu shows the way.
         </p>
       </SiteSection>
 

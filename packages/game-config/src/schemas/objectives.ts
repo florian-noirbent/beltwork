@@ -4,6 +4,7 @@ import { idSchema, reportDuplicates, textSchema } from './common.js'
 /**
  * The objectives of the guided first session. They are a guide, not a gate: nothing in the game
  * waits for one. Contracts are late game, so no objective may name one ({@link CONTRACT_TERMS}).
+ * The steps to the contracts are a second list, which the shell shows once the first is done.
  */
 
 /** The journal entry `station.mining.rig.arrived.v1`. */
@@ -70,17 +71,26 @@ const objectiveDefinitionSchema = z.strictObject({
   goal: objectiveGoalSchema,
 })
 
+const contractStepDefinitionSchema = objectiveDefinitionSchema.extend({
+  title: textSchema,
+  hint: textSchema,
+})
+
 export const objectivesConfigSchema = z
   .strictObject({
     objectives: z.array(objectiveDefinitionSchema).min(1, 'must list at least one objective'),
+    /** The last one opens the contracts, which a reference rule checks. */
+    contract_steps: z.array(contractStepDefinitionSchema).min(1, 'must list at least one step'),
   })
   .superRefine((config, ctx) => {
-    reportDuplicates(
-      ctx,
-      config.objectives.map((objective) => objective.id),
-      (index) => ['objectives', index, 'id'],
-      'objective id',
-    )
+    for (const list of ['objectives', 'contract_steps'] as const) {
+      reportDuplicates(
+        ctx,
+        config[list].map((objective) => objective.id),
+        (index) => [list, index, 'id'],
+        'objective id',
+      )
+    }
   })
 export type ObjectiveGoal = z.infer<typeof objectiveGoalSchema>
 export type ObjectiveDefinition = z.infer<typeof objectiveDefinitionSchema>

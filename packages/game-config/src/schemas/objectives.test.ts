@@ -22,7 +22,8 @@ const CONTRACT_TEXT_ISSUE =
   'must not refer to a contract, a delivery or the cycler: contracts are late game (decision D30)'
 
 describe('objectivesConfigSchema on the real file', () => {
-  const { objectives } = objectivesConfigSchema.parse(realObjectives())
+  const { objectives, contract_steps: contractSteps } =
+    objectivesConfigSchema.parse(realObjectives())
 
   it('guides the first session to station upgrades, radiators before the refinery (P8-01)', () => {
     expect(objectives.map((objective) => [objective.id, objective.goal])).toEqual<
@@ -37,6 +38,19 @@ describe('objectivesConfigSchema on the real file', () => {
       ['build_trade_dock', { kind: 'building_built', building_id: 'trade_dock' }],
       ['first_sale', { kind: 'hub_sale' }],
       ['upgrade_further', { kind: 'building_upgraded', level: 3 }],
+    ])
+  })
+
+  it('then leads to the contracts, life support before the factories it bounds', () => {
+    expect(contractSteps.map(({ goal }) => goal)).toEqual<ObjectiveGoal[]>([
+      { kind: 'building_upgraded', building_id: 'life_support', level: 2 },
+      { kind: 'building_upgraded', building_id: 'refinery', level: 2 },
+      { kind: 'building_built', building_id: 'assembler' },
+      { kind: 'building_upgraded', building_id: 'assembler', level: 2 },
+      { kind: 'blueprint_produced', blueprint_id: 'refine_coolant_cells' },
+      { kind: 'blueprint_produced', blueprint_id: 'assemble_station_parts' },
+      { kind: 'building_upgraded', building_id: 'trade_dock', level: 4 },
+      { kind: 'building_upgraded', building_id: 'trade_dock', level: 5 },
     ])
   })
 
@@ -100,7 +114,17 @@ describe('objectivesConfigSchema', () => {
     ])
   })
 
+  it('rejects a duplicate contract step id, and lets a step name the contracts', () => {
+    expect(issuesWith(['contract_steps', 1, 'id'], 'upgrade_life_support')).toEqual([
+      'contract_steps[1].id: duplicate objective id "upgrade_life_support" (first defined at index 0)',
+    ])
+    expect(issuesWith(['contract_steps', 0, 'title'], 'Fill a contract')).toEqual([])
+  })
+
   it('rejects an empty list', () => {
+    expect(issuesWith(['contract_steps'], [])).toEqual([
+      'contract_steps: must list at least one step',
+    ])
     expect(issuesWith(['objectives'], [])).toEqual(['objectives: must list at least one objective'])
   })
 })

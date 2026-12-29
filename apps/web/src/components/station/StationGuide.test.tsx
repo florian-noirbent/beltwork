@@ -1,19 +1,19 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { summarizeObjectives } from '../../features/objectives/objectivesModel'
-import { buildObjectivesResponse } from '../../test/fixtures/objectiveResponses'
-import { FirstSessionObjectivesView } from './FirstSessionObjectives'
+import { currentGuide } from '../../features/objectives/objectivesModel'
+import { buildObjectivesResponse, FIRST_SESSION_IDS } from '../../test/fixtures/objectiveResponses'
+import { StationGuideView } from './StationGuide'
 
-function renderWithDone(doneIds: readonly string[]) {
-  render(
-    <FirstSessionObjectivesView
-      summary={summarizeObjectives(buildObjectivesResponse(doneIds).objectives)}
-    />,
-  )
-  return screen.getByRole('region', { name: 'First session' })
+function renderWithDone(doneIds: readonly string[], title = 'First session') {
+  const guide = currentGuide(buildObjectivesResponse(doneIds))
+  if (guide === null) {
+    throw new Error('no guide is left to show')
+  }
+  render(<StationGuideView guide={guide} />)
+  return screen.getByRole('region', { name: title })
 }
 
-describe('FirstSessionObjectivesView', () => {
+describe('StationGuideView', () => {
   it('lists every objective, marks the done ones and shows the hint of the next one only', () => {
     const section = renderWithDone(['send_rig'])
 
@@ -28,18 +28,18 @@ describe('FirstSessionObjectivesView', () => {
     expect(within(section).queryByText('Open the Market and sell.')).not.toBeInTheDocument()
   })
 
-  it('says so once every objective is done', () => {
-    const section = renderWithDone(['send_rig', 'build_radiators', 'first_sale'])
+  it('lists the steps to the contracts once the first session is done', () => {
+    const section = renderWithDone([...FIRST_SESSION_IDS, 'build_assembler'], 'Unlock contracts')
 
-    expect(within(section).getByText('First session: 3 of 3 done')).toBeInTheDocument()
-    expect(
-      within(section).getByText('Every objective is done. Keep upgrading the station.'),
-    ).toBeInTheDocument()
+    expect(within(section).getByText('Unlock contracts: 1 of 2 done')).toBeInTheDocument()
     expect(
       within(section)
         .getAllByRole('listitem')
-        .some((item) => item.hasAttribute('aria-current')),
-    ).toBe(false)
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Build an Assembler (done)',
+      'Upgrade the Trade Dock to level 5Select the Trade Dock and upgrade it.',
+    ])
   })
 
   it('folds away and opens again', async () => {

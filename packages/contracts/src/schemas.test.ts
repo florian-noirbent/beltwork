@@ -1424,6 +1424,15 @@ describe('objectives schemas', () => {
         completed_at: null,
       },
     ],
+    contract_steps: [
+      {
+        id: 'open_contracts',
+        title: 'Upgrade the Trade Dock',
+        hint: 'Select the Trade Dock.',
+        blueprint_id: null,
+        completed_at: null,
+      },
+    ],
   }
 
   it('accepts objectives that are done and not done', () => {
@@ -1436,7 +1445,7 @@ describe('objectives schemas', () => {
       throw new Error('the sample body has objectives')
     }
     const parse = (objective: unknown) =>
-      objectivesResponseSchema.safeParse({ objectives: [objective] }).success
+      objectivesResponseSchema.safeParse({ ...body, objectives: [objective] }).success
     expect(parse({ ...first, completed_at: 'yesterday' })).toBe(false)
     expect(parse({ ...first, done: true })).toBe(false)
   })

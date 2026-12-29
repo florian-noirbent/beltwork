@@ -1,41 +1,39 @@
 import { useState } from 'react'
 import { UiIcon } from '../icons/UiIcon'
-import { useObjectives } from '../../features/objectives/useObjectives'
-import { isObjectiveDone, type ObjectivesSummary } from '../../features/objectives/objectivesModel'
+import { useStationGuide } from '../../features/objectives/useStationGuide'
+import {
+  isObjectiveDone,
+  type StationGuide as Guide,
+} from '../../features/objectives/objectivesModel'
 
-type FirstSessionObjectivesViewProps = {
-  summary: ObjectivesSummary
+type StationGuideViewProps = {
+  guide: Guide
 }
 
-/** The guided first session in the shell. It blocks nothing and can be folded away. */
-export function FirstSessionObjectivesView({ summary }: FirstSessionObjectivesViewProps) {
+/** The first session, then the way to the contracts. It blocks nothing and can be folded away. */
+export function StationGuideView({ guide }: StationGuideViewProps) {
   const [isOpen, setIsOpen] = useState(true)
-  const total = summary.objectives.length
+  const total = guide.objectives.length
 
   return (
     <section
-      aria-label="First session"
+      aria-label={guide.title}
       className="mt-5 rounded-2xl border border-slate-300/10 bg-slate-900/40 p-3"
     >
       <details open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer text-sm font-medium text-slate-100 marker:text-sky-300">
-          First session: {summary.doneCount} of {total} done
+          {guide.title}: {guide.doneCount} of {total} done
         </summary>
-        {summary.next === null ? (
-          <p className="mt-2 text-sm text-slate-300">
-            Every objective is done. Keep upgrading the station.
-          </p>
-        ) : null}
         <div aria-hidden="true" className="mt-2 h-1 overflow-hidden rounded-full bg-slate-800/80">
           <div
             className="h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-300 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${total === 0 ? 0 : (summary.doneCount / total) * 100}%` }}
+            style={{ width: `${total === 0 ? 0 : (guide.doneCount / total) * 100}%` }}
           />
         </div>
         <ol className="mt-3 grid gap-1.5 text-sm">
-          {summary.objectives.map((objective) => {
+          {guide.objectives.map((objective) => {
             const isDone = isObjectiveDone(objective)
-            const isNext = objective.id === summary.next?.id
+            const isNext = objective.id === guide.next?.id
             return (
               <li
                 key={objective.id}
@@ -64,7 +62,8 @@ export function FirstSessionObjectivesView({ summary }: FirstSessionObjectivesVi
   )
 }
 
-export function FirstSessionObjectives() {
-  const summary = useObjectives()
-  return summary === null ? null : <FirstSessionObjectivesView summary={summary} />
+export function StationGuide() {
+  const guide = useStationGuide()
+  // The key opens the second list even when the player folded the first.
+  return guide === null ? null : <StationGuideView key={guide.title} guide={guide} />
 }

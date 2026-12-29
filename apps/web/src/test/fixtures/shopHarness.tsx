@@ -44,6 +44,7 @@ export function stubShopApi(shop: Partial<ShopResponse> = {}) {
       const [objective] = buildObjectivesResponse().objectives
       return routeResponse(apiRoutes.objective.listObjectives, 200, {
         objectives: [{ ...objective, blueprint_id: 'refine_metal_plates' }],
+        contract_steps: [],
       })
     }
     if (request === 'POST /v1/shop/vip/cancel') {

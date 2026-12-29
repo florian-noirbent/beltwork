@@ -47,6 +47,7 @@ export function journalEntryMatchOfGoal(goal: DeepReadonly<ObjectiveGoal>): Jour
 interface ObjectiveProgressDeps {
   readonly journal: ObjectiveJournalReader
   readonly objectives: DeepReadonly<ObjectiveDefinition[]>
+  readonly contractSteps: DeepReadonly<ObjectiveDefinition[]>
 }
 
 /**
@@ -59,11 +60,14 @@ export async function readObjectiveProgress(
 ): Promise<ObjectivesResponse> {
   const completedAt = await deps.journal.firstMatchedAt(
     playerId,
-    deps.objectives.map((objective) => journalEntryMatchOfGoal(objective.goal)),
+    [...deps.objectives, ...deps.contractSteps].map(({ goal }) => journalEntryMatchOfGoal(goal)),
   )
-  return {
-    objectives: deps.objectives.map((objective, index) => {
-      const at = completedAt[index] ?? null
+  const withProgress = (
+    list: DeepReadonly<ObjectiveDefinition[]>,
+    firstIndex: number,
+  ): ObjectivesResponse['objectives'] =>
+    list.map((objective, index) => {
+      const at = completedAt[firstIndex + index] ?? null
       return {
         id: objective.id,
         title: objective.title,
@@ -72,6 +76,9 @@ export async function readObjectiveProgress(
           objective.goal.kind === 'blueprint_produced' ? objective.goal.blueprint_id : null,
         completed_at: at === null ? null : new Date(at).toISOString(),
       }
-    }),
+    })
+  return {
+    objectives: withProgress(deps.objectives, 0),
+    contract_steps: withProgress(deps.contractSteps, deps.objectives.length),
   }
 }
