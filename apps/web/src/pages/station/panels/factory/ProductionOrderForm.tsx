@@ -12,8 +12,8 @@ type ProductionOrderFormProps = {
   /** Bounds the batch count input. */
   maxBatchCycles: number
   inventory: readonly InventoryRow[]
-  /** Whether the building has a running or blocked job that a start would replace. */
-  replacesJob: boolean
+  /** Whether the building has a running or blocked job, which must be stopped before a start. */
+  hasActiveJob: boolean
   isActionPending: boolean
   onStart: (order: ProductionOrder) => void
 }
@@ -27,7 +27,7 @@ export function ProductionOrderForm({
   initialBlueprintId,
   maxBatchCycles,
   inventory,
-  replacesJob,
+  hasActiveJob,
   isActionPending,
   onStart,
 }: ProductionOrderFormProps) {
@@ -177,16 +177,11 @@ export function ProductionOrderForm({
 
       <button
         type="submit"
-        disabled={isActionPending || order === null}
-        className={`${stationButtonClassName} text-sm disabled:cursor-not-allowed disabled:opacity-60`}
+        disabled={isActionPending || hasActiveJob || order === null}
+        className={`${stationButtonClassName} text-sm disabled:cursor-not-allowed disabled:opacity-60 disabled:grayscale`}
       >
-        {replacesJob ? 'Replace job' : 'Start production'}
+        Start production
       </button>
-      {replacesJob ? (
-        <p className="m-0 text-xs text-slate-400">
-          Replacing the job stops it first and returns the inputs of its running cycle.
-        </p>
-      ) : null}
     </form>
   )
 }

@@ -100,27 +100,18 @@ describe('startFactoryJob', () => {
     })
   })
 
-  it('replaces a running job as if it were stopped: its inputs come back, its remainder goes', () => {
-    const before = station([factoryBuilding('refinery', 3, 1, runningPlates)], { metals: 2 })
-
-    const placed = startFactoryJob(
-      before,
-      'b-refinery',
-      { blueprintId: 'refine_polymer_parts', targetCycles: 2 },
-      rules,
-    )
-
-    expect(placed.ok).toBe(true)
-    if (!placed.ok) return
-    expect(placed.state.inventory.get('metals')).toBe(12)
-    expect(jobOf(placed.state, 'b-refinery')).toEqual({
-      status: 'pending',
-      blueprintId: 'refine_polymer_parts',
-      targetCycles: 2,
-      cyclesCompleted: 0,
-      outputRemainders: new Map(),
-    })
-    expect(before.inventory.get('metals')).toBe(2)
+  it.each([
+    ['running', runningPlates],
+    ['blocked', blockedJob('refine_metal_plates')],
+  ])('refuses a building whose job is %s', (_status, job) => {
+    expect(
+      startFactoryJob(
+        station([factoryBuilding('refinery', 3, 1, job)], { metals: 100 }),
+        'b-refinery',
+        { blueprintId: 'refine_polymer_parts', targetCycles: 2 },
+        rules,
+      ),
+    ).toEqual({ ok: false, refusal: { code: 'factory_job_active' } })
   })
 
   it('replaces a completed job and starts the same blueprint again from zero', () => {

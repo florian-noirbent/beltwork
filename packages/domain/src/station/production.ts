@@ -19,6 +19,8 @@ export type FactoryJobStartRefusal =
   | { readonly code: 'building_under_construction' }
   /** The building's level is below the blueprint's `building_level_min`. */
   | { readonly code: 'building_level_too_low' }
+  /** The building's job runs or is blocked. The player stops it first. */
+  | { readonly code: 'factory_job_active' }
   | { readonly code: 'invalid_batch_count' }
 
 export type FactoryJobStopRefusal =
@@ -29,9 +31,8 @@ type FactoryJobCommandResult<Refusal> =
   | { readonly ok: false; readonly refusal: Refusal }
 
 /**
- * Places a new job as `pending` (ADR-0006, section 7). The job the building has is stopped first,
- * as by {@link stopFactoryJob}. The caller then runs the start pass, which starts the first cycle
- * or blocks it.
+ * Places a new job as `pending` (ADR-0006, section 7), in place of a completed one. The caller then
+ * runs the start pass, which starts the first cycle or blocks it.
  */
 export function startFactoryJob(
   state: StationState,
@@ -59,6 +60,9 @@ export function startFactoryJob(
   if (building.level < blueprint.minBuildingLevel) {
     return refuse('building_level_too_low')
   }
+  if (building.job !== null && building.job.status !== 'completed') {
+    return refuse('factory_job_active')
+  }
   if (
     order.targetCycles !== null &&
     (!Number.isSafeInteger(order.targetCycles) ||
@@ -75,7 +79,7 @@ export function startFactoryJob(
     cyclesCompleted: 0,
     outputRemainders: new Map(),
   }
-  return { ok: true, state: replaceJob(state, building, job, rules) }
+  return { ok: true, state: withJob(state, building, job) }
 }
 
 /**
@@ -95,23 +99,21 @@ export function stopFactoryJob(
   if (building.job === null) {
     return refuse('factory_job_not_found')
   }
-  return { ok: true, state: replaceJob(state, building, null, rules) }
+  const inventory = withRunningCycleInputsReturned(state.inventory, building, rules)
+  return { ok: true, state: { ...withJob(state, building, null), inventory } }
 }
 
 function refuse<Code extends string>(code: Code) {
   return { ok: false, refusal: { code } } as const
 }
 
-/** Stops the job the building has, so its running cycle gives its inputs back. */
-function replaceJob(
+function withJob(
   state: StationState,
   building: StationBuildingState,
   job: PendingFactoryJob | null,
-  rules: StationRules,
 ): StationState {
   return {
     ...state,
-    inventory: withRunningCycleInputsReturned(state.inventory, building, rules),
     buildings: state.buildings.map((candidate) =>
       candidate.id === building.id ? { ...candidate, job } : candidate,
     ),

@@ -1067,6 +1067,13 @@ describe('route contracts', () => {
         422,
         await start(refineryId, continuous('refine_wire_spools'), 'production-key'),
       )
+      expect(
+        expectContractResponse(
+          routes.startProduction,
+          409,
+          await start(refineryId, continuous('refine_wire_spools')),
+        ),
+      ).toEqual({ error: 'factory_job_active' })
 
       expectContractResponse(routes.stopProduction, 400, await stop(refineryId, ' bad key'))
       expectContractResponse(routes.stopProduction, 404, await stop(unknownUuid))

@@ -8,7 +8,7 @@ import {
   stationSectionWrapperClassName,
 } from '../../components/styles'
 import { EmptyState, LoadingState } from '../../components/feedback/StateMessages'
-import { TripRows } from './TripList'
+import { TripRows } from './TripRows'
 
 type FreighterBoardProps = {
   /** `null` while they load. */

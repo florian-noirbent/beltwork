@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { StationBuilding } from '@beltwork/contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
@@ -18,12 +18,14 @@ function renderShell(
   building: Partial<StationBuilding>,
   context: StationPanelContext = buildStationPanelContext(),
   buildingName = 'Refinery',
+  showGoToMap = false,
 ) {
   const row = buildBuildingRow({ building_type: 'refinery', ...building })
   return render(
     <CatalogTestProvider>
       <BuildingPanelShell
         placeholder="Placeholder"
+        showGoToMap={showGoToMap}
         data={{
           buildingId: row.id,
           buildingName,
@@ -60,6 +62,17 @@ describe('BuildingPanelShell', () => {
     renderShell({}, buildStationPanelContext(), 'Survey Array')
 
     expect(screen.getByRole('heading', { name: 'Survey Array' })).toBeInTheDocument()
+  })
+
+  it('puts the button to the map right under the title, only on the panels that ask for it', () => {
+    renderShell({}, buildStationPanelContext(), 'Mining Docks', true)
+
+    expect(screen.getByRole('heading', { name: 'Mining Docks' }).nextElementSibling).toBe(
+      screen.getByRole('button', { name: 'Go to Map' }),
+    )
+    cleanup()
+    renderShell({})
+    expect(screen.queryByRole('button', { name: 'Go to Map' })).not.toBeInTheDocument()
   })
 
   it('shows an affordable next level with owned amounts and duration, and upgrades on click', () => {
@@ -186,7 +199,6 @@ describe('BuildingPanelShell', () => {
       next_level: NEXT_LEVEL,
     })
 
-    expect(screen.getByText('Status: Upgrading')).toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: 'Upgrading to level 2' })).toHaveAttribute(
       'aria-valuenow',
       '25',
@@ -216,7 +228,6 @@ describe('BuildingPanelShell', () => {
       next_level: { ...NEXT_LEVEL, level: 1 },
     })
 
-    expect(screen.getByText('Status: Under construction')).toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: 'Under construction' })).toHaveAttribute(
       'aria-valuenow',
       '50',

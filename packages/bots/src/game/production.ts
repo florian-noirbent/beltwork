@@ -7,6 +7,8 @@ import { availableUnits, buildingOf, inventoryOf, type GameView } from './view.j
 
 interface JobOrder {
   readonly buildingId: string
+  /** Whether the building has a job that must be stopped before this one starts. */
+  readonly stopsJob: boolean
   readonly blueprint: FactoryBlueprint
   readonly cycles: number
   readonly reason: string
@@ -65,7 +67,17 @@ export function jobFor(
     return null
   }
   const products = blueprint.outputs.map((line) => line.resourceKey).join(', ')
-  return { buildingId: building.id, blueprint, cycles, reason: `the station lacks ${products}` }
+  return {
+    buildingId: building.id,
+    stopsJob: hasActiveJob(building),
+    blueprint,
+    cycles,
+    reason: `the station lacks ${products}`,
+  }
+}
+
+function hasActiveJob({ factory_job: job }: StationBuilding): boolean {
+  return job !== null && job.status !== 'completed'
 }
 
 function lackingValue(rules: GameRules, blueprint: FactoryBlueprint, demand: Units): number {

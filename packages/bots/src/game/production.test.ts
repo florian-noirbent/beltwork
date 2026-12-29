@@ -175,7 +175,13 @@ describe('jobFor', () => {
       )
     expect(during('refine_metal_plates')).toBeNull()
     expect(during('refine_metal_plates', { cycles_completed: 9 })?.cycles).toBe(10)
-    expect(during('refine_metal_plates', { status: 'completed' })?.cycles).toBe(10)
-    expect(during('refine_wire_spools')?.blueprint.id).toBe('refine_metal_plates')
+    expect(during('refine_metal_plates', { status: 'completed' })).toMatchObject({
+      cycles: 10,
+      stopsJob: false,
+    })
+    expect(during('refine_wire_spools')).toMatchObject({
+      blueprint: { id: 'refine_metal_plates' },
+      stopsJob: true,
+    })
   })
 })

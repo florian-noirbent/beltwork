@@ -688,10 +688,10 @@ Contracts: `apiRoutes.production` (`packages/contracts/src/production.ts`). Both
 [ADR-0006](adr/0006-factory-jobs.md), section 7, in the settle sequence of section 1.3, and the
 settle then runs the factory start pass at the same instant.
 
-| Method   | Path                                           | Contract          | Purpose                                                             | Input schemas                                                             | Errors                                                                                                                                                                                                                                                                  |
-| -------- | ---------------------------------------------- | ----------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUT`    | `/v1/station/buildings/:buildingId/production` | `startProduction` | Start a factory job, replacing the building's job.                  | params `stationBuildingParamsSchema`, body `startProductionRequestSchema` | `400 invalid_payload \| invalid_batch_count`, `404 station_not_found \| building_not_found \| blueprint_not_found`, `409 blueprint_not_runnable_in_building \| building_under_construction \| building_level_too_low`, `422 idempotency_key_reused`, `429 rate_limited` |
-| `DELETE` | `/v1/station/buildings/:buildingId/production` | `stopProduction`  | Stop the building's job and return the inputs of its running cycle. | params `stationBuildingParamsSchema`                                      | `400 invalid_payload`, `404 station_not_found \| building_not_found \| factory_job_not_found`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                                                         |
+| Method   | Path                                           | Contract          | Purpose                                                             | Input schemas                                                             | Errors                                                                                                                                                                                                                                                                                        |
+| -------- | ---------------------------------------------- | ----------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT`    | `/v1/station/buildings/:buildingId/production` | `startProduction` | Start a factory job in a building without an active one.            | params `stationBuildingParamsSchema`, body `startProductionRequestSchema` | `400 invalid_payload \| invalid_batch_count`, `404 station_not_found \| building_not_found \| blueprint_not_found`, `409 blueprint_not_runnable_in_building \| building_under_construction \| building_level_too_low \| factory_job_active`, `422 idempotency_key_reused`, `429 rate_limited` |
+| `DELETE` | `/v1/station/buildings/:buildingId/production` | `stopProduction`  | Stop the building's job and return the inputs of its running cycle. | params `stationBuildingParamsSchema`                                      | `400 invalid_payload`, `404 station_not_found \| building_not_found \| factory_job_not_found`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                                                                               |
 
 A `buildingId` that is not a UUID answers `404 building_not_found`, like a building of another
 station.
@@ -699,7 +699,7 @@ station.
 ### Start Production Request
 
 `PUT /v1/station/buildings/:buildingId/production` (`startProductionRequestSchema`). `mode` is
-`continuous` (the job runs until it is stopped or replaced) or `batch` (the job runs
+`continuous` (the job runs until it is stopped) or `batch` (the job runs
 `batch_count` cycles, then is `completed`). `batch_count` is required for a batch and is a whole
 number of at least 1; above `global_rules.max_batch_cycles` of `gameconfig/blueprints.json` (1000)
 it answers `400 invalid_batch_count`.
@@ -713,10 +713,10 @@ The start checks, in this order: the building belongs to the player's station
 building type (`409 blueprint_not_runnable_in_building`, also for a building that runs no
 blueprint), the building is built (`409 building_under_construction` at level 0), its level is at
 least the blueprint's `building_level_min` (`409 building_level_too_low`; a building keeps its
-level while it upgrades), and the batch size (`400 invalid_batch_count`).
+level while it upgrades), it has no running or blocked job (`409 factory_job_active`: stop that job
+first), and the batch size (`400 invalid_batch_count`).
 
-A job the building already has is replaced as if it were stopped first: the inputs of its running
-cycle come back and its fraction of an output unit is dropped. The new job then starts its first
+A completed job gives way to the new one. The new job starts its first
 cycle at once when the station holds its inputs and is within its storage capacity, and is
 `blocked` otherwise. A start is never refused for missing inputs.
 
@@ -1920,6 +1920,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `blueprint_not_runnable_in_building` | `409`  | The blueprint runs in another building type                                                                       |
 | `building_under_construction`        | `409`  | The building is under construction, so it can neither run a factory job nor be upgraded                           |
 | `building_level_too_low`             | `409`  | The building's level is below the blueprint's `building_level_min`                                                |
+| `factory_job_active`                 | `409`  | The building has a running or blocked factory job, which must be stopped first                                    |
 | `no_available_mining_rig`            | `409`  | The station has no free mining rig, and a VIP's queue is full                                                     |
 | `asteroid_exhausted`                 | `409`  | The asteroid has no unreserved unit left for a mining launch                                                      |
 | `scanner_required`                   | `409`  | The station has no built scanner, so it cannot scan                                                               |

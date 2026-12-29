@@ -79,6 +79,7 @@ describe('LeaderboardPage', () => {
 
     const breakdown = screen.getByRole('region', { name: /your net worth/i })
     expect(within(breakdown).getByText(/rank #2 with 52,000 cr/i)).toBeInTheDocument()
+    expect(breakdown.compareDocumentPosition(ranking)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(within(breakdown).getByText('Goods on freighters').nextSibling).toHaveTextContent(
       '5,000 cr',
     )

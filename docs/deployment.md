@@ -311,7 +311,7 @@ missing, and the API refuses a secret or token shorter than 32 characters.
 | `CONTACT_EMAIL`             | for emails and the store     | Receives the messages of the contact and withdrawal forms. No route shows it.                                                                                                                                                                                                                                                                                                                                           |
 | `LEGAL_NAME`                | for the store                | Name of the publisher. This value and the next ones are public.                                                                                                                                                                                                                                                                                                                                                         |
 | `LEGAL_ADDRESS`             | for the store                | Address of the publisher, as it is to be shown.                                                                                                                                                                                                                                                                                                                                                                         |
-| `LEGAL_PHONE`               | for the store                | Phone number of the publisher.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `LEGAL_PHONE`               | no                           | Phone number of the publisher, if it is to be shown.                                                                                                                                                                                                                                                                                                                                                                    |
 | `LEGAL_EMAIL`               | for the store                | Email address shown on the legal pages.                                                                                                                                                                                                                                                                                                                                                                                 |
 | `LEGAL_REGISTRATION`        | for the store                | Company number (SIREN in France).                                                                                                                                                                                                                                                                                                                                                                                       |
 | `LEGAL_VAT_NUMBER`          | no                           | VAT number, if the publisher has one.                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -397,8 +397,8 @@ player keeps VIP. A full refund of the last month ends the subscription by itsel
 ## Email and legal details
 
 The mail server sends the contact form, the withdrawal form, the password reset and the confirmation
-of a purchase. Without it the game runs, and the first three answer `503 email_unavailable`. The publisher's details are on the legal pages,
-which everyone can read. They are settings because the repository is public: never write them in it.
+of a purchase. Without it the game runs, and the first three answer
+`503 email_unavailable`. The publisher's details are on the legal pages, which everyone can read.
 
 [Resend](https://resend.com) sends the emails. The deploy workflow holds its host, port and user and
 the address the emails come from, `noreply@beltwork.nofl.uk`. To set it up:
@@ -406,31 +406,28 @@ the address the emails come from, `noreply@beltwork.nofl.uk`. To set it up:
 1. Add `beltwork.nofl.uk` at <https://resend.com/domains>. "Sign in to Cloudflare" adds its DNS
    records, on `send.beltwork` and `resend._domainkey.beltwork`. Wait until the domain is verified.
 2. Create an API key that may only send, and store it as the Actions secret `RESEND`.
-3. Store the address that receives the visitors' messages as the Actions secret `CONTACT_EMAIL`.
 
-With one of the two secrets missing, the workflow warns and passes no email setting. With both, it
-first sends an email to Resend's test address `delivered@resend.dev`, and stops before it changes
-anything when Resend refuses the key or the domain. Another mail server is a change of the `SMTP_*`
-and `MAIL_FROM` values and of that check in `.github/workflows/deploy.yml`.
+Without the secret, the workflow warns and passes no email setting. With it, it first sends an email
+to Resend's test address `delivered@resend.dev`, and stops before it changes anything when Resend
+refuses the key or the domain. Another mail server is a change of the `SMTP_*` and `MAIL_FROM` values
+and of that check in `.github/workflows/deploy.yml`.
 
-**Before the store opens**, set all of the table but the VAT number and the mediator, which are optional.
-With `SHOP_ENABLED=true` and another one missing, the deploy workflow stops, and the API does not
-start.
+The same workflow holds the address that receives what visitors write (`CONTACT_EMAIL`) and the
+publisher's details (`LEGAL_*`). The owner chose to publish them. The address is only the city and the
+country: keep the street out of the repository. A phone number, a VAT number and a mediator are
+optional: no page mentions one that is not set. To show one, add it there, also in the list that the
+last step passes on.
 
-| Actions secrets                                           | Actions variables                                                                                     |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `RESEND`, `CONTACT_EMAIL`, `LEGAL_ADDRESS`, `LEGAL_PHONE` | `LEGAL_NAME`, `LEGAL_EMAIL`, `LEGAL_REGISTRATION`, `LEGAL_VAT_NUMBER`, `LEGAL_HOST`, `LEGAL_MEDIATOR` |
+**Before the store opens**, set the secret `RESEND`. With `SHOP_ENABLED=true` and without it, the
+deploy workflow stops. The API refuses to start with the store on and another setting missing.
 
-The deploy workflow writes them into `.env` under the same names, but `RESEND` as `SMTP_PASSWORD`. By
-hand, write them there with the other `SMTP_*` values and `MAIL_FROM` of the workflow, a value with
-spaces between single quotes.
+The workflow writes all of them into `.env` under the same names, but `RESEND` as `SMTP_PASSWORD`. By
+hand, copy them there from the workflow, a value with spaces between single quotes.
 
 - **Characters.** A value is one line without `'`, `"`, `\`, `$` or a backtick: the workflow refuses
   them. Write an apostrophe as `’`, and choose a password without these characters.
-- **Removing a value.** A secret or variable that is not set changes nothing on the server: `.env`
+- **Removing a value.** A value that the workflow does not pass changes nothing on the server: `.env`
   keeps the old value. Empty it there.
-- **Logs.** The logs of a public repository's workflows are public, and GitHub hides secrets in them
-  but not variables. Expect the variables to be read by anyone.
 - **Rollback.** The `deploy.sh` of a release older than these settings refuses them. To go back to
   such a release, deploy it by hand (section "Rollback").
 

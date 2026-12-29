@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { buildBuildingRow } from '../../../../test/fixtures/stationRows'
 import {
   assessConstructionOrder,
-  buildingStatusLabel,
   constructionJobProgress,
   findRunningConstructionJob,
   formatConstructionDuration,
@@ -209,13 +208,5 @@ describe('formatConstructionDuration', () => {
     [187_200, '2d 04h'],
   ])('formats %s seconds as %s', (seconds, text) => {
     expect(formatConstructionDuration(seconds)).toBe(text)
-  })
-})
-
-describe('buildingStatusLabel', () => {
-  it('labels every status', () => {
-    expect(buildingStatusLabel('constructing')).toBe('Under construction')
-    expect(buildingStatusLabel('idle')).toBe('Idle')
-    expect(buildingStatusLabel('upgrading')).toBe('Upgrading')
   })
 })

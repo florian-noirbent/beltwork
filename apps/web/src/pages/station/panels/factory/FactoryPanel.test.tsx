@@ -165,7 +165,7 @@ describe('FactoryPanel', () => {
       expect(vi.getTimerCount()).toBe(0)
     })
 
-    it('stops the job, and offers to replace it with a new order', () => {
+    it('stops the job, and starts no other one while it runs', () => {
       const context = buildStationPanelContext()
       renderPanel(panelData(running), context)
 
@@ -173,7 +173,7 @@ describe('FactoryPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Stop production' }))
       expect(context.onStopProduction).toHaveBeenCalledWith(fixtureId(202))
 
-      expect(screen.getByRole('button', { name: 'Replace job' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Start production' })).toBeDisabled()
     })
 
     it('selects the blueprint of the running job in the picker', () => {
@@ -216,6 +216,7 @@ describe('FactoryPanel', () => {
         ),
       ).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Stop production' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Start production' })).toBeDisabled()
     })
 
     it('says storage is full', () => {
@@ -238,7 +239,7 @@ describe('FactoryPanel', () => {
   })
 
   describe('completed', () => {
-    it('shows the finished batch, clears it, and starts a new job without replacing one', () => {
+    it('shows the finished batch, clears it, and offers to start a new job', () => {
       const context = buildStationPanelContext()
       renderPanel(
         panelData({
@@ -343,7 +344,7 @@ describe('FactoryPanel', () => {
         buildStationPanelContext(),
       )
 
-      expect(screen.getByText('Status: Under construction')).toBeInTheDocument()
+      expect(screen.getByText('Under construction')).toBeInTheDocument()
       expect(screen.getByRole('progressbar', { name: 'Under construction' })).toBeInTheDocument()
       expect(screen.getByRole('radio', { name: 'Metal Plating' })).toBeDisabled()
       expect(screen.getByRole('radio', { name: 'Coolant Cell Filling' })).toBeDisabled()
