@@ -103,7 +103,7 @@ describe('economy harness: hub stocks and goods', () => {
     }
   })
 
-  it('creates and removes no unit with a hub trade: goods change only by mining, production, construction and deliveries', () => {
+  it('creates and removes no unit with a hub trade: goods change only by mining, production, construction, discards and deliveries', () => {
     // The world checks every trip commit and every delivery as it happens. This checks the identity
     // of the whole run, resource by resource.
     for (const line of mainReport.goods) {
@@ -114,6 +114,7 @@ describe('economy harness: hub stocks and goods', () => {
           line.mined +
           line.stationProcess +
           line.construction +
+          line.discarded +
           line.delivered,
       )
     }
@@ -153,6 +154,7 @@ describe('economy harness: hub stocks and goods', () => {
           line.mined +
           line.stationProcess +
           line.construction +
+          line.discarded +
           line.delivered +
           line.drift,
       )

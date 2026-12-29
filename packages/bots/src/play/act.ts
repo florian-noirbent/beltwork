@@ -17,7 +17,8 @@ import {
   type BuildStep,
 } from '../game/build.js'
 import { nextDelivery } from '../game/delivery.js'
-import { demandFor } from '../game/demand.js'
+import { discardsFor } from '../game/discard.js'
+import { balanceFor } from '../game/demand.js'
 import { tripLines, priceTrip } from '../game/market.js'
 import {
   asteroidFor,
@@ -108,7 +109,8 @@ export async function act(context: PlayContext): Promise<void> {
     view = await produce(context, view)
     view = await mine(context, view)
     view = await deliver(context, view)
-    await trade(context, view)
+    view = await trade(context, view)
+    await makeRoom(context, view)
   } catch (error) {
     await recordReadFailure(actions, error)
   }
@@ -141,8 +143,8 @@ function scanAsteroid(
 }
 
 function stepOf(context: PlayContext, view: GameView): BuildStep | null {
-  const { rules, strategy, fallback, lacks } = context
-  return nextBuildStep(view, rules, wantedLevels(view, rules, strategy, fallback, lacks))
+  const { rules, profile, strategy, fallback, lacks } = context
+  return nextBuildStep(view, rules, profile, wantedLevels(view, rules, strategy, fallback, lacks))
 }
 
 async function build(context: PlayContext, view: GameView): Promise<GameView> {
@@ -200,7 +202,7 @@ async function build(context: PlayContext, view: GameView): Promise<GameView> {
 
 function demandOf(context: PlayContext, view: GameView, step: BuildStep | null): Units {
   const { rules, profile, strategy } = context
-  return demandFor(view, rules, stationNeeds(view, rules, profile, strategy, step))
+  return balanceFor(view, rules, stationNeeds(view, rules, profile, strategy, step)).demand
 }
 
 async function produce(context: PlayContext, view: GameView): Promise<GameView> {
@@ -390,7 +392,7 @@ async function deliver(context: PlayContext, view: GameView): Promise<GameView> 
   return current
 }
 
-async function trade(context: PlayContext, view: GameView): Promise<void> {
+async function trade(context: PlayContext, view: GameView): Promise<GameView> {
   const { api, strategy, profile, lacks } = context
   let current = view
   while (freeFreighters(current) > 0) {
@@ -403,12 +405,43 @@ async function trade(context: PlayContext, view: GameView): Promise<void> {
         // Nothing sells and the storage stays full: more room is the way out.
         lacks.add('storage')
       }
-      return
+      return current
     }
     if (!(await commitTrip(context, current, plan))) {
-      return
+      return current
     }
     current = await readAfterTrip(api, current)
+  }
+  return current
+}
+
+/**
+ * Throws goods away while the storage is high, so that the rigs do not stand still for good. A
+ * station that is not over its capacity first waits for its freighters, which may sell the goods.
+ */
+async function makeRoom(context: PlayContext, view: GameView): Promise<void> {
+  const { api, rules, profile, strategy, actions } = context
+  const waits =
+    !view.station.status.storage.over_capacity &&
+    view.hubs.trade_dock !== null &&
+    freeFreighters(view) === 0
+  if (waits || !isStorageHigh(storageShare(view), profile.storage_high_permille)) {
+    return
+  }
+  const step = stepOf(context, view)
+  const needs = stationNeeds(view, rules, profile, strategy, step)
+  for (const [resource, units] of discardsFor(view, rules, profile, needs, step)) {
+    await actions.command(
+      {
+        kind: 'discard',
+        reason: 'nothing sells and the storage is full',
+        detail: { resource, units },
+      },
+      () =>
+        api.request(stationRoutes.discardGoods, {
+          body: { resource_key: resource, amount: units },
+        }),
+    )
   }
 }
 

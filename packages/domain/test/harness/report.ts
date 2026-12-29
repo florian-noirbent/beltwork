@@ -176,6 +176,7 @@ interface GoodsLine {
   readonly mined: number
   readonly stationProcess: number
   readonly construction: number
+  readonly discarded: number
   readonly delivered: number
   readonly drift: number
   readonly end: number
@@ -531,6 +532,7 @@ function goodsLines(run: EconomyRun): GoodsLine[] {
     mined: flows.mined.get(resourceId) ?? 0,
     stationProcess: flows.stationProcess.get(resourceId) ?? 0,
     construction: flows.construction.get(resourceId) ?? 0,
+    discarded: flows.discarded.get(resourceId) ?? 0,
     delivered: flows.delivered.get(resourceId) ?? 0,
     drift: drift.get(resourceId) ?? 0,
     end: end.get(resourceId) ?? 0,

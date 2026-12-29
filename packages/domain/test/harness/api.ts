@@ -119,6 +119,11 @@ export function harnessApi(
           ),
           station,
         )
+      case 'POST /v1/station/inventory/discard':
+        return done(
+          world.discard(botId, at, String(body.resource_key), Number(body.amount)),
+          station,
+        )
       case 'DELETE /v1/station/buildings/:buildingId/production':
         return done(world.stopJob(botId, at, String(params.buildingId)), station)
       case 'POST /v1/trade/trips':

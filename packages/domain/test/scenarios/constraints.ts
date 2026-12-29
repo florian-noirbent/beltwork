@@ -43,7 +43,7 @@ export const HOUR_MS = 3_600_000
 const MILLIONTHS_PER_UNIT = 1_000_000
 
 /** So that every job a scripted station places can start. */
-const AMPLE_INPUT_UNITS = 1_000
+const AMPLE_INPUT_UNITS = 100
 
 /** The cargo at a docks level, split by the template's composition as a return splits a haul. */
 export function sensibleRigLoad(

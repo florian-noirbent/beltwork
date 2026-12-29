@@ -4,6 +4,7 @@ import {
   commitTradeTrip,
   cyclerPosition,
   deliveryTripStationRefusal,
+  discardGoods,
   evaluateStat,
   factoryCycleDurationMs,
   findBuiltStationBuilding,
@@ -62,7 +63,7 @@ import { hubOf, templateOf, type HarnessAsteroid, type HarnessRules } from './ru
 interface RefusalRecord {
   readonly at: number
   readonly botId: string
-  readonly action: 'scan' | 'launch' | 'build' | 'upgrade' | 'job' | 'trade' | 'deliver'
+  readonly action: 'scan' | 'launch' | 'build' | 'upgrade' | 'job' | 'discard' | 'trade' | 'deliver'
   readonly code: string
   readonly hubId?: string
   readonly resourceIds?: readonly string[]
@@ -143,6 +144,8 @@ export interface GoodsFlows {
   readonly stationProcess: Units
   /** Costs taken, as negative numbers. */
   readonly construction: Units
+  /** Thrown away by the bots, as negative numbers. */
+  readonly discarded: Units
   readonly delivered: Units
 }
 
@@ -176,6 +179,7 @@ export class EconomyWorld {
     mined: new Map(),
     stationProcess: new Map(),
     construction: new Map(),
+    discarded: new Map(),
     delivered: new Map(),
   }
   readonly factoryCycles: FactoryCycles = new Map()
@@ -376,6 +380,20 @@ export class EconomyWorld {
       return this.refuse({ at, botId, action: 'job', code: started.refusal.code })
     }
     this.store(botId, started.state)
+    this.startPass(botId)
+    return DONE
+  }
+
+  /** As `POST /v1/station/inventory/discard` does. Runs the start pass. */
+  discard(botId: string, at: number, resourceId: string, units: number): CommandResult {
+    const station = this.settled(botId, at)
+    const result = discardGoods(station, resourceId, units)
+    if (!result.ok) {
+      return this.refuse({ at, botId, action: 'discard', code: result.refusal.code })
+    }
+    const discarded: number = result.discarded
+    add(this.flows.discarded, resourceId, -discarded)
+    this.store(botId, result.state)
     this.startPass(botId)
     return DONE
   }

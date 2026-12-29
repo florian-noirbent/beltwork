@@ -928,7 +928,7 @@ describe.runIf(runDbTests)('trade routes', () => {
       const world = await startWorld()
       const { volumesCm3 } = testGameConfig.stationRules.storage
       expect(volumesCm3.get('water')).toBe(10_000)
-      // Storage level 1 holds 60 m3. The rest of the starting kit takes 755 000 cm3, and with 5 850
+      // Storage level 1 holds 10 m3. The rest of the starting kit takes 755 000 cm3, and with 850
       // water 745 000 cm3 are free: 74 water.
       const kitCm3 = 50 * 8_000 + 25 * 7_000 + 15 * 12_000
       expect(
@@ -937,9 +937,9 @@ describe.runIf(runDbTests)('trade routes', () => {
       const trader = await joinTrader(world.app, {
         storageLevel: 1,
         tradeDockLevel: 3,
-        inventory: { water: 5_850 },
+        inventory: { water: 850 },
       })
-      expect(60_000_000 - 58_500_000 - kitCm3).toBe(745_000)
+      expect(10_000_000 - 8_500_000 - kitCm3).toBe(745_000)
       // 50 water on their way back leave room for 24.
       await committed(commit(world, trader, [purchase('water', 50)]))
       const rows = await tradeRows()

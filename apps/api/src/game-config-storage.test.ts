@@ -12,8 +12,8 @@ import { loadApiGameConfig } from './game-config.js'
 
 /**
  * The storage rules on the real `gameconfig/`: the domain tests use fixed copies, so a config
- * change that moves the numbers of example 3 of ADR-0007 fails here. The unit volumes are ten times
- * the record's, so the example holds a tenth of its units.
+ * change that moves the numbers below fails here. They follow example 3 of ADR-0007, whose unit
+ * volumes and capacity have changed since.
  */
 describe('storage rules on the repository config', () => {
   let catalog: GameCatalog
@@ -54,22 +54,21 @@ describe('storage rules on the repository config', () => {
     )
     expect([...rules.storage.capacityScaling.keys()]).toEqual(['storage'])
     expect(storageCapacityCm3([], rules.storage)).toBe(0)
-    expect(storageCapacityCm3([storageAt(1)], rules.storage)).toBe(60_000_000)
-    expect(storageCapacityCm3([storageAt(2)], rules.storage)).toBe(100_000_000)
+    expect(storageCapacityCm3([storageAt(1)], rules.storage)).toBe(10_000_000)
+    expect(storageCapacityCm3([storageAt(2)], rules.storage)).toBe(14_000_000)
   })
 
-  it('gives the numbers of worked example 3 of ADR-0007 with a tenth of its units', () => {
-    // 4 000 metals of 8 000 cm3 and 2 801 water of 10 000 cm3, against 40 000 and 28 010 units
-    // of 800 and 1 000 cm3 in the record.
+  it('is over capacity one unit above exactly full', () => {
+    // 750 metals of 8 000 cm3 and 401 water of 10 000 cm3.
     const over = new Map([
-      ['metals', toQuantity(4_000)],
-      ['water', toQuantity(2_801)],
+      ['metals', toQuantity(750)],
+      ['water', toQuantity(401)],
     ])
-    const full = new Map([...over, ['water', toQuantity(2_800)]])
+    const full = new Map([...over, ['water', toQuantity(400)]])
 
-    expect(storageUseCm3(over, rules.storage)).toBe(60_010_000)
+    expect(storageUseCm3(over, rules.storage)).toBe(10_010_000)
     expect(isStationOverCapacity({ buildings: [storageAt(1)], inventory: over }, rules)).toBe(true)
-    expect(storageUseCm3(full, rules.storage)).toBe(60_000_000)
+    expect(storageUseCm3(full, rules.storage)).toBe(10_000_000)
     expect(isStationOverCapacity({ buildings: [storageAt(1)], inventory: full }, rules)).toBe(false)
   })
 })

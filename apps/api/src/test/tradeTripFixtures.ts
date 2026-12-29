@@ -124,7 +124,7 @@ export async function joinTrader(
   if (!station) {
     throw new Error(`station ${stationId} not found`)
   }
-  await insertBuilding(stationId, 'storage', TEST_STORAGE_SLOT, options.storageLevel ?? 5)
+  await insertBuilding(stationId, 'storage', TEST_STORAGE_SLOT, options.storageLevel ?? 10)
   await insertBuilding(stationId, 'trade_dock', TEST_TRADE_DOCK_SLOT, options.tradeDockLevel ?? 1)
   await setStationInventory(stationId, options.inventory ?? {})
   return {

@@ -12,8 +12,8 @@ import { buildTestServer } from '../test/testServer.js'
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
 
-/** 7 500 * 8 000 cm3 = 60 000 000 cm3, the capacity of storage at level 1. */
-const METALS_FILLING_STORAGE = 7_500
+/** 1 250 * 8 000 cm3 = 10 000 000 cm3, the capacity of storage at level 1. */
+const METALS_FILLING_STORAGE = 1_250
 
 type Pilot = { app: FastifyInstance; clock: TestClock; cookie: string; stationId: string }
 

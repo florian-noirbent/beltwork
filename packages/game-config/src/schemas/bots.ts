@@ -120,7 +120,8 @@ export type BotPlayConfig = z.infer<typeof playSchema>
  * - `sessions_per_day`, `session_minutes`, `chat_calls_per_session`: ranges.
  * - `acts_per_session`: how often it looks at its station.
  * - `water_reserve_units`: kept for its reactor and life support.
- * - `storage_high_permille`: the storage use above which it stops mining and sells surplus.
+ * - `storage_high_permille`: the storage use above which it stops mining, sells surplus and
+ *   throws away what does not sell.
  * - `mistake_permille`: the chance that it leaves out an action.
  * - `chat_permille`: the share of its bots that chat.
  */
