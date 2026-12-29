@@ -674,6 +674,23 @@ describe('AsteroidPanel', () => {
       expect(screen.getByRole('button', { name: 'Deploy mining rig' })).toBeEnabled()
     })
 
+    it('warns that a rig on its way will turn back', () => {
+      const out = {
+        ...operation,
+        asteroidId: rich.id,
+        status: 'flying_to_destination' as const,
+        phaseFinishAt: new Date(Date.now() + 60_000).toISOString(),
+      }
+      renderTrip(
+        { ...rich, occupiedUntilMs: Date.now() + 8 * 60_000 },
+        { activeMiningOperations: [out], miningRigCapacity: 2 },
+      )
+
+      expect(screen.getByText(/Another player's rig is mining here/)).toHaveTextContent(
+        /Your rig arrives before that, so it will turn back empty\.$/,
+      )
+    })
+
     it("does not warn of another player's rig that has left since the map was read", () => {
       renderTrip({ ...rich, occupiedUntilMs: Date.now() - 1 })
 

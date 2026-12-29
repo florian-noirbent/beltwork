@@ -183,7 +183,9 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   const launchBlocked = launchBlock(miningRig !== null, rigChoice, isScanned, ownTrip, trip)
   const nowMs = useNowMs(true, DRIFT_TICK_MS)
   const occupiedUntilMs =
-    !hasOwnRig && asteroid.occupiedUntilMs !== undefined && asteroid.occupiedUntilMs > nowMs
+    asteroidOperations.every(({ status }) => status !== 'mining') &&
+    asteroid.occupiedUntilMs !== undefined &&
+    asteroid.occupiedUntilMs > nowMs
       ? asteroid.occupiedUntilMs
       : null
   const wouldTurnBack =
@@ -192,6 +194,14 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
     rigChoice === 'free' &&
     trip.kind === 'trip' &&
     nowMs + trip.preview.travelMs < occupiedUntilMs
+  const ownRigTurnsBack =
+    occupiedUntilMs !== null &&
+    asteroidOperations.some(
+      ({ status, phaseFinishAt }) =>
+        status === 'flying_to_destination' &&
+        phaseFinishAt !== null &&
+        Date.parse(phaseFinishAt) < occupiedUntilMs,
+    )
 
   async function handleScanAsteroid() {
     try {
@@ -282,6 +292,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
             {wouldTurnBack
               ? ' A rig you send now arrives before that, so it would turn back empty.'
               : null}
+            {ownRigTurnsBack ? ' Your rig arrives before that, so it will turn back empty.' : null}
           </p>
         )}
         {actionMessage ? <p className="text-xs text-amber-200">{actionMessage}</p> : null}

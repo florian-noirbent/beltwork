@@ -1,5 +1,5 @@
 import { miningOperationHomeAt } from '../../mining/home-at.js'
-import { isMiningOperationActive } from '../../mining/operation.js'
+import { isMiningOperationActive, type MiningOperation } from '../../mining/operation.js'
 import { launchMiningTrip, rigSlots } from '../commands/mining-trip.js'
 import type { StationJournalEntry } from '../journal.js'
 import type { StationRules } from '../rules.js'
@@ -9,6 +9,16 @@ import { endMiningPhasesOf } from './mining-phase-end.js'
 
 function hasFreeRig(state: StationState, rules: StationRules): boolean {
   return stationRigsAway(state) < rigSlots(state, rules)
+}
+
+/** A rig that finds its asteroid occupied turns back at its arrival (ADR-0017). */
+function earliestHomeAt(operation: MiningOperation): number | null {
+  if (!isMiningOperationActive(operation) || operation.phaseFinishAt === null) {
+    return null
+  }
+  return operation.phase === 'flying_to_destination'
+    ? operation.phaseFinishAt + operation.travelMs
+    : miningOperationHomeAt(operation)
 }
 
 /**
@@ -27,7 +37,7 @@ export function waitingTripAsteroidIds(
     hasFreeRig(state, rules) ||
     state.buildings.some(({ upgrade }) => upgrade !== null && upgrade.finishAt <= at) ||
     state.miningOperations.some((operation) => {
-      const homeAt = isMiningOperationActive(operation) ? miningOperationHomeAt(operation) : null
+      const homeAt = earliestHomeAt(operation)
       return homeAt !== null && homeAt <= at
     })
   return mayStart ? state.waitingTrips.map((trip) => trip.asteroidId) : []

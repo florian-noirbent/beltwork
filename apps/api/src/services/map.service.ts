@@ -177,9 +177,21 @@ const readMapAsteroidRows: MapReader<MapAsteroidRow[]> = async ({ db }, { player
     .where(isOnMap(db))
 }
 
-/** Of the rigs that are out, whether their stations are settled or not. */
+/**
+ * At the asteroids that rigs are out to, whether their stations are settled or not. A rig that is
+ * home counts too: it may have kept another one away whose station is not settled yet.
+ */
 const readMapVisits: MapReader<ReadonlyMap<string, readonly AsteroidVisit[]>> = ({ db }) =>
-  readAsteroidVisits(db, isNull(miningOperations.completedAt))
+  readAsteroidVisits(
+    db,
+    inArray(
+      miningOperations.asteroidId,
+      db
+        .select({ asteroidId: miningOperations.asteroidId })
+        .from(miningOperations)
+        .where(isNull(miningOperations.completedAt)),
+    ),
+  )
 
 /**
  * It does not settle the station, so a scanner upgrade that has finished since the last settle

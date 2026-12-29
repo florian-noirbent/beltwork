@@ -282,6 +282,28 @@ describe('the mining queue', () => {
     })
   })
 
+  it('locks the asteroids of the waiting trips from the earliest return, of a rig turned back', () => {
+    const home = AT + 2 * VIP_TRAVEL_MS
+    expect(waitingTripAsteroidIds(queued, home - 1, rules)).toEqual([])
+    expect(waitingTripAsteroidIds(queued, home, rules)).toEqual(['small'])
+  })
+
+  it('starts a waiting trip with a rig that is free when the other one leaves the asteroid', () => {
+    const twoRigs = {
+      ...launched,
+      buildings: launched.buildings.map((building) =>
+        building.buildingType === 'mining_docks' ? { ...building, level: 3 } : building,
+      ),
+      waitingTrips: [{ id: 'trip-1', asteroidId: 'big' }],
+    }
+    const leaves = AT + VIP_TRAVEL_MS + MINING_MS
+    const before = simulateStation(twoRigs, AT, leaves - 1, rules).state
+    expect(before.waitingTrips).toHaveLength(1)
+    const { state } = simulateStation(before, leaves - 1, leaves, rules)
+    expect(state.waitingTrips).toEqual([])
+    expect(state.miningOperations[1]).toMatchObject({ id: 'trip-1', startedAt: leaves })
+  })
+
   it('refuses to simulate a launch at an asteroid that the settle did not lock', () => {
     expect(() =>
       simulateStation({ ...queued, asteroids: new Map() }, AT, AT + TRIP_MS, rules),
