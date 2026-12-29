@@ -58,7 +58,7 @@ import { clearTestDatabase } from '../test/testDatabase.js'
 import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { buildTestServer } from '../test/testServer.js'
-import type { BuildServerOptions, GoogleIdentityClaims } from '../types/api.js'
+import type { AppleSignIn, BuildServerOptions, GoogleIdentityClaims } from '../types/api.js'
 import { registerApiRoutes } from './index.js'
 
 /**
@@ -124,6 +124,8 @@ const UNREACHABLE_RESPONSES = new Map<string, string>([
     apiRoutes.auth.loginAlias,
     apiRoutes.auth.googleSignIn,
     apiRoutes.auth.googleLink,
+    apiRoutes.auth.appleSignIn,
+    apiRoutes.auth.appleLink,
     apiRoutes.auth.accountSettings,
     apiRoutes.auth.resetPassword,
   ].map((route): [string, string] => [
@@ -218,6 +220,18 @@ function fakeVerifyGoogleIdToken(idToken: string): Promise<GoogleIdentityClaims>
   })
 }
 
+/** `bad` is rejected, and any other token is the account `apple-<token>`, without an email. */
+const fakeAppleSignIn: AppleSignIn = {
+  verifyIdentityToken: (idToken) =>
+    idToken === 'bad'
+      ? Promise.reject(new Error('invalid'))
+      : Promise.resolve({
+          sub: `apple-${idToken}`,
+          email: idToken === 'taken' ? 'taken@example.com' : null,
+        }),
+  revokeAccess: () => Promise.resolve(),
+}
+
 function buildContractTestServer(
   clock: TestClock = createTestClock(),
   overrides: Pick<BuildServerOptions, 'chatModerator' | 'email'> = {},
@@ -225,6 +239,7 @@ function buildContractTestServer(
   return buildTestServer({
     checkReadiness: () => Promise.resolve(),
     verifyGoogleIdToken: fakeVerifyGoogleIdToken,
+    appleSignIn: fakeAppleSignIn,
     clock,
     ...overrides,
   })
@@ -686,6 +701,46 @@ describe('route contracts', () => {
       )
     })
 
+    it('sign-in with Apple', async () => {
+      await clearTestDatabase()
+      const { appleSignIn, appleLink } = apiRoutes.auth
+      const app = buildContractTestServer()
+      const accountCookie = await startGuestSession(app)
+      const sendAppleToken = (
+        route: typeof appleSignIn | typeof appleLink,
+        idToken: string,
+        cookie = '',
+      ) =>
+        app.inject({
+          method: 'POST',
+          url: route.path,
+          headers: { cookie },
+          payload: { id_token: idToken },
+        })
+      expectContractResponse(appleSignIn, 400, await sendAppleToken(appleSignIn, ''))
+      expectContractResponse(appleSignIn, 401, await sendAppleToken(appleSignIn, 'bad'))
+      const appleSession = expectContractResponse(
+        appleSignIn,
+        200,
+        await sendAppleToken(appleSignIn, 'signin'),
+      )
+      expect(appleSession.profile).toMatchObject({
+        auth_type: 'apple',
+        email: '',
+        apple_linked: true,
+        apple_linked_email: '',
+      })
+      expectContractResponse(appleLink, 400, await sendAppleToken(appleLink, '', accountCookie))
+      expectContractResponse(appleLink, 401, await sendAppleToken(appleLink, 'bad', accountCookie))
+      expectContractResponse(
+        appleLink,
+        409,
+        await sendAppleToken(appleLink, 'signin', accountCookie),
+      )
+      const appleLinked = await sendAppleToken(appleLink, 'linker', accountCookie)
+      expect(expectContractResponse(appleLink, 200, appleLinked).profile.apple_linked).toBe(true)
+    })
+
     it('password reset and account deletion', async () => {
       await clearTestDatabase()
       const { requestPasswordReset, resetPassword, accountSettings, deleteAccount } = apiRoutes.auth
@@ -765,11 +820,11 @@ describe('route contracts', () => {
       expectContractResponse(route, 409, await save(await startGuestSession(app)))
     })
 
-    it('google link answers 409 email_already_used for a taken email', async () => {
+    it('the links answer 409 email_already_used for a taken email', async () => {
       await clearTestDatabase()
       const app = buildContractTestServer()
 
-      // The Google account of token `taken` has the email `taken@example.com`.
+      // The accounts of token `taken` have the email `taken@example.com`.
       expectContractResponse(
         apiRoutes.auth.accountSettings,
         200,
@@ -787,6 +842,14 @@ describe('route contracts', () => {
         payload: { id_token: 'taken' },
       })
       expectContractResponse(apiRoutes.auth.googleLink, 409, response)
+
+      const appleResponse = await app.inject({
+        method: 'POST',
+        url: apiRoutes.auth.appleLink.path,
+        headers: { cookie: await startGuestSession(app) },
+        payload: { id_token: 'taken' },
+      })
+      expectContractResponse(apiRoutes.auth.appleLink, 409, appleResponse)
     })
 
     it('station routes', async () => {

@@ -5,7 +5,7 @@ import { chatBlocks, chatMessages, chatReports, purchases, vipSubscriptions } fr
 import { ApiError } from '../errors/api-error.js'
 import { notifyLiveUpdate } from '../infra/live-update-channel.js'
 import type { AppServices } from '../types/api.js'
-import { assertCurrentPassword } from './auth.service.js'
+import { assertCurrentPassword, readAppleIdentities } from './auth.service.js'
 import { closeCheckout } from './checkout.service.js'
 import { askSubscriptionProvider } from './payment-provider.js'
 import { deletePlayerUnderStationLock } from './session.service.js'
@@ -13,6 +13,12 @@ import { refreshVipSubscription } from './vip-subscription.service.js'
 
 /** A payment may start or finish while the previous ones are being ended. */
 const MAX_ATTEMPTS = 3
+
+type DeletionProof = {
+  /** Required when the player has one. */
+  password?: string
+  appleAuthorizationCode?: string
+}
 
 const CHARGING_STATUSES = ['active', 'past_due'] as const
 
@@ -22,13 +28,17 @@ const CHARGING_STATUSES = ['active', 'past_due'] as const
  * nothing is deleted. The purchases stay, without the player.
  *
  * Apple lets only the buyer end a subscription, so the app tells them to before they delete.
+ *
+ * With a code of a new Apple sign-in it also ends the game's access to the Apple account. That comes
+ * last and may fail: the player can also end it in the settings of their Apple account.
  */
 export async function deleteAccount(
   services: AppServices,
   playerId: string,
-  password: string | undefined,
+  { password, appleAuthorizationCode }: DeletionProof,
 ): Promise<void> {
   await assertCurrentPassword(services, playerId, password)
+  const appleIds = await readAppleIdentities(services, playerId)
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     await endPayments(services, playerId)
@@ -37,6 +47,7 @@ export async function deleteAccount(
         beforeDelete: (tx) => prepareDeletion(services, tx, playerId),
       })
       services.logger.info({ playerId }, 'account_deleted')
+      await revokeAppleAccess(services, appleIds, appleAuthorizationCode)
       return
     } catch (error) {
       if (!(error instanceof PaymentStillOpenError)) {
@@ -46,6 +57,21 @@ export async function deleteAccount(
   }
   services.logger.error({ playerId }, 'account_deletion_payments_kept_opening')
   throw new ApiError('payments_unavailable')
+}
+
+async function revokeAppleAccess(
+  { appleSignIn, logger }: Pick<AppServices, 'appleSignIn' | 'logger'>,
+  appleIds: readonly string[],
+  authorizationCode: string | undefined,
+): Promise<void> {
+  if (appleSignIn === null || authorizationCode === undefined || appleIds.length === 0) {
+    return
+  }
+  try {
+    await appleSignIn.revokeAccess(authorizationCode, appleIds)
+  } catch (error) {
+    logger.warn({ err: error }, 'apple_access_not_revoked')
+  }
 }
 
 /** Rolls the deletion back. */

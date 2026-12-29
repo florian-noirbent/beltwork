@@ -297,7 +297,8 @@ missing, and the API refuses a secret or token shorter than 32 characters.
 | `POSTGRES_PASSWORD`                                | yes                          | Password of the `beltwork` database user. It goes into `DATABASE_URL`, so use URL-safe characters: `openssl rand -hex 32`. Changing it later needs `ALTER USER` in the database as well.                                                                                                                                                                                                                                |
 | `SESSION_COOKIE_SECRET`                            | yes                          | Signs the session cookies, at least 32 characters (`openssl rand -hex 32`). Changing it signs every player out.                                                                                                                                                                                                                                                                                                         |
 | `METRICS_TOKEN`                                    | yes                          | Bearer token of `GET /metrics` on the API and the workers, at least 32 characters.                                                                                                                                                                                                                                                                                                                                      |
-| `GOOGLE_CLIENT_ID`                                 | no                           | Google sign-in on the API. It must be the client id the web image was built with (the repository variable `VITE_GOOGLE_CLIENT_ID` of the release workflow). Empty turns Google sign-in off.                                                                                                                                                                                                                             |
+| `GOOGLE_CLIENT_ID`                                 | no                           | Google sign-in on the API. It must be the client id the web image was built with (the repository variable `VITE_GOOGLE_CLIENT_ID` of the release workflow). Several, separated by commas, when an app has another one. Empty turns Google sign-in off.                                                                                                                                                                  |
+| `APPLE_SIGN_IN_*`                                  | no                           | Sign in with Apple in the iPhone app. Section "Sign in with Apple".                                                                                                                                                                                                                                                                                                                                                     |
 | `CHAT_MODERATION_API_KEY`                          | yes, unless the check is off | API key of [Runware](https://runware.ai), which serves Jev, the model that checks each message a player posts to the world chat. Without it the API logs `chat_moderation_key_missing` and refuses every chat message; the rest of the game runs. Keep credit on the account: Runware reserves some for each check in progress and refuses further ones when the balance is too low, and those messages are not posted. |
 | `CHAT_MODERATION_BASE_URL`                         | no                           | Root of the API that serves Jev, without `/v1/systemone`. Default `https://api.runware.ai`. Another provider works too, such as TypeSafe itself (`https://api.typesafe.ai`), with a key of its own.                                                                                                                                                                                                                     |
 | `CHAT_MODERATION_MODEL`                            | no                           | The Jev model, as that API names it. Default `typesafe:jev@1.16`.                                                                                                                                                                                                                                                                                                                                                       |
@@ -395,6 +396,18 @@ Prices, Invoices, Invoice Payments, Payment Intents and Charges.
 `CONTACT_EMAIL`, and you refund by hand. A withdrawal from VIP within 14 days is one step in Stripe's Dashboard: **Cancel subscription**, immediately, with a prorated refund.
 VIP then ends in the game too. A partial refund alone changes nothing: Stripe goes on charging and the
 player keeps VIP. A full refund of the last month ends the subscription by itself.
+
+### Sign in with Apple
+
+It needs a paid Apple developer account. In Certificates, Identifiers & Profiles:
+
+1. Identifiers: turn on "Sign in with Apple" for the app. Its bundle id is `APPLE_SIGN_IN_CLIENT_ID`,
+   and `APPLE_SIGN_IN_TEAM_ID` the ten characters of the team in the top right corner.
+2. Keys: a new key with "Sign in with Apple" for that app. It is not the In-App Purchase key of the
+   store. Its id is `APPLE_SIGN_IN_KEY_ID`, and its file, which Apple gives once,
+   `APPLE_SIGN_IN_PRIVATE_KEY`: on one line, with `\n` for its line ends.
+3. Services, "Sign in with Apple for Email Communication": the domain and the address of `MAIL_FROM`.
+   Otherwise the emails to players who hide their address do not arrive.
 
 ### The stores of the phone apps
 

@@ -30,12 +30,30 @@ export type GoogleIdentityClaims = {
   emailVerified: boolean
 }
 
+export type AppleIdentityClaims = {
+  sub: string
+  /** `null` unless Apple proves it. */
+  email: string | null
+}
+
+/** Sign in with Apple. */
+export type AppleSignIn = {
+  verifyIdentityToken: (identityToken: string) => Promise<AppleIdentityClaims>
+  /**
+   * Ends the game's access to an Apple account. The code comes from a new sign-in to it, which must
+   * be one of `subs`. It works once, within five minutes.
+   */
+  revokeAccess: (authorizationCode: string, subs: readonly string[]) => Promise<void>
+}
+
 export type VerifyGoogleIdToken = (idToken: string) => Promise<GoogleIdentityClaims>
 
 /** The game config, and optional overrides for tests. */
 export type BuildServerOptions = ApiGameConfig & {
   checkReadiness?: () => Promise<void>
   verifyGoogleIdToken?: VerifyGoogleIdToken
+  /** `createAppleSignIn` by default. */
+  appleSignIn?: AppleSignIn | null
   clock?: Clock
   /** `createLiveUpdateStreams` with the environment's limits by default. */
   liveUpdateStreams?: LiveUpdateStreams
@@ -98,6 +116,8 @@ export type AppServices = ApiGameConfig & {
    */
   checkReadiness: () => Promise<void>
   verifyGoogleIdToken: VerifyGoogleIdToken
+  /** `null` without its settings. */
+  appleSignIn: AppleSignIn | null
   metrics: AppMetrics
   domainEventHandlers?: DomainEventHandlerRegistry<AppServices>
 }

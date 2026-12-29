@@ -316,6 +316,13 @@
       "when": 1798553621264,
       "tag": "0044_chat_reports_and_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798557745656,
+      "tag": "0045_apple_sign_in",
+      "breakpoints": true
     }
   ]
 }

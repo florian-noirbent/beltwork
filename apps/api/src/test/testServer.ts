@@ -16,6 +16,7 @@ function testServerOptions(overrides: Partial<BuildServerOptions>): BuildServerO
     payments: null,
     appStores: { apple: null, google: null },
     email: null,
+    appleSignIn: null,
     ...overrides,
   }
 }

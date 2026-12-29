@@ -51,12 +51,12 @@ async function readBuyerEmail(
     return null
   }
   const [player] = await services.db
-    .select({ email: players.email, googleEmail: playerIdentities.email })
+    .select({ email: players.email, linkedEmail: playerIdentities.email })
     .from(players)
     .leftJoin(playerIdentities, eq(playerIdentities.playerId, players.id))
     .where(eq(players.id, playerId))
     .limit(1)
-  return player?.email ?? player?.googleEmail ?? null
+  return player?.email ?? player?.linkedEmail ?? null
 }
 
 function confirmationText(services: AppServices, purchase: PaidPurchase): string {

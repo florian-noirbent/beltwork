@@ -1,5 +1,5 @@
 import { and, eq, isNull } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SubscriptionState } from '../application/ports/payments.js'
 import { db, pool } from '../db/client.js'
 import {
@@ -15,6 +15,7 @@ import {
 import { readPurchases, sendEvent, startBuyer, type Buyer } from '../test/buyerFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
+import type { AppleSignIn } from '../types/api.js'
 import { createTestLogger } from '../test/testLogger.js'
 import { hashPassword } from '../utils/passwords.js'
 
@@ -294,6 +295,45 @@ describe.runIf(runDbTests)('account deletion', () => {
     expect(logger.error).toHaveBeenCalledWith(expect.anything(), 'purchase_paid_without_station')
     const refund = await sendEvent(buyer, { kind: 'refund', paymentId: 'pi_2' })
     expect(refund.statusCode).toBe(200)
+  })
+
+  describe('of a player who signs in with Apple', () => {
+    async function deleteWithApple(revokeAccess: AppleSignIn['revokeAccess'], code?: string) {
+      const buyer = await startAccount()
+      await db.insert(playerIdentities).values([
+        { playerId: buyer.playerId, provider: 'apple', providerUserId: 'apple-1' },
+        { playerId: buyer.playerId, provider: 'google', providerUserId: 'google-1' },
+      ])
+      const logger = createTestLogger()
+      Object.assign(buyer.services, {
+        logger,
+        appleSignIn: { verifyIdentityToken: () => Promise.reject(new Error()), revokeAccess },
+      })
+      const response = await post(buyer, '/v1/settings/account/delete', {
+        password: PASSWORD,
+        apple_authorization_code: code,
+      })
+      expect(response.statusCode, response.body).toBe(200)
+      expect(await playerExists(buyer)).toBe(false)
+      return logger
+    }
+
+    it('ends the access to the Apple account with a new code', async () => {
+      const revokeAccess = vi.fn(() => Promise.resolve())
+      await deleteWithApple(revokeAccess, 'code')
+      expect(revokeAccess).toHaveBeenCalledExactlyOnceWith('code', ['apple-1'])
+    })
+
+    it('deletes without a code, as on the website', async () => {
+      const revokeAccess = vi.fn(() => Promise.resolve())
+      await deleteWithApple(revokeAccess)
+      expect(revokeAccess).not.toHaveBeenCalled()
+    })
+
+    it('deletes when Apple does not answer', async () => {
+      const logger = await deleteWithApple(() => Promise.reject(new Error('down')), 'code')
+      expect(logger.warn).toHaveBeenCalledWith(expect.anything(), 'apple_access_not_revoked')
+    })
   })
 
   it('answers the late events of the subscription it ended', async () => {

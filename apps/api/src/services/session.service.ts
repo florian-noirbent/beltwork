@@ -128,8 +128,8 @@ export async function replaceSession(
 }
 
 /**
- * No sign-in route leads to such a guest. A guest with a linked Google identity (after `409
- * email_already_used`) is not one: Google sign-in still leads to them.
+ * No sign-in route leads to such a guest. A guest with a linked Google or Apple identity (after
+ * `409 email_already_used`) is not one: that sign-in still leads to them.
  */
 export function guestWithoutCredentialsCondition(): SQL {
   const condition = and(

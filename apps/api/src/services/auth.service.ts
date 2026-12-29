@@ -1,12 +1,12 @@
 import { isAppOrigin, type AuthProfile } from '@beltwork/contracts'
-import { and, eq, isNotNull } from 'drizzle-orm'
+import { and, eq, isNotNull, ne } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { lockPlayerRowByEmail } from '../db/row-locks.js'
 import { playerIdentities, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { isConnectionRecorded, recordPlayerConnection } from '../infra/player-connections.js'
 import { commanderPortrait, randomCommanderPortrait } from '../utils/commander-portrait.js'
-import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
+import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
 import { verifySignInPassword } from '../utils/passwords.js'
 import { isUniqueViolation, throwOnUniqueViolation } from '../utils/postgres-errors.js'
@@ -14,7 +14,14 @@ import { deletePasswordResetTokens } from './password-reset.service.js'
 import { findActiveSessionByToken, revokeSessionsOfPlayer } from './session.service.js'
 import { returnHiddenStation } from './station-placement.js'
 
-const GOOGLE_PROVIDER = 'google'
+/** An account of Google or Apple that its owner just signed in to. */
+export type Identity = {
+  provider: 'google' | 'apple'
+  /** Its id there. */
+  sub: string
+  /** `null` unless the provider proves it. */
+  email: string | null
+}
 
 export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase()
@@ -170,22 +177,21 @@ export async function loadAuthProfile(
     return null
   }
 
-  const [googleIdentity] = await services.db
-    .select({
-      providerUserId: playerIdentities.providerUserId,
-      email: playerIdentities.email,
-    })
+  const identities = await services.db
+    .select({ provider: playerIdentities.provider, email: playerIdentities.email })
     .from(playerIdentities)
-    .where(
-      and(eq(playerIdentities.playerId, playerId), eq(playerIdentities.provider, GOOGLE_PROVIDER)),
-    )
-    .limit(1)
+    .where(eq(playerIdentities.playerId, playerId))
+    .orderBy(playerIdentities.createdAt)
+  const google = identities.find(({ provider }) => provider === 'google')
+  const apple = identities.find(({ provider }) => provider === 'apple')
 
   return {
     ...player,
     email: player.email ?? '',
-    google_linked: Boolean(googleIdentity?.providerUserId),
-    google_linked_email: googleIdentity?.email ?? '',
+    google_linked: google !== undefined,
+    google_linked_email: google?.email ?? '',
+    apple_linked: apple !== undefined,
+    apple_linked_email: apple?.email ?? '',
     portrait: commanderPortrait(player.id, player.portrait),
   }
 }
@@ -242,52 +248,53 @@ export async function assertCurrentPassword(
   }
 }
 
-async function findGooglePlayerId(
+async function findLinkedPlayerId(
   services: Pick<AppServices, 'db'>,
-  { sub }: GoogleIdentityClaims,
+  { provider, sub }: Identity,
 ): Promise<string | null> {
   const [identity] = await services.db
     .select({ playerId: playerIdentities.playerId })
     .from(playerIdentities)
-    .where(
-      and(eq(playerIdentities.provider, GOOGLE_PROVIDER), eq(playerIdentities.providerUserId, sub)),
-    )
+    .where(and(eq(playerIdentities.provider, provider), eq(playerIdentities.providerUserId, sub)))
     .limit(1)
   return identity?.playerId ?? null
 }
 
-/** The player of the Google account, else the one with its email, else a new one. */
-export async function resolvePlayerForGoogleSignIn(
+/** The player linked to the identity, else the one with its email, else a new one. */
+export async function resolvePlayerForIdentity(
   services: AppServices,
-  claims: GoogleIdentityClaims,
+  identity: Identity,
 ): Promise<{ playerId: string; isNewPlayer: boolean }> {
-  const linkedPlayerId = await findGooglePlayerId(services, claims)
+  const linkedPlayerId = await findLinkedPlayerId(services, identity)
   if (linkedPlayerId !== null) {
     return { playerId: linkedPlayerId, isNewPlayer: false }
   }
   try {
     return await services.db.transaction(async (tx) => {
-      const emailPlayerId = await lockPlayerRowByEmail(tx, claims.email)
+      const emailPlayerId =
+        identity.email === null ? null : await lockPlayerRowByEmail(tx, identity.email)
       if (emailPlayerId !== null) {
-        await handOverToGoogle(services, tx, emailPlayerId)
-        await insertGoogleIdentity(tx, emailPlayerId, claims)
+        if (!(await hasProvenEmail(tx, emailPlayerId, identity))) {
+          await handOver(services, tx, emailPlayerId, identity)
+        }
+        await insertIdentity(tx, emailPlayerId, identity)
         return { playerId: emailPlayerId, isNewPlayer: false }
       }
       const [{ playerId }] = await tx
         .insert(players)
         .values({
           displayName: buildGuestDisplayName(),
-          email: claims.email,
-          authType: 'google',
+          email: identity.email,
+          authType: identity.provider,
           portrait: randomCommanderPortrait(),
         })
         .returning({ playerId: players.id })
-      await insertGoogleIdentity(tx, playerId, claims)
+      await insertIdentity(tx, playerId, identity)
       return { playerId, isNewPlayer: true }
     })
   } catch (error) {
-    // Another sign-in with the same Google account came first.
-    const playerId = isUniqueViolation(error) ? await findGooglePlayerId(services, claims) : null
+    // Another sign-in with the same identity came first.
+    const playerId = isUniqueViolation(error) ? await findLinkedPlayerId(services, identity) : null
     if (playerId === null) {
       throw error
     }
@@ -295,58 +302,84 @@ export async function resolvePlayerForGoogleSignIn(
   }
 }
 
+/** Whether the other provider proved the same email for this player, so both are the same person. */
+async function hasProvenEmail(
+  tx: Tx,
+  playerId: string,
+  { provider, email }: Identity,
+): Promise<boolean> {
+  if (email === null) {
+    return false
+  }
+  const [proof] = await tx
+    .select({ id: playerIdentities.id })
+    .from(playerIdentities)
+    .where(
+      and(
+        eq(playerIdentities.playerId, playerId),
+        ne(playerIdentities.provider, provider),
+        eq(playerIdentities.email, email),
+      ),
+    )
+    .limit(1)
+  return proof !== undefined
+}
+
 /**
- * Emails are saved without a proof, while Google proves its own. So the player's other ways to sign
- * in end: someone else may have saved the email to share the account with its owner.
+ * Emails are saved without a proof, while Google and Apple prove theirs. So the player's other ways
+ * to sign in end: someone else may have saved the email to share the account with its owner.
  */
-async function handOverToGoogle(
+async function handOver(
   services: Pick<AppServices, 'clock'>,
   tx: Tx,
   playerId: string,
+  { provider }: Identity,
 ): Promise<void> {
   const now = services.clock.now()
   await tx
     .update(players)
-    .set({ passwordHash: null, authType: 'google', updatedAt: now })
+    .set({ passwordHash: null, authType: provider, updatedAt: now })
     .where(eq(players.id, playerId))
   await tx.delete(playerIdentities).where(eq(playerIdentities.playerId, playerId))
   await deletePasswordResetTokens(tx, playerId)
   await revokeSessionsOfPlayer(tx, playerId, now)
 }
 
-async function insertGoogleIdentity(
+async function insertIdentity(
   db: AppServices['db'] | Tx,
   playerId: string,
-  claims: GoogleIdentityClaims,
+  { provider, sub, email }: Identity,
 ): Promise<void> {
-  await db.insert(playerIdentities).values({
-    playerId,
-    provider: GOOGLE_PROVIDER,
-    providerUserId: claims.sub,
-    email: claims.email,
-  })
+  await db.insert(playerIdentities).values({ playerId, provider, providerUserId: sub, email })
 }
 
-/**
- * Links a Google identity to a player.
- */
-export async function linkGoogleIdentityToPlayer(
+export async function linkIdentityToPlayer(
   services: AppServices,
   playerId: string,
-  claims: GoogleIdentityClaims,
+  identity: Identity,
 ): Promise<'linked' | 'already_linked'> {
-  const linkedPlayerId = await findGooglePlayerId(services, claims)
+  const inUse = `${identity.provider}_identity_in_use` as const
+  const linkedPlayerId = await findLinkedPlayerId(services, identity)
   if (linkedPlayerId === playerId) {
     return 'already_linked'
   }
   if (linkedPlayerId !== null) {
-    throw new ApiError('google_identity_in_use')
+    throw new ApiError(inUse)
   }
 
-  await throwOnUniqueViolation(
-    'google_identity_in_use',
-    insertGoogleIdentity(services.db, playerId, claims),
-  )
+  await throwOnUniqueViolation(inUse, insertIdentity(services.db, playerId, identity))
 
   return 'linked'
+}
+
+/** The ids of the player's Apple accounts. */
+export async function readAppleIdentities(
+  services: Pick<AppServices, 'db'>,
+  playerId: string,
+): Promise<string[]> {
+  const identities = await services.db
+    .select({ sub: playerIdentities.providerUserId })
+    .from(playerIdentities)
+    .where(and(eq(playerIdentities.playerId, playerId), eq(playerIdentities.provider, 'apple')))
+  return identities.map(({ sub }) => sub)
 }

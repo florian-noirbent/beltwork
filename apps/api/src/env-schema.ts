@@ -103,6 +103,13 @@ const privateKeySchema = z.preprocess(
     .optional(),
 )
 
+const APPLE_SIGN_IN_SETTINGS = [
+  'APPLE_SIGN_IN_CLIENT_ID',
+  'APPLE_SIGN_IN_TEAM_ID',
+  'APPLE_SIGN_IN_KEY_ID',
+  'APPLE_SIGN_IN_PRIVATE_KEY',
+] as const
+
 /** What each phone store needs, all together. */
 const APP_STORE_SETTINGS = {
   APPLE_STORE_ENABLED: [
@@ -315,8 +322,14 @@ const envSchema = z
     LEGAL_MEDIATOR: textSettingSchema,
     /** See `trustProxySchema`. */
     TRUST_PROXY: trustProxySchema,
+    /** The client ids that an ID token may be for, separated by commas: the web's, and the apps' if they have others. */
     GOOGLE_CLIENT_ID: z.string().default(''),
     GOOGLE_ALLOWED_ISSUERS: z.string().default('accounts.google.com,https://accounts.google.com'),
+    /** Sign in with Apple in the iPhone app: its bundle id, the team, and a key made for it. */
+    APPLE_SIGN_IN_CLIENT_ID: z.preprocess(emptyAsUnset, z.string().optional()),
+    APPLE_SIGN_IN_TEAM_ID: z.preprocess(emptyAsUnset, z.string().optional()),
+    APPLE_SIGN_IN_KEY_ID: z.preprocess(emptyAsUnset, z.string().optional()),
+    APPLE_SIGN_IN_PRIVATE_KEY: privateKeySchema,
     /** The repository's `gameconfig/` by default. */
     GAME_CONFIG_DIR: z.string().min(1).optional(),
     /**
@@ -436,6 +449,17 @@ const envSchema = z
             code: 'custom',
             path: [name],
             message: `must be set: ${settings.join(', ')} go together, and ${flag} needs them`,
+          })
+        }
+      }
+    }
+    if (APPLE_SIGN_IN_SETTINGS.some((name) => values[name] !== undefined)) {
+      for (const name of APPLE_SIGN_IN_SETTINGS) {
+        if (values[name] === undefined) {
+          context.addIssue({
+            code: 'custom',
+            path: [name],
+            message: `must be set: ${APPLE_SIGN_IN_SETTINGS.join(', ')} go together`,
           })
         }
       }
