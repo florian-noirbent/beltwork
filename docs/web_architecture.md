@@ -1765,7 +1765,8 @@ animation clock (`components/canvas/useAnimationLoop.ts`): the nebula, three lay
 move with the camera at different speeds, a faint grid, the scanner's sweep over the scan area and
 a glow under the hovered or selected entity. It is decoration only: the main canvas draws the same
 game state with or without it, so the main canvas still redraws only when the state or the view
-changes. The ambient canvas comes after the main one in the document (tests and the end-to-end
+changes. When the camera moves, every layer draws at once, in the same frame as the main canvas, so
+nothing trails the entities. The ambient canvas comes after the main one in the document (tests and the end-to-end
 helpers find the main canvas first, and skip `aria-hidden` canvases) and paints under it
 (`-z-10`).
 
@@ -1798,7 +1799,9 @@ or left out by editing one entry. The scene is drawn on three canvases:
 
 The two layers are `components/canvas/AnimatedLayer.tsx`: decorative, at most 30 frames a second,
 stopped while the tab is hidden, and still under `prefers-reduced-motion`, where only docked ships
-show. All three canvases use the screen's pixel density, up to 2.
+show. All three canvases use the screen's pixel density, up to 2. The frame rate holds while the camera
+is still: given a `camera`, `useAnimationLoop` also draws in a layout effect when it moves, and the
+scene draws in one too, so the ships and lamps stay on the buildings during a pan or a zoom.
 
 `stationShips.ts` decides which ship is at which berth: the mining rigs use the left one and leave
 and come home at the times of the active mining operations; the Trade Dock's freighters use the

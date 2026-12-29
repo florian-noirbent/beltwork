@@ -13,7 +13,7 @@ type MapAmbientCanvasProps = {
 
 /**
  * The ambient layer under the map canvas. It animates on its own clock, so the main canvas redraws
- * only when the game state or the view changes.
+ * only when the game state or the view changes. It follows the camera in the same frame.
  */
 export function MapAmbientCanvas({ frame }: MapAmbientCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -25,19 +25,22 @@ export function MapAmbientCanvas({ frame }: MapAmbientCanvasProps) {
   const stars = useMemo(() => createStarLayers(), [])
   const nebula = useMemo(() => createNebula(), [])
 
-  useAnimationLoop((timeMs) => {
-    const canvas = canvasRef.current
-    const context = contextRef.current
-    // A context without gradients is a test double: there is nothing to see.
-    if (!canvas || !context || typeof context.createRadialGradient !== 'function') {
-      return
-    }
-    if (canvas.width !== frame.width || canvas.height !== frame.height) {
-      canvas.width = frame.width
-      canvas.height = frame.height
-    }
-    drawAmbientFrame(context, { ...frame, timeMs }, stars, nebula)
-  })
+  useAnimationLoop(
+    (timeMs) => {
+      const canvas = canvasRef.current
+      const context = contextRef.current
+      // A context without gradients is a test double: there is nothing to see.
+      if (!canvas || !context || typeof context.createRadialGradient !== 'function') {
+        return
+      }
+      if (canvas.width !== frame.width || canvas.height !== frame.height) {
+        canvas.width = frame.width
+        canvas.height = frame.height
+      }
+      drawAmbientFrame(context, { ...frame, timeMs }, stars, nebula)
+    },
+    { camera: frame.camera },
+  )
 
   return (
     <canvas

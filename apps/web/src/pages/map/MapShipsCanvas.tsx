@@ -53,7 +53,7 @@ export function MapShipsCanvas({
 
   // The loop's own clock stops under `prefers-reduced-motion`. Where the ships are is information,
   // like the player's own, so they keep to the time of day.
-  useAnimationLoop(draw, SHIPS_MAX_FPS)
+  useAnimationLoop(draw, { maxFps: SHIPS_MAX_FPS })
 
   return (
     <canvas

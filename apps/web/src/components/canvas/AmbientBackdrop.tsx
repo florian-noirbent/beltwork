@@ -151,26 +151,29 @@ export function AmbientBackdrop({ strength }: AmbientBackdropProps) {
     }
   }, [])
 
-  useAnimationLoop((timeMs) => {
-    const canvas = canvasRef.current
-    const state = glRef.current
-    if (!canvas || !state) {
-      return
-    }
-    const width = Math.max(1, Math.round(canvas.clientWidth * RESOLUTION_SCALE))
-    const height = Math.max(1, Math.round(canvas.clientHeight * RESOLUTION_SCALE))
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width
-      canvas.height = height
-    }
-    const { gl } = state
-    gl.viewport(0, 0, width, height)
-    gl.uniform2f(state.resolution, width, height)
-    // A fixed moment of the drift when motion is reduced, so the still frame has clouds.
-    gl.uniform1f(state.time, timeMs === 0 ? 40 : 40 + timeMs / 1000)
-    gl.uniform1f(state.strength, strength)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
-  }, 24)
+  useAnimationLoop(
+    (timeMs) => {
+      const canvas = canvasRef.current
+      const state = glRef.current
+      if (!canvas || !state) {
+        return
+      }
+      const width = Math.max(1, Math.round(canvas.clientWidth * RESOLUTION_SCALE))
+      const height = Math.max(1, Math.round(canvas.clientHeight * RESOLUTION_SCALE))
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width
+        canvas.height = height
+      }
+      const { gl } = state
+      gl.viewport(0, 0, width, height)
+      gl.uniform2f(state.resolution, width, height)
+      // A fixed moment of the drift when motion is reduced, so the still frame has clouds.
+      gl.uniform1f(state.time, timeMs === 0 ? 40 : 40 + timeMs / 1000)
+      gl.uniform1f(state.strength, strength)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    },
+    { maxFps: 24 },
+  )
 
   return (
     <canvas
