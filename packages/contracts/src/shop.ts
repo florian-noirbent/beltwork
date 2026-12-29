@@ -36,7 +36,8 @@ const vipStatusSchema = z.enum(['none', 'active', 'payment_failed', 'cancelled']
 
 const shopVipSchema = z.strictObject({
   name: z.string(),
-  description: z.string(),
+  /** What it gives, one line each. */
+  perks: z.array(z.string()),
   /** For a month, taxes included. */
   price_cents: z.int().positive(),
   currency: z.string(),
@@ -59,11 +60,13 @@ export const shopResponseSchema = z.strictObject({
 
 export type ShopResponse = z.infer<typeof shopResponseSchema>
 
-/**
- * The buyer's request to get the purchase before the 14 days to withdraw are over, and what they
- * accept with it (ADR-0016, section 8). No checkout opens without it.
- */
-export const shopCheckoutRequestSchema = z.object({ immediate_delivery: z.literal(true) })
+export const shopCheckoutRequestSchema = z.object({
+  /**
+   * `true` once the buyer asked to get the purchase before the 14 days to withdraw are over, and
+   * accepted what this does to that right (ADR-0016, section 8). The purchase keeps the time.
+   */
+  immediate_delivery: z.boolean(),
+})
 
 export type ShopCheckoutRequest = z.infer<typeof shopCheckoutRequestSchema>
 

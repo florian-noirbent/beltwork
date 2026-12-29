@@ -21,17 +21,16 @@ export function DealOffer({ deal, onBuy }: DealOfferProps) {
   const isOver = leftMs !== null && leftMs <= 0
 
   return (
-    <>
+    <div className="flex grow flex-col gap-3">
       <StoreImage src={dealImagePath(deal)} />
       <p className="m-0 text-sm text-slate-300">{deal.description}</p>
       <DealContents deal={deal} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-auto grid gap-2">
         <div>
           <p className="m-0 font-display text-xl text-slate-50">
             {formatPrice(deal.price_cents, deal.currency)}
           </p>
           <p className="m-0 text-xs text-slate-300">One payment, taxes included</p>
-          {isOver ? null : <SaleConditions refunds="Not refundable once delivered." />}
           {leftMs !== null && !isOver ? (
             <p className="m-0 text-xs text-amber-200">Ends in {formatDuration(leftMs / 1_000)}</p>
           ) : null}
@@ -43,7 +42,8 @@ export function DealOffer({ deal, onBuy }: DealOfferProps) {
             Buy
           </BuyButton>
         )}
+        {isOver ? null : <SaleConditions refunds="Not refundable once delivered." />}
       </div>
-    </>
+    </div>
   )
 }

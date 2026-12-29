@@ -289,7 +289,6 @@ describe('apiRoutes', () => {
     expect(email.map(({ name }) => name)).toEqual([
       'auth.requestPasswordReset',
       'site.sendContactMessage',
-      'site.requestWithdrawal',
     ])
   })
 

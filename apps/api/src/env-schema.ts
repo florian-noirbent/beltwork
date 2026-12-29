@@ -223,7 +223,7 @@ const envSchema = z
     /** Whether Stripe is the seller and handles the taxes. `true` by default. */
     STRIPE_MANAGED_PAYMENTS: booleanFlagSchema,
     /**
-     * The server that sends the emails. Without it, the contact form, the withdrawal form and the
+     * The server that sends the emails. Without it, the contact form and the
      * password reset are off.
      */
     SMTP_HOST: z.preprocess(emptyAsUnset, z.string().optional()),
@@ -233,7 +233,7 @@ const envSchema = z
     SMTP_PASSWORD: z.preprocess(emptyAsUnset, z.string().optional()),
     /** The address that the emails come from. */
     MAIL_FROM: emailSettingSchema,
-    /** Receives the messages of the contact form and the withdrawals. */
+    /** Receives the messages of the contact form. */
     CONTACT_EMAIL: emailSettingSchema,
     /** Who publishes the game, for the legal pages (`GET /v1/site`). */
     LEGAL_NAME: textSettingSchema,

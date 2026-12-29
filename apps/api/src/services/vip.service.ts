@@ -29,6 +29,7 @@ export async function readShopVip(
 export async function createVipCheckoutForPlayer(
   services: AppServices,
   playerId: string,
+  immediateDelivery: boolean,
 ): Promise<ShopCheckoutResponse> {
   if (!isShopOpen(services)) {
     throw new ApiError('deal_not_available')
@@ -51,6 +52,7 @@ export async function createVipCheckoutForPlayer(
       credits: 0,
       resources: [],
     },
+    immediateDelivery,
     assertSellable: (tx) => assertNotSubscribed(services, tx, playerId),
   })
 }
@@ -149,7 +151,7 @@ async function readVip(services: AppServices, playerId: string): Promise<ShopVip
   const { vip } = services.catalog.config.shop
   const product = {
     name: vip.name,
-    description: vip.description,
+    perks: [...vip.perks],
     price_cents: vip.price_cents,
     currency: vip.currency,
   }

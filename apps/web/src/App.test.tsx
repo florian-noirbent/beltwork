@@ -306,7 +306,6 @@ describe('Login page', () => {
     { path: '/legal/sales', title: null },
     { path: '/legal/privacy', title: null },
     { path: '/legal/notice', title: null },
-    { path: '/withdraw', title: 'Withdraw from a purchase' },
   ])('opens $path with and without a session', async ({ path, title }) => {
     const { unmount } = renderAppAt(path)
     const heading = await screen.findByRole('heading', { level: 1 })

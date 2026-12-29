@@ -43,7 +43,6 @@ describe('SiteLayout', () => {
       ['Terms of sale', '/legal/sales'],
       ['Privacy', '/legal/privacy'],
       ['Legal notice', '/legal/notice'],
-      ['Withdraw from a purchase', '/withdraw'],
       ['Source code', expect.stringContaining('https://github.com/')],
     ])
     expect(screen.getByRole('heading', { level: 1, name: 'Rules' })).toBeInTheDocument()

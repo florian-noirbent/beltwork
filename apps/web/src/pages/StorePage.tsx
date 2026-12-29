@@ -1,20 +1,18 @@
 import type { ShopDeal } from '@beltwork/contracts'
 import { type ReactNode, useEffect, useId } from 'react'
-import { Link } from 'react-router-dom'
 import { EmptyState, ErrorState, LoadingState } from '../components/feedback/StateMessages'
 import { DealOffer } from '../components/shop/DealOffer'
 import { VipOffer } from '../components/shop/VipOffer'
-import { stationTitleClassName, stationSectionWrapperClassName } from '../components/styles'
+import { stationCardClassName, stationTitleClassName } from '../components/styles'
 import { isStoreShown } from '../features/shop/shopModels'
 import { useShop } from '../features/shop/useShop'
-import { WITHDRAWAL_PATH } from '../features/site/sitePaths'
 
 function ProductCard({ name, children }: { name: string; children: ReactNode }) {
   const titleId = useId()
   return (
     <section
       aria-labelledby={titleId}
-      className={`${stationSectionWrapperClassName} content-start gap-3`}
+      className={`${stationCardClassName} flex min-w-0 flex-col gap-3 p-4`}
     >
       <h3 id={titleId} className={`m-0 ${stationTitleClassName}`}>
         {name}
@@ -41,7 +39,7 @@ export function StorePage() {
       ) : !isStoreShown(shop) ? (
         <EmptyState>The store is closed.</EmptyState>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-[repeat(auto-fill,20rem)]">
           {shop.vip === null ? null : (
             <ProductCard name={shop.vip.name}>
               <VipOffer vip={shop.vip} />
@@ -58,11 +56,6 @@ export function StorePage() {
           )}
         </div>
       )}
-      <footer className="text-xs">
-        <Link to={WITHDRAWAL_PATH} className="text-sky-200 underline underline-offset-2">
-          Withdraw from a purchase
-        </Link>
-      </footer>
     </div>
   )
 }

@@ -269,7 +269,6 @@ Site (section 4.25):
 
 - `GET /v1/site`
 - `POST /v1/site/contact`
-- `POST /v1/site/withdrawal`
 
 Station:
 
@@ -2741,7 +2740,7 @@ a subject or a text. Emails are plain text, and addresses are passed to nodemail
 typed value cannot add a recipient or a header. Only the API sends emails, outside transactions.
 
 **Site.** `services/site.service.ts` answers `GET /v1/site` from the `LEGAL_*` settings and sends the
-contact and the withdrawal forms to `CONTACT_EMAIL`. Nothing is stored. The legal pages of the web
+contact form to `CONTACT_EMAIL`. Nothing is stored. The legal pages of the web
 app read the publisher from this route. The deploy workflow holds the live values.
 
 **Password reset.** `services/password-reset.service.ts` stores the SHA-256 of a random 32-byte token

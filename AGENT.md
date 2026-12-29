@@ -193,7 +193,7 @@ documents that match the code matter as much as features.
 
 - **Accounts and site.** A player can reset a forgotten password by email and delete their account,
   which ends a subscription and deletes the station. `GET /v1/site` tells who publishes the game, and
-  the contact and withdrawal forms write to them by email. The mail server and the publisher's details
+  the contact form writes to them by email. The mail server and the publisher's details
   are settings (`docs/deployment.md`, "Email and legal details"). The deploy workflow holds what the
   owner chose to publish: never write the street address or another private detail in the repository.
   The store cannot be on in production without them.

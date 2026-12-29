@@ -1,8 +1,7 @@
-import type { SubmitEvent } from 'react'
+import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import type { ShopProduct } from '../../features/shop/shopModels'
 import { SALES_TERMS_PATH } from '../../features/site/sitePaths'
-import { stationButtonClassName } from '../styles'
 
 /**
  * EU law lets a buyer give up the 14 days to withdraw from digital content that is delivered at
@@ -16,23 +15,29 @@ const STATEMENTS: Record<ShopProduct['kind'], string> = {
 
 type DeliveryConsentProps = {
   product: ShopProduct
-  onConsent: () => void
+  isGiven: boolean
+  onChange: (isGiven: boolean) => void
 }
 
-/** The step before the payment form, which has no place for a statement of ours. */
-export function DeliveryConsent({ product, onConsent }: DeliveryConsentProps) {
-  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    onConsent()
-  }
+/** Stands above the payment form, which has no place for a statement of ours, and unlocks it. */
+export function DeliveryConsent({ product, isGiven, onChange }: DeliveryConsentProps) {
+  const hintId = useId()
   return (
-    <form onSubmit={handleSubmit} className="grid gap-3">
+    <div className="grid gap-2">
       <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-200">
-        <input type="checkbox" required className="mt-0.5 size-4 shrink-0 accent-sky-400" />
+        <input
+          type="checkbox"
+          required
+          checked={isGiven}
+          onChange={(event) => onChange(event.target.checked)}
+          aria-describedby={hintId}
+          className="mt-0.5 size-4 shrink-0 accent-sky-400"
+        />
         {STATEMENTS[product.kind]}
       </label>
-      <p className="m-0 text-xs text-slate-300">
-        By going on, you accept the {/* In a new tab, so that the purchase stays. */}
+      <p id={hintId} className="m-0 text-xs text-slate-300">
+        Tick the box to pay. By paying, you accept the{' '}
+        {/* In a new tab, so that the purchase stays. */}
         <Link
           to={SALES_TERMS_PATH}
           target="_blank"
@@ -43,9 +48,6 @@ export function DeliveryConsent({ product, onConsent }: DeliveryConsentProps) {
         </Link>
         .
       </p>
-      <button type="submit" className={`${stationButtonClassName} justify-self-end`}>
-        Continue to payment
-      </button>
-    </form>
+    </div>
   )
 }

@@ -48,6 +48,7 @@ export async function createCheckoutForPlayer(
   services: AppServices,
   playerId: string,
   dealId: string,
+  immediateDelivery: boolean,
 ): Promise<ShopCheckoutResponse> {
   const { definition, deal } = await requireAvailableDeal(services, playerId, dealId)
   if (await needsAccount(services, playerId)) {
@@ -67,6 +68,7 @@ export async function createCheckoutForPlayer(
       credits: deal.credits,
       resources: deal.resources,
     },
+    immediateDelivery,
     assertSellable: async (tx) => {
       if ((await readBoughtDealIds(tx, playerId)).has(deal.id)) {
         throw new ApiError('deal_not_available')

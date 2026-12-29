@@ -32,3 +32,9 @@ export async function openStripeForm(product: ShopProduct): Promise<StripeForm> 
   const [form, checkout] = await Promise.all([loadStripeForm(), openCheckout(product)])
   return { ...form, clientSecret: checkout.client_secret }
 }
+
+/** Records the buyer's consent. The answer is the same form, or a new one if the first has expired. */
+export async function requestDelivery(product: ShopProduct, form: StripeForm): Promise<StripeForm> {
+  const checkout = await openCheckout(product, { immediate_delivery: true })
+  return { ...form, clientSecret: checkout.client_secret }
+}

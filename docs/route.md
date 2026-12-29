@@ -1770,10 +1770,11 @@ subscription, `status` and `paid_until`:
 `vip` is `null` while the store is off, unless the player still has a subscription, which they can
 cancel then too.
 
-Both checkouts take `{ "immediate_delivery": true }` (`shopCheckoutRequestSchema`): the buyer asked
-for the delivery right away and accepted what this does to their right to withdraw (ADR-0016, section
-8). Anything else answers `400 invalid_payload`. When the payment arrives, one email confirms the
-purchase and this statement to the address of the account.
+Both checkouts take `immediate_delivery` (`shopCheckoutRequestSchema`). The browser sends `false` to
+show the form, and `true` when the buyer ticks the box above it: they ask for the delivery right away
+and accept what this does to their right to withdraw (ADR-0016, section 8). The second call returns
+the checkout already open and records the time on the purchase. When the payment arrives, one email
+confirms the purchase, and this statement if it was made, to the address of the account.
 
 A checkout answers a `client_secret`, with which the browser shows Stripe's payment form. The
 subscription starts when Stripe's event arrives, not when the form closes. A checkout answers
@@ -1793,26 +1794,19 @@ While a station is VIP, constructions, upgrades, mining rigs and freighters that
 Contracts: `apiRoutes.site` (`packages/contracts/src/site.ts`). No route needs a session. When a form
 comes with one, the email to the publisher names the player.
 
-| Method | Path                  | Contract             | Purpose                                          | Body schema               | 200 body             | Errors                                                             |
-| ------ | --------------------- | -------------------- | ------------------------------------------------ | ------------------------- | -------------------- | ------------------------------------------------------------------ |
-| `GET`  | `/v1/site`            | `getSite`            | Who publishes the game, and whether emails work. | none                      | `siteResponseSchema` | none                                                               |
-| `POST` | `/v1/site/contact`    | `sendContactMessage` | Email a message to the publisher.                | `contactRequestSchema`    | `{ "ok": true }`     | `400 invalid_payload`, `429 rate_limited`, `503 email_unavailable` |
-| `POST` | `/v1/site/withdrawal` | `requestWithdrawal`  | Withdraw from a purchase.                        | `withdrawalRequestSchema` | `{ "ok": true }`     | `400 invalid_payload`, `429 rate_limited`, `503 email_unavailable` |
+| Method | Path               | Contract             | Purpose                                          | Body schema            | 200 body             | Errors                                                             |
+| ------ | ------------------ | -------------------- | ------------------------------------------------ | ---------------------- | -------------------- | ------------------------------------------------------------------ |
+| `GET`  | `/v1/site`         | `getSite`            | Who publishes the game, and whether emails work. | none                   | `siteResponseSchema` | none                                                               |
+| `POST` | `/v1/site/contact` | `sendContactMessage` | Email a message to the publisher.                | `contactRequestSchema` | `{ "ok": true }`     | `400 invalid_payload`, `429 rate_limited`, `503 email_unavailable` |
 
 `publisher` holds the `LEGAL_*` settings of the server, each `null` when it is not set.
-`email_available` is `false` without the settings of a mail server: the two forms and the password
-reset then answer `503 email_unavailable`.
+`email_available` is `false` without the settings of a mail server: the contact form and the
+password reset then answer `503 email_unavailable`.
 
 A form is sent as an email to `CONTACT_EMAIL`, with the sender's address as the one to reply to.
 `200` means that the mail server took it, and `503 email_unavailable` that it did not. Nothing is
 stored. A form whose `website` field is filled in, which people do not see, answers `200` and sends
 nothing.
-
-A withdrawal also sends the buyer a receipt with the product, their address and the time (UTC) at
-which it was received. The receipt leaves out the name and the details, since anyone can type a
-stranger's address. When only the receipt cannot be sent, the withdrawal still counts and the answer
-is `200`. The publisher gives the money back by hand, for VIP without the days that were
-used, and ends the subscription.
 
 ## 2. Frontend Route Contract (Implemented)
 

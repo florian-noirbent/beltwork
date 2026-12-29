@@ -19,7 +19,6 @@ import {
   RESET_PASSWORD_PATH,
   SALES_TERMS_PATH,
   TERMS_PATH,
-  WITHDRAWAL_PATH,
 } from './features/site/sitePaths'
 import { LoginPage } from './pages/LoginPage'
 
@@ -130,11 +129,6 @@ const SITE_PAGES = [
     ...lazyPage(() =>
       import('./pages/legal/LegalNoticePage').then((module) => module.LegalNoticePage),
     ),
-  },
-  {
-    path: WITHDRAWAL_PATH,
-    name: 'withdrawal',
-    ...lazyPage(() => import('./pages/WithdrawalPage').then((module) => module.WithdrawalPage)),
   },
   // Any address that no other route takes.
   {

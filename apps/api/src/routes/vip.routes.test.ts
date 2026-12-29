@@ -121,7 +121,7 @@ describe.runIf(runDbTests)('the VIP subscription', () => {
     const buyer = await startBuyer({ hasTradeDock: false })
     expect(await readVip(buyer)).toEqual({
       name: VIP.name,
-      description: VIP.description,
+      perks: VIP.perks,
       price_cents: VIP.price_cents,
       currency: VIP.currency,
       status: 'none',
@@ -186,7 +186,7 @@ describe.runIf(runDbTests)('the VIP subscription', () => {
 
     expect(email.sent).toHaveLength(1)
     expect(email.sent[0].text).toContain('per month')
-    expect(email.sent[0].text).toContain('/withdraw')
+    expect(email.sent[0].text).toContain('you can withdraw within 14 days')
     expect(email.sent[0].text).not.toContain('lose your right')
   })
 

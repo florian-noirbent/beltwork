@@ -35,14 +35,15 @@ export function registerShopRoutes(app: FastifyInstance, services: AppServices):
   const handleCheckout: ContractRouteHandler<typeof routes.createCheckout, ResolvedAuthSession> = (
     _request,
     _reply,
-    { auth, params },
-  ) => createCheckoutForPlayer(services, auth.playerId, params.dealId)
+    { auth, params, body },
+  ) => createCheckoutForPlayer(services, auth.playerId, params.dealId, body.immediate_delivery)
   registerContractRoute(app, routes.createCheckout, handleCheckout, session)
 
   const handleVipCheckout: ContractRouteHandler<
     typeof routes.createVipCheckout,
     ResolvedAuthSession
-  > = (_request, _reply, { auth }) => createVipCheckoutForPlayer(services, auth.playerId)
+  > = (_request, _reply, { auth, body }) =>
+    createVipCheckoutForPlayer(services, auth.playerId, body.immediate_delivery)
   registerContractRoute(app, routes.createVipCheckout, handleVipCheckout, session)
 
   const handleVipCancel: ContractRouteHandler<typeof routes.cancelVip, ResolvedAuthSession> = (
