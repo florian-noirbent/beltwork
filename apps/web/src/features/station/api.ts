@@ -141,9 +141,28 @@ export async function fetchMapSnapshot(area?: MapArea): Promise<MapSnapshot> {
   )
 }
 
-/** The rigs and freighters of the other players that are away from their stations. */
-export async function fetchMapShips(): Promise<MapShip[]> {
-  return (await callRoute(apiRoutes.map.getMapShips)).ships.map(toMapShip)
+/** The other players' ships at a read of the API. `cursor` asks it for what changed since. */
+export type MapShipsState = { cursor: string; ships: MapShip[] }
+
+/**
+ * The other players' ships that are away. With the state of an earlier read, the API sends only what
+ * changed since, or every ship again when that read is too old.
+ */
+export async function fetchMapShips(
+  previous: MapShipsState | null,
+  nowMs = Date.now(),
+): Promise<MapShipsState> {
+  const answer = await callRoute(apiRoutes.map.getMapShips, {
+    query: { since: previous?.cursor },
+  })
+  const shipById = new Map(
+    (answer.is_full || previous === null ? [] : previous.ships).map((ship) => [ship.id, ship]),
+  )
+  answer.ships.map(toMapShip).forEach((ship) => shipById.set(ship.id, ship))
+  return {
+    cursor: answer.cursor,
+    ships: [...shipById.values()].filter((ship) => ship.homeAtMs > nowMs),
+  }
 }
 
 /** `min_x,min_y,max_x,max_y` */

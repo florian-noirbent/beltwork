@@ -26,6 +26,7 @@ import {
   createStationBuilding,
   discardGoods,
   moveStationBuilding,
+  fetchMapShips,
   fetchMapSnapshot,
   fetchStationSnapshot,
   recallMiningOperation,
@@ -443,5 +444,60 @@ describe('station api', () => {
     )
 
     await expect(fetchStationSnapshot()).rejects.toBeInstanceOf(ApiContractError)
+  })
+})
+
+describe('fetchMapShips', () => {
+  const shipResponse = (id: number, homeAtMs: number) => ({
+    id: fixtureId(id),
+    station_id: fixtureId(100),
+    destination: { kind: 'hub' as const, hub_id: 'ares_depot' },
+    launched_at: new Date(0).toISOString(),
+    home_at: new Date(homeAtMs).toISOString(),
+    outbound_ms: 10_000,
+    return_ms: 10_000,
+  })
+
+  function answer(isFull: boolean, cursor: string, ships: ReturnType<typeof shipResponse>[]) {
+    return vi
+      .spyOn(window, 'fetch')
+      .mockResolvedValueOnce(
+        routeResponse(apiRoutes.map.getMapShips, 200, { is_full: isFull, cursor, ships }),
+      )
+  }
+  const homeTimes = (ships: { id: string; homeAtMs: number }[]) =>
+    ships.map(({ id, homeAtMs }) => [id, homeAtMs])
+
+  it('merges what changed into the ships it had, and drops those that are home', async () => {
+    const first = answer(
+      true,
+      '7-1000',
+      [1, 2, 3].map((id) => shipResponse(id, id * 100_000)),
+    )
+    const loaded = await fetchMapShips(null, 1_000)
+    expect(String(first.mock.lastCall?.[0])).not.toContain('since')
+
+    // Since then 1 came home, 2 was recalled, 3 was recalled and is home, and 4 left.
+    const next = answer(false, '9-120000', [
+      shipResponse(2, 130_000),
+      shipResponse(3, 110_000),
+      shipResponse(4, 400_000),
+    ])
+    const merged = await fetchMapShips(loaded, 120_000)
+
+    expect(String(next.mock.lastCall?.[0])).toContain('since=7-1000')
+    expect(merged.cursor).toBe('9-120000')
+    expect(homeTimes(merged.ships)).toEqual([
+      [fixtureId(2), 130_000],
+      [fixtureId(4), 400_000],
+    ])
+  })
+
+  it('starts over when the API answers with every ship', async () => {
+    answer(true, '7-1000', [shipResponse(1, 100_000)])
+    const loaded = await fetchMapShips(null, 1_000)
+    answer(true, '9-2000', [shipResponse(2, 200_000)])
+
+    expect(homeTimes((await fetchMapShips(loaded, 2_000)).ships)).toEqual([[fixtureId(2), 200_000]])
   })
 })

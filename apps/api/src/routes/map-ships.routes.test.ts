@@ -1,7 +1,7 @@
 import { mapShipsResponseSchema, type MapShipsResponse } from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { db } from '../db/client.js'
+import { db, pool } from '../db/client.js'
 import { miningOperations, players, stations, tradeTrips } from '../db/schema.js'
 import { insertDeliveryContracts } from '../test/deliveryTripFixtures.js'
 import { insertMiningAsteroid, seedMiningStation } from '../test/miningFixtures.js'
@@ -25,18 +25,25 @@ async function insertRig(
   stationId: string,
   asteroidId: string,
   overrides: Partial<typeof miningOperations.$inferInsert> = {},
-): Promise<void> {
-  await db.insert(miningOperations).values({
-    stationId,
-    asteroidId,
-    startedAt: TEST_CLOCK_START,
-    phaseStartedAt: TEST_CLOCK_START,
-    phaseFinishAt: new Date(START + TRAVEL_MS),
-    travelMs: TRAVEL_MS,
-    miningRateUnitsPerMin: 10,
-    quantityTarget: 10,
-    ...overrides,
-  })
+): Promise<string> {
+  const [row] = await db
+    .insert(miningOperations)
+    .values({
+      stationId,
+      asteroidId,
+      startedAt: TEST_CLOCK_START,
+      phaseStartedAt: TEST_CLOCK_START,
+      phaseFinishAt: new Date(START + TRAVEL_MS),
+      travelMs: TRAVEL_MS,
+      miningRateUnitsPerMin: 10,
+      quantityTarget: 10,
+      ...overrides,
+    })
+    .returning({ id: miningOperations.id })
+  if (row === undefined) {
+    throw new Error('no rig inserted')
+  }
+  return row.id
 }
 
 async function startReader() {
@@ -50,12 +57,14 @@ async function startReader() {
     throw new Error('the reader has no station')
   }
   const other = await seedMiningStation(1_000, 1_000)
-  const readShips = async (): Promise<MapShipsResponse['ships']> => {
-    const response = await app.inject({ method: 'GET', url: '/v1/map/ships', headers: { cookie } })
+  const read = async (since?: string): Promise<MapShipsResponse> => {
+    const url = since === undefined ? '/v1/map/ships' : `/v1/map/ships?since=${since}`
+    const response = await app.inject({ method: 'GET', url, headers: { cookie } })
     expect(response.statusCode).toBe(200)
-    return mapShipsResponseSchema.parse(response.json()).ships
+    return mapShipsResponseSchema.parse(response.json())
   }
-  return { app, clock, ownStationId: own.id, other, readShips }
+  const readShips = async () => (await read()).ships
+  return { app, cookie, read, clock, ownStationId: own.id, other, readShips }
 }
 
 describe('GET /v1/map/ships', () => {
@@ -69,12 +78,13 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships with station
   it("lists the others' rigs with their route and times only, and not the reader's own", async () => {
     const { ownStationId, other, readShips } = await startReader()
     const asteroidId = await insertMiningAsteroid(1_300, 1_000)
-    await insertRig(other.stationId, asteroidId)
+    const id = await insertRig(other.stationId, asteroidId)
     await insertRig(ownStationId, asteroidId)
 
     // The exact body: nothing about the cargo, and nothing that tells a bot from a player.
     expect(await readShips()).toEqual([
       {
+        id,
         station_id: other.stationId,
         destination: { kind: 'asteroid', asteroid_id: asteroidId },
         launched_at: iso(START),
@@ -150,6 +160,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships with station
     const ships = await readShips()
     expect(ships).toHaveLength(2)
     expect(ships).toContainEqual({
+      id: expect.any(String) as string,
       station_id: other.stationId,
       destination: { kind: 'hub', hub_id: hubId },
       launched_at: iso(START),
@@ -158,6 +169,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships with station
       return_ms: 30_000,
     })
     expect(ships).toContainEqual({
+      id: expect.any(String) as string,
       station_id: other.stationId,
       destination: { kind: 'meeting_point', x: 10.5, y: 20.25 },
       launched_at: iso(START),
@@ -177,5 +189,127 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships with station
       .set({ lastSeenAt: new Date(START - 60 * 24 * 3_600_000) })
       .where(eq(players.id, other.playerId))
     expect(await readShips()).toEqual([])
+  })
+})
+
+/** Writes to a rig as the settle of its station would. */
+async function changeRig(id: string, values: Partial<typeof miningOperations.$inferInsert>) {
+  await db.update(miningOperations).set(values).where(eq(miningOperations.id, id))
+}
+
+describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships since a cursor', () => {
+  it('sends nothing while nothing changes, then a launch and a trip, once', async () => {
+    const { other, read } = await startReader()
+    const asteroidId = await insertMiningAsteroid(1_300, 1_000)
+    await insertRig(other.stationId, asteroidId)
+    const first = await read()
+    expect(first).toMatchObject({ is_full: true, ships: [{ station_id: other.stationId }] })
+    expect(await read(first.cursor)).toMatchObject({ is_full: false, ships: [] })
+
+    const rig = await insertRig(other.stationId, asteroidId)
+    await db.insert(tradeTrips).values({
+      stationId: other.stationId,
+      hubId: await insertTestHub(),
+      phase: 'outbound',
+      launchedAt: TEST_CLOCK_START,
+      arriveAt: new Date(START + 30_000),
+      returnAt: new Date(START + 60_000),
+    })
+    const second = await read(first.cursor)
+    expect(second.is_full).toBe(false)
+    expect(second.ships.map((ship) => ship.destination.kind)).toEqual(['asteroid', 'hub'])
+    expect(second.ships[0]?.id).toBe(rig)
+    expect((await read(second.cursor)).ships).toEqual([])
+  })
+
+  it('sends the new home time of a recalled rig, also when it is home already', async () => {
+    const { clock, other, read } = await startReader()
+    const asteroidId = await insertMiningAsteroid(1_300, 1_000)
+    const recalled = await insertRig(other.stationId, asteroidId)
+    const recalledAtOnce = await insertRig(other.stationId, asteroidId)
+    const { cursor } = await read()
+
+    clock.advance(20_000)
+    const at = new Date(START + 20_000)
+    await changeRig(recalled, { status: 'returning', phaseFinishAt: new Date(START + 40_000) })
+    await changeRig(recalledAtOnce, { status: 'returning', phaseFinishAt: at, completedAt: at })
+
+    const homeById = new Map((await read(cursor)).ships.map((ship) => [ship.id, ship.home_at]))
+    expect(homeById).toEqual(
+      new Map([
+        [recalled, iso(START + 40_000)],
+        [recalledAtOnce, iso(START + 20_000)],
+      ]),
+    )
+  })
+
+  it('leaves out a rig that came home as planned, which the client drops by its time', async () => {
+    const { other, read } = await startReader()
+    const rig = await insertRig(other.stationId, await insertMiningAsteroid(1_300, 1_000))
+    const { cursor } = await read()
+    await changeRig(rig, {
+      status: 'returning',
+      returnReason: 'cargo_full',
+      completedAt: TEST_CLOCK_START,
+    })
+    expect((await read(cursor)).ships).toEqual([])
+  })
+
+  it('misses no launch whose transaction was open during a read, or that holds an old time', async () => {
+    const { clock, other, read } = await startReader()
+    const asteroidId = await insertMiningAsteroid(1_300, 1_000)
+    const client = await pool.connect()
+    try {
+      await client.query('begin')
+      await client.query(
+        `insert into mining_operations
+           (station_id, asteroid_id, started_at, phase_started_at, phase_finish_at, travel_ms,
+            mining_rate_units_per_min, updated_at)
+         values ($1, $2, $3, $3, $4, $5, 10, $3)`,
+        [
+          other.stationId,
+          asteroidId,
+          new Date(START - 60_000),
+          new Date(START + 60_000),
+          TRAVEL_MS,
+        ],
+      )
+      const during = await read()
+      expect(during.ships).toEqual([])
+      clock.advance(20_000)
+      const still = await read(during.cursor)
+      expect(still.ships).toEqual([])
+
+      await client.query('commit')
+      expect((await read(still.cursor)).ships).toHaveLength(1)
+    } finally {
+      client.release(true)
+    }
+  })
+
+  it('sends every ship again for a cursor that is too old or of another database', async () => {
+    const { clock, other, read } = await startReader()
+    await insertRig(other.stationId, await insertMiningAsteroid(1_300, 1_000), {
+      phaseFinishAt: new Date(START + 3_600_000),
+    })
+    const { cursor } = await read()
+    const [transaction] = cursor.split('-')
+
+    const ahead = `${BigInt(transaction ?? 0) + 1_000_000n}-${START}`
+    expect(await read(ahead)).toMatchObject({ is_full: true, ships: [{}] })
+    clock.advance(5 * 60_000)
+    expect((await read(cursor)).is_full).toBe(false)
+    clock.advance(1)
+    expect(await read(cursor)).toMatchObject({ is_full: true, ships: [{}] })
+  })
+
+  it('refuses a cursor that it did not write', async () => {
+    const { app, cookie } = await startReader()
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/map/ships?since=yesterday',
+      headers: { cookie },
+    })
+    expect(response.statusCode).toBe(400)
   })
 })

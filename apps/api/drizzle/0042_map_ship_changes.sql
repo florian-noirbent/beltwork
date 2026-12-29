@@ -1,0 +1,1 @@
+CREATE INDEX "mining_operations_completed_idx" ON "mining_operations" USING btree ("completed_at") WHERE "mining_operations"."completed_at" is not null;

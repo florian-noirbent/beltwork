@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { StationContext, type StationContextValue } from '../features/station/stationContext'
+import type { MapShipsState } from '../features/station/api'
 import { expectNoAxeViolations } from '../test/axe'
 import { captureCanvasDrawing, type CanvasContextSpies } from '../test/fixtures/canvasContext'
 import { stubCanvasViewport } from '../test/fixtures/canvasViewport'
@@ -28,11 +29,11 @@ import {
 import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS } from './map/render/cyclerPath'
 import { MAP_SHIPS_POLL_MS } from './map/useMapShips'
 
-const fetchMapShipsMock = vi.fn<() => Promise<MapShip[]>>()
+const fetchMapShipsMock = vi.fn<(previous: MapShipsState | null) => Promise<MapShipsState>>()
 const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
 
 vi.mock('../features/station/api', () => ({
-  fetchMapShips: () => fetchMapShipsMock(),
+  fetchMapShips: (previous: MapShipsState | null) => fetchMapShipsMock(previous),
   scanAsteroid: (asteroidId: string) => scanAsteroidMock(asteroidId),
   // It never answers: `StationPanel.test.tsx` covers the loaded panel.
   fetchStationProfile: () => new Promise(() => {}),
@@ -87,7 +88,7 @@ function renderWithState(state: StationContextValue, path?: string) {
 
 // The map page polls the market feed for the hub panel and the freighters.
 beforeEach(() => {
-  fetchMapShipsMock.mockReset().mockResolvedValue([])
+  fetchMapShipsMock.mockReset().mockResolvedValue({ cursor: '1-0', ships: [] })
   stubMarketApi()
 })
 
@@ -801,6 +802,7 @@ describe('MapPage cycler', () => {
 
 describe("MapPage other players' ships", () => {
   const ship = (stationId: string, asteroidId: string): MapShip => ({
+    id: `${stationId}-${asteroidId}`,
     stationId,
     destination: { kind: 'asteroid', asteroidId },
     launchedAtMs: 0,
@@ -822,16 +824,30 @@ describe("MapPage other players' ships", () => {
     expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
   })
 
+  it('asks for what changed since the last state it got, also after a failed load', async () => {
+    vi.useFakeTimers()
+    stubCanvasViewport({ width: 800, height: 600 })
+    const first = { cursor: '1-0', ships: [ship('station-1', 'asteroid-1')] }
+    fetchMapShipsMock.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('offline'))
+    renderWithState(buildBaseState())
+    await act(() => vi.advanceTimersByTimeAsync(2 * MAP_SHIPS_POLL_MS))
+
+    expect(fetchMapShipsMock.mock.calls).toEqual([[null], [first], [first]])
+  })
+
   it('loads the map again, once, for a ship whose station or asteroid it does not hold', async () => {
     vi.useFakeTimers()
     stubCanvasViewport({ width: 800, height: 600 })
-    fetchMapShipsMock.mockResolvedValue([ship('station-1', 'asteroid-1')])
+    fetchMapShipsMock.mockResolvedValue({ cursor: '1-0', ships: [ship('station-1', 'asteroid-1')] })
     const state = buildBaseState()
     renderWithState(state)
     await act(() => vi.advanceTimersByTimeAsync(0))
     expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
 
-    fetchMapShipsMock.mockResolvedValue([ship('station-new', 'asteroid-new')])
+    fetchMapShipsMock.mockResolvedValue({
+      cursor: '1-0',
+      ships: [ship('station-new', 'asteroid-new')],
+    })
     await act(() => vi.advanceTimersByTimeAsync(3 * MAP_SHIPS_POLL_MS))
     expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
   })
@@ -842,7 +858,10 @@ describe("MapPage other players' ships", () => {
     const state = buildBaseState()
     renderWithState(state)
     await act(() => vi.advanceTimersByTimeAsync(5 * MAP_SHIPS_POLL_MS))
-    fetchMapShipsMock.mockImplementation(async () => [ship('station-new', 'asteroid-1')])
+    fetchMapShipsMock.mockImplementation(async () => ({
+      cursor: '1-0',
+      ships: [ship('station-new', 'asteroid-1')],
+    }))
     await act(() => vi.advanceTimersByTimeAsync(2 * MAP_SHIPS_POLL_MS))
     expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
 
@@ -856,7 +875,7 @@ describe("MapPage other players' ships", () => {
     vi.setSystemTime(5_000)
     stubCanvasViewport({ width: 800, height: 600 })
     const spies = captureCanvasDrawing()
-    fetchMapShipsMock.mockResolvedValue([ship('station-1', 'asteroid-1')])
+    fetchMapShipsMock.mockResolvedValue({ cursor: '1-0', ships: [ship('station-1', 'asteroid-1')] })
     renderWithState(buildBaseState())
     await act(() => vi.advanceTimersByTimeAsync(0))
 
@@ -868,7 +887,10 @@ describe("MapPage other players' ships", () => {
     vi.useFakeTimers()
     stubCanvasViewport({ width: 800, height: 600 })
     // A new list each time, as the API client gives.
-    fetchMapShipsMock.mockImplementation(async () => [ship('station-new', 'asteroid-1')])
+    fetchMapShipsMock.mockImplementation(async () => ({
+      cursor: '1-0',
+      ships: [ship('station-new', 'asteroid-1')],
+    }))
     const state = buildBaseState()
     vi.mocked(state.refreshMapSnapshot).mockRejectedValueOnce(new Error('offline'))
     renderWithState(state)

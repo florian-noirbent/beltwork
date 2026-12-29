@@ -166,7 +166,7 @@ is open only while the page is visible, like the polls.
   player's own delivery. The deliveries of other players show at the next load,
   and the commit checks the demand left of a contract on the server.
 - The other players' ships on the map (`useMapShips`, added on 2026-12-29) are polled every 20 seconds
-  while the map is visible, stream open or not. An event for every launch in the world would reach
+  while the map is visible, stream open or not, and each poll gets only what changed since the last. An event for every launch in the world would reach
   every open map, and a launch may show a few seconds late.
 - `JournalNotificationsProvider` loads the new entries at each `journal` event, besides the station
   refreshes it already followed.

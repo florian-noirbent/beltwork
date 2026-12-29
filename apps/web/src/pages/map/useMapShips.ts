@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react'
-import { fetchMapShips } from '../../features/station/api'
+import { useCallback, useEffect, useRef } from 'react'
+import { fetchMapShips, type MapShipsState } from '../../features/station/api'
 import { usePollingFeed } from '../../hooks/usePollingFeed'
 import type { MapShip, MapSnapshot } from '../../types/app'
 
@@ -41,7 +41,15 @@ export function useMapShips({
   isMapLoading: boolean
   refreshMapSnapshot: () => Promise<void>
 }): readonly MapShip[] {
-  const ships = usePollingFeed(fetchMapShips, MAP_SHIPS_POLL_MS).snapshot ?? NO_SHIPS
+  // Each state holds every ship as of its own cursor, so a failed load, a late answer or two at once
+  // lose no change: the next load asks for what followed the state it starts from.
+  const lastStateRef = useRef<MapShipsState | null>(null)
+  const load = useCallback(async () => {
+    const state = await fetchMapShips(lastStateRef.current)
+    lastStateRef.current = state
+    return state.ships
+  }, [])
+  const ships = usePollingFeed(load, MAP_SHIPS_POLL_MS).snapshot ?? NO_SHIPS
   const lookedForRef = useRef(new Set<string>())
 
   const lastUsedAtRef = useRef(0)
