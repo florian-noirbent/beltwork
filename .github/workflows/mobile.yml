@@ -86,6 +86,8 @@ jobs:
           device=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           echo "SIMULATOR=$device" >> "$GITHUB_ENV"
+          # Its first start takes minutes, so it goes on during the build.
+          xcrun simctl boot "$device"
       # Signed ad hoc, without which the Keychain refuses the session.
       - name: Build for the simulator
         working-directory: apps/mobile/ios/App
@@ -93,10 +95,13 @@ jobs:
           xcodebuild build -project App.xcodeproj -scheme App -configuration Debug
           -destination "id=$SIMULATOR" -derivedDataPath build
           CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -quiet
-      - name: Start it in the simulator
+      - name: Wait for the simulator
+        timeout-minutes: 15
+        run: xcrun simctl bootstatus "$SIMULATOR"
+      - name: Start the app
+        timeout-minutes: 5
         working-directory: apps/mobile/ios/App
         run: |
-          xcrun simctl bootstatus "$SIMULATOR" -b
           xcrun simctl install "$SIMULATOR" build/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch "$SIMULATOR" uk.nofl.beltwork
           sleep 20
