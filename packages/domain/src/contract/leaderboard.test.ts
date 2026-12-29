@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
 import { rankContributions, type ContractContribution } from './leaderboard.js'
@@ -30,7 +30,7 @@ describe('rankContributions', () => {
     )
   })
 
-  it('is a total order that does not depend on the input order', () => {
+  it('is a total order that does not depend on the input order', async () => {
     const contributions = fc.uniqueArray(
       fc.record({
         playerId: fc.string({ maxLength: 6 }),
@@ -39,7 +39,7 @@ describe('rankContributions', () => {
       }),
       { selector: (contribution) => contribution.playerId, maxLength: 30 },
     )
-    fc.assert(
+    await fc.assert(
       fc.property(
         contributions.chain((list) =>
           fc.shuffledSubarray(list, { minLength: list.length }).map((shuffled) => ({

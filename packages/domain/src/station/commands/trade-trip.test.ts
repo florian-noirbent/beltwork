@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { TradeDockRules } from '../../hub/trade-dock.js'
 import {
@@ -192,8 +192,8 @@ describe('commitTradeTrip', () => {
     ).toEqual({ ok: false, refusal: { code: 'trade_dock_required' } })
   })
 
-  it('keeps every invariant of the station and moves exactly the credits of the commit', () => {
-    fc.assert(
+  it('keeps every invariant of the station and moves exactly the credits of the commit', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 500 }),
         fc.integer({ min: 1, max: 500 }),

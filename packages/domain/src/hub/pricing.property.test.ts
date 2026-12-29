@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { HubCommodityParameters } from './parameters.js'
 import {
@@ -65,8 +65,8 @@ function splitArbitrary(quantity: number): fc.Arbitrary<number[]> {
 }
 
 describe('spot price', () => {
-  it('falls as the stock rises and equals the base price at target stock', () => {
-    fc.assert(
+  it('falls as the stock rises and equals the base price at target stock', async () => {
+    await fc.assert(
       fc.property(
         parameters.chain((params) =>
           fc.tuple(
@@ -83,8 +83,8 @@ describe('spot price', () => {
     )
   })
 
-  it('stays in the price range, with the bid and the ask, for every stock up to max stock', () => {
-    fc.assert(
+  it('stays in the price range, with the bid and the ask, for every stock up to max stock', async () => {
+    await fc.assert(
       fc.property(
         parameters.chain((params) =>
           fc.tuple(fc.constant(params), fc.integer({ min: 0, max: params.maxStock })),
@@ -106,8 +106,8 @@ describe('spot price', () => {
 })
 
 describe('stock limits', () => {
-  it('accept exactly the trades that keep the stock in [0, max stock], and name what fits', () => {
-    fc.assert(
+  it('accept exactly the trades that keep the stock in [0, max stock], and name what fits', async () => {
+    await fc.assert(
       fc.property(
         parameters.chain((params) =>
           fc.tuple(
@@ -189,8 +189,8 @@ describe('path independence', () => {
         ),
     )
 
-  it('a sale cut into parts ends at the same stock and never pays more, by at most n - 1', () => {
-    fc.assert(
+  it('a sale cut into parts ends at the same stock and never pays more, by at most n - 1', async () => {
+    await fc.assert(
       fc.property(saleCase, ([params, stock, parts]) => {
         const quantity = parts.reduce((sum, part) => sum + part, 0)
         const single = accepted(quoteSale(params, stock, quantity))
@@ -220,8 +220,8 @@ describe('path independence', () => {
     )
   })
 
-  it('a purchase cut into parts ends at the same stock and never costs less, by at most n - 1', () => {
-    fc.assert(
+  it('a purchase cut into parts ends at the same stock and never costs less, by at most n - 1', async () => {
+    await fc.assert(
       fc.property(purchaseCase, ([params, stock, parts]) => {
         const quantity = parts.reduce((sum, part) => sum + part, 0)
         const single = accepted(quotePurchase(params, stock, quantity))
@@ -282,8 +282,8 @@ describe('what players can gain from a hub', () => {
     return { gained, netDelivered: stock - params.targetStock }
   }
 
-  it('no sequence gains more than base price times the net units delivered', () => {
-    fc.assert(
+  it('no sequence gains more than base price times the net units delivered', async () => {
+    await fc.assert(
       fc.property(sequenceCase, ([params, trades]) => {
         const { gained, netDelivered } = play(params, trades)
         if (netDelivered === 0) {
@@ -296,8 +296,8 @@ describe('what players can gain from a hub', () => {
     )
   })
 
-  it('all actors together never gain more than (1 - spread / 2) * value(S0, max stock)', () => {
-    fc.assert(
+  it('all actors together never gain more than (1 - spread / 2) * value(S0, max stock)', async () => {
+    await fc.assert(
       fc.property(sequenceCase, ([params, trades]) => {
         const { gained } = play(params, trades)
         const bound =
@@ -308,8 +308,8 @@ describe('what players can gain from a hub', () => {
     )
   })
 
-  it('the whole bound is reached by selling up to max stock in one trade', () => {
-    fc.assert(
+  it('the whole bound is reached by selling up to max stock in one trade', async () => {
+    await fc.assert(
       fc.property(smallParameters, (params) => {
         fc.pre(params.maxStock > params.targetStock)
         const sale = accepted(
@@ -322,8 +322,8 @@ describe('what players can gain from a hub', () => {
     )
   })
 
-  it('a sale followed by the purchase of the same quantity never costs less than it paid', () => {
-    fc.assert(
+  it('a sale followed by the purchase of the same quantity never costs less than it paid', async () => {
+    await fc.assert(
       fc.property(
         parameters.chain((params) =>
           fc
@@ -348,8 +348,8 @@ describe('what players can gain from a hub', () => {
 })
 
 describe('volume moves the price', () => {
-  it('the average price of a sale falls, and that of a purchase rises, as the quantity grows', () => {
-    fc.assert(
+  it('the average price of a sale falls, and that of a purchase rises, as the quantity grows', async () => {
+    await fc.assert(
       fc.property(
         parameters.chain((params) =>
           fc.tuple(
@@ -377,8 +377,8 @@ describe('volume moves the price', () => {
 })
 
 describe('changed parameters', () => {
-  it('quote validly at an unchanged stock, above the new max stock too', () => {
-    fc.assert(
+  it('quote validly at an unchanged stock, above the new max stock too', async () => {
+    await fc.assert(
       fc.property(
         parameters,
         parameters,

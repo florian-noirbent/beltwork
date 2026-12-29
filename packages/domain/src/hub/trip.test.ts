@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { HubCommodityParameters } from './parameters.js'
 import { quotePurchase, quoteSale, spotPrice } from './pricing.js'
@@ -253,8 +253,8 @@ describe('quoteTrip', () => {
     )
     .chain((lines) => fc.tuple(fc.constant(lines), fc.double({ min: 0, max: 0.99, noNaN: true })))
 
-  it('prices each line as quoteSale and quotePurchase do, and sums them', () => {
-    fc.assert(
+  it('prices each line as quoteSale and quotePurchase do, and sums them', async () => {
+    await fc.assert(
       fc.property(tripCase, ([lines, rate]) => {
         const result = quoteTrip(HUB, lines, rate)
         const singles = lines.map((line) => {
@@ -367,8 +367,8 @@ describe('saleCommission', () => {
     expect(saleCommission(1_000, 0.035)).toBe(35)
   })
 
-  it('is a whole number between the exact product and the proceeds', () => {
-    fc.assert(
+  it('is a whole number between the exact product and the proceeds', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 1e12 }),
         fc.double({ min: 0, max: 0.99, noNaN: true }),
@@ -439,8 +439,8 @@ describe('tradeTripCommitCredits', () => {
     expect(tradeTripTransitCredits(EXAMPLE_DELIVERY_LINES)).toBe(42_000)
   })
 
-  it('moves exactly the net of the trip, split between the wallet and transit', () => {
-    fc.assert(
+  it('moves exactly the net of the trip, split between the wallet and transit', async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({

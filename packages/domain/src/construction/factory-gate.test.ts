@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   allowedFactoryLevel,
@@ -57,8 +57,8 @@ describe('allowedFactoryLevel', () => {
     ).toBe(2)
   })
 
-  it('never falls when life support gains a level', () => {
-    fc.assert(
+  it('never falls when life support gains a level', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 99 }), (level) => {
         const below = allowedFactoryLevel(new Map([['life_support', level]]), gateScaling)
         const above = allowedFactoryLevel(new Map([['life_support', level + 1]]), gateScaling)

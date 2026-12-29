@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   isDeliveryTrip,
@@ -590,8 +590,8 @@ function cyclesStarted(before: FactoryJob, after: FactoryJob): number {
 }
 
 describe('simulateStation properties', () => {
-  it.each(TERM_SETS)('is split-invariant with %s', (_name, terms) => {
-    fc.assert(
+  it.each(TERM_SETS)('is split-invariant with %s', async (_name, terms) => {
+    await fc.assert(
       fc.property(
         stationArbitrary,
         fc.array(stepArbitrary, { minLength: 1, maxLength: 5 }),
@@ -614,8 +614,8 @@ describe('simulateStation properties', () => {
 
   it.each(TERM_SETS)(
     'changes nothing when settled twice to one instant with %s',
-    (_name, terms) => {
-      fc.assert(
+    async (_name, terms) => {
+      await fc.assert(
         fc.property(stationArbitrary, stepArbitrary, (station, step) => {
           const to = station.lastSimulatedAt + step
           const settled = simulateStationWithTerms(
@@ -635,8 +635,8 @@ describe('simulateStation properties', () => {
     },
   )
 
-  it('gives the same result with the fast path as with the cycle-by-cycle replay', () => {
-    fc.assert(
+  it('gives the same result with the fast path as with the cycle-by-cycle replay', async () => {
+    await fc.assert(
       fc.property(stationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
 
@@ -654,8 +654,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('starts every waiting job when the one before it ends, in queue order', () => {
-    fc.assert(
+  it('starts every waiting job when the one before it ends, in queue order', async () => {
+    await fc.assert(
       fc.property(queuedStationArbitrary, (station) => {
         const { state, journal } = simulateStation(
           station,
@@ -689,8 +689,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('launches or drops every waiting trip, at an instant when a rig is free, and loses no unit', () => {
-    fc.assert(
+  it('launches or drops every waiting trip, at an instant when a rig is free, and loses no unit', async () => {
+    await fc.assert(
       fc.property(queuedStationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
         const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
@@ -730,8 +730,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('gives every cycle that starts the duration at the station factor of its instant', () => {
-    fc.assert(
+  it('gives every cycle that starts the duration at the station factor of its instant', async () => {
+    await fc.assert(
       fc.property(stationArbitrary, stepArbitrary, (station, step) => {
         const from = station.lastSimulatedAt
         const { state } = simulateStation(station, from, from + step, rules)
@@ -764,8 +764,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('returns a valid state with no negative amount, settled to the end, with no change due', () => {
-    fc.assert(
+  it('returns a valid state with no negative amount, settled to the end, with no change due', async () => {
+    await fc.assert(
       fc.property(stationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
         const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
@@ -783,8 +783,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('changes nothing but the burn before nextChangeAt, and something at it', () => {
-    fc.assert(
+  it('changes nothing but the burn before nextChangeAt, and something at it', async () => {
+    await fc.assert(
       fc.property(
         stationArbitrary,
         stepArbitrary,
@@ -834,8 +834,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('wakes no earlier than nextChangeAt, at the first change outside the station, or past the look-ahead', () => {
-    fc.assert(
+  it('wakes no earlier than nextChangeAt, at the first change outside the station, or past the look-ahead', async () => {
+    await fc.assert(
       fc.property(stationArbitrary, stepArbitrary, (station, step) => {
         const settled = simulateStation(
           station,
@@ -888,8 +888,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('finds the same wake from every settle before it in the same wake window', () => {
-    fc.assert(
+  it('finds the same wake from every settle before it in the same wake window', async () => {
+    await fc.assert(
       fc.property(
         stationArbitrary,
         stepArbitrary,
@@ -916,8 +916,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('gains one level per completed upgrade and one journal entry each', () => {
-    fc.assert(
+  it('gains one level per completed upgrade and one journal entry each', async () => {
+    await fc.assert(
       fc.property(unqueuedStationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
         const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
@@ -950,8 +950,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('writes one entry per batch that finishes, and keeps the condition records of the end state', () => {
-    fc.assert(
+  it('writes one entry per batch that finishes, and keeps the condition records of the end state', async () => {
+    await fc.assert(
       fc.property(stationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
         const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
@@ -1003,13 +1003,13 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('conserves inputs and outputs: every unit comes from a cycle or a rig, with the remainders', () => {
+  it('conserves inputs and outputs: every unit comes from a cycle or a rig, with the remainders', async () => {
     // No upgrade, so every cycle a job starts has the output efficiency of the building's level.
     const steadyStation = stationArbitrary.map((station) => ({
       ...station,
       buildings: station.buildings.map((building) => ({ ...building, upgrade: null })),
     }))
-    fc.assert(
+    await fc.assert(
       fc.property(steadyStation, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
         const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
@@ -1100,8 +1100,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('produces floor(n * amount * permille / 1000) units over n cycles of a new job', () => {
-    fc.assert(
+  it('produces floor(n * amount * permille / 1000) units over n cycles of a new job', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 10 }),
         fc.integer({ min: 0, max: 2_000 }),
@@ -1164,7 +1164,7 @@ describe('simulateStation properties', () => {
       ),
     )
   })
-  it('starts no cycle while the station is over capacity, burns nothing and its capacity does not rise', () => {
+  it('starts no cycle while the station is over capacity, burns nothing and its capacity does not rise', async () => {
     const steadyCapacity = unqueuedStationArbitrary.map((station) => ({
       ...station,
       buildings: station.buildings
@@ -1173,7 +1173,7 @@ describe('simulateStation properties', () => {
           building.buildingType === 'storage' ? { ...building, upgrade: null } : building,
         ),
     }))
-    fc.assert(
+    await fc.assert(
       fc.property(steadyCapacity, stepArbitrary, (station, step) => {
         fc.pre(isStationOverCapacity(station, rules))
         const to = station.lastSimulatedAt + step
@@ -1196,8 +1196,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('burns rate times time of water to the millionth, however the interval is split', () => {
-    fc.assert(
+  it('burns rate times time of water to the millionth, however the interval is split', async () => {
+    await fc.assert(
       fc.property(
         fc.subarray(WATER_BURNERS, { minLength: 1 }),
         fc.integer({ min: 0, max: 5_000 }),
@@ -1225,8 +1225,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('starts a storage_full job at the instant of the closed formula of ADR-0007, section 8', () => {
-    fc.assert(
+  it('starts a storage_full job at the instant of the closed formula of ADR-0007, section 8', async () => {
+    await fc.assert(
       fc.property(
         fc.subarray(WATER_BURNERS, { minLength: 1 }),
         fc.integer({ min: 1, max: 10 }),
@@ -1275,8 +1275,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('never reduces a delivery: the start pass after it takes only the inputs of the cycles it starts', () => {
-    fc.assert(
+  it('never reduces a delivery: the start pass after it takes only the inputs of the cycles it starts', async () => {
+    await fc.assert(
       fc.property(
         stationArbitrary,
         stepArbitrary,
@@ -1322,8 +1322,8 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('brings every rig home with its whole haul at the end of its return, and only then', () => {
-    fc.assert(
+  it('brings every rig home with its whole haul at the end of its return, and only then', async () => {
+    await fc.assert(
       fc.property(unqueuedStationArbitrary, stepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
         const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
@@ -1358,7 +1358,7 @@ describe('simulateStation properties', () => {
     )
   })
 
-  it('is split-invariant with mining and an upgrade in the same interval', () => {
+  it('is split-invariant with mining and an upgrade in the same interval', async () => {
     const docksUpgradingWhileMining = fc
       .record({
         operations: miningOperationsArbitrary.filter((operations) => operations.length > 0),
@@ -1382,7 +1382,7 @@ describe('simulateStation properties', () => {
           operations,
         ),
       )
-    fc.assert(
+    await fc.assert(
       fc.property(
         docksUpgradingWhileMining,
         fc.array(stepArbitrary, { minLength: 1, maxLength: 5 }),
@@ -1628,11 +1628,11 @@ const deliverySaleAndUpgradeStationArbitrary: fc.Arbitrary<StationState> = fc
 const longStepArbitrary = fc.integer({ min: 0, max: 6 * HOUR_MS })
 
 /** Settling in one run or in up to five long steps must give the same state and journal. */
-function expectSplitInvariant(
+async function expectSplitInvariant(
   stations: fc.Arbitrary<StationState>,
   terms: Parameters<typeof simulateStationWithTerms>[0],
-): void {
-  fc.assert(
+): Promise<void> {
+  await fc.assert(
     fc.property(
       stations,
       fc.array(longStepArbitrary, { minLength: 1, maxLength: 5 }),
@@ -1654,13 +1654,13 @@ function expectSplitInvariant(
 }
 
 describe('simulateStation properties with trade trips', () => {
-  it('builds only valid stations', () => {
-    fc.assert(
+  it('builds only valid stations', async () => {
+    await fc.assert(
       fc.property(tripAndUpgradeStationArbitrary, (station) => {
         expect(() => assertStationState(station)).not.toThrow()
       }),
     )
-    fc.assert(
+    await fc.assert(
       fc.property(deliverySaleAndUpgradeStationArbitrary, (station) => {
         expect(() => assertStationState(station)).not.toThrow()
       }),
@@ -1669,20 +1669,20 @@ describe('simulateStation properties with trade trips', () => {
 
   it.each(TERM_SETS)(
     'is split-invariant with a delivery trip, a sale trip and an upgrade in one interval, with %s',
-    (_name, terms) => {
-      expectSplitInvariant(deliverySaleAndUpgradeStationArbitrary, terms)
+    async (_name, terms) => {
+      await expectSplitInvariant(deliverySaleAndUpgradeStationArbitrary, terms)
     },
   )
 
   it.each(TERM_SETS)(
     'is split-invariant with a trip and an upgrade in one interval, with %s',
-    (_name, terms) => {
-      expectSplitInvariant(tripAndUpgradeStationArbitrary, terms)
+    async (_name, terms) => {
+      await expectSplitInvariant(tripAndUpgradeStationArbitrary, terms)
     },
   )
 
-  it('changes nothing when settled twice to one instant', () => {
-    fc.assert(
+  it('changes nothing when settled twice to one instant', async () => {
+    await fc.assert(
       fc.property(tradingStationArbitrary, longStepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
         const settled = simulateStation(station, station.lastSimulatedAt, to, rules)
@@ -1694,8 +1694,8 @@ describe('simulateStation properties with trade trips', () => {
     )
   })
 
-  it('applies each step of each trip once, at its own instant, and conserves credits', () => {
-    fc.assert(
+  it('applies each step of each trip once, at its own instant, and conserves credits', async () => {
+    await fc.assert(
       fc.property(tripAndUpgradeStationArbitrary, longStepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
         const { state, journal } = simulateStation(station, station.lastSimulatedAt, to, rules)
@@ -1737,7 +1737,7 @@ describe('simulateStation properties with trade trips', () => {
     )
   })
 
-  it('never reduces the goods a trip brings home, over capacity or not', () => {
+  it('never reduces the goods a trip brings home, over capacity or not', async () => {
     // Without factories, water burners and rigs out, nothing else changes the inventory.
     const storesOnly = tradingStationArbitrary.map((station) => ({
       ...station,
@@ -1747,7 +1747,7 @@ describe('simulateStation properties with trade trips', () => {
       miningOperations: [],
       waitingBuilds: [],
     }))
-    fc.assert(
+    await fc.assert(
       fc.property(storesOnly, longStepArbitrary, (station, step) => {
         const to = station.lastSimulatedAt + step
         const { state } = simulateStation(station, station.lastSimulatedAt, to, rules)
@@ -1771,7 +1771,7 @@ describe('simulateStation properties with trade trips', () => {
 
   it.each(TERM_SETS)(
     'is split-invariant when a trip brings water home to a station that burns it, with %s',
-    (_name, terms) => {
+    async (_name, terms) => {
       // A busy station (burners, factories, rigs) with one more trip that buys water and returns
       // in the run: the return moves the dry and fits instants of the burn.
       const waterTripStation = fc
@@ -1807,7 +1807,7 @@ describe('simulateStation properties with trade trips', () => {
             transitCredits: tradeTripTransitCredits(trip.lines),
           }
         })
-      fc.assert(
+      await fc.assert(
         fc.property(
           waterTripStation,
           fc.array(stepArbitrary, { minLength: 1, maxLength: 5 }),

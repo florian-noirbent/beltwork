@@ -70,14 +70,14 @@ x-api-environment: &api-environment
 services:
   postgres:
     <<: *logging
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: beltwork
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: beltwork
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     # Checked every 5 s while starting, so the chain is not held up, then once a minute.
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U beltwork -d beltwork']

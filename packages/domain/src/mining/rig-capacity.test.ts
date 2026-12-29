@@ -1,5 +1,5 @@
 import type { SteppedLevelScaling } from '@beltwork/game-config'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { miningRigCapacityForLevel } from './rig-capacity.js'
 
@@ -22,8 +22,8 @@ describe('miningRigCapacityForLevel', () => {
     expect(miningRigCapacityForLevel(4.9, rigSlotScaling)).toBe(4)
   })
 
-  it('is a whole number that never decreases when the level grows', () => {
-    fc.assert(
+  it('is a whole number that never decreases when the level grows', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: -5, max: 200 }),
         fc.integer({ min: -5, max: 200 }),

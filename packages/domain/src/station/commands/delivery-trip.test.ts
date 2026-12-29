@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { cyclerPathFromRandom } from '../../contract/cycler.js'
 import {
@@ -205,8 +205,8 @@ describe('commitDeliveryTrip', () => {
     ).toEqual({ ok: false, refusal: { code: 'insufficient_inventory', missing: { rig_kits: 5 } } })
   })
 
-  it('moves exactly the reward to transit and keeps every invariant of the station', () => {
-    fc.assert(
+  it('moves exactly the reward to transit and keeps every invariant of the station', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 250 }),
         fc.integer({ min: 1, max: 250 }),

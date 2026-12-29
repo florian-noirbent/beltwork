@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
 import { WEEK_MS, assertContractWeek, weekOf } from './week.js'
@@ -26,8 +26,8 @@ describe('weekOf', () => {
     expect(weekOf(Date.UTC(1969, 11, 28, 23, 59, 59, 999)).opensAt).toBe(Date.UTC(1969, 11, 22))
   })
 
-  it('places every instant in exactly one week that opens on a Monday at 00:00 UTC', () => {
-    fc.assert(
+  it('places every instant in exactly one week that opens on a Monday at 00:00 UTC', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: Date.UTC(1900, 0, 1), max: Date.UTC(2200, 0, 1) }),
         (instant) => {

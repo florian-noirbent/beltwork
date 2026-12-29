@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Point } from '../geometry/point.js'
 import { seededRandom01 } from '../random/seeded.js'
@@ -40,8 +40,8 @@ describe('spawn rules', () => {
     expect(stationSpawnBounds(world, 0)).toEqual(world)
   })
 
-  it('keeps the border distance in the fallback, which drops the station and asteroid distances', () => {
-    fc.assert(
+  it('keeps the border distance in the fallback, which drops the station and asteroid distances', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 500 }), seedArbitrary, (border, seed) => {
         const { point, usedFallback } = findPointWithFallback({
           worldBounds: stationSpawnBounds(worldBounds, border),
@@ -120,8 +120,8 @@ function expectFarFromHubs(point: Point, hubs: readonly Point[], minHubDistance:
 }
 
 describe('spawn rule properties', () => {
-  it('places every station at least min_hub_distance from every hub, even in the fallback', () => {
-    fc.assert(
+  it('places every station at least min_hub_distance from every hub, even in the fallback', async () => {
+    await fc.assert(
       fc.property(
         hubsArbitrary,
         otherDistancesArbitrary,
@@ -151,8 +151,8 @@ describe('spawn rule properties', () => {
     )
   })
 
-  it('places every asteroid at least min_hub_distance from every hub', () => {
-    fc.assert(
+  it('places every asteroid at least min_hub_distance from every hub', async () => {
+    await fc.assert(
       fc.property(
         hubsArbitrary,
         otherDistancesArbitrary,

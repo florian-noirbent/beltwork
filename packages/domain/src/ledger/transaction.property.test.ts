@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { isPlayerAccountKind, type LedgerAccount } from './accounts.js'
 import {
@@ -40,8 +40,8 @@ const movementsArbitrary = fc.array(
 )
 
 describe('ledger transactions (property)', () => {
-  it('sum to zero, and change the money supply by the faucets minus the sinks', () => {
-    fc.assert(
+  it('sum to zero, and change the money supply by the faucets minus the sinks', async () => {
+    await fc.assert(
       fc.property(movementsArbitrary, (movements) => {
         const postings = ledgerPostings(movements, accountsById)
         const changes = accountBalanceChanges(postings)

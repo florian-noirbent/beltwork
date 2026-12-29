@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
 import {
@@ -177,8 +177,8 @@ describe('constructionCost', () => {
     expect(constructionCost(curve({ metals: 100 }, 1, 1.1, 1), 3)).toEqual({ metals: 121 })
   })
 
-  it('never decreases as the level grows', () => {
-    fc.assert(
+  it('never decreases as the level grows', async () => {
+    await fc.assert(
       fc.property(curveArbitrary, levelArbitrary, (anyCurve, level) => {
         const lower = constructionCost(anyCurve, level).metals ?? 0
         const higher = constructionCost(anyCurve, level + 1).metals ?? 0
@@ -187,8 +187,8 @@ describe('constructionCost', () => {
     )
   })
 
-  it('grows with every level when base * (multiplier - 1) is at least one unit', () => {
-    fc.assert(
+  it('grows with every level when base * (multiplier - 1) is at least one unit', async () => {
+    await fc.assert(
       fc.property(curveArbitrary, levelArbitrary, (anyCurve, level) => {
         const base = anyCurve.base_build_cost.metals ?? 0
         const multiplier = anyCurve.upgrade_curve.cost_multiplier_per_level
@@ -291,13 +291,13 @@ describe('constructionCost with level_extra_costs (P3-09)', () => {
     expect(constructionCost(building, 4).station_parts).toBe(121)
   })
 
-  it('never decreases as the level grows, for any resource', () => {
+  it('never decreases as the level grows, for any resource', async () => {
     const extraArbitrary = fc.record({
       from_level: fc.integer({ min: 2, max: 10 }),
       cost: fc.record({ station_parts: fc.integer({ min: 1, max: 100 }) }),
       cost_multiplier_per_level: fc.integer({ min: 100, max: 300 }).map((value) => value / 100),
     })
-    fc.assert(
+    await fc.assert(
       fc.property(
         curveArbitrary,
         fc.array(extraArbitrary, { maxLength: 3 }),
@@ -435,8 +435,8 @@ describe('constructionDurationMs', () => {
     expect(constructionDurationMs(curve({ metals: 1 }, 0.2, 1, 1), 1)).toBe(1_000)
   })
 
-  it('never decreases as the level grows, and grows when base * (multiplier - 1) >= 1 s', () => {
-    fc.assert(
+  it('never decreases as the level grows, and grows when base * (multiplier - 1) >= 1 s', async () => {
+    await fc.assert(
       fc.property(curveArbitrary, levelArbitrary, (anyCurve, level) => {
         const lower = constructionDurationMs(anyCurve, level)
         const higher = constructionDurationMs(anyCurve, level + 1)

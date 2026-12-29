@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { constructionCost } from '../../construction/level-cost.js'
 import { expectDomainError } from '../../test-support/expect-domain-error.js'
@@ -178,10 +178,10 @@ describe('cancelStationConstruction', () => {
     )
   })
 
-  it('undoes a build: cancelling right after it gives back the station it was given', () => {
+  it('undoes a build: cancelling right after it gives back the station it was given', async () => {
     const cost = constructionCost(lifeSupportDefinition, 1)
     const extra = fc.integer({ min: 0, max: 200 })
-    fc.assert(
+    await fc.assert(
       fc.property(extra, extra, extra, (metals, conductors, water) => {
         const before: StationState = {
           ...station,
@@ -216,10 +216,10 @@ describe('cancelStationConstruction', () => {
     )
   })
 
-  it('undoes an upgrade: the refund equals the debit at every level', () => {
+  it('undoes an upgrade: the refund equals the debit at every level', async () => {
     const extra = fc.integer({ min: 0, max: 200 })
     const level = fc.integer({ min: 1, max: storageDefinition.max_level - 1 })
-    fc.assert(
+    await fc.assert(
       fc.property(extra, extra, level, (metals, carbon, currentLevel) => {
         const cost = constructionCost(storageDefinition, currentLevel + 1)
         const before: StationState = {

@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Point } from '../geometry/point.js'
 import type { MiningOperation, MiningRig } from './operation.js'
@@ -199,8 +199,8 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
 }
 
 describe('mining with the haul fixed at launch', () => {
-  it('conserves units across launches, recalls and late phase ends of several stations', () => {
-    fc.assert(
+  it('conserves units across launches, recalls and late phase ends of several stations', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 300 }),
         fc.array(stepArbitrary, { maxLength: 60 }),
@@ -217,7 +217,7 @@ describe('mining with the haul fixed at launch', () => {
     )
   })
 
-  it('gives the same cargo whatever the order and delay of the phase ends', () => {
+  it('gives the same cargo whatever the order and delay of the phase ends', async () => {
     const launchesOnly = fc.array(
       fc.oneof(
         fc.record({ kind: fc.constant('wait' as const), ms: fc.integer({ min: 0, max: 60_000 }) }),
@@ -235,7 +235,7 @@ describe('mining with the haul fixed at launch', () => {
       ),
       { maxLength: 60 },
     )
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 300 }),
         launchesOnly,

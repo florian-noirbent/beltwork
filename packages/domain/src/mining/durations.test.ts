@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { minedQuantityByElapsedMs, miningDurationMs, travelDurationMs } from './durations.js'
 
@@ -18,8 +18,8 @@ describe('travelDurationMs', () => {
     expect(travelDurationMs(Number.POSITIVE_INFINITY, 60)).toBe(0)
   })
 
-  it('is a whole number that never decreases when the distance grows', () => {
-    fc.assert(
+  it('is a whole number that never decreases when the distance grows', async () => {
+    await fc.assert(
       fc.property(amountArbitrary, amountArbitrary, speedArbitrary, (a, b, speed) => {
         const [shorter, longer] = a <= b ? [a, b] : [b, a]
         const shorterMs = travelDurationMs(shorter, speed)
@@ -44,8 +44,8 @@ describe('miningDurationMs', () => {
     expect(miningDurationMs(Number.NaN, 60)).toBe(0)
   })
 
-  it('is a whole number that never decreases when the quantity grows', () => {
-    fc.assert(
+  it('is a whole number that never decreases when the quantity grows', async () => {
+    await fc.assert(
       fc.property(amountArbitrary, amountArbitrary, speedArbitrary, (a, b, speed) => {
         const [smaller, larger] = a <= b ? [a, b] : [b, a]
         const smallerMs = miningDurationMs(smaller, speed)
@@ -69,8 +69,8 @@ describe('minedQuantityByElapsedMs', () => {
     expect(minedQuantityByElapsedMs(60_000, 0, 60)).toBe(0)
   })
 
-  it('stays in [0, target] and never decreases as time passes', () => {
-    fc.assert(
+  it('stays in [0, target] and never decreases as time passes', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 86_400_000 }),
         fc.integer({ min: 0, max: 86_400_000 }),
@@ -96,8 +96,8 @@ describe('minedQuantityByElapsedMs', () => {
     expect(minedQuantityByElapsedMs(120_359, 2006, 1000)).toBe(2005)
   })
 
-  it('reaches the whole target at the end of the mining duration', () => {
-    fc.assert(
+  it('reaches the whole target at the end of the mining duration', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 10_000 }), speedArbitrary, (target, speed) => {
         const duration = miningDurationMs(target, speed)
         expect(minedQuantityByElapsedMs(duration, target, speed)).toBe(target)

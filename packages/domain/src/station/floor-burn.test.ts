@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { stationBuilding, storageBuilding } from '../test-support/factory-jobs.js'
 import { quantityMap } from '../test-support/quantity-map.js'
@@ -58,8 +58,8 @@ const amount = fc.oneof(
 const rate = fc.integer({ min: 1, max: 5_000 })
 
 describe('FloorBurn.nextChangeAt', () => {
-  it('is the instant of nextConsumptionChangeAt, before and after an amount changes', () => {
-    fc.assert(
+  it('is the instant of nextConsumptionChangeAt, before and after an amount changes', async () => {
+    await fc.assert(
       fc.property(
         amount,
         amount,

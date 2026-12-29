@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Point } from '../geometry/point.js'
 import { findNearestPoint, findNearestPointWithFallback } from './nearest-point.js'
@@ -63,8 +63,8 @@ describe('findNearestPoint', () => {
     expect(findNearestPoint({ origin: { x: 1, y: 1 }, bounds, rules })).toBeNull()
   })
 
-  it('finds a valid position, and no valid position is closer', () => {
-    fc.assert(
+  it('finds a valid position, and no valid position is closer', async () => {
+    await fc.assert(
       fc.property(pointArbitrary, rulesArbitrary, (origin, rules) => {
         const point = findNearestPoint({ origin, bounds, rules })
         const expected = bruteForceDistanceSq(origin, rules)

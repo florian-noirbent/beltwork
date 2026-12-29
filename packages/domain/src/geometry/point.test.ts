@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { distanceUnits, portableDistanceUnits } from './point.js'
 
@@ -14,8 +14,8 @@ describe('distanceUnits', () => {
     expect(distanceUnits({ x: -1, y: -1 }, { x: 2, y: 3 })).toBe(5)
   })
 
-  it('is never negative, is symmetric and is zero from a point to itself', () => {
-    fc.assert(
+  it('is never negative, is symmetric and is zero from a point to itself', async () => {
+    await fc.assert(
       fc.property(pointArbitrary, pointArbitrary, (from, to) => {
         const distance = distanceUnits(from, to)
         expect(distance).toBeGreaterThanOrEqual(0)
@@ -25,8 +25,8 @@ describe('distanceUnits', () => {
     )
   })
 
-  it('meets the triangle inequality', () => {
-    fc.assert(
+  it('meets the triangle inequality', async () => {
+    await fc.assert(
       fc.property(pointArbitrary, pointArbitrary, pointArbitrary, (a, b, c) => {
         // A relative tolerance absorbs the rounding of Math.hypot.
         const direct = distanceUnits(a, c)
@@ -55,8 +55,8 @@ describe('portableDistanceUnits', () => {
     )
   })
 
-  it('agrees with distanceUnits to a few units in the last place and is symmetric', () => {
-    fc.assert(
+  it('agrees with distanceUnits to a few units in the last place and is symmetric', async () => {
+    await fc.assert(
       fc.property(pointArbitrary, pointArbitrary, (from, to) => {
         const portable = portableDistanceUnits(from, to)
         expect(portableDistanceUnits(to, from)).toBe(portable)

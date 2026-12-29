@@ -27,7 +27,7 @@ listed at the end.
 
 | Service     | Image                | Role                                                                                                                                                                              |
 | ----------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `postgres`  | `postgres:17-alpine` | The database, in the named volume `postgres_data`. Publishes no port.                                                                                                             |
+| `postgres`  | `postgres:19-alpine` | The database, in the named volume `postgres_data`. Publishes no port.                                                                                                             |
 | `migrate`   | `beltwork-api`       | One-shot: applies the migrations the image ships that the database lacks, then exits.                                                                                             |
 | `bootstrap` | `beltwork-api`       | One-shot, after `migrate`: the idempotent world bootstrap, then exits.                                                                                                            |
 | `api`       | `beltwork-api`       | The HTTP API, after `bootstrap`. Healthy once `GET /ready` answers `200` (database reachable, every migration of the image applied).                                              |
@@ -677,7 +677,7 @@ Content-Security-Policy are production's.
 ## Open questions for the owner
 
 - **The database.** The stack runs PostgreSQL in a container with a local volume. A managed
-  PostgreSQL 17 of the chosen provider would bring its own backups and point-in-time recovery; it
+  PostgreSQL 19 of the chosen provider would bring its own backups and point-in-time recovery; it
   would replace the `postgres` service and the database URL of `compose.yml`.
 - **Image visibility.** Public packages on ghcr.io need no login on the host; private ones need a
   token there.

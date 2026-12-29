@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { driftAt, driftOnLine } from './drift.js'
 
@@ -27,11 +27,11 @@ describe('driftAt', () => {
     })
   })
 
-  it('stays on the map after any time, and gives the same place whatever the steps', () => {
+  it('stays on the map after any time, and gives the same place whatever the steps', async () => {
     const coordinate = fc.integer({ min: 0, max: 10_000 })
     const speed = fc.integer({ min: -200, max: 200 })
     const hours = fc.integer({ min: 0, max: 24 * 365 })
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.record({ x: coordinate, y: coordinate }),
         fc.record({ x: speed, y: speed }),

@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { constructionCost, constructionDurationMs } from '../../construction/level-cost.js'
 import { expectDomainError } from '../../test-support/expect-domain-error.js'
@@ -385,10 +385,10 @@ describe('upgradeStationBuilding', () => {
     )
   })
 
-  it('never takes more than the station holds, and takes exactly the cost when it upgrades', () => {
+  it('never takes more than the station holds, and takes exactly the cost when it upgrades', async () => {
     const amount = fc.integer({ min: 0, max: 400 })
     const level = fc.integer({ min: 1, max: 12 })
-    fc.assert(
+    await fc.assert(
       fc.property(amount, amount, level, (metals, carbon, currentLevel) => {
         const inventory = quantityMap([
           ['metals', metals],

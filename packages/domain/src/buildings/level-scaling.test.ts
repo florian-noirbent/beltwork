@@ -1,5 +1,5 @@
 import type { LevelScaling } from '@beltwork/game-config'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { DomainError } from '../errors.js'
 import { evaluateStat, findLevelScaling } from './level-scaling.js'
@@ -69,8 +69,8 @@ describe('evaluateStat', () => {
     ])
   })
 
-  it('gives the base value at level 1 for every form', () => {
-    fc.assert(
+  it('gives the base value at level 1 for every form', async () => {
+    await fc.assert(
       fc.property(levelScalingArbitrary, (scaling) => {
         // `===` and not `toBe`: an additive base of -0 gives 0 at level 1, which is the same value.
         expect(evaluateStat(scaling, 1) === scaling.base).toBe(true)
@@ -78,8 +78,8 @@ describe('evaluateStat', () => {
     )
   })
 
-  it('never decreases with level when the growth is not negative', () => {
-    fc.assert(
+  it('never decreases with level when the growth is not negative', async () => {
+    await fc.assert(
       fc.property(
         levelScalingArbitrary,
         fc.integer({ min: 1, max: 30 }),

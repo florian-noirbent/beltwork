@@ -1,5 +1,5 @@
 import { apiRoutes, CONTACT_MESSAGE_MAX_LENGTH } from '@beltwork/contracts'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { expectNoAxeViolations } from '../test/axe'
 import { routeResponse } from '../test/fixtures/apiResponses'
@@ -32,7 +32,8 @@ describe('ContactPage', () => {
     const confirmation = await screen.findByRole('status')
     expect(confirmation).toHaveTextContent('your message is sent')
     expect(confirmation).toHaveTextContent('pilot@example.com')
-    expect(confirmation).toHaveFocus()
+    // An effect moves the focus, which can come just after the text.
+    await waitFor(() => expect(confirmation).toHaveFocus())
     expect(screen.queryByLabelText('Your message')).not.toBeInTheDocument()
     expect(api.sent).toEqual([
       {
