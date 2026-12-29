@@ -2,7 +2,12 @@ import { getBuildingBase } from '../../../features/station/buildingBases'
 import type { StationSlotEntity } from '../panels/types'
 import { constructionJobProgress } from '../panels/construction/constructionOrder'
 import { loadImage } from '../../render/loadImage'
-import { stationImageSize, stationPoint, type StationImageSize } from '../slotLayout'
+import {
+  deckFloorOutline,
+  stationImageSize,
+  stationPoint,
+  type StationImageSize,
+} from '../slotLayout'
 import { PLATFORM_PATH, stationDecorations } from '../stationArt'
 import { spriteRect } from './spriteRect'
 
@@ -99,13 +104,7 @@ export function drawStationScene(
 
   const platform = loadedImage(PLATFORM_PATH, images)
   if (platform) {
-    context.drawImage(
-      platform,
-      camera.offsetX,
-      camera.offsetY,
-      stationImageSize.width * camera.scale,
-      stationImageSize.height * camera.scale,
-    )
+    drawPlatform(context, platform, camera)
   }
 
   for (const decoration of stationDecorations) {
@@ -115,6 +114,15 @@ export function drawStationScene(
       const rect = spriteRect(decoration, stationPoint(x, y, RING_HEIGHT), image, camera)
       context.drawImage(image, rect.x, rect.y, rect.width, rect.height)
     }
+  }
+
+  // The floor of the deck again: it lies above the ring, so it hides the feet of the decorations.
+  if (platform) {
+    context.save()
+    traceDeckFloor(context, camera)
+    context.clip()
+    drawPlatform(context, platform, camera)
+    context.restore()
   }
 
   // The bars come last, so a building in front never hides the progress of one behind it.
@@ -128,6 +136,28 @@ export function drawStationScene(
     progressBars.push(() => drawConstructionProgressBar(context, entity, rect, camera, frame.nowMs))
   }
   progressBars.forEach((draw) => draw())
+}
+
+function drawPlatform(
+  context: CanvasRenderingContext2D,
+  platform: HTMLImageElement,
+  camera: StationCameraState,
+) {
+  context.drawImage(
+    platform,
+    camera.offsetX,
+    camera.offsetY,
+    stationImageSize.width * camera.scale,
+    stationImageSize.height * camera.scale,
+  )
+}
+
+function traceDeckFloor(context: CanvasRenderingContext2D, camera: StationCameraState) {
+  context.beginPath()
+  for (const { x, y } of deckFloorOutline) {
+    context.lineTo(x * camera.scale + camera.offsetX, y * camera.scale + camera.offsetY)
+  }
+  context.closePath()
 }
 
 /** `null` while the image loads and when it does not exist. */

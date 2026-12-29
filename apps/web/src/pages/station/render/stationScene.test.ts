@@ -63,7 +63,7 @@ function drawOne(entity: StationSlotEntity) {
 }
 
 describe('stationScene composition', () => {
-  it('draws the platform, then each decoration as its own image, then the buildings', () => {
+  it('draws the platform, then each decoration, then the floor over their feet, then the buildings', () => {
     const decorationPaths = stationDecorations.map((decoration) => decoration.path)
     const { spies, cache } = draw({ entities: [createBuildingEntity('idle')] }, [
       PLATFORM_PATH,
@@ -72,8 +72,16 @@ describe('stationScene composition', () => {
     ])
 
     expect(spies.drawImage.mock.calls.map(([image]) => image)).toEqual(
-      [PLATFORM_PATH, ...decorationPaths, STORAGE_ICON_PATH].map((path) => cache.get(path)),
+      [PLATFORM_PATH, ...decorationPaths, PLATFORM_PATH, STORAGE_ICON_PATH].map((path) =>
+        cache.get(path),
+      ),
     )
+    // Only the floor is drawn again, not the ring the decorations stand on.
+    const [clipOrder] = spies.clip.mock.invocationCallOrder
+    const drawOrder = spies.drawImage.mock.invocationCallOrder
+    expect(spies.clip).toHaveBeenCalledTimes(1)
+    expect(clipOrder).toBeGreaterThan(drawOrder[decorationPaths.length])
+    expect(clipOrder).toBeLessThan(drawOrder[decorationPaths.length + 1])
   })
 
   it('stands the base of a building on the middle of its pad, whatever its size', () => {
