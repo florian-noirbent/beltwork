@@ -105,7 +105,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
           </p>
         ) : (
           <p className="m-0 text-center text-xs text-slate-400">
-            No account needed. Add an email or Google later to keep your station.
+            No account needed. Add an email later to keep your station.
           </p>
         )}
         <StartConditions className="text-center" />

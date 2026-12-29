@@ -397,6 +397,42 @@ Prices, Invoices, Invoice Payments, Payment Intents and Charges.
 VIP then ends in the game too. A partial refund alone changes nothing: Stripe goes on charging and the
 player keeps VIP. A full refund of the last month ends the subscription by itself.
 
+### The builds for the stores
+
+The workflow "Mobile apps for the stores" (`mobile-release.yml`) builds both apps signed, and keeps the
+files for 30 days with its run. It sends nothing to a store: download them, then upload the `.aab` in the
+Play Console and the `.ipa` with Apple's Transporter app. Start it with "Run workflow" on `master`, with
+the version that players see. The number of the run is the build number, so an upload needs a new run,
+not a re-run. Anyone with a GitHub account can download the files too. They hold no key.
+
+It needs an environment `app-stores` in the settings of the repository, which only the branch `master`
+may use and which asks you to approve each run ("Required reviewers"), with these secrets:
+
+| Secret                                                    | What it is                                                                                                            |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `ANDROID_KEYSTORE_BASE64`                                 | The file of the upload key: `base64 < upload.keystore`                                                                |
+| `ANDROID_KEYSTORE_PASSWORD`                               | The password of the file                                                                                              |
+| `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`               | The key in it                                                                                                         |
+| `APPLE_TEAM_ID`                                           | The ten characters of the team                                                                                        |
+| `APP_STORE_CONNECT_KEY`                                   | The `.p8` file of a team key of App Store Connect with the role Admin, which can use the certificate that Apple keeps |
+| `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID` | Its id, and the one of the issuer above the list of keys                                                              |
+
+The upload key is made once, on your own computer. Keep a copy of the file and its passwords outside
+GitHub. Google can replace a lost one, since Play App Signing holds the key that players get.
+
+```sh
+keytool -genkeypair -keystore upload.keystore -alias upload -keyalg RSA -keysize 4096 -validity 10000
+```
+
+The iOS build runs on GitHub's `xcode-27` machines. Don't add your own Mac as a runner of this public
+repository: a pull request can edit a workflow to run its code there.
+
+The apps offer only an email and a password until `SignIn.xcconfig` turns on Google and Apple
+([apps/mobile/README.md](../apps/mobile/README.md), "Sign-in").
+
+What the iOS app collects is in `PrivacyInfo.xcprivacy`. The privacy answers in both stores must say the
+same as that file and the privacy page of the game.
+
 ### Sign in with Apple
 
 It needs a paid Apple developer account. In Certificates, Identifiers & Profiles:

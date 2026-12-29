@@ -1,0 +1,150 @@
+# Builds the Android and iOS apps for the stores, signed. It uploads nothing: the owner downloads the
+# files and sends them to the stores (docs/deployment.md, "The builds for the stores").
+#
+# Only "Run workflow" starts it, which needs write access to the repository, and only on master. The keys
+# are secrets of the environment `app-stores`, which must refuse every other branch and tag. So the code
+# of a stranger never runs next to them. Keep it that way: no `pull_request` trigger here, and no runner
+# of your own in this public repository, because a pull request can edit a workflow to reach it.
+
+name: Mobile apps for the stores
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version that players see, such as 1.0.0
+        required: true
+        type: string
+      platform:
+        description: Which app to build
+        default: both
+        type: choice
+        options: [both, android, ios]
+
+# Two builds at once would be fine, but their numbers would reach the stores out of order.
+concurrency:
+  group: mobile-release
+
+permissions:
+  contents: read
+
+env:
+  APP_VERSION: ${{ inputs.version }}
+  # A store refuses a build number it has seen, so a new upload needs a new run, not a re-run.
+  APP_BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  check:
+    name: Check the branch and the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Only master reaches the signing keys
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/master ]] || {
+            echo "::error::Run it on master, not on $GITHUB_REF"; exit 1; }
+          [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::The version must be three numbers, such as 1.0.0"; exit 1; }
+
+  android:
+    name: Android
+    needs: check
+    if: inputs.platform != 'ios'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: app-stores
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm run sync --workspace @beltwork/mobile
+      - name: Read the upload key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          [[ -n "$ANDROID_KEYSTORE_BASE64" ]] || {
+            echo "::error::The environment app-stores has no secret ANDROID_KEYSTORE_BASE64"; exit 1; }
+          (umask 077 && base64 --decode <<< "$ANDROID_KEYSTORE_BASE64" > "$RUNNER_TEMP/upload.keystore")
+      - name: Build the signed bundle
+        working-directory: apps/mobile/android
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/upload.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew bundleRelease
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep -q '^jar verified'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beltwork-android-${{ inputs.version }}-${{ github.run_number }}
+          path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+      - name: Delete the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.keystore"
+
+  ios:
+    name: iOS
+    needs: check
+    if: inputs.platform != 'android'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    environment: app-stores
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm run sync --workspace @beltwork/mobile
+      - name: Read the key of App Store Connect
+        env:
+          APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          [[ -n "$APP_STORE_CONNECT_KEY" ]] || {
+            echo "::error::The environment app-stores has no secret APP_STORE_CONNECT_KEY"; exit 1; }
+          (umask 077 && printf '%s\n' "$APP_STORE_CONNECT_KEY" > "$RUNNER_TEMP/app-store-connect.p8")
+      # Ad hoc, which keeps the entitlements. The export signs it with the certificate that Apple keeps,
+      # so no certificate is made or stored here.
+      - name: Build the archive
+        working-directory: apps/mobile/ios/App
+        run: >-
+          xcodebuild archive -project App.xcodeproj -scheme App -configuration Release
+          -destination generic/platform=iOS -archivePath build/App.xcarchive -quiet
+          CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" MARKETING_VERSION="$APP_VERSION"
+          CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- AD_HOC_CODE_SIGNING_ALLOWED=YES
+      - name: Sign it for the App Store
+        working-directory: apps/mobile/ios/App
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          cp ExportOptions.plist build/ExportOptions.plist
+          /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM_ID" build/ExportOptions.plist
+          xcodebuild -exportArchive -archivePath build/App.xcarchive -exportPath build/export \
+            -exportOptionsPlist build/ExportOptions.plist -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/app-store-connect.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+      - name: Check that the app may use Sign in with Apple when it is on
+        working-directory: apps/mobile/ios/App
+        run: |
+          grep -q '^APPLE_SIGN_IN = YES' SignIn.xcconfig || exit 0
+          unzip -q build/export/*.ipa -d build/ipa
+          codesign -d --entitlements - build/ipa/Payload/App.app | grep com.apple.developer.applesignin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beltwork-ios-${{ inputs.version }}-${{ github.run_number }}
+          path: apps/mobile/ios/App/build/export/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+      - name: Delete the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/app-store-connect.p8"
