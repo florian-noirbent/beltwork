@@ -43,7 +43,7 @@ export function AnimatedLayer({ width, height, draw, camera, className = '' }: A
       context.clearRect(0, 0, width, height)
       draw(context, timeMs)
     },
-    { camera },
+    { view: camera && { ...camera, width, height } },
   )
 
   return (

@@ -3,16 +3,19 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 /** Where the layer looks. */
 export type LayerCamera = { scale: number; offsetX: number; offsetY: number }
 
+/** The camera and the size of the layer in CSS pixels. */
+export type LayerView = LayerCamera & { width: number; height: number }
+
 /**
  * Calls `draw` at most `maxFps` times a second while the page is visible. Under
  * `prefers-reduced-motion` its clock stays at 0, so nothing moves on its own, and the loop slows down.
  *
- * With a `camera`, it also draws at once when the camera moves, whatever the cap, so the layer does
+ * With a `view`, it also draws at once when the view changes, whatever the cap, so the layer does
  * not trail the scene that it lies over. The scene must draw in a layout effect too.
  */
 export function useAnimationLoop(
   draw: (timeMs: number) => void,
-  { maxFps = 30, camera }: { maxFps?: number; camera?: LayerCamera } = {},
+  { maxFps = 30, view }: { maxFps?: number; view?: LayerView } = {},
 ): void {
   const drawRef = useRef(draw)
   /** Set while the loop runs. */
@@ -23,7 +26,7 @@ export function useAnimationLoop(
 
   useLayoutEffect(() => {
     drawNowRef.current?.()
-  }, [camera?.scale, camera?.offsetX, camera?.offsetY])
+  }, [view?.scale, view?.offsetX, view?.offsetY, view?.width, view?.height])
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {

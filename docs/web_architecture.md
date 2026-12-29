@@ -117,7 +117,9 @@ This avoids prop drilling and keeps pages focused on UI behavior.
 Patterns used heavily:
 
 - `useEffect` for initial fetch, async lifecycle work, timers and subscriptions to browser APIs
-  (`ResizeObserver`), and for drawing on the canvas
+  (`ResizeObserver`)
+- `useLayoutEffect` for drawing on a canvas that shares its camera with other layers, so all of them
+  change in the same frame
 - `useMemo` for derived collections (`mapEntities`, selected entity)
 - `useCallback` for stable action handlers passed to child components
 - `useEffectEvent` for logic an effect calls but must not depend on (queueing journal banners)
@@ -1801,7 +1803,7 @@ or left out by editing one entry. The scene is drawn on three canvases:
 The two layers are `components/canvas/AnimatedLayer.tsx`: decorative, at most 30 frames a second,
 stopped while the tab is hidden, and still under `prefers-reduced-motion`, where only docked ships
 show. All three canvases use the screen's pixel density, up to 2. The frame rate holds while the camera
-is still: given a `camera`, `useAnimationLoop` also draws in a layout effect when it moves, and the
+is still: given a `view`, `useAnimationLoop` also draws in a layout effect when it changes, and the
 scene draws in one too, so the ships and lamps stay on the buildings during a pan or a zoom.
 
 `stationShips.ts` decides which ship is at which berth: the mining rigs use the left one and leave

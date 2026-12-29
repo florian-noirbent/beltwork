@@ -39,7 +39,7 @@ export function MapAmbientCanvas({ frame }: MapAmbientCanvasProps) {
       }
       drawAmbientFrame(context, { ...frame, timeMs }, stars, nebula)
     },
-    { camera: frame.camera },
+    { view: { ...frame.camera, width: frame.width, height: frame.height } },
   )
 
   return (

@@ -79,4 +79,17 @@ describe('AnimatedLayer', () => {
     rerender(layer(2))
     expect(drawn.mock.calls).toEqual([[2, 0]])
   })
+
+  it('draws at once when its size changes under a camera that stays', () => {
+    const drawn = vi.fn()
+    const layer = (width: number) => (
+      <AnimatedLayer width={width} height={100} camera={camera} draw={() => drawn(width)} />
+    )
+    const { rerender } = render(layer(100))
+    runFrame(1000)
+    drawn.mockClear()
+
+    rerender(layer(200))
+    expect(drawn.mock.calls).toEqual([[200]])
+  })
 })
