@@ -225,7 +225,9 @@ export const stationBuildings = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('station_buildings_station_slot_unique_idx').on(table.stationId, table.slotIndex),
+    // Checked at the commit (`DEFERRABLE INITIALLY DEFERRED`, which Drizzle cannot say), so that two
+    // buildings can swap their slots.
+    unique('station_buildings_station_slot_unique').on(table.stationId, table.slotIndex),
     uniqueIndex('station_buildings_station_type_unique_idx').on(
       table.stationId,
       table.buildingType,

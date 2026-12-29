@@ -402,7 +402,8 @@ What this feature owns:
 
 - API-to-frontend model mapping (`snake_case` -> `camelCase`)
 - Station build, upgrade and cancel calls (`cancelStationConstruction(buildingId)` sends
-  `PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`), and the discard call
+  `PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`), the move call
+  (`moveStationBuilding(buildingId, slotIndex)`), and the discard call
   (`discardGoods(resourceKey, amount)` sends `POST /v1/station/inventory/discard`)
 - Mining start and recall calls (`POST /v1/mining/operations`,
   `PATCH /v1/mining/operations/:operationId`)
@@ -900,7 +901,7 @@ It exposes:
   `isStationActionPending`
 - Actions: `refreshMapSnapshot`, `refreshStationSnapshot`,
   `buildBuildingInSlot`, `upgradeBuildingById`, `cancelConstructionById` (cancel a running
-  construction or upgrade), `discardInventoryGoods`, `startProductionInBuilding`,
+  construction or upgrade), `moveBuildingToSlot`, `discardInventoryGoods`, `startProductionInBuilding`,
   `stopProductionInBuilding`, `deployMiningRigToAsteroid` (start a mining operation),
   `recallMiningOperationById`, selection setters
 - Refresh signal: `snapshotRefreshRevision` for shell-level observers
@@ -1121,6 +1122,12 @@ Core responsibilities:
   (`CanvasElementList`, section 10.1), out of sight until the keyboard focus is in it, names every
   slot as a button, the buildings first and then the empty slots, each by slot
   (`stationSlotListItems` of `pages/station/stationSlotList.ts`)
+- Swap mode (`useBuildingSwap`, `SwapModeOverlay`): while the button in the corner is on, a yellow
+  border surrounds the scene, every pad is outlined, and no panel opens. A building is dragged to its
+  new slot, or picked and placed by two taps or two choices in the "Station slots" list, which is the
+  keyboard's way. It stands there at once (`withPendingMove`), and goes back if the API refuses.
+  Dragging from anywhere else still pans. Escape puts a picked building back, then leaves the mode.
+  A link to a building (`building`) still opens its panel, and the mode waits until it is closed
 - Build, upgrade, cancel and mining recall action dispatch (the mining docks panel counts the
   docked rigs and lists the active operations)
 - Right-side contextual panel rendering via station renderer registry, inside the shared
@@ -1798,6 +1805,8 @@ building image; a test fails when one is not measured.
 
 - `clampCameraOffset(..., imageSize)`, which clamps the view to the bounds of the scene
 - `findStationSlotAt(...)`, the hit-test: the pad's diamond, or the body of the building in front
+- `findDropSlotAt(...)`, the hit-test of a dragged building: the pad first, since its base follows the
+  pointer
 
 ## 13.4 Visual Design System
 
