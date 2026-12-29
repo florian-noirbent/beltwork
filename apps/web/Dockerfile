@@ -26,7 +26,7 @@ RUN npm run build --workspace @beltwork/web
 # Static server: nginx as an unprivileged user, with the SPA fallback and cache headers of
 # apps/web/nginx.conf and the security headers of apps/web/security-headers.conf. No Node.js at
 # run time. The official image, because the unprivileged one gets the security fixes weeks later.
-FROM nginx:1.30-alpine-slim AS runtime
+FROM nginx:1.31-alpine-slim AS runtime
 RUN sed -i -e '/^user /d' -e 's,^pid .*,pid /tmp/nginx.pid;,' /etc/nginx/nginx.conf \
   && chown -R nginx:nginx /var/cache/nginx
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
