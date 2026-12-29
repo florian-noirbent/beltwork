@@ -83,6 +83,7 @@ describe('station api', () => {
           mining_rig_capacity: 2,
           docks_mining_rate_units_per_min: 65.4,
           mining_rig: { cargo_units: 500, move_speed_units_per_min: 250 },
+          freighter_capacity: 2,
           active_mining_operations: [
             buildActiveMiningOperation({
               status: 'returning',
@@ -181,6 +182,7 @@ describe('station api', () => {
       miningRigCapacity: 2,
       docksMiningRateUnitsPerMin: 65.4,
       miningRig: { cargoUnits: 500, moveSpeedUnitsPerMin: 250 },
+      freighterCapacity: 2,
       constructionQueue: {
         capacity: 2,
         jobs: [

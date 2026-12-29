@@ -229,6 +229,7 @@ function stationSnapshot(world: EconomyWorld, botId: string): StationSnapshotRes
   const { efficiency } = status
   const { docks } = rules.scenario
   const builtDocks = findBuiltStationBuilding(state, docks.buildingType)
+  const tradeDockLevel = stationTradeDockLevel(state, rules.tradeDock)
   const tiers = rules.config.buildings.station_tiers
   const tier = stationTier(state.buildings, tiers)
   const field = world.field(botId)
@@ -299,6 +300,8 @@ function stationSnapshot(world: EconomyWorld, botId: string): StationSnapshotRes
           move_speed_units_per_min: docks.rig.moveSpeedUnitsPerMin,
         }
       : null,
+    freighter_capacity:
+      tradeDockLevel === 0 ? 0 : evaluateStat(rules.tradeDock.freighterSlots, tradeDockLevel),
     construction_queue: { capacity: 0, jobs: [] },
     mining_queue: { capacity: 0, trips: [] },
     active_mining_operations: state.miningOperations

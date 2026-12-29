@@ -29,7 +29,8 @@ export type StationTraffic = {
   /** Rigs of the station's mining docks, away or not. */
   miningRigCapacity: number
   trips: ReadonlyArray<Pick<MarketTrip, 'launchedAtMs' | 'returnAtMs'>>
-  hasTradeDock: boolean
+  /** Freighters of the station's Trade Dock, away or not. */
+  freighterCapacity: number
 }
 
 export const ARRIVAL_MS = 7000
@@ -143,7 +144,7 @@ export function berthVisits(traffic: StationTraffic, nowMs: number): BerthVisit[
 
   const isRigHome = waitingRigCount(traffic) > 0
   const isFreighterHome =
-    traffic.hasTradeDock && !traffic.trips.some((trip) => trip.returnAtMs > nowMs)
+    traffic.trips.filter((trip) => trip.returnAtMs > nowMs).length < traffic.freighterCapacity
 
   const visits: BerthVisit[] = []
   const rig = tripMovement(rigTimes, isRigHome, nowMs)

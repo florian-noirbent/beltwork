@@ -4,16 +4,15 @@ import type { MarketTrip } from '../../features/market/marketModels'
 import { hasBuiltTradeDock } from '../../features/station/tradeDock'
 import { useStation } from '../../features/station/useStation'
 
-const NO_TRIPS: MarketTrip[] = []
-
 /**
- * For the ships the station shows. A failed load keeps the last trips, because the ships are
- * decoration.
+ * For the ships the station shows. `null` without a built Trade Dock and until the first load, when
+ * it is not known which freighters are home. A failed load keeps the last trips, because the ships
+ * are decoration.
  */
-export function useStationTrips(): MarketTrip[] {
+export function useStationTrips(): MarketTrip[] | null {
   const { buildings, snapshotRefreshRevision } = useStation()
   const canTrade = hasBuiltTradeDock(buildings)
-  const [trips, setTrips] = useState(NO_TRIPS)
+  const [trips, setTrips] = useState<MarketTrip[] | null>(null)
 
   useEffect(() => {
     if (!canTrade) {
@@ -33,5 +32,5 @@ export function useStationTrips(): MarketTrip[] {
     }
   }, [canTrade, snapshotRefreshRevision])
 
-  return canTrade ? trips : NO_TRIPS
+  return canTrade ? trips : null
 }

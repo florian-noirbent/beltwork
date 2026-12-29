@@ -9,7 +9,7 @@ import { stationSlotListItems } from './stationSlotList'
 import { StationPanel } from './panels/StationPanel'
 import { findRunningConstructionJob } from './panels/construction/constructionOrder'
 import { canvasPixelRatio } from '../../components/canvas/canvasPixelRatio'
-import { hasBuiltTradeDock } from '../../features/station/tradeDock'
+import { activeTripCount } from '../../features/market/tripEstimate'
 import { clampCameraOffset, drawStationScene, findStationSlotAt } from './render/stationScene'
 import {
   getCoverScale,
@@ -31,7 +31,7 @@ import { waitingRigCount } from './stationShips'
 import { useStationPanelContext } from './panels/useStationPanelContext'
 import { findSlotOfBuildingType, useStationEntities } from './useStationEntities'
 import { useStationTrips } from './useStationTrips'
-import { WaitingRigNote } from './WaitingRigNote'
+import { WaitingShipNote } from './WaitingShipNote'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
@@ -58,8 +58,14 @@ function clampToStationImage(
 }
 
 export function StationHomePage() {
-  const { buildings, miningRigCapacity, activeMiningOperations, stationStatus, inventoryError } =
-    useStation()
+  const {
+    buildings,
+    miningRigCapacity,
+    activeMiningOperations,
+    freighterCapacity,
+    stationStatus,
+    inventoryError,
+  } = useStation()
   const trips = useStationTrips()
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -403,17 +409,28 @@ export function StationHomePage() {
             traffic={{
               miningOperations: activeMiningOperations,
               miningRigCapacity,
-              trips,
-              hasTradeDock: hasBuiltTradeDock(buildings),
+              trips: trips ?? [],
+              freighterCapacity: trips === null ? 0 : freighterCapacity,
             }}
           />
         ) : null}
 
         {canvasSize && stationStatus !== null ? (
-          <WaitingRigNote
-            count={waitingRigCount({ miningOperations: activeMiningOperations, miningRigCapacity })}
-            camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
-          />
+          <>
+            <WaitingShipNote
+              ship="rig"
+              count={waitingRigCount({
+                miningOperations: activeMiningOperations,
+                miningRigCapacity,
+              })}
+              camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
+            />
+            <WaitingShipNote
+              ship="freighter"
+              count={trips === null ? 0 : Math.max(0, freighterCapacity - activeTripCount(trips))}
+              camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
+            />
+          </>
         ) : null}
 
         <StationPanel

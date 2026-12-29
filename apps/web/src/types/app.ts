@@ -308,6 +308,8 @@ export type StationSnapshot = {
   docksMiningRateUnitsPerMin: number | null
   /** `null` without built mining docks. */
   miningRig: MiningRigRow | null
+  /** 0 without a built Trade Dock. */
+  freighterCapacity: number
   activeMiningOperations: ActiveMiningOperationRow[]
   /** `capacity` is how many jobs may wait at once: 0 without VIP. */
   constructionQueue: { capacity: number; jobs: WaitingBuildRow[] }

@@ -11,9 +11,15 @@ import { StationHomePage } from './StationHomePage'
 import { getFittingView, stationImageSize, stationSlotLayout } from './slotLayout'
 import { PLATFORM_PATH } from './stationArt'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
-import { buildBuildableBuildingRow, buildStationStatusRow } from '../../test/fixtures/stationRows'
+import {
+  buildBuildableBuildingRow,
+  buildBuildingRow,
+  buildStationStatusRow,
+} from '../../test/fixtures/stationRows'
 import { ApiRequestError } from '../../api/errors'
 import { apiRoutes } from '@beltwork/contracts'
+import { routeResponse } from '../../test/fixtures/apiResponses'
+import { buildTradeTrip } from '../../test/fixtures/marketResponses'
 
 /** So its upgrade is always allowed. */
 const FREE_NEXT_LEVEL = {
@@ -724,5 +730,39 @@ describe('StationHomePage camera', () => {
     expect(panel).toHaveTextContent('Your station has no Storage yet.')
     const [first] = within(panel).getAllByRole('listitem')
     expect(first).toHaveTextContent('Storage')
+  })
+})
+
+describe('the note of the trade ship', () => {
+  function renderWithTrips(freighterCapacity: number) {
+    vi.spyOn(window, 'fetch').mockImplementation(async () =>
+      routeResponse(apiRoutes.trade.listTrips, 200, {
+        trips: [buildTradeTrip({ phase: 'outbound' })],
+      }),
+    )
+    renderWithState(
+      buildBaseState({
+        buildings: [buildBuildingRow({ building_type: 'trade_dock', level: 3 })],
+        freighterCapacity,
+        stationStatus: buildStationStatusRow(),
+      }),
+    )
+  }
+
+  it('shows while the Trade Dock has a freighter free, once the trips are known', async () => {
+    renderWithTrips(2)
+
+    expect(screen.queryByRole('button', { name: /trade ship/i })).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: 'Trade ship ready for the next market trip' }),
+    ).toBeInTheDocument()
+  })
+
+  it('does not show while every freighter is away', async () => {
+    renderWithTrips(1)
+
+    await act(async () => {})
+    expect(window.fetch).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /trade ship/i })).not.toBeInTheDocument()
   })
 })

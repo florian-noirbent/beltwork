@@ -57,6 +57,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
             cargoUnits: payload.mining_rig.cargo_units,
             moveSpeedUnitsPerMin: payload.mining_rig.move_speed_units_per_min,
           },
+    freighterCapacity: payload.freighter_capacity,
     activeMiningOperations: payload.active_mining_operations.map((operation) => ({
       id: operation.id,
       asteroidId: operation.asteroid_id,

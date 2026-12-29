@@ -9,7 +9,7 @@ function traffic(overrides: Partial<StationTraffic> = {}): StationTraffic {
     miningOperations: [],
     miningRigCapacity: 0,
     trips: [],
-    hasTradeDock: false,
+    freighterCapacity: 0,
     ...overrides,
   }
 }
@@ -61,7 +61,7 @@ describe('berthVisits', () => {
 
   it('moves a freighter with its trip and shows it docked between trips', () => {
     const trip = { launchedAtMs: QUIET_MS, returnAtMs: QUIET_MS + 120_000 }
-    const trading = traffic({ hasTradeDock: true, trips: [trip] })
+    const trading = traffic({ freighterCapacity: 1, trips: [trip] })
 
     expect(berthVisits(trading, QUIET_MS - 5000)).toEqual([])
     expect(berthVisits(trading, QUIET_MS + 1000)[0]).toMatchObject({
@@ -73,6 +73,15 @@ describe('berthVisits', () => {
     expect(berthVisits(trading, trip.returnAtMs)[0]).toMatchObject({ state: 'docked' })
   })
 
+  it('keeps a freighter docked while the Trade Dock has another one free', () => {
+    const trip = { launchedAtMs: QUIET_MS - 60_000, returnAtMs: QUIET_MS + 60_000 }
+
+    expect(berthVisits(traffic({ freighterCapacity: 1, trips: [trip] }), QUIET_MS)).toEqual([])
+    expect(berthVisits(traffic({ freighterCapacity: 2, trips: [trip] }), QUIET_MS)).toMatchObject([
+      { berth: 'right', ship: 'freighter', state: 'docked', opacity: 1 },
+    ])
+  })
+
   it('never puts two ships at one berth', () => {
     const busy = traffic({
       miningRigCapacity: 3,
@@ -80,7 +89,7 @@ describe('berthVisits', () => {
         operation('flying_to_destination', QUIET_MS + 10_000, QUIET_MS + 90_000),
         operation('returning', QUIET_MS, QUIET_MS + 40_000),
       ],
-      hasTradeDock: true,
+      freighterCapacity: 1,
       trips: [{ launchedAtMs: QUIET_MS + 20_000, returnAtMs: QUIET_MS + 80_000 }],
     })
 
@@ -96,17 +105,17 @@ describe('berthVisits', () => {
     expect(berthVisits(traffic(), callMs)).toEqual([
       { berth: 'right', ship: 'shuttle', state: 'docked', distance: 0, thrust: 0, opacity: 1 },
     ])
-    expect(berthVisits(traffic({ hasTradeDock: true }), callMs)).toContainEqual(
+    expect(berthVisits(traffic({ freighterCapacity: 1 }), callMs)).toContainEqual(
       expect.objectContaining({ berth: 'left', ship: 'shuttle' }),
     )
-    const allHome = berthVisits(traffic({ hasTradeDock: true, miningRigCapacity: 1 }), callMs)
+    const allHome = berthVisits(traffic({ freighterCapacity: 1, miningRigCapacity: 1 }), callMs)
     expect(allHome.map((visit) => visit.ship)).toEqual(['rig', 'freighter'])
   })
 
   it('keeps the shuttle away for the whole call when a trip is due during it', () => {
     const callMs = 60_000 * 1001
     const due = traffic({
-      hasTradeDock: true,
+      freighterCapacity: 1,
       miningRigCapacity: 1,
       miningOperations: [operation('returning', callMs - 60_000, callMs + 20_000)],
     })
