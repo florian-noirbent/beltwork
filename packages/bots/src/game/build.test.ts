@@ -1,10 +1,18 @@
 import { loadGameCatalog } from '@beltwork/game-config/loader'
 import { describe, expect, it } from 'vitest'
-import { building, strategyWith, viewWith, type ViewOptions } from '../test-support/fixtures.js'
+import {
+  building,
+  profileWith,
+  strategyWith,
+  viewWith,
+  type ViewOptions,
+} from '../test-support/fixtures.js'
 import { missingForStep, nextBuildStep, wantedLevels } from './build.js'
 import { gameRules, type StationLack } from './rules.js'
 
-const rules = gameRules(await loadGameCatalog())
+const catalog = await loadGameCatalog()
+const rules = gameRules(catalog)
+const profile = profileWith(catalog)
 
 /** Without a default plan. */
 function step(
@@ -20,7 +28,7 @@ function step(
     strategyWith({ build: fallback }),
     new Set(lacks),
   )
-  return nextBuildStep(view, rules, wanted)
+  return nextBuildStep(view, rules, profile, wanted)
 }
 
 describe('nextBuildStep', () => {
@@ -68,6 +76,20 @@ describe('nextBuildStep', () => {
       building: 'life_support',
       level: 2,
     })
+  })
+
+  it('raises storage before a level whose cost fills it', () => {
+    // 85 metals, 20 conductors and 30 carbon materials take 1.18 m3, and 1.88 m3 at level 2.
+    const storage = { used_cm3: 0, capacity_cm3: 2_000_000, over_capacity: false }
+    const docks = [{ building: 'mining_docks', level: 2 }]
+    expect(step({ status: { storage } }, docks)).toMatchObject({
+      building: 'storage',
+      level: 2,
+      reason: 'strategy build list, room for the cost of mining_docks',
+    })
+    const max = rules.catalog.buildingsById.get('storage')?.max_level ?? 0
+    const levels = { storage: max, scanner_survey: 1, mining_docks: 1 }
+    expect(step({ levels, status: { storage } }, docks)?.building).toBe('mining_docks')
   })
 
   it('counts a level that a running upgrade reaches', () => {

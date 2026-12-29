@@ -11,6 +11,7 @@ import {
   hoursLater,
   hub,
   profileWith,
+  purchaseTrip,
   strategyWith,
   viewWith,
   type ViewOptions,
@@ -27,6 +28,7 @@ const SCAN = 'POST /v1/asteroids/:id/scan'
 const TRIP = 'POST /v1/trade/trips'
 const UPGRADE = 'PATCH /v1/station/buildings/:buildingId'
 const BUILD = 'POST /v1/station/buildings'
+const DISCARD = 'POST /v1/station/inventory/discard'
 const PRODUCE = 'PUT /v1/station/buildings/:buildingId/production'
 
 function setUp(
@@ -139,6 +141,32 @@ describe('act', () => {
       ['upgrade', 'skipped', 'insufficient_resources'],
     ])
     expect([...context.lacks]).toEqual(['storage'])
+  })
+
+  it('throws goods away when nothing sells and the storage is high', async () => {
+    const full = { inventory: { water: 300_000 }, storageShare: 0.9 }
+    const { game, context, records } = setUp(full)
+    await act(context)
+    expect(game.commands).toEqual([
+      { route: DISCARD, params: {}, body: { resource_key: 'water', amount: 200_001 } },
+    ])
+    expect(records()).toContainEqual(['discard', 'ok', null])
+  })
+
+  it('waits for its freighters before it throws goods away, unless the station is over capacity', async () => {
+    const away = {
+      inventory: { water: 300_000 },
+      storageShare: 0.9,
+      trips: [purchaseTrip('metals', 1)],
+    }
+    const waiting = setUp(away)
+    await act(waiting.context)
+    expect(waiting.game.commands).toEqual([])
+
+    const storage = { used_cm3: 11, capacity_cm3: 10, over_capacity: true }
+    const over = setUp({ ...away, status: { storage } })
+    await act(over.context)
+    expect(over.game.routes).toEqual([DISCARD])
   })
 
   it('starts the next level, and not a second one while it runs', async () => {

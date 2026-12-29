@@ -119,6 +119,11 @@ export function harnessApi(
           ),
           station,
         )
+      case 'POST /v1/station/inventory/discard':
+        return done(
+          world.discard(botId, at, String(body.resource_key), Number(body.amount)),
+          station,
+        )
       case 'POST /v1/trade/trips':
         return done(commitTrip(world, botId, at, body), () => {
           const trip = trips(world.station(botId)).at(-1)

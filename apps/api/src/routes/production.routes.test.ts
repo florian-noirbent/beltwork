@@ -9,7 +9,13 @@ import { and, eq } from 'drizzle-orm'
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
-import { asteroid, domainEvents, factoryJobs, stationInventory } from '../db/schema.js'
+import {
+  asteroid,
+  domainEvents,
+  factoryJobs,
+  stationBuildings,
+  stationInventory,
+} from '../db/schema.js'
 import { processDueDomainEventsOnce } from '../services/domain-events.service.js'
 import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
 import type { AppServices } from '../types/api.js'
@@ -137,6 +143,16 @@ async function startChain(
 ): Promise<{ pilot: Pilot & { refineryId: string }; assemblerId: string }> {
   const pilot = await refineryPilot(app)
   const assemblerId = await place(pilot, 'assembler', ASSEMBLER_SLOT)
+  // Level 5 has the room for a day of inputs.
+  await db
+    .update(stationBuildings)
+    .set({ level: 5 })
+    .where(
+      and(
+        eq(stationBuildings.stationId, pilot.stationId),
+        eq(stationBuildings.buildingType, 'storage'),
+      ),
+    )
   await setAmount(pilot, 'carbon_materials', 1_250)
   await setAmount(pilot, 'water', 1_000)
   await startProduction(app, pilot, pilot.refineryId, {

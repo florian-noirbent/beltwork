@@ -1,8 +1,10 @@
 import { allowedFactoryLevel, constructionCost, unmetPrerequisites } from '@beltwork/domain'
-import type { BotStrategy } from '@beltwork/game-config'
+import type { BotProfileConfig, BotStrategy } from '@beltwork/game-config'
 import { permille, unitsOf, type Units } from './units.js'
 import type { GameRules, StationLack } from './rules.js'
+import { reservedUnits } from './needs.js'
 import { buildingOf, inventoryOf, plannedLevels, type GameView } from './view.js'
+import { volumeCm3 } from './volume.js'
 
 interface WantedLevel {
   readonly building: string
@@ -70,6 +72,7 @@ function stationLacks(view: GameView, rules: GameRules): StationLack[] {
 export function nextBuildStep(
   view: GameView,
   rules: GameRules,
+  profile: BotProfileConfig,
   wanted: readonly WantedLevel[],
 ): BuildStep | null {
   const levels = plannedLevels(view)
@@ -77,7 +80,7 @@ export function nextBuildStep(
     if (unitsOf(levels, want.building) >= want.level) {
       continue
     }
-    const step = stepTowards(view, rules, levels, want.building, want.reason, new Set())
+    const step = stepTowards(view, rules, profile, levels, want.building, want.reason, new Set())
     if (step !== null) {
       return step
     }
@@ -88,6 +91,7 @@ export function nextBuildStep(
 function stepTowards(
   view: GameView,
   rules: GameRules,
+  profile: BotProfileConfig,
   levels: Units,
   building: string,
   reason: string,
@@ -115,19 +119,47 @@ function stepTowards(
       : stepTowards(
           view,
           rules,
+          profile,
           levels,
           first,
           `${reason}, required by ${building}`,
           new Set([...above, building]),
         )
   }
-  return {
+  const step: BuildStep = {
     building,
     level,
     buildingId: buildingOf(view, building)?.id ?? null,
     cost: new Map(Object.entries(constructionCost(definition, level))),
     reason,
   }
+  const { storage } = rules.remedies
+  if (storage === null || storage === building || hasRoomFor(view, rules, profile, step)) {
+    return step
+  }
+  const room = stepTowards(
+    view,
+    rules,
+    profile,
+    levels,
+    storage,
+    `${reason}, room for the cost of ${building}`,
+    new Set([...above, building]),
+  )
+  // Storage at its last level: the cost has to do with the room there is.
+  return room ?? step
+}
+
+/** The cost and the water reserve fit below the storage share at which the bot stops mining. */
+function hasRoomFor(
+  view: GameView,
+  rules: GameRules,
+  profile: BotProfileConfig,
+  step: BuildStep,
+): boolean {
+  const share =
+    volumeCm3(rules, reservedUnits(profile, step)) / view.station.status.storage.capacity_cm3
+  return !isStorageHigh(share, profile.storage_high_permille)
 }
 
 export function missingForStep(view: GameView, step: BuildStep): Units {

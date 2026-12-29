@@ -119,8 +119,8 @@
       "level_scaling": [
         {
           "stat": "inventory_capacity_m3",
-          "base": 60,
-          "per_level_add": 40
+          "base": 10,
+          "per_level_multiplier": 1.4
         }
       ],
       "icon_level_visuals": [

@@ -102,7 +102,7 @@ describe('station status', () => {
       expect(snapshot.status).toEqual({
         power: { generation_w: 120_000, demand_w: 28_920, factor_permille: 1000 },
         heat: { production_mhps: 4_460, dissipation_mhps: 7_500, factor_permille: 1000 },
-        storage: { used_cm3: useOf(snapshot), capacity_cm3: 60_000_000, over_capacity: false },
+        storage: { used_cm3: useOf(snapshot), capacity_cm3: 10_000_000, over_capacity: false },
         // The reactor and life support burn 0.002 and 0.001 water per second: 200 water last
         // ceil(200 000 000 / 3) ms.
         burned_resources: [
@@ -126,7 +126,7 @@ describe('station status', () => {
         effects: [],
         life_support_gate: { allowed_level: 2 },
       })
-      // The constraint stats of each next level: 120 kW * 1.1, 7.5 hps * 1.15, 60 m3 + 40 m3, and
+      // The constraint stats of each next level: 120 kW * 1.1, 7.5 hps * 1.15, 10 m3 * 1.4, and
       // a gate of 1 plus 1 per level.
       expect(
         ['fusion_reactor', 'radiators', 'storage', 'life_support'].map((type) => ({
@@ -147,7 +147,7 @@ describe('station status', () => {
         },
         {
           type: 'storage',
-          effects: [{ kind: 'storage_capacity_cm3', current: 60_000_000, next: 100_000_000 }],
+          effects: [{ kind: 'storage_capacity_cm3', current: 10_000_000, next: 14_000_000 }],
           gate: null,
         },
         {
@@ -197,17 +197,17 @@ describe('station status', () => {
   it.runIf(runDbTests)(
     'shows a station over capacity, whose job waits with storage_full',
     async () => {
-      // 80 000 metals of 800 cm3 take 64 m3, above the 60 m3 of storage at level 1.
-      const pilot = await startPilot({ metals: 80_000, water: 200 })
+      // 2 000 metals of 8 000 cm3 take 16 m3, above the 10 m3 of storage at level 1.
+      const pilot = await startPilot({ metals: 2_000, water: 200 })
 
       const snapshot = (await startMetalPlating(pilot)).json<StationSnapshotResponse>()
 
       expect(snapshot.status.storage).toEqual({
         used_cm3: useOf(snapshot),
-        capacity_cm3: 60_000_000,
+        capacity_cm3: 10_000_000,
         over_capacity: true,
       })
-      expect(snapshot.status.storage.used_cm3).toBeGreaterThan(64_000_000)
+      expect(snapshot.status.storage.used_cm3).toBeGreaterThan(16_000_000)
       // The blocked job draws nothing, so the station runs at full speed and no reason slows it.
       expect(snapshot.status.slowdown_reason).toBeNull()
       expect(buildingOf(snapshot, 'refinery').factory_job).toMatchObject({

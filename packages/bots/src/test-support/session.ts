@@ -167,6 +167,14 @@ export class FakeGame implements GameApi {
             entry.id === params.buildingId ? { ...entry, status: 'upgrading' } : entry,
           ),
         })
+      case 'POST /v1/station/inventory/discard':
+        return change({
+          inventory: station.inventory.map((item) =>
+            item.resource_key === body.resource_key
+              ? { ...item, amount: item.amount - Number(body.amount) }
+              : item,
+          ),
+        })
       case 'POST /v1/mining/operations':
         return change({
           active_mining_operations: [

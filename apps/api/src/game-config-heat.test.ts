@@ -57,7 +57,7 @@ function rigAway(index: number): MiningOperation {
 }
 
 /** A station that holds enough water and inputs for the cycles the start pass starts. */
-function station(buildings: readonly StationBuildingState[], water = 1_000, rigsAway = 0) {
+function station(buildings: readonly StationBuildingState[], water = 500, rigsAway = 0) {
   const state: StationState = {
     id: 'station-1',
     playerId: 'player-1',
@@ -151,7 +151,7 @@ describe('heat rules and the station factor on the repository config', () => {
   ])(
     'gives row %s of example 1 of ADR-0007',
     (_row, levels, rigsAway, demand, heat, dissipation, factor, durationMs) => {
-      const started = runStartPass(station(exampleStation(levels), 1_000, rigsAway), rules).state
+      const started = runStartPass(station(exampleStation(levels), 500, rigsAway), rules).state
       expect(stationEfficiency(started, rules)).toMatchObject({
         power: { generationW: 120_000, demandW: demand },
         heat: { productionMhps: heat, dissipationMhps: dissipation },
@@ -199,7 +199,7 @@ describe('heat rules and the station factor on the repository config', () => {
         building('refinery', 7, 10, pending('refine_coolant_cells')),
         building('assembler', 8, 10, pending('assemble_station_parts')),
       ],
-      1_000,
+      500,
       1,
     )
     const started = runStartPass(placed, rules).state

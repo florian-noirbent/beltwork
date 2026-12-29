@@ -184,12 +184,12 @@ describe.runIf(runDbTests)('stored net worth writers', () => {
   it('counts the station at a construction, an upgrade and their cancels', async () => {
     await clearTestDatabase()
     const world = startWorld()
-    // The storage of `joinTrader` is at level 5: enough of every resource its level 6 costs.
+    // Enough of every resource that level 6 of the storage costs.
     const funds: Record<string, number> = { ...TEST_UPGRADE_FUNDS }
     for (const [resourceId, units] of Object.entries(testConstruction('storage', 6).cost)) {
       funds[resourceId] = Math.max(funds[resourceId] ?? 0, units)
     }
-    const trader = await joinTrader(world.app, { inventory: funds })
+    const trader = await joinTrader(world.app, { storageLevel: 5, inventory: funds })
     const buildingAt = async (slotIndex: number): Promise<string> => {
       const id = (await readStation(world, trader))
         .json<StationSnapshotResponse>()

@@ -17,7 +17,7 @@ export interface TradeInput {
   readonly profile: BotProfileConfig
   readonly strategy: BotStrategy
   readonly step: BuildStep | null
-  /** From `demandFor`. */
+  /** From `balanceFor`. */
   readonly demand: Units
 }
 

@@ -13,10 +13,11 @@ import {
   viewWith,
   type ViewOptions,
 } from '../test-support/fixtures.js'
-import { demandFor } from './demand.js'
+import { balanceFor, type Need } from './demand.js'
 import { reservedUnits, stationNeeds } from './needs.js'
 import { jobFor } from './production.js'
 import { gameRules } from './rules.js'
+import type { GameView } from './view.js'
 
 const catalog = await loadGameCatalog()
 const rules = gameRules(catalog)
@@ -37,7 +38,10 @@ describe('gameRules', () => {
   })
 })
 
-describe('demandFor', () => {
+describe('balanceFor', () => {
+  const demandFor = (view: GameView, needs: readonly Need[]) =>
+    balanceFor(view, rules, needs).demand
+
   it('counts what is held and what is on its way', () => {
     const view = viewWith({
       inventory: { metals: 30 },
@@ -45,13 +49,13 @@ describe('demandFor', () => {
       rigTrips: [rigTrip('a', 40)],
       trips: [purchaseTrip('metals', 10), purchaseTrip('metals', 500, 'completed')],
     })
-    expect(demandFor(view, rules, [['metals', 100]])).toEqual(new Map([['metals', 40]]))
+    expect(demandFor(view, [['metals', 100]])).toEqual(new Map([['metals', 40]]))
   })
 
   it('adds the inputs of what the station can make, down to the raw resources', () => {
     const view = viewWith({ levels: FACTORIES, inventory: { polymer_parts: 100, wire_spools: 60 } })
     // 10 kits are 5 cycles: 20 plates, 30 spools and 50 parts. 20 plates are 4 cycles of 10 metals.
-    expect(demandFor(view, rules, [['rig_kits', 10]])).toEqual(
+    expect(demandFor(view, [['rig_kits', 10]])).toEqual(
       new Map([
         ['rig_kits', 10],
         ['metal_plates', 20],
@@ -61,17 +65,27 @@ describe('demandFor', () => {
   })
 
   it('asks for the component itself when the station cannot make it', () => {
-    expect(demandFor(viewWith(), rules, [['rig_kits', 10]])).toEqual(new Map([['rig_kits', 10]]))
+    expect(demandFor(viewWith(), [['rig_kits', 10]])).toEqual(new Map([['rig_kits', 10]]))
   })
 
   it('counts a unit once when two needs want it', () => {
     const view = viewWith({ inventory: { metals: 50 } })
     expect(
-      demandFor(view, rules, [
+      demandFor(view, [
         ['metals', 40],
         ['metals', 40],
       ]),
     ).toEqual(new Map([['metals', 30]]))
+  })
+
+  it('answers what no need takes as spare', () => {
+    const view = viewWith({ inventory: { metals: 50, water: 10 } })
+    expect(balanceFor(view, rules, [['metals', 40]]).spare).toEqual(
+      new Map([
+        ['metals', 10],
+        ['water', 10],
+      ]),
+    )
   })
 })
 

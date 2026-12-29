@@ -358,8 +358,10 @@ own (what to build or upgrade next), and the pass gives every level of each a re
   level 1 and 100 more per level, so 650 at level 6 and 1,050 at level 10. Before, a rig carried 600
   units at every level. The first trips are small and fast, and every level of the docks makes each
   rig carry more (see "Owner decisions of 2026-12-22").
-- **Mining docks, scanner, storage, life support.** Otherwise unchanged by the pass: one rig and one
-  more every two levels, a mining rate that grows by 1.09 per level, 6 kW per rig away, a scan range of 1,200 units plus 300 per level, 60 m3 plus 40 per level, and a factory gate of the
+- **Storage** (owner decision of 2026-12-29): 10 m3 at level 1, growing by 1.4 per level to 405 m3 at
+  level 12 (60 m3 plus 40 per level before, see "Owner decision of 2026-12-29: smaller storage").
+- **Mining docks, scanner, life support.** Otherwise unchanged by the pass: one rig and one
+  more every two levels, a mining rate that grows by 1.09 per level, 6 kW per rig away, a scan range of 1,200 units plus 300 per level, and a factory gate of the
   level of life support.
 - **Trade Dock.** One freighter of 500 units and one more every two levels, unchanged. The
   commission is 7.5 percent at level 1 and falls by half a point per level to 3 percent at level
@@ -407,7 +409,7 @@ materials have a use ("Review of the balancing pass", finding R1).
   player who sends a rig twice in each of three sessions a day mines one load every four hours,
   so the factories stood idle and their levels bought nothing. Now one load of the common asteroid
   keeps it working for 1.7 hours (`REFINERY_HOURS_PER_RIG_LOAD`, 1.8 hours for the 650 units of docks
-  at level 6), the two loads of a session for 3.4 hours, and storage at level 1 holds the inputs of about 18 hours. The factories still outrun one
+  at level 6), the two loads of a session for 3.4 hours, and storage at level 1 holds the inputs of about 3 hours. The factories still outrun one
   rig, on purpose: buying inputs at a hub is worth it for a station that has factory time to
   spare.
 - **Every cycle at the efficiency floor stays shorter than the condition hold.** The journal
@@ -1028,7 +1030,7 @@ support gate and the dry life support rule since `P4-05`.
 
 Storage works in whole cubic centimetres. The capacity is the stat that
 `station_constraints.storage_capacity_stat` names, summed over the buildings that scale it at their
-level and rounded down to whole cm3: storage holds 60 m3 at level 1 and 40 m3 more per level, and a
+level and rounded down to whole cm3: storage holds 10 m3 at level 1 and 40 percent more with each level, and a
 station without storage holds nothing. The use is the sum of `amount * base_volume_m3` over the
 inventory. While the use is above the capacity (exactly full is not over), no factory cycle starts
 (the job is blocked with `storage_full`) and no mining rig is launched, but everything that arrives
@@ -1098,7 +1100,8 @@ they try, and may move a target together with the values in the same pull reques
 
 | Target                                                                                                                                                                                                                    | Figure with these files                                                                                                                                                 | Scenario               |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Storage holds between 30 and 60 full loads of the most frequent asteroid by a rig of docks at its own level (`STORAGE_RIG_LOADS`).                                                                                        | About 43 loads at every level. At level 1: 60 m3 against 150 units of common chondrite of 9 250 cm3 on average (1.39 m3).                                               | `constraints.test.ts`  |
+| Storage holds between 5 and 25 full loads of the most frequent asteroid by a rig of docks at its own level (`STORAGE_RIG_LOADS`).                                                                                         | 6 to 9 loads up to level 6, 21 at level 10. At level 1: 10 m3 against 150 units of common chondrite of 9 250 cm3 on average (1.39 m3).                                  | `constraints.test.ts`  |
+| Storage one level below holds the cost of every level, storage's own included.                                                                                                                                            | The tightest is level 10 of the assembler: 109 m3 against 148 m3.                                                                                                       | `constraints.test.ts`  |
 | The station of the first session (the core, life support, radiators, a refinery and the Trade Dock at level 1) runs its refinery at full speed with a rig away, at level 1 or 2 and with any blueprint.                   | Heat of at most 7.19 hps (a refinery at level 2 filling coolant cells) against the 7.5 hps of the radiators at level 1. Power at most 62.2 kW against 120 kW.           | `constraints.test.ts`  |
 | A second factory (the assembler at level 1, with the refinery and life support at level 2 that it requires) slows the station by heat with a rig away, and radiators at level 3 restore full speed. Power is never short. | Station factor from 807 to 900 with every pair of blueprints at radiators level 1, up to 1000 at level 2 for some pairs, and 1000 for all at level 3.                   | `constraints.test.ts`  |
 | The reactor and life support burn at most 6 percent of the water that the first rig brings home per hour of mining (`MAX_BURN_SHARE_OF_RIG_WATER`).                                                                       | 10.8 water an hour (0.002 and 0.001 per second) against about 212: a load of 22 water every 6.2 minutes.                                                                | `constraints.test.ts`  |
@@ -1109,23 +1112,22 @@ they try, and may move a target together with the values in the same pull reques
 The values that serve these targets:
 
 - `resources.json` `base_volume_m3`: ten times the values before `P4-08` (from 7 000 cm3 for
-  conductors to 40 000 cm3 for station parts), so a unit is a crate of 7 to 40 litres. The storage
-  capacity is unchanged, and before the constraint pass storage at level 1 held more than a
-  hundred loads.
+  conductors to 40 000 cm3 for station parts), so a unit is a crate of 7 to 40 litres. Before the
+  constraint pass storage at level 1 held more than a hundred loads. The capacity fell on 2026-12-29.
 - `buildings.json` `consumes_per_sec`: water at 0.002 per second in the reactor and 0.001 in life
   support. The rates before the constraint pass (0.05 and 0.03) burned 288 water an hour, more
   than half of what a rig brings home. Those of the constraint pass (0.005 and 0.003) made a rig
   load last three hours, so a player who came back after a night found the station dry and its
   factories at the floor every morning, which the pillar of offline progress does not want. Now a
-  day costs 259 water, which a player can stock, and a week away costs 1,814, a third of storage
-  at level 1. Water stays an input that matters through the coolant blueprints, which take 8 to
+  day costs 259 water, which a player can stock, and a week away costs 1,814 (18 m3), which storage
+  holds from level 3. Water stays an input that matters through the coolant blueprints, which take 8 to
   14 water a cycle.
 - `buildings.json` radiators `heat_dissipation_hps`: 7.5 at level 1 (3.6 before the constraint
   pass), growing by 1.15 per level. With 3.6, one refinery was slowed to 72 percent with the rig
   home and 55 percent with it away (ADR-0007, example 1, rows a and b).
 - Unchanged and checked by the scenarios: the reactor's `power_generation_kw` at level 1 (120 kW)
   and `dry_power_kw` (80 kW, above the 79 393 W bound of the launch check), the
-  `efficiency_floor` (0.25), the storage capacity and the starting water (200).
+  `efficiency_floor` (0.25) and the starting water (200).
 
 The pre-built core of decision D14 still has no radiators: the first session builds them from the
 kit, before the refinery that requires them (see `new-station.json` above).
@@ -1398,7 +1400,7 @@ from raw resources to components.
 wire of 8 rig kits): eight loads of the common asteroid, one load of a conductor-veined one, or
 the proceeds of about one load of ore spent at the Tranquility Relay, so the player has three ways and
 no wall. No level costs more than storage can hold when it is due: the largest cost, level 10 of
-the assembler, takes 109 m3, which storage at level 3 holds. The one wall left is the station with
+the assembler, takes 109 m3, which storage at level 9 holds (level 3 before 2026-12-29). The one wall left is the station with
 no asteroid in range, which is question Q2. The starting grant of that time, 10,000 credits, bought 24 conductors
 and offered no decision, but the review left it: a new account is one click, so a larger grant
 would be a faucet that anyone can open again, and the first load of ore sells for several times as much.
@@ -1771,6 +1773,36 @@ more trips and deliver 8 to 9 percent fewer units, and the contract budgets stay
 | Mean reward of `rig_kits`, credits          | 7,114              | 7,594  | 8,756              | 9,734  |
 | Units delivered                             | 73,426             | 67,550 | 75,926             | 69,414 |
 | Money supply growth per player and week (M) | 4.77               | 4.69   | 4.54               | 4.40   |
+
+## Owner decision of 2026-12-29: smaller storage
+
+Storage at level 1 was never a constraint: its 60 m3 held 43 loads of the first rig. It now holds 10
+m3, 7 loads, and each level holds 1.4 times the level below (40 m3 more per level before):
+
+| Level  | 1   | 2   | 3    | 4    | 5    | 6    | 7    | 8   | 9   | 10  | 11  | 12  |
+| ------ | --- | --- | ---- | ---- | ---- | ---- | ---- | --- | --- | --- | --- | --- |
+| Before | 60  | 100 | 140  | 180  | 220  | 260  | 300  | 340 | 380 | 420 | 460 | 500 |
+| After  | 10  | 14  | 19.6 | 27.4 | 38.4 | 53.8 | 75.3 | 105 | 148 | 207 | 289 | 405 |
+
+The starting kit takes 2.9 m3 and the starter pack as much again. A steady growth was chosen over
+equal steps because the costs of the upgrades grow by about 1.6 per level: with 10 m3 more per level,
+storage at its last level (120 m3) barely holds level 10 of the assembler (109 m3).
+
+A station that holds more than its new capacity loses nothing. As with any station over capacity, no
+rig leaves and no factory cycle starts until the player uses, sells or discards enough.
+
+The bots of the live game filled the smaller storage with goods they could not use and stopped. They
+now raise storage before a level whose cost would fill it, and throw away what they neither need nor
+can sell. In runs of 12 weeks of the harness, before with the bots of then and after with those of now:
+
+| Figure                                                                               | Before        | After         |
+| ------------------------------------------------------------------------------------ | ------------- | ------------- |
+| Mean reward of `station_parts` and `rig_kits`, times the reference value, 10 players | 1.04 and 1.00 | 0.91 and 0.99 |
+| Growth of the money supply per daily active player and week                          | 4,690,861     | 4,524,004     |
+| Launches refused with `storage_full`                                                 | 0             | 1             |
+
+With 14 players the rewards are 1.32 and 1.14 times the reference value. The contract budgets are
+unchanged.
 
 ## Notes
 

@@ -30,11 +30,18 @@ export function outputOf(blueprint: FactoryBlueprint, resource: string): number 
   return blueprint.outputs.find((line) => line.resourceKey === resource)?.amount ?? 0
 }
 
-/**
- * The units that are neither held nor on their way and, through the blueprints the station can run,
- * the inputs that would make them, down to the raw resources. Every unit held is counted once.
- */
-export function demandFor(view: GameView, rules: GameRules, needs: readonly Need[]): Units {
+interface Balance {
+  /**
+   * The units that are neither held nor on their way and, through the blueprints the station can
+   * run, the inputs that would make them, down to the raw resources.
+   */
+  readonly demand: Units
+  /** The units held or on their way that no need takes. */
+  readonly spare: Units
+}
+
+/** Every unit held is counted once. */
+export function balanceFor(view: GameView, rules: GameRules, needs: readonly Need[]): Balance {
   const available = new Map(availableUnits(view))
   const demand = new Map<string, number>()
   const open = [...needs]
@@ -56,7 +63,7 @@ export function demandFor(view: GameView, rules: GameRules, needs: readonly Need
       open.push([input.resourceKey, cycles * input.amount])
     }
   }
-  return demand
+  return { demand, spare: available }
 }
 
 export function cycleMs(view: GameView, rules: GameRules, blueprint: FactoryBlueprint): number {

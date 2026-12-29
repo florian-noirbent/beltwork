@@ -1,7 +1,15 @@
 import type { GameConfig } from '@beltwork/game-config'
 import { loadGameCatalog } from '@beltwork/game-config/loader'
 import { describe, expect, it } from 'vitest'
-import { stationEfficiency, stationSlowdownReason, type StationState } from '../../src/index.js'
+import {
+  constructionCost,
+  evaluateStat,
+  stationEfficiency,
+  stationSlowdownReason,
+  storageUseCm3,
+  toQuantity,
+  type StationState,
+} from '../../src/index.js'
 import {
   blueprintsAtLevel,
   burnPerHour,
@@ -24,10 +32,10 @@ import { scenarioRules } from './first-hour.js'
  */
 
 /**
- * With docks at the storage's own level: about the 42 loads that one rig brings home in a week of
- * casual play.
+ * With docks at the storage's own level: about the loads that one rig brings home in a day of
+ * casual play, and up to a few days of them at the last levels, whose upgrades cost far more.
  */
-const STORAGE_RIG_LOADS = { min: 30, max: 60 }
+const STORAGE_RIG_LOADS = { min: 5, max: 25 }
 /**
  * The hourly burn of the reactor and life support against what one rig brings home in an hour of
  * continuous mining.
@@ -120,18 +128,15 @@ function withRadiatorBase(base: number): GameConfig {
 }
 
 describe('constraint scenarios: storage', () => {
-  it.each([1, 2, 5, 10])(
-    'holds about 43 full loads of docks at its own level, level %i',
-    (level) => {
-      const loads = storageRigLoads(config, scenarioRules(config), level, level)
+  it.each([1, 2, 5, 10])('holds a few full loads of docks at its own level, level %i', (level) => {
+    const loads = storageRigLoads(config, scenarioRules(config), level, level)
 
-      expect(loads).toBeGreaterThanOrEqual(STORAGE_RIG_LOADS.min)
-      expect(loads).toBeLessThanOrEqual(STORAGE_RIG_LOADS.max)
-    },
-  )
+    expect(loads).toBeGreaterThanOrEqual(STORAGE_RIG_LOADS.min)
+    expect(loads).toBeLessThanOrEqual(STORAGE_RIG_LOADS.max)
+  })
 
   it('misses the target with the unit volumes of before the constraint pass', () => {
-    // A tenth of each volume: storage at level 1 would hold more than four hundred loads.
+    // A tenth of each volume: storage at level 1 would hold about seventy loads.
     const changed = configCopy()
     for (const resource of changed.resources.resources) {
       resource.base_volume_m3 = Math.round(resource.base_volume_m3 * 100_000) / 1_000_000
@@ -140,6 +145,29 @@ describe('constraint scenarios: storage', () => {
     expect(storageRigLoads(changed, scenarioRules(changed), 1, 1)).toBeGreaterThan(
       STORAGE_RIG_LOADS.max,
     )
+  })
+
+  it('holds the cost of every level in storage one level below it, or at level 1', () => {
+    const { storage } = scenarioRules(config).station
+    const capacityStat = config.buildings.station_constraints.storage_capacity_stat
+    const capacity = config.buildings.buildings
+      .flatMap((building) => building.level_scaling)
+      .find((scaling) => scaling.stat === capacityStat)
+    if (capacity === undefined) {
+      throw new Error('no building scales the storage capacity')
+    }
+    for (const building of config.buildings.buildings) {
+      for (let level = 1; level <= building.max_level; level += 1) {
+        const cost = Object.entries(constructionCost(building, level))
+        const costCm3 = storageUseCm3(
+          new Map(cost.map(([resource, units]) => [resource, toQuantity(units)])),
+          storage,
+        )
+        expect(costCm3, `${building.id} level ${String(level)}`).toBeLessThan(
+          evaluateStat(capacity, Math.max(1, level - 1)) * 1_000_000,
+        )
+      }
+    }
   })
 })
 

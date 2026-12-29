@@ -156,7 +156,7 @@ over the run.
 
 One row per resource: the units at the start (the hub seeds), the starting kits of the stations,
 the units mined, the stations' own production and consumption (factories and the water burn), the
-construction costs, the units delivered to contracts, the units of the drift and the units at the
+construction costs, the units the bots threw away, the units delivered to contracts, the units of the drift and the units at the
 end. The end is the sum of the others. A hub trade does not appear: it only moves units between a
 station, a freighter and a hub.
 
