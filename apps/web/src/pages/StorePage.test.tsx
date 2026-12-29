@@ -1,9 +1,9 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '../test/axe'
 import { requestErrorResponse } from '../test/fixtures/apiResponses'
 import { renderInShop, stubShopApi } from '../test/fixtures/shopHarness'
-import { buildShopDeal, buildShopVip } from '../test/fixtures/shopResponses'
+import { buildDailyGift, buildShopDeal, buildShopVip } from '../test/fixtures/shopResponses'
 import { StorePage } from './StorePage'
 
 const PAID_UNTIL = '2027-01-28T12:00:00.000Z'
@@ -31,6 +31,94 @@ describe('StorePage', () => {
     expect(await screen.findByText(/^Ends in /)).toBeInTheDocument()
     expect(api.requests.filter((request) => request.endsWith('/show'))).toHaveLength(1)
     await expectNoAxeViolations(container)
+  })
+
+  it('opens the daily gift, also while nothing is sold', async () => {
+    stubShopApi({ enabled: false, vip: null, daily_gift: buildDailyGift({ is_first: false }) })
+    const { container } = renderPage()
+
+    const card = await screen.findByRole('region', { name: 'Daily gift' })
+    expect(card).toHaveTextContent('1,000 cr to 2,000 cr, or a raw material worth as much')
+    expect(screen.queryByRole('region', { name: 'Deals' })).not.toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: 'Open the gift' }))
+    expect(await within(card).findByText('14 Water Ice')).toBeInTheDocument()
+    expect(card).toHaveTextContent(/Next gift in/)
+    expect(within(card).queryByRole('button')).not.toBeInTheDocument()
+    await expectNoAxeViolations(container)
+  })
+
+  describe('at the reset of the daily gift', () => {
+    const HOUR_MS = 3_600_000
+
+    async function renderTakenGift() {
+      const api = stubShopApi({
+        daily_gift: buildDailyGift({
+          is_first: false,
+          resets_at: new Date(Date.now() + HOUR_MS).toISOString(),
+          received: { credits: 1_500, resources: [] },
+        }),
+      })
+      renderPage()
+      expect(await screen.findByText('1,500 cr')).toBeInTheDocument()
+      api.state.shop = { ...api.state.shop, daily_gift: buildDailyGift({ is_first: false }) }
+      return api
+    }
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    const openButton = () => screen.queryByRole('button', { name: 'Open the gift' })
+
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('has the next one without a reload', async () => {
+      await renderTakenGift()
+      await wait(HOUR_MS - 60_000)
+      expect(openButton()).not.toBeInTheDocument()
+      await wait(61_000)
+      expect(openButton()).toBeInTheDocument()
+    })
+
+    it('tries again when the store could not be loaded', async () => {
+      await renderTakenGift()
+      vi.mocked(window.fetch).mockImplementationOnce(async () =>
+        requestErrorResponse(500, { error: 'internal_error' }),
+      )
+      await wait(HOUR_MS + 1_000)
+      expect(screen.getByText('Your next gift is on its way.')).toBeInTheDocument()
+      await wait(10_000)
+      expect(openButton()).toBeInTheDocument()
+    })
+
+    it('looks for the next one when the player comes back to the page', async () => {
+      await renderTakenGift()
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      fireEvent(document, new Event('visibilitychange'))
+      await wait(5 * HOUR_MS)
+      expect(openButton()).not.toBeInTheDocument()
+
+      visibility.mockReturnValue('visible')
+      fireEvent(document, new Event('visibilitychange'))
+      await wait(10_000)
+      expect(openButton()).toBeInTheDocument()
+    })
+  })
+
+  it('keeps the daily gift when it could not be opened', async () => {
+    const api = stubShopApi({ daily_gift: buildDailyGift() })
+    renderPage()
+    const button = await screen.findByRole('button', { name: 'Open the gift' })
+    vi.mocked(window.fetch).mockImplementationOnce(async () =>
+      requestErrorResponse(500, { error: 'internal_error' }),
+    )
+    fireEvent.click(button)
+    expect(await screen.findByText(/could not be opened/)).toBeInTheDocument()
+
+    fireEvent.click(button)
+    expect(await screen.findByText('14 Water Ice')).toBeInTheDocument()
+    expect(api.requests).toContain('POST /v1/shop/gift/claim')
   })
 
   it('tells a buyer the conditions beside each button', async () => {

@@ -42,6 +42,7 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.constraint.over_capacity.v1': { label: 'Over capacity' },
   'station.constraint.supply.v1': { label: 'Supply' },
   'shop.purchase.received.v1': { label: 'Store purchase' },
+  'shop.gift.received.v1': { label: 'Daily gift' },
   'station.vip.started.v1': { label: 'VIP start' },
   'station.vip.ended.v1': { label: 'VIP end' },
   'station.relocated.v1': { label: 'Relocation' },

@@ -1,13 +1,13 @@
 import type { ShopCheckoutResponse, ShopDeal, ShopResponse } from '@beltwork/contracts'
 import type { DeepReadonly, ShopDeal as DealDefinition } from '@beltwork/game-config'
 import { and, eq, inArray } from 'drizzle-orm'
-import { journalEntryMatchOfGoal } from '../application/objectives/objective-progress.js'
 import type { Database, Tx } from '../db/client.js'
 import { purchases, shopOffers } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
-import { DrizzleObjectiveJournal } from '../infra/objective-journal.js'
 import type { AppServices } from '../types/api.js'
 import { needsAccount, openCheckout } from './checkout.service.js'
+import { readDailyGift } from './daily-gift.service.js'
+import { readReachedObjectiveIds } from './objectives.service.js'
 import { isShopOpen } from './payment-provider.js'
 import { readShopVip } from './vip.service.js'
 
@@ -24,6 +24,7 @@ export async function getShopForPlayer(
   return {
     enabled,
     account_required: await needsAccount(services, playerId),
+    daily_gift: await readDailyGift(services, playerId),
     deals: enabled ? await listAvailableDeals(services, playerId) : [],
     vip: await readShopVip(services, playerId),
   }
@@ -105,20 +106,12 @@ async function readUnlockedDealIds(
   playerId: string,
 ): Promise<ReadonlySet<string>> {
   const { deals } = services.catalog.config.shop
-  const goals = new Map(
-    services.catalog.config.objectives.objectives.map(({ id, goal }) => [id, goal]),
-  )
-  const unlockedAt = await new DrizzleObjectiveJournal(services.db).firstMatchedAt(
+  const reached = await readReachedObjectiveIds(
+    services,
     playerId,
-    deals.map((deal) => {
-      const goal = goals.get(deal.unlock_objective_id)
-      if (goal === undefined) {
-        throw new Error(`the deal ${deal.id} names an unknown objective`)
-      }
-      return journalEntryMatchOfGoal(goal)
-    }),
+    deals.map((deal) => deal.unlock_objective_id),
   )
-  return new Set(deals.filter((_deal, index) => unlockedAt[index] !== null).map(({ id }) => id))
+  return new Set(deals.filter((deal) => reached.has(deal.unlock_objective_id)).map(({ id }) => id))
 }
 
 async function readBoughtDealIds(

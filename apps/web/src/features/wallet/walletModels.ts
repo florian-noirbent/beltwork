@@ -51,6 +51,7 @@ export function toWalletEntriesPage(response: WalletEntriesResponse): WalletEntr
 const LEDGER_ENTRY_KIND_LABELS: Record<LedgerEntryKindValue, string> = {
   starting_grant: 'Starting grant',
   shop_grant: 'Store purchase',
+  daily_gift: 'Daily gift',
   hub_sale: 'Sale at a hub',
   contract_reward: 'Contract reward',
   hub_purchase: 'Purchase at a hub',

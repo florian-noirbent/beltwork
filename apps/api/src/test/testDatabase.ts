@@ -7,6 +7,7 @@ const testTables = [
   'vip_subscriptions',
   'purchases',
   'shop_offers',
+  'daily_gifts',
   'chat_messages',
   'chat_standings',
   'idempotency_keys',

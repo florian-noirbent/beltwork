@@ -69,7 +69,6 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
   })
 
   const catalog = await api.catalog()
-  const startingCredits = (await api.wallet()).balance_credits
   const station = await api.station()
   const slots = assignFreeSlots(station, [LIFE_SUPPORT, RADIATORS, REFINERY, TRADE_DOCK])
 
@@ -141,6 +140,12 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
       async () => isBuilt(await api.station(), REFINERY),
       MINUTES,
     )
+    // The refinery unlocks the daily gift, which the game introduces once.
+    await page.goto('/journal')
+    const gift = page.getByRole('dialog', { name: 'Daily gift unlocked' })
+    await gift.getByRole('button', { name: 'Open the gift' }).click()
+    await expect(gift.getByText('You received:')).toBeVisible()
+    await gift.getByRole('button', { name: 'Continue' }).click()
 
     await stationScreen.open()
     await stationScreen.build(slots[TRADE_DOCK], nameOf(catalog, TRADE_DOCK))
@@ -181,6 +186,7 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
   })
 
   await test.step('send a freighter to sell the plates at a hub', async () => {
+    const creditsBefore = (await api.wallet()).balance_credits
     const platesHeld = unitsHeld(await api.station(), plates.resource_id)
     // Not every hub buys every good.
     const hub = hubBuying(await api.hubs(), plates.resource_id, platesHeld)
@@ -197,7 +203,7 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
 
     await api.advanceClockUntil(
       'the freighter is at the hub and the proceeds are in the wallet',
-      async () => (await api.wallet()).balance_credits > startingCredits,
+      async () => (await api.wallet()).balance_credits > creditsBefore,
       HOUR,
     )
   })

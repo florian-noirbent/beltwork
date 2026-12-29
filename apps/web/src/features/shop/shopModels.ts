@@ -1,4 +1,4 @@
-import type { ShopDeal, ShopResponse, ShopVip } from '@beltwork/contracts'
+import type { DailyGift, ShopDeal, ShopResponse, ShopVip } from '@beltwork/contracts'
 
 /** What the player buys, as it was offered: a bought deal leaves the store. */
 export type ShopProduct = { kind: 'deal'; deal: ShopDeal } | { kind: 'vip'; vip: ShopVip }
@@ -18,9 +18,14 @@ export function isDelivered(product: ShopProduct, shop: ShopResponse): boolean {
     : !shop.deals.some((deal) => deal.id === product.deal.id)
 }
 
-/** A player who still has a subscription can reach it while the store is off. */
+/** While nothing is sold, a player still reaches their daily gift and their subscription. */
 export function isStoreShown(shop: ShopResponse | null): boolean {
-  return shop !== null && (shop.enabled || shop.vip !== null)
+  return shop !== null && (shop.enabled || shop.vip !== null || shop.daily_gift !== null)
+}
+
+/** Unlocked and not taken since the last reset. */
+export function isGiftReady(gift: DailyGift | null | undefined): boolean {
+  return gift != null && gift.received === null
 }
 
 export const STORE_PATH = '/store'
@@ -30,6 +35,8 @@ const STORE_IMAGE_ROOT = '/assets/store'
 export function dealImagePath(deal: ShopDeal): string {
   return `${STORE_IMAGE_ROOT}/${deal.id}.webp`
 }
+
+export const DAILY_GIFT_IMAGE_PATH = `${STORE_IMAGE_ROOT}/daily_gift.webp`
 
 export const VIP_IMAGE_PATH = `${STORE_IMAGE_ROOT}/vip.webp`
 

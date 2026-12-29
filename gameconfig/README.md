@@ -975,8 +975,8 @@ part of every chat prompt of the bot. A change applies to bots created later.
 
 ### `shop.json`: the store
 
-What the game sells for real money: `vip`, the monthly subscription, and `deals`, each bought once.
-The `id` of each is also the lookup key of its price in Stripe, whose amount and currency must be
+What the game sells for real money: `vip`, the monthly subscription, and `deals`, each bought once,
+and the free `daily_gift`. The `id` of each product is also the lookup key of its price in Stripe, whose amount and currency must be
 `price_cents` (taxes included) and `currency`.
 
 `vip` also has:
@@ -996,6 +996,19 @@ The `id` of each is also the lookup key of its price in Stripe, whose amount and
 A job or a trip keeps the speed it started with, whether VIP starts or ends meanwhile. Both
 multipliers are at least 1: VIP never slows a station down. Lowering a queue
 keeps what already waits.
+
+`daily_gift` is a free random gift that each player can take once between two resets, also while
+nothing is sold:
+
+- `unlock_objective_id`: the objective of `objectives.json` that makes the gifts available, for good.
+- `reset_hour_utc`: the hour of the day, UTC, at which a new gift is ready for everyone at once. An
+  untaken gift is lost, gifts do not add up.
+- `credits_chance_permille`: the chance that the gift is credits. The rest is shared equally by
+  `resource_keys`.
+- `min_value_credits` and `max_value_credits`: what the gift is worth, both ends included. A resource
+  counts at its `base_value_credits`, in whole units, and every amount in the range is equally
+  likely: 1,000 to 2,000 credits are 10 to 20 water or 3 to 5 conductors. A test refuses a resource
+  of which no whole number of units fits.
 
 ### `game_assets.json` and `page-assets.json`: standalone generated images
 

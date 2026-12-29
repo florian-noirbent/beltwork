@@ -1,6 +1,7 @@
 import type { ShopDeal } from '@beltwork/contracts'
 import { type ReactNode, useEffect, useId } from 'react'
 import { EmptyState, ErrorState, LoadingState } from '../components/feedback/StateMessages'
+import { DailyGiftOffer } from '../components/shop/DailyGiftOffer'
 import { DealOffer } from '../components/shop/DealOffer'
 import { VipOffer } from '../components/shop/VipOffer'
 import { stationCardClassName, stationTitleClassName } from '../components/styles'
@@ -40,12 +41,17 @@ export function StorePage() {
         <EmptyState>The store is closed.</EmptyState>
       ) : (
         <div className="grid gap-4 sm:grid-cols-[repeat(auto-fill,20rem)]">
+          {shop.daily_gift === null ? null : (
+            <ProductCard name="Daily gift">
+              <DailyGiftOffer gift={shop.daily_gift} />
+            </ProductCard>
+          )}
           {shop.vip === null ? null : (
             <ProductCard name={shop.vip.name}>
               <VipOffer vip={shop.vip} />
             </ProductCard>
           )}
-          {shop.deals.length === 0 ? (
+          {!shop.enabled ? null : shop.deals.length === 0 ? (
             <ProductCard name="Deals">
               <EmptyState>
                 No deal right now, commander. Keep growing your station: new deals show up here.

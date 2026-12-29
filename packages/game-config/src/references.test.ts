@@ -1665,6 +1665,21 @@ describe('bot-strategies-exist', () => {
 })
 
 describe(shopReferencesExist.name, () => {
+  it('reports a daily gift with an unknown objective, and a resource that is unknown or worth too much', () => {
+    const issues = issuesAfter(shopReferencesExist, (config) => {
+      setAt(config, ['shop', 'daily_gift', 'unlock_objective_id'], 'win')
+      setAt(config, ['shop', 'daily_gift', 'resource_keys'], ['water', 'gold', 'rig_kits'])
+    })
+    expect(issues).toHaveLength(3)
+    expect(issues[0]).toMatch(
+      /^shop\.json at daily_gift\.unlock_objective_id: unknown objective "win"/,
+    )
+    expect(issues[1]).toMatch(
+      /^shop\.json at daily_gift\.resource_keys\[1\]: unknown resource "gold"/,
+    )
+    expect(issues[2]).toContain('no whole number of units of "rig_kits" is worth 1000 to 2000')
+  })
+
   it('reports an unknown objective and an unknown resource of a deal', () => {
     const issues = issuesAfter(shopReferencesExist, (config) => {
       setAt(config, ['shop', 'deals', 0, 'unlock_objective_id'], 'win')

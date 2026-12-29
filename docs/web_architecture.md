@@ -833,11 +833,12 @@ The world chat (`docs/route.md`, section 1.16), which `components/chat/WorldChat
 
 The store (`docs/route.md`), which the store page, the popups of the shell and the Store button show.
 
-- `api.ts`: `fetchShop`, `markDealShown`, `openCheckout` and `cancelVipRenewal`.
+- `api.ts`: `fetchShop`, `claimDailyGift`, `markDealShown`, `openCheckout` and `cancelVipRenewal`.
 - `ShopProvider.tsx` and `useShop.ts`: the store of the shell. It loads after the first station
   snapshot, because the settle of that snapshot writes the journal entry that unlocks a deal. It
   loads again when the player saves their account and at each journal banner of a finished
-  construction or of a purchase received; it has no poll of its own.
+  construction or of a purchase received; it has no poll of its own. Once the daily gift is
+  taken, a timer loads it again at the reset, or when the player comes back to the page after it.
 - `usePurchase.ts`: the purchase in progress. A guest is asked to save their account instead. Once
   Stripe says the payment is done, it reads the store, the wallet and the station every 2 s until
   the purchase shows, for two minutes at most. After that the journal entry of the purchase tells.
@@ -1252,7 +1253,8 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
 
 ## 9.9 `StorePage`
 
-`/store` shows the VIP offer (`VipOffer`: price, benefits, state, renewal or end date, Subscribe, and
+`/store` shows the daily gift (`DailyGiftOffer`: open it, then what was in it and the time to the next
+one), also while nothing is sold. It shows the VIP offer (`VipOffer`: price, benefits, state, renewal or end date, Subscribe, and
 Cancel renewal with a confirmation) and one card per deal (`DealOffer`), or a message when there is
 none. A deal seen there for the first time is marked shown, like in the popup, which starts its time
 limit. Both are narrow vertical cards: a small image, what it gives as a list (`perks` of
@@ -1281,12 +1283,17 @@ one popup shows at a time, the "While you were away" dialog included.
 
 - `SaveAccountPopup` asks a guest to save their account, with the form in the popup, when their first
   metal plates job runs, and each time they try to buy. The browser remembers per player that it was
-  closed (`features/auth/saveAccountReminder.ts`). The first case does not depend on the store.
+  closed (`features/auth/playerFlag.ts`). The first case does not depend on the store.
+- `DailyGiftPopup` introduces the daily gift when the first refinery unlocks it, and opens the first one
+  in place. The browser remembers per player that it was closed.
 - `DealPopup` shows each new deal once, when the page is visible, and marks it shown.
 - `PaymentPopup` holds Stripe's embedded payment form (`StripeCheckout`), so the player never leaves
   the game, then the thank-you message until the purchase has arrived. Above the form,
   `DeliveryConsent` asks for the delivery right away with a box to tick (ADR-0016, section 8). Until
   the API has recorded it, the form shows dimmed and `inert`.
+
+The Store buttons (`StoreLink` in the menu, and the one of the phone header) glow while a daily gift
+waits (`bw-gift-glow` in `index.css`). The glow pulses, and stays still with reduced motion.
 
 Each button that opens a payment has `SaleConditions` beside it: when it is not refunded, and the terms
 of sale.

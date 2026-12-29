@@ -57,6 +57,7 @@ describe.runIf(runDbTests)('the store', () => {
     expect(await get<ShopResponse>(buyer, '/v1/shop')).toEqual({
       enabled: false,
       account_required: false,
+      daily_gift: null,
       deals: [],
       vip: null,
     })

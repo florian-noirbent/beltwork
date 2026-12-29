@@ -191,7 +191,10 @@ documents that match the code matter as much as features.
   finished, and a monthly VIP subscription: waiting builds and mining trips, faster constructions and
   flights ([ADR-0016](docs/adr/0016-store-and-vip.md), `gameconfig/shop.json`). The payment form is
   Stripe's, inside the page: a player never leaves the game to pay. Only the signed webhook gives
-  what was bought, under the station lock. `SHOP_ENABLED` is off by default.
+  what was bought, under the station lock. `SHOP_ENABLED` is off by default. Whether it is on or off,
+  the store also gives every player who has built a refinery one free random gift a day, credits or a
+  raw material. It resets at the same hour for everyone, a popup introduces it, and the Store button
+  glows while a gift waits.
 
 - **Accounts and site.** A player can reset a forgotten password by email and delete their account,
   which ends a subscription and deletes the station. `GET /v1/site` tells who publishes the game, and
