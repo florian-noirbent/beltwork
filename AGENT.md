@@ -211,6 +211,9 @@ documents that match the code matter as much as features.
   it in a route or show it to a player. Players get no notice that bots exist. A bot speaks as the
   character that the model wrote for it, and never claims to be a human or denies being a bot.
 
+The map draws every player's rigs and freighters (`GET /v1/map/ships`), those of the others smaller and
+dimmer, and never tells which belong to a bot.
+
 The map draws the week's cycler on its path from side to side, moved in the browser with
 `cyclerPosition` of the domain and no request, and the freighters of delivery trips on their way to
 the meeting point and back. `GET /v1/map` creates the current week on its first read, like the

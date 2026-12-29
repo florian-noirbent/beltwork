@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
 import { requireSession } from '../http/session.js'
 import { getMapSnapshot, scanAsteroidForPlayer } from '../services/map.service.js'
+import { listShipsOfOtherPlayers } from '../services/map-ships.service.js'
 import { getStationProfile } from '../services/station-profile.service.js'
 import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 
@@ -21,6 +22,15 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
     })
   }
 
+  const handleMapShips: ContractRouteHandler<
+    typeof routes.getMapShips,
+    ResolvedAuthSession
+  > = async (_request, _reply, { auth }) =>
+    listShipsOfOtherPlayers(services, {
+      playerId: auth.playerId,
+      at: services.clock.now().getTime(),
+    })
+
   const handleScanAsteroid: ContractRouteHandler<
     typeof routes.scanAsteroid,
     ResolvedAuthSession
@@ -35,6 +45,7 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
 
   const session = requireSession(services)
   registerContractRoute(app, routes.getMap, handleMap, session)
+  registerContractRoute(app, routes.getMapShips, handleMapShips, session)
   registerContractRoute(app, routes.getStationProfile, handleStationProfile, session)
   registerContractRoute(app, routes.scanAsteroid, handleScanAsteroid, session)
 }

@@ -202,6 +202,8 @@ renderers and right-side panel:
   its speed.
 - The canvas draws each active mining operation as an overlay between the station and its
   asteroid, positioned for the current time.
+- The canvas draws the other players' rigs and freighters too (`GET /v1/map/ships`, read again every 20
+  seconds while the map is open), smaller and dimmer than the player's own and with no route line.
 - The hub panel shows the hub's operator, its commodities with bid and ask estimates, its
   distance and the round trip of a freighter, from `GET /v1/hubs`, and links to the trip builder
   of the hub (`/market?hub=<id>`); without a built Trade Dock it says that a trip needs one. The
@@ -291,6 +293,7 @@ Journal:
 Map:
 
 - `GET /v1/map`
+- `GET /v1/map/ships`
 - `GET /v1/stations/:id/profile`
 - `POST /v1/asteroids/:id/scan`
 
@@ -702,6 +705,9 @@ Read model (`services/map.service.ts`):
   a map read of a week that has its row costs six statements (three queries, and the `begin`, the
   read and the `commit` of the cycler's transaction), whatever the number of rows. The map does not
   settle the station, so the scan area uses the scanner level of the last settle.
+- `listShipsOfOtherPlayers` (`services/map-ships.service.ts`) is behind `GET /v1/map/ships`: one query
+  for the rigs and one for the freighters of the other players, whatever their number
+  (`docs/route.md` section 1.4).
 - `getStationProfile` (`services/station-profile.service.ts`) is behind
   `GET /v1/stations/:id/profile`: one query (`readStationOwner` of `infra/station-owners.ts`) for
   the owner of a station that the map shows, their rank (`netWorthRank` of
