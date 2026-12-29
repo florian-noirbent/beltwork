@@ -1,17 +1,16 @@
-import {
-  COMMANDER_PORTRAIT_COUNT,
-  PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
-} from '@beltwork/contracts'
+import { COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
 import { type SubmitEvent, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { apiErrorCodeOf } from '../api/errors'
-import { requestErrorMessage } from '../api/requestErrorMessage'
+import { ChangePassword } from '../components/account/ChangePassword'
 import { DeleteAccount } from '../components/account/DeleteAccount'
+import { FormMessage } from '../components/account/FormMessage'
+import { LinkGoogle } from '../components/account/LinkGoogle'
+import { PasswordField } from '../components/account/PasswordField'
+import { SaveAccountForm } from '../components/account/SaveAccountForm'
+import { useAccountRequest } from '../components/account/useAccountRequest'
 import { CommanderPortrait } from '../components/station/CommanderPortrait'
 import { UiIcon } from '../components/icons/UiIcon'
 import { SiteLinks } from '../components/site/SiteLinks'
-import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
 import { useAuthSession } from '../features/auth/useAuthSession'
 import {
   stationButtonClassName,
@@ -25,63 +24,45 @@ import {
 /** The portraits a player can pick, from 1 to `COMMANDER_PORTRAIT_COUNT`. */
 const PORTRAITS = Array.from({ length: COMMANDER_PORTRAIT_COUNT }, (_, index) => index + 1)
 
-type SettingsMessage = { isError: boolean; text: string }
-
-function settingsErrorText(error: unknown): string {
-  switch (apiErrorCodeOf(error)) {
-    case 'invalid_credentials':
-      return 'Your current password is not right.'
-    case 'email_already_used':
-      return 'Another account uses this email.'
-    default:
-      return requestErrorMessage(error, 'Your settings could not be saved. Please try again.')
-  }
-}
+type SettingsDraft = { displayName?: string; email?: string; portrait?: number }
 
 export function AccountPage() {
   const navigate = useNavigate()
-  const {
-    disconnect,
-    linkCurrentAccountWithGoogle,
-    profile,
-    saveSettings,
-    setSettingsDisplayName,
-    setSettingsEmail,
-    setSettingsCurrentPassword,
-    setSettingsPassword,
-    setSettingsPortrait,
-    settingsForm,
-  } = useAuthSession()
-  const [settingsMessage, setSettingsMessage] = useState<SettingsMessage | null>(null)
-  const [googleMessage, setGoogleMessage] = useState<string | null>(null)
+  const { disconnect, profile, updateAccount } = useAuthSession()
+  const { run, isSaving, error } = useAccountRequest()
+  /** What the player changed and did not save yet. */
+  const [draft, setDraft] = useState<SettingsDraft>({})
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [isSaved, setIsSaved] = useState(false)
+  const [accountText, setAccountText] = useState<string | null>(null)
 
-  const showsCurrentPassword = profile.hasPassword && settingsForm.password !== ''
+  const { displayName, email, portrait: chosenPortrait } = { ...profile, ...draft }
+  const isNewEmail = email.trim() !== profile.email
 
-  const handleSave = async (event: SubmitEvent<HTMLFormElement>) => {
-    try {
-      await saveSettings(event)
-      setSettingsMessage({ isError: false, text: 'Your settings are saved.' })
-    } catch (error) {
-      setSettingsMessage({ isError: true, text: settingsErrorText(error) })
-    }
+  const edit = (change: SettingsDraft) => {
+    setIsSaved(false)
+    setDraft((current) => ({ ...current, ...change }))
   }
 
-  const handleGoogleLink = useCallback(
-    async (idToken: string) => {
-      try {
-        await linkCurrentAccountWithGoogle(idToken)
-        setGoogleMessage('Google account linked successfully.')
-      } catch (error) {
-        if (apiErrorCodeOf(error) === 'google_identity_in_use') {
-          setGoogleMessage('This Google account is already linked to another profile.')
-          return
-        }
-
-        setGoogleMessage('Failed to link Google account. Please try again.')
-      }
-    },
-    [linkCurrentAccountWithGoogle],
-  )
+  const handleSave = async (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setIsSaved(false)
+    const hasSaved = await run(() =>
+      updateAccount({
+        display_name: displayName.trim() || profile.displayName,
+        portrait: chosenPortrait,
+        // The API takes a new email only with a password: the player keeps the one they have.
+        ...(isNewEmail
+          ? { email: email.trim(), password: currentPassword, current_password: currentPassword }
+          : {}),
+      }),
+    )
+    if (hasSaved) {
+      setDraft({})
+      setCurrentPassword('')
+      setIsSaved(true)
+    }
+  }
 
   const handleDisconnect = useCallback(async () => {
     if (await disconnect()) {
@@ -89,25 +70,31 @@ export function AccountPage() {
     }
   }, [disconnect, navigate])
 
-  const handleGoogleLinkError = useCallback((message: string) => {
-    if (message === 'missing_google_client_id') {
-      return
-    }
-
-    setGoogleMessage('Failed to initialize Google sign-in.')
-  }, [])
-
   return (
     <div className="grid min-h-0 content-start gap-4 overflow-y-auto pb-4">
+      {profile.authType === 'guest' ? (
+        <section aria-label="Save your account" className={stationSectionWrapperClassName}>
+          <h2 className={stationSectionTitleClassName}>Save your account</h2>
+          <p>
+            You play as a guest, and only this browser knows your station. With an account you keep
+            all your progress on any device.
+          </p>
+          <SaveAccountForm
+            onSaved={() =>
+              setAccountText('Your account is saved. You can now sign in on any device.')
+            }
+          />
+        </section>
+      ) : null}
       <section aria-label="Account settings page" className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>Account settings</h2>
-        <p>Set your commander portrait, display name, email and password.</p>
+        <FormMessage message={accountText === null ? null : { kind: 'saved', text: accountText }} />
         <form onSubmit={(event) => void handleSave(event)} className="grid gap-2">
           <fieldset className="m-0 grid gap-2 border-0 p-0">
             <legend className={`${stationLabelClassName} mb-2`}>Commander portrait</legend>
             <div className="flex items-center gap-4">
               <CommanderPortrait
-                portrait={settingsForm.portrait}
+                portrait={chosenPortrait}
                 className="size-24 shrink-0 rounded-2xl ring-1 ring-sky-300/30"
               />
               <div className="grid w-fit grid-cols-8 gap-1.5 max-[740px]:grid-cols-4">
@@ -120,8 +107,8 @@ export function AccountPage() {
                       type="radio"
                       name="settings-portrait"
                       value={portrait}
-                      checked={settingsForm.portrait === portrait}
-                      onChange={() => setSettingsPortrait(portrait)}
+                      checked={chosenPortrait === portrait}
+                      onChange={() => edit({ portrait })}
                       className="peer sr-only"
                     />
                     <span className="sr-only">Portrait {portrait}</span>
@@ -141,98 +128,70 @@ export function AccountPage() {
           <input
             id="settings-display-name"
             type="text"
-            value={settingsForm.displayName}
-            onChange={(event) => setSettingsDisplayName(event.target.value)}
+            required
+            maxLength={100}
+            value={displayName}
+            onChange={(event) => edit({ displayName: event.target.value })}
             className={stationFieldClassName}
           />
 
-          <label htmlFor="settings-email" className={stationLabelClassName}>
-            Email
-          </label>
-          <input
-            id="settings-email"
-            type="email"
-            value={settingsForm.email}
-            onChange={(event) => setSettingsEmail(event.target.value)}
-            className={stationFieldClassName}
-          />
-
-          <label htmlFor="settings-password" className={stationLabelClassName}>
-            Password
-          </label>
-          <input
-            id="settings-password"
-            type="password"
-            autoComplete="new-password"
-            minLength={PASSWORD_MIN_LENGTH}
-            maxLength={PASSWORD_MAX_LENGTH}
-            aria-describedby="settings-password-rule"
-            value={settingsForm.password}
-            onChange={(event) => setSettingsPassword(event.target.value)}
-            className={stationFieldClassName}
-          />
-          <p id="settings-password-rule" className="text-sm text-slate-300">
-            {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters. A new email needs a password
-            too.
-          </p>
-
-          {showsCurrentPassword ? (
+          {profile.hasPassword ? (
             <>
-              <label htmlFor="settings-current-password" className={stationLabelClassName}>
-                Current password
+              <label htmlFor="settings-email" className={stationLabelClassName}>
+                Email
               </label>
               <input
-                id="settings-current-password"
-                type="password"
-                autoComplete="current-password"
+                id="settings-email"
+                type="email"
+                autoComplete="email"
                 required
-                value={settingsForm.currentPassword}
-                onChange={(event) => setSettingsCurrentPassword(event.target.value)}
+                value={email}
+                onChange={(event) => edit({ email: event.target.value })}
                 className={stationFieldClassName}
               />
+              {isNewEmail ? (
+                <PasswordField
+                  label="Current password"
+                  autoComplete="current-password"
+                  hint="Needed to change your email."
+                  value={currentPassword}
+                  onChange={setCurrentPassword}
+                />
+              ) : null}
             </>
           ) : null}
 
-          <button type="submit" className={stationButtonClassName}>
-            Save settings
+          <button type="submit" disabled={isSaving} className={stationButtonClassName}>
+            {isSaving ? 'Saving...' : 'Save settings'}
           </button>
-          {settingsMessage === null ? null : (
-            <p
-              role={settingsMessage.isError ? 'alert' : 'status'}
-              className={`m-0 text-sm ${settingsMessage.isError ? 'text-rose-200' : 'text-emerald-200'}`}
-            >
-              {settingsMessage.text}
-            </p>
-          )}
+          {error !== null ? (
+            <FormMessage message={{ kind: 'failed', text: error }} />
+          ) : isSaved ? (
+            <FormMessage message={{ kind: 'saved', text: 'Your settings are saved.' }} />
+          ) : null}
         </form>
-
-        <div className="mt-4 grid gap-2">
+      </section>
+      {profile.authType === 'guest' ? null : (
+        <section aria-label="Sign-in" className={stationSectionWrapperClassName}>
+          <h2 className={stationSectionTitleClassName}>Sign-in</h2>
+          <ChangePassword />
           {profile.googleLinked ? (
             <p className={stationLabelClassName}>
               Google Sign-In linked to: "{profile.googleLinkedEmail}"
             </p>
           ) : (
-            <>
-              <p className={stationLabelClassName}>Google Sign-In (not linked)</p>
-              <GoogleSignInButton
-                mode="link"
-                onSuccess={handleGoogleLink}
-                onError={handleGoogleLinkError}
-              />
-            </>
+            <LinkGoogle
+              heading={<p className={stationLabelClassName}>Google Sign-In (not linked)</p>}
+              onLinked={() => setAccountText('Your Google account is linked.')}
+            />
           )}
-          {googleMessage ? (
-            <p role="status" className="text-sm text-slate-300">
-              {googleMessage}
-            </p>
-          ) : null}
-        </div>
-      </section>
+        </section>
+      )}
       <section aria-label="Session" className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>Session</h2>
         <p>
           {profile.authType === 'guest'
-            ? 'Disconnecting a guest session deletes its progress. Save an email and a password first to keep it.'
+            ? 'Disconnecting a guest session deletes its progress. Save your account first to keep it.'
             : 'Sign out of Beltwork on this device.'}
         </p>
         <button
