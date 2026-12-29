@@ -1,7 +1,8 @@
-import { COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
+import { apiRoutes, COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { ApiRequestError } from '../api/errors'
 import { PopupQueueProvider } from '../components/popup/PopupQueueProvider'
 import {
   AuthSessionContext,
@@ -42,6 +43,26 @@ describe('AccountPage', () => {
     expect(group.querySelectorAll('input[type="radio"]')).toHaveLength(COMMANDER_PORTRAIT_COUNT)
     fireEvent.click(screen.getByRole('radio', { name: 'Portrait 7' }))
     expect(session.setSettingsPortrait).toHaveBeenCalledWith(7)
+  })
+
+  it('asks for the current password before a new one, and explains a refusal', async () => {
+    const session = buildAuthSession({ authType: 'google' })
+    renderPage({
+      ...session,
+      settingsForm: { ...session.settingsForm, password: 'a new password' },
+      saveSettings: (event) => {
+        event.preventDefault()
+        return Promise.reject(
+          new ApiRequestError(apiRoutes.auth.accountSettings, 401, 'invalid_credentials'),
+        )
+      },
+    })
+    expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter your current password')
+    expect(screen.getByLabelText('Current password')).toBeRequired()
   })
 
   it('disconnects from the account page', async () => {

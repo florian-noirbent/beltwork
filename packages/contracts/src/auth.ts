@@ -5,7 +5,6 @@ import {
   invalidPayloadErrorSchema,
   rateLimitedErrorSchema,
   type ApiErrorCode,
-  unauthorizedErrorSchema,
   UNAUTHORIZED_ERROR_CODE,
 } from './errors.js'
 import type { RouteContract } from './route.js'
@@ -83,6 +82,8 @@ export const accountSettingsRequestSchema = z.object({
   display_name: z.string().trim().min(1).max(100).optional(),
   email: z.string().trim().email().optional(),
   password: newPasswordSchema.optional(),
+  /** Required with an email and a password when the player has a password. */
+  current_password: z.string().min(1).optional(),
   portrait: commanderPortraitSchema.optional(),
 })
 
@@ -197,7 +198,7 @@ export const authRoutes = {
     responses: {
       200: authenticatedSessionResponseSchema,
       400: invalidPayloadErrorSchema,
-      401: unauthorizedErrorSchema,
+      401: apiErrorSchema([UNAUTHORIZED_ERROR_CODE, 'invalid_credentials']),
       404: playerNotFoundErrorSchema,
       409: apiErrorSchema(['email_already_used']),
       429: rateLimitedErrorSchema,

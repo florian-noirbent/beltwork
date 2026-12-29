@@ -38,17 +38,24 @@ function toProfile(authProfile: AuthProfile): Profile {
   }
 }
 
-/** The settings form of a profile: its name, email and portrait, with an empty password. */
+/** The settings form of a profile: its name, email and portrait, with empty passwords. */
 function settingsFormOf(profile: Profile): SettingsForm {
   return {
     displayName: profile.displayName,
     email: profile.email,
     password: '',
+    currentPassword: '',
     portrait: profile.portrait,
   }
 }
 
-const emptySettingsForm: SettingsForm = { displayName: '', email: '', password: '', portrait: 1 }
+const emptySettingsForm: SettingsForm = {
+  displayName: '',
+  email: '',
+  password: '',
+  currentPassword: '',
+  portrait: 1,
+}
 
 export function useSessionProfileState() {
   const [hasSession, setHasSession] = useState(false)
@@ -147,6 +154,9 @@ export function useSessionProfileState() {
         ? {
             email: normalizedEmail,
             password: normalizedPassword,
+            ...(settingsForm.currentPassword.length > 0
+              ? { current_password: settingsForm.currentPassword }
+              : {}),
           }
         : {}),
     })

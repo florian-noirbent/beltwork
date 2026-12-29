@@ -30,7 +30,7 @@ async function startPlayer() {
     email,
     clock,
     verifyGoogleIdToken: () =>
-      Promise.resolve({ sub: 'google-1', email: EMAIL, name: 'Pilot', emailVerified: true }),
+      Promise.resolve({ sub: 'google-1', email: EMAIL, emailVerified: true }),
   })
   const logger = createTestLogger()
   services.logger = logger
@@ -42,7 +42,11 @@ async function startPlayer() {
       headers: cookie === undefined ? {} : { cookie },
     })
   const saveCredentials = async (cookie: string, password: string) => {
-    const saved = await post('/v1/settings/account', { email: EMAIL, password }, cookie)
+    const saved = await post(
+      '/v1/settings/account',
+      { email: EMAIL, password, current_password: OLD_PASSWORD },
+      cookie,
+    )
     expect(saved.statusCode, saved.body).toBe(200)
     return getSessionCookiePair(saved.headers['set-cookie'])
   }

@@ -29,7 +29,7 @@ export type GuestCleanupScheduleReport = {
 
 /**
  * A player that nobody can ever sign in as again: a guest without credentials, with no live session
- * (a session is never extended), created at least `ABANDONED_GUEST_MIN_AGE_MS` before `at`.
+ * (an expired one is never extended), created at least `ABANDONED_GUEST_MIN_AGE_MS` before `at`.
  */
 function abandonedGuestCondition(at: Date): SQL {
   const condition = and(

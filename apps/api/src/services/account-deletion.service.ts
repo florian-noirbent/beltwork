@@ -1,10 +1,10 @@
 import { and, eq, gt, inArray, isNotNull } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { lockOpenPurchases, lockPlayerRowForDeletion } from '../db/row-locks.js'
-import { chatMessages, players, purchases, vipSubscriptions } from '../db/schema.js'
+import { chatMessages, purchases, vipSubscriptions } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import type { AppServices } from '../types/api.js'
-import { verifySignInPassword } from '../utils/passwords.js'
+import { assertCurrentPassword } from './auth.service.js'
 import { closeCheckout } from './checkout.service.js'
 import { askProvider } from './payment-provider.js'
 import { deletePlayerUnderStationLock } from './session.service.js'
@@ -25,7 +25,7 @@ export async function deleteAccount(
   playerId: string,
   password: string | undefined,
 ): Promise<void> {
-  await assertPassword(services, playerId, password)
+  await assertCurrentPassword(services, playerId, password)
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     await endPayments(services, playerId)
@@ -47,23 +47,6 @@ export async function deleteAccount(
 
 /** Rolls the deletion back. */
 class PaymentStillOpenError extends Error {}
-
-async function assertPassword(
-  services: Pick<AppServices, 'db'>,
-  playerId: string,
-  password: string | undefined,
-): Promise<void> {
-  const [player] = await services.db
-    .select({ passwordHash: players.passwordHash })
-    .from(players)
-    .where(eq(players.id, playerId))
-  if (player === undefined || player.passwordHash === null) {
-    return
-  }
-  if (password === undefined || !(await verifySignInPassword(password, player.passwordHash))) {
-    throw new ApiError('invalid_credentials')
-  }
-}
 
 async function endPayments(services: AppServices, playerId: string): Promise<void> {
   // The checkouts first: closing one may tell that it was paid, and opened a subscription.

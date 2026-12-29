@@ -7,10 +7,13 @@ import {
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { db } from '../db/client.js'
-import { players } from '../db/schema.js'
+import { playerIdentities, players } from '../db/schema.js'
 import { buildTestServer } from '../test/testServer.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
+import { createTestClock } from '../test/testClock.js'
+
+const DAY_MS = 24 * 60 * 60 * 1000
 
 describe('auth routes', () => {
   it('returns unauthenticated when bootstrap has no session cookie', async () => {
@@ -267,6 +270,25 @@ describe('auth routes', () => {
   describe.runIf(process.env.RUN_DB_TESTS === '1')('session rotation', () => {
     const credentials = { email: 'rotate@example.com', password: 'correct horse battery' }
 
+    /** Its Google account has the email of `credentials`. */
+    function buildGoogleServer(sub: string) {
+      return buildTestServer({
+        checkReadiness: async () => {},
+        verifyGoogleIdToken: () =>
+          Promise.resolve({ sub, email: credentials.email, emailVerified: true }),
+      })
+    }
+
+    async function signInWithGoogle(app: ReturnType<typeof buildTestServer>) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/google',
+        payload: { id_token: 'token' },
+      })
+      expect(response.statusCode).toBe(200)
+      return response
+    }
+
     async function isSignedIn(app: ReturnType<typeof buildTestServer>, cookie: string) {
       const response = await app.inject({
         method: 'GET',
@@ -337,12 +359,111 @@ describe('auth routes', () => {
       const changed = await saveSettings(app, secondDevice, {
         ...credentials,
         password: 'another long password',
+        current_password: credentials.password,
       })
       const changedCookie = getSessionCookiePair(changed.headers['set-cookie'])
 
       expect(await isSignedIn(app, firstDevice)).toBe(false)
       expect(await isSignedIn(app, secondDevice)).toBe(false)
       expect(await isSignedIn(app, changedCookie)).toBe(true)
+    })
+
+    it('asks for the current password before it changes the email or the password', async () => {
+      await clearTestDatabase()
+      const app = buildTestServer({ checkReadiness: async () => {} })
+      const cookie = getSessionCookiePair(
+        (await saveSettings(app, await startGuest(app), credentials)).headers['set-cookie'],
+      )
+
+      for (const current of [{}, { current_password: 'a wrong password' }]) {
+        const refused = await app.inject({
+          method: 'POST',
+          url: '/v1/settings/account',
+          headers: { cookie },
+          payload: { email: 'thief@example.com', password: 'another long password', ...current },
+        })
+        expect(refused.statusCode).toBe(401)
+        expect(refused.json()).toEqual({ error: 'invalid_credentials' })
+      }
+      expect(await isSignedIn(app, await login(app))).toBe(true)
+    })
+
+    it('extends the session and its cookie once a day while the player comes back', async () => {
+      await clearTestDatabase()
+      const clock = createTestClock()
+      const app = buildTestServer({ checkReadiness: async () => {}, clock })
+      const cookie = await startGuest(app)
+      const visit = () =>
+        app.inject({ method: 'GET', url: '/v1/session/bootstrap', headers: { cookie } })
+
+      expect((await visit()).headers['set-cookie']).toBeUndefined()
+      for (let visits = 0; visits < 3; visits += 1) {
+        clock.advance(20 * DAY_MS)
+        const back = await visit()
+        expect(back.json<SessionBootstrapResponse>().authenticated).toBe(true)
+        expect(getSessionCookiePair(back.headers['set-cookie'])).toBe(cookie)
+        expect((await visit()).headers['set-cookie']).toBeUndefined()
+      }
+
+      clock.advance(31 * DAY_MS)
+      const late = await visit()
+      expect(late.json()).toEqual({ authenticated: false })
+      expect(late.headers['set-cookie']).toBeUndefined()
+    })
+
+    it('gives the player of a new Google account a name of the game', async () => {
+      await clearTestDatabase()
+      const app = buildGoogleServer('google-new')
+
+      const response = await signInWithGoogle(app)
+
+      const { profile } = response.json<AuthenticatedSessionResponse>()
+      expect(profile.display_name).toMatch(/^\w+ \w+ \d{4}$/)
+      expect(profile).toMatchObject({ auth_type: 'google', email: credentials.email })
+    })
+
+    it('takes an account over for the Google owner of its email', async () => {
+      await clearTestDatabase()
+      const app = buildGoogleServer('google-owner')
+      const squatter = getSessionCookiePair(
+        (await saveSettings(app, await startGuest(app), credentials)).headers['set-cookie'],
+      )
+      const [{ id: playerId }] = await db.select({ id: players.id }).from(players)
+      await db
+        .insert(playerIdentities)
+        .values({ playerId, provider: 'google', providerUserId: 'google-squatter' })
+
+      const owner = await signInWithGoogle(app)
+
+      expect(owner.json<AuthenticatedSessionResponse>().profile.id).toBe(playerId)
+      expect(await isSignedIn(app, getSessionCookiePair(owner.headers['set-cookie']))).toBe(true)
+      expect(await isSignedIn(app, squatter)).toBe(false)
+      const passwordLogin = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/login',
+        payload: credentials,
+      })
+      expect(passwordLogin.statusCode).toBe(401)
+      expect(await db.select().from(playerIdentities)).toMatchObject([
+        { playerId, providerUserId: 'google-owner' },
+      ])
+    })
+
+    it('keeps the password of a player who linked Google themselves', async () => {
+      await clearTestDatabase()
+      const app = buildGoogleServer('google-linked')
+      const cookie = getSessionCookiePair(
+        (await saveSettings(app, await startGuest(app), credentials)).headers['set-cookie'],
+      )
+      await app.inject({
+        method: 'POST',
+        url: '/v1/settings/account/google-link',
+        headers: { cookie },
+        payload: { id_token: 'token' },
+      })
+
+      expect((await signInWithGoogle(app)).statusCode).toBe(200)
+      await login(app)
     })
 
     it('keeps the session when only the display name changes', async () => {
@@ -382,7 +503,6 @@ describe('auth routes', () => {
           Promise.resolve({
             sub: 'google-rotation',
             email: 'rotation@gmail.example',
-            name: 'Rotation',
             emailVerified: true,
           }),
       })

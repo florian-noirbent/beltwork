@@ -1,13 +1,17 @@
 import type { AuthProfile } from '@beltwork/contracts'
 import { and, eq } from 'drizzle-orm'
+import type { Tx } from '../db/client.js'
+import { lockPlayerRowByEmail } from '../db/row-locks.js'
 import { playerIdentities, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { isConnectionRecorded, recordPlayerConnection } from '../infra/player-connections.js'
 import { commanderPortrait, randomCommanderPortrait } from '../utils/commander-portrait.js'
 import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
 import { parseCookies, decodeAndVerifySignedSessionCookieValue } from '../utils/cookies.js'
+import { verifySignInPassword } from '../utils/passwords.js'
 import { isUniqueViolation, throwOnUniqueViolation } from '../utils/postgres-errors.js'
-import { findActiveSessionByToken } from './session.service.js'
+import { deletePasswordResetTokens } from './password-reset.service.js'
+import { findActiveSessionByToken, revokeSessionsOfPlayer } from './session.service.js'
 import { returnHiddenStation } from './station-placement.js'
 
 const GOOGLE_PROVIDER = 'google'
@@ -189,89 +193,107 @@ export async function findPlayerByEmail(services: AppServices, email: string) {
   return player ?? null
 }
 
+/** The current one, asked again before a change that a stolen session must not make. */
+export async function assertCurrentPassword(
+  services: Pick<AppServices, 'db'>,
+  playerId: string,
+  password: string | undefined,
+): Promise<void> {
+  const [player] = await services.db
+    .select({ passwordHash: players.passwordHash })
+    .from(players)
+    .where(eq(players.id, playerId))
+  if (player === undefined || player.passwordHash === null) {
+    return
+  }
+  if (password === undefined || !(await verifySignInPassword(password, player.passwordHash))) {
+    throw new ApiError('invalid_credentials')
+  }
+}
+
+async function findGooglePlayerId(
+  services: Pick<AppServices, 'db'>,
+  { sub }: GoogleIdentityClaims,
+): Promise<string | null> {
+  const [identity] = await services.db
+    .select({ playerId: playerIdentities.playerId })
+    .from(playerIdentities)
+    .where(
+      and(eq(playerIdentities.provider, GOOGLE_PROVIDER), eq(playerIdentities.providerUserId, sub)),
+    )
+    .limit(1)
+  return identity?.playerId ?? null
+}
+
+/** The player of the Google account, else the one with its email, else a new one. */
 export async function resolvePlayerForGoogleSignIn(
   services: AppServices,
   claims: GoogleIdentityClaims,
 ): Promise<{ playerId: string; isNewPlayer: boolean }> {
-  const [existingIdentity] = await services.db
-    .select({
-      playerId: playerIdentities.playerId,
-    })
-    .from(playerIdentities)
-    .where(
-      and(
-        eq(playerIdentities.provider, GOOGLE_PROVIDER),
-        eq(playerIdentities.providerUserId, claims.sub),
-      ),
-    )
-    .limit(1)
-
-  let playerId = existingIdentity?.playerId
-  let isNewPlayer = false
-
-  if (!playerId) {
-    const [emailPlayer] = await services.db
-      .select({
-        id: players.id,
-      })
-      .from(players)
-      .where(eq(players.email, claims.email))
-      .limit(1)
-
-    if (emailPlayer) {
-      playerId = emailPlayer.id
-    } else {
-      const [createdPlayer] = await services.db
+  const linkedPlayerId = await findGooglePlayerId(services, claims)
+  if (linkedPlayerId !== null) {
+    return { playerId: linkedPlayerId, isNewPlayer: false }
+  }
+  try {
+    return await services.db.transaction(async (tx) => {
+      const emailPlayerId = await lockPlayerRowByEmail(tx, claims.email)
+      if (emailPlayerId !== null) {
+        await handOverToGoogle(services, tx, emailPlayerId)
+        await insertGoogleIdentity(tx, emailPlayerId, claims)
+        return { playerId: emailPlayerId, isNewPlayer: false }
+      }
+      const [{ playerId }] = await tx
         .insert(players)
         .values({
-          displayName: claims.name,
+          displayName: buildGuestDisplayName(),
           email: claims.email,
           authType: 'google',
           portrait: randomCommanderPortrait(),
         })
-        .returning({
-          id: players.id,
-        })
-
-      playerId = createdPlayer.id
-      isNewPlayer = true
+        .returning({ playerId: players.id })
+      await insertGoogleIdentity(tx, playerId, claims)
+      return { playerId, isNewPlayer: true }
+    })
+  } catch (error) {
+    // Another sign-in with the same Google account came first.
+    const playerId = isUniqueViolation(error) ? await findGooglePlayerId(services, claims) : null
+    if (playerId === null) {
+      throw error
     }
-
-    try {
-      await services.db.insert(playerIdentities).values({
-        playerId,
-        provider: GOOGLE_PROVIDER,
-        providerUserId: claims.sub,
-        email: claims.email,
-      })
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        const [linkedIdentity] = await services.db
-          .select({
-            playerId: playerIdentities.playerId,
-          })
-          .from(playerIdentities)
-          .where(
-            and(
-              eq(playerIdentities.provider, GOOGLE_PROVIDER),
-              eq(playerIdentities.providerUserId, claims.sub),
-            ),
-          )
-          .limit(1)
-
-        if (!linkedIdentity) {
-          throw error
-        }
-
-        playerId = linkedIdentity.playerId
-        isNewPlayer = false
-      } else {
-        throw error
-      }
-    }
+    return { playerId, isNewPlayer: false }
   }
+}
 
-  return { playerId, isNewPlayer }
+/**
+ * Emails are saved without a proof, while Google proves its own. So the player's other ways to sign
+ * in end: someone else may have saved the email to share the account with its owner.
+ */
+async function handOverToGoogle(
+  services: Pick<AppServices, 'clock'>,
+  tx: Tx,
+  playerId: string,
+): Promise<void> {
+  const now = services.clock.now()
+  await tx
+    .update(players)
+    .set({ passwordHash: null, authType: 'google', updatedAt: now })
+    .where(eq(players.id, playerId))
+  await tx.delete(playerIdentities).where(eq(playerIdentities.playerId, playerId))
+  await deletePasswordResetTokens(tx, playerId)
+  await revokeSessionsOfPlayer(tx, playerId, now)
+}
+
+async function insertGoogleIdentity(
+  db: AppServices['db'] | Tx,
+  playerId: string,
+  claims: GoogleIdentityClaims,
+): Promise<void> {
+  await db.insert(playerIdentities).values({
+    playerId,
+    provider: GOOGLE_PROVIDER,
+    providerUserId: claims.sub,
+    email: claims.email,
+  })
 }
 
 /**
@@ -282,35 +304,17 @@ export async function linkGoogleIdentityToPlayer(
   playerId: string,
   claims: GoogleIdentityClaims,
 ): Promise<'linked' | 'already_linked'> {
-  const [existingIdentity] = await services.db
-    .select({
-      playerId: playerIdentities.playerId,
-    })
-    .from(playerIdentities)
-    .where(
-      and(
-        eq(playerIdentities.provider, GOOGLE_PROVIDER),
-        eq(playerIdentities.providerUserId, claims.sub),
-      ),
-    )
-    .limit(1)
-
-  if (existingIdentity && existingIdentity.playerId !== playerId) {
-    throw new ApiError('google_identity_in_use')
-  }
-
-  if (existingIdentity) {
+  const linkedPlayerId = await findGooglePlayerId(services, claims)
+  if (linkedPlayerId === playerId) {
     return 'already_linked'
+  }
+  if (linkedPlayerId !== null) {
+    throw new ApiError('google_identity_in_use')
   }
 
   await throwOnUniqueViolation(
     'google_identity_in_use',
-    services.db.insert(playerIdentities).values({
-      playerId,
-      provider: GOOGLE_PROVIDER,
-      providerUserId: claims.sub,
-      email: claims.email,
-    }),
+    insertGoogleIdentity(services.db, playerId, claims),
   )
 
   return 'linked'

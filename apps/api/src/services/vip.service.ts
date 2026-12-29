@@ -134,6 +134,17 @@ async function endUnpaidSubscriptions(services: AppServices, playerId: string): 
   }
 }
 
+function vipStatus({ status }: VipSubscription): ShopVip['status'] {
+  switch (status) {
+    case 'active':
+      return 'active'
+    case 'past_due':
+      return 'payment_failed'
+    default:
+      return 'cancelled'
+  }
+}
+
 async function readVip(services: AppServices, playerId: string): Promise<ShopVip> {
   const { vip } = services.catalog.config.shop
   const product = {
@@ -150,7 +161,7 @@ async function readVip(services: AppServices, playerId: string): Promise<ShopVip
   }
   return {
     ...product,
-    status: isRenewing(subscription) ? 'active' : 'cancelled',
+    status: vipStatus(subscription),
     paid_until: subscription.paidUntil?.toISOString() ?? null,
   }
 }

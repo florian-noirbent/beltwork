@@ -17,7 +17,13 @@ export function buildAuthSession(profile: Partial<Profile> = {}): AuthSessionCon
       portrait: 3,
       ...profile,
     },
-    settingsForm: { displayName: 'Pilot Ada', email: '', password: '', portrait: 3 },
+    settingsForm: {
+      displayName: 'Pilot Ada',
+      email: '',
+      password: '',
+      currentPassword: '',
+      portrait: 3,
+    },
     startNowAsGuest: vi.fn(async () => true),
     signIn: vi.fn(async () => true),
     signInWithGoogleToken: vi.fn(async () => true),
@@ -29,6 +35,7 @@ export function buildAuthSession(profile: Partial<Profile> = {}): AuthSessionCon
     setSettingsDisplayName: vi.fn(),
     setSettingsEmail: vi.fn(),
     setSettingsPassword: vi.fn(),
+    setSettingsCurrentPassword: vi.fn(),
     setSettingsPortrait: vi.fn(),
   }
 }
