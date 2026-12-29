@@ -81,7 +81,7 @@ export const stationDecorations: readonly StationDecoration[] = [
   },
   {
     id: 'solar-left',
-    position: { x: -9.8, y: -5.8 },
+    position: { x: -9.95, y: -5.95 },
     ...sprite('solar-left', 3.5, 0.5, 0.78),
   },
   { id: 'solar-right-back', position: { x: 11.05, y: -4.95 }, ...solarRight },
