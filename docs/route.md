@@ -1987,6 +1987,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `chat_banned`                        | `409`  | The player is banned from posting to the chat for a while, after a refused message (with details, section 1.16)   |
 | `chat_check_unavailable`             | `503`  | A chat message could not be checked, so it was not posted (section 1.16)                                          |
 | `chat_too_fast`                      | `429`  | The player already sent `CHAT_POST_MAX` chat messages within `CHAT_POST_WINDOW_SECONDS` (section 1.16)            |
+| `app_outdated`                       | `426`  | The phone app is older than `MIN_APP_BUILD` (`x-app-build` header). Its player must update it                     |
 | `origin_not_allowed`                 | `403`  | A state-changing request or a stream opening comes from a browser origin the API does not serve (section 3.2)     |
 | `player_not_found`                   | `404`  | The player of the request no longer exists                                                                        |
 | `station_not_found`                  | `404`  | The player has no station                                                                                         |

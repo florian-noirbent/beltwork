@@ -129,4 +129,20 @@ describe('apiFetch in a phone app', () => {
     expect(storage.clear).toHaveBeenCalledOnce()
     expect(sentAuthorization(0)).toBeNull()
   })
+
+  it('sends its build number, and asks for an update when the API refuses it', async () => {
+    vi.stubEnv('VITE_APP_BUILD', '11')
+    const apiFetch = await startApp()
+    const { useIsAppOutdated } = await import('../native/outdatedApp')
+    const { act, renderHook } = await import('@testing-library/react')
+    const { result } = renderHook(() => useIsAppOutdated())
+    await apiFetch('/v1/station')
+    expect(result.current).toBe(false)
+
+    fetchMock.mockImplementationOnce(async () => new Response('{}', { status: 426 }))
+    await act(() => apiFetch('/v1/station'))
+
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('x-app-build')).toBe('11')
+    expect(result.current).toBe(true)
+  })
 })

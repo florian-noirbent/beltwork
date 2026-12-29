@@ -20,6 +20,7 @@ export const RESERVED_ERROR_CODES = [
   'internal_error',
   'rate_limited',
   'origin_not_allowed',
+  'app_outdated',
 ] as const satisfies readonly ApiErrorCode[]
 
 type ReservedErrorCode = (typeof RESERVED_ERROR_CODES)[number]

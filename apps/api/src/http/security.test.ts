@@ -1,4 +1,4 @@
-import { apiRoutes } from '@beltwork/contracts'
+import { APP_ORIGINS, apiRoutes } from '@beltwork/contracts'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseEnv, type Env } from '../env-schema.js'
@@ -142,6 +142,21 @@ describe('securityPlugin', () => {
 
     expect((await open({ origin: webAppUrl })).statusCode).toBe(200)
     expect((await open({})).statusCode).toBe(200)
+  })
+
+  it('refuses the phone apps older than MIN_APP_BUILD, and nobody else', async () => {
+    const server = buildApp({ ...productionEnv, MIN_APP_BUILD: 12 })
+    const read = (headers: Record<string, string>) =>
+      server.inject({ method: 'GET', url: '/probe', headers })
+
+    for (const origin of APP_ORIGINS) {
+      const outdated = await read({ origin, 'x-app-build': '11' })
+      expect(outdated.statusCode).toBe(426)
+      expect(outdated.json()).toEqual({ error: 'app_outdated' })
+      expect((await read({ origin, 'x-app-build': '12' })).statusCode).toBe(200)
+      expect((await read({ origin })).statusCode).toBe(200)
+    }
+    expect((await read({ origin: webAppUrl, 'x-app-build': '1' })).statusCode).toBe(200)
   })
 
   it('still answers the CORS preflight of the web app', async () => {

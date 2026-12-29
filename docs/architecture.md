@@ -420,8 +420,8 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
   compile in an `ApiError`: those only the error handler sends (`not_found`, `payload_too_large`,
   `unsupported_media_type`, `request_timeout`, `request_header_too_large`, `internal_error`), and
   `rate_limited`, which the contracts of the rate-limited routes declare but only the rate-limit
-  hook (`http/rate-limit.ts`) sends, and `origin_not_allowed`, which only the origin check
-  (`http/security.ts`) sends; both answer before the handler, through the error handler's send
+  hook (`http/rate-limit.ts`) sends, and `origin_not_allowed` and `app_outdated`, which only
+  `http/security.ts` sends; they all answer before the handler, through the error handler's send
   path (`sendErrorCode`). `registerContractRoute`
   rethrows an `ApiError` its route's contract does not declare as an `UndeclaredApiError`, which
   answers `500`, so a route never sends an undeclared error. `registerErrorHandler`

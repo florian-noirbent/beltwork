@@ -1,5 +1,10 @@
-import { ORIGIN_NOT_ALLOWED_ERROR_CODE } from '@beltwork/contracts'
-import type { FastifyPluginCallback } from 'fastify'
+import {
+  APP_BUILD_HEADER,
+  APP_OUTDATED_ERROR_CODE,
+  isAppOrigin,
+  ORIGIN_NOT_ALLOWED_ERROR_CODE,
+} from '@beltwork/contracts'
+import type { FastifyPluginCallback, FastifyRequest } from 'fastify'
 import fastifyPlugin from 'fastify-plugin'
 import type { Env } from '../env-schema.js'
 import { sendErrorCode } from './error-handler.js'
@@ -12,6 +17,8 @@ type SecuritySettings = {
   nodeEnv: Env['NODE_ENV']
   /** The `origin` option of CORS (`corsOrigin`), so the two never disagree. */
   allowedOrigins: AllowedOrigins
+  /** `MIN_APP_BUILD`. */
+  minAppBuild: number
   /** By `"<METHOD> <path>"` key. `streamRouteKeys` by default. */
   streamRoutes?: ReadonlySet<string>
 }
@@ -62,6 +69,12 @@ export function isAllowedRequestOrigin(
   return allowedOrigins === true || allowedOrigins.includes(origin)
 }
 
+/** A request without a build number passes: it comes from an app that someone built by hand. */
+function isOutdatedApp(request: FastifyRequest, minAppBuild: number): boolean {
+  const build = request.headers[APP_BUILD_HEADER]
+  return isAppOrigin(request.headers.origin) && build !== undefined && Number(build) < minAppBuild
+}
+
 const securityPluginBody: FastifyPluginCallback<SecuritySettings> = (app, settings, done) => {
   const headers = securityHeaders(settings.nodeEnv)
   const streamRoutes = settings.streamRoutes ?? streamRouteKeys()
@@ -80,12 +93,15 @@ const securityPluginBody: FastifyPluginCallback<SecuritySettings> = (app, settin
     ) {
       return sendErrorCode(request, reply, ORIGIN_NOT_ALLOWED_ERROR_CODE)
     }
+    if (isOutdatedApp(request, settings.minAppBuild)) {
+      return sendErrorCode(request, reply, APP_OUTDATED_ERROR_CODE)
+    }
   })
   done()
 }
 
 /**
- * Adds the security headers to every response and refuses a forbidden origin before the input is
+ * Adds the security headers to every response and refuses a forbidden origin or an outdated app before the input is
  * read, the session checked or the rate limit counted. Register it before the rate limit. It is not
  * encapsulated: its hook applies to the whole instance.
  */

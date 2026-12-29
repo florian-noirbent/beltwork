@@ -14,5 +14,8 @@ export function isAppOrigin(origin: string | undefined): boolean {
 /** Carries the new token of the session to an app, or `SESSION_ENDED`. */
 export const SESSION_TOKEN_HEADER = 'x-session-token'
 
+/** The build number of the app, sent with every request. A build made by hand may leave it out. */
+export const APP_BUILD_HEADER = 'x-app-build'
+
 /** Tells an app to forget its token. A token always has a dot. */
 export const SESSION_ENDED = 'ended'

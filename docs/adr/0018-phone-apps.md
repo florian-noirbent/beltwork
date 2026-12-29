@@ -64,6 +64,8 @@ hour late, since the app does not ask for the permission to set exact alarms.
 
 - A change of the web client reaches the apps with their next version only. **Every contract between
   the client and the API must therefore stay compatible with the versions that players still have.**
+  When that is not possible, `MIN_APP_BUILD` turns the older apps off: each request carries the build
+  number, and `426 app_outdated` makes the app ask for an update.
 - `https://localhost` is also the origin of a page that someone serves on their own computer. Such a
   page gets no session: it has no cookie, and must bring a token.
 - The app id `uk.nofl.beltwork` cannot change after the first publication.

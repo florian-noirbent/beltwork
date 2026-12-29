@@ -20,6 +20,8 @@ execFileSync('npx', ['vite', 'build', '--outDir', outputDirectory, '--emptyOutDi
     ...process.env,
     VITE_NATIVE_APP: 'true',
     VITE_API_URL: process.env.BELTWORK_SERVER_URL || PUBLIC_SERVER_URL,
+    // The API refuses an app older than its MIN_APP_BUILD.
+    VITE_APP_BUILD: process.env.APP_BUILD_NUMBER ?? '',
     // Neither works inside an app: Google refuses its web sign-in there, and the stores Stripe.
     VITE_GOOGLE_CLIENT_ID: '',
     VITE_STRIPE_PUBLISHABLE_KEY: '',

@@ -36,7 +36,11 @@ export function registerHttpPlugins(app: FastifyInstance, env: Env): void {
     exposedHeaders: [SESSION_TOKEN_HEADER],
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   })
-  void app.register(securityPlugin, { nodeEnv: env.NODE_ENV, allowedOrigins })
+  void app.register(securityPlugin, {
+    nodeEnv: env.NODE_ENV,
+    allowedOrigins,
+    minAppBuild: env.MIN_APP_BUILD,
+  })
   void app.register(rateLimitPlugin, {
     budgets: {
       auth: { max: env.AUTH_RATE_LIMIT_MAX, timeWindowMs: env.AUTH_RATE_LIMIT_WINDOW_MS },

@@ -22,6 +22,7 @@ import {
   TERMS_PATH,
 } from './features/site/sitePaths'
 import { isNativeApp } from './native/nativeApp'
+import { useIsAppOutdated } from './native/outdatedApp'
 import { LoginPage } from './pages/LoginPage'
 
 /** The providers and the layout around the shell pages. */
@@ -156,6 +157,7 @@ function shellPathPrefix(page: ShellPage): string {
 function AppRoutes() {
   const navigate = useNavigate()
   const location = useLocation()
+  const isAppOutdated = useIsAppOutdated()
   const {
     hasSession,
     isBootstrapping,
@@ -228,6 +230,18 @@ function AppRoutes() {
     return (
       <main className="grid h-screen place-items-center bg-slate-950 p-5 text-slate-100">
         <LoadingState>Starting Beltwork...</LoadingState>
+      </main>
+    )
+  }
+
+  if (isAppOutdated) {
+    return (
+      <main className="grid h-dvh place-content-center gap-2 bg-slate-950 p-5 text-slate-100">
+        <h1 className="m-0 text-xl font-semibold">Update Beltwork</h1>
+        <p className="m-0">
+          This version is too old for the game. Get the new one from the store of your phone. Your
+          station is safe.
+        </p>
       </main>
     )
   }

@@ -274,6 +274,11 @@ const envSchema = z
     GOOGLE_PLAY_PUSH_ACCOUNT: emailSettingSchema,
     GOOGLE_PLAY_PUSH_AUDIENCE: z.preprocess(emptyAsUnset, z.string().optional()),
     /**
+     * The oldest build of the phone apps that may still play. An older one asks its player to
+     * update.
+     */
+    MIN_APP_BUILD: z.preprocess(emptyAsUnset, z.coerce.number().int().nonnegative().default(0)),
+    /**
      * Whether purchases with the test money of Apple and Google are delivered. By default everywhere
      * but in production. Apple's reviewers buy with test money, also from the production server.
      */

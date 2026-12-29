@@ -1,5 +1,12 @@
-import { SESSION_ENDED, SESSION_TOKEN_HEADER } from '@beltwork/contracts'
+import {
+  APP_BUILD_HEADER,
+  API_ERROR_STATUS,
+  APP_OUTDATED_ERROR_CODE,
+  SESSION_ENDED,
+  SESSION_TOKEN_HEADER,
+} from '@beltwork/contracts'
 import { isNativeApp } from '../native/nativeApp'
+import { markAppOutdated } from '../native/outdatedApp'
 import { resolveApiBaseUrl } from './apiUrl'
 
 export function apiBaseUrl(): string {
@@ -22,10 +29,17 @@ async function fetchWithToken(url: string, init: RequestInit): Promise<Response>
   if (token !== null) {
     headers.set('authorization', `Bearer ${token}`)
   }
+  const build = import.meta.env.VITE_APP_BUILD
+  if (build) {
+    headers.set(APP_BUILD_HEADER, build)
+  }
   const response = await fetch(url, { ...init, headers, credentials: 'omit' })
   const nextToken = response.headers.get(SESSION_TOKEN_HEADER)
   if (nextToken !== null) {
     await writeSessionToken(nextToken === SESSION_ENDED ? null : nextToken)
+  }
+  if (response.status === API_ERROR_STATUS[APP_OUTDATED_ERROR_CODE]) {
+    markAppOutdated()
   }
   return response
 }
