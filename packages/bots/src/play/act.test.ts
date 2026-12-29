@@ -80,6 +80,7 @@ describe('act', () => {
             y: 0,
             positioned_at: hoursLater(0),
             drift: { x: 0, y: 0 },
+            occupied_until: null,
             is_scanned: false,
             in_scan_range: true,
           },
@@ -106,7 +107,8 @@ describe('act', () => {
   })
 
   it('sends every free rig, and stops at the first refusal', async () => {
-    const options = { asteroids: [metal], rigs: 3 }
+    const more = ['second', 'third'].map((id) => asteroid(id, { metals: 1 }))
+    const options = { asteroids: [metal, ...more], rigs: 3 }
     const free = setUp(options, { strategy: mineMetals })
     await act(free.context)
     expect(free.game.routes).toEqual([LAUNCH, LAUNCH, LAUNCH])
@@ -119,15 +121,18 @@ describe('act', () => {
     expect([...refused.context.lacks]).toEqual(['power'])
   })
 
-  it('tries another asteroid when one is exhausted', async () => {
-    const { game, context } = setUp(
-      { asteroids: [metal, asteroid('other', { metals: 1 }, { x: 900 })] },
-      { strategy: mineMetals },
-    )
-    game.overrides.set(LAUNCH, { status: 409, error: 'asteroid_exhausted' })
-    await act(context)
-    expect(game.commands.map(({ body }) => body.asteroid_id)).toEqual(['metal', 'other'])
-  })
+  it.each(['asteroid_exhausted', 'asteroid_has_rig'])(
+    'tries another asteroid on %s',
+    async (error) => {
+      const { game, context } = setUp(
+        { asteroids: [metal, asteroid('other', { metals: 1 }, { x: 900 })] },
+        { strategy: mineMetals },
+      )
+      game.overrides.set(LAUNCH, { status: 409, error })
+      await act(context)
+      expect(game.commands.map(({ body }) => body.asteroid_id)).toEqual(['metal', 'other'])
+    },
+  )
 
   it('leaves the rigs in their dock while the storage is high, and says so once', async () => {
     const { game, context, records } = setUp(
@@ -299,6 +304,7 @@ describe('act', () => {
             y: 0,
             positioned_at: hoursLater(0),
             drift: { x: 0, y: 0 },
+            occupied_until: null,
             is_scanned: false,
             in_scan_range: true,
           },

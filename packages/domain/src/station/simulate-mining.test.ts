@@ -67,6 +67,7 @@ function launchedFrom(state: StationState, id = 'op-1'): StationState {
       isDepleted: false,
     },
     estimatedAsteroidRemainingUnits: 10_000,
+    stationRigAtAsteroid: false,
     stationOverCapacity: false,
     launchUnderpowered: false,
   })

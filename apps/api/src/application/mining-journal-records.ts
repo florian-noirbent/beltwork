@@ -7,6 +7,11 @@ const ARRIVAL_JOURNAL: Readonly<
   Record<MiningArrivalOutcome, Pick<StationJournalRecord, 'importance' | 'description'>>
 > = {
   started_mining: { importance: 'info', description: 'Mining rig arrived at destination' },
+  occupied_destination: {
+    importance: 'warning',
+    description:
+      'Mining rig turned back: another rig was already mining the asteroid. It comes home empty.',
+  },
   depleted_destination: {
     importance: 'warning',
     description: 'Mining rig arrived at a depleted destination!',
@@ -17,6 +22,7 @@ const DROPPED_TRIP_CAUSES: Readonly<
   Record<Extract<MiningJournalEntry, { kind: 'mining_trip_dropped' }>['reason'], string>
 > = {
   asteroid_exhausted: 'the asteroid has no units left',
+  asteroid_has_rig: 'another of your rigs is on the asteroid',
   asteroid_not_found: 'the asteroid no longer exists',
   scan_required: 'the asteroid is not scanned',
   storage_full: 'the storage is over its capacity',

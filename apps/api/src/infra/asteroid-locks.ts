@@ -3,7 +3,8 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { AsteroidLocks } from '../application/ports/asteroid-locks.js'
 import type { Tx } from '../db/client.js'
 import { lockAsteroidRow } from '../db/row-locks.js'
-import { asteroid, scannedAsteroids } from '../db/schema.js'
+import { readAsteroidVisits } from './asteroid-visits.js'
+import { asteroid, miningOperations, scannedAsteroids } from '../db/schema.js'
 import { asteroidCourseColumns, asteroidPositionAt } from './asteroid-position.js'
 import { requestAsteroidBeltTopUp } from '../services/asteroid-belt.service.js'
 
@@ -34,6 +35,8 @@ export class DrizzleAsteroidLocks implements AsteroidLocks<Tx> {
         and(eq(scannedAsteroids.asteroidId, asteroid.id), eq(scannedAsteroids.playerId, playerId)),
       )
       .where(inArray(asteroid.id, ids))
+    // Read after the locks: a launch, an arrival or a recall at the asteroid holds its lock.
+    const visits = await readAsteroidVisits(tx, inArray(miningOperations.asteroidId, ids))
     const locked = new Map<string, LockedAsteroid | null>(ids.map((id) => [id, null]))
     for (const row of rows) {
       const { id, templateId, remainingUnits, isDepleted, scannedUnits } = row
@@ -44,6 +47,7 @@ export class DrizzleAsteroidLocks implements AsteroidLocks<Tx> {
         remainingUnits,
         isDepleted,
         scannedUnits,
+        visits: visits.get(id) ?? [],
         changedAt: null,
       })
     }

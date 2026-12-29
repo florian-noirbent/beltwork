@@ -116,7 +116,8 @@ function inMemoryDeps(store: Store, options: { failOn?: string } = {}) {
       },
     },
     asteroids: {
-      lock: () => Promise.reject(new Error('not used')),
+      // No asteroid is stored, so an arriving rig has its own to itself.
+      lock: (_tx, _playerId, ids) => Promise.resolve(new Map(ids.map((id) => [id, null]))),
       save: () => Promise.resolve(),
     },
     journal: {
@@ -568,6 +569,7 @@ describe('settleStation', () => {
           isDepleted: false,
         },
         estimatedAsteroidRemainingUnits: 10_000,
+        stationRigAtAsteroid: false,
         stationOverCapacity: false,
         launchUnderpowered: false,
       })

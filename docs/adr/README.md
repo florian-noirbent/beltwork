@@ -78,6 +78,7 @@ reverses a decision of the record still needs a new ADR that supersedes it.
 | [0014](0014-live-updates-over-server-sent-events.md) | Live updates over Server-Sent Events                    | Accepted | D12                                   |
 | [0015](0015-bot-players.md)                          | Bot players                                             | Proposed | none                                  |
 | [0016](0016-store-and-vip.md)                        | The store, the VIP subscription and payments            | Accepted | D4, D8                                |
+| [0017](0017-one-rig-per-asteroid.md)                 | One rig mines an asteroid at a time                     | Accepted | D15                                   |
 
 ## Where each design decision is recorded
 

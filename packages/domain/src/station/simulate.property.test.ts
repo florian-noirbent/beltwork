@@ -500,6 +500,7 @@ function lockedAsteroid(id: string, remainingUnits: number): LockedAsteroid {
     remainingUnits,
     isDepleted: remainingUnits === 0,
     scannedUnits: remainingUnits,
+    visits: [],
     changedAt: null,
   }
 }

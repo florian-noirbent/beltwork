@@ -1,4 +1,5 @@
 import {
+  arrivalAsteroidIds,
   nextChangeAt,
   nextWakeAt,
   removeUnrunnableFactoryJobs,
@@ -79,7 +80,7 @@ export type SettleStationRequest<TTx = never> = {
   readonly prepareCommand?: StationCommandPreparation<TTx>
   /**
    * The asteroids whose units the command may move, from the loaded state. The settle locks them
-   * with those of the waiting trips, in one order.
+   * with those of the waiting trips and of the rigs that arrive, in one order.
    */
   readonly asteroidIds?: (loaded: StationState) => readonly string[]
 }
@@ -153,6 +154,7 @@ async function runSettleSteps<TTx>(
   const runnable = removeUnrunnableFactoryJobs(loaded, deps.stationRules)
   const settleAt = Math.max(loaded.lastSimulatedAt, request.effectiveAt)
   const asteroidIds = [
+    ...arrivalAsteroidIds(runnable, settleAt),
     ...waitingTripAsteroidIds(runnable, settleAt, deps.stationRules),
     ...(request.asteroidIds?.(runnable) ?? []),
   ]

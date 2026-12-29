@@ -48,6 +48,7 @@ export {
   replaceMiningOperation,
   stationBuildingLevels,
   stationBuildingStatus,
+  hasRigAtAsteroid,
   stationRigsAway,
   withMiningOperation,
   type ConsumptionRemainders,
@@ -97,6 +98,7 @@ export {
   waitingTripLimit,
 } from './station/commands/mining-trip.js'
 export { waitingTripAsteroidIds } from './station/terms/waiting-trips.js'
+export { arrivalAsteroidIds } from './station/terms/mining-phase-end.js'
 export {
   miningDocksCapacity,
   type MiningDocksCapacity,
@@ -169,6 +171,7 @@ export { nextWakeAt } from './station/wake.js'
 export { runStartPass, simulateStation } from './station/simulate.js'
 export { allocateResourceBreakdown } from './mining/cargo.js'
 export { travelDurationMs } from './mining/durations.js'
+export { asteroidOccupiedUntil, type AsteroidVisit } from './mining/occupancy.js'
 export { miningOperationHomeAt } from './mining/home-at.js'
 export { previewMiningTrip, type MiningTripPreview } from './mining/trip-preview.js'
 export {

@@ -103,6 +103,7 @@ export function asteroid(
     is_scanned: true,
     positioned_at: hoursLater(0),
     drift: { x: 0, y: 0 },
+    occupied_until: null,
     in_scan_range: true,
     name: `Asteroid ${id}`,
     yield_multiplier: 1,

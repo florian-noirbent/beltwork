@@ -3,6 +3,8 @@ import { useState } from 'react'
 import type { ApiErrorCode } from '@beltwork/contracts'
 import { allocateResourceBreakdown } from '@beltwork/domain'
 import { apiErrorCodeOf } from '../../../api/errors'
+import { DRIFT_TICK_MS } from '../render/asteroidDrift'
+import { useNowMs } from '../../../hooks/useNowMs'
 import { formatDuration } from '../../../components/formatDuration'
 import { MiningOperationCard } from '../../../components/mining/MiningOperationCard'
 import { WaitingTripList } from '../../../components/mining/WaitingTripList'
@@ -11,6 +13,7 @@ import {
   launchMiningRateUnitsPerMin,
 } from '../../../components/mining/miningRate'
 import {
+  formatArrival,
   previewTripToAsteroid,
   type TripPreviewResult,
 } from '../../../components/mining/miningTrip'
@@ -54,12 +57,18 @@ const QUEUE_FULL_MESSAGE =
 const ASTEROID_EXHAUSTED_MESSAGE =
   'Your last scan found no units left on this asteroid. Scan it again, or pick another one.'
 
+const OWN_RIG_MESSAGE =
+  'One of your rigs is already on this asteroid or on its way. Pick another one, or wait until it flies home.'
+
+const ALREADY_QUEUED_MESSAGE = 'A trip to this asteroid already waits in your mining queue.'
+
 /** For the refusals whose cause the player can act on. */
 const LAUNCH_REFUSAL_MESSAGES: Readonly<Partial<Record<ApiErrorCode, string>>> = {
   storage_full: STORAGE_FULL_MESSAGE,
   insufficient_power: INSUFFICIENT_POWER_MESSAGE,
   scan_required: SCAN_REQUIRED_MESSAGE,
   asteroid_exhausted: ASTEROID_EXHAUSTED_MESSAGE,
+  asteroid_has_rig: OWN_RIG_MESSAGE,
   vip_required: NO_RIG_AVAILABLE_MESSAGE,
 }
 
@@ -79,6 +88,9 @@ function scanBlockedReason(hasScanArea: boolean, asteroid: MapAsteroid): string 
 /** What a launch would do about a rig: take one, wait for one, or neither. */
 type RigChoice = 'free' | 'queue' | 'queue_full' | 'none'
 
+/** What of the station already goes to the asteroid. A VIP may queue a trip behind their own rig. */
+type OwnTrip = 'rig' | 'waiting' | null
+
 type LaunchBlock = {
   label: string
   message: string
@@ -92,6 +104,7 @@ function launchBlock(
   hasDocks: boolean,
   rigChoice: RigChoice,
   isScanned: boolean,
+  ownTrip: OwnTrip,
   trip: TripPreviewResult,
 ): LaunchBlock | null {
   if (!hasDocks) {
@@ -102,6 +115,12 @@ function launchBlock(
       label: 'No rig available',
       message: rigChoice === 'none' ? NO_RIG_AVAILABLE_MESSAGE : QUEUE_FULL_MESSAGE,
     }
+  }
+  if (ownTrip === 'waiting') {
+    return { label: 'Already queued', message: ALREADY_QUEUED_MESSAGE }
+  }
+  if (ownTrip === 'rig' && rigChoice === 'free') {
+    return { label: 'Rig already there', message: OWN_RIG_MESSAGE }
   }
   if (!isScanned) {
     return { label: 'Scan required', message: SCAN_REQUIRED_MESSAGE }
@@ -159,7 +178,30 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
     station: playerStation,
     asteroid,
   })
-  const launchBlocked = launchBlock(miningRig !== null, rigChoice, isScanned, trip)
+  const hasOwnRig = asteroidOperations.some(({ status }) => status !== 'returning')
+  const ownTrip = waitingTrips.length > 0 ? 'waiting' : hasOwnRig ? 'rig' : null
+  const launchBlocked = launchBlock(miningRig !== null, rigChoice, isScanned, ownTrip, trip)
+  const nowMs = useNowMs(true, DRIFT_TICK_MS)
+  const occupiedUntilMs =
+    asteroidOperations.every(({ status }) => status !== 'mining') &&
+    asteroid.occupiedUntilMs !== undefined &&
+    asteroid.occupiedUntilMs > nowMs
+      ? asteroid.occupiedUntilMs
+      : null
+  const wouldTurnBack =
+    occupiedUntilMs !== null &&
+    launchBlocked === null &&
+    rigChoice === 'free' &&
+    trip.kind === 'trip' &&
+    nowMs + trip.preview.travelMs < occupiedUntilMs
+  const ownRigTurnsBack =
+    occupiedUntilMs !== null &&
+    asteroidOperations.some(
+      ({ status, phaseFinishAt }) =>
+        status === 'flying_to_destination' &&
+        phaseFinishAt !== null &&
+        Date.parse(phaseFinishAt) < occupiedUntilMs,
+    )
 
   async function handleScanAsteroid() {
     try {
@@ -243,6 +285,16 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
         </div>
         {scanBlocked ? <p className="text-xs text-slate-300">{scanBlocked}</p> : null}
         {launchBlocked ? <p className="text-xs text-slate-300">{launchBlocked.message}</p> : null}
+        {occupiedUntilMs === null ? null : (
+          <p className="text-xs text-amber-200">
+            Another player&apos;s rig is mining here and leaves{' '}
+            {formatArrival(occupiedUntilMs, nowMs)}.
+            {wouldTurnBack
+              ? ' A rig you send now arrives before that, so it would turn back empty.'
+              : null}
+            {ownRigTurnsBack ? ' Your rig arrives before that, so it will turn back empty.' : null}
+          </p>
+        )}
         {actionMessage ? <p className="text-xs text-amber-200">{actionMessage}</p> : null}
       </div>
       <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
