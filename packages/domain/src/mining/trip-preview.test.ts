@@ -71,8 +71,8 @@ describe('previewMiningTrip', () => {
     y: fc.integer({ min: -20_000, max: 20_000 }),
   })
 
-  it('equals what the launch, the arrival, the end of mining and the return give', () => {
-    fc.assert(
+  it('equals what the launch, the arrival, the end of mining and the return give', async () => {
+    await fc.assert(
       fc.property(
         fc.record({
           cargoUnits: fc.integer({ min: 1, max: 5_000 }),

@@ -132,8 +132,8 @@ describe('planAsteroidBeltTopUp', () => {
     expect(planAsteroidBeltTopUp(input({ asteroids, targetNonDepleted: 1 })).asteroids).toEqual([])
   })
 
-  it('keeps every new asteroid inside the world and away from hubs, stations and every asteroid', () => {
-    fc.assert(
+  it('keeps every new asteroid inside the world and away from hubs, stations and every asteroid', async () => {
+    await fc.assert(
       fc.property(
         fc.string(),
         fc.array(

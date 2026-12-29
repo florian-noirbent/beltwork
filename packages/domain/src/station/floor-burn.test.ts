@@ -58,8 +58,8 @@ const amount = fc.oneof(
 const rate = fc.integer({ min: 1, max: 5_000 })
 
 describe('FloorBurn.nextChangeAt', () => {
-  it('is the instant of nextConsumptionChangeAt, before and after an amount changes', () => {
-    fc.assert(
+  it('is the instant of nextConsumptionChangeAt, before and after an amount changes', async () => {
+    await fc.assert(
       fc.property(
         amount,
         amount,

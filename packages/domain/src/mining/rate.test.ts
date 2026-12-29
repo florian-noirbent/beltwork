@@ -96,8 +96,8 @@ describe('miningRateUnitsPerMin', () => {
     ).toBe(97.399132)
   })
 
-  it('equals the rate a client computes from the docks rate, for any factors', () => {
-    fc.assert(
+  it('equals the rate a client computes from the docks rate, for any factors', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 500 }),
         fc.double({ min: 0.5, max: 20, noNaN: true }),
@@ -116,8 +116,8 @@ describe('miningRateUnitsPerMin', () => {
     )
   })
 
-  it('never falls when the docks level grows', () => {
-    fc.assert(
+  it('never falls when the docks level grows', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 30 }),
         fc.integer({ min: 1, max: 30 }),

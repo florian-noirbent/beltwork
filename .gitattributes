@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.sh text eol=lf
 *.ps1 text eol=crlf
+*.bat text eol=crlf
 *.aseprite filter=lfs diff=lfs merge=lfs -text
 *.flac filter=lfs diff=lfs merge=lfs -text
 *.glb filter=lfs diff=lfs merge=lfs -text

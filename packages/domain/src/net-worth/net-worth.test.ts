@@ -120,12 +120,12 @@ describe('netWorthCalculator', () => {
     expect(worth.totalCredits).toBe(Number.MAX_SAFE_INTEGER)
   })
 
-  it('is the sum of its parts, each a whole number of at least zero', () => {
+  it('is the sum of its parts, each a whole number of at least zero', async () => {
     const units = fc.dictionary(
       fc.constantFrom('metals', 'carbon_materials', 'water', 'other'),
       fc.integer({ min: 0, max: 1_000_000 }),
     )
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 1e12 }),
         fc.integer({ min: 0, max: 1e12 }),
@@ -316,13 +316,13 @@ describe('rankNetWorths', () => {
     ])
   })
 
-  it('gives the same result whatever the input order', () => {
+  it('gives the same result whatever the input order', async () => {
     const standing = fc.record({
       playerId: fc.string({ minLength: 1, maxLength: 4 }),
       totalCredits: fc.integer({ min: 0, max: 20 }),
     })
     const unique = fc.uniqueArray(standing, { selector: (one) => one.playerId, maxLength: 30 })
-    fc.assert(
+    await fc.assert(
       fc.property(unique, fc.integer(), (standings, seed) => {
         const shuffled = [...standings].sort(
           (one, other) =>

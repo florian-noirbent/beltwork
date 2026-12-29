@@ -192,8 +192,8 @@ const pointArbitrary = fc.record({
 })
 
 describe('map placement properties', () => {
-  it('randomIntInRange always returns a whole number inside the range', () => {
-    fc.assert(
+  it('randomIntInRange always returns a whole number inside the range', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: -1_000, max: 1_000 }),
         fc.integer({ min: 0, max: 1_000 }),
@@ -208,8 +208,8 @@ describe('map placement properties', () => {
     )
   })
 
-  it('findConstrainedPoint returns only points inside the bounds that meet every rule', () => {
-    fc.assert(
+  it('findConstrainedPoint returns only points inside the bounds that meet every rule', async () => {
+    await fc.assert(
       fc.property(
         worldBoundsArbitrary,
         fc.array(
@@ -239,8 +239,8 @@ describe('map placement properties', () => {
     )
   })
 
-  it('findConstrainedPoint with a disk returns only points of the disk inside the bounds', () => {
-    fc.assert(
+  it('findConstrainedPoint with a disk returns only points of the disk inside the bounds', async () => {
+    await fc.assert(
       fc.property(
         worldBoundsArbitrary,
         pointArbitrary,
@@ -269,8 +269,8 @@ describe('map placement properties', () => {
     )
   })
 
-  it('findPointWithFallback returns a point inside the bounds that meets every required rule', () => {
-    fc.assert(
+  it('findPointWithFallback returns a point inside the bounds that meets every required rule', async () => {
+    await fc.assert(
       fc.property(
         worldBoundsArbitrary,
         fc.array(pointArbitrary, { maxLength: 5 }),
@@ -309,8 +309,8 @@ describe('map placement properties', () => {
     )
   })
 
-  it('findPointWithFallback never throws when no rule is required', () => {
-    fc.assert(
+  it('findPointWithFallback never throws when no rule is required', async () => {
+    await fc.assert(
       fc.property(
         worldBoundsArbitrary,
         fc.array(pointArbitrary, { maxLength: 5 }),

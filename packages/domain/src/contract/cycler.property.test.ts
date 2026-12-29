@@ -95,8 +95,8 @@ const tripArbitrary = fc
 const PRECISION = 1e-9
 
 describe('cyclerPath properties', () => {
-  it('enters and leaves on opposite sides, outside the corner margins, the same each time', () => {
-    fc.assert(
+  it('enters and leaves on opposite sides, outside the corner margins, the same each time', async () => {
+    await fc.assert(
       fc.property(scenarioArbitrary, ({ seed, week, bounds, marginPermille, path }) => {
         expect(cyclerPath(seed, week, bounds, marginPermille)).toEqual(path)
         const margin = marginPermille / 1000
@@ -119,8 +119,8 @@ describe('cyclerPath properties', () => {
     )
   })
 
-  it('uses each of the four directions over many weeks', () => {
-    fc.assert(
+  it('uses each of the four directions over many weeks', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 12 }), weekArbitrary, (seed, first) => {
         const seen = new Set<CyclerDirection>()
         let week = first
@@ -138,8 +138,8 @@ describe('cyclerPath properties', () => {
 })
 
 describe('cyclerPosition properties', () => {
-  it('starts at the entry point, stays in the map and moves by the same vector in equal times', () => {
-    fc.assert(
+  it('starts at the entry point, stays in the map and moves by the same vector in equal times', async () => {
+    await fc.assert(
       fc.property(
         scenarioArbitrary,
         fractionArbitrary,
@@ -177,8 +177,8 @@ describe('cyclerPosition properties', () => {
 })
 
 describe('meetCycler properties', () => {
-  it('meets the cycler where it is at arriveAt, as soon as the freighter can reach it', () => {
-    fc.assert(
+  it('meets the cycler where it is at arriveAt, as soon as the freighter can reach it', async () => {
+    await fc.assert(
       fc.property(tripArbitrary, ({ week, path, station, at, speed }) => {
         const result = meetCycler(path, week, station, speed, at)
         if (!result.ok) {
@@ -206,8 +206,8 @@ describe('meetCycler properties', () => {
     )
   })
 
-  it('never meets earlier after a later commit, and gives zero from the cycler itself', () => {
-    fc.assert(
+  it('never meets earlier after a later commit, and gives zero from the cycler itself', async () => {
+    await fc.assert(
       fc.property(
         tripArbitrary,
         fc.integer({ min: 1, max: 86_400_000 }),
@@ -227,8 +227,8 @@ describe('meetCycler properties', () => {
     )
   })
 
-  it('refuses exactly the commits after the last delivery instant', () => {
-    fc.assert(
+  it('refuses exactly the commits after the last delivery instant', async () => {
+    await fc.assert(
       fc.property(tripArbitrary, ({ week, path, station, at, speed }) => {
         const last = lastDeliveryInstant(path, week, station, speed)
         const result = meetCycler(path, week, station, speed, at)
@@ -257,8 +257,8 @@ describe('meetCycler properties', () => {
 })
 
 describe('closestApproach properties', () => {
-  it('lies in the week, and no other instant has the cycler nearer', () => {
-    fc.assert(
+  it('lies in the week, and no other instant has the cycler nearer', async () => {
+    await fc.assert(
       fc.property(
         tripArbitrary,
         fc.array(fractionArbitrary, { minLength: 1, maxLength: 10 }),

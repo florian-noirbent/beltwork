@@ -66,9 +66,9 @@ describe('discardGoods', () => {
     expectDomainError(() => discardGoods(station, 'metals', amount), 'invalid_quantity')
   })
 
-  it('never loses or makes a unit: what is left and what was discarded add up to what was held', () => {
+  it('never loses or makes a unit: what is left and what was discarded add up to what was held', async () => {
     const amount = fc.integer({ min: 1, max: 1_000 })
-    fc.assert(
+    await fc.assert(
       fc.property(amount, amount, (held, asked) => {
         const result = discardGoods(
           { ...station, inventory: quantityMap([['metals', held]]) },

@@ -161,8 +161,8 @@ describe('Trade Dock stats by level', () => {
     })
   })
 
-  it('never raises the commission or lowers the freighters with the level, and keeps the floor', () => {
-    fc.assert(
+  it('never raises the commission or lowers the freighters with the level, and keeps the floor', async () => {
+    await fc.assert(
       fc.property(
         fc.double({ min: 0, max: 0.5, noNaN: true }),
         fc.double({ min: -0.05, max: 0, noNaN: true }),

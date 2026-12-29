@@ -108,12 +108,12 @@ describe('miningOperationHomeAt', () => {
     expect(miningOperationHomeAt({ ...launch(launchInput()), phaseFinishAt: null })).toBeNull()
   })
 
-  it('equals the instant the transitions bring the rig home, in every phase', () => {
+  it('equals the instant the transitions bring the rig home, in every phase', async () => {
     const point = fc.record({
       x: fc.integer({ min: -20_000, max: 20_000 }),
       y: fc.integer({ min: -20_000, max: 20_000 }),
     })
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 5_000 }),
         fc.integer({ min: 1, max: 2_000 }),

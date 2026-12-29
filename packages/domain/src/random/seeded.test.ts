@@ -13,8 +13,8 @@ describe('seededRandom01', () => {
     expect(take('beltwork', 3)).toEqual(PINNED_BELTWORK_SEQUENCE)
   })
 
-  it('gives the same sequence for the same seed and numbers in [0, 1)', () => {
-    fc.assert(
+  it('gives the same sequence for the same seed and numbers in [0, 1)', async () => {
+    await fc.assert(
       fc.property(fc.string(), (seed) => {
         const first = take(seed, 20)
         expect(take(seed, 20)).toEqual(first)

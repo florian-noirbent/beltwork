@@ -70,8 +70,8 @@ const scenarioArbitrary = (inRange: boolean) =>
   )
 
 describe('contractBudget properties', () => {
-  it('is whole, never falls when the player days rise, and is flat below the floor', () => {
-    fc.assert(
+  it('is whole, never falls when the player days rise, and is flat below the floor', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 10_000_000 }),
         fc.integer({ min: 0, max: 100_000 }),
@@ -90,8 +90,8 @@ describe('contractBudget properties', () => {
 })
 
 describe('nextReward properties', () => {
-  it('is a whole number in the price range for any predecessor', () => {
-    fc.assert(
+  it('is a whole number in the price range for any predecessor', async () => {
+    await fc.assert(
       fc.property(scenarioArbitrary(false), ({ priceRange, controller, previous }) => {
         const reward = nextReward(previous, priceRange, controller)
         expect(Number.isSafeInteger(reward)).toBe(true)
@@ -101,8 +101,8 @@ describe('nextReward properties', () => {
     )
   })
 
-  it('moves by at most one step from a predecessor in the price range', () => {
-    fc.assert(
+  it('moves by at most one step from a predecessor in the price range', async () => {
+    await fc.assert(
       fc.property(scenarioArbitrary(true), ({ priceRange, controller, previous }) => {
         const reward = nextReward(previous, priceRange, controller)
         const p0 = previous.rewardPerUnit
@@ -112,8 +112,8 @@ describe('nextReward properties', () => {
     )
   })
 
-  it('rises after a partial contract, falls after an early one and repeats one on target', () => {
-    fc.assert(
+  it('rises after a partial contract, falls after an early one and repeats one on target', async () => {
+    await fc.assert(
       fc.property(scenarioArbitrary(true), ({ priceRange, controller, previous }) => {
         const reward = nextReward(previous, priceRange, controller)
         const p0 = previous.rewardPerUnit
@@ -148,8 +148,8 @@ describe('contractDemand properties', () => {
       budget: Math.max(rewardA, rewardB) + extra,
     }))
 
-  it('moves against the reward, never pays above the budget and leaves less than one reward', () => {
-    fc.assert(
+  it('moves against the reward, never pays above the budget and leaves less than one reward', async () => {
+    await fc.assert(
       fc.property(budgetAndRewards, ({ budget, rewardA, rewardB }) => {
         const demandA = contractDemand(budget, rewardA)
         const demandB = contractDemand(budget, rewardB)
@@ -163,8 +163,8 @@ describe('contractDemand properties', () => {
     )
   })
 
-  it('is proportional to the budget at the same reward, up to rounding', () => {
-    fc.assert(
+  it('is proportional to the budget at the same reward, up to rounding', async () => {
+    await fc.assert(
       fc.property(
         budgetAndRewards,
         fc.integer({ min: 1, max: 50 }),
@@ -193,8 +193,8 @@ describe('the controller settles', () => {
     players: fc.integer({ min: 1, max: 1_000 }),
   })
 
-  it('reaches the target band or a limit of the price range within 40 weeks and stays there', () => {
-    fc.assert(
+  it('reaches the target band or a limit of the price range within 40 weeks and stays there', async () => {
+    await fc.assert(
       fc.property(
         worldArbitrary,
         ({ template, elasticity, scaleFactor, budgetFactor, players }) => {

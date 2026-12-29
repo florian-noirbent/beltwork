@@ -30,8 +30,8 @@ describe('consumeContinuously properties', () => {
     return parts.reduce((current, part) => consumeContinuously(current, rate, part), start)
   }
 
-  it('at 0.05 per second, any split of an interval removes the same whole units and leaves the same remainder', () => {
-    fc.assert(
+  it('at 0.05 per second, any split of an interval removes the same whole units and leaves the same remainder', async () => {
+    await fc.assert(
       fc.property(stockArbitrary, partsArbitrary, (start, parts) => {
         const total = parts.reduce((sum, part) => sum + part, 0)
         expect(consumeInParts(start, REACTOR_RATE, parts)).toEqual(
@@ -41,8 +41,8 @@ describe('consumeContinuously properties', () => {
     )
   })
 
-  it('at any whole rate, splitting changes nothing and the fuel falls by rate times time until empty', () => {
-    fc.assert(
+  it('at any whole rate, splitting changes nothing and the fuel falls by rate times time until empty', async () => {
+    await fc.assert(
       fc.property(
         stockArbitrary,
         fc.integer({ min: 0, max: 10_000 }),

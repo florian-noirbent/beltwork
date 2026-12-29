@@ -69,9 +69,9 @@ describe('unmetPrerequisites', () => {
     expectDomainError(() => unmetPrerequisites(['refinery'], new Map()), 'invalid_prerequisite')
   })
 
-  it('keeps a met prerequisite met after any upgrade', () => {
+  it('keeps a met prerequisite met after any upgrade', async () => {
     const idArbitrary = fc.constantFrom(...BUILDING_IDS)
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(idArbitrary, fc.integer({ min: 1, max: 10 })), { maxLength: 4 }),
         fc.dictionary(idArbitrary, fc.integer({ min: 0, max: 10 })),

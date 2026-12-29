@@ -26,8 +26,8 @@ describe('weekOf', () => {
     expect(weekOf(Date.UTC(1969, 11, 28, 23, 59, 59, 999)).opensAt).toBe(Date.UTC(1969, 11, 22))
   })
 
-  it('places every instant in exactly one week that opens on a Monday at 00:00 UTC', () => {
-    fc.assert(
+  it('places every instant in exactly one week that opens on a Monday at 00:00 UTC', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: Date.UTC(1900, 0, 1), max: Date.UTC(2200, 0, 1) }),
         (instant) => {

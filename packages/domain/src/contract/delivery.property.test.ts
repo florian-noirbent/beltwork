@@ -70,14 +70,14 @@ function applied(
 }
 
 describe('quoteDeliveryTrip properties', () => {
-  it('keeps the progress, the contributions and the rewards consistent over any deliveries', () => {
+  it('keeps the progress, the contributions and the rewards consistent over any deliveries', async () => {
     const requestArbitrary = fc.record({
       player: fc.integer({ min: 0, max: 4 }),
       picks: fc.uniqueArray(fc.integer({ min: 0, max: 3 }), { minLength: 1, maxLength: 4 }),
       quantities: fc.array(fc.integer({ min: 1, max: 300 }), { minLength: 4, maxLength: 4 }),
       at: commitArbitrary,
     })
-    fc.assert(
+    await fc.assert(
       fc.property(
         contractsArbitrary,
         fc.array(requestArbitrary, { maxLength: 40 }),
@@ -122,8 +122,8 @@ describe('quoteDeliveryTrip properties', () => {
     )
   })
 
-  it('lets one player deliver the whole demand in one trip', () => {
-    fc.assert(
+  it('lets one player deliver the whole demand in one trip', async () => {
+    await fc.assert(
       fc.property(contractsArbitrary, commitArbitrary, (initial, at) => {
         const lines = initial.map((contract) => deliver(contract.id, contract.demandUnits))
         const quote = quoteOf(
@@ -137,8 +137,8 @@ describe('quoteDeliveryTrip properties', () => {
     )
   })
 
-  it('pays the same for a delivery cut into parts as for the single delivery', () => {
-    fc.assert(
+  it('pays the same for a delivery cut into parts as for the single delivery', async () => {
+    await fc.assert(
       fc.property(
         contractsArbitrary,
         fc.array(fc.integer({ min: 1, max: 100 }), { minLength: 1, maxLength: 8 }),
@@ -181,8 +181,8 @@ describe('quoteDeliveryTrip properties', () => {
     )
   })
 
-  it('accepts the largest quantity a refusal reports and refuses one unit more', () => {
-    fc.assert(
+  it('accepts the largest quantity a refusal reports and refuses one unit more', async () => {
+    await fc.assert(
       fc.property(
         contractsArbitrary,
         fc.double({ min: 0, max: 1, maxExcluded: true, noNaN: true }),
@@ -220,8 +220,8 @@ describe('quoteDeliveryTrip properties', () => {
     )
   })
 
-  it('accepts no commit outside the week and none that meets the cycler after it left', () => {
-    fc.assert(
+  it('accepts no commit outside the week and none that meets the cycler after it left', async () => {
+    await fc.assert(
       fc.property(
         contractsArbitrary,
         fc.integer({ min: WEEK.opensAt - 86_400_000, max: WEEK.closesAt + 86_400_000 }),
@@ -246,7 +246,7 @@ describe('quoteDeliveryTrip properties', () => {
     )
   })
 
-  it('refuses a request with trade lines and delivery lines, whatever the lines', () => {
+  it('refuses a request with trade lines and delivery lines, whatever the lines', async () => {
     const tradeLine: fc.Arbitrary<TradeLine> = fc.record({
       resourceId: fc.constantFrom('iron_ore', 'station_parts', 'rig_kits'),
       side: fc.constantFrom('sale' as const, 'purchase' as const),
@@ -258,7 +258,7 @@ describe('quoteDeliveryTrip properties', () => {
       quantity: fc.integer({ min: -5, max: 1_000 }),
     })
     const hub: HubState = new Map()
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(tradeLine, { minLength: 1, maxLength: 4 }),
         fc.array(deliveryLine, { minLength: 1, maxLength: 4 }),

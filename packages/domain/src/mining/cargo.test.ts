@@ -54,8 +54,8 @@ describe('allocateResourceBreakdown', () => {
     { minKeys: 1, maxKeys: 8 },
   )
 
-  it('always allocates exactly the quantity, in whole units, close to each exact share', () => {
-    fc.assert(
+  it('always allocates exactly the quantity, in whole units, close to each exact share', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 1_000_000 }),
         compositionArbitrary.filter((composition) =>
@@ -80,8 +80,8 @@ describe('allocateResourceBreakdown', () => {
     )
   })
 
-  it('does not depend on the order of the composition entries', () => {
-    fc.assert(
+  it('does not depend on the order of the composition entries', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 10_000 }),
         compositionArbitrary,

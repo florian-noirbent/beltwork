@@ -63,8 +63,8 @@ describe('findNearestPoint', () => {
     expect(findNearestPoint({ origin: { x: 1, y: 1 }, bounds, rules })).toBeNull()
   })
 
-  it('finds a valid position, and no valid position is closer', () => {
-    fc.assert(
+  it('finds a valid position, and no valid position is closer', async () => {
+    await fc.assert(
       fc.property(pointArbitrary, rulesArbitrary, (origin, rules) => {
         const point = findNearestPoint({ origin, bounds, rules })
         const expected = bruteForceDistanceSq(origin, rules)
