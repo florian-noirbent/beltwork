@@ -216,6 +216,12 @@ describe('GooglePlay', () => {
     await done.store.confirmDelivery(pack!)
     await done.store.confirmDelivery(vip!)
     expect(done.requests.filter(({ method }) => method === 'POST')).toEqual([])
+
+    const ended = await googleAnswering({
+      [SUBSCRIPTION_PATH]: { ...SUBSCRIPTION, subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED' },
+    })
+    await ended.store.confirmDelivery(vip!)
+    expect(ended.requests.filter(({ method }) => method === 'POST')).toEqual([])
   })
 
   it('cancels a subscription, and accepts that one that has ended cannot be', async () => {

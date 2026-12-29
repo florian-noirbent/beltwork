@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest'
 import { InvalidPaymentEventError } from '../application/ports/payments.js'
 import { parseEnv } from '../env-schema.js'
 import { AppleStore, createAppleStore, type AppleEnvironment } from './apple-store.js'
+import { StoreRequestError } from './store-request-error.js'
 
 const PACK: JWSTransactionDecodedPayload = {
   transactionId: '10',
@@ -124,8 +125,20 @@ describe('AppleStore', () => {
   })
 
   it('fails when Apple does not answer', async () => {
-    const store = apple({ failure: new APIException(401) }, { packs: [PACK] })
-    await expect(store.readPurchase(once('10'))).rejects.toMatchObject({ statusCode: 401 })
+    // 4040006 asks to try again.
+    for (const failure of [new APIException(401), new APIException(404, 4040006)]) {
+      const store = apple({ failure }, { packs: [PACK] })
+      await expect(store.readPurchase(once('12'))).rejects.toBeInstanceOf(StoreRequestError)
+      // An app that is not in the App Store yet has test purchases only.
+      expect(await store.readPurchase(once('10'))).toMatchObject({ isTest: true })
+    }
+  })
+
+  it('takes a subscription that Apple does not know any more for ended', async () => {
+    expect(await apple({}).readSubscription('20')).toMatchObject({
+      status: 'ended',
+      paidUntil: null,
+    })
   })
 
   it('names a subscription by its first transaction', async () => {
@@ -169,7 +182,7 @@ describe('AppleStore', () => {
     const transaction = { inAppOwnershipType: InAppOwnershipType.FAMILY_SHARED }
     const store = apple({ subscription: { status: Status.ACTIVE, transaction } })
     expect(await store.readPurchase({ billing: 'monthly', transactionId: '20' })).toBeNull()
-    await expect(store.readSubscription('20')).rejects.toMatchObject({ statusCode: 404 })
+    expect(await store.readSubscription('20')).toMatchObject({ status: 'ended' })
   })
 
   it('names the purchase of a notification, of either world', async () => {

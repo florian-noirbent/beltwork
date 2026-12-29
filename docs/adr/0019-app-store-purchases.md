@@ -46,10 +46,10 @@ A player who gets around this, by paying an old order late for instance, is hand
 allows:
 
 - Google gives back a purchase that is not acknowledged within three days, so the API leaves a second
-  starter pack unacknowledged.
+  starter pack unacknowledged, and anything paid for a deleted account.
 - Apple gives a server no way to refund, so a second starter pack is delivered.
 - Of two VIP subscriptions, the renewal of the older is stopped at Stripe and Google. Apple's can be
-  stopped only by the player.
+  stopped only by the player, so next to it the other one stops, whichever is older.
 
 ### 5. The starter pack is a consumable
 

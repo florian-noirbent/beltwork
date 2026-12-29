@@ -186,7 +186,11 @@ export class GooglePlay implements AppStoreProvider {
     const token = encodeURIComponent(transactionId)
     if (billing === 'monthly') {
       const purchase = await this.findSubscription(transactionId)
-      if (purchase?.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_PENDING') {
+      // Google has already given back one that ended without being acknowledged.
+      if (
+        purchase?.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_PENDING' &&
+        subscriptionStatus(purchase.subscriptionState) !== 'ended'
+      ) {
         await this.post(`purchases/subscriptions/${product}/tokens/${token}:acknowledge`, {})
       }
       return

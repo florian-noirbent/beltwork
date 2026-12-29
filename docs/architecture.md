@@ -2749,7 +2749,7 @@ to the store. These errors in the log need the operator:
 
 - `store_purchase_without_order`: paid, but no order of the game is named. Google returns the money by
   itself; at Apple the buyer asks for it.
-- `store_purchase_left_to_refund`: a second starter pack, or one of a deleted player, which Google
+- `store_purchase_left_to_refund`: a second starter pack, one paid while another payment for it is under way, or one of a deleted player, which Google
   returns after three days.
 - `subscription_without_player_goes_on`: Apple still charges a player who deleted their account.
 

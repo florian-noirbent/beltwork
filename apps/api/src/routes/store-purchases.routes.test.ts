@@ -348,6 +348,30 @@ describe.runIf(runDbTests)('purchases in the phone apps', () => {
     }
   })
 
+  it.each(['pending', 'paid'] as const)(
+    'gives nothing for a second payment that is %s while Stripe waits for the first',
+    async (status) => {
+      const buyer = await startBuyer()
+      const before = await readCredits(buyer)
+      const orderToken = await order(buyer, 'google')
+      const { purchase } = await openStripeCheckout(buyer, 'deal')
+      const checkout = {
+        checkoutSessionId: purchase!.checkoutSessionId!,
+        paymentId: 'pi_1',
+        subscriptionId: null,
+      }
+      await sendEvent(buyer, { kind: 'checkout', ...checkout, status: 'processing' })
+      setPurchase(buyer, 'google', 't1', { orderToken, status })
+
+      expect((await notify(buyer, 'google', 't1')).statusCode).toBe(200)
+      expect(await submitted(buyer, 'google', 't1')).toBe(status === 'paid' ? 'refused' : 'pending')
+
+      await sendEvent(buyer, { kind: 'checkout', ...checkout, status: 'paid' })
+      expect(await readCredits(buyer)).toBe(before + DEAL.contents.credits)
+      expect(buyer.appStores.google.confirmed).toEqual([])
+    },
+  )
+
   it('renews an order that got old, and still delivers the old one', async () => {
     const buyer = await startBuyer()
     const first = await order(buyer, 'google')
@@ -444,6 +468,21 @@ describe.runIf(runDbTests)('purchases in the phone apps', () => {
     expect(buyer.appStores.apple.subscriptions.get('s1')?.status).toBe('active')
   })
 
+  it('stops a newer subscription of Google when an old one of Apple starts again', async () => {
+    const buyer = await startBuyer()
+    await buyVip(buyer, 'apple')
+    setSubscription(buyer, 'apple', 's1', { status: 'ended', paidUntil: buyer.clock.now() })
+    await notify(buyer, 'apple', 's1', 'monthly')
+    buyer.clock.advance(1000)
+    await buyVip(buyer, 'google', 's2')
+
+    const paidUntil = new Date(buyer.clock.now().getTime() + 20 * DAY_MS)
+    setSubscription(buyer, 'apple', 's1', { status: 'active', paidUntil })
+    await notify(buyer, 'apple', 's1', 'monthly')
+
+    expect(buyer.appStores.google.subscriptions.get('s2')?.status).toBe('cancelled')
+  })
+
   it('follows a subscription taken up again in the pages of Google Play', async () => {
     const buyer = await startBuyer()
     await buyVip(buyer, 'google', 's1')
@@ -497,6 +536,20 @@ describe.runIf(runDbTests)('purchases in the phone apps', () => {
     const heir = await startOther(buyer)
     expect(await submitted(heir, store, 's1', 'vip')).toBe('delivered')
     expect((await readShop(heir)).vip?.store).toBe(store)
+  })
+
+  it('leaves VIP that is paid after the account was deleted to the refund of Google', async () => {
+    const buyer = await startBuyer()
+    const orderToken = await order(buyer, 'google', 'vip')
+    await db.update(players).set({ passwordHash: null }).where(eq(players.id, buyer.playerId))
+    expect((await call(buyer, '/v1/settings/account/delete', {})).statusCode).toBe(200)
+    setPurchase(buyer, 'google', 's1', { billing: 'monthly', orderToken })
+    setSubscription(buyer, 'google', 's1')
+
+    expect((await notify(buyer, 'google', 's1', 'monthly')).statusCode).toBe(200)
+
+    expect(buyer.appStores.google.confirmed).toEqual([])
+    expect(buyer.appStores.google.subscriptions.get('s1')?.status).toBe('cancelled')
   })
 
   it('refuses a forged notification, and answers 503 while the store is down', async () => {

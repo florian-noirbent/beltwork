@@ -121,6 +121,10 @@ async function syncStorePurchase(
     paymentId: isSubscription ? null : transactionId,
     subscriptionId: isSubscription ? transactionId : null,
   })
+  if (isSubscription && playerId === null && returnsUnconfirmed) {
+    // Paid after the player deleted their account: nobody gets it.
+    return { status: 'delivered', playerId }
+  }
   await askAppStore(services, store, (provider) => provider.confirmDelivery(state))
   if (isSubscription) {
     await stopOlderSubscriptions(services, transactionId)
@@ -330,6 +334,21 @@ async function holdPurchase(
             eq(purchases.status, 'open'),
           ),
         )
+      const [processing] = await tx
+        .select({ id: purchases.id })
+        .from(purchases)
+        .where(
+          and(
+            eq(purchases.playerId, playerId),
+            eq(purchases.productId, productId),
+            ne(purchases.id, id),
+            eq(purchases.status, 'processing'),
+          ),
+        )
+      if (processing !== undefined) {
+        // Another payment is already awaited. This one still counts once it is made.
+        return
+      }
     }
     await tx
       .update(purchases)
@@ -340,7 +359,7 @@ async function holdPurchase(
 
 /**
  * Whether a paid deal that was not delivered yet is better left alone, for a store that then gives the
- * money back: the player already has the deal, or has deleted their account.
+ * money back: the player already has the deal or is paying it elsewhere, or has deleted their account.
  */
 async function isWorthReturning(
   services: Pick<AppServices, 'db'>,
@@ -361,7 +380,7 @@ async function isWorthReturning(
         eq(purchases.playerId, playerId),
         eq(purchases.productId, productId),
         ne(purchases.id, id),
-        inArray(purchases.status, ['paid', 'refunded']),
+        inArray(purchases.status, ['processing', 'paid', 'refunded']),
       ),
     )
   return others.length > 0

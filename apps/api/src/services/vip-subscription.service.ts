@@ -119,7 +119,8 @@ function isRefunded({ paymentId, paidUntil }: SubscriptionState): boolean {
 
 /**
  * Stops the older subscriptions of a player who has bought VIP again in another store, so that they
- * are not charged twice from then on. Checks before the purchase make this rare.
+ * are not charged twice from then on. Checks before the purchase make this rare. Next to one of Apple,
+ * which cannot be stopped and keeps its age when it starts again, every other one stops.
  */
 export async function stopOlderSubscriptions(
   services: AppServices,
@@ -136,7 +137,7 @@ export async function stopOlderSubscriptions(
       and(
         eq(vipSubscriptions.playerId, newest.playerId),
         ne(vipSubscriptions.id, newest.id),
-        lt(vipSubscriptions.createdAt, newest.createdAt),
+        newest.store === 'apple' ? undefined : lt(vipSubscriptions.createdAt, newest.createdAt),
         inArray(vipSubscriptions.status, ['active', 'past_due']),
       ),
     )

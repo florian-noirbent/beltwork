@@ -1,4 +1,5 @@
 import {
+  APIError,
   APIException,
   AppStoreServerAPIClient,
   AutoRenewStatus,
@@ -40,6 +41,15 @@ MA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49BAMDA2gA
 MGUCMQCD6cHEFl4aXTQY2e3v9GwOAEZLuN+yRhHFD/3meoyhpmvOwgPUnPWTxnS4
 at+qIxUCMG1mihDK1A3UT82NQz60imOlM27jbdoXt2QfyFMm+YhidDkLF1vLUagM
 6BgD56KyKA==`
+
+/** Apple's other 404 answers ask to try again, or tell of a wrong setting. */
+const UNKNOWN_TRANSACTION_ERRORS: readonly unknown[] = [
+  APIError.ACCOUNT_NOT_FOUND,
+  APIError.ORIGINAL_TRANSACTION_ID_NOT_FOUND,
+  APIError.TRANSACTION_ID_NOT_FOUND,
+  APIError.INVALID_TRANSACTION_ID,
+  APIError.INVALID_ORIGINAL_TRANSACTION_ID,
+]
 
 /** One of Apple's two worlds: the real one, or the sandbox where nothing is charged. */
 export type AppleEnvironment = {
@@ -90,7 +100,15 @@ export class AppleStore implements AppStoreProvider {
   async readSubscription(subscriptionId: string): Promise<SubscriptionState> {
     const subscription = await this.findSubscription(subscriptionId)
     if (subscription === null) {
-      throw new StoreRequestError('apple does not know the subscription', 404)
+      // The history of a test account can be cleared.
+      return {
+        subscriptionId,
+        purchaseId: null,
+        customerId: null,
+        status: 'ended',
+        paidUntil: null,
+        paymentId: null,
+      }
     }
     const { status, transaction, renewal } = subscription
     const paidUntil =
@@ -170,9 +188,14 @@ export class AppleStore implements AppStoreProvider {
     })
   }
 
+  /**
+   * A failure among the real purchases still lets the test ones be asked: Apple may refuse every real
+   * request for an app that is not in the App Store yet, while its reviewers buy.
+   */
   private async findFirst<T>(
     read: (environment: AppleEnvironment) => Promise<T | null>,
   ): Promise<T | null> {
+    let failure: APIException | undefined
     for (const environment of this.environments) {
       try {
         const found = await read(environment)
@@ -183,13 +206,15 @@ export class AppleStore implements AppStoreProvider {
         if (!(error instanceof APIException)) {
           throw error
         }
-        // Apple answers 400 to an id that is not one of its own.
-        if (error.httpStatusCode !== 404 && error.httpStatusCode !== 400) {
-          throw new StoreRequestError('apple refused the request', error.httpStatusCode, {
-            cause: error,
-          })
+        if (!UNKNOWN_TRANSACTION_ERRORS.includes(error.apiError)) {
+          failure ??= error
         }
       }
+    }
+    if (failure !== undefined) {
+      throw new StoreRequestError('apple refused the request', failure.httpStatusCode, {
+        cause: failure,
+      })
     }
     return null
   }
