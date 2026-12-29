@@ -1,6 +1,10 @@
 import type { Point } from '../geometry/point.js'
+import type { AsteroidVisit } from './occupancy.js'
 
-/** A mining trip that waits for a rig to come home. */
+/**
+ * A mining trip that waits for a rig to come home, and for the station's other rig to leave the
+ * asteroid.
+ */
 export interface WaitingTrip {
   /** Also the id of the operation it becomes. */
   readonly id: string
@@ -18,6 +22,8 @@ export interface LockedAsteroid {
   readonly isDepleted: boolean
   /** What the player last knew of it, or `null` without a scan. */
   readonly scannedUnits: number | null
+  /** Of the rigs of every station, as they were stored before this settle. */
+  readonly visits: readonly AsteroidVisit[]
   /** The last instant at which this settle moved units, or `null`. */
   readonly changedAt: number | null
 }

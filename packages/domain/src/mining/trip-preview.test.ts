@@ -121,6 +121,7 @@ describe('previewMiningTrip', () => {
               isDepleted: false,
             },
             estimatedAsteroidRemainingUnits: remaining,
+            stationRigAtAsteroid: false,
             stationOverCapacity: false,
             launchUnderpowered: false,
           }
@@ -131,7 +132,10 @@ describe('previewMiningTrip', () => {
             throw new Error('a launch at an asteroid with units left is not refused')
           }
           const launched = launch.transition.operation
-          const arrived = arriveAtAsteroid(launched, launched.phaseFinishAt ?? at).operation
+          const arrived = arriveAtAsteroid(launched, launched.phaseFinishAt ?? at, {
+            occupied: false,
+            asteroidRemainingUnits: 0,
+          }).operation
           const mined = completeMining(arrived, arrived.phaseFinishAt ?? at).operation
           const home = returnHome(mined, mined.phaseFinishAt ?? at, composition)
 

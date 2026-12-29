@@ -31,6 +31,7 @@ function launchInput(overrides: Partial<MiningLaunchInput> = {}): MiningLaunchIn
       isDepleted: false,
     },
     estimatedAsteroidRemainingUnits: 1_000,
+    stationRigAtAsteroid: false,
     stationOverCapacity: false,
     launchUnderpowered: false,
     ...overrides,
@@ -49,7 +50,10 @@ function launch(input: MiningLaunchInput): MiningOperation {
 function homeByTransitions(operation: MiningOperation): number {
   let current = operation
   if (current.phase === 'flying_to_destination') {
-    current = arriveAtAsteroid(current, current.phaseFinishAt!).operation
+    current = arriveAtAsteroid(current, current.phaseFinishAt!, {
+      occupied: false,
+      asteroidRemainingUnits: 0,
+    }).operation
   }
   if (current.phase === 'mining') {
     current = completeMining(current, current.phaseFinishAt!).operation
@@ -65,14 +69,20 @@ describe('miningOperationHomeAt', () => {
 
   it('adds the flight home to the end of the mining', () => {
     const launched = launch(launchInput())
-    const mining = arriveAtAsteroid(launched, launched.phaseFinishAt!).operation
+    const mining = arriveAtAsteroid(launched, launched.phaseFinishAt!, {
+      occupied: false,
+      asteroidRemainingUnits: 0,
+    }).operation
 
     expect(miningOperationHomeAt(mining)).toBe(LAUNCH + 200_000)
   })
 
   it('is the end of the phase while flying home, also after a recall', () => {
     const launched = launch(launchInput())
-    const mining = arriveAtAsteroid(launched, launched.phaseFinishAt!).operation
+    const mining = arriveAtAsteroid(launched, launched.phaseFinishAt!, {
+      occupied: false,
+      asteroidRemainingUnits: 0,
+    }).operation
     const recall = recallMiningOperation(mining, {
       at: mining.phaseStartedAt + 30_000,
       asteroidRemainingUnits: 900,
@@ -124,7 +134,10 @@ describe('miningOperationHomeAt', () => {
             asteroid: { ...launchInput().asteroid!, position: asteroid, remainingUnits: remaining },
           })
           const launched = launch(input)
-          const mining = arriveAtAsteroid(launched, launched.phaseFinishAt!).operation
+          const mining = arriveAtAsteroid(launched, launched.phaseFinishAt!, {
+            occupied: false,
+            asteroidRemainingUnits: 0,
+          }).operation
           const returning = completeMining(mining, mining.phaseFinishAt!).operation
           const home = homeByTransitions(launched)
 

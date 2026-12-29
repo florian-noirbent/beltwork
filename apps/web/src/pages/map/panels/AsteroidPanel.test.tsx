@@ -163,6 +163,13 @@ describe('AsteroidPanel', () => {
       }),
     )
     expect(screen.getByRole('button', { name: 'No rig available' })).toBeDisabled()
+    rerender(
+      renderWith({
+        ...state,
+        miningQueue: { capacity: 2, trips: [{ id: 'trip-1', position: 1, asteroidId: 'ast-3' }] },
+      }),
+    )
+    expect(screen.getByRole('button', { name: 'Already queued' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel waiting trip 1' }))
     expect(await screen.findByText('Waiting trip cancelled.')).toBeInTheDocument()
     expect(state.cancelWaitingTripById).toHaveBeenCalledWith('trip-1')
@@ -622,23 +629,58 @@ describe('AsteroidPanel', () => {
       ).toBeInTheDocument()
     })
 
+    const operation: ActiveMiningOperationRow = {
+      id: 'op-out',
+      asteroidId: 'ast-other',
+      status: 'mining',
+      startedAt: '2026-03-11T12:00:00.000Z',
+      phaseStartedAt: '2026-03-11T12:00:00.000Z',
+      phaseFinishAt: '2026-03-11T12:10:00.000Z',
+      returnOriginProgress: null,
+      quantity: 0,
+      quantityTarget: 120,
+      cargoCapacity: 120,
+      estimatedAsteroidRemainingUnits: null,
+      asteroidRemainingUnitsAtLaunch: null,
+      miningRateUnitsPerMin: 60,
+      travelMs: 300_000,
+    }
+
+    it('disables the launch while another rig of the station is on the asteroid', () => {
+      const here = { ...operation, asteroidId: rich.id }
+      renderTrip(rich, { activeMiningOperations: [here], miningRigCapacity: 2 })
+
+      expect(screen.getByRole('button', { name: 'Rig already there' })).toBeDisabled()
+      expect(
+        screen.getByText(/^One of your rigs is already on this asteroid or on its way\./),
+      ).toBeInTheDocument()
+    })
+
+    it('allows the launch once that rig flies home', () => {
+      const leaving = { ...operation, asteroidId: rich.id, status: 'returning' as const }
+      renderTrip(rich, { activeMiningOperations: [leaving], miningRigCapacity: 2 })
+
+      expect(screen.getByRole('button', { name: 'Deploy mining rig' })).toBeEnabled()
+    })
+
+    it.each([
+      // The flight takes 5 minutes.
+      ['still mines at the arrival', 8, /^Another player's rig .* it would turn back empty\.$/],
+      ['has left by the arrival', 3, /^Another player's rig is mining here and leaves [^.]*\.$/],
+    ])("warns of another player's rig that %s", (_, minutes, message) => {
+      renderTrip({ ...rich, occupiedUntilMs: Date.now() + minutes * 60_000 })
+
+      expect(screen.getByText(/Another player's rig is mining here/)).toHaveTextContent(message)
+      expect(screen.getByRole('button', { name: 'Deploy mining rig' })).toBeEnabled()
+    })
+
+    it("does not warn of another player's rig that has left since the map was read", () => {
+      renderTrip({ ...rich, occupiedUntilMs: Date.now() - 1 })
+
+      expect(screen.queryByText(/Another player's rig/)).not.toBeInTheDocument()
+    })
+
     it('disables the launch while every rig is out and says why', () => {
-      const operation: ActiveMiningOperationRow = {
-        id: 'op-out',
-        asteroidId: 'ast-other',
-        status: 'mining',
-        startedAt: '2026-03-11T12:00:00.000Z',
-        phaseStartedAt: '2026-03-11T12:00:00.000Z',
-        phaseFinishAt: '2026-03-11T12:10:00.000Z',
-        returnOriginProgress: null,
-        quantity: 0,
-        quantityTarget: 120,
-        cargoCapacity: 120,
-        estimatedAsteroidRemainingUnits: null,
-        asteroidRemainingUnitsAtLaunch: null,
-        miningRateUnitsPerMin: 60,
-        travelMs: 300_000,
-      }
       renderTrip(rich, { activeMiningOperations: [operation], miningRigCapacity: 1 })
 
       expect(screen.getByRole('button', { name: 'No rig available' })).toBeDisabled()

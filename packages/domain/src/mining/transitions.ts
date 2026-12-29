@@ -31,7 +31,8 @@ export interface MiningTransition {
   /** Often empty. */
   readonly journal: readonly MiningJournalEntry[]
   /**
-   * What the caller writes to the asteroid row, or `null`. Only a launch and a recall move units.
+   * What the caller writes to the asteroid row, or `null`. Only a launch, a recall and an arrival at
+   * an occupied asteroid move units.
    */
   readonly asteroidChange: AsteroidUnitsChange | null
   readonly cargo: ReadonlyMap<string, Quantity>
@@ -42,6 +43,8 @@ export type MiningLaunchRefusal =
   | { readonly code: 'asteroid_not_found' }
   | { readonly code: 'scan_required' }
   | { readonly code: 'asteroid_exhausted' }
+  /** Another rig of the station flies there or mines there (ADR-0017). */
+  | { readonly code: 'asteroid_has_rig' }
   /** Over capacity (ADR-0007, section 8). */
   | { readonly code: 'storage_full' }
   /** The power cannot carry the dock with the new rig away (ADR-0007, section 10). */
@@ -75,6 +78,8 @@ export interface MiningLaunchInput {
   readonly asteroid: MiningLaunchTarget | null
   /** `null` without a scan, which refuses the launch. */
   readonly estimatedAsteroidRemainingUnits: number | null
+  /** From `hasRigAtAsteroid`. */
+  readonly stationRigAtAsteroid: boolean
   readonly stationOverCapacity: boolean
   /** From `isLaunchUnderpowered`. */
   readonly launchUnderpowered: boolean
@@ -162,6 +167,9 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
   if (reserved <= 0) {
     return { ok: false, refusal: { code: 'asteroid_exhausted' } }
   }
+  if (input.stationRigAtAsteroid) {
+    return { ok: false, refusal: { code: 'asteroid_has_rig' } }
+  }
   if (input.stationOverCapacity) {
     return { ok: false, refusal: { code: 'storage_full' } }
   }
@@ -206,10 +214,22 @@ export function launchMiningOperation(input: MiningLaunchInput): MiningLaunchRes
   }
 }
 
+interface MiningArrivalInput {
+  /** From `findsAsteroidOccupied`. */
+  readonly occupied: boolean
+  /** Only read when the asteroid is occupied. */
+  readonly asteroidRemainingUnits: number
+}
+
 /**
- * Ends the outbound flight. It reads only the operation, since each rig mines its own reservation.
+ * Ends the outbound flight. The rig mines its own reservation, or gives it back and turns home when
+ * another rig is mining the asteroid.
  */
-export function arriveAtAsteroid(operation: MiningOperation, at: number): MiningTransition {
+export function arriveAtAsteroid(
+  operation: MiningOperation,
+  at: number,
+  { occupied, asteroidRemainingUnits }: MiningArrivalInput,
+): MiningTransition {
   assertPhase(operation, 'flying_to_destination', 'arriveAtAsteroid')
 
   const journalEntry = (outcome: MiningArrivalOutcome): MiningJournalEntry => ({
@@ -224,6 +244,18 @@ export function arriveAtAsteroid(operation: MiningOperation, at: number): Mining
     return transition(
       flyingHome(operation, at, operation.travelMs, operation.quantity, 'destination_depleted'),
       { journal: [journalEntry('depleted_destination')] },
+    )
+  }
+  if (occupied) {
+    return transition(
+      flyingHome(operation, at, operation.travelMs, operation.quantity, 'destination_occupied'),
+      {
+        journal: [journalEntry('occupied_destination')],
+        asteroidChange: release(
+          operation.quantityTarget - operation.quantity,
+          asteroidRemainingUnits,
+        ),
+      },
     )
   }
 

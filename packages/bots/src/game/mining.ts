@@ -58,6 +58,20 @@ export function isScanOld(asteroid: ScannedAsteroid, view: GameView, rules: Game
   return view.at - Date.parse(asteroid.scanned_at) > rules.play.scan_refresh_minutes * MINUTE_MS
 }
 
+/**
+ * Whether a rig sent now would mine: no rig of the station is there or on its way, and the rig that
+ * mines there, of any player, is gone by the arrival.
+ */
+function isOpen({ asteroid, trip }: MiningOption, view: GameView): boolean {
+  const occupiedUntil = asteroid.occupied_until
+  return (
+    !view.station.active_mining_operations.some(
+      (operation) => operation.asteroid_id === asteroid.id && operation.status !== 'returning',
+    ) &&
+    (occupiedUntil === null || Date.parse(occupiedUntil) <= view.at + trip.travelMs)
+  )
+}
+
 /** Units on their way count as held. */
 function lacksWater(view: GameView, profile: BotProfileConfig): boolean {
   return unitsOf(availableUnits(view), WATER) < profile.water_reserve_units
@@ -85,7 +99,7 @@ export function asteroidFor(
   demand: Units,
   random: Random01,
 ): MiningChoice | null {
-  const options = miningOptions(view)
+  const options = miningOptions(view).filter((option) => isOpen(option, view))
   const lackValue = (lack: Units) => (option: MiningOption) =>
     loadValue(option, (resource, units) => {
       return Math.min(units, unitsOf(lack, resource)) * unitsOf(rules.values, resource)
@@ -138,14 +152,20 @@ function loadValue(
   return value
 }
 
-/** With all rigs on the asteroid that brings the resource fastest. */
+/** With the rigs on the asteroids that bring the resource fastest, one rig on each. */
 export function miningMs(view: GameView, resource: string, units: number): number {
-  const rigs = Math.max(1, view.station.mining_rig_capacity)
-  return Math.min(
-    Infinity,
-    ...miningOptions(view).map(({ trip }) => {
-      const load = trip.cargo.get(resource) ?? 0
-      return load === 0 ? Infinity : Math.ceil(units / load / rigs) * trip.roundTripMs
-    }),
-  )
+  const trips = miningOptions(view)
+    .map(({ trip }) => ({ load: trip.cargo.get(resource) ?? 0, ms: trip.roundTripMs }))
+    .filter(({ load }) => load > 0)
+    .sort((left, right) => left.ms / left.load - right.ms / right.load)
+    .slice(0, Math.max(1, view.station.mining_rig_capacity))
+  let fastest = Infinity
+  let load = 0
+  let slowestMs = 0
+  for (const trip of trips) {
+    load += trip.load
+    slowestMs = Math.max(slowestMs, trip.ms)
+    fastest = Math.min(fastest, Math.ceil(units / load) * slowestMs)
+  }
+  return fastest
 }

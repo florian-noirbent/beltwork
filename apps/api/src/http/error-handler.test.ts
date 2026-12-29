@@ -70,6 +70,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['invalid_batch_count', 400],
   ['no_available_mining_rig', 409],
   ['asteroid_exhausted', 409],
+  ['asteroid_has_rig', 409],
   ['scanner_required', 409],
   ['out_of_range', 409],
   ['scan_required', 409],

@@ -8,7 +8,7 @@ import {
   type RouteContract,
   type RouteResponses,
 } from '@beltwork/contracts'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify'
 import { describe, expect, it, vi, type RunnerTask } from 'vitest'
 import { lastDeliveryInstant } from '@beltwork/domain'
@@ -23,6 +23,7 @@ import {
   miningOperations,
   playerJournalEntries,
   players,
+  stationBuildings,
   stations,
 } from '../db/schema.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
@@ -1255,6 +1256,26 @@ describe('route contracts', () => {
         422,
         await start({ asteroid_id: unknownUuid }, 'launch-key'),
       )
+      const setDocksLevel = (level: number) =>
+        db
+          .update(stationBuildings)
+          .set({ level })
+          .where(
+            and(
+              eq(stationBuildings.stationId, stationId),
+              eq(stationBuildings.buildingType, 'mining_docks'),
+            ),
+          )
+      // Docks at level 3 have a second rig, which may not join the first one.
+      await setDocksLevel(3)
+      expect(
+        expectContractResponse(
+          routes.startOperation,
+          409,
+          await start({ asteroid_id: asteroidId }),
+        ),
+      ).toEqual({ error: 'asteroid_has_rig' })
+      await setDocksLevel(1)
       const operationId = started.active_mining_operations[0]?.id
       if (!operationId) {
         throw new Error('expected the started operation in the snapshot')

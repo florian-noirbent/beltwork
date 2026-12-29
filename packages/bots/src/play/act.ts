@@ -313,7 +313,7 @@ async function mine(context: PlayContext, view: GameView): Promise<GameView> {
       if (lack !== undefined) {
         lacks.add(lack)
       }
-      if (actions.lastCode !== 'asteroid_exhausted') {
+      if (actions.lastCode !== 'asteroid_exhausted' && actions.lastCode !== 'asteroid_has_rig') {
         return current
       }
       current = withoutAsteroid(current, choice)

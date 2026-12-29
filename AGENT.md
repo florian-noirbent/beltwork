@@ -47,7 +47,10 @@ documents that match the code matter as much as features.
   haul and the round trip of a rig sent now and says why a scan or a launch is disabled (`P5-06`).
   A rig flies out, mines at a rate scaled by the docks level and the asteroid's yield (`P5-02`),
   flies back, and its haul, fixed at launch ([ADR-0010](docs/adr/0010-mining-reservation.md)), is
-  split into resources by the asteroid's composition. Asteroids deplete, and the
+  split into resources by the asteroid's composition. One rig mines an asteroid at a time, for all
+  players: a station has one rig at an asteroid (`409 asteroid_has_rig`), and a rig that arrives while
+  another one mines comes home empty
+  ([ADR-0017](docs/adr/0017-one-rig-per-asteroid.md)). Asteroids deplete, and the
   belt replaces them: a world-scoped event tops it up to its target when a launch empties an
   asteroid and every hour (`P5-04`). A station whose player has not connected for 30 days is hidden
   from the map and frees its place; when the player comes back, it stands at the closest valid

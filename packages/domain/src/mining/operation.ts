@@ -12,7 +12,7 @@ export type MiningPhase = (typeof MINING_PHASES)[number]
  *
  * - `cargo_full`: it mined its haul, and the asteroid kept units after the launch.
  * - `asteroid_depleted`: it mined its haul, which was the asteroid's last units.
- * - `destination_occupied`: only on old rows, no transition gives it any more.
+ * - `destination_occupied`: another rig was mining the asteroid when it arrived (ADR-0017).
  * - `destination_depleted`: it arrived with nothing to mine.
  */
 export const MINING_RETURN_REASONS = [

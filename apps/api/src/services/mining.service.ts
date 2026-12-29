@@ -28,6 +28,7 @@ class MiningOperationError extends ApiError<
   | 'asteroid_not_found'
   | 'scan_required'
   | 'asteroid_exhausted'
+  | 'asteroid_has_rig'
   | 'operation_not_found'
   | 'operation_not_recallable'
   | 'no_available_mining_rig'
@@ -145,7 +146,8 @@ async function runMiningCommand(
 
 /**
  * The launch reserves its haul on the asteroid (ADR-0010). Two stations that launch at one asteroid
- * queue on its lock, so the second reserves from what the first left. The trip of a VIP whose rigs
+ * queue on its lock, so the second reserves from what the first left; the rig that arrives while the
+ * other mines turns back (ADR-0017). The trip of a VIP whose rigs
  * are all out waits instead.
  */
 export function startMiningOperationForPlayer(

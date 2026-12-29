@@ -107,7 +107,7 @@ Mining rigs:
 What a rig brings back is fixed when it launches (decision D15, ADR-0010):
 
 - The rig reserves its haul on the asteroid when it leaves: as much as its cargo holds, or what is left if that is less. The reserved units leave the asteroid at once.
-- Several rigs may work one asteroid at the same time. An asteroid accepts rigs until its unreserved units reach zero, and a launch at an asteroid with nothing left to reserve is refused. A player competes with a rival's launch, not with its arrival: a rig never arrives to find its asteroid taken.
+- One rig mines an asteroid at a time, for all players (decided by the owner on 2026-12-29, ADR-0017). A station has at most one rig at an asteroid. A rig that arrives while another player's rig mines gives its reservation back and comes home empty; the first to arrive mines. The map says until when an asteroid is occupied. A launch at an asteroid with no unreserved unit left is refused.
 - A recall brings the rig home with what it has mined so far, and the part not yet mined goes back to the asteroid.
 - A rig is sent only to an asteroid the player has scanned, and a scan reaches only the asteroids within the range of the station's scanner (decision D18). A scan is a snapshot: it shows the units left when it was taken, and a scan once taken stays valid.
 - The rig mines at a rate also fixed when it leaves: the rig's mining speed, raised by the level of the mining docks and by the asteroid's yield. Better docks or a richer asteroid fill the cargo sooner; better docks also send out rigs that carry more, which counts from the next launch. An upgrade of the docks applies to the rigs launched after it.

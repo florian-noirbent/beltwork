@@ -1,7 +1,9 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { STATION_WAKE_EVENT_TYPE } from '../application/ports/station-wake-schedule.js'
+import { asteroidOccupiedUntil } from '@beltwork/domain'
 import { db } from '../db/client.js'
+import { readAsteroidVisits } from '../infra/asteroid-visits.js'
 import {
   domainEvents,
   miningOperations,
@@ -154,6 +156,8 @@ async function selectOperation(operationId: string) {
       status: miningOperations.status,
       phaseStartedAt: miningOperations.phaseStartedAt,
       completedAt: miningOperations.completedAt,
+      quantityTarget: miningOperations.quantityTarget,
+      returnReason: miningOperations.returnReason,
     })
     .from(miningOperations)
     .where(eq(miningOperations.id, operationId))
@@ -433,7 +437,7 @@ describe('station lock', () => {
   )
 
   it.runIf(runDbTests)(
-    'two stations whose rigs reach the same asteroid at once both mine, without waiting for each other',
+    'of two stations whose rigs reach the same asteroid at once, the first launched mines and the other turns back',
     async () => {
       await clearTestDatabase()
       const west = await seedMiningStation(0, 0)
@@ -442,9 +446,9 @@ describe('station lock', () => {
       const clock = newClock()
       const services = createTestServices({ clock })
       const westRig = await launchRig(services, west, sharedAsteroidId)
+      const unitsForWest = await selectAsteroidUnits(sharedAsteroidId)
       const eastRig = await launchRig(services, east, sharedAsteroidId)
       expect(eastRig.arrival.dueAt).toEqual(westRig.arrival.dueAt)
-      const unitsAfterLaunches = await selectAsteroidUnits(sharedAsteroidId)
       clock.set(westRig.arrival.dueAt)
 
       // Both handlers hold their own station lock before either goes on, so they arrive together.
@@ -467,16 +471,56 @@ describe('station lock', () => {
       ])
 
       expect(results).toEqual(['processed', 'processed'])
-      // Each rig mines the haul its launch reserved (ADR-0010): an arrival neither reads nor
-      // locks the asteroid, so the other rig changes nothing.
-      const outcomes = [
-        ...(await selectArrivalOutcomes(west.stationId)),
-        ...(await selectArrivalOutcomes(east.stationId)),
-      ]
-      expect(outcomes).toEqual(['started_mining', 'started_mining'])
-      expect((await selectOperation(westRig.operationId))?.status).toBe('mining')
-      expect((await selectOperation(eastRig.operationId))?.status).toBe('mining')
-      expect(await selectAsteroidUnits(sharedAsteroidId)).toEqual(unitsAfterLaunches)
+      // Both arrivals lock the asteroid, and whichever runs first, the outcome is the same (ADR-0017).
+      // They were launched at the same instant, so the lower id wins.
+      const westWins = westRig.operationId < eastRig.operationId
+      const [winner, loser] = westWins ? [west, east] : [east, west]
+      const [winnerRig, loserRig] = westWins ? [westRig, eastRig] : [eastRig, westRig]
+      expect(await selectArrivalOutcomes(winner.stationId)).toEqual(['started_mining'])
+      expect(await selectArrivalOutcomes(loser.stationId)).toEqual(['occupied_destination'])
+      expect((await selectOperation(winnerRig.operationId))?.status).toBe('mining')
+      expect(await selectOperation(loserRig.operationId)).toMatchObject({
+        status: 'returning',
+        returnReason: 'destination_occupied',
+        quantityTarget: 0,
+      })
+      // Both reserve a full cargo, so what the loser gives back leaves what one launch left.
+      expect(await selectAsteroidUnits(sharedAsteroidId)).toEqual(unitsForWest)
+    },
+  )
+
+  it.runIf(runDbTests)(
+    'turns a rig back although the station of the rig that came first is not settled yet',
+    async () => {
+      await clearTestDatabase()
+      const west = await seedMiningStation(0, 0)
+      const east = await seedMiningStation(120, 0)
+      const sharedAsteroidId = await insertAsteroid(60, 0)
+      const clock = newClock()
+      const services = createTestServices({ clock })
+      const westRig = await launchRig(services, west, sharedAsteroidId)
+      clock.advance(1_000)
+      const eastRig = await launchRig(services, east, sharedAsteroidId)
+      clock.set(eastRig.arrival.dueAt)
+
+      const occupiedUntil = async () => {
+        const visits = await readAsteroidVisits(db, undefined)
+        return asteroidOccupiedUntil(visits.get(sharedAsteroidId) ?? [], clock.now().getTime())
+      }
+      const expected = await occupiedUntil()
+      expect(expected).toBeGreaterThan(clock.now().getTime())
+
+      await processDueDomainEventById(services, eastRig.arrival.id)
+      expect(await selectOperation(westRig.operationId)).toMatchObject({
+        status: 'flying_to_destination',
+      })
+      expect(await selectArrivalOutcomes(east.stationId)).toEqual(['occupied_destination'])
+      await processDueDomainEventById(services, westRig.arrival.id)
+      expect(await selectArrivalOutcomes(west.stationId)).toEqual(['started_mining'])
+
+      expect(await occupiedUntil()).toBe(expected)
+      clock.set(new Date(expected!))
+      expect(await occupiedUntil()).toBeNull()
     },
   )
 

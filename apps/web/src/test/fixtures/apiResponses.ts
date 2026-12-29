@@ -188,6 +188,7 @@ export const buildUnscannedAsteroid = fixtureBuilder(unscannedMapAsteroidSchema,
   is_scanned: false,
   positioned_at: '2026-01-01T00:00:00.000Z',
   drift: { x: 0, y: 0 },
+  occupied_until: null,
 })
 
 export const buildScannedAsteroid = fixtureBuilder(scannedMapAsteroidSchema, {
@@ -197,6 +198,7 @@ export const buildScannedAsteroid = fixtureBuilder(scannedMapAsteroidSchema, {
   is_scanned: true,
   positioned_at: '2026-01-01T00:00:00.000Z',
   drift: { x: 0, y: 0 },
+  occupied_until: null,
   name: 'Carbonaceous Chunk',
   yield_multiplier: 1,
   composition: { water: 0.5, carbon_materials: 0.5 },

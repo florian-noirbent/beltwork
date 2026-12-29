@@ -203,6 +203,8 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
 
 /** An unscanned asteroid has its course only. */
 function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroidCourse {
+  const occupiedUntilMs =
+    asteroid.occupied_until === null ? undefined : Date.parse(asteroid.occupied_until)
   if (!asteroid.is_scanned) {
     return {
       id: asteroid.id,
@@ -210,6 +212,7 @@ function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroidCourse {
       y: asteroid.y,
       positionedAtMs: Date.parse(asteroid.positioned_at),
       drift: asteroid.drift,
+      occupiedUntilMs,
       isScanned: false,
     }
   }
@@ -220,6 +223,7 @@ function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroidCourse {
     y: asteroid.y,
     positionedAtMs: Date.parse(asteroid.positioned_at),
     drift: asteroid.drift,
+    occupiedUntilMs,
     isScanned: true,
     name: asteroid.name,
     yieldMultiplier: asteroid.yield_multiplier,

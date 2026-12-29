@@ -32,6 +32,7 @@ function launched(templateId = 'metal_rich', remainingUnits = 1_000): MiningOper
       isDepleted: false,
     },
     estimatedAsteroidRemainingUnits: remainingUnits,
+    stationRigAtAsteroid: false,
     stationOverCapacity: false,
     launchUnderpowered: false,
   })
@@ -44,14 +45,14 @@ function launched(templateId = 'metal_rich', remainingUnits = 1_000): MiningOper
 describe('endDueMiningPhases', () => {
   it('changes nothing before the end of the phase', () => {
     const operation = launched()
-    const result = endDueMiningPhases(operation, ARRIVAL - 1, rules)
+    const result = endDueMiningPhases(operation, ARRIVAL - 1, rules, null)
     expect(result.operation).toBe(operation)
     expect(result.journal).toEqual([])
     expect(result.cargo.size).toBe(0)
   })
 
   it('applies every phase end up to the instant, each at its own time, however late', () => {
-    const result = endDueMiningPhases(launched(), HOME + 3_600_000, rules)
+    const result = endDueMiningPhases(launched(), HOME + 3_600_000, rules, null)
 
     expect(result.operation).toMatchObject({
       phase: 'returning',
@@ -85,11 +86,11 @@ describe('endDueMiningPhases', () => {
   })
 
   it('gives the same operation when applied in several steps as in one', () => {
-    const once = endDueMiningPhases(launched(), HOME, rules)
+    const once = endDueMiningPhases(launched(), HOME, rules, null)
     let operation = launched()
     const journal = []
     for (const at of [ARRIVAL, ARRIVAL + 10, MINING_END, HOME - 1, HOME]) {
-      const step = endDueMiningPhases(operation, at, rules)
+      const step = endDueMiningPhases(operation, at, rules, null)
       operation = step.operation
       journal.push(...step.journal)
     }
@@ -99,7 +100,12 @@ describe('endDueMiningPhases', () => {
 
   it('stops at the instant: a rig whose return is not due yet is still flying home', () => {
     // 40 units take 40 seconds to mine; the rig is home 50 seconds later.
-    const result = endDueMiningPhases(launched('metal_rich', 40), ARRIVAL + 40_000 + 49_999, rules)
+    const result = endDueMiningPhases(
+      launched('metal_rich', 40),
+      ARRIVAL + 40_000 + 49_999,
+      rules,
+      null,
+    )
     expect(result.operation).toMatchObject({
       phase: 'returning',
       completedAt: null,
@@ -110,14 +116,14 @@ describe('endDueMiningPhases', () => {
   })
 
   it('loses the cargo of an asteroid whose template the config no longer has', () => {
-    const result = endDueMiningPhases(launched('retired_template'), HOME, rules)
+    const result = endDueMiningPhases(launched('retired_template'), HOME, rules, null)
     expect(result.operation.completedAt).toBe(HOME)
     expect(result.cargo.size).toBe(0)
     expect(result.journal.map((entry) => entry.kind)).toEqual(['mining_rig_arrived'])
   })
 
   it('returns a completed operation as it is', () => {
-    const completed = endDueMiningPhases(launched(), HOME, rules).operation
-    expect(endDueMiningPhases(completed, HOME + 1, rules).operation).toBe(completed)
+    const completed = endDueMiningPhases(launched(), HOME, rules, null).operation
+    expect(endDueMiningPhases(completed, HOME + 1, rules, null).operation).toBe(completed)
   })
 })

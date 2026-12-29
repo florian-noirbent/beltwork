@@ -36,12 +36,15 @@ function asteroidRow(overrides: Partial<MapAsteroidRow> = {}): MapAsteroidRow {
 
 describe('toMapAsteroid', () => {
   it('shows only the course of an asteroid the reader has not scanned', () => {
-    expect(toMapAsteroid(asteroidRow(), templateById)).toEqual({
+    expect(
+      toMapAsteroid(asteroidRow(), templateById, Date.parse('2026-12-15T09:00:00.000Z')),
+    ).toEqual({
       id: '00000000-0000-4000-8000-000000000001',
       x: 10,
       y: -20,
       positioned_at: '2026-12-14T06:00:00.000Z',
       drift: { x: 30, y: -4.5 },
+      occupied_until: '2026-12-15T09:00:00.000Z',
       is_scanned: false,
     })
   })
@@ -55,6 +58,7 @@ describe('toMapAsteroid', () => {
           scannedAt: new Date('2026-12-15T08:00:00.000Z'),
         }),
         templateById,
+        null,
       ),
     ).toEqual({
       id: '00000000-0000-4000-8000-000000000001',
@@ -62,6 +66,7 @@ describe('toMapAsteroid', () => {
       y: -20,
       positioned_at: '2026-12-14T06:00:00.000Z',
       drift: { x: 30, y: -4.5 },
+      occupied_until: null,
       is_scanned: true,
       name: template?.name,
       yield_multiplier: template?.yield_multiplier,
@@ -80,6 +85,7 @@ describe('toMapAsteroid', () => {
         scannedAt: new Date('2026-12-15T08:00:00.000Z'),
       }),
       templateById,
+      null,
     )
 
     expect(entry).toMatchObject({ is_scanned: true, template_id: 'retired_template' })
@@ -224,7 +230,7 @@ async function seedCurrentWeek(): Promise<void> {
  * One query each for the stations, the asteroids and the scan area, and for the cycler the `begin`,
  * the read of the week and the `commit`.
  */
-const QUERIES_PER_MAP_READ = 6
+const QUERIES_PER_MAP_READ = 7
 
 describe.runIf(process.env.RUN_DB_TESTS === '1')('getMapSnapshot at scale', () => {
   it('reads 500 stations, 2,000 asteroids and the scan area with one query each, the cycler in one transaction, and the hubs with none', async () => {

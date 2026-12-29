@@ -37,10 +37,12 @@ describe.runIf(runDbTests)('mining trip preview', () => {
     await buildLaunchSupport(app, cookie)
 
     // A metal-rich fragment with fewer units than the rig carries, 1 300 map units away.
+    // The station is far from the edge of the map, across which the asteroid would come back.
     const [station] = await db
-      .select({ x: stations.x, y: stations.y, playerId: stations.playerId })
-      .from(stations)
+      .update(stations)
+      .set({ x: 2_000, y: 2_000 })
       .where(eq(stations.id, stationId))
+      .returning({ x: stations.x, y: stations.y, playerId: stations.playerId })
     const [target] = await db
       .insert(asteroid)
       .values({

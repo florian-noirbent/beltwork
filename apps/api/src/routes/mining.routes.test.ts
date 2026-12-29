@@ -413,7 +413,8 @@ describe('mining routes', () => {
       expect(third.statusCode).toBe(200)
       expect(haul(third)).toMatchObject({ quantity_target: 150 })
 
-      // Both rigs reach the asteroid and mine: no rig turns back. Events left due by earlier
+      // Both rigs arrive. One that finds the other mining turns back (ADR-0017), which depends on
+      // where the stations stand. Events left due by earlier
       // tests share the database, so the worker pass repeats until nothing is due.
       clock.advance(86_400_000)
       while ((await processDueDomainEventsOnce(services)) > 0) {
@@ -422,10 +423,7 @@ describe('mining routes', () => {
       const arrivals = (await selectJournalEntries()).filter(
         (entry) => entry.event_type === 'station.mining.rig.arrived.v1',
       )
-      expect(arrivals.map((entry) => entry.description)).toEqual([
-        'Mining rig arrived at destination',
-        'Mining rig arrived at destination',
-      ])
+      expect(arrivals).toHaveLength(2)
     },
   )
 

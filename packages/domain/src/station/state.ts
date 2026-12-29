@@ -84,11 +84,14 @@ export interface StationState {
    * `completedAt` until the save.
    */
   readonly miningOperations: readonly MiningOperation[]
-  /** In queue order. The first one starts at the instant a rig is free. */
+  /**
+   * In queue order. The first one whose asteroid has no rig of the station starts at the instant a
+   * rig is free.
+   */
   readonly waitingTrips: readonly WaitingTrip[]
   /**
-   * The asteroids that this settle holds locked, since a launch or a recall may move their units
-   * (ADR-0010), by id. `null` for one that no longer exists. Empty in a loaded state.
+   * The asteroids that this settle holds locked, since a launch, a recall or an arrival may move
+   * their units (ADR-0010, ADR-0017), by id. `null` for one that no longer exists. Empty in a loaded state.
    */
   readonly asteroids: ReadonlyMap<string, LockedAsteroid | null>
   /**
@@ -107,6 +110,16 @@ export function stationRigsAway(state: StationState): number {
     }
   }
   return away
+}
+
+/** Whether a rig of the station flies to the asteroid or mines there. One that flies home left it. */
+export function hasRigAtAsteroid(state: StationState, asteroidId: string): boolean {
+  return state.miningOperations.some(
+    (operation) =>
+      operation.asteroidId === asteroidId &&
+      isMiningOperationActive(operation) &&
+      operation.phase !== 'returning',
+  )
 }
 
 export function withMiningOperation(state: StationState, operation: MiningOperation): StationState {

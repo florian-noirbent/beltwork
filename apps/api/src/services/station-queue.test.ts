@@ -372,9 +372,10 @@ describe.runIf(runDbTests)('mining queue', () => {
     for (const snapshot of await settles) {
       expect(snapshot.mining_queue.trips).toEqual([])
     }
+    // One rig mines each asteroid, and the other one turns back.
     const cargo = testRigCargoUnits(DOCKS_WITH_TWO_RIGS)
     for (const id of [low, high]) {
-      expect((await selectAsteroidUnits(id)).remainingUnits).toBe(1_000 - 2 * cargo)
+      expect((await selectAsteroidUnits(id)).remainingUnits).toBe(1_000 - cargo)
     }
     await expectInvariants()
   })

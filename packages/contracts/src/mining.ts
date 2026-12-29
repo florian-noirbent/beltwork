@@ -47,6 +47,7 @@ export const miningRoutes = {
         'vip_required',
         'scan_required',
         'asteroid_exhausted',
+        'asteroid_has_rig',
         'storage_full',
         'insufficient_power',
       ]),

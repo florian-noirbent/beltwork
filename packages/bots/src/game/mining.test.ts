@@ -6,6 +6,7 @@ import {
   hoursLater,
   hub,
   profileWith,
+  rigTrip,
   strategyWith,
   viewWith,
   type ViewOptions,
@@ -64,6 +65,23 @@ describe('asteroidFor', () => {
     expect(choose(market)).toEqual(['copper', 'the load that sells for the most'])
   })
 
+  it('leaves out an asteroid that has a rig of the station, until that rig flies home', () => {
+    const demand = { metals: 500 }
+    const out = rigTrip('metal', 100)
+    expect(choose({ rigTrips: [out] }, { demand })).toBeNull()
+    expect(choose({ rigTrips: [{ ...out, status: 'mining' }] }, { demand })).toBeNull()
+    expect(choose({ rigTrips: [{ ...out, status: 'returning' }] }, { demand })?.[0]).toBe('metal')
+  })
+
+  it('leaves out an asteroid where another rig still mines at the arrival', () => {
+    const demand = { metals: 500 }
+    const occupied = (hours: number) => ({
+      asteroids: [asteroid('metal', { metals: 1 }, { occupied_until: hoursLater(hours) })],
+    })
+    expect(choose(occupied(1000), { demand })).toBeNull()
+    expect(choose(occupied(0), { demand })?.[0]).toBe('metal')
+  })
+
   it('answers null when no asteroid is worth a trip', () => {
     expect(choose({})).toBeNull()
     expect(choose({ asteroids: [] }, { demand: { metals: 5 } })).toBeNull()
@@ -99,6 +117,7 @@ describe('the asteroids of a view', () => {
       in_scan_range,
       positioned_at: hoursLater(0),
       drift: { x: 0, y: 0 },
+      occupied_until: null,
     })
     const view = viewWith({
       asteroids: [
@@ -137,7 +156,9 @@ describe('the asteroids of a view', () => {
     const trip = option?.trip.roundTripMs ?? 0
     expect(trip).toBeGreaterThan(0)
     expect(miningMs(view, 'metals', 300)).toBe(2 * trip)
-    expect(miningMs(viewWith({ asteroids: [metal], rigs: 2 }), 'metals', 300)).toBe(trip)
+    expect(miningMs(viewWith({ asteroids: [metal], rigs: 2 }), 'metals', 300)).toBe(2 * trip)
+    const twin = asteroid('twin', { metals: 1 })
+    expect(miningMs(viewWith({ asteroids: [metal, twin], rigs: 2 }), 'metals', 300)).toBe(trip)
     expect(miningMs(view, 'water', 1)).toBe(Infinity)
   })
 })

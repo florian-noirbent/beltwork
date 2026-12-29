@@ -6,6 +6,7 @@ import {
   asteroid,
   contracts,
   contractWeeks,
+  miningOperations,
   players,
   scannedAsteroids,
   stations,
@@ -24,7 +25,7 @@ import {
   weekAfter,
 } from '../test/contractFixtures.js'
 import { DELIVERY_TEST_WEEK, EXAMPLE_CYCLER_PATH } from '../test/deliveryTripFixtures.js'
-import { createTestClock, type TestClock } from '../test/testClock.js'
+import { createTestClock, TEST_CLOCK_START, type TestClock } from '../test/testClock.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { placeBuilding } from '../test/stationFixtures.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
@@ -74,11 +75,14 @@ describe('map routes', () => {
         })
         .returning({ id: players.id })
 
-      await db.insert(stations).values({
-        playerId: otherPlayer.id,
-        x: 900,
-        y: 901,
-      })
+      const [otherStation] = await db
+        .insert(stations)
+        .values({
+          playerId: otherPlayer.id,
+          x: 900,
+          y: 901,
+        })
+        .returning({ id: stations.id })
 
       const [scannedAsteroid] = await db
         .insert(asteroid)
@@ -114,6 +118,17 @@ describe('map routes', () => {
         playerId: currentPlayerId,
         asteroidId: scannedAsteroid.id,
         remainingUnits: 999,
+      })
+      // A rig of the other player mines the scanned asteroid for an hour.
+      const occupiedUntil = new Date(TEST_CLOCK_START.getTime() + 3_600_000)
+      await db.insert(miningOperations).values({
+        stationId: otherStation.id,
+        asteroidId: scannedAsteroid.id,
+        status: 'mining',
+        phaseStartedAt: new Date(TEST_CLOCK_START.getTime() - 60_000),
+        phaseFinishAt: occupiedUntil,
+        miningRateUnitsPerMin: 60,
+        quantityTarget: 100,
       })
 
       const mapResponse = await app.inject({
@@ -161,6 +176,7 @@ describe('map routes', () => {
         },
         template_id: 'metal_rich',
         scanned_remaining_units: 999,
+        occupied_until: occupiedUntil.toISOString(),
       })
       if (!scanned.is_scanned) {
         throw new Error('expected the scanned asteroid to be reported as scanned')
@@ -175,6 +191,7 @@ describe('map routes', () => {
         y: 400,
         positioned_at: expect.any(String) as string,
         drift: { x: 0, y: 0 },
+        occupied_until: null,
         is_scanned: false,
       })
       expect(Object.hasOwn(unscanned, 'template_id')).toBe(false)
