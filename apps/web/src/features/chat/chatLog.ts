@@ -1,13 +1,20 @@
-import type { ChatMessage, PostedChatMessage } from '@beltwork/contracts'
-import { fetchChatMessages } from './api'
+import type {
+  BlockedPlayer,
+  ChatMessage,
+  ChatMessagesResponse,
+  PostedChatMessage,
+} from '@beltwork/contracts'
+import { fetchChatMessages, type ChatPagePosition } from './api'
 
 type ChatLogSnapshot = {
-  /** Oldest first. */
+  /** Oldest first, those of blocked players included. */
   messages: readonly ChatMessage[]
   /** Whether the API has messages older than the first one. */
   hasOlder: boolean
   /** The newest message when the log first loaded, 0 for an empty chat: later ones are news. */
   firstLoadedId: number
+  /** Of the last answer that listed them, the last one blocked first. */
+  blockedPlayers: readonly BlockedPlayer[]
 }
 
 export type ChatLog = {
@@ -24,6 +31,10 @@ export type ChatLog = {
   loadOlder: () => Promise<void>
   /** Adds a message that was just posted, without a request. */
   receive: (posted: PostedChatMessage) => boolean
+  /** Starts over from the newest page, since messages it holds may be gone. */
+  reload: () => Promise<void>
+  /** The answer of a block or an unblock. */
+  setBlockedPlayers: (blockedPlayers: readonly BlockedPlayer[]) => void
 }
 
 /** Without duplicates, in the order of their ids. */
@@ -45,6 +56,8 @@ function mergeMessages(
 export function createChatLog(): ChatLog {
   let held: ChatLogSnapshot | null = null
   const listeners = new Set<() => void>()
+  /** Counts the blocks and unblocks, so that a load sent before one does not undo it. */
+  let blockRevision = 0
 
   function hold(next: ChatLogSnapshot): void {
     held = next
@@ -53,24 +66,34 @@ export function createChatLog(): ChatLog {
     }
   }
 
+  const heldBlockedPlayers = () => held?.blockedPlayers ?? []
+
+  /** The blocked players to hold with the answer. */
+  async function load(
+    position: ChatPagePosition,
+  ): Promise<ChatMessagesResponse & { blockedPlayers: readonly BlockedPlayer[] }> {
+    const revision = blockRevision
+    const page = await fetchChatMessages(position)
+    const isCurrent = revision === blockRevision || held === null
+    return { ...page, blockedPlayers: isCurrent ? page.blocked_players : heldBlockedPlayers() }
+  }
+
+  async function loadNewest(): Promise<void> {
+    const { messages, has_more: hasOlder, blockedPlayers } = await load(null)
+    const firstLoadedId = held?.firstLoadedId ?? messages.at(-1)?.id ?? 0
+    hold({ messages, hasOlder, firstLoadedId, blockedPlayers })
+  }
+
   async function loadNew(): Promise<void> {
     const newestId = held?.messages.at(-1)?.id
     if (newestId !== undefined) {
-      const page = await fetchChatMessages({ after: newestId })
-      if (!page.has_more && held !== null) {
-        if (page.messages.length > 0) {
-          hold({ ...held, messages: mergeMessages(held.messages, page.messages) })
-        }
+      const { messages, has_more: hasMore, blockedPlayers } = await load({ after: newestId })
+      if (!hasMore && held !== null) {
+        hold({ ...held, messages: mergeMessages(held.messages, messages), blockedPlayers })
         return
       }
     }
-
-    const newest = await fetchChatMessages(null)
-    hold({
-      messages: newest.messages,
-      hasOlder: newest.has_more,
-      firstLoadedId: held?.firstLoadedId ?? newest.messages.at(-1)?.id ?? 0,
-    })
+    await loadNewest()
   }
 
   async function loadOlder(): Promise<void> {
@@ -105,6 +128,19 @@ export function createChatLog(): ChatLog {
     return true
   }
 
+  async function reload(): Promise<void> {
+    await loadNewest()
+    // A message received while the page was on its way is not in it.
+    await loadNew()
+  }
+
+  function setBlockedPlayers(blockedPlayers: readonly BlockedPlayer[]): void {
+    blockRevision += 1
+    if (held !== null) {
+      hold({ ...held, blockedPlayers })
+    }
+  }
+
   return {
     getSnapshot: () => held,
     subscribe(listener) {
@@ -116,5 +152,7 @@ export function createChatLog(): ChatLog {
     loadNew,
     loadOlder,
     receive,
+    reload,
+    setBlockedPlayers,
   }
 }

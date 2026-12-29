@@ -110,10 +110,10 @@ others, in the memory of the API process:
   60 000 ms) ([ADR-0013](adr/0013-market-abuse-guards.md), section 5);
 - `write`: every other route that changes state: `logout` above, the station commands (section
   1.3), the production commands (section 1.3a), the asteroid scan (section 1.4), the mining
-  commands (section 1.5) and the posts to the world chat (section 1.16), `WRITE_RATE_LIMIT_MAX` requests (default 300) per
+  commands (section 1.5) and the posts, blocks and decisions on reports of the world chat (section 1.16), `WRITE_RATE_LIMIT_MAX` requests (default 300) per
   `WRITE_RATE_LIMIT_WINDOW_MS` (default 60 000 ms);
-- `email`: the routes that send an email: `requestPasswordReset` above and the two forms of the site
-  (section 1.18), `EMAIL_RATE_LIMIT_MAX` requests (default 5) per `EMAIL_RATE_LIMIT_WINDOW_MS`
+- `email`: the routes that send an email: `requestPasswordReset` above, the reports of chat messages
+  (section 1.16) and the two forms of the site (section 1.18), `EMAIL_RATE_LIMIT_MAX` requests (default 5) per `EMAIL_RATE_LIMIT_WINDOW_MS`
   (default 600 000 ms, ten minutes);
 - `stream`: the opening of the live update stream (section 1.15), `STREAM_RATE_LIMIT_MAX` openings
   (default 30) per `STREAM_RATE_LIMIT_WINDOW_MS` (default 60 000 ms).
@@ -1732,9 +1732,9 @@ a station shows the change on its next settle, such as the next `GET /v1/station
 
 Contracts: `apiRoutes.stream` (`packages/contracts/src/stream.ts`), [ADR-0014](adr/0014-live-updates-over-server-sent-events.md).
 
-| Method | Path         | Contract | Purpose                                                                         | Input schemas | 200 body                                           | Errors                                                                                      |
-| ------ | ------------ | -------- | ------------------------------------------------------------------------------- | ------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/stream` | `open`   | Open the session's live update stream: journal changes and chat messages (SSE). | none          | `streamResponseSchema` (text, `text/event-stream`) | `401 unauthorized`, `429 rate_limited \| stream_limit_reached` (`streamRefusedErrorSchema`) |
+| Method | Path         | Contract | Purpose                                                                | Input schemas | 200 body                                           | Errors                                                                                      |
+| ------ | ------------ | -------- | ---------------------------------------------------------------------- | ------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/stream` | `open`   | Open the session's live update stream: journal and chat changes (SSE). | none          | `streamResponseSchema` (text, `text/event-stream`) | `401 unauthorized`, `429 rate_limited \| stream_limit_reached` (`streamRefusedErrorSchema`) |
 
 The route answers a Server-Sent Events stream that stays open (roadmap item `P8-10`); its contract
 is the one `stream` route of `apiRoutes`. Before it opens, the origin check refuses an `Origin`
@@ -1753,7 +1753,9 @@ CORS headers of every response. The body is a sequence of messages, each ended b
 - `event: journal` with `data: {}`: rows were added to the caller's journal, from any process
   (a settle, a command, the worker's wake);
 - `event: chat` with `data: {"message":{...},"previous_id":...}`: a message was posted to the world
-  chat (section 1.16). Every stream receives it, one event per message in the order of their ids.
+  chat (section 1.16). Every stream receives it, one event per message in the order of their ids;
+- `event: chat_removed`: the publisher removed messages of the world chat, so the client loads it again.
+  Every stream receives it.
   The data is the body that `POST /v1/chat/messages` answers, with `is_own` true on the author's
   streams only;
 - `: heartbeat`, a comment, every `STREAM_HEARTBEAT_MS` (default 25 000 ms).
@@ -1771,17 +1773,22 @@ and when the API shuts down. A client that opens it again should load its data a
 Contracts: `apiRoutes.chat` (`packages/contracts/src/chat.ts`). One conversation is shared by every
 player, guests included.
 
-| Method | Path                | Contract       | Purpose                                                                | Input schemas                       | 200 body                        | Errors                                                                                                                                                                                                                 |
-| ------ | ------------------- | -------------- | ---------------------------------------------------------------------- | ----------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/chat/messages` | `listMessages` | A page of the chat: the newest messages, or those before or after one. | query `chatMessagesQuerySchema`     | `chatMessagesResponseSchema`    | `400 invalid_payload`, `401 unauthorized`                                                                                                                                                                              |
-| `POST` | `/v1/chat/messages` | `postMessage`  | Post a message.                                                        | body `chatMessagePostRequestSchema` | `chatMessagePostResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 chat_message_refused \| chat_banned` (`chatPostConflictErrorSchema`), `429 rate_limited \| chat_too_fast` (`chatPostRefusedErrorSchema`), `503 chat_check_unavailable` |
+| Method   | Path                                   | Contract        | Purpose                                                                | Input schemas                                                    | 200 body                        | Errors                                                                                                                                                                                                                                   |
+| -------- | -------------------------------------- | --------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/v1/chat/messages`                    | `listMessages`  | A page of the chat: the newest messages, or those before or after one. | query `chatMessagesQuerySchema`                                  | `chatMessagesResponseSchema`    | `400 invalid_payload`, `401 unauthorized`                                                                                                                                                                                                |
+| `POST`   | `/v1/chat/messages/:messageId/reports` | `reportMessage` | Report a message of another player to the publisher, by email.         | params `chatMessageParamsSchema`, body `chatReportRequestSchema` | `{ "ok": true }`                | `400 invalid_payload`, `401 unauthorized`, `404 chat_message_not_found`, `429 rate_limited`, `503 email_unavailable`                                                                                                                     |
+| `PUT`    | `/v1/chat/blocks/:playerId`            | `blockPlayer`   | Block the author of a message.                                         | params `blockedPlayerParamsSchema`                               | `blockedPlayersResponseSchema`  | `400 invalid_payload`, `401 unauthorized`, `404 player_not_found`, `429 rate_limited`                                                                                                                                                    |
+| `DELETE` | `/v1/chat/blocks/:playerId`            | `unblockPlayer` | Unblock a player.                                                      | params `blockedPlayerParamsSchema`                               | `blockedPlayersResponseSchema`  | `400 invalid_payload`, `401 unauthorized`, `429 rate_limited`                                                                                                                                                                            |
+| `POST`   | `/v1/chat/messages`                    | `postMessage`   | Post a message.                                                        | body `chatMessagePostRequestSchema`                              | `chatMessagePostResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 chat_message_refused \| chat_banned \| chat_suspended` (`chatPostConflictErrorSchema`), `429 rate_limited \| chat_too_fast` (`chatPostRefusedErrorSchema`), `503 chat_check_unavailable` |
 
-A message (`chatMessageSchema`) has `id`, `author_name`, `body`, `sent_at` and `is_own`, which marks
-the caller's messages. `author_name` is the display name the author had when they posted; no player
-id is shown. The `id` is an integer that grows with each message, and messages become visible in the
+A message (`chatMessageSchema`) has `id`, `author_id`, `author_name`, `body`, `sent_at` and `is_own`,
+which marks the caller's messages. `author_name` is the display name the author had when they posted.
+`author_id` is their player id, with which the client hides the messages of blocked players; like the
+one of a contract leaderboard, it opens nothing. The `id` is an integer that grows with each message, and messages become visible in the
 order of their ids.
 
-- `GET` answers `messages`, oldest first, and `has_more`. Without `before` or `after` it reads the
+- `GET` answers `messages`, oldest first, `has_more` and `blocked_players`, every player the caller
+  blocked, the last one first. The messages of blocked players are in the page: the client hides them. Without `before` or `after` it reads the
   newest page. `before=<id>` reads the page that ends just before a message, and `after=<id>` the
   page that starts just after one, so a client that keeps the last id it read misses no message.
   The two exclude each other. `has_more` says whether more messages follow in that direction.
@@ -1806,8 +1813,30 @@ chat_too_fast`. It takes no `Idempotency-Key`: a post whose answer was lost may 
   fails, the message is not posted either, but nobody is banned: `503 chat_check_unavailable`, and the client may send it
   again later.
 
-Each post sends the message in a `chat` event to every live update stream (section 1.15). Messages
+- A block takes the author of a message in the chat, also a guest who left. It is kept until it is
+  removed, and the blocked player is not told. Both routes answer `blocked_players` and may be
+  repeated. The caller, and a player without a message, answer `404 player_not_found`.
+- A report takes a `reason` (`abuse`, `sexual`, `spam` or `other`). The first one of a message emails
+  the publisher and the later ones are counted. It draws on the `email` budget. When the email fails it answers
+  `503 email_unavailable`, and the client may send it again.
+- While the publisher has suspended a player, each post answers `409 chat_suspended`, unchecked, with
+  one entry in `details` whose `until` is the end, or `null` for a suspension without one.
+
+Each post sends the message in a `chat` event to every live update stream (section 1.15), and a
+removal by the publisher a `chat_removed` event. Messages
 are deleted after `CHAT_MESSAGE_RETENTION_DAYS` (default 30).
+
+The publisher acts on a report through `apiRoutes.chatModeration`
+(`packages/contracts/src/chat-moderation.ts`). Neither route reads a session: the `token` in the body,
+from the link of the email, stands for one. Both answer `chatReportViewSchema`: the message, the
+reasons, whether its author still exists, and their suspension.
+
+| Method | Path                           | Contract     | Purpose                                                                                                            | Body schema                   | Errors                                                                 |
+| ------ | ------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------------ | ----------------------------- | ---------------------------------------------------------------------- |
+| `POST` | `/v1/chat/moderation/report`   | `viewReport` | Read the reported message. Changes nothing.                                                                        | `chatReportViewRequestSchema` | `400 invalid_payload`, `404 chat_report_not_found`, `429 rate_limited` |
+| `POST` | `/v1/chat/moderation/decision` | `decide`     | `remove_message`, `remove_all_messages`, `suspend` for `days` (1, 7, 30 or `null` for good), or `lift_suspension`. | `chatDecisionSchema`          | `400 invalid_payload`, `404 chat_report_not_found`, `429 rate_limited` |
+
+`suspend` removes the reported message too, and replaces a running suspension.
 
 ## 1.17 Store
 
@@ -1922,7 +1951,7 @@ Error responses, from a route or not, use one envelope, `apiErrorResponseSchema`
 - `details` is present only with `400 invalid_payload` (`invalidPayloadErrorSchema`),
   `409 hub_stock_limit`, `409 zero_proceeds`,
   `409 price_moved`, `409 contract_demand_limit`, `409 cycler_out_of_reach`,
-  `409 chat_message_refused` and `409 chat_banned`
+  `409 chat_message_refused`, `409 chat_banned` and `409 chat_suspended`
   (`DETAILED_ERROR_CODES`). With `invalid_payload` it
   lists the issues of the rejected input: each has a `message`, and usually a `code` and a `path`
   (`apiErrorDetailSchema`). For a contract input they are its Zod issues. The three trade refusals
@@ -1955,6 +1984,9 @@ table written out by hand, so moving a code to another status fails a test.
 | `google_email_not_verified`          | `401`  | The Google account's email is not verified                                                                        |
 | `chat_message_refused`               | `409`  | The check of a chat message found abuse, sexual content, advertising or a scam (with details, section 1.16)       |
 | `chat_banned`                        | `409`  | The player is banned from posting to the chat for a while, after a refused message (with details, section 1.16)   |
+| `chat_suspended`                     | `409`  | The publisher stopped the player from posting to the chat, after a report (with details, section 1.16)            |
+| `chat_message_not_found`             | `404`  | The reported message does not exist any more, or is the caller's own (section 1.16)                               |
+| `chat_report_not_found`              | `404`  | The token of a report's link is unknown, or the report was deleted (section 1.16)                                 |
 | `chat_check_unavailable`             | `503`  | A chat message could not be checked, so it was not posted (section 1.16)                                          |
 | `chat_too_fast`                      | `429`  | The player already sent `CHAT_POST_MAX` chat messages within `CHAT_POST_WINDOW_SECONDS` (section 1.16)            |
 | `origin_not_allowed`                 | `403`  | A state-changing request or a stream opening comes from a browser origin the API does not serve (section 3.2)     |

@@ -6,7 +6,7 @@ import type { AppServices } from '../types/api.js'
 const DEVELOPMENT_WEB_APP_URL = 'http://localhost:5173'
 
 /** Which email it is, for the logs. */
-type EmailKind = 'contact' | 'password_reset' | 'purchase_confirmation'
+type EmailKind = 'chat_report' | 'contact' | 'password_reset' | 'purchase_confirmation'
 
 /**
  * Throws `email_unavailable` when the email is not sent. The error of the mail server may quote an

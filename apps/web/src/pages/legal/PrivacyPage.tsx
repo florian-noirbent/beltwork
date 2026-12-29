@@ -30,6 +30,12 @@ const uses = [
     kept: 'Messages for 30 days. Technical records of the AI models that read them for up to 30 days.',
   },
   {
+    data: 'Reports of chat messages: the message, its author, who reported it and why. The players you blocked.',
+    why: 'To act on abuse in the chat, and to hide the players you do not want to read',
+    basis: 'Our interest in a safe chat, and our legal duties',
+    kept: 'Reports for a year, or as long as they keep someone from chatting. Blocks as long as your account.',
+  },
+  {
     data: 'Purchases: what, when, how much and the payment number. We never see your card.',
     why: 'To deliver, confirm by email, refund and keep accounts',
     basis: 'Our contract with you, and our legal duties',
@@ -105,8 +111,8 @@ export function PrivacyPage() {
             and when you sign in with it.
           </li>
           <li>
-            <strong>Our email provider</strong> carries password resets and the messages of our
-            forms.
+            <strong>Our email provider</strong> carries password resets, the messages of our forms
+            and the reports of chat messages.
           </li>
         </ul>
         <p>

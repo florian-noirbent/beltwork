@@ -340,8 +340,8 @@ limits and timings of the live update stream (section above, and `docs/architect
 (25000). The world chat has `CHAT_POST_MAX` (5) messages per player
 and `CHAT_POST_WINDOW_SECONDS` (30), bans the author of a refused message for
 `CHAT_BAN_BASE_SECONDS` (60), doubled each time up to `CHAT_BAN_MAX_SECONDS` (86400) and forgotten
-after `CHAT_BAN_FORGET_DAYS` (7), and keeps messages for `CHAT_MESSAGE_RETENTION_DAYS` (30), which
-the worker reads. The worker also reads `JOURNAL_RETENTION_DAYS` (90), how long journal entries are
+after `CHAT_BAN_FORGET_DAYS` (7), and keeps messages for `CHAT_MESSAGE_RETENTION_DAYS` (30) and the reports about them for
+`CHAT_REPORT_RETENTION_DAYS` (365), which the worker reads. The worker also reads `JOURNAL_RETENTION_DAYS` (90), how long journal entries are
 kept. The database timeouts of the API, the worker and the bots are
 `DB_STATEMENT_TIMEOUT_MS` (30000), `DB_LOCK_TIMEOUT_MS` (10000), `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`
 (30000) and `DB_CONNECTION_TIMEOUT_MS` (10000); `migrate` and `bootstrap` have none, so while a

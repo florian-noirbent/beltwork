@@ -38,7 +38,8 @@ import {
  * `lockPlayerRowByEmail`), before their password reset tokens.
  *
  * `lockChatStanding` is outside this order: a transaction that locks a standing takes no other
- * lock, but for the player's row when it creates the standing (`keySharePlayer`).
+ * lock, but for the player's row when it creates the standing (`keySharePlayer`) and, before it,
+ * the `chatPost` advisory lock in a decision on a report.
  *
  * The net worth recount writes `station_net_worth` rows without the station lock (ADR-0012, section
  * 6). It holds only a key share lock on the stations and the lock on those rows, and a settle
@@ -346,6 +347,8 @@ export type LockedChatStanding = {
   recentAttempts: Date[]
   banCount: number
   bannedUntil: Date | null
+  suspendedAt: Date | null
+  suspendedUntil: Date | null
 }
 
 /** So that simultaneous messages of the player count one after the other. */
@@ -358,6 +361,8 @@ export async function lockChatStanding(
       recentAttempts: chatStandings.recentAttempts,
       banCount: chatStandings.banCount,
       bannedUntil: chatStandings.bannedUntil,
+      suspendedAt: chatStandings.suspendedAt,
+      suspendedUntil: chatStandings.suspendedUntil,
     })
     .from(chatStandings)
     .where(eq(chatStandings.playerId, playerId))

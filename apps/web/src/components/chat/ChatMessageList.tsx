@@ -1,26 +1,31 @@
+import type { ChatMessage } from '@beltwork/contracts'
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { WorldChatFeed } from '../../features/chat/useWorldChat'
+import type { WorldChatFeed } from '../../features/chat/worldChatContext'
 import { EmptyState, ErrorState, LoadingState } from '../feedback/StateMessages'
-import { formatChatTime } from './chatTime'
+import { ChatMessageItem } from './ChatMessageItem'
 
 /** How far from the end, in pixels, the list still counts as scrolled to the end. */
 const END_TOLERANCE_PX = 40
 
 type ChatMessageListProps = {
   chat: WorldChatFeed
+  /** Rejects when the request fails. */
+  onBlock: (message: ChatMessage) => Promise<void>
 }
 
 /**
  * The list follows new messages while it is scrolled to the end, and always follows the player's
  * own. It is a `log`, so a screen reader announces the messages that arrive.
  */
-export function ChatMessageList({ chat }: ChatMessageListProps) {
+export function ChatMessageList({ chat, onBlock }: ChatMessageListProps) {
   const { messages, hasOlder } = chat
   const listRef = useRef<HTMLDivElement>(null)
   const isAtEndRef = useRef(true)
   const heightRef = useRef(0)
   const [isLoadingOlder, setIsLoadingOlder] = useState(false)
   const [hasOlderFailed, setHasOlderFailed] = useState(false)
+  /** The message whose actions are open. */
+  const [openId, setOpenId] = useState<number | null>(null)
   const now = new Date()
 
   const oldestId = messages[0]?.id
@@ -101,19 +106,14 @@ export function ChatMessageList({ chat }: ChatMessageListProps) {
       ) : null}
       <ol className="m-0 grid list-none gap-3 p-0">
         {messages.map((message) => (
-          <li key={message.id} className="min-w-0 text-sm">
-            <p className="m-0 flex items-baseline gap-2">
-              <span
-                className={`min-w-0 truncate font-semibold ${message.is_own ? 'text-teal-200' : 'text-sky-200'}`}
-              >
-                {message.author_name}
-              </span>
-              <time dateTime={message.sent_at} className="shrink-0 text-xs text-slate-400">
-                {formatChatTime(new Date(message.sent_at), now)}
-              </time>
-            </p>
-            <p className="m-0 break-words text-slate-100">{message.body}</p>
-          </li>
+          <ChatMessageItem
+            key={message.id}
+            message={message}
+            now={now}
+            isOpen={openId === message.id}
+            onToggle={() => setOpenId(openId === message.id ? null : message.id)}
+            onBlock={onBlock}
+          />
         ))}
       </ol>
     </div>

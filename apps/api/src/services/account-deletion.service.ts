@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, isNotNull } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { lockOpenPurchases, lockPlayerRowForDeletion } from '../db/row-locks.js'
-import { chatMessages, purchases, vipSubscriptions } from '../db/schema.js'
+import { chatMessages, chatReports, purchases, vipSubscriptions } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import type { AppServices } from '../types/api.js'
 import { assertCurrentPassword } from './auth.service.js'
@@ -16,7 +16,7 @@ const MAX_ATTEMPTS = 3
 const CHARGING_STATUSES = ['active', 'past_due'] as const
 
 /**
- * Deletes the player, their station and their chat messages. First it ends what could still charge
+ * Deletes the player, their station, their chat messages and the reports about them. First it ends what could still charge
  * them: their open payment forms and their subscription. When the payment provider does not answer,
  * nothing is deleted. The purchases stay, without the player.
  */
@@ -108,4 +108,5 @@ async function prepareDeletion(
   // Before the messages, so that one being posted is either deleted here or refused.
   await lockPlayerRowForDeletion(tx, playerId)
   await tx.delete(chatMessages).where(eq(chatMessages.playerId, playerId))
+  await tx.delete(chatReports).where(eq(chatReports.reportedPlayerId, playerId))
 }

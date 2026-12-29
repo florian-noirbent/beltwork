@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatMessagesResponse } from '@beltwork/contracts'
+import type { BlockedPlayer, ChatMessage, ChatMessagesResponse } from '@beltwork/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChatMessages, type ChatPagePosition } from './api'
 import { createChatLog, type ChatLog } from './chatLog'
@@ -7,10 +7,12 @@ vi.mock('./api', () => ({ fetchChatMessages: vi.fn() }))
 
 const PAGE_SIZE = 3
 let stored: number[] = []
+let blocked: BlockedPlayer[] = []
 
 function message(id: number): ChatMessage {
   return {
     id,
+    author_id: null,
     author_name: 'Pilot',
     body: `message ${id}`,
     sent_at: '2026-03-11T18:00:00.000Z',
@@ -28,6 +30,7 @@ function answer(position: ChatPagePosition): Promise<ChatMessagesResponse> {
   return Promise.resolve({
     messages: page.map(message),
     has_more: matching.length > page.length,
+    blocked_players: blocked,
   })
 }
 
@@ -36,6 +39,7 @@ const idsOf = (log: ChatLog) => log.getSnapshot()?.messages.map(({ id }) => id)
 describe('createChatLog', () => {
   beforeEach(() => {
     stored = [1, 2, 3, 4, 5]
+    blocked = []
     vi.mocked(fetchChatMessages).mockReset().mockImplementation(answer)
   })
 
@@ -57,7 +61,12 @@ describe('createChatLog', () => {
     stored = []
     const log = createChatLog()
     await log.loadNew()
-    expect(log.getSnapshot()).toEqual({ messages: [], hasOlder: false, firstLoadedId: 0 })
+    expect(log.getSnapshot()).toEqual({
+      messages: [],
+      hasOlder: false,
+      firstLoadedId: 0,
+      blockedPlayers: [],
+    })
 
     stored = [1]
     await log.loadNew()
@@ -144,5 +153,35 @@ describe('createChatLog', () => {
     await loading
 
     expect(idsOf(log)).toEqual([3, 4, 5, 6])
+  })
+
+  it('drops the removed messages when it reloads, and keeps one received meanwhile', async () => {
+    const log = createChatLog()
+    await log.loadNew()
+    stored = [1, 2, 4]
+    const reloading = log.reload()
+    log.receive({ message: message(6), previous_id: 5 })
+    stored.push(6)
+    await reloading
+    expect(idsOf(log)).toEqual([1, 2, 4, 6])
+    expect(log.getSnapshot()?.firstLoadedId).toBe(5)
+  })
+
+  it('takes the blocked players of each load, unless they changed while it was on its way', async () => {
+    const ada = { player_id: 'ada', display_name: 'Ada' }
+    const bob = { player_id: 'bob', display_name: 'Bob' }
+    blocked = [ada]
+    const log = createChatLog()
+    await log.loadNew()
+    expect(log.getSnapshot()?.blockedPlayers).toEqual([ada])
+
+    const loading = log.loadNew()
+    log.setBlockedPlayers([bob, ada])
+    await loading
+    expect(log.getSnapshot()?.blockedPlayers).toEqual([bob, ada])
+
+    blocked = [bob]
+    await log.loadNew()
+    expect(log.getSnapshot()?.blockedPlayers).toEqual([bob])
   })
 })

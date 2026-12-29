@@ -52,7 +52,7 @@ export type FindActiveSessions = (sessionIds: string[]) => Promise<ReadonlySet<s
 
 /**
  * The live update streams of one API process (ADR-0014). It pushes what the `LiveUpdateSource`
- * announces: a `journal` update to the streams of its player, a `chat` update to every stream.
+ * announces: a `journal` update to the streams of its player, a `chat` or `chat_removed` update to every stream.
  *
  * One timer, which runs only while a stream is open, sends the heartbeats and checks the sessions
  * of all streams with one query. A stream closes when its session ended or the check failed, and
@@ -134,9 +134,17 @@ export class LiveUpdateStreams {
       return
     }
 
+    if (update.kind === 'chat_removed') {
+      const message = formatStreamEvent('chat_removed', {})
+      for (const stream of this.openStreams()) {
+        stream.sink.write(message)
+      }
+      return
+    }
+
     const eventFor = (isOwn: boolean) =>
       formatStreamEvent('chat', {
-        message: { ...update.message, is_own: isOwn },
+        message: { ...update.message, author_id: update.authorId, is_own: isOwn },
         previous_id: update.previousId,
       })
     const eventOfAuthor = eventFor(true)

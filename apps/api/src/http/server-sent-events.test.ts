@@ -14,6 +14,7 @@ describe('server-sent event messages', () => {
     expect(formatStreamEvent('journal', {})).toBe('event: journal\ndata: {}\n\n')
     const message = {
       id: 1,
+      author_id: null,
       author_name: 'Ada',
       body: 'line\nbreak',
       sent_at: '2026-03-11T18:00:00.000Z',

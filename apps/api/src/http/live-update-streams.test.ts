@@ -143,13 +143,16 @@ describe('LiveUpdateStreams', () => {
 
     const eventsFor = (isOwn: boolean) =>
       [
-        { message: { id: 1, ...message, is_own: isOwn }, previous_id: null },
-        { message: { id: 2, ...message, is_own: isOwn }, previous_id: 1 },
+        { message: { id: 1, ...message, author_id: 'player-a', is_own: isOwn }, previous_id: null },
+        { message: { id: 2, ...message, author_id: 'player-a', is_own: isOwn }, previous_id: 1 },
       ].map((data) => `event: chat\ndata: ${JSON.stringify(data)}\n\n`)
     expect(a.body.events()).toEqual(eventsFor(true))
     expect(b.body.events()).toEqual(eventsFor(false))
-    // The id of the author never reaches a browser.
-    expect(b.body.events().join('')).not.toContain('player-a')
+
+    fake.handlers.onUpdate({ kind: 'chat_removed' })
+    for (const { body } of [a, b]) {
+      expect(body.events().at(-1)).toBe('event: chat_removed\ndata: {}\n\n')
+    }
   })
 
   it('refuses a stream over the limit of the player, and over the limit of the process', async () => {

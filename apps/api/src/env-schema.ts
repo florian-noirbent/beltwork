@@ -189,6 +189,8 @@ const envSchema = z
     /** Days after the end of a player's last ban when the next one starts at the base again. */
     CHAT_BAN_FORGET_DAYS: z.coerce.number().int().positive().default(7),
     CHAT_MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+    /** The link of its email works as long, and longer while the reported player is suspended. */
+    CHAT_REPORT_RETENTION_DAYS: z.coerce.number().int().positive().default(365),
     /**
      * Older entries are deleted, except those that complete an objective.
      */

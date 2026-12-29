@@ -1,3 +1,4 @@
+import type { ChatReportReason } from '@beltwork/contracts'
 import type {
   AccountKind,
   BuildingStatus,
@@ -1196,8 +1197,11 @@ export const chatMessages = pgTable(
   'chat_messages',
   {
     id: bigint('id', { mode: 'number' }).generatedAlwaysAsIdentity().primaryKey(),
-    /** `null` once the player is deleted. */
-    playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
+    /**
+     * Without a foreign key: it stays when the player is deleted, so that their messages stay hidden
+     * from those who blocked them. `null` on messages from before it did.
+     */
+    playerId: uuid('player_id'),
     /** The name when they posted, so a rename leaves the conversation readable. */
     authorName: text('author_name').notNull(),
     /** Plain text on one line. */
@@ -1206,7 +1210,7 @@ export const chatMessages = pgTable(
     sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
   },
   (table) => [
-    // For the deletion of a player.
+    // For the deletion of a player, and for a block.
     index('chat_messages_player_sent_at_idx').on(table.playerId, table.sentAt),
     // For the cleanup.
     index('chat_messages_sent_at_idx').on(table.sentAt),
@@ -1231,7 +1235,63 @@ export const chatStandings = pgTable('chat_standings', {
   banCount: integer('ban_count').default(0).notNull(),
   /** End of the last ban, `null` for a player who never had one. */
   bannedUntil: timestamp('banned_until', { withTimezone: true }),
+  /** When the publisher last stopped the player from posting, `null` for never, or once lifted. */
+  suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+  /** End of that suspension, `null` when only the publisher ends it. */
+  suspendedUntil: timestamp('suspended_until', { withTimezone: true }),
 })
+
+/** Players whose chat messages a player does not want to see. */
+export const chatBlocks = pgTable(
+  'chat_blocks',
+  {
+    playerId: uuid('player_id')
+      .references(() => players.id, { onDelete: 'cascade' })
+      .notNull(),
+    /** Without a foreign key, like the author of a message. */
+    blockedPlayerId: uuid('blocked_player_id').notNull(),
+    /** The name on their latest message at that time. */
+    blockedName: text('blocked_name').notNull(),
+    blockedAt: timestamp('blocked_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.playerId, table.blockedPlayerId] }),
+    check('chat_blocks_not_self_chk', sql`${table.playerId} <> ${table.blockedPlayerId}`),
+  ],
+)
+
+/**
+ * One per message and player who reported it. It copies the message, which the publisher may read
+ * after its deletion.
+ */
+export const chatReports = pgTable(
+  'chat_reports',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    /** Without a foreign key, since the message may be deleted first. */
+    messageId: bigint('message_id', { mode: 'number' }).notNull(),
+    /** `null` once the player who reported is deleted. */
+    reporterId: uuid('reporter_id').references(() => players.id, { onDelete: 'set null' }),
+    /** Without a foreign key, like the author of a message. */
+    reportedPlayerId: uuid('reported_player_id'),
+    authorName: text('author_name').notNull(),
+    body: text('body').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
+    reason: text('reason').$type<ChatReportReason>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    /** SHA-256 of the token in the publisher's email, `null` for a report that sent none. */
+    tokenHash: text('token_hash'),
+  },
+  (table) => [
+    uniqueIndex('chat_reports_message_reporter_uq').on(table.messageId, table.reporterId),
+    uniqueIndex('chat_reports_token_hash_uq').on(table.tokenHash),
+    // For the deletion of a player.
+    index('chat_reports_reporter_idx').on(table.reporterId),
+    index('chat_reports_reported_player_idx').on(table.reportedPlayerId),
+    // For the cleanup.
+    index('chat_reports_created_at_idx').on(table.createdAt),
+  ],
+)
 
 /**
  * The players that the bots process plays. This table is the only place that tells a bot from a

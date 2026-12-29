@@ -386,6 +386,8 @@ describe('route contracts', () => {
           contractId: 'x',
           dealId: 'x',
           jobId: 'x',
+          messageId: 'x',
+          playerId: 'x',
           tripId: 'x',
         })
         const response = await app.inject({ method: route.method, url })
@@ -2045,8 +2047,11 @@ describe('route contracts', () => {
     it('chat routes', async () => {
       await clearTestDatabase()
       const review = vi.fn<ChatModerator['review']>().mockResolvedValue('allowed')
-      const app = buildContractTestServer(undefined, { chatModerator: { review } })
-      const { listMessages, postMessage } = apiRoutes.chat
+      const sender = new FakeEmail()
+      const app = buildContractTestServer(undefined, { chatModerator: { review }, email: sender })
+      const { listMessages, postMessage, reportMessage, blockPlayer, unblockPlayer } =
+        apiRoutes.chat
+      const { viewReport, decide } = apiRoutes.chatModeration
       const cookie = await startGuestSession(app)
       const post = (body: string, sender = cookie) =>
         app.inject({
@@ -2078,6 +2083,50 @@ describe('route contracts', () => {
       for (const error of ['chat_message_refused', 'chat_banned']) {
         const refused = await post('rude', rudeCookie)
         expect(expectContractResponse(postMessage, 409, refused).error).toBe(error)
+      }
+
+      const [message] = page.messages
+      const call = (route: RouteContract, params: Record<string, string>, payload?: object) =>
+        app.inject({
+          method: route.method,
+          url: fillPath(route, params),
+          headers: { cookie: rudeCookie },
+          payload,
+        })
+      const report = (messageId: string, reason = 'spam') =>
+        call(reportMessage, { messageId }, { reason })
+      const messageId = String(message?.id)
+      expectContractResponse(reportMessage, 400, await report(messageId, 'boring'))
+      expectContractResponse(reportMessage, 404, await report('999999'))
+      sender.isDown = true
+      expectContractResponse(reportMessage, 503, await report(messageId))
+      sender.isDown = false
+      expectContractResponse(reportMessage, 200, await report(messageId))
+
+      const token = /#token=(\S+)/.exec(sender.sent[0]?.text ?? '')?.[1]
+      const decision = { token, action: 'suspend', days: 1 }
+      for (const [route, body] of [
+        [viewReport, { token }],
+        [decide, decision],
+      ] as const) {
+        expectContractResponse(route, 200, await call(route, {}, body))
+        expectContractResponse(route, 400, await call(route, {}, {}))
+        expectContractResponse(route, 404, await call(route, {}, { ...body, token: 'unknown' }))
+      }
+      expect(expectContractResponse(postMessage, 409, await post('hello')).error).toBe(
+        'chat_suspended',
+      )
+
+      const playerId = message?.author_id ?? ''
+      expectContractResponse(blockPlayer, 200, await call(blockPlayer, { playerId }))
+      expectContractResponse(
+        blockPlayer,
+        404,
+        await call(blockPlayer, { playerId: '00000000-0000-4000-8000-000000000000' }),
+      )
+      expectContractResponse(unblockPlayer, 200, await call(unblockPlayer, { playerId }))
+      for (const route of [blockPlayer, unblockPlayer]) {
+        expectContractResponse(route, 400, await call(route, { playerId: 'nobody' }))
       }
     })
 

@@ -1,6 +1,7 @@
 import { authRoutes } from './auth.js'
 import { catalogRoutes } from './catalog.js'
 import { chatRoutes } from './chat.js'
+import { chatModerationRoutes } from './chat-moderation.js'
 import { contractRoutes } from './contract.js'
 import { healthRoutes } from './health.js'
 import { hubRoutes } from './hub.js'
@@ -39,6 +40,7 @@ export const apiRoutes = {
   shop: shopRoutes,
   site: siteRoutes,
   chat: chatRoutes,
+  chatModeration: chatModerationRoutes,
   stream: streamRoutes,
 } as const satisfies Record<string, Record<string, RouteContract>>
 

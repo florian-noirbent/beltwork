@@ -9,13 +9,13 @@ import type { Tx } from '../db/client.js'
  */
 export const LIVE_UPDATE_CHANNEL = 'beltwork_live_updates'
 
-/** `is_own` depends on who reads. */
-export type SharedChatMessage = Omit<ChatMessage, 'is_own'>
+/** `is_own` depends on who reads, and the notification carries the author once. */
+export type SharedChatMessage = Omit<ChatMessage, 'is_own' | 'author_id'>
 
 /**
  * What a notification announces. `journal` carries no game state: the browser reads the journal
  * through its route, which checks the session. A chat message is small, never changes and is the
- * same for every player, so its notification carries it.
+ * same for every player, so its notification carries it. `chat_removed` says that messages are gone.
  */
 export type LiveUpdate =
   | { readonly kind: 'journal'; readonly playerId: string }
@@ -25,6 +25,7 @@ export type LiveUpdate =
       readonly message: SharedChatMessage
       readonly previousId: number | null
     }
+  | { readonly kind: 'chat_removed' }
 
 /** Must stay below the 8000-byte limit of `NOTIFY`. */
 const liveUpdatePayloadSchema = z.discriminatedUnion('kind', [
@@ -32,9 +33,10 @@ const liveUpdatePayloadSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('chat'),
     author_id: z.string().min(1),
-    message: chatMessageSchema.omit({ is_own: true }),
+    message: chatMessageSchema.omit({ is_own: true, author_id: true }),
     previous_id: chatMessageIdSchema.nullable(),
   }),
+  z.strictObject({ kind: z.literal('chat_removed') }),
 ])
 
 export function encodeLiveUpdate(update: LiveUpdate): string {
@@ -48,6 +50,8 @@ export function encodeLiveUpdate(update: LiveUpdate): string {
         message: update.message,
         previous_id: update.previousId,
       })
+    case 'chat_removed':
+      return JSON.stringify({ kind: update.kind })
   }
 }
 
@@ -75,6 +79,8 @@ export function decodeLiveUpdate(payload: string | undefined): LiveUpdate | null
         message: parsed.data.message,
         previousId: parsed.data.previous_id,
       }
+    case 'chat_removed':
+      return { kind: 'chat_removed' }
   }
 }
 

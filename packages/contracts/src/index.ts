@@ -5,6 +5,7 @@
 export * from './auth.js'
 export * from './catalog.js'
 export * from './chat.js'
+export * from './chat-moderation.js'
 export * from './common.js'
 export * from './contract.js'
 export * from './errors.js'
