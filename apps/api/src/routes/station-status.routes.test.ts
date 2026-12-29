@@ -126,7 +126,7 @@ describe('station status', () => {
         effects: [],
         life_support_gate: { allowed_level: 2 },
       })
-      // The constraint stats of each next level: 120 kW * 1.1, 7.5 hps * 1.15, 10 m3 * 1.4, and
+      // The constraint stats of each next level: 120 kW * 1.1, 7.5 hps * 1.15, 10 m3 + 6 m3, and
       // a gate of 1 plus 1 per level.
       expect(
         ['fusion_reactor', 'radiators', 'storage', 'life_support'].map((type) => ({
@@ -147,7 +147,7 @@ describe('station status', () => {
         },
         {
           type: 'storage',
-          effects: [{ kind: 'storage_capacity_cm3', current: 10_000_000, next: 14_000_000 }],
+          effects: [{ kind: 'storage_capacity_cm3', current: 10_000_000, next: 16_000_000 }],
           gate: null,
         },
         {

@@ -516,6 +516,7 @@ describe('buildingsConfigSchema', () => {
 describe('levelScalingSchema', () => {
   it.each([
     { stat: 'a', base: 1, per_level_multiplier: 1.1 },
+    { stat: 'a', base: 1, per_level_add: 2, per_level_add_growth: 1 },
     { stat: 'a', base: 1, per_level_add: 2, semantics: 'some_meaning' },
     { stat: 'a', base: 1, per_level_add_every_n_levels: 3, add_value: 1 },
   ])('accepts each form: %o', (scaling) => {
@@ -534,6 +535,15 @@ describe('levelScalingSchema', () => {
         per_level_multiplier: 2,
       }).success,
     ).toBe(false)
+  })
+
+  it.each([
+    ['no growth', { per_level_add: 1, per_level_add_growth: 0 }],
+    ['a negative growth', { per_level_add: 1, per_level_add_growth: -1 }],
+    ['a fall that turns into a rise', { per_level_add: -3, per_level_add_growth: 2 }],
+    ['another form', { per_level_multiplier: 2, per_level_add_growth: 1 }],
+  ])('rejects a growing addition with %s', (_label, growth) => {
+    expect(levelScalingSchema.safeParse({ stat: 'a', base: 10, ...growth }).success).toBe(false)
   })
 
   it('accepts a stepped stat that starts at zero', () => {
