@@ -7,6 +7,7 @@
   "scripts": {
     "build:icons": "node scripts/build-icons.mjs",
     "build:web": "node scripts/build-web.mjs",
+    "test": "node --test scripts/*.test.mjs",
     "sync": "npm run build:web && cap sync",
     "open:android": "cap open android",
     "open:ios": "cap open ios",
