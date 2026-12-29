@@ -930,7 +930,8 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   - the sessions that expired or were revoked more than one day before;
   - the password reset tokens that expired;
   - the journal entries older than `JOURNAL_RETENTION_DAYS`, except, for each player, the first entry
-    that matches each objective of the config, which the objective is done from (section 4.20). The
+    that matches each objective and each contract step of the config, which it is done from (section
+    4.20). The
     journal page and an away summary of a longer absence hold what is left;
   - the asteroids depleted for more than 7 days that no active operation targets, with their finished
     operations and their scans. Nothing reads these: the map, the snapshots and the settle use only
@@ -2557,7 +2558,7 @@ and again after every refresh of the station snapshots, and each of them settles
 
 **Tests.** `packages/game-config/src/schemas/objectives.test.ts` checks the real list (radiators
 before the refinery, and no objective that refers to a contract or a delivery) and the schema, and
-`references.test.ts` the four rules; `application/objectives/objective-progress.test.ts` the match
+`references.test.ts` the five rules; `application/objectives/objective-progress.test.ts` the match
 of each goal kind and the response; `infra/objective-journal.test.ts` the matches on Postgres
 against rows written with the settle's own journal records (the earliest entry, a level reached
 later, a purchase-only trip and a contract reward that are not sales, another player's entries,

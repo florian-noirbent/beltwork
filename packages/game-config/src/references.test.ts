@@ -1625,6 +1625,16 @@ describe(contractStepsEndAtContractGate.name, () => {
       ),
     ).toEqual([issue(5)])
   })
+
+  it('reports a last step that any building or another goal completes', () => {
+    for (const goal of [{ kind: 'building_upgraded', level: 5 }, { kind: 'hub_sale' }]) {
+      expect(
+        issuesAfter(contractStepsEndAtContractGate, (config) =>
+          setAt(config, ['objectives', 'contract_steps', 7, 'goal'], goal),
+        ),
+      ).toEqual([issue(5)])
+    }
+  })
 })
 
 describe('bot-strategies-exist', () => {
