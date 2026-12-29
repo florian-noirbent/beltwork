@@ -9,7 +9,7 @@ import {
 } from './errors.js'
 import type { RouteContract } from './route.js'
 
-const authTypeSchema = z.enum(['guest', 'local', 'google'])
+const authTypeSchema = z.enum(['guest', 'local', 'google', 'apple'])
 
 export type AuthType = z.infer<typeof authTypeSchema>
 
@@ -22,7 +22,7 @@ export const COMMANDER_PORTRAIT_COUNT = 16
 export const commanderPortraitSchema = z.int().min(1).max(COMMANDER_PORTRAIT_COUNT)
 
 /**
- * Both emails are empty strings, not `null`, when absent. `portrait` is the stored one,
+ * The emails are empty strings, not `null`, when absent. `portrait` is the stored one,
  * else, for a player older than the portraits, the one a hash of their id gives.
  */
 export const authProfileSchema = z.strictObject({
@@ -33,6 +33,9 @@ export const authProfileSchema = z.strictObject({
   has_password: z.boolean(),
   google_linked: z.boolean(),
   google_linked_email: z.string(),
+  apple_linked: z.boolean(),
+  /** Often a relay address of Apple, for a player who hides their own. */
+  apple_linked_email: z.string(),
   portrait: commanderPortraitSchema,
 })
 
@@ -74,7 +77,8 @@ export const loginRequestSchema = z.object({
   password: z.string().min(1),
 })
 
-const googleIdTokenRequestSchema = z.object({
+/** An ID token of Google or Apple. */
+const idTokenRequestSchema = z.object({
   id_token: z.string().min(1),
 })
 
@@ -103,6 +107,11 @@ export const passwordResetSchema = z.object({
 export const deleteAccountRequestSchema = z.object({
   /** Required when the player has one. */
   password: z.string().min(1).optional(),
+  /**
+   * A fresh one of Sign in with Apple, from the iPhone app. With it the game also ends its access to
+   * the player's Apple account.
+   */
+  apple_authorization_code: z.string().min(1).max(1000).optional(),
 })
 
 /** Sent with status 401. */
@@ -166,7 +175,7 @@ export const authRoutes = {
     path: '/v1/auth/google',
     summary: 'Sign in with a Google ID token, creating the player and station on first use.',
     rateLimit: 'auth',
-    body: googleIdTokenRequestSchema,
+    body: idTokenRequestSchema,
     responses: {
       200: authenticatedSessionResponseSchema,
       400: invalidPayloadErrorSchema,
@@ -180,13 +189,42 @@ export const authRoutes = {
     path: '/v1/settings/account/google-link',
     summary: 'Link a Google identity to the current player.',
     rateLimit: 'auth',
-    body: googleIdTokenRequestSchema,
+    body: idTokenRequestSchema,
     responses: {
       200: authenticatedSessionResponseSchema,
       400: invalidPayloadErrorSchema,
       401: apiErrorSchema([UNAUTHORIZED_ERROR_CODE, ...GOOGLE_TOKEN_ERROR_CODES]),
       404: playerNotFoundErrorSchema,
       409: apiErrorSchema(['google_identity_in_use', 'email_already_used']),
+      429: rateLimitedErrorSchema,
+    },
+  },
+  appleSignIn: {
+    method: 'POST',
+    path: '/v1/auth/apple',
+    summary: 'Sign in with an Apple identity token, creating the player and station on first use.',
+    rateLimit: 'auth',
+    body: idTokenRequestSchema,
+    responses: {
+      200: authenticatedSessionResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: apiErrorSchema(['invalid_apple_token']),
+      404: playerNotFoundErrorSchema,
+      429: rateLimitedErrorSchema,
+    },
+  },
+  appleLink: {
+    method: 'POST',
+    path: '/v1/settings/account/apple-link',
+    summary: 'Link an Apple identity to the current player.',
+    rateLimit: 'auth',
+    body: idTokenRequestSchema,
+    responses: {
+      200: authenticatedSessionResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: apiErrorSchema([UNAUTHORIZED_ERROR_CODE, 'invalid_apple_token']),
+      404: playerNotFoundErrorSchema,
+      409: apiErrorSchema(['apple_identity_in_use', 'email_already_used']),
       429: rateLimitedErrorSchema,
     },
   },
@@ -241,7 +279,7 @@ export const authRoutes = {
     responses: {
       200: z.strictObject({ ok: z.literal(true) }),
       400: invalidPayloadErrorSchema,
-      401: apiErrorSchema([UNAUTHORIZED_ERROR_CODE, 'invalid_credentials']),
+      401: apiErrorSchema([UNAUTHORIZED_ERROR_CODE, 'invalid_credentials', 'invalid_apple_token']),
       429: rateLimitedErrorSchema,
       503: apiErrorSchema(['payments_unavailable']),
     },

@@ -88,12 +88,14 @@ except the routes that say otherwise.
 | `POST` | `/v1/session/start-now`            | `startNow`             | Create guest player, station and session.                   | none                           | `404 player_not_found`, `429 rate_limited`                                                                                                                                                     |
 | `POST` | `/v1/auth/login`                   | `login`                | Email and password login.                                   | `loginRequestSchema`           | `400 invalid_payload`, `401 invalid_credentials`, `404 player_not_found`, `429 rate_limited`                                                                                                   |
 | `POST` | `/auth/login`                      | `loginAlias`           | Alias for `/v1/auth/login`.                                 | `loginRequestSchema`           | same as `/v1/auth/login`                                                                                                                                                                       |
-| `POST` | `/v1/auth/google`                  | `googleSignIn`         | Google sign-in, creating the player if needed.              | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `429 rate_limited`                                                                     |
+| `POST` | `/v1/auth/google`                  | `googleSignIn`         | Google sign-in, creating the player if needed.              | `idTokenRequestSchema`         | `400 invalid_payload`, `401 invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `429 rate_limited`                                                                     |
+| `POST` | `/v1/auth/apple`                   | `appleSignIn`          | Sign in with Apple, creating the player if needed.          | `idTokenRequestSchema`         | `400 invalid_payload`, `401 invalid_apple_token`, `404 player_not_found`, `429 rate_limited`                                                                                                   |
 | `POST` | `/v1/settings/account`             | `accountSettings`      | Rename, pick a portrait, or save email and password.        | `accountSettingsRequestSchema` | `400 invalid_payload`, `401 unauthorized \| invalid_credentials`, `404 player_not_found`, `409 email_already_used`, `429 rate_limited`                                                         |
-| `POST` | `/v1/settings/account/google-link` | `googleLink`           | Link a Google identity to the current account.              | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `409 google_identity_in_use \| email_already_used`, `429 rate_limited` |
+| `POST` | `/v1/settings/account/google-link` | `googleLink`           | Link a Google identity to the current account.              | `idTokenRequestSchema`         | `400 invalid_payload`, `401 unauthorized \| invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `409 google_identity_in_use \| email_already_used`, `429 rate_limited` |
+| `POST` | `/v1/settings/account/apple-link`  | `appleLink`            | Link an Apple identity to the current account.              | `idTokenRequestSchema`         | `400 invalid_payload`, `401 unauthorized \| invalid_apple_token`, `404 player_not_found`, `409 apple_identity_in_use \| email_already_used`, `429 rate_limited`                                |
 | `POST` | `/v1/auth/password-reset/request`  | `requestPasswordReset` | Email a link to set a new password.                         | `passwordResetRequestSchema`   | `400 invalid_payload`, `429 rate_limited`, `503 email_unavailable`. `200` body: `{ "ok": true }`, whether or not an account has the email                                                      |
 | `POST` | `/v1/auth/password-reset`          | `resetPassword`        | Set a new password with the token of the link, and sign in. | `passwordResetSchema`          | `400 invalid_payload \| invalid_reset_token`, `404 player_not_found`, `429 rate_limited`                                                                                                       |
-| `POST` | `/v1/settings/account/delete`      | `deleteAccount`        | Delete the player and their station for good.               | `deleteAccountRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_credentials`, `429 rate_limited`, `503 payments_unavailable`. `200` body: `{ "ok": true }`                                                 |
+| `POST` | `/v1/settings/account/delete`      | `deleteAccount`        | Delete the player and their station for good.               | `deleteAccountRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_credentials \| invalid_apple_token`, `429 rate_limited`, `503 payments_unavailable`. `200` body: `{ "ok": true }`                          |
 | `POST` | `/v1/session/logout`               | `logout`               | Revoke the session, if any, and clear the cookie.           | none                           | `429 rate_limited`. `200` body: `logoutResponseSchema` (`{ "ok": true }`)                                                                                                                      |
 
 Rate limit: a route contract that names a rate-limit budget (`rateLimit`, `RATE_LIMIT_BUDGETS`)
@@ -123,11 +125,12 @@ Every request counts, invalid and unauthenticated ones included. Responses of th
 `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` of their budget; a `429` also
 carries `retry-after`, in seconds.
 
-`AuthProfile` (`authProfileSchema`): `id`, `display_name`, `auth_type` (`guest`, `local` or
-`google`), `email`, `has_password`, `google_linked`, `google_linked_email`, `portrait`. `email` and
-`google_linked_email` are empty strings when the player has none. `portrait` is the commander
+`AuthProfile` (`authProfileSchema`): `id`, `display_name`, `auth_type` (`guest`, `local`,
+`google` or `apple`), `email`, `has_password`, `google_linked`, `google_linked_email`, `apple_linked`,
+`apple_linked_email`, `portrait`. The emails are empty strings when the player has none. Apple's is
+often a relay address, for a player who hides their own. `portrait` is the commander
 portrait, from 1 to `COMMANDER_PORTRAIT_COUNT` (16): the one the player picked (`players.portrait`),
-a random one stored when the account is created (guests, Google sign-ups and bots alike); players created before that get the one a hash of their id gives.
+a random one stored when the account is created (guests, Google and Apple sign-ups and bots alike); players created before that get the one a hash of their id gives.
 
 `POST /v1/settings/account` takes `display_name`, `email`, `password`, `current_password` and
 `portrait`, all optional. A player who has a password must send it as `current_password` with a new
@@ -146,16 +149,18 @@ Session rotation: a session token is never carried across a sign-in or a change 
 - A phone app (`Origin` in `APP_ORIGINS`) gets no cookie. Where this section says cookie, the answer
   has the token in the `x-session-token` header, or `ended` after a logout or a deletion, and the app
   sends it as `Authorization: Bearer <token>` (ADR-0018).
-- `start-now`, `login`, its alias and `google` sign the browser in with a new session and revoke the
+- `start-now`, `login`, its alias, `google` and `apple` sign the browser in with a new session and revoke the
   session its cookie held before, if any. The player of that old session is kept.
 - `accountSettings` with an email and a password answers with a new session cookie and revokes
   every other session of the player, on every device. A rename alone keeps the session and sends
   no cookie.
-- `googleLink` answers with a new session cookie and revokes the request's session when it links
-  the identity, and keeps the session when the identity was already the player's.
-- `google` with an email that belongs to a player without this Google account hands the player over:
-  Google proves the email, which the player never did. The password, the other Google accounts, the
-  reset links and every session of the player end.
+- `googleLink` and `appleLink` answer with a new session cookie and revoke the request's session when they link
+  the identity, and keep the session when the identity was already the player's.
+- `google` or `apple` with an email that belongs to a player without this Google or Apple account hands
+  the player over: the provider proves the email, which the player never did. The password, the other
+  Google and Apple accounts, the reset links and every session of the player end. When the player has
+  an account of the other provider with the same email, that proof exists already: the new account
+  joins it, and nothing ends.
 - `sessionBootstrap` extends the session to 30 days again, at most once a day, and then sends the same
   cookie again.
 - `resetPassword` revokes every session of the player and answers with a new session cookie.
@@ -168,12 +173,18 @@ It works for one hour and once, and stops working when the player saves an email
 uses another link. A player who only used Google may set a password this way, and still signs in with
 Google. A used, expired or unknown token answers `400 invalid_reset_token`.
 
+Sign in with Apple. Only the iPhone app offers it. An Apple account whose email Apple does not prove, or
+does not give, signs in without one, and always leads to the same player. A server without the
+`APPLE_SIGN_IN_*` settings answers `401 invalid_apple_token`. A player with an account who hides their
+email from Apple gets a second one, since nothing tells that they are the same person. To join both, they
+delete the second and link Apple to the first.
+
 Account deletion. A player who has a password must send it, or the answer is
 `401 invalid_credentials`. The API first closes the player's open payment forms at Stripe and ends a
 subscription that would renew, at once and without a refund. When Stripe does not answer, the route
 answers `503 payments_unavailable` and deletes nothing, though a subscription that already ended
 stays ended. Then it deletes the player, their station and their chat messages in one transaction and
-clears the cookie. What stays, without the player, is in `docs/database.md`, "Foreign Keys".
+clears the cookie. With `apple_authorization_code`, a fresh one of Sign in with Apple that only the iPhone app has, it also ends the game's access to the player's Apple account. A code that Apple refuses answers `401 invalid_apple_token` and deletes nothing; the app then asks again or sends none. What stays, without the player, is in `docs/database.md`, "Foreign Keys".
 
 ## 1.3 Station
 
@@ -2013,6 +2024,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `invalid_credentials`                | `401`  | Unknown email, no password set, or wrong password                                                                 |
 | `invalid_google_token`               | `401`  | The Google ID token is rejected                                                                                   |
 | `google_email_not_verified`          | `401`  | The Google account's email is not verified                                                                        |
+| `invalid_apple_token`                | `401`  | Apple's identity token is rejected, or Sign in with Apple is off                                                  |
 | `chat_message_refused`               | `409`  | The check of a chat message found abuse, sexual content, advertising or a scam (with details, section 1.16)       |
 | `chat_banned`                        | `409`  | The player is banned from posting to the chat for a while, after a refused message (with details, section 1.16)   |
 | `chat_suspended`                     | `409`  | The publisher stopped the player from posting to the chat, after a report (with details, section 1.16)            |
@@ -2037,6 +2049,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `not_found`                          | `404`  | No route matches the method and path                                                                              |
 | `request_timeout`                    | `408`  | The client did not send the request in time (HTTP server timeout)                                                 |
 | `google_identity_in_use`             | `409`  | The Google identity is linked to another player                                                                   |
+| `apple_identity_in_use`              | `409`  | The Apple identity is linked to another player                                                                    |
 | `email_already_used`                 | `409`  | Another player has this email (known bug: section 1.2)                                                            |
 | `slot_occupied`                      | `409`  | The station slot already holds a building                                                                         |
 | `building_type_already_exists`       | `409`  | The station already has a building of this type                                                                   |

@@ -323,6 +323,19 @@ describe('parseEnv', () => {
       },
     ]
 
+    it('takes the settings of Sign in with Apple together only', () => {
+      const settings = {
+        APPLE_SIGN_IN_CLIENT_ID: 'com.example.game',
+        APPLE_SIGN_IN_TEAM_ID: 'team',
+        APPLE_SIGN_IN_KEY_ID: 'key',
+        APPLE_SIGN_IN_PRIVATE_KEY: privateKey,
+      }
+      expect(parseEnv(settings)).toMatchObject({ APPLE_SIGN_IN_TEAM_ID: 'team' })
+      for (const name of Object.keys(settings)) {
+        expect(refusal({ ...settings, [name]: '' })).toContain(`- ${name}: must be set`)
+      }
+    })
+
     it.each(phoneStores)('opens a phone store with all of its settings only', (store) => {
       expect(parseEnv({})).toMatchObject({ APPLE_STORE_ENABLED: false, GOOGLE_PLAY_ENABLED: false })
       const [flag, ...settings] = Object.keys(store)

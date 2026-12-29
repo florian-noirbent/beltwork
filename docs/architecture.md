@@ -262,10 +262,12 @@ Session/Auth:
 - `POST /v1/auth/login`
 - `POST /auth/login` (alias)
 - `POST /v1/auth/google`
+- `POST /v1/auth/apple`
 - `POST /v1/auth/password-reset/request`
 - `POST /v1/auth/password-reset`
 - `POST /v1/settings/account`
 - `POST /v1/settings/account/google-link`
+- `POST /v1/settings/account/apple-link`
 - `POST /v1/settings/account/delete`
 - `POST /v1/session/logout`
 
@@ -823,7 +825,9 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `APPLE_ISSUER_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`; `GOOGLE_PLAY_PACKAGE_NAME`,
   `GOOGLE_PLAY_SERVICE_ACCOUNT`, `GOOGLE_PLAY_PRIVATE_KEY`, `GOOGLE_PLAY_PUSH_ACCOUNT` and
   `GOOGLE_PLAY_PUSH_AUDIENCE`. `STORE_TEST_PURCHASES` (default `true`, but `false` in production)
-  delivers purchases made with the stores' test money. `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` and
+  delivers purchases made with the stores' test money. `APPLE_SIGN_IN_CLIENT_ID`,
+  `APPLE_SIGN_IN_TEAM_ID`, `APPLE_SIGN_IN_KEY_ID` and `APPLE_SIGN_IN_PRIVATE_KEY`, all or none, turn on
+  Sign in with Apple. `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` and
   `CONTACT_EMAIL` set the mail server, and the `LEGAL_*` variables name the publisher (section 4.25).
   Once one of the email settings but the port is set, the host and the two addresses are required,
   and a user needs a password. The `BOTS_*` variables are read by the bots process only (section 4.23):
@@ -2819,6 +2823,10 @@ or a subscription appeared meanwhile, it starts over, at most three times. A ban
 is already processing cannot be stopped: when it arrives, the API logs
 `purchase_paid_without_station`, and the operator refunds it by hand.
 
+The code of a new Apple sign-in, which the iPhone app sends, is exchanged at Apple before the deletion
+(`infra/apple-sign-in.ts`), so a refused code deletes nothing. The token is revoked after it; a failure
+of that is logged as `apple_access_not_revoked`.
+
 **Tests.** `routes/site.routes.test.ts`, `routes/password-reset.routes.test.ts` and
 `routes/account-deletion.routes.test.ts` the flows on Postgres with `test/fakeEmail.ts`;
 `infra/smtp-email.test.ts` the messages as a mail server receives them.
@@ -2835,7 +2843,7 @@ Current ownership summary:
 - Map asteroids: `asteroid`
 - Per-player scanned asteroid snapshots: `scanned_asteroids`
 - Mining rig trips: `mining_operations`
-- Sessions, Google identities and password reset links: `sessions`, `player_identities`,
+- Sessions, Google and Apple identities and password reset links: `sessions`, `player_identities`,
   `password_reset_tokens`
 - Credits: `accounts` (one balance per wallet, transit or system account) and `ledger_entries`
   (the append-only postings that make up each balance)

@@ -460,6 +460,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0042_map_ship_changes.sql`             | Adds the partial index `mining_operations_completed_idx` on `completed_at` of the completed operations, for the changes that `GET /v1/map/ships` sends. No row changes.                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `0043_app_stores.sql`                   | Creates `shop_store`, and adds `purchases.store`, `store_transaction_id` and `is_test`, and `vip_subscriptions.store` ([ADR-0019](adr/0019-app-store-purchases.md)). Existing rows are of the `web`.                                                                                                                                                                                                                                                                                                                                                                                    |
 | `0044_chat_reports_and_blocks.sql`      | Creates `chat_blocks` and `chat_reports`, adds `chat_standings.suspended_at` and `suspended_until`, and drops the foreign key of `chat_messages.player_id`, which now stays when the player is deleted. Changes no row, and the previous release works with it.                                                                                                                                                                                                                                                                                                                         |
+| `0045_apple_sign_in.sql`                | Adds `apple` to `auth_type`. Changes no row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -633,6 +634,7 @@ clause.
 - `guest`: temporary account created with Start now
 - `local`: account with email/password; also every bot player, which has neither (`bot_players`)
 - `google`: account linked/authenticated through Google
+- `apple`: account linked/authenticated through Sign in with Apple
 
 ### `account_kind`
 
@@ -807,9 +809,9 @@ Key constraints:
 | --------------- | --------------------- | ------------------------------------------------------------------------- |
 | `id`            | `uuid`                | Player id.                                                                |
 | `display_name`  | `text`                | Display name.                                                             |
-| `email`         | `text \| null`        | Email for local/google accounts.                                          |
+| `email`         | `text \| null`        | Email of the account, if any.                                             |
 | `password_hash` | `text \| null`        | Password hash for local auth.                                             |
-| `auth_type`     | `auth_type`           | `guest`, `local`, or `google`.                                            |
+| `auth_type`     | `auth_type`           | `guest`, `local`, `google` or `apple`.                                    |
 | `last_seen_at`  | `timestamptz \| null` | The player's last connection (below); `null` before the first one.        |
 | `away_since`    | `timestamptz \| null` | Start of the absence whose summary waits (below); `null` when none waits. |
 | `created_at`    | `timestamptz`         | Creation timestamp.                                                       |
@@ -833,7 +835,7 @@ Current runtime behavior:
 
 ### `player_identities`
 
-Purpose: provider identity mapping (currently Google).
+Purpose: provider identity mapping (Google and Apple).
 
 Key constraints:
 
@@ -842,15 +844,15 @@ Key constraints:
 - Unique provider identity: `(provider, provider_user_id)`
 - Index: `player_id`
 
-| Column             | Type           | Description                      |
-| ------------------ | -------------- | -------------------------------- |
-| `id`               | `uuid`         | Mapping id.                      |
-| `player_id`        | `uuid`         | Linked player id.                |
-| `provider`         | `text`         | Provider key (`google`).         |
-| `provider_user_id` | `text`         | Stable provider user id (`sub`). |
-| `email`            | `text \| null` | Last known provider email.       |
-| `created_at`       | `timestamptz`  | Creation timestamp.              |
-| `updated_at`       | `timestamptz`  | Last update timestamp.           |
+| Column             | Type           | Description                         |
+| ------------------ | -------------- | ----------------------------------- |
+| `id`               | `uuid`         | Mapping id.                         |
+| `player_id`        | `uuid`         | Linked player id.                   |
+| `provider`         | `text`         | Provider key (`google` or `apple`). |
+| `provider_user_id` | `text`         | Stable provider user id (`sub`).    |
+| `email`            | `text \| null` | Last known provider email.          |
+| `created_at`       | `timestamptz`  | Creation timestamp.                 |
+| `updated_at`       | `timestamptz`  | Last update timestamp.              |
 
 ### `stations`
 

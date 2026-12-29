@@ -60,6 +60,15 @@ push service and no device tokens are needed. The phone cannot know of what happ
 that a queue starts, or a message in the chat, sends none. Android may deliver a message up to about an
 hour late, since the app does not ask for the permission to set exact alarms.
 
+### 6. The phone's own sign-in with Google and Apple
+
+Google refuses its web sign-in inside an app, so an app asks the phone for Google's ID token, which the
+API verifies like the one of the website. Apple requires a second way that hides the player's email
+beside Google's, so the iPhone app also offers Sign in with Apple.
+
+The API stores no token of Apple. To end its access when a player deletes their account, as Apple
+requires, the app asks for a new sign-in and sends its code with the deletion.
+
 ## Consequences
 
 - A change of the web client reaches the apps with their next version only. **Every contract between

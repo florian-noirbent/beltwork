@@ -281,6 +281,8 @@ describe('apiRoutes', () => {
       'auth.loginAlias',
       'auth.googleSignIn',
       'auth.googleLink',
+      'auth.appleSignIn',
+      'auth.appleLink',
       'auth.accountSettings',
       'auth.resetPassword',
       'auth.deleteAccount',

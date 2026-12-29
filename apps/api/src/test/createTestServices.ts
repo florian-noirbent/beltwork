@@ -30,6 +30,7 @@ export function createTestServices(overrides: Partial<AppServices> = {}): AppSer
     email: null,
     checkReadiness: () => Promise.resolve(),
     verifyGoogleIdToken: () => Promise.reject(new Error('invalid_google_token')),
+    appleSignIn: null,
     metrics: createAppMetrics(),
     ...testGameConfig,
     domainEventHandlers: buildGameDomainEventHandlerRegistry(),

@@ -11,12 +11,13 @@ import {
   assertCurrentPassword,
   createGuestPlayer,
   findPlayerByEmail,
-  linkGoogleIdentityToPlayer,
+  linkIdentityToPlayer,
   loadAuthProfile,
   normalizeEmail,
   resolveAuth,
-  resolvePlayerForGoogleSignIn,
+  resolvePlayerForIdentity,
   sessionTokenOfRequest,
+  type Identity,
 } from '../services/auth.service.js'
 import {
   deletePasswordResetTokens,
@@ -32,7 +33,7 @@ import {
   type SessionReplacement,
 } from '../services/session.service.js'
 import { createStationForPlayer } from '../services/station.service.js'
-import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
+import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 import { googleTokenErrorCode } from '../utils/google.js'
 import { hashPassword, verifySignInPassword } from '../utils/passwords.js'
 import { throwOnUniqueViolation } from '../utils/postgres-errors.js'
@@ -51,14 +52,25 @@ async function loadAuthenticatedSession(
   return { authenticated: true, profile }
 }
 
-async function verifyGoogleToken(
-  services: AppServices,
-  idToken: string,
-): Promise<GoogleIdentityClaims> {
+async function verifyGoogleToken(services: AppServices, idToken: string): Promise<Identity> {
   try {
-    return await services.verifyGoogleIdToken(idToken)
+    const { sub, email } = await services.verifyGoogleIdToken(idToken)
+    return { provider: 'google', sub, email }
   } catch (error) {
     throw new ApiError(googleTokenErrorCode(error))
+  }
+}
+
+async function verifyAppleToken(services: AppServices, idToken: string): Promise<Identity> {
+  if (services.appleSignIn === null) {
+    throw new ApiError('invalid_apple_token')
+  }
+  try {
+    return { provider: 'apple', ...(await services.appleSignIn.verifyIdentityToken(idToken)) }
+  } catch (error) {
+    // Also when Apple's keys cannot be read.
+    services.logger.warn({ err: error }, 'apple_token_refused')
+    throw new ApiError('invalid_apple_token')
   }
 }
 
@@ -127,13 +139,12 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     return loadAuthenticatedSession(services, player.id)
   }
 
-  const handleGoogleSignIn: ContractRouteHandler<typeof routes.googleSignIn> = async (
-    request,
-    reply,
-    { body },
-  ) => {
-    const claims = await verifyGoogleToken(services, body.id_token)
-    const { playerId, isNewPlayer } = await resolvePlayerForGoogleSignIn(services, claims)
+  async function signInWithIdentity(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    identity: Identity,
+  ): Promise<AuthenticatedSessionResponse> {
+    const { playerId, isNewPlayer } = await resolvePlayerForIdentity(services, identity)
     if (isNewPlayer) {
       await createStationForPlayer(services, playerId)
     }
@@ -143,12 +154,25 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     return loadAuthenticatedSession(services, playerId)
   }
 
-  const handleGoogleLink: ContractRouteHandler<
-    typeof routes.googleLink,
-    ResolvedAuthSession
-  > = async (request, reply, { auth, body }) => {
-    const claims = await verifyGoogleToken(services, body.id_token)
-    const link = await linkGoogleIdentityToPlayer(services, auth.playerId, claims)
+  const handleGoogleSignIn: ContractRouteHandler<typeof routes.googleSignIn> = async (
+    request,
+    reply,
+    { body },
+  ) => signInWithIdentity(request, reply, await verifyGoogleToken(services, body.id_token))
+
+  const handleAppleSignIn: ContractRouteHandler<typeof routes.appleSignIn> = async (
+    request,
+    reply,
+    { body },
+  ) => signInWithIdentity(request, reply, await verifyAppleToken(services, body.id_token))
+
+  async function linkIdentity(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    auth: ResolvedAuthSession,
+    identity: Identity,
+  ): Promise<AuthenticatedSessionResponse> {
+    const link = await linkIdentityToPlayer(services, auth.playerId, identity)
 
     const [currentPlayer] = await services.db
       .select({
@@ -169,8 +193,8 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
         services.db
           .update(players)
           .set({
-            authType: 'google',
-            email: currentPlayer.email ?? claims.email,
+            authType: identity.provider,
+            email: currentPlayer.email ?? identity.email,
             updatedAt: services.clock.now(),
           })
           .where(eq(players.id, auth.playerId)),
@@ -183,6 +207,18 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
 
     return loadAuthenticatedSession(services, auth.playerId)
   }
+
+  const handleGoogleLink: ContractRouteHandler<
+    typeof routes.googleLink,
+    ResolvedAuthSession
+  > = async (request, reply, { auth, body }) =>
+    linkIdentity(request, reply, auth, await verifyGoogleToken(services, body.id_token))
+
+  const handleAppleLink: ContractRouteHandler<
+    typeof routes.appleLink,
+    ResolvedAuthSession
+  > = async (request, reply, { auth, body }) =>
+    linkIdentity(request, reply, auth, await verifyAppleToken(services, body.id_token))
 
   const handleSaveSettings: ContractRouteHandler<
     typeof routes.accountSettings,
@@ -200,7 +236,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       updatedAt: Date
       email?: string
       passwordHash?: string
-      authType?: 'guest' | 'local' | 'google'
+      authType?: 'local'
       portrait?: number
     } = {
       updatedAt: services.clock.now(),
@@ -261,7 +297,10 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     typeof routes.deleteAccount,
     ResolvedAuthSession
   > = async (request, reply, { auth, body }) => {
-    await deleteAccount(services, auth.playerId, body.password)
+    await deleteAccount(services, auth.playerId, {
+      password: body.password,
+      appleAuthorizationCode: body.apple_authorization_code,
+    })
     sendSessionEnd(request, reply, services.env)
     return { ok: true }
   }
@@ -283,6 +322,8 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
   registerContractRoute(app, routes.loginAlias, handleLogin)
   registerContractRoute(app, routes.googleSignIn, handleGoogleSignIn)
   registerContractRoute(app, routes.googleLink, handleGoogleLink, session)
+  registerContractRoute(app, routes.appleSignIn, handleAppleSignIn)
+  registerContractRoute(app, routes.appleLink, handleAppleLink, session)
   registerContractRoute(app, routes.accountSettings, handleSaveSettings, session)
   registerContractRoute(app, routes.requestPasswordReset, handleRequestPasswordReset)
   registerContractRoute(app, routes.resetPassword, handleResetPassword)

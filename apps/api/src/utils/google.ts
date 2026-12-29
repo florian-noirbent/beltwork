@@ -1,5 +1,5 @@
 import type { GoogleTokenErrorCode } from '@beltwork/contracts'
-import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose'
+import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose'
 import type { env } from '../config.js'
 import type { GoogleIdentityClaims, VerifyGoogleIdToken } from '../types/api.js'
 
@@ -7,6 +7,13 @@ const GOOGLE_JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth
 
 function normalizeEmail(value: string): string {
   return value.trim().toLowerCase()
+}
+
+function splitSetting(value: string): string[] {
+  return value
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
 }
 
 function parseEmailVerifiedClaim(payload: JWTPayload): boolean {
@@ -29,19 +36,17 @@ export function googleTokenErrorCode(error: unknown): GoogleTokenErrorCode {
 
 export function createDefaultVerifyGoogleIdToken(
   googleEnv: Pick<typeof env, 'GOOGLE_ALLOWED_ISSUERS' | 'GOOGLE_CLIENT_ID'>,
+  keys: JWTVerifyGetKey = GOOGLE_JWKS,
 ): VerifyGoogleIdToken {
   return async function defaultVerifyGoogleIdToken(idToken: string): Promise<GoogleIdentityClaims> {
-    if (!googleEnv.GOOGLE_CLIENT_ID) {
+    const clientIds = splitSetting(googleEnv.GOOGLE_CLIENT_ID)
+    if (clientIds.length === 0) {
       throw new Error('google_client_id_not_configured')
     }
 
-    const allowedIssuers = googleEnv.GOOGLE_ALLOWED_ISSUERS.split(',')
-      .map((issuer) => issuer.trim())
-      .filter((issuer) => issuer.length > 0)
-
-    const { payload } = await jwtVerify(idToken, GOOGLE_JWKS, {
-      audience: googleEnv.GOOGLE_CLIENT_ID,
-      issuer: allowedIssuers,
+    const { payload } = await jwtVerify(idToken, keys, {
+      audience: clientIds,
+      issuer: splitSetting(googleEnv.GOOGLE_ALLOWED_ISSUERS),
     })
 
     if (typeof payload.sub !== 'string' || payload.sub.length === 0) {

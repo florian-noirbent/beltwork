@@ -34,7 +34,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 
-export const authTypeEnum = pgEnum('auth_type', ['guest', 'local', 'google'])
+export const authTypeEnum = pgEnum('auth_type', ['guest', 'local', 'google', 'apple'])
 export const journalImportanceEnum = pgEnum('journal_importance', ['info', 'important', 'warning'])
 
 /**
