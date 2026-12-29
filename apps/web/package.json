@@ -23,7 +23,7 @@
     "@capawesome/capacitor-google-sign-in": "^9.1.0",
     "@capgo/native-purchases": "^9.0.2",
     "@fontsource-variable/inter": "^6.0.0",
-    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^6.0.0",
     "@stripe/react-stripe-js": "^8.0.1",
     "@stripe/stripe-js": "^10.5.1",
     "lightweight-charts": "^5.4.0",
