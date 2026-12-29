@@ -2,14 +2,18 @@ import { getBuildingBase } from '../../../features/station/buildingBases'
 import type { StationSlotEntity } from '../panels/types'
 import { constructionJobProgress } from '../panels/construction/constructionOrder'
 import { loadImage } from '../../render/loadImage'
-import { stationImageSize, stationPoint, type StationImageSize } from '../slotLayout'
+import {
+  deckFloorOutline,
+  RING_HEIGHT,
+  stationImageSize,
+  stationPoint,
+  type StationImageSize,
+} from '../slotLayout'
 import { PLATFORM_PATH, stationDecorations } from '../stationArt'
 import { spriteRect } from './spriteRect'
 
 /** Width of the base of a full-size building against the width of its pad. */
 const BUILDING_PAD_SHARE = 0.95
-/** In grid units: the outer ring lies below the deck. */
-const RING_HEIGHT = -0.6
 /** Share of a building's width that is solid at any height, for the pointer. */
 const BUILDING_BODY_SHARE = 0.7
 /** How far below the top of its image a building's body starts, for the pointer. */
@@ -116,17 +120,7 @@ export function drawStationScene(
 
   const platform = loadedImage(PLATFORM_PATH, images)
   if (platform) {
-    context.drawImage(
-      platform,
-      camera.offsetX,
-      camera.offsetY,
-      stationImageSize.width * camera.scale,
-      stationImageSize.height * camera.scale,
-    )
-  }
-
-  if (frame.swap) {
-    drawSwapPads(context, frame, frame.swap)
+    drawPlatform(context, platform, camera)
   }
 
   for (const decoration of stationDecorations) {
@@ -136,6 +130,19 @@ export function drawStationScene(
       const rect = spriteRect(decoration, stationPoint(x, y, RING_HEIGHT), image, camera)
       context.drawImage(image, rect.x, rect.y, rect.width, rect.height)
     }
+  }
+
+  // The floor of the deck again: it lies above the ring, so it hides the feet of the decorations.
+  if (platform) {
+    context.save()
+    traceDeckFloor(context, camera)
+    context.clip()
+    drawPlatform(context, platform, camera)
+    context.restore()
+  }
+
+  if (frame.swap) {
+    drawSwapPads(context, frame, frame.swap)
   }
 
   // The bars come last, so a building in front never hides the progress of one behind it.
@@ -181,6 +188,28 @@ function drawSwapPads(
     context.stroke()
   }
   context.restore()
+}
+
+function drawPlatform(
+  context: CanvasRenderingContext2D,
+  platform: HTMLImageElement,
+  camera: StationCameraState,
+) {
+  context.drawImage(
+    platform,
+    camera.offsetX,
+    camera.offsetY,
+    stationImageSize.width * camera.scale,
+    stationImageSize.height * camera.scale,
+  )
+}
+
+function traceDeckFloor(context: CanvasRenderingContext2D, camera: StationCameraState) {
+  context.beginPath()
+  for (const { x, y } of deckFloorOutline) {
+    context.lineTo(x * camera.scale + camera.offsetX, y * camera.scale + camera.offsetY)
+  }
+  context.closePath()
 }
 
 /** `null` while the image loads and when it does not exist. */
