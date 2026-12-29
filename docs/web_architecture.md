@@ -1047,7 +1047,7 @@ Core responsibilities:
   (`hasActiveFreighterTrip`)
 - The other players' ships: `useMapShips` reads them every `MAP_SHIPS_POLL_MS` (20 seconds) while the
   page is visible, and loads the map again when one flies from a station or to an asteroid that the
-  snapshot does not hold. `MapShipsCanvas` draws them (section 13.2)
+  snapshot does not hold, if the player used the page in the last minute. `MapShipsCanvas` draws them (section 13.2)
 - The Aldrin Cycler (roadmap item `P7-11`): the week's cycler of the map snapshot, placed with
   `placeCycler` at a clock of the page's own (`useNowMs`, every `CYCLER_TICK_MS`, 5 seconds, while
   the snapshot has a cycler), so it moves with no request. Its path is drawn under the entities,

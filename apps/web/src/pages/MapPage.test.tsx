@@ -836,6 +836,34 @@ describe("MapPage other players' ships", () => {
     expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
   })
 
+  it('waits with that load for a player who has left the page open', async () => {
+    vi.useFakeTimers()
+    stubCanvasViewport({ width: 800, height: 600 })
+    const state = buildBaseState()
+    renderWithState(state)
+    await act(() => vi.advanceTimersByTimeAsync(5 * MAP_SHIPS_POLL_MS))
+    fetchMapShipsMock.mockImplementation(async () => [ship('station-new', 'asteroid-1')])
+    await act(() => vi.advanceTimersByTimeAsync(2 * MAP_SHIPS_POLL_MS))
+    expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
+
+    fireEvent.pointerMove(window)
+    await act(() => vi.advanceTimersByTimeAsync(MAP_SHIPS_POLL_MS))
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws a ship where the clock puts it', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(5_000)
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    fetchMapShipsMock.mockResolvedValue([ship('station-1', 'asteroid-1')])
+    renderWithState(buildBaseState())
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    // Half of the way from (140, -25) to (300, 100), with the view clamped at (32, 32).
+    expect(spies.arc).toHaveBeenCalledWith(220 + 32, 37.5 + 32, 2, 0, Math.PI * 2)
+  })
+
   it('tries that load again at the next poll when it fails', async () => {
     vi.useFakeTimers()
     stubCanvasViewport({ width: 800, height: 600 })

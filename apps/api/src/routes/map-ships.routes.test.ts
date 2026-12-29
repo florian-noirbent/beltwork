@@ -99,6 +99,25 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships with station
     expect(await readShips()).toEqual([])
   })
 
+  it('flies a rig home from the end of its mining, also before its station is settled', async () => {
+    const { other, readShips } = await startReader()
+    const asteroidId = await insertMiningAsteroid(1_300, 1_000)
+    await insertRig(other.stationId, asteroidId, {
+      status: 'mining',
+      startedAt: new Date(START - 2 * TRAVEL_MS),
+      phaseFinishAt: new Date(START - 10_000),
+    })
+    expect(await readShips()).toMatchObject([{ home_at: iso(START - 10_000 + TRAVEL_MS) }])
+  })
+
+  it('leaves out a rig of an unknown stored status, and lists the others', async () => {
+    const { other, readShips } = await startReader()
+    const asteroidId = await insertMiningAsteroid(1_300, 1_000)
+    await insertRig(other.stationId, asteroidId)
+    await insertRig(other.stationId, asteroidId, { status: 'drifting' })
+    expect(await readShips()).toHaveLength(1)
+  })
+
   it('gives the home time of a rig that was recalled on its way out', async () => {
     const { other, readShips } = await startReader()
     const asteroidId = await insertMiningAsteroid(1_300, 1_000)

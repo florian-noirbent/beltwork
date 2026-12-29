@@ -69,7 +69,8 @@ async function readRigs(
       miningRateUnitsPerMin: row.miningRateUnitsPerMin,
       travelMs: row.travelMs,
     })
-    if (homeAt === null || homeAt <= at) {
+    // Not `<=`: an unknown stored status gives no time, and must not fail the read for everyone.
+    if (homeAt === null || !(homeAt > at)) {
       return []
     }
     return [

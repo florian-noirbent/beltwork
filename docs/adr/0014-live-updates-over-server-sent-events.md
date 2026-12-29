@@ -165,6 +165,9 @@ is open only while the page is visible, like the polls.
   cycler's panel on the map) works the same way: it loads when its page or panel opens, after the
   player's own delivery. The deliveries of other players show at the next load,
   and the commit checks the demand left of a contract on the server.
+- The other players' ships on the map (`useMapShips`, added on 2026-12-29) are polled every 20 seconds
+  while the map is visible, stream open or not. An event for every launch in the world would reach
+  every open map, and a launch may show a few seconds late.
 - `JournalNotificationsProvider` loads the new entries at each `journal` event, besides the station
   refreshes it already followed.
 - A broken stream is opened again by the browser after the `retry:` delay (`STREAM_RETRY_MS`, 5
@@ -189,7 +192,9 @@ is open only while the page is visible, like the polls.
   next request, as on the station page before. The alternative, recording a connection at every
   heartbeat, was rejected: every tab left open and visible would count as an active player every
   day and raise the contract budgets (D32), and no "While you were away" summary would follow a
-  tab left open on any page, which changes two game rules through a transport.
+  tab left open on any page, which changes two game rules through a transport. For the same reason
+  the poll of the ships on the map records no connection (`requireSessionOfPoll`), and the map loads
+  again for a new station or asteroid only while the player uses the page.
 - The limits and the rate limit are kept in the memory of each API process, like the rate limits
   of `P8-06`. Several API processes each allow `STREAM_MAX_PER_PLAYER` streams to one player.
 - The duration histogram of the HTTP metrics records each stream for as long as it stayed open,

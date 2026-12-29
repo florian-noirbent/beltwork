@@ -707,7 +707,7 @@ Read model (`services/map.service.ts`):
   settle the station, so the scan area uses the scanner level of the last settle.
 - `listShipsOfOtherPlayers` (`services/map-ships.service.ts`) is behind `GET /v1/map/ships`: one query
   for the rigs and one for the freighters of the other players, whatever their number
-  (`docs/route.md` section 1.4).
+  (`docs/route.md` section 1.4). Its `requireSessionOfPoll` records no connection of the player.
 - `getStationProfile` (`services/station-profile.service.ts`) is behind
   `GET /v1/stations/:id/profile`: one query (`readStationOwner` of `infra/station-owners.ts`) for
   the owner of a station that the map shows, their rank (`netWorthRank` of

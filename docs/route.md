@@ -823,11 +823,13 @@ a `hub`, or the `meeting_point` of a delivery trip with the cycler), `launched_a
 `outbound_ms` and `return_ms`, the length of each whole flight. The share of the way it is from its
 station at an instant is the least of 1, the time since `launched_at` over `outbound_ms`, and the time
 until `home_at` over `return_ms`. That holds for a rig recalled on its way out too, which turns where
-the last two meet. `home_at` assumes that nothing recalls the rig, so a later read may change it.
+the last two meet. `home_at` assumes that nothing recalls the rig, so a later read may change it. The time a
+rig spends at its asteroid can be told from these fields, as from watching it.
 
 The response never says what a ship carries, nor anything that tells a bot from a player. The ships of
 a station that the map hides are left out. The route is two queries, takes no lock and writes
-nothing. It settles no station: it works from the stored times, since a stored phase is late until its
+nothing. It does not record a connection of the player (ADR-0014, Consequences), so a map left
+open does not count as an active player. It settles no station: it works from the stored times, since a stored phase is late until its
 station is next settled.
 
 ### Station Profile

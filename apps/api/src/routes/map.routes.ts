@@ -1,7 +1,7 @@
 import { apiRoutes } from '@beltwork/contracts'
 import type { FastifyInstance } from 'fastify'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
-import { requireSession } from '../http/session.js'
+import { requireSession, requireSessionOfPoll } from '../http/session.js'
 import { getMapSnapshot, scanAsteroidForPlayer } from '../services/map.service.js'
 import { listShipsOfOtherPlayers } from '../services/map-ships.service.js'
 import { getStationProfile } from '../services/station-profile.service.js'
@@ -45,7 +45,7 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
 
   const session = requireSession(services)
   registerContractRoute(app, routes.getMap, handleMap, session)
-  registerContractRoute(app, routes.getMapShips, handleMapShips, session)
+  registerContractRoute(app, routes.getMapShips, handleMapShips, requireSessionOfPoll(services))
   registerContractRoute(app, routes.getStationProfile, handleStationProfile, session)
   registerContractRoute(app, routes.scanAsteroid, handleScanAsteroid, session)
 }
