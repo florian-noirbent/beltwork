@@ -53,7 +53,7 @@ jobs:
       SMTP_PORT: '587'
       SMTP_USER: resend
       MAIL_FROM: noreply@beltwork.nofl.uk
-      # Receives what visitors write in the forms.
+      # Receives what visitors write in the forms, and the problems that watch.yml finds.
       CONTACT_EMAIL: florian.noirbent@gmail.com
       # Who publishes the game and sells in its store, as the legal pages show it.
       LEGAL_NAME: Florian Noirbent EI
