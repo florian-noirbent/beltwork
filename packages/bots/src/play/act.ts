@@ -218,7 +218,17 @@ async function produce(context: PlayContext, view: GameView): Promise<GameView> 
     if (order === null) {
       continue
     }
-    const { blueprint, cycles, buildingId, reason } = order
+    const { blueprint, cycles, buildingId, stopsJob, reason } = order
+    if (stopsJob) {
+      const stopped = await actions.command(
+        { kind: 'stop_job', reason, detail: { building: buildingType } },
+        () => api.request(productionRoutes.stopProduction, { params: { buildingId } }),
+      )
+      if (stopped === null) {
+        continue
+      }
+      current = { ...current, station: stopped }
+    }
     const station = await actions.command(
       {
         kind: 'start_job',
@@ -230,6 +240,8 @@ async function produce(context: PlayContext, view: GameView): Promise<GameView> 
           params: { buildingId },
           body: { blueprint_id: blueprint.id, mode: 'batch', batch_count: cycles },
         }),
+      // The factory would stand idle until the next look.
+      { forgettable: !stopsJob },
     )
     if (station !== null) {
       current = { ...current, station }

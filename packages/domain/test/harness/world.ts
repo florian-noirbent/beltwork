@@ -19,6 +19,7 @@ import {
   scanRefusal,
   simulateStation,
   startFactoryJob,
+  stopFactoryJob,
   stationScanArea,
   stationRigsAway,
   stationTradeDockLevel,
@@ -353,15 +354,6 @@ export class EconomyWorld {
     return this.launchTo(botId, at, target.id)
   }
 
-  /** A continuous job that replaces the one the factory has. Runs the start pass. */
-  setJob(botId: string, at: number, buildingType: string, blueprintId: string): CommandResult {
-    const building = findBuiltStationBuilding(this.settled(botId, at), buildingType)
-    if (building === undefined) {
-      return this.refuse({ at, botId, action: 'job', code: 'building_not_found' })
-    }
-    return this.startJob(botId, at, building.id, blueprintId, null)
-  }
-
   /**
    * As `PUT /v1/station/buildings/:buildingId/production` does. `targetCycles` is `null` for a
    * continuous job.
@@ -383,9 +375,21 @@ export class EconomyWorld {
     if (!started.ok) {
       return this.refuse({ at, botId, action: 'job', code: started.refusal.code })
     }
-    // A replaced job gives back the inputs of the cycle it had started: the station's own process.
-    this.recordProcess(station, started.state)
     this.store(botId, started.state)
+    this.startPass(botId)
+    return DONE
+  }
+
+  /** As `DELETE /v1/station/buildings/:buildingId/production` does. */
+  stopJob(botId: string, at: number, buildingId: string): CommandResult {
+    const station = this.settled(botId, at)
+    const stopped = stopFactoryJob(station, buildingId, this.rules.scenario.station)
+    if (!stopped.ok) {
+      return this.refuse({ at, botId, action: 'job', code: stopped.refusal.code })
+    }
+    // The inputs of the running cycle come back: the station's own process.
+    this.recordProcess(station, stopped.state)
+    this.store(botId, stopped.state)
     this.startPass(botId)
     return DONE
   }

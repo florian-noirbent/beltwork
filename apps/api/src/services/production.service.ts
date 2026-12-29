@@ -17,8 +17,8 @@ class ProductionCommandError extends ApiError<
 > {}
 
 /**
- * Replaces any job the building has. A start is never refused for missing inputs: the job is then
- * `blocked` (ADR-0006, section 7).
+ * A job that runs or is blocked must be stopped first. A start is never refused for missing inputs:
+ * the job is then `blocked` (ADR-0006, section 7).
  */
 export async function startProductionForPlayer(
   services: AppServices,
