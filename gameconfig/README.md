@@ -1797,11 +1797,11 @@ can sell. In runs of 12 weeks of the harness, before with the bots of then and a
 
 | Figure                                                                               | Before        | After         |
 | ------------------------------------------------------------------------------------ | ------------- | ------------- |
-| Mean reward of `station_parts` and `rig_kits`, times the reference value, 10 players | 1.04 and 1.00 | 0.91 and 0.99 |
-| Growth of the money supply per daily active player and week                          | 4,690,861     | 4,524,004     |
-| Launches refused with `storage_full`                                                 | 0             | 1             |
+| Mean reward of `station_parts` and `rig_kits`, times the reference value, 10 players | 1.04 and 1.00 | 1.04 and 1.01 |
+| Growth of the money supply per daily active player and week                          | 4,690,861     | 4,517,715     |
+| Launches refused with `storage_full`                                                 | 0             | 0             |
 
-With 14 players the rewards are 1.32 and 1.14 times the reference value. The contract budgets are
+With 14 players the rewards are 1.21 and 1.14 times the reference value. The contract budgets are
 unchanged.
 
 ## Notes
