@@ -62,12 +62,14 @@ describe('ChatReportPage', () => {
     expect(await screen.findByText(/^They can chat/)).toBeVisible()
   })
 
-  it('removes the message at once, and all of them only when pressed twice', async () => {
+  it('removes the message at once, and all of them only once confirmed', async () => {
     renderPage()
     await screen.findByText('something rude')
     press('Remove all messages of Rude Miner')
     expect(decideOnChatReport).not.toHaveBeenCalled()
-    press('Press again to remove them for good')
+    press('Keep them')
+    press('Remove all messages of Rude Miner')
+    press('Remove them all for good')
     await waitFor(() =>
       expect(decideOnChatReport).toHaveBeenLastCalledWith('secret-token', {
         action: 'remove_all_messages',

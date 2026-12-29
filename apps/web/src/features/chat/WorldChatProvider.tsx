@@ -1,5 +1,5 @@
-import type { PostedChatMessage } from '@beltwork/contracts'
-import { type ReactNode, useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import type { BlockedPlayer, PostedChatMessage } from '@beltwork/contracts'
+import { type ReactNode, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useLiveFeed } from '../../hooks/useLiveFeed'
 import { useLiveUpdateEvent } from '../liveUpdates/useLiveUpdates'
 import { blockPlayer, postChatMessage, unblockPlayer } from './api'
@@ -35,6 +35,17 @@ export function WorldChatProvider({ children }: { children: ReactNode }) {
     log.reload().catch(refresh)
   })
 
+  /** One at a time, since each answer holds the whole list. */
+  const lastBlockChange = useRef<Promise<unknown>>(Promise.resolve())
+  const changeBlocks = useCallback(
+    (request: () => Promise<readonly BlockedPlayer[]>): Promise<void> => {
+      const change = lastBlockChange.current.then(request).then(log.setBlockedPlayers)
+      lastBlockChange.current = change.catch(() => undefined)
+      return change
+    },
+    [log],
+  )
+
   const chat = useMemo((): WorldChatFeed => {
     const blockedPlayers = snapshot?.blockedPlayers ?? []
     const blockedIds = new Set<string | null>(blockedPlayers.map(({ player_id }) => player_id))
@@ -50,14 +61,10 @@ export function WorldChatProvider({ children }: { children: ReactNode }) {
         // The stream brings the message too, before or after this answer: the log holds it once.
         receive(await postChatMessage(body))
       },
-      async block(playerId) {
-        log.setBlockedPlayers(await blockPlayer(playerId))
-      },
-      async unblock(playerId) {
-        log.setBlockedPlayers(await unblockPlayer(playerId))
-      },
+      block: (playerId) => changeBlocks(() => blockPlayer(playerId)),
+      unblock: (playerId) => changeBlocks(() => unblockPlayer(playerId)),
     }
-  }, [log, receive, refresh, snapshot, status])
+  }, [changeBlocks, log, receive, refresh, snapshot, status])
 
   return <WorldChatContext.Provider value={chat}>{children}</WorldChatContext.Provider>
 }

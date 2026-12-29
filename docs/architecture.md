@@ -854,7 +854,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `TRADE_RATE_LIMIT_MAX` per `TRADE_RATE_LIMIT_WINDOW_MS`, and the `write` budget (every other
   `POST`, `PUT`, `PATCH` and `DELETE`) `WRITE_RATE_LIMIT_MAX` per `WRITE_RATE_LIMIT_WINDOW_MS`, the
   `email` budget (the routes that send an email, section 4.25) `EMAIL_RATE_LIMIT_MAX` per
-  `EMAIL_RATE_LIMIT_WINDOW_MS`, and
+  `EMAIL_RATE_LIMIT_WINDOW_MS`, the `report` budget (the reports of chat messages, section 4.22)
+  `REPORT_RATE_LIMIT_MAX` per `REPORT_RATE_LIMIT_WINDOW_MS`, and
   the `stream` budget (the opening of the live update stream, section 4.21)
   `STREAM_RATE_LIMIT_MAX` per `STREAM_RATE_LIMIT_WINDOW_MS`. Each budget has a limiter and a store of its own, so the budgets
   are counted apart, each per client IP address. The check is an `onRequest`
@@ -2583,9 +2584,10 @@ contract.
 ### 4.21 Live Updates
 
 Roadmap item `P8-10`, decision D12, [ADR-0014](adr/0014-live-updates-over-server-sent-events.md).
-The API pushes two kinds of change to the browsers over one Server-Sent Events stream per visible
+The API pushes three kinds of change to the browsers over one Server-Sent Events stream per visible
 tab, `GET /v1/stream` (`docs/route.md`, section 1.15): `journal` (rows were added to the player's
-journal) and `chat` (a message was posted to the world chat, section 4.22). A `journal` event
+journal), `chat` (a message was posted to the world chat, section 4.22) and `chat_removed` (messages
+of it were removed). A `journal` event
 carries no game state: the browser loads the entries through their route. A `chat` event carries the
 message and the id of the one before it, so the browser shows it without a request, and loads the
 chat only when the stream opens or when that id shows that it missed a message.
@@ -2667,8 +2669,9 @@ The first report of a message emails the publisher, at the address of the contac
 `/chat-report` with a random token, of which `chat_reports` holds the SHA-256. The token stands for a
 session: whoever has it can remove the message, remove every message of its author, and stop the
 author from posting for some days or for good, or let them again. There is no administrator account.
-Opening the link changes nothing, so a mail scanner that follows it does no harm. When the email
-fails, the player is told, and the next report of the message sends it. A decision holds the
+Opening the link changes nothing, so a mail scanner that follows it does no harm. Reports that
+come while that email is on its way wait for it: when it fails, each of these players is told, and the
+next report of the message sends one. The token is stored only once the email is sent. A decision holds the
 `chatPost` lock, so a message on its way is removed or refused, and a removal sends `chat_removed`
 to every stream.
 

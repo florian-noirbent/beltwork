@@ -825,15 +825,16 @@ state but `open` (`useLiveFeed`, section 8.3). The market and the contracts load
 The world chat (`docs/route.md`, section 1.16), which `components/chat/WorldChat.tsx` shows.
 
 - `api.ts`: the messages, the reports, the blocks, and the two requests of the publisher's report page.
-- `chatLog.ts`: `createChatLog()` holds a run of messages without a gap. It loads the newest page
-  first, then only what was posted after the newest message held, and older pages on demand. When
-  more than one page was posted meanwhile (a tab hidden for long), it starts over from the newest
-  page. Overlapping loads are merged by message id. `receive(posted)`
+- `chatLog.ts`: `createChatLog()` holds a run of messages without a gap. Each load asks for
+  the newest page, which takes the place of the messages held from there on, so that a removal the
+  client missed takes effect too. Older pages come on demand, and stay unless more than one page was
+  posted meanwhile (a tab hidden for long). Of overlapping loads, an answer older than the one held
+  is dropped. `receive(posted)`
   adds a message that was just posted without a request, when the log holds the message before it
   (`previous_id`); otherwise it answers `false`, since a message was missed. The log is a store that
   the hook reads with `useSyncExternalStore`.
   The log also holds the blocked players that each load lists, and `reload()` starts over when messages
-  were removed.
+  were removed, without the older pages.
 - `chatBan.ts`: `chatBanSecondsOf(error)` reads the time left of a ban from a refused post, and
   `chatSuspensionOf(error)` the end of a suspension.
 - `WorldChatProvider.tsx` and `useWorldChat.ts`: the chat of the shell, which the chat bar and the

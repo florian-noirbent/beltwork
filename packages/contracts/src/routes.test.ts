@@ -287,13 +287,14 @@ describe('apiRoutes', () => {
     ])
   })
 
-  it('rate-limits every route that sends an email on a budget of its own', () => {
+  it('rate-limits every route that sends an email, and the chat reports on a budget of their own', () => {
     const email = routes.filter(({ route }) => route.rateLimit === 'email')
     expect(email.map(({ name }) => name)).toEqual([
       'auth.requestPasswordReset',
       'site.sendContactMessage',
-      'chat.reportMessage',
     ])
+    const reports = routes.filter(({ route }) => route.rateLimit === 'report')
+    expect(reports.map(({ name }) => name)).toEqual(['chat.reportMessage'])
   })
 
   it('rate-limits the quotes and the trip commit on the trade budget (ADR-0013)', () => {

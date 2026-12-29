@@ -8,6 +8,8 @@ import { CHAT_REPORT_REASON_LABELS } from './chatReportReasons'
 
 const REASONS = Object.entries(CHAT_REPORT_REASON_LABELS) as [ChatReportReason, string][]
 
+const MESSAGE_GONE = 'This message is already gone.'
+
 type ChatMessageActionsProps = {
   id: string
   message: ChatMessage
@@ -17,7 +19,7 @@ type ChatMessageActionsProps = {
 
 function reportErrorMessage(error: unknown): string {
   return apiErrorCodeOf(error) === 'chat_message_not_found'
-    ? 'This message is already gone.'
+    ? MESSAGE_GONE
     : requestErrorMessage(error, 'The report could not be sent. Try again.')
 }
 
@@ -54,7 +56,9 @@ export function ChatMessageActions({ id, message, onBlock }: ChatMessageActionsP
 
   const block = () =>
     run(onBlock, (blockError) =>
-      requestErrorMessage(blockError, 'The player could not be blocked. Try again.'),
+      apiErrorCodeOf(blockError) === 'player_not_found'
+        ? MESSAGE_GONE
+        : requestErrorMessage(blockError, 'The player could not be blocked. Try again.'),
     )
 
   return (

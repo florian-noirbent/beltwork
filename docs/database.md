@@ -1965,7 +1965,7 @@ Current runtime behavior:
   their order, so a reader of the messages after an id misses none. It takes no station lock.
 - The world-scoped event `world.chat_messages.cleanup.v1` deletes the rows whose `sent_at` is more
   than `CHAT_MESSAGE_RETENTION_DAYS` (30 by default) before its `due_at`.
-- The deletion of an account deletes the player's messages. The deletion of a guest keeps them.
+- The deletion of an account deletes the player's messages and the blocks of them. The deletion of a guest keeps them.
 - A decision on a report (`chat_reports`) deletes one message or all of an author, under the
   `chatPost` lock.
 

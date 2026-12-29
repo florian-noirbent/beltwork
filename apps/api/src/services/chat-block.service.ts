@@ -1,6 +1,6 @@
 import type { BlockedPlayer } from '@beltwork/contracts'
 import { and, desc, eq } from 'drizzle-orm'
-import { keySharePlayer } from '../db/row-locks.js'
+import { keyShareChatMessage, keySharePlayer } from '../db/row-locks.js'
 import { chatBlocks, chatMessages } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import type { AppServices } from '../types/api.js'
@@ -31,12 +31,7 @@ export async function blockPlayer(
     if (!(await keySharePlayer(tx, playerId))) {
       throw new ApiError('unauthorized')
     }
-    const [message] = await tx
-      .select({ authorName: chatMessages.authorName })
-      .from(chatMessages)
-      .where(eq(chatMessages.playerId, blockedPlayerId))
-      .orderBy(desc(chatMessages.sentAt))
-      .limit(1)
+    const message = await keyShareChatMessage(tx, eq(chatMessages.playerId, blockedPlayerId))
     if (message === undefined || blockedPlayerId === playerId) {
       throw new ApiError('player_not_found')
     }

@@ -7,7 +7,7 @@ import type {
 import { and, asc, eq, isNotNull, or } from 'drizzle-orm'
 import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.js'
 import type { Tx } from '../db/client.js'
-import { keySharePlayer } from '../db/row-locks.js'
+import { keyShareChatMessage, keySharePlayer } from '../db/row-locks.js'
 import { chatMessages, chatReports, chatStandings, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { notifyLiveUpdate } from '../infra/live-update-channel.js'
@@ -29,11 +29,18 @@ const REASON_NAMES: Record<ChatReportReason, string> = {
 }
 
 /**
+ * The emails on their way, by message. A report that comes meanwhile shares the outcome, so that two
+ * at once send one email, and neither is told that it went out when it did not.
+ */
+const emailsOnTheirWay = new Map<number, Promise<void>>()
+
+/**
  * Stores the report and emails the publisher a link to `decideOnReport`. Only the first report of a
  * message sends an email: the page behind its link counts the others.
  *
  * @throws ApiError `chat_message_not_found` for the player's own message too, and
- * `email_unavailable` when the report did not reach the publisher: the player can send it again.
+ * `email_unavailable` when the publisher got no email about the message: the player can report it
+ * again.
  */
 export async function reportChatMessage(
   services: Pick<AppServices, 'db' | 'clock' | 'env' | 'email' | 'logger'>,
@@ -44,55 +51,31 @@ export async function reportChatMessage(
   if (services.email === null) {
     throw new ApiError('email_unavailable')
   }
-  const stored = await storeReport(services, reporterId, messageId, reason)
-  if (stored === null) {
-    return
+  const { message, reporterName } = await storeReport(services, reporterId, messageId, reason)
+  let onItsWay = emailsOnTheirWay.get(messageId)
+  if (onItsWay === undefined) {
+    onItsWay = emailReport(services, services.email.publisherAddress, {
+      message,
+      reporterId,
+      reporterName,
+      reason,
+    }).finally(() => emailsOnTheirWay.delete(messageId))
+    emailsOnTheirWay.set(messageId, onItsWay)
   }
-  const { message, reporterName, token, tokenHash } = stored
-  try {
-    await sendEmail(services, 'chat_report', {
-      to: services.email.publisherAddress,
-      subject: `[Beltwork] Chat report: ${REASON_NAMES[reason]}`,
-      text: [
-        `${oneLine(message.authorName)} wrote on ${message.sentAt.toISOString()}:`,
-        `> ${oneLine(message.body)}`,
-        '',
-        `Reported by: ${oneLine(reporterName)}`,
-        '',
-        'Open this link to remove the message or to stop its author from chatting:',
-        // In the fragment, which browsers send to no server, so no log holds it.
-        `${webAppUrl(services)}/chat-report#token=${token}`,
-        '',
-        'Do not forward this email: whoever has the link can decide.',
-      ].join('\n'),
-    })
-  } catch (error) {
-    // So that the next report of the message sends the email.
-    await services.db
-      .update(chatReports)
-      .set({ tokenHash: null })
-      .where(eq(chatReports.tokenHash, tokenHash))
-    throw error
-  }
+  await onItsWay
 }
 
-/** `null` when the publisher already has an email about the message. */
 async function storeReport(
   { db, clock }: Pick<AppServices, 'db' | 'clock'>,
   reporterId: string,
   messageId: number,
   reason: ChatReportReason,
-): Promise<{
-  message: ChatMessageRow
-  reporterName: string
-  token: string
-  tokenHash: string
-} | null> {
+): Promise<{ message: ChatMessageRow; reporterName: string }> {
   return db.transaction(async (tx) => {
     if (!(await keySharePlayer(tx, reporterId))) {
       throw new ApiError('unauthorized')
     }
-    const [message] = await tx.select().from(chatMessages).where(eq(chatMessages.id, messageId))
+    const message = await keyShareChatMessage(tx, eq(chatMessages.id, messageId))
     if (message === undefined || message.playerId === reporterId) {
       throw new ApiError('chat_message_not_found')
     }
@@ -110,25 +93,59 @@ async function storeReport(
       })
       .onConflictDoNothing()
 
-    const [emailed] = await tx
-      .select({ id: chatReports.id })
-      .from(chatReports)
-      .where(and(eq(chatReports.messageId, messageId), isNotNull(chatReports.tokenHash)))
-      .limit(1)
-    if (emailed !== undefined) {
-      return null
-    }
-    const { token, tokenHash } = createLinkToken()
-    await tx
-      .update(chatReports)
-      .set({ tokenHash })
-      .where(and(eq(chatReports.messageId, messageId), eq(chatReports.reporterId, reporterId)))
     const [reporter] = await tx
       .select({ displayName: players.displayName })
       .from(players)
       .where(eq(players.id, reporterId))
-    return { message, reporterName: reporter?.displayName ?? '-', token, tokenHash }
+    return { message, reporterName: reporter?.displayName ?? '-' }
   })
+}
+
+/**
+ * Sends nothing when the publisher already has an email about the message. The token of the link is
+ * stored only once the email is sent, so that after a
+ * failure or a crash the next report of the message sends an email.
+ */
+async function emailReport(
+  services: Pick<AppServices, 'db' | 'env' | 'email' | 'logger'>,
+  publisherAddress: string,
+  report: {
+    message: ChatMessageRow
+    reporterId: string
+    reporterName: string
+    reason: ChatReportReason
+  },
+): Promise<void> {
+  const { message, reporterId, reporterName, reason } = report
+  const [emailed] = await services.db
+    .select({ id: chatReports.id })
+    .from(chatReports)
+    .where(and(eq(chatReports.messageId, message.id), isNotNull(chatReports.tokenHash)))
+    .limit(1)
+  if (emailed !== undefined) {
+    return
+  }
+  const { token, tokenHash } = createLinkToken()
+  await sendEmail(services, 'chat_report', {
+    to: publisherAddress,
+    subject: `[Beltwork] Chat report: ${REASON_NAMES[reason]}`,
+    text: [
+      `${oneLine(message.authorName)} wrote on ${message.sentAt.toISOString()}:`,
+      `> ${oneLine(message.body)}`,
+      '',
+      `Reported by: ${oneLine(reporterName)}`,
+      '',
+      'Open this link to remove the message or to stop its author from chatting:',
+      // In the fragment, which browsers send to no server, so no log holds it.
+      `${webAppUrl(services)}/chat-report#token=${token}`,
+      '',
+      'Do not forward this email: whoever has the link can decide.',
+    ].join('\n'),
+  })
+  await services.db
+    .update(chatReports)
+    .set({ tokenHash })
+    .where(and(eq(chatReports.messageId, message.id), eq(chatReports.reporterId, reporterId)))
 }
 
 /** @throws ApiError `chat_report_not_found` for an unknown token. */
@@ -150,9 +167,10 @@ export async function decideOnReport(
   token: string,
   decision: ChatDecision,
 ): Promise<ChatReportView> {
+  // Without the lock, which a caller with a made-up token must not take.
+  const report = await requireReport(db, token)
   return db.transaction(async (tx) => {
     await tx.execute(advisoryTransactionLock(AdvisoryLockKey.chatPost))
-    const report = await requireReport(tx, token)
     const now = clock.now()
 
     switch (decision.action) {
@@ -180,8 +198,8 @@ export async function decideOnReport(
   })
 }
 
-async function requireReport(tx: Tx, token: string): Promise<ChatReportRow> {
-  const [report] = await tx
+async function requireReport(db: Pick<Tx, 'select'>, token: string): Promise<ChatReportRow> {
+  const [report] = await db
     .select()
     .from(chatReports)
     .where(eq(chatReports.tokenHash, hashLinkToken(token)))

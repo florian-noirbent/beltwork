@@ -14,8 +14,8 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 /**
  * Deletes the messages older than `CHAT_MESSAGE_RETENTION_DAYS` and the reports older than
- * `CHAT_REPORT_RETENTION_DAYS`, and moves its own row one interval later. It reads no clock: runs missed while the worker was stopped follow one another on the next
- * polls.
+ * `CHAT_REPORT_RETENTION_DAYS`, and moves its own row one interval later. It reads no clock: runs
+ * missed while the worker was stopped follow one another on the next polls.
  */
 export const chatCleanupEventHandler: DomainEventHandlerDefinition<
   ChatCleanupPayload,

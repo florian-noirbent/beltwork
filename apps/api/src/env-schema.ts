@@ -165,6 +165,9 @@ const envSchema = z
     /** For the routes that send an email. */
     EMAIL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
     EMAIL_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(600_000),
+    /** For the reports of chat messages. */
+    REPORT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    REPORT_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(600_000),
     /** Openings of `GET /v1/stream` per client and window. */
     STREAM_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
     STREAM_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),

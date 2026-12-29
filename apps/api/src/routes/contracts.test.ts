@@ -456,6 +456,11 @@ describe('route contracts', () => {
       status: 400,
       max: env.EMAIL_RATE_LIMIT_MAX,
     }
+    const reportChat: BudgetProbe = {
+      route: apiRoutes.chat.reportMessage,
+      status: 401,
+      max: env.REPORT_RATE_LIMIT_MAX,
+    }
     const openStream: BudgetProbe = {
       route: apiRoutes.stream.open,
       status: 401,
@@ -467,6 +472,7 @@ describe('route contracts', () => {
       ['trade', commit, login],
       ['write', launch, commit],
       ['email', contact, login],
+      ['report', reportChat, contact],
       ['stream', openStream, launch],
     ] as const)(
       'answers 429 rate_limited on every route of the %s budget once it is used, and not on the other budget',

@@ -231,7 +231,7 @@ export const chatRoutes = {
     summary: 'Report a message of another player to the publisher, by email.',
     params: chatMessageParamsSchema,
     body: chatReportRequestSchema,
-    rateLimit: 'email',
+    rateLimit: 'report',
     responses: {
       200: z.strictObject({ ok: z.literal(true) }),
       400: invalidPayloadErrorSchema,

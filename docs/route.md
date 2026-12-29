@@ -112,9 +112,10 @@ others, in the memory of the API process:
   1.3), the production commands (section 1.3a), the asteroid scan (section 1.4), the mining
   commands (section 1.5) and the posts, blocks and decisions on reports of the world chat (section 1.16), `WRITE_RATE_LIMIT_MAX` requests (default 300) per
   `WRITE_RATE_LIMIT_WINDOW_MS` (default 60 000 ms);
-- `email`: the routes that send an email: `requestPasswordReset` above, the reports of chat messages
-  (section 1.16) and the two forms of the site (section 1.18), `EMAIL_RATE_LIMIT_MAX` requests (default 5) per `EMAIL_RATE_LIMIT_WINDOW_MS`
+- `email`: the routes that send an email: `requestPasswordReset` above and the two forms of the site
+  (section 1.18), `EMAIL_RATE_LIMIT_MAX` requests (default 5) per `EMAIL_RATE_LIMIT_WINDOW_MS`
   (default 600 000 ms, ten minutes);
+- `report`: the reports of chat messages (section 1.16), `REPORT_RATE_LIMIT_MAX` requests (default 20) per `REPORT_RATE_LIMIT_WINDOW_MS` (default 600 000 ms, ten minutes);
 - `stream`: the opening of the live update stream (section 1.15), `STREAM_RATE_LIMIT_MAX` openings
   (default 30) per `STREAM_RATE_LIMIT_WINDOW_MS` (default 60 000 ms).
 
@@ -1817,8 +1818,8 @@ chat_too_fast`. It takes no `Idempotency-Key`: a post whose answer was lost may 
   removed, and the blocked player is not told. Both routes answer `blocked_players` and may be
   repeated. The caller, and a player without a message, answer `404 player_not_found`.
 - A report takes a `reason` (`abuse`, `sexual`, `spam` or `other`). The first one of a message emails
-  the publisher and the later ones are counted. It draws on the `email` budget. When the email fails it answers
-  `503 email_unavailable`, and the client may send it again.
+  the publisher and the later ones are counted. It draws on the `report` budget. When the email fails,
+  every report that waited for it answers `503 email_unavailable`, and may be sent again.
 - While the publisher has suspended a player, each post answers `409 chat_suspended`, unchecked, with
   one entry in `details` whose `until` is the end, or `null` for a suspension without one.
 

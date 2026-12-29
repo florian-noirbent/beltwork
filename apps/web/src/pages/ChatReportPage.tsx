@@ -127,18 +127,36 @@ function Report({ token }: { token: string }) {
             Remove this message
           </button>
         )}
-        <button
-          type="button"
-          disabled={isBusy}
-          onClick={() =>
-            isConfirming ? void decide({ action: 'remove_all_messages' }) : setIsConfirming(true)
-          }
-          className={siteSecondaryButtonClassName}
-        >
-          {isConfirming
-            ? 'Press again to remove them for good'
-            : `Remove all messages of ${message.author_name}`}
-        </button>
+        {isConfirming ? (
+          // "Keep them" comes first, where a double click on the first button lands.
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => setIsConfirming(false)}
+              className={siteSecondaryButtonClassName}
+            >
+              Keep them
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => void decide({ action: 'remove_all_messages' })}
+              className={siteSecondaryButtonClassName}
+            >
+              Remove them all for good
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => setIsConfirming(true)}
+            className={siteSecondaryButtonClassName}
+          >
+            Remove all messages of {message.author_name}
+          </button>
+        )}
       </section>
 
       <section aria-label="Author" className="grid justify-items-start gap-3">

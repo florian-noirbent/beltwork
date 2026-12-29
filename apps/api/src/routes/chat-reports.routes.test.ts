@@ -9,10 +9,20 @@ import {
 import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import type { Notification } from 'pg'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { env } from '../config.js'
-import { db } from '../db/client.js'
-import { chatBlocks, chatMessages, chatReports, chatStandings, domainEvents } from '../db/schema.js'
+import { db, pool } from '../db/client.js'
+import {
+  botPlayers,
+  chatBlocks,
+  chatMessages,
+  chatReports,
+  chatStandings,
+  domainEvents,
+} from '../db/schema.js'
+import { LIVE_UPDATE_CHANNEL } from '../infra/live-update-channel.js'
 import {
   CHAT_CLEANUP_EVENT_TYPE,
   ensureChatCleanupScheduled,
@@ -205,6 +215,43 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('chat blocks and reports', () =
     expect((await view(lastToken())).json()).toMatchObject({ reasons: ['abuse'] })
   })
 
+  it('sends one email for simultaneous reports, and tells each of them when it fails', async () => {
+    const author = await join()
+    const readers = [await join(), await join(), await join()]
+    const message = await post(author, 'rude')
+    const reportAll = async () =>
+      (await Promise.all(readers.map((reader) => report(reader, message.id)))).map(
+        ({ statusCode }) => statusCode,
+      )
+
+    email.isDown = true
+    expect(await reportAll()).toEqual([503, 503, 503])
+    email.isDown = false
+    expect(await reportAll()).toEqual([200, 200, 200])
+    expect(email.sent).toHaveLength(1)
+    expect((await view(lastToken())).json()).toMatchObject({ reasons: ['abuse', 'abuse', 'abuse'] })
+  })
+
+  it('blocks, reports and suspends a bot like a player', async () => {
+    const [bot, reader] = [await join(), await join()]
+    await db.insert(botPlayers).values({
+      playerId: bot.id,
+      profileId: 'casual_miner',
+      chats: true,
+      createdAt: clock.now(),
+    })
+    const message = await post(bot, 'rude')
+
+    const blocked = await setBlock('PUT', reader, bot.id)
+    expect(blocked.json()).toEqual({
+      blocked_players: [{ player_id: bot.id, display_name: bot.name }],
+    })
+    expect((await report(reader, message.id)).json()).toEqual({ ok: true })
+    expect(email.sent[0]?.text).not.toMatch(/\bbot\b/i)
+    await decideWith(lastToken(), { action: 'suspend', days: 1 })
+    expect((await send(bot, 'hello')).json()).toMatchObject({ error: 'chat_suspended' })
+  })
+
   it('answers 404 for an unknown token, and changes nothing', async () => {
     const [author, reader] = [await join(), await join()]
     await report(reader, (await post(author, 'rude')).id)
@@ -234,6 +281,21 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('chat blocks and reports', () =
     expect(await bodies()).toEqual(['fine', 'hey'])
     await decideWith(token, { action: 'remove_all_messages' })
     expect(await bodies()).toEqual(['hey'])
+  })
+
+  it('tells every live update stream of a removal', async () => {
+    const [author, reader] = [await join(), await join()]
+    await report(reader, (await post(author, 'rude')).id)
+    const listener = await pool.connect()
+    try {
+      await listener.query(`LISTEN ${LIVE_UPDATE_CHANNEL}`)
+      const notified = once(listener, 'notification')
+      await decideWith(lastToken(), { action: 'remove_message' })
+      const [notification] = (await notified) as [Notification]
+      expect(notification.payload).toContain('chat_removed')
+    } finally {
+      listener.release(true)
+    }
   })
 
   it('stops the author from posting for some days, or until the publisher lets them again', async () => {
@@ -287,6 +349,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('chat blocks and reports', () =
     const [author, reader] = [await join(), await join()]
     await report(reader, (await post(author, 'rude')).id)
     await report(author, (await post(reader, 'you too')).id)
+    await setBlock('PUT', reader, author.id)
 
     const deletion = await app.inject({
       method: 'POST',
@@ -299,6 +362,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('chat blocks and reports', () =
       { reportedPlayerId: reader.id, reporterId: null },
     ])
     expect(await db.select().from(chatMessages)).toMatchObject([{ playerId: reader.id }])
+    expect(await db.select().from(chatBlocks)).toEqual([])
   })
 
   it('deletes old reports in the cleanup, but not those of a player who is still suspended', async () => {

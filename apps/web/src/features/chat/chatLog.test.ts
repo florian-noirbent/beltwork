@@ -43,7 +43,7 @@ describe('createChatLog', () => {
     vi.mocked(fetchChatMessages).mockReset().mockImplementation(answer)
   })
 
-  it('loads the newest page, then only what was posted since', async () => {
+  it('loads the newest page, and later adds what was posted since', async () => {
     const log = createChatLog()
 
     await log.loadNew()
@@ -54,7 +54,6 @@ describe('createChatLog', () => {
     await log.loadNew()
     expect(idsOf(log)).toEqual([3, 4, 5, 6])
     expect(log.getSnapshot()).toMatchObject({ hasOlder: true, firstLoadedId: 5 })
-    expect(fetchChatMessages).toHaveBeenLastCalledWith({ after: 5 })
   })
 
   it('counts every message as new after an empty chat', async () => {
@@ -165,6 +164,43 @@ describe('createChatLog', () => {
     await reloading
     expect(idsOf(log)).toEqual([1, 2, 4, 6])
     expect(log.getSnapshot()?.firstLoadedId).toBe(5)
+  })
+
+  it('drops a message whose removal it missed, and keeps the older pages', async () => {
+    stored = [1, 2, 3, 4, 5, 6]
+    const log = createChatLog()
+    await log.loadNew()
+    await log.loadOlder()
+    stored = [1, 2, 3, 4, 6, 7]
+    await log.loadNew()
+    expect(idsOf(log)).toEqual([1, 2, 3, 4, 6, 7])
+    expect(log.getSnapshot()?.hasOlder).toBe(false)
+
+    stored = []
+    await log.loadNew()
+    expect(idsOf(log)).toEqual([])
+  })
+
+  it('does not bring a removed message back from an answer read before the removal', async () => {
+    const log = createChatLog()
+    await log.loadNew()
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    vi.mocked(fetchChatMessages).mockImplementation(async (position) => {
+      const page = await answer(position)
+      await gate
+      return page
+    })
+    const late = [log.loadNew(), log.loadOlder()]
+    vi.mocked(fetchChatMessages).mockImplementation(answer)
+    stored = [2, 3, 4]
+    await log.reload()
+
+    release()
+    await Promise.all(late)
+    expect(idsOf(log)).toEqual([2, 3, 4])
   })
 
   it('takes the blocked players of each load, unless they changed while it was on its way', async () => {
