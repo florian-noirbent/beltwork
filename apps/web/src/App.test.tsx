@@ -1,5 +1,5 @@
 import { apiRoutes } from '@beltwork/contracts'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
 import { beforeEach, vi } from 'vitest'
 import App from './App'
