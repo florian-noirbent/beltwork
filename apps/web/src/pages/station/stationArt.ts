@@ -81,16 +81,16 @@ export const stationDecorations: readonly StationDecoration[] = [
   },
   {
     id: 'solar-left',
-    position: { x: -9.8, y: -7 },
+    position: { x: -9.8, y: -5.8 },
     ...sprite('solar-left', 3.5, 0.5, 0.78),
   },
-  { id: 'solar-right-back', position: { x: 11.9, y: -5.3 }, ...solarRight },
+  { id: 'solar-right-back', position: { x: 11.05, y: -4.95 }, ...solarRight },
   {
     id: 'dish',
-    position: { x: -13.3, y: -3.9 },
+    position: { x: -13.3, y: -2.8 },
     ...sprite('dish', 3.7, 0.648, 0.848),
   },
-  { id: 'solar-right-front', position: { x: 14.3, y: -2.9 }, ...solarRight },
+  { id: 'solar-right-front', position: { x: 13.4, y: -2.6 }, ...solarRight },
 ]
 
 /** Ships fly to the lower right in their images; the freighter flies to the upper right. */
