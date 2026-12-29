@@ -15,6 +15,7 @@ function setVisibility(state: DocumentVisibilityState) {
 const CHAT_EVENT = {
   message: {
     id: 2,
+    author_id: null,
     author_name: 'Ada',
     body: 'hello',
     sent_at: '2026-03-11T18:00:00.000Z',

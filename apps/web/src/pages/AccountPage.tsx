@@ -1,6 +1,7 @@
 import { COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
 import { lazy, Suspense, type SubmitEvent, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { BlockedPlayers } from '../components/account/BlockedPlayers'
 import { ChangePassword } from '../components/account/ChangePassword'
 import { DeleteAccount } from '../components/account/DeleteAccount'
 import { FormMessage } from '../components/account/FormMessage'
@@ -202,6 +203,7 @@ export function AccountPage() {
           <NotificationSettings />
         </Suspense>
       )}
+      <BlockedPlayers />
       <section aria-label="Session" className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>Session</h2>
         <p>

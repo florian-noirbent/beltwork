@@ -118,7 +118,7 @@ describe.runIf(runDbTests)('chat routes', () => {
     }
   })
 
-  it('shows a message to every player, by display name only, and marks it for its author', async () => {
+  it('shows a message to every player with the name of its author, and marks it for its author', async () => {
     await startServer()
     const author = await join()
     const reader = await join()
@@ -127,6 +127,7 @@ describe.runIf(runDbTests)('chat routes', () => {
 
     expect(message).toEqual({
       id: message.id,
+      author_id: author.id,
       author_name: author.name,
       body: 'Anyone selling water?',
       sent_at: TEST_CLOCK_START.toISOString(),
@@ -335,8 +336,8 @@ describe.runIf(runDbTests)('chat routes', () => {
 
     expect(await db.select().from(players).where(eq(players.id, author.id))).toEqual([])
     expect((await read(reader)).messages).toMatchObject([
-      { author_name: author.name, body: 'before the rename', is_own: false },
-      { author_name: 'New Name', body: 'after the rename', is_own: false },
+      { author_id: author.id, author_name: author.name, body: 'before the rename', is_own: false },
+      { author_id: author.id, author_name: 'New Name', body: 'after the rename', is_own: false },
     ])
   })
 

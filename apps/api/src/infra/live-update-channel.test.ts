@@ -14,6 +14,7 @@ describe('live update payloads', () => {
     { kind: 'journal', playerId: '5f0c3f35-6a39-4d1e-9a51-7e4c9a0e0f11' },
     chatUpdate,
     { ...chatUpdate, previousId: null },
+    { kind: 'chat_removed' },
   ])('decodes what it encodes: %o', (update) => {
     expect(decodeLiveUpdate(encodeLiveUpdate(update))).toEqual(update)
   })

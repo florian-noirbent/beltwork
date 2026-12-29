@@ -345,7 +345,7 @@ Players never trade with each other. They interact through:
   values, never at hub prices, so that no player can move a rank by moving a price;
 - competing supply chains and the shared asteroid belt;
 - the world chat, one conversation that every player, a guest too, can read and write in from any
-  page.
+  page. A player can report a message and block its author.
 
 ---
 

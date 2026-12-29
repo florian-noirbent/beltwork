@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatMessagesResponse } from '@beltwork/contracts'
+import type { BlockedPlayer, ChatMessage, ChatMessagesResponse } from '@beltwork/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchChatMessages, type ChatPagePosition } from './api'
 import { createChatLog, type ChatLog } from './chatLog'
@@ -7,10 +7,12 @@ vi.mock('./api', () => ({ fetchChatMessages: vi.fn() }))
 
 const PAGE_SIZE = 3
 let stored: number[] = []
+let blocked: BlockedPlayer[] = []
 
 function message(id: number): ChatMessage {
   return {
     id,
+    author_id: null,
     author_name: 'Pilot',
     body: `message ${id}`,
     sent_at: '2026-03-11T18:00:00.000Z',
@@ -28,6 +30,7 @@ function answer(position: ChatPagePosition): Promise<ChatMessagesResponse> {
   return Promise.resolve({
     messages: page.map(message),
     has_more: matching.length > page.length,
+    blocked_players: blocked,
   })
 }
 
@@ -36,10 +39,11 @@ const idsOf = (log: ChatLog) => log.getSnapshot()?.messages.map(({ id }) => id)
 describe('createChatLog', () => {
   beforeEach(() => {
     stored = [1, 2, 3, 4, 5]
+    blocked = []
     vi.mocked(fetchChatMessages).mockReset().mockImplementation(answer)
   })
 
-  it('loads the newest page, then only what was posted since', async () => {
+  it('loads the newest page, and later adds what was posted since', async () => {
     const log = createChatLog()
 
     await log.loadNew()
@@ -50,14 +54,18 @@ describe('createChatLog', () => {
     await log.loadNew()
     expect(idsOf(log)).toEqual([3, 4, 5, 6])
     expect(log.getSnapshot()).toMatchObject({ hasOlder: true, firstLoadedId: 5 })
-    expect(fetchChatMessages).toHaveBeenLastCalledWith({ after: 5 })
   })
 
   it('counts every message as new after an empty chat', async () => {
     stored = []
     const log = createChatLog()
     await log.loadNew()
-    expect(log.getSnapshot()).toEqual({ messages: [], hasOlder: false, firstLoadedId: 0 })
+    expect(log.getSnapshot()).toEqual({
+      messages: [],
+      hasOlder: false,
+      firstLoadedId: 0,
+      blockedPlayers: [],
+    })
 
     stored = [1]
     await log.loadNew()
@@ -144,5 +152,97 @@ describe('createChatLog', () => {
     await loading
 
     expect(idsOf(log)).toEqual([3, 4, 5, 6])
+  })
+
+  it('drops the removed messages when it reloads, and keeps one received meanwhile', async () => {
+    const log = createChatLog()
+    await log.loadNew()
+    stored = [1, 2, 4]
+    const reloading = log.reload()
+    log.receive({ message: message(6), previous_id: 5 })
+    stored.push(6)
+    await reloading
+    expect(idsOf(log)).toEqual([1, 2, 4, 6])
+    expect(log.getSnapshot()?.firstLoadedId).toBe(5)
+  })
+
+  it('drops a message whose removal it missed, and keeps the older pages', async () => {
+    stored = [1, 2, 3, 4, 5, 6]
+    const log = createChatLog()
+    await log.loadNew()
+    await log.loadOlder()
+    stored = [1, 2, 3, 4, 6, 7]
+    await log.loadNew()
+    expect(idsOf(log)).toEqual([1, 2, 3, 4, 6, 7])
+    expect(log.getSnapshot()?.hasOlder).toBe(false)
+
+    stored = []
+    await log.loadNew()
+    expect(idsOf(log)).toEqual([])
+  })
+
+  it('does not bring a removed message back from an answer read before the removal', async () => {
+    const log = createChatLog()
+    await log.loadNew()
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    vi.mocked(fetchChatMessages).mockImplementation(async (position) => {
+      const page = await answer(position)
+      await gate
+      return page
+    })
+    const late = [log.loadNew(), log.loadOlder()]
+    vi.mocked(fetchChatMessages).mockImplementation(answer)
+    stored = [2, 3, 4]
+    await log.reload()
+
+    release()
+    await Promise.all(late)
+    expect(idsOf(log)).toEqual([2, 3, 4])
+  })
+
+  it('starts over at the next load when a reload failed or was overtaken', async () => {
+    stored = [1, 2, 3, 4, 5, 6]
+    for (const isOvertaken of [false, true]) {
+      const log = createChatLog()
+      await log.loadNew()
+      await log.loadOlder()
+      let release = () => {}
+      vi.mocked(fetchChatMessages).mockImplementationOnce(async (position) => {
+        if (!isOvertaken) {
+          throw new Error('offline')
+        }
+        const page = await answer(position)
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return page
+      })
+      const reloading = log.reload().catch(() => undefined)
+      await log.loadNew()
+      release()
+      await reloading
+      expect(idsOf(log)).toEqual([4, 5, 6])
+    }
+  })
+
+  it('takes the blocked players of each load, unless they changed while it was on its way', async () => {
+    const ada = { player_id: 'ada', display_name: 'Ada' }
+    const bob = { player_id: 'bob', display_name: 'Bob' }
+    blocked = [ada]
+    const log = createChatLog()
+    await log.loadNew()
+    expect(log.getSnapshot()?.blockedPlayers).toEqual([ada])
+
+    const loading = log.loadNew()
+    log.setBlockedPlayers([bob, ada])
+    await loading
+    expect(log.getSnapshot()?.blockedPlayers).toEqual([bob, ada])
+
+    blocked = [bob]
+    await log.loadNew()
+    expect(log.getSnapshot()?.blockedPlayers).toEqual([bob])
   })
 })

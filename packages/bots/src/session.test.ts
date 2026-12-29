@@ -31,6 +31,7 @@ const strategyText = (memory = 'the plan') =>
 
 const said = (id: number, body: string, is_own = false): ChatMessage => ({
   id,
+  author_id: null,
   author_name: is_own ? 'Orbit' : 'Nova',
   body,
   sent_at: hoursLater(-1),

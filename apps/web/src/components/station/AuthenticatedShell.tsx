@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { CatalogProvider } from '../../features/catalog/CatalogProvider'
+import { WorldChatProvider } from '../../features/chat/WorldChatProvider'
 import { JournalNotificationsProvider } from '../../features/journal/JournalNotificationsProvider'
 import { LiveUpdatesProvider } from '../../features/liveUpdates/LiveUpdatesProvider'
 import { MarketCacheProvider } from '../../features/market/MarketCacheProvider'
@@ -46,44 +47,46 @@ export function AuthenticatedShell() {
         <WalletProvider>
           <JournalNotificationsProvider>
             <ShopProvider>
-              <PopupQueueProvider>
-                <StationLayout
-                  openPanel={openPanel}
-                  panelContainerRef={setPanelContainer}
-                  onOpenPanel={(name) =>
-                    setShellPanel(name === null ? null : { name, locationKey })
-                  }
-                >
-                  <CatalogProvider>
-                    <MarketCacheProvider>
-                      {StationNotifications === null ? null : (
-                        <Suspense fallback={null}>
-                          <StationNotifications />
-                        </Suspense>
-                      )}
-                      <AwaySummaryDialog />
-                      <SaveAccountPopup />
-                      <DailyGiftPopup />
-                      <DealPopup />
-                      <PaymentPopup />
-                      <ShellStoragePanel
-                        key={locationKey}
-                        container={panelContainer}
-                        isOpen={openPanel === 'storage'}
-                        onClose={() => setShellPanel(null)}
-                      />
-                      {/* Keyed by the page (the first segment of the path), so a new page fades in while
+              <WorldChatProvider>
+                <PopupQueueProvider>
+                  <StationLayout
+                    openPanel={openPanel}
+                    panelContainerRef={setPanelContainer}
+                    onOpenPanel={(name) =>
+                      setShellPanel(name === null ? null : { name, locationKey })
+                    }
+                  >
+                    <CatalogProvider>
+                      <MarketCacheProvider>
+                        {StationNotifications === null ? null : (
+                          <Suspense fallback={null}>
+                            <StationNotifications />
+                          </Suspense>
+                        )}
+                        <AwaySummaryDialog />
+                        <SaveAccountPopup />
+                        <DailyGiftPopup />
+                        <DealPopup />
+                        <PaymentPopup />
+                        <ShellStoragePanel
+                          key={locationKey}
+                          container={panelContainer}
+                          isOpen={openPanel === 'storage'}
+                          onClose={() => setShellPanel(null)}
+                        />
+                        {/* Keyed by the page (the first segment of the path), so a new page fades in while
                     moves inside one page, such as between station slots, keep it mounted. */}
-                      <div
-                        key={pathname.split('/')[1]}
-                        className="min-w-0 min-h-0 flex-1 flex flex-col animate-fade-in"
-                      >
-                        <Outlet />
-                      </div>
-                    </MarketCacheProvider>
-                  </CatalogProvider>
-                </StationLayout>
-              </PopupQueueProvider>
+                        <div
+                          key={pathname.split('/')[1]}
+                          className="min-w-0 min-h-0 flex-1 flex flex-col animate-fade-in"
+                        >
+                          <Outlet />
+                        </div>
+                      </MarketCacheProvider>
+                    </CatalogProvider>
+                  </StationLayout>
+                </PopupQueueProvider>
+              </WorldChatProvider>
             </ShopProvider>
           </JournalNotificationsProvider>
         </WalletProvider>

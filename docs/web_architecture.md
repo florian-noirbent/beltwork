@@ -329,13 +329,15 @@ elements so that a text needs no class names. The browser tab says "Beltwork" ev
 - `/forgot-password`: asks for a reset link. Its answer never says whether the account exists
 - `/reset-password#token=...`: opened by the email. The page keeps the token in memory and takes it
   out of the address at once. A new password signs the player in
+- `/chat-report#token=...`: opened by the email about a reported chat message, for the publisher only.
+  It handles the token in the same way (`hooks/useHashToken.ts`)
 
 The two forms that need an email from the server show `EmailUnavailable` instead while
 `GET /v1/site` says that it cannot send any. A form that fails keeps what was typed. The contact
 form holds a field that only a bot fills in (`HoneypotField`).
 
 No page of the site loads a script of Google or Stripe. `public/robots.txt` lets crawlers read
-everything but `/reset-password`; nginx serves it as a file.
+everything but `/reset-password` and `/chat-report`; nginx serves it as a file.
 
 ## 7. Feature Modules (Role of `features/`)
 
@@ -827,19 +829,29 @@ state but `open` (`useLiveFeed`, section 8.3). The market and the contracts load
 
 The world chat (`docs/route.md`, section 1.16), which `components/chat/WorldChat.tsx` shows.
 
-- `api.ts`: `fetchChatMessages(position)` and `postChatMessage(body)`.
-- `chatLog.ts`: `createChatLog()` holds a run of messages without a gap. It loads the newest page
-  first, then only what was posted after the newest message held, and older pages on demand. When
-  more than one page was posted meanwhile (a tab hidden for long), it starts over from the newest
-  page. Overlapping loads are merged by message id. `receive(posted)`
+- `api.ts`: the messages, the reports, the blocks, and the two requests of the publisher's report page.
+- `chatLog.ts`: `createChatLog()` holds a run of messages without a gap. Each load asks for
+  the newest page, which takes the place of the messages held from there on, so that a removal the
+  client missed takes effect too. Older pages come on demand, and stay unless more than one page was
+  posted meanwhile (a tab hidden for long). Of overlapping loads, an answer older than the one held
+  is dropped. `receive(posted)`
   adds a message that was just posted without a request, when the log holds the message before it
   (`previous_id`); otherwise it answers `false`, since a message was missed. The log is a store that
   the hook reads with `useSyncExternalStore`.
-- `chatBan.ts`: `chatBanSecondsOf(error)` reads the time left of a ban from a refused post.
-- `useWorldChat.ts`: the hook of the shell. It hands the message of each `chat` event, and the
+  The log also holds the blocked players that each load lists, and `reload()` starts over when messages
+  were removed, without the older pages.
+- `chatBan.ts`: `chatBanSecondsOf(error)` reads the time left of a ban from a refused post, and
+  `chatSuspensionOf(error)` the end of a suspension.
+- `WorldChatProvider.tsx` and `useWorldChat.ts`: the chat of the shell, which the chat bar and the
+  "Blocked players" section of the account page (`components/account/BlockedPlayers.tsx`) share. It leaves
+  out the messages of blocked players, also for the bar and the unread count. It hands the message of each `chat` event, and the
   answer of the player's own post, to `receive`. It loads through `useLiveFeed` (section 8.3) when
   the stream opens, when `receive` answers `false`, and every `CHAT_POLL_MS` (10 s) while the stream
-  is not open.
+  is not open. It loads again from the newest page at each `chat_removed` event.
+
+The dots next to a message of another player open its actions (`ChatMessageActions.tsx`): report it with
+a reason, or block its author. `pages/ChatReportPage.tsx` (`/chat-report#token=...`) is the publisher's
+page behind the link of a report's email (`docs/architecture.md`, section 4.22).
 
 ## 7.13 Shop Feature (`features/shop`)
 

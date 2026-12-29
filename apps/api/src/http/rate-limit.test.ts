@@ -18,6 +18,7 @@ function buildLimitedApp(max: number, tradeMax = 10): FastifyInstance {
       trade: { max: tradeMax, timeWindowMs: 60_000 },
       write: { max: 10, timeWindowMs: 60_000 },
       email: { max: 10, timeWindowMs: 60_000 },
+      report: { max: 10, timeWindowMs: 60_000 },
       stream: { max: 10, timeWindowMs: 60_000 },
     },
     routes: new Map<string, RateLimitBudget>([
@@ -54,6 +55,7 @@ describe('rateLimitedRoutes', () => {
     expect(routes.get(`GET ${apiRoutes.stream.open.path}`)).toBe('stream')
     expect(routes.get(`POST ${apiRoutes.site.sendContactMessage.path}`)).toBe('email')
     expect(routes.get(`POST ${apiRoutes.auth.requestPasswordReset.path}`)).toBe('email')
+    expect(routes.get(`POST ${apiRoutes.chat.reportMessage.path}`)).toBe('report')
     expect(routes.has(`GET ${apiRoutes.site.getSite.path}`)).toBe(false)
   })
 })

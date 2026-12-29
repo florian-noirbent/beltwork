@@ -188,7 +188,9 @@ documents that match the code matter as much as features.
   shared by all players (`GET` and `POST /v1/chat/messages`). A message is plain text of at most 280
   characters under the author's display name, checked by the Jev decision model before it is posted. A player may send 5 per 30 seconds,
   and a refused message bans its author from posting, for a minute the first time and twice as long each
-  further time. Messages are
+  further time. A player can block another one, whose messages the client then hides, and report a message:
+  the publisher gets an email whose link removes messages or stops the author from posting
+  (`docs/architecture.md`, section 4.22). Messages are
   deleted after 30 days. New ones arrive through the live update stream.
 
 - **Store and VIP.** `/store` sells a starter pack, once and for a limited time after the Trade Dock is

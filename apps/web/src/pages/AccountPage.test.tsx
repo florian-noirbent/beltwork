@@ -8,16 +8,32 @@ import {
   AuthSessionContext,
   type AuthSessionContextValue,
 } from '../features/auth/authSessionContext'
+import { WorldChatContext, type WorldChatFeed } from '../features/chat/worldChatContext'
 import { expectNoAxeViolations } from '../test/axe'
 import { buildAuthSession } from '../test/fixtures/authSession'
 import { AccountPage } from './AccountPage'
 
-function renderPage(session: AuthSessionContextValue) {
+const chat: WorldChatFeed = {
+  status: 'ready',
+  messages: [],
+  hasOlder: false,
+  firstLoadedId: 0,
+  blockedPlayers: [],
+  refresh: () => undefined,
+  loadOlder: () => Promise.resolve(),
+  send: () => Promise.resolve(),
+  block: () => Promise.resolve(),
+  unblock: () => Promise.resolve(),
+}
+
+function renderPage(session: AuthSessionContextValue, chatFields: Partial<WorldChatFeed> = {}) {
   return render(
     <MemoryRouter>
       <AuthSessionContext.Provider value={session}>
         <PopupQueueProvider>
-          <AccountPage />
+          <WorldChatContext.Provider value={{ ...chat, ...chatFields }}>
+            <AccountPage />
+          </WorldChatContext.Provider>
         </PopupQueueProvider>
       </AuthSessionContext.Provider>
     </MemoryRouter>,
@@ -118,5 +134,17 @@ describe('AccountPage', () => {
       '/legal/notice',
       '/about',
     ])
+  })
+
+  it('lists the blocked players, and says when one could not be unblocked', async () => {
+    const unblock = vi.fn(() => Promise.reject(new Error('offline')))
+    const blockedPlayers = [{ player_id: 'p1', display_name: 'Bold Miner 7' }]
+    renderPage(buildAuthSession(LOCAL), { blockedPlayers, unblock })
+
+    const section = within(screen.getByRole('region', { name: 'Blocked players' }))
+    expect(section.getByText('Bold Miner 7')).toBeVisible()
+    fireEvent.click(section.getByRole('button', { name: 'Unblock Bold Miner 7' }))
+    expect(await section.findByRole('alert')).toHaveTextContent('could not be unblocked')
+    expect(unblock).toHaveBeenCalledExactlyOnceWith('p1')
   })
 })

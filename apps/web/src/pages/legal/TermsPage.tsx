@@ -63,10 +63,15 @@ export function TermsPage() {
           up to one day. A week without one starts the count again.
         </p>
         <p>
-          The check can be wrong. If you think it was, or if you want to report a message that got
-          through, <Link to={REPORT_PATH}>write to us</Link>. A person reads it, decides, and
-          answers with the reason. For a report, tell us who wrote the message, when, and why it
-          breaks these rules or the law.
+          If a message that got through breaks these rules, report it with the dots next to it. A
+          person reads each report, and may remove messages and stop their author from posting, for
+          some days or for good. You can also block a player, so that you no longer see their
+          messages.
+        </p>
+        <p>
+          The check and our decisions can be wrong. If you think they were, or to report something
+          outside the chat, <Link to={REPORT_PATH}>write to us</Link>. A person reads it, decides,
+          and answers with the reason.
         </p>
       </SiteSection>
 

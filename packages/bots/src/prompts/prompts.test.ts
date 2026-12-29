@@ -125,6 +125,7 @@ describe('strategyPrompt', () => {
 describe('chatPrompt', () => {
   const message = (id: number, body: string, own = false): ChatMessage => ({
     id,
+    author_id: null,
     author_name: 'Nova "x"',
     body,
     sent_at: hoursLater(-1),

@@ -459,6 +459,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0041_movable_buildings.sql`            | Replaces the unique index `station_buildings_station_slot_unique_idx` with the constraint `station_buildings_station_slot_unique`, checked at the commit, so that two buildings can swap their slots. Changes no row, and the previous release works with it.                                                                                                                                                                                                                                                                                                                           |
 | `0042_map_ship_changes.sql`             | Adds the partial index `mining_operations_completed_idx` on `completed_at` of the completed operations, for the changes that `GET /v1/map/ships` sends. No row changes.                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `0043_app_stores.sql`                   | Creates `shop_store`, and adds `purchases.store`, `store_transaction_id` and `is_test`, and `vip_subscriptions.store` ([ADR-0019](adr/0019-app-store-purchases.md)). Existing rows are of the `web`.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `0044_chat_reports_and_blocks.sql`      | Creates `chat_blocks` and `chat_reports`, adds `chat_standings.suspended_at` and `suspended_until`, and drops the foreign key of `chat_messages.player_id`, which now stays when the player is deleted. Changes no row, and the previous release works with it.                                                                                                                                                                                                                                                                                                                         |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -1948,27 +1949,32 @@ Purpose: the messages of the world chat, one conversation of every player (`docs
 Key constraints:
 
 - Primary key: `id`
-- Foreign key: `player_id -> players.id`, `ON DELETE SET NULL`
-- Index `chat_messages_player_sent_at_idx` on `player_id`, `sent_at`, for the deletion of a player
+- No foreign key on `player_id`: it stays when a guest is deleted, so that their messages stay hidden
+  from the players who blocked them
+- Index `chat_messages_player_sent_at_idx` on `player_id`, `sent_at`, for the deletion of a player and
+  for a block
 - Index `chat_messages_sent_at_idx` on `sent_at`, for the cleanup
 - Check `chat_messages_body_chk`: `body` has 1 to 280 characters
 
-| Column        | Type          | Description                                                  |
-| ------------- | ------------- | ------------------------------------------------------------ |
-| `id`          | `bigint`      | Identity, always generated. It is the cursor of the readers. |
-| `player_id`   | `uuid`        | The author, or `null` once a guest is deleted.               |
-| `author_name` | `text`        | The author's display name when they posted.                  |
-| `body`        | `text`        | The normalized text, on one line.                            |
-| `sent_at`     | `timestamptz` | The clock time of the post, not the database's `now()`.      |
+| Column        | Type          | Description                                                                        |
+| ------------- | ------------- | ---------------------------------------------------------------------------------- |
+| `id`          | `bigint`      | Identity, always generated. It is the cursor of the readers.                       |
+| `player_id`   | `uuid`        | The author, who may be deleted. `null` for guests deleted before migration `0044`. |
+| `author_name` | `text`        | The author's display name when they posted.                                        |
+| `body`        | `text`        | The normalized text, on one line.                                                  |
+| `sent_at`     | `timestamptz` | The clock time of the post, not the database's `now()`.                            |
 
 Current runtime behavior:
 
 - A post (`postChatMessage`, `apps/api/src/services/chat.service.ts`) takes the `chatPost` advisory
-  lock, checks that the player is not banned (`chat_standings`), inserts the row and sends the
+  lock and a key share lock on its author, checks that the player is not banned or suspended (`chat_standings`), inserts the row and sends the
   `chat` notification, in one transaction. Posts therefore run one at a time: ids become visible in
   their order, so a reader of the messages after an id misses none. It takes no station lock.
 - The world-scoped event `world.chat_messages.cleanup.v1` deletes the rows whose `sent_at` is more
   than `CHAT_MESSAGE_RETENTION_DAYS` (30 by default) before its `due_at`.
+- The deletion of an account deletes the player's messages and the blocks of them. The deletion of a guest keeps them.
+- A decision on a report (`chat_reports`) deletes one message or all of an author, under the
+  `chatPost` lock.
 
 ### `chat_standings`
 
@@ -1980,12 +1986,14 @@ Key constraints:
 - Primary key: `player_id`
 - Foreign key: `player_id -> players.id`, `ON DELETE CASCADE`
 
-| Column            | Type                  | Description                                                                           |
-| ----------------- | --------------------- | ------------------------------------------------------------------------------------- |
-| `player_id`       | `uuid`                | The player.                                                                           |
-| `recent_attempts` | `timestamptz[]`       | When their latest messages were sent, posted or not. `CHAT_POST_MAX` entries at most. |
-| `ban_count`       | `integer`             | Bans in a row, which set the length of the next one.                                  |
-| `banned_until`    | `timestamptz \| null` | End of the last ban, `null` for a player who never had one.                           |
+| Column            | Type                  | Description                                                                               |
+| ----------------- | --------------------- | ----------------------------------------------------------------------------------------- |
+| `player_id`       | `uuid`                | The player.                                                                               |
+| `recent_attempts` | `timestamptz[]`       | When their latest messages were sent, posted or not. `CHAT_POST_MAX` entries at most.     |
+| `ban_count`       | `integer`             | Bans in a row, which set the length of the next one.                                      |
+| `banned_until`    | `timestamptz \| null` | End of the last ban, `null` for a player who never had one.                               |
+| `suspended_at`    | `timestamptz \| null` | When the publisher last stopped the player from posting, `null` for never or once lifted. |
+| `suspended_until` | `timestamptz \| null` | End of that suspension, `null` when only the publisher ends it.                           |
 
 Current runtime behavior (`apps/api/src/services/chat-standing.service.ts`):
 
@@ -1994,6 +2002,59 @@ Current runtime behavior (`apps/api/src/services/chat-standing.service.ts`):
   `recent_attempts`.
 - When the check refuses the message, a second transaction locks the row and sets the ban. A message
   refused while its author is already banned was sent before the ban, and does not lengthen it.
+- A decision on a report sets or clears the suspension. It is apart from the bans, so the check
+  neither shortens nor lengthens it.
+
+### `chat_blocks`
+
+Purpose: the players whose chat messages a player does not want to see (`docs/route.md`, section 1.16).
+Added by migration `0044_chat_reports_and_blocks.sql`.
+
+Key constraints:
+
+- Primary key: `player_id`, `blocked_player_id`
+- Foreign key: `player_id -> players.id`, `ON DELETE CASCADE`. `blocked_player_id` has none, like the
+  author of a message
+- Check `chat_blocks_not_self_chk`: a player does not block themselves
+
+| Column              | Type          | Description                                           |
+| ------------------- | ------------- | ----------------------------------------------------- |
+| `player_id`         | `uuid`        | The player who blocked.                               |
+| `blocked_player_id` | `uuid`        | The author they blocked, who may be deleted.          |
+| `blocked_name`      | `text`        | The name on the author's latest message at that time. |
+| `blocked_at`        | `timestamptz` | The clock time of the block.                          |
+
+### `chat_reports`
+
+Purpose: the reports of chat messages, one per message and player who reported it
+(`docs/architecture.md`, section 4.22). Added by migration `0044_chat_reports_and_blocks.sql`.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign key: `reporter_id -> players.id`, `ON DELETE SET NULL`. `message_id` and
+  `reported_player_id` have none: the message may be deleted first, and a guest may leave
+- Unique index `chat_reports_message_reporter_uq` on `message_id`, `reporter_id`
+- Unique index `chat_reports_token_hash_uq` on `token_hash`
+- Indexes `chat_reports_reporter_idx` and `chat_reports_reported_player_idx`, for the deletion of a
+  player, and `chat_reports_created_at_idx`, for the cleanup
+
+| Column                           | Type                          | Description                                                                        |
+| -------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------- |
+| `id`                             | `uuid`                        | The report.                                                                        |
+| `message_id`                     | `bigint`                      | The message.                                                                       |
+| `reporter_id`                    | `uuid \| null`                | Who reported it, `null` once they are deleted.                                     |
+| `reported_player_id`             | `uuid \| null`                | The author, who may be deleted.                                                    |
+| `author_name`, `body`, `sent_at` | `text`, `text`, `timestamptz` | A copy of the message.                                                             |
+| `reason`                         | `text`                        | `abuse`, `sexual`, `spam` or `other`.                                              |
+| `created_at`                     | `timestamptz`                 | The clock time of the report.                                                      |
+| `token_hash`                     | `text \| null`                | SHA-256 of the token in the publisher's email, `null` for a report that sent none. |
+
+Current runtime behavior:
+
+- The deletion of an account deletes the reports about the player.
+- `world.chat_messages.cleanup.v1` deletes the reports older than `CHAT_REPORT_RETENTION_DAYS` (365 by
+  default), but not those about a player who is still suspended.
 
 ### `bot_players`
 

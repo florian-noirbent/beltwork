@@ -76,6 +76,9 @@ export const API_ERROR_CODES = [
   'idempotency_key_reused',
   'chat_message_refused',
   'chat_banned',
+  'chat_suspended',
+  'chat_message_not_found',
+  'chat_report_not_found',
   'chat_check_unavailable',
   'chat_too_fast',
   'deal_not_available',
@@ -136,6 +139,8 @@ export const API_ERROR_STATUS = {
   hub_not_found: 404,
   contract_week_not_found: 404,
   contract_not_found: 404,
+  chat_message_not_found: 404,
+  chat_report_not_found: 404,
   not_found: 404,
   request_timeout: 408,
   google_identity_in_use: 409,
@@ -179,6 +184,7 @@ export const API_ERROR_STATUS = {
   cycler_out_of_reach: 409,
   chat_message_refused: 409,
   chat_banned: 409,
+  chat_suspended: 409,
   deal_not_available: 409,
   daily_gift_locked: 409,
   account_required: 409,
@@ -215,7 +221,7 @@ export const INVALID_PAYLOAD_ERROR_CODE = 'invalid_payload' satisfies ApiErrorCo
 
 /**
  * The codes that carry `details`: the issues of the input, what the API would accept instead, or the
- * time left of a chat ban. Every other code is sent without.
+ * end of a chat ban or suspension. Every other code is sent without.
  */
 export const DETAILED_ERROR_CODES = [
   INVALID_PAYLOAD_ERROR_CODE,
@@ -226,6 +232,7 @@ export const DETAILED_ERROR_CODES = [
   'cycler_out_of_reach',
   'chat_message_refused',
   'chat_banned',
+  'chat_suspended',
 ] as const satisfies readonly ApiErrorCode[]
 
 export type DetailedErrorCode = (typeof DETAILED_ERROR_CODES)[number]
@@ -237,6 +244,8 @@ export const RATE_LIMITED_ERROR_CODE = 'rate_limited' satisfies ApiErrorCode
 export const CHAT_MESSAGE_REFUSED_ERROR_CODE = 'chat_message_refused' satisfies ApiErrorCode
 
 export const CHAT_BANNED_ERROR_CODE = 'chat_banned' satisfies ApiErrorCode
+
+export const CHAT_SUSPENDED_ERROR_CODE = 'chat_suspended' satisfies ApiErrorCode
 
 export const CHAT_CHECK_UNAVAILABLE_ERROR_CODE = 'chat_check_unavailable' satisfies ApiErrorCode
 
