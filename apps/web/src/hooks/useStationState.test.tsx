@@ -258,6 +258,48 @@ describe('useStationState', () => {
     expect(vi.mocked(fetchMapSnapshot)).toHaveBeenCalledTimes(mapReadsBefore + 1)
   })
 
+  it('raises the refresh revision at a finish time even when the map fails to load', async () => {
+    const now = new Date('2026-03-11T18:30:00.000Z')
+    vi.setSystemTime(now)
+    const upgrading = buildStationBuilding({
+      status: 'upgrading',
+      upgrade_finish_at: new Date(now.getTime() + 1_000).toISOString(),
+    })
+    vi.mocked(fetchStationSnapshot)
+      .mockResolvedValueOnce(
+        toStationSnapshot(
+          buildStationSnapshotResponse({
+            buildings: [upgrading],
+            next_change_at: upgrading.upgrade_finish_at,
+          }),
+        ),
+      )
+      .mockResolvedValue(toStationSnapshot(buildStationSnapshotResponse({ next_change_at: null })))
+    vi.mocked(fetchMapSnapshot).mockRejectedValue(new Error('down'))
+
+    const { result } = renderHook(() => useStationState())
+    await flushLoads()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+
+    expect(vi.mocked(fetchMapSnapshot)).toHaveBeenCalledTimes(2)
+    expect(result.current.snapshotRefreshRevision).toBe(1)
+  })
+
+  it('raises the refresh revision when a page reloads the station', async () => {
+    vi.mocked(fetchStationSnapshot).mockResolvedValue(
+      toStationSnapshot(buildStationSnapshotResponse({ next_change_at: null })),
+    )
+    const { result } = renderHook(() => useStationState())
+    await flushLoads()
+    expect(result.current.snapshotRefreshRevision).toBe(0)
+
+    await act(() => result.current.refreshStationSnapshot())
+
+    expect(result.current.snapshotRefreshRevision).toBe(1)
+  })
+
   it('refreshes station snapshot at construction finish time', async () => {
     const now = new Date('2026-03-11T18:30:00.000Z')
     vi.setSystemTime(now)

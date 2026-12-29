@@ -9,6 +9,7 @@ import {
   routeResponse,
   unvalidatedJsonResponse,
 } from '../test/fixtures/apiResponses'
+import { buildObjectivesResponse } from '../test/fixtures/objectiveResponses'
 import { callRoute, IDEMPOTENT_RETRY_DELAYS_MS, newIdempotencyKey } from './contractClient'
 import { ApiContractError, ApiRequestError, apiErrorCodeOf } from './errors'
 
@@ -169,6 +170,15 @@ describe('callRoute', () => {
       await expect(callRoute(apiRoutes.station.getStation)).resolves.toEqual(body)
     })
 
+    it('accepts a 200 body with a field that a later version of the API added', async () => {
+      const errorLog = captureContractErrorLog()
+      const body = buildObjectivesResponse(['send_rig'])
+      answerWith(unvalidatedJsonResponse(200, { ...body, added_later: [] }))
+
+      await expect(callRoute(apiRoutes.objective.listObjectives)).resolves.toEqual(body)
+      expect(errorLog).not.toHaveBeenCalled()
+    })
+
     it('throws ApiRequestError with the code of an error the route declares', async () => {
       const errorLog = captureContractErrorLog()
       answerWith(routeResponse(apiRoutes.auth.googleLink, 409, { error: 'google_identity_in_use' }))
@@ -185,6 +195,21 @@ describe('callRoute', () => {
       })
       expect(apiErrorCodeOf(error)).toBe('google_identity_in_use')
       // An error the contract declares is an expected outcome: only contract breaks are logged.
+      expect(errorLog).not.toHaveBeenCalled()
+    })
+
+    it('reads the code of an error that gained a field, when the contract is a union', async () => {
+      const errorLog = captureContractErrorLog()
+      answerWith(unvalidatedJsonResponse(400, { error: 'invalid_batch_count', added_later: 1 }))
+
+      const error = await rejectionOf(() =>
+        callRoute(apiRoutes.production.startProduction, {
+          params: { buildingId: fixtureId(1) },
+          body: { blueprint_id: 'refine_metal_plates', mode: 'continuous' },
+        }),
+      )
+
+      expect(apiErrorCodeOf(error)).toBe('invalid_batch_count')
       expect(errorLog).not.toHaveBeenCalled()
     })
 
