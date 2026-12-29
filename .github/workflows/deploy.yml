@@ -101,7 +101,7 @@ jobs:
           check_stripe STRIPE_PUBLISHEABLE '^pk_live_[A-Za-z0-9_]+$'
           # The API refuses these too, but only once the deployment has started.
           email='RESEND CONTACT_EMAIL'
-          publisher='LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_HOST LEGAL_MEDIATOR'
+          publisher='LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_HOST'
           if [ "$SHOP_ENABLED" = 'true' ]; then
             for name in $email $publisher; do
               if [ -z "${!name}" ]; then
@@ -114,7 +114,7 @@ jobs:
             echo '::warning::This deployment sets no mail server: it needs the secrets RESEND and CONTACT_EMAIL (docs/deployment.md, "Email and legal details").'
           fi
           # deploy.sh refuses them, since they could end the quotes around a value in .env.
-          for name in LEGAL_VAT_NUMBER $email $publisher; do
+          for name in LEGAL_VAT_NUMBER LEGAL_MEDIATOR $email $publisher; do
             if [[ "${!name}" == *[\'\"\\\$\`]* || "${!name}" == *[[:cntrl:]]* ]]; then
               echo "::error::$name has a quote, a backslash, a \$, a backtick or a line break. Write an apostrophe as ’."
               exit 1

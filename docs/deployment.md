@@ -376,8 +376,9 @@ first sends an email to Resend's test address `delivered@resend.dev`, and stops 
 anything when Resend refuses the key or the domain. Another mail server is a change of the `SMTP_*`
 and `MAIL_FROM` values and of that check in `.github/workflows/deploy.yml`.
 
-**Before the store opens**, set all of the table but the VAT number. With `SHOP_ENABLED=true` and one
-missing, the deploy workflow stops, and the API does not start.
+**Before the store opens**, set all of the table but the VAT number and the mediator, which are optional.
+With `SHOP_ENABLED=true` and another one missing, the deploy workflow stops, and the API does not
+start.
 
 | Actions secrets                                           | Actions variables                                                                                     |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
