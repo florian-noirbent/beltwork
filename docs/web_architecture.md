@@ -1074,10 +1074,11 @@ Core responsibilities:
   The asteroid panel scans and sends a rig when one is free, with the two buttons at its top, and
   recalls the player's operations on that asteroid. It disables the scan when the map snapshot has no `scanArea` or the asteroid is not
   `inScanRange`. It disables the launch without built docks (`miningRig` is `null`), while every rig
-  is out, until the asteroid is scanned, and when the last scan found no units left, in that order,
+  is out, while a rig of the station is on the asteroid or on its way (or a trip to it waits), until the asteroid is scanned, and when the last scan found no units left, in that order,
   with a button label and a line that say why. It names the cause when the API refuses a scan
-  (`scanner_required`, `out_of_range`) or a launch (`scan_required`, `asteroid_exhausted`,
-  `storage_full`, `insufficient_power`). For a scanned asteroid it shows, under
+  (`scanner_required`, `out_of_range`) or a launch (`scan_required`, `asteroid_exhausted`, `asteroid_has_rig`,
+  `storage_full`, `insufficient_power`). While another player's rig mines the asteroid, it says until
+  when (`occupied_until` of the map), and that a rig sent now would turn back if it arrives before. For a scanned asteroid it shows, under
   the name, the units that the player's last scan found, in total and per resource
   (`allocateResourceBreakdown` of the domain, as for a haul), with the time of that scan: the
   figures do not follow the rigs until a new scan. It previews the trip of a rig sent

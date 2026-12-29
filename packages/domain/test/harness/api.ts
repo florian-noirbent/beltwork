@@ -394,6 +394,8 @@ function mapSnapshot(world: EconomyWorld, botId: string): MapSnapshotResponse {
         // The harness's asteroids stand still.
         positioned_at: new Date(state.lastSimulatedAt).toISOString(),
         drift: { x: 0, y: 0 },
+        // Each bot has its own asteroids.
+        occupied_until: null,
       }
       return asteroid.scan === null
         ? { ...shown, is_scanned: false as const }

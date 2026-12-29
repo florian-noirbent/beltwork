@@ -9,7 +9,7 @@
 - **Roadmap decision:** D15 (when a mining outcome is fixed), decided by the owner on 2026-12-13 as
   option (a): at launch.
 - **Supersedes:** none
-- **Superseded by:** none
+- **Superseded by:** section 4, and the rule that a phase end reads no shared row, by ADR-0017
 
 ## Context
 

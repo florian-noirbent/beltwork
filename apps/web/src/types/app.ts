@@ -236,6 +236,8 @@ export type MapAsteroid = {
   y: number
   /** Map units per hour. */
   drift: { x: number; y: number }
+  /** When the rig that mined there at the last refresh leaves, or missing without one. */
+  occupiedUntilMs?: number
   isScanned: boolean
   /** Whether the asteroid lies within `MapSnapshot.scanArea`. */
   inScanRange: boolean

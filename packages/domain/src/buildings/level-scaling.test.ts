@@ -17,6 +17,12 @@ const levelScalingArbitrary: fc.Arbitrary<LevelScaling> = fc.oneof(
     per_level_add: fc.double({ min: 0, max: 100, noNaN: true }),
   }),
   fc.record({
+    stat: fc.constant('added with growth'),
+    base: fc.double({ min: -1_000, max: 1_000, noNaN: true }),
+    per_level_add: fc.double({ min: 0, max: 100, noNaN: true }),
+    per_level_add_growth: fc.double({ min: 0.001, max: 100, noNaN: true }),
+  }),
+  fc.record({
     stat: fc.constant('stepped'),
     base: fc.integer({ min: 0, max: 10 }),
     per_level_add_every_n_levels: fc.integer({ min: 1, max: 5 }),
@@ -37,6 +43,18 @@ describe('evaluateStat', () => {
   it('adds per_level_add for each level above the first', () => {
     const scaling: LevelScaling = { stat: 'inventory_capacity_m3', base: 60, per_level_add: 40 }
     expect([1, 2, 3].map((level) => evaluateStat(scaling, level))).toEqual([60, 100, 140])
+  })
+
+  it('adds per_level_add_growth more with each level', () => {
+    const scaling: LevelScaling = {
+      stat: 'inventory_capacity_m3',
+      base: 10,
+      per_level_add: 6,
+      per_level_add_growth: 6,
+    }
+    expect([1, 2, 3, 4, 5].map((level) => evaluateStat(scaling, level))).toEqual([
+      10, 16, 28, 46, 70,
+    ])
   })
 
   it('adds add_value once every per_level_add_every_n_levels levels above the first', () => {

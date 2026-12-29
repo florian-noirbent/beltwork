@@ -616,11 +616,12 @@ clause.
   cascade triggers, so `deletePlayerUnderStationLock` selects the station row `FOR UPDATE`
   (`lockStationRowForDeletion`) right after the station lock: it waits for a batch before it
   deletes anything, and a later batch waits for it and skips the station.
-- **Asteroids.** Only the two mining commands lock an asteroid, after their station lock
+- **Asteroids.** A settle locks an asteroid after the station lock, for a mining command and for the arrival of a rig
   ([ADR-0010](adr/0010-mining-reservation.md)): the launch, before it reserves units on it, and the
   recall, before it gives back the units its rig did not mine. Two stations that launch at one
   asteroid together are handled one after the other, and the second reserves from what the first
-  left. The simulation of a mining phase end neither reads nor locks the asteroid's units.
+  left. An arrival locks it to read the other rigs there, and gives the haul back when one mines
+  ([ADR-0017](adr/0017-one-rig-per-asteroid.md)).
 
 ## Enums
 
@@ -985,7 +986,8 @@ clock time, and the world-scoped event `world.asteroid_belt.top_up.v1` runs one 
 `depletion_units` and its instant as `created_at` and `updated_at`, and
 never changes or deletes an existing row. A mining launch lowers `remaining_units` by the haul it
 reserves and sets `is_depleted` when it reaches zero; a recall adds back the units its rig did not
-mine and clears `is_depleted` when units are left ([ADR-0010](adr/0010-mining-reservation.md)).
+mine, and a rig turned back at an occupied asteroid its whole haul, which clears `is_depleted` when
+units are left ([ADR-0010](adr/0010-mining-reservation.md)).
 `GET /v1/map` lists the asteroids that are not depleted, and a depleted one while an operation
 that has not completed targets it, so the asteroid stays on the map for the trip that emptied it.
 An asteroid drifts: `x` and `y` are where it was at `created_at`, and where it is follows from them,
@@ -1072,7 +1074,8 @@ Key constraints:
   `GET /v1/map/ships` also finds the rigs that are away, and
   `(asteroid_id)` over every row (`mining_operations_asteroid_idx`), for the deletion of an asteroid
   and the check of the foreign key
-- Several rigs may work one asteroid at once; an asteroid accepts launches until its
+- One rig mines an asteroid at a time, which the domain checks at the arrival
+  ([ADR-0017](adr/0017-one-rig-per-asteroid.md)); an asteroid accepts launches until its
   `remaining_units` reach zero ([ADR-0010](adr/0010-mining-reservation.md)).
 - Checks: `cargo_capacity >= 0`, `travel_ms >= 0`, `mining_operations_mining_rate_positive_chk`
   (`mining_rate_units_per_min` above 0 and finite), `quantity >= 0`, `quantity_target >= 0`,
@@ -1097,7 +1100,7 @@ Key constraints:
 | `quantity_target`                    | `integer`             | The haul: `min(cargo_capacity, asteroid remaining_units)` reserved at launch. A recall lowers it to `quantity`, having given the rest back to the asteroid. Default `0`.                                                                                                                                                                                                                         |
 | `estimated_asteroid_remaining_units` | `integer \| null`     | The player's latest scan of the asteroid at launch, if any.                                                                                                                                                                                                                                                                                                                                      |
 | `asteroid_remaining_units_at_launch` | `integer \| null`     | The asteroid's `remaining_units` just after this launch's reservation; `0` when it took the last units. `null` for rows launched before migration `0014` that were flying home or complete then.                                                                                                                                                                                                 |
-| `return_reason`                      | `text \| null`        | Why the rig flies home by itself: `cargo_full`, `asteroid_depleted`, `destination_depleted`, or `destination_occupied` for a rig turned home before `P5-08`. Set by the phase end that starts the return, kept once complete; `null` in the other phases and after a recall. The return's journal entry reads it.                                                                                |
+| `return_reason`                      | `text \| null`        | Why the rig flies home by itself: `cargo_full`, `asteroid_depleted`, `destination_depleted`, or `destination_occupied` for a rig that found another one mining (ADR-0017). Set by the phase end that starts the return, kept once complete; `null` in the other phases and after a recall. The return's journal entry reads it.                                                                  |
 | `created_at`                         | `timestamptz`         | Creation timestamp.                                                                                                                                                                                                                                                                                                                                                                              |
 | `updated_at`                         | `timestamptz`         | Last update timestamp.                                                                                                                                                                                                                                                                                                                                                                           |
 

@@ -22,7 +22,7 @@ const EXPECTED_BODY = [
   '{"id":"00000000-0000-4000-8000-000000000102","building_type":"refinery","level":2,"status":"upgrading","upgrade_started_at":"2026-03-11T18:00:30.000Z","upgrade_finish_at":"2026-03-11T18:01:30.000Z","slot_index":4,"factory_job":null,',
   '"next_level":{"level":3,"cost":[{"resource_key":"metals","amount":175},{"resource_key":"conductors","amount":63},{"resource_key":"carbon_materials","amount":50}],"duration_sec":578,"unmet_prerequisites":[{"building_type":"life_support","level":1,"current_level":0},{"building_type":"radiators","level":1,"current_level":0}],"effects":[],"life_support_gate":{"allowed_level":0}}},',
   '{"id":"00000000-0000-4000-8000-000000000103","building_type":"storage","level":1,"status":"idle","upgrade_started_at":null,"upgrade_finish_at":null,"slot_index":10,"factory_job":null,',
-  '"next_level":{"level":2,"cost":[{"resource_key":"metals","amount":78},{"resource_key":"carbon_materials","amount":39}],"duration_sec":204,"unmet_prerequisites":[],"effects":[{"kind":"storage_capacity_cm3","current":10000000,"next":14000000}],"life_support_gate":null}}],',
+  '"next_level":{"level":2,"cost":[{"resource_key":"metals","amount":78},{"resource_key":"carbon_materials","amount":39}],"duration_sec":204,"unmet_prerequisites":[],"effects":[{"kind":"storage_capacity_cm3","current":10000000,"next":16000000}],"life_support_gate":null}}],',
   '"mining_rig_capacity":2,',
   '"docks_mining_rate_units_per_min":71.286,',
   '"mining_rig":{"cargo_units":350,"move_speed_units_per_min":300},"freighter_capacity":0,',

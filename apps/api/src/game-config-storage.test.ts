@@ -55,7 +55,7 @@ describe('storage rules on the repository config', () => {
     expect([...rules.storage.capacityScaling.keys()]).toEqual(['storage'])
     expect(storageCapacityCm3([], rules.storage)).toBe(0)
     expect(storageCapacityCm3([storageAt(1)], rules.storage)).toBe(10_000_000)
-    expect(storageCapacityCm3([storageAt(2)], rules.storage)).toBe(14_000_000)
+    expect(storageCapacityCm3([storageAt(2)], rules.storage)).toBe(16_000_000)
   })
 
   it('is over capacity one unit above exactly full', () => {

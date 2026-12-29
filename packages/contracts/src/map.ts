@@ -83,6 +83,9 @@ const mapDriftSchema = z.strictObject({ x: z.number(), y: z.number() })
  * An asteroid drifts: `x` and `y` are where it was at `positioned_at`, not where it is. A client
  * computes where it is with `driftAt` of `@beltwork/domain`, and from that whether it is in the scan
  * area.
+ *
+ * `occupied_until` is when the rig that mines there now, of any station, leaves if nothing recalls it,
+ * or `null` without one. A rig that arrives before then turns back.
  */
 export const unscannedMapAsteroidSchema = z.strictObject({
   id: entityIdSchema,
@@ -90,6 +93,7 @@ export const unscannedMapAsteroidSchema = z.strictObject({
   y: coordinateSchema,
   positioned_at: isoDateTimeSchema,
   drift: mapDriftSchema,
+  occupied_until: isoDateTimeSchema.nullable(),
   is_scanned: z.literal(false),
 })
 
@@ -103,6 +107,7 @@ export const scannedMapAsteroidSchema = z.strictObject({
   y: coordinateSchema,
   positioned_at: isoDateTimeSchema,
   drift: mapDriftSchema,
+  occupied_until: isoDateTimeSchema.nullable(),
   is_scanned: z.literal(true),
   name: z.string().optional(),
   yield_multiplier: z.number().optional(),

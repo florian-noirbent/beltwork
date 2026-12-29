@@ -162,6 +162,7 @@ describe('hauls by template and docks level', () => {
         isDepleted: false,
       },
       estimatedAsteroidRemainingUnits: 10_000,
+      stationRigAtAsteroid: false,
       stationOverCapacity: false,
       launchUnderpowered: false,
     })
@@ -169,7 +170,10 @@ describe('hauls by template and docks level', () => {
       throw new Error('launch refused')
     }
     const launched = launch.transition.operation
-    const mining = arriveAtAsteroid(launched, LAUNCH).operation
+    const mining = arriveAtAsteroid(launched, LAUNCH, {
+      occupied: false,
+      asteroidRemainingUnits: 0,
+    }).operation
     const minedOut = completeMining(mining, mining.phaseFinishAt!).operation
     return {
       reserved: launch.transition.asteroidChange?.units,

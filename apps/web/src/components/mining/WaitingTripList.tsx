@@ -7,7 +7,10 @@ type WaitingTripListProps = {
   showAsteroidId?: boolean
 }
 
-/** The trips that wait for a rig, in the order they start. Nothing when none waits. */
+/**
+ * The trips that wait for a rig, in the order they start. One also waits for the station's other rig
+ * to leave its asteroid. Nothing when none waits.
+ */
 export function WaitingTripList({
   trips,
   isActionPending,
@@ -29,7 +32,7 @@ export function WaitingTripList({
           >
             <span className="bw-figure text-xs text-slate-400">{trip.position}</span>
             <span className="min-w-0 flex-1">
-              Waiting for a rig
+              Waiting to start
               {showAsteroidId ? (
                 <span className="block text-xs break-all text-slate-300">
                   Asteroid: {trip.asteroidId}

@@ -118,7 +118,12 @@ export function statAtLevel(scaling: LevelScaling, level: number): number {
     return scaling.base * scaling.per_level_multiplier ** levelsAboveFirst
   }
   if ('per_level_add' in scaling) {
-    return scaling.base + scaling.per_level_add * levelsAboveFirst
+    const growths = (levelsAboveFirst * (levelsAboveFirst - 1)) / 2
+    return (
+      scaling.base +
+      scaling.per_level_add * levelsAboveFirst +
+      (scaling.per_level_add_growth ?? 0) * growths
+    )
   }
   return (
     scaling.base +

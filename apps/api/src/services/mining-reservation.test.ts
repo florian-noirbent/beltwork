@@ -28,7 +28,7 @@ import { processDueDomainEventById, processDueDomainEventsOnce } from './domain-
 
 /**
  * The outcome of a trip does not depend on when or in which order the worker handles its events,
- * and a recall gives the unmined units back exactly once (ADR-0010).
+ * also when two rigs meet at one asteroid (ADR-0017), and a recall gives the unmined units back exactly once (ADR-0010).
  */
 
 const runDbTests = process.env.RUN_DB_TESTS === '1'
@@ -145,13 +145,14 @@ describe.runIf(runDbTests)('mining with the haul fixed at launch', () => {
     expect(lateReversed).toEqual(onTime)
     const cargoUnits = testRigCargoUnits()
     const hauled = (outcome: typeof onTime.near) => outcome.operations[0]?.quantity
-    expect([hauled(onTime.near), hauled(onTime.far)]).toEqual([cargoUnits, 150])
+    expect([hauled(onTime.near), hauled(onTime.far)]).toEqual([cargoUnits, 0])
     const credited = (outcome: typeof onTime.near) => unitsWithoutWater(outcome.inventory)
     expect([credited(onTime.near), credited(onTime.far)]).toEqual([
       cargoUnitsWithoutWater(cargoUnits),
-      cargoUnitsWithoutWater(150),
+      0,
     ])
-    expect(onTime.asteroid).toEqual({ remainingUnits: 0, isDepleted: true })
+    // The far rig finds the near one mining, turns back and gives its 150 units back (ADR-0017).
+    expect(onTime.asteroid).toEqual({ remainingUnits: 150, isDepleted: false })
   })
 
   it('gives the unmined units back to the asteroid exactly once on a recall', async () => {

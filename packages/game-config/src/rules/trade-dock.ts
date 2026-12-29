@@ -93,7 +93,8 @@ function commissionRateProblem(
   const rises =
     'per_level_add_every_n_levels' in commission ||
     ('per_level_multiplier' in commission && commission.per_level_multiplier > 1) ||
-    ('per_level_add' in commission && commission.per_level_add > 0)
+    ('per_level_add' in commission &&
+      (commission.per_level_add > 0 || commission.per_level_add_growth !== undefined))
   if (rises) {
     return `"${stat}" rises with the level, and a higher Trade Dock level must never raise the commission (ADR-0009, section 7)`
   }

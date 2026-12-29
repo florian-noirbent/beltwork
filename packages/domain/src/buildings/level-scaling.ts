@@ -6,6 +6,7 @@ import { assertBuildingLevel } from './level.js'
  *
  * - `per_level_multiplier`: `base * per_level_multiplier ^ (level - 1)`.
  * - `per_level_add`: `base + per_level_add * (level - 1)`.
+ *   With `per_level_add_growth`, each level adds that much more than the level below it added.
  * - `per_level_add_every_n_levels` with `add_value`: `base + add_value * floor((level - 1) /
  *   per_level_add_every_n_levels)`.
  */
@@ -17,7 +18,12 @@ export function evaluateStat(scaling: DeepReadonly<LevelScaling>, level: number)
     return scaling.base * scaling.per_level_multiplier ** levelsAboveFirst
   }
   if ('per_level_add' in scaling) {
-    return scaling.base + scaling.per_level_add * levelsAboveFirst
+    const growths = (levelsAboveFirst * (levelsAboveFirst - 1)) / 2
+    return (
+      scaling.base +
+      scaling.per_level_add * levelsAboveFirst +
+      (scaling.per_level_add_growth ?? 0) * growths
+    )
   }
   return (
     scaling.base +

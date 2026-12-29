@@ -35,7 +35,7 @@ import { scenarioRules } from './first-hour.js'
  * With docks at the storage's own level: about the loads that one rig brings home in a day of
  * casual play, and up to a few days of them at the last levels, whose upgrades cost far more.
  */
-const STORAGE_RIG_LOADS = { min: 5, max: 25 }
+const STORAGE_RIG_LOADS = { min: 5, max: 30 }
 /**
  * The hourly burn of the reactor and life support against what one rig brings home in an hour of
  * continuous mining.

@@ -22,6 +22,7 @@ import {
   simulateStation,
   stationScanArea,
   stationBuildingLevels,
+  hasRigAtAsteroid,
   stationRigsAway,
   stationRulesFromCatalog,
   toQuantity,
@@ -42,7 +43,7 @@ import {
  *
  * 1. builds the next building of its plan (`buildPlan`) as soon as the station can pay for it and
  *    its queue is free;
- * 2. scans the asteroid it mines and sends every free rig to it. An asteroid out of the scanner's
+ * 2. scans the asteroids it mines and sends every free rig to one of its own. An asteroid out of the scanner's
  *    range shows as launches refused with `scan_required`.
  *
  * The player does not trade and does not upgrade: the scenario measures how soon the plan completes
@@ -170,6 +171,7 @@ export function launchRig(
     stationPosition: station.position,
     asteroid,
     estimatedAsteroidRemainingUnits: scanned ? asteroid.remainingUnits : null,
+    stationRigAtAsteroid: hasRigAtAsteroid(station, asteroid.id),
     stationOverCapacity: isStationOverCapacity(station, rules.station),
     launchUnderpowered: isLaunchUnderpowered(station, rules.station),
   })
@@ -348,7 +350,7 @@ export function playFirstHour(
     }
 
     for (;;) {
-      if (asteroid.remainingUnits === 0) {
+      if (asteroid.remainingUnits === 0 || hasRigAtAsteroid(station, asteroid.id)) {
         asteroidCount += 1
         asteroid = freshAsteroid(target, asteroidCount)
       }

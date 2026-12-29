@@ -792,7 +792,8 @@ longer lists.
 
 An asteroid drifts in a straight line at a constant speed, and comes back in on the opposite side when
 it leaves the map. The map gives its course and not its position: `x` and `y` are where it was at
-`positioned_at`, and `drift` is its velocity on each axis in map units per hour. A client computes
+`positioned_at`, `occupied_until` is when the rig that mines there now, of any station, leaves, or
+`null` without one (ADR-0017), and `drift` is its velocity on each axis in map units per hour. A client computes
 where it is at any instant with `driftAt` of `@beltwork/domain`. The server computes it only for the
 actions that depend on it: the range check of a scan and the flight time of a mining launch, and
 when it places a station or a new asteroid. It never stores the result.
@@ -898,6 +899,7 @@ asteroid template (left out when the template is no longer in the config).
       "x": 2222,
       "y": 3333,
       "positioned_at": "2026-01-01T00:00:00.000Z",
+      "occupied_until": null,
       "drift": { "x": 24.5, "y": -31.2 },
       "is_scanned": false
     },
@@ -906,6 +908,7 @@ asteroid template (left out when the template is no longer in the config).
       "x": 1500,
       "y": 5500,
       "positioned_at": "2026-01-01T00:00:00.000Z",
+      "occupied_until": null,
       "drift": { "x": -18.1, "y": 12.4 },
       "is_scanned": true,
       "name": "Metal-Rich Fragment",
@@ -946,17 +949,18 @@ Contracts: `apiRoutes.mining` (`packages/contracts/src/mining.ts`). Every route 
 idempotent: they take an optional `Idempotency-Key` header and also return
 `422 idempotency_key_reused` (section 1.10).
 
-| Method   | Path                                 | Contract            | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                                                                                                             |
-| -------- | ------------------------------------ | ------------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST`   | `/v1/mining/operations`              | `startOperation`    | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| vip_required \| scan_required \| asteroid_exhausted \| storage_full \| insufficient_power`, `422 idempotency_key_reused`, `429 rate_limited` |
-| `DELETE` | `/v1/mining/queue/:tripId`           | `cancelWaitingTrip` | Take a waiting trip out of the queue.      | params `tripId`                                                                 | `400 invalid_payload`, `404 station_not_found \| queue_item_not_found`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                                                           |
-| `PATCH`  | `/v1/mining/operations/:operationId` | `recallOperation`   | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused`, `429 rate_limited`                                                                      |
+| Method   | Path                                 | Contract            | Purpose                                    | Input schemas                                                                   | Errors                                                                                                                                                                                                                                                                 |
+| -------- | ------------------------------------ | ------------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`   | `/v1/mining/operations`              | `startOperation`    | Send a mining rig to an asteroid.          | body `startMiningOperationRequestSchema`                                        | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 no_available_mining_rig \| vip_required \| scan_required \| asteroid_exhausted \| asteroid_has_rig \| storage_full \| insufficient_power`, `422 idempotency_key_reused`, `429 rate_limited` |
+| `DELETE` | `/v1/mining/queue/:tripId`           | `cancelWaitingTrip` | Take a waiting trip out of the queue.      | params `tripId`                                                                 | `400 invalid_payload`, `404 station_not_found \| queue_item_not_found`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                                                                               |
+| `PATCH`  | `/v1/mining/operations/:operationId` | `recallOperation`   | Recall a rig that is flying out or mining. | params `miningOperationParamsSchema`, body `recallMiningOperationRequestSchema` | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found \| operation_not_found`, `409 operation_not_recallable`, `422 idempotency_key_reused`, `429 rate_limited`                                                                                          |
 
 `POST /v1/mining/operations` takes `{ "asteroid_id": "<uuid>" }`. A launch checks, in this order,
 that the station has a free rig (`409 no_available_mining_rig`), that the asteroid exists
 (`404 asteroid_not_found`), that the player has scanned it (`409 scan_required`, decision D18;
 any stored scan counts, however old, and another player's does not), that it has a unit left to
-reserve (`409 asteroid_exhausted`), and
+reserve (`409 asteroid_exhausted`), that no other rig of the station flies there or mines there
+(`409 asteroid_has_rig`), and
 that the settled station is not over its storage capacity (`409 storage_full`, ADR-0007,
 section 8): its inventory takes more room than its storage building holds, and a station without
 storage has no room at all. Last, while `station_constraints.launch_power_check` is true in
@@ -972,14 +976,18 @@ capacity or by power, and its cargo arrives in full. The launch reserves its hau
 asteroid, `min(rig cargo, units left)`, and the asteroid's units drop at once
 ([ADR-0010](adr/0010-mining-reservation.md)). It also fixes the operation's mining rate: the
 docks' rate of the station snapshot times the asteroid template's `yield_multiplier`, which sets
-how long the rig mines, not how much. Several rigs may work one asteroid. `PATCH /v1/mining/operations/:operationId` takes
+how long the rig mines, not how much. One rig mines an asteroid at a
+time, for all players ([ADR-0017](adr/0017-one-rig-per-asteroid.md)): a rig that arrives while another
+one mines gives its reservation back and flies home empty, with the return reason
+`destination_occupied`. `PATCH /v1/mining/operations/:operationId` takes
 `{ "action": "recall" }`; the recall gives the units its rig has not mined back to the asteroid.
 
 While every rig is out, the launch of a VIP waits for one, up to `vip.waiting_trips_per_rig` of
 `gameconfig/shop.json` for each rig of the docks; beyond that it answers
 `409 no_available_mining_rig`. Without VIP the answer is the same, or `409 vip_required` with
 `"queue": true` in the body. The asteroid must exist, be scanned and have units left when the trip is
-queued, but nothing is reserved. When a rig is home and has unloaded, the oldest trip starts at that
+queued, but nothing is reserved. A rig of the station may still be on the asteroid, but only one trip
+may wait for each asteroid (`409 asteroid_has_rig`); it starts when that rig has left. When a rig is home and has unloaded, the oldest trip starts at that
 instant, with every check of a launch and the reservation. A trip that a check refuses is dropped,
 with a `station.mining.trip.dropped.v1` journal entry that says why, and the next one is tried.
 `DELETE /v1/mining/queue/:tripId` cancels a waiting trip; one that has started or was dropped
@@ -1969,6 +1977,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `factory_job_active`                 | `409`  | The building has a running or blocked factory job, which must be stopped first                                    |
 | `no_available_mining_rig`            | `409`  | The station has no free mining rig, and a VIP's queue is full                                                     |
 | `asteroid_exhausted`                 | `409`  | The asteroid has no unreserved unit left for a mining launch                                                      |
+| `asteroid_has_rig`                   | `409`  | A rig of the station flies to the asteroid or mines there, or a trip to it already waits                          |
 | `scanner_required`                   | `409`  | The station has no built scanner, so it cannot scan                                                               |
 | `out_of_range`                       | `409`  | The asteroid lies beyond the station's scan range                                                                 |
 | `scan_required`                      | `409`  | The player has never scanned the asteroid, so no rig can be sent to it                                            |

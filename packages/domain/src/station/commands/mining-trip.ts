@@ -9,7 +9,12 @@ import {
 import type { WaitingTrip } from '../../mining/waiting-trip.js'
 import { isLaunchUnderpowered } from '../power.js'
 import type { StationRules } from '../rules.js'
-import { stationRigsAway, withMiningOperation, type StationState } from '../state.js'
+import {
+  hasRigAtAsteroid,
+  stationRigsAway,
+  withMiningOperation,
+  type StationState,
+} from '../state.js'
 import { isStationOverCapacity } from '../storage.js'
 import { isVip } from '../vip.js'
 import { launchedCraft } from '../vip-speed.js'
@@ -55,14 +60,15 @@ function launchInput(
       yieldMultiplier: rules.mining.yieldMultipliers.get(asteroid.templateId) ?? null,
     },
     estimatedAsteroidRemainingUnits: asteroid?.scannedUnits ?? null,
+    stationRigAtAsteroid: hasRigAtAsteroid(state, trip.asteroidId),
     stationOverCapacity: isStationOverCapacity(state, rules),
     launchUnderpowered: isLaunchUnderpowered(state, rules),
   }
 }
 
 /**
- * Records the units that a launch or a recall moved on its locked asteroid. The player then knows
- * what is left there.
+ * Records the units that a launch, a recall or an arrival moved on its locked asteroid. The player
+ * then knows what is left there.
  */
 export function moveAsteroidUnits(
   state: StationState,
@@ -113,7 +119,8 @@ export interface MiningTripOrder extends WaitingTrip {
 
 /**
  * Launches a rig or, for a VIP whose rigs are all out, puts the trip in the queue. The asteroid
- * must be a valid target now; the storage and the power are checked at the launch.
+ * must be a valid target now; the storage and the power are checked at the launch. A trip may wait
+ * for an asteroid that a rig of the station is still on, but only one.
  */
 export function orderMiningTrip(
   state: StationState,
@@ -138,6 +145,9 @@ export function orderMiningTrip(
   const withFreeRig = launchMiningOperation({
     ...input,
     activeOperations: 0,
+    stationRigAtAsteroid: state.waitingTrips.some(
+      ({ asteroidId }) => asteroidId === trip.asteroidId,
+    ),
     stationOverCapacity: false,
     launchUnderpowered: false,
   })

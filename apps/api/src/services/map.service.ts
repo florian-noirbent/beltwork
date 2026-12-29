@@ -8,16 +8,30 @@ import type {
   MapSnapshotResponse,
   MapStation,
 } from '@beltwork/contracts'
-import { stationScanArea, stationTier, type ScanArea } from '@beltwork/domain'
+import {
+  asteroidOccupiedUntil,
+  stationScanArea,
+  stationTier,
+  type AsteroidVisit,
+  type ScanArea,
+} from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
-import { and, between, eq, gte, inArray, sql } from 'drizzle-orm'
+import { and, between, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
 import { contractWeekRulesFromCatalog } from '../application/contract/contract-rules.js'
 import { currentContractWeek } from '../application/contract/current-contract-week.js'
 import type { StoredContractWeek } from '../application/ports/contract-repository.js'
 import { scanAsteroid } from '../application/scan-asteroid.js'
-import { asteroid, players, scannedAsteroids, stationBuildings, stations } from '../db/schema.js'
+import {
+  asteroid,
+  miningOperations,
+  players,
+  scannedAsteroids,
+  stationBuildings,
+  stations,
+} from '../db/schema.js'
 import { DrizzleAsteroidScans } from '../infra/asteroid-scans.js'
+import { readAsteroidVisits } from '../infra/asteroid-visits.js'
 import { isOnMap } from '../infra/map-asteroids.js'
 import { isActiveStation } from '../infra/station-activity.js'
 import { mapRules } from '../map/config.js'
@@ -114,6 +128,7 @@ export type MapAsteroidRow = {
 export function toMapAsteroid(
   row: MapAsteroidRow,
   templateById: GameCatalog['asteroidTemplatesById'],
+  occupiedUntil: number | null,
 ): MapAsteroid {
   const course = {
     id: row.id,
@@ -121,6 +136,7 @@ export function toMapAsteroid(
     y: row.y,
     positioned_at: row.positionedAt.toISOString(),
     drift: { x: row.driftX, y: row.driftY },
+    occupied_until: occupiedUntil === null ? null : new Date(occupiedUntil).toISOString(),
   }
   if (row.scannedRemainingUnits === null || row.scannedAt === null) {
     return { ...course, is_scanned: false }
@@ -160,6 +176,22 @@ const readMapAsteroidRows: MapReader<MapAsteroidRow[]> = async ({ db }, { player
     )
     .where(isOnMap(db))
 }
+
+/**
+ * At the asteroids that rigs are out to, whether their stations are settled or not. A rig that is
+ * home counts too: it may have kept another one away whose station is not settled yet.
+ */
+const readMapVisits: MapReader<ReadonlyMap<string, readonly AsteroidVisit[]>> = ({ db }) =>
+  readAsteroidVisits(
+    db,
+    inArray(
+      miningOperations.asteroidId,
+      db
+        .select({ asteroidId: miningOperations.asteroidId })
+        .from(miningOperations)
+        .where(isNull(miningOperations.completedAt)),
+    ),
+  )
 
 /**
  * It does not settle the station, so a scanner upgrade that has finished since the last settle
@@ -246,10 +278,11 @@ export async function getMapSnapshot(
   scope: MapReadScope,
 ): Promise<MapSnapshotResponse> {
   const { worldBounds } = mapRules(services.catalog)
-  const [mapStations, mapHubs, asteroidRows, scanArea, cycler] = await Promise.all([
+  const [mapStations, mapHubs, asteroidRows, visits, scanArea, cycler] = await Promise.all([
     readMapStations(services, scope),
     readMapHubs(services, scope),
     readMapAsteroidRows(services, scope),
+    readMapVisits(services, scope),
     readMapScanArea(services, scope),
     readMapCycler(services, scope),
   ])
@@ -264,7 +297,11 @@ export async function getMapSnapshot(
     stations: mapStations,
     hubs: mapHubs,
     asteroids: asteroidRows.map((row) =>
-      toMapAsteroid(row, services.catalog.asteroidTemplatesById),
+      toMapAsteroid(
+        row,
+        services.catalog.asteroidTemplatesById,
+        asteroidOccupiedUntil(visits.get(row.id) ?? [], scope.at),
+      ),
     ),
     scan_area: scanArea === null ? null : toMapScanArea(scanArea),
     cycler,

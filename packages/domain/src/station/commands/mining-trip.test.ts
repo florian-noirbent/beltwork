@@ -5,6 +5,7 @@ import { quantityMap } from '../../test-support/quantity-map.js'
 import { testStationRules as rules } from '../../test-support/station-rules.js'
 import { runStartPass, simulateStation } from '../simulate.js'
 import type { StationState } from '../state.js'
+import { arrivalAsteroidIds } from '../terms/mining-phase-end.js'
 import { waitingTripAsteroidIds } from '../terms/waiting-trips.js'
 import { cancelWaitingTrip, orderMiningTrip } from './mining-trip.js'
 
@@ -25,6 +26,7 @@ function asteroid(id: string, change: Partial<LockedAsteroid> = {}): LockedAster
     remainingUnits: 1_000,
     isDepleted: false,
     scannedUnits: 1_000,
+    visits: [],
     changedAt: null,
     ...change,
   }
@@ -197,9 +199,109 @@ describe('the mining queue', () => {
     expect(refusalCode(order(noDocks, 'small', true))).toBe('no_available_mining_rig')
   })
 
+  it('waits for an asteroid that has a rig of the station, and lets the next trip pass', () => {
+    const twoRigs = {
+      ...vip,
+      buildings: vip.buildings.map((building) =>
+        building.buildingType === 'mining_docks' ? { ...building, level: 3 } : building,
+      ),
+      // Far away, so the rig that flies there is out for the whole test.
+      asteroids: new Map([
+        ...vip.asteroids,
+        ['far', asteroid('far', { positionAt: () => ({ x: 60_000, y: 0 }) })],
+      ]),
+    }
+    const one = accepted(twoRigs, 'far')
+    expect(refusalCode(order(one, 'far', true))).toBe('asteroid_has_rig')
+    const waiting = accepted(accepted(accepted(one, 'small'), 'far'), 'big')
+    expect(waiting.waitingTrips.map(({ asteroidId }) => asteroidId)).toEqual(['far', 'big'])
+
+    const { state, journal } = simulateStation(waiting, AT, AT + 3_600_000, rules)
+    expect(state.waitingTrips.map(({ asteroidId }) => asteroidId)).toEqual(['far'])
+    expect(state.miningOperations.map(({ asteroidId }) => asteroidId)).toEqual([
+      'far',
+      'small',
+      'big',
+    ])
+    expect(journal.some(({ kind }) => kind === 'mining_trip_dropped')).toBe(false)
+  })
+
+  it('queues one trip behind the rig on the asteroid, which starts when that rig is home', () => {
+    const again = accepted(launched, 'big')
+    expect(again.waitingTrips).toEqual([{ id: 'trip-1', asteroidId: 'big' }])
+    const longQueue = { ...rules, queue: { ...rules.queue, waitingTripsPerRig: 2 } }
+    const third = { id: 'trip-2', asteroidId: 'big', queue: true }
+    expect(orderMiningTrip(again, AT, third, longQueue)).toEqual({
+      ok: false,
+      refusal: { code: 'asteroid_has_rig' },
+    })
+    const { state } = simulateStation(again, AT, AT + TRIP_MS, rules)
+    expect(state.miningOperations[1]).toMatchObject({ id: 'trip-1', startedAt: AT + TRIP_MS })
+  })
+
   it('cancels a waiting trip once', () => {
     expect(cancelWaitingTrip(queued, 'trip-1')).toEqual(launched)
     expect(cancelWaitingTrip(launched, 'trip-1')).toBeNull()
+  })
+
+  it('turns a rig back that arrives while a rig of another station mines', () => {
+    const [operation] = launched.miningOperations
+    const arrival = AT + VIP_TRAVEL_MS
+    const rival = {
+      ...operation!,
+      id: 'rival',
+      phase: 'mining' as const,
+      phaseStartedAt: arrival - 1,
+      phaseFinishAt: arrival + 1,
+    }
+    const visited = { ...launched.asteroids.get('big')!, visits: [rival, operation!] }
+    const station = { ...launched, asteroids: new Map([['big', visited]]) }
+    expect(arrivalAsteroidIds(launched, arrival - 1)).toEqual([])
+    expect(arrivalAsteroidIds(launched, arrival)).toEqual(['big'])
+
+    const { state, journal } = simulateStation(station, AT, arrival + VIP_TRAVEL_MS, rules)
+    expect(journal.filter(({ kind }) => kind.startsWith('mining'))).toEqual([
+      {
+        kind: 'mining_rig_arrived',
+        occurredAt: arrival,
+        operationId: 'trip-0',
+        asteroidId: 'big',
+        outcome: 'occupied_destination',
+      },
+    ])
+    expect(state.miningOperations[0]).toMatchObject({
+      returnReason: 'destination_occupied',
+      quantity: 0,
+      quantityTarget: 0,
+      completedAt: arrival + VIP_TRAVEL_MS,
+    })
+    expect(state.asteroids.get('big')).toMatchObject({
+      remainingUnits: 1_000,
+      scannedUnits: 1_000,
+      changedAt: arrival,
+    })
+  })
+
+  it('locks the asteroids of the waiting trips from the earliest return, of a rig turned back', () => {
+    const home = AT + 2 * VIP_TRAVEL_MS
+    expect(waitingTripAsteroidIds(queued, home - 1, rules)).toEqual([])
+    expect(waitingTripAsteroidIds(queued, home, rules)).toEqual(['small'])
+  })
+
+  it('starts a waiting trip with a rig that is free when the other one leaves the asteroid', () => {
+    const twoRigs = {
+      ...launched,
+      buildings: launched.buildings.map((building) =>
+        building.buildingType === 'mining_docks' ? { ...building, level: 3 } : building,
+      ),
+      waitingTrips: [{ id: 'trip-1', asteroidId: 'big' }],
+    }
+    const leaves = AT + VIP_TRAVEL_MS + MINING_MS
+    const before = simulateStation(twoRigs, AT, leaves - 1, rules).state
+    expect(before.waitingTrips).toHaveLength(1)
+    const { state } = simulateStation(before, leaves - 1, leaves, rules)
+    expect(state.waitingTrips).toEqual([])
+    expect(state.miningOperations[1]).toMatchObject({ id: 'trip-1', startedAt: leaves })
   })
 
   it('refuses to simulate a launch at an asteroid that the settle did not lock', () => {

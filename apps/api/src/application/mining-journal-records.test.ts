@@ -8,6 +8,11 @@ const AT = Date.parse('2026-03-11T18:05:00.000Z')
 describe('toMiningJournalRecord', () => {
   it.each([
     ['started_mining', 'info', 'Mining rig arrived at destination'],
+    [
+      'occupied_destination',
+      'warning',
+      'Mining rig turned back: another rig was already mining the asteroid. It comes home empty.',
+    ],
     ['depleted_destination', 'warning', 'Mining rig arrived at a depleted destination!'],
   ] as const)('writes an arrival that %s', (outcome, importance, description) => {
     expect(

@@ -79,7 +79,7 @@ function endPhase(operation: MiningOperation) {
   const at = operation.phaseFinishAt!
   switch (operation.phase) {
     case 'flying_to_destination':
-      return arriveAtAsteroid(operation, at)
+      return arriveAtAsteroid(operation, at, { occupied: false, asteroidRemainingUnits: 0 })
     case 'mining':
       return completeMining(operation, at)
     case 'returning':
@@ -139,6 +139,7 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
             isDepleted: belt.remainingUnits === 0,
           },
           estimatedAsteroidRemainingUnits: belt.remainingUnits,
+          stationRigAtAsteroid: false,
           stationOverCapacity: false,
           launchUnderpowered: false,
         })
@@ -155,7 +156,7 @@ function play(initialUnits: number, steps: readonly Step[]): Belt {
         if (operation === undefined || operation.completedAt !== null) {
           break
         }
-        const settled = endDueMiningPhases(operation, clock, miningRules)
+        const settled = endDueMiningPhases(operation, clock, miningRules, null)
         const units = [...settled.cargo.values()].reduce((sum, amount) => sum + amount, 0)
         belt.operations[index] = settled.operation
         if (units > 0) {
