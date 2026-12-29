@@ -9,24 +9,20 @@ const importanceThemeByValue: Record<
   JournalImportance,
   {
     marker: string
-    badge: string
-    timestamp: string
+    label: string
   }
 > = {
   info: {
     marker: 'bg-slate-200 shadow-[0_0_18px_rgba(226,232,240,0.22)]',
-    badge: 'border-slate-200/20 bg-slate-200/10 text-slate-100',
-    timestamp: 'text-slate-400',
+    label: 'text-slate-100',
   },
   important: {
     marker: 'bg-sky-400 shadow-[0_0_24px_rgba(56,189,248,0.35)]',
-    badge: 'border-sky-300/30 bg-sky-400/12 text-sky-200',
-    timestamp: 'text-sky-200/80',
+    label: 'text-sky-200',
   },
   warning: {
     marker: 'bg-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.35)]',
-    badge: 'border-amber-300/30 bg-amber-400/12 text-amber-200',
-    timestamp: 'text-amber-200/80',
+    label: 'text-amber-200',
   },
 }
 
@@ -50,63 +46,47 @@ function formatOccurredAtParts(occurredAt: string): { date: string; time: string
   }
 }
 
-function JournalEventCard({ event }: { event: JournalEventRow }) {
+/** One line on a wide screen; on a phone the description goes under the type and the time. */
+const journalRowClassName =
+  'relative flex flex-wrap items-baseline gap-x-4 gap-y-0.5 py-2 pr-3 pl-4 sm:flex-nowrap sm:pr-4'
+const journalMarkerClassName = 'absolute inset-y-2 left-1.5 w-0.5 rounded-full'
+
+function JournalEventItem({ event }: { event: JournalEventRow }) {
   const theme = importanceThemeByValue[event.importance]
   const occurredAt = formatOccurredAtParts(event.occurredAt)
-  const categoryLabel = journalEventTypeLabel(event.eventType)
 
   return (
-    <li className={`${journalPanelClassName} px-4 py-4 sm:px-5 sm:py-5`}>
-      <article className="flex items-start gap-4">
-        <div className="flex shrink-0 flex-col items-center">
-          <div aria-hidden="true" className={`h-16 w-1 rounded-full ${theme.marker} sm:h-20`} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`rounded-full border px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.18em] ${theme.badge}`}
-            >
-              {categoryLabel}
-            </span>
-            <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400">
-              Archived transmission
-            </span>
-          </div>
-          <p className="mt-3 text-sm leading-6 text-slate-100 sm:text-[15px]">
-            {event.description}
-          </p>
-          <div className="mt-3 flex items-center gap-2 sm:hidden">
-            <span
-              className={`font-mono text-[11px] uppercase tracking-[0.18em] ${theme.timestamp}`}
-            >
-              {occurredAt.date}
-            </span>
-            <span aria-hidden="true" className="text-slate-400">
-              /
-            </span>
-            <span className="font-mono text-sm text-slate-200">{occurredAt.time}</span>
-          </div>
-        </div>
+    <li>
+      <article className={journalRowClassName}>
+        <div aria-hidden="true" className={`${journalMarkerClassName} ${theme.marker}`} />
+        <span
+          className={`shrink-0 font-mono text-[11px] uppercase tracking-[0.12em] sm:w-36 ${theme.label}`}
+        >
+          {journalEventTypeLabel(event.eventType)}
+        </span>
+        <p className="order-last m-0 w-full min-w-0 text-sm leading-5 text-slate-100 sm:order-none sm:w-auto sm:flex-1">
+          {event.description}
+        </p>
         <div
           role="group"
           aria-label="Journal timestamp"
-          className="hidden w-32 shrink-0 border-l border-slate-300/10 pl-4 text-right sm:block"
+          className="ml-auto flex shrink-0 gap-2 font-mono text-[11px] text-slate-400"
         >
-          <p className={`m-0 font-mono text-[11px] uppercase tracking-[0.18em] ${theme.timestamp}`}>
-            {occurredAt.date}
-          </p>
-          <p className="mt-2 font-mono text-base text-slate-100">{occurredAt.time}</p>
+          <span>{occurredAt.date}</span>
+          <span className="text-slate-200">{occurredAt.time}</span>
         </div>
       </article>
     </li>
   )
 }
 
+const journalListClassName = `${journalPanelClassName} m-0 list-none divide-y divide-slate-300/10 p-0`
+
 export function JournalEventList({ events }: { events: JournalEventRow[] }) {
   return (
-    <ul className="m-0 grid list-none gap-3 p-0" aria-label="Journal events list">
+    <ul className={journalListClassName} aria-label="Journal events list">
       {events.map((event) => (
-        <JournalEventCard key={event.id} event={event} />
+        <JournalEventItem key={event.id} event={event} />
       ))}
     </ul>
   )
@@ -114,21 +94,13 @@ export function JournalEventList({ events }: { events: JournalEventRow[] }) {
 
 export function JournalSkeletonList() {
   return (
-    <div className="grid gap-3" role="status" aria-label="Loading the journal">
-      {Array.from({ length: 4 }, (_, index) => (
-        <div key={`journal-skeleton-${index}`} className={`${journalPanelClassName} p-4 sm:p-5`}>
-          <div className="flex gap-4">
-            <div className="mt-1 h-14 w-1 rounded-full bg-slate-700/70" />
-            <div className="min-w-0 flex-1">
-              <div className="h-4 w-20 rounded-full bg-slate-700/60" />
-              <div className="mt-3 h-4 w-11/12 rounded-full bg-slate-800/80" />
-              <div className="mt-2 h-4 w-8/12 rounded-full bg-slate-800/60" />
-            </div>
-            <div className="hidden w-28 shrink-0 sm:block">
-              <div className="ml-auto h-4 w-20 rounded-full bg-slate-700/60" />
-              <div className="mt-2 ml-auto h-5 w-16 rounded-full bg-slate-800/70" />
-            </div>
-          </div>
+    <div className={journalListClassName} role="status" aria-label="Loading the journal">
+      {Array.from({ length: 8 }, (_, index) => (
+        <div key={`journal-skeleton-${index}`} className={journalRowClassName}>
+          <div className={`${journalMarkerClassName} bg-slate-700/70`} />
+          <div className="h-5 w-24 rounded-full bg-slate-700/60 sm:w-36" />
+          <div className="order-last h-5 w-full rounded-full bg-slate-800/80 sm:order-none sm:w-auto sm:flex-1" />
+          <div className="ml-auto h-5 w-28 rounded-full bg-slate-800/70" />
         </div>
       ))}
     </div>
