@@ -64,3 +64,5 @@ web client calls it. Then run `npm run sync` and commit the lists that it change
 `.github/workflows/mobile.yml` builds both apps on GitHub's runners when a change touches them, and
 starts the iOS app in a simulator. Started by hand, it also puts the game's art in, and takes the
 address of a server. The apps are for testing: they are not signed for a store.
+`mobile-release.yml` builds the signed ones ([docs/deployment.md](../../docs/deployment.md), "The builds
+for the stores").

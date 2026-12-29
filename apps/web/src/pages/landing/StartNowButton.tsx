@@ -33,7 +33,7 @@ export function StartNowButton({ startNow }: { startNow: StartNow }) {
         </p>
       ) : (
         <p className="m-0 text-sm text-slate-300">
-          No account needed. Add an email or Google later to keep your station.
+          No account needed. Add an email later to keep your station.
         </p>
       )}
       <StartConditions />
