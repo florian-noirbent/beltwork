@@ -1161,14 +1161,15 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
 - `HubMarket`: the selected hub, mounted with the hub id as key so a trip being built belongs to
   its hub. It holds the trip builder's reducer and the commodity whose chart is shown. The trip
   stands beside the table from `xl` up and below it on a narrower window, above the chart
-- `CommodityTable`: per commodity, the estimated price of a sale and of a purchase, the 24-hour
-  change (from `sm` up) and the stock against its target (from `md` up). A price is the button that
+- `CommodityTable`: per commodity, the estimated price of a sale and of a purchase, and the
+  24-hour change (from `sm` up). A price is the button that
   adds a line at it, and the other price of the same commodity replaces that line. A commodity the
   hub does not buy, or whose stock is full, is marked in place of its price, and so is one whose
   stock is empty (`marketPresentation.ts`). A click elsewhere on a row, or on the button of its
   name with the keyboard, shows the commodity in the `PriceChart` below and scrolls to it
 - `PriceChart`: the spot price of the chosen commodity over 24 hours, 7 days or 30 days, from
-  `GET /v1/hubs/:hubId/commodities/:resource/history`, as a step line or as candles. The player
+  `GET /v1/hubs/:hubId/commodities/:resource/history`, as a step line or as candles. Its
+  header also shows the hub's stock against its target. The player
   points at it to read a price, drags it and zooms. `priceSeries.ts` cuts the history into buckets
   of equal length, and `priceChartView.ts` draws them with TradingView's Lightweight Charts
   (Apache-2.0, whose licence asks for the link to TradingView under the chart). That module loads
