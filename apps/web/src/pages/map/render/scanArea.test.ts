@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvasContextDouble } from '../../../test/fixtures/canvasContext'
 import type { MapAsteroid } from '../../../types/app'
-import { drawScanArea, drawScanRangeMarkers, IN_RANGE_RING_RADIUS_PX } from './scanArea'
+import { drawScanArea, drawScanRangeMarkers, inRangeRingRadius } from './scanArea'
 
 const camera = { scale: 0.5, offsetX: 100, offsetY: 50 }
 
@@ -41,8 +41,8 @@ describe('drawScanRangeMarkers', () => {
     drawScanRangeMarkers(context, camera, asteroids)
 
     expect(spies.arc.mock.calls).toEqual([
-      [250, 250, IN_RANGE_RING_RADIUS_PX, 0, Math.PI * 2],
-      [800, 250, IN_RANGE_RING_RADIUS_PX, 0, Math.PI * 2],
+      [250, 250, inRangeRingRadius(camera.scale), 0, Math.PI * 2],
+      [800, 250, inRangeRingRadius(camera.scale), 0, Math.PI * 2],
     ])
     expect(spies.stroke).toHaveBeenCalledTimes(2)
   })

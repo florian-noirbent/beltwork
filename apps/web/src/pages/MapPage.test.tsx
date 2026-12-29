@@ -10,7 +10,7 @@ import { stubCanvasViewport } from '../test/fixtures/canvasViewport'
 import { buildStationContextValue } from '../test/fixtures/stationContext'
 import type { MapCycler, MapSnapshot } from '../types/app'
 import { MapPage } from './MapPage'
-import { IN_RANGE_RING_RADIUS_PX } from './map/render/scanArea'
+import { inRangeRingRadius } from './map/render/scanArea'
 import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
 import { toStationSnapshot } from '../features/station/snapshotMapping'
 import {
@@ -543,7 +543,7 @@ describe('MapPage camera', () => {
         ([arcX, arcY, radius]) =>
           arcX === x * scale + offsetX &&
           arcY === y * scale + offsetY &&
-          radius === IN_RANGE_RING_RADIUS_PX,
+          radius === inRangeRingRadius(scale),
       )
     expect(ringsAt(300, 100)).toHaveLength(1)
     expect(ringsAt(9000, 9000)).toHaveLength(0)

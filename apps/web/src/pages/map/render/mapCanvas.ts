@@ -1,6 +1,7 @@
 import type { ActiveMiningOperationRow, MapElement, MapElementRef } from '../../../types/app'
 import { loadImage } from '../../render/loadImage'
 import type { WithMapEntityRenderer } from '../panels/types'
+import { asteroidIconSize } from './asteroidSize'
 import type { WorldBounds } from './mapCamera'
 
 export type CameraState = {
@@ -94,7 +95,7 @@ export function drawEntity(
     element,
     (renderer, data) => ({
       coordinates: renderer.getCoordinates(data),
-      iconSize: renderer.getIconSize(data),
+      iconSize: renderer.getIconSize(data, camera.scale),
       iconPath: renderer.getIconPath(data),
       fallbackColor: renderer.getFallbackColor(data),
       // Only the selected entity draws a selection ring.
@@ -133,6 +134,9 @@ export function drawEntity(
   }
 }
 
+/** Between a mined asteroid's icon and the dashed ring around it. */
+const MINING_RING_GAP_PX = 6
+
 export function drawMiningOperationOverlays(
   context: CanvasRenderingContext2D,
   camera: CameraState,
@@ -142,6 +146,7 @@ export function drawMiningOperationOverlays(
     return
   }
 
+  const miningRingRadius = asteroidIconSize(camera.scale) / 2 + MINING_RING_GAP_PX
   for (const operation of input.operations) {
     const asteroidCoordinates = input.targetByOperationId.get(operation.id)
     if (!asteroidCoordinates) {
@@ -159,7 +164,7 @@ export function drawMiningOperationOverlays(
       context.strokeStyle = 'rgba(129, 231, 237, 0.85)'
       context.lineWidth = 2
       context.beginPath()
-      context.arc(asteroidScreenX, asteroidScreenY, 24, 0, Math.PI * 2)
+      context.arc(asteroidScreenX, asteroidScreenY, miningRingRadius, 0, Math.PI * 2)
       context.stroke()
       context.restore()
       continue
