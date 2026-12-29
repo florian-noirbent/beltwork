@@ -228,7 +228,7 @@ Once, before the first deployment:
    (section "Requirements").
 
 The workflow names the address of the server and its public host key, and refuses any other host
-key. When the server changes, change both in `deploy.yml`. When `entrypoint.sh` changes, install it
+key. When the server changes, change both in `deploy.yml` and in `watch.yml`. When `entrypoint.sh` changes, install it
 again; every other file comes from the tag of the release.
 
 ## Watching the server
@@ -247,7 +247,7 @@ When something is wrong, it emails the list to `CONTACT_EMAIL` through Resend an
 email comes again every hour until the problem is gone. The log of the run says no more than that,
 because everyone can read it.
 
-To set it up, after the first deployment:
+To set it up, after the first deployment and with the secret `RESEND` set:
 
 1. Create a bucket for the backups in an S3-compatible object store, in another place than the
    server, and a user who may write only there. Keep the bucket private.
@@ -470,10 +470,10 @@ the address the emails come from, `noreply@beltwork.nofl.uk`. To set it up:
 Without the secret, the workflow warns and passes no email setting. With it, it first sends an email
 to Resend's test address `delivered@resend.dev`, and stops before it changes anything when Resend
 refuses the key or the domain. Another mail server is a change of the `SMTP_*` and `MAIL_FROM` values
-and of that check in `.github/workflows/deploy.yml`.
+and of that check in `.github/workflows/deploy.yml`, and of `MAIL_FROM` and the last step of `watch.yml`.
 
-The same workflow holds the address that receives what visitors write (`CONTACT_EMAIL`) and the
-publisher's details (`LEGAL_*`). The owner chose to publish them. The address is only the city and the
+The same workflow holds the address that receives what visitors write (`CONTACT_EMAIL`), which
+`watch.yml` repeats for its own emails, and the publisher's details (`LEGAL_*`). The owner chose to publish them. The address is only the city and the
 country: keep the street out of the repository. A phone number, a VAT number and a mediator are
 optional: no page mentions one that is not set. To show one, add it there, also in the list that the
 last step passes on.

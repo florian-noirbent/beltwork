@@ -42,6 +42,7 @@ jobs:
           done
 
       - name: Back up and check the server
+        timeout-minutes: 10
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
@@ -72,11 +73,17 @@ jobs:
             { echo 'The maintenance on the server reported:'; cat "$directory/report"; } >> "$RUNNER_TEMP/problems"
           fi
 
+      # Also after a step that failed or took too long: it could not write its problem down.
       - name: Email the problems
+        if: ${{ !cancelled() }}
         env:
+          JOB_STATUS: ${{ job.status }}
           RESEND: ${{ secrets.RESEND }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          if [ "$JOB_STATUS" != 'success' ]; then
+            echo 'The watch itself failed or took too long: its log says at which step.' >> "$RUNNER_TEMP/problems"
+          fi
           if ! [ -s "$RUNNER_TEMP/problems" ]; then
             echo 'All is well.'
             exit 0
