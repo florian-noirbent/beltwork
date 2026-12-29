@@ -255,7 +255,6 @@ describe('parseEnv', () => {
       CONTACT_EMAIL: 'owner@example.com',
       LEGAL_NAME: 'Example Games',
       LEGAL_ADDRESS: '1 Example Street, Example Town',
-      LEGAL_PHONE: '+00 0 00 00 00 00',
       LEGAL_EMAIL: 'legal@example.com',
       LEGAL_REGISTRATION: '000 000 000',
       LEGAL_HOST: 'Example Hosting',
@@ -285,7 +284,7 @@ describe('parseEnv', () => {
       }
       const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } = open
       const unnamed = { ...validProduction, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET }
-      expect(refusal({ ...unnamed, SHOP_ENABLED: 'true' }).match(/^- /gm)).toHaveLength(9)
+      expect(refusal({ ...unnamed, SHOP_ENABLED: 'true' }).match(/^- /gm)).toHaveLength(8)
       expect(parseEnv({ ...unnamed, SHOP_ENABLED: 'false' }).SHOP_ENABLED).toBe(false)
     })
   })

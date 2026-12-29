@@ -5,7 +5,7 @@ type PublisherField = keyof SitePublisher
 
 type PublisherValueProps = { field: PublisherField }
 
-/** One detail of the publisher, from the settings of the server, so that none is in the code. */
+/** One detail of the publisher, from the settings of the server. */
 export function PublisherValue({ field }: PublisherValueProps) {
   const { site, hasFailed } = useSite()
   const value = site?.publisher[field] ?? null
@@ -29,14 +29,21 @@ export function PublisherValue({ field }: PublisherValueProps) {
   )
 }
 
+/** A row of these is left out until its value is known, and when none is set. */
+const OPTIONAL_FIELDS: ReadonlySet<PublisherField> = new Set(['phone', 'vat_number'])
+
 type PublisherDetailsProps = {
   rows: readonly { label: string; field: PublisherField }[]
 }
 
 export function PublisherDetails({ rows }: PublisherDetailsProps) {
+  const { site } = useSite()
+  const shownRows = rows.filter(
+    ({ field }) => !OPTIONAL_FIELDS.has(field) || (site?.publisher[field] ?? null) !== null,
+  )
   return (
     <dl>
-      {rows.map(({ label, field }) => (
+      {shownRows.map(({ label, field }) => (
         <div key={field}>
           <dt>{label}</dt>
           <dd>

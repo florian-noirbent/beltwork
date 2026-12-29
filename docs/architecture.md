@@ -821,7 +821,7 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
   a secret shorter than 32 characters, a missing `METRICS_TOKEN` or one shorter than 32
   characters, a missing `WEB_APP_URL`, and, with `SHOP_ENABLED`, a missing mail server or `LEGAL_*`
-  value other than `LEGAL_VAT_NUMBER`. Development and test keep the permissive defaults: the
+  value, except the phone, the VAT number and the mediator. Development and test keep the permissive defaults: the
   default secret is accepted, the metrics are open without a token and `WEB_APP_URL` is optional.
 - CORS (`corsOrigin`, `http/plugins.ts`): production allows only `WEB_APP_URL` (reduced to its
   origin), with credentials. Development and test reflect any origin, so the Vite dev server, a
@@ -2741,7 +2741,7 @@ typed value cannot add a recipient or a header. Only the API sends emails, outsi
 
 **Site.** `services/site.service.ts` answers `GET /v1/site` from the `LEGAL_*` settings and sends the
 contact and the withdrawal forms to `CONTACT_EMAIL`. Nothing is stored. The legal pages of the web
-app read the publisher from this route, so no name or address is in the repository.
+app read the publisher from this route. The deploy workflow holds the live values.
 
 **Password reset.** `services/password-reset.service.ts` stores the SHA-256 of a random 32-byte token
 for one hour (`password_reset_tokens`). The email is sent after the answer, so that the answer tells

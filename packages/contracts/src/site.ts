@@ -5,8 +5,8 @@ import type { RouteContract } from './route.js'
 const publisherFieldSchema = z.string().min(1).nullable()
 
 /**
- * Who runs the game and sells in its store. The values are settings of the server, so none is in
- * the code. `null` is one that is not set yet, which the legal pages show as missing.
+ * Who runs the game and sells in its store. The values are settings of the server.
+ * `null` is one that is not set yet, which the legal pages show as missing.
  */
 export const sitePublisherSchema = z.strictObject({
   name: publisherFieldSchema,
