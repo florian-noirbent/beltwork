@@ -3,6 +3,7 @@ import { PublisherDetails, PublisherValue } from '../../components/site/Publishe
 import { SitePage, SiteSection } from '../../components/site/SitePage'
 import { CONTACT_PATH, LEGAL_NOTICE_PATH, PRIVACY_PATH } from '../../features/site/sitePaths'
 import { useSite } from '../../features/site/useSite'
+import { isNativeApp } from '../../native/nativeApp'
 import { ConformityNotice } from './ConformityNotice'
 import { LEGAL_UPDATED_ON } from './legalDates'
 
@@ -27,7 +28,7 @@ export function SalesTermsPage() {
             A purchase is not refunded once it is delivered, unless it doesn't work or you didn't
             authorise it. The sections on refunds and withdrawal have the details.
           </li>
-          <li>VIP renews every month until you cancel. You can cancel in the store at any time.</li>
+          <li>VIP renews every month until you cancel. You can cancel at any time.</li>
         </ul>
       </SiteSection>
 
@@ -41,12 +42,37 @@ export function SalesTermsPage() {
             { label: 'Company number', field: 'registration' },
           ]}
         />
+        {isNativeApp() ? null : (
+          <p>
+            The payment is handled by Link, a company of the Stripe group, as the reseller. The
+            payment form says "Sold through Link", Link sends you the receipt, and the charge on
+            your statement starts with LINK.COM. <a href={LINK_TERMS_URL}>Link's terms</a> apply to
+            the payment.
+          </p>
+        )}
+      </SiteSection>
+
+      <SiteSection title="If you buy in our phone app" id="phone-apps">
         <p>
-          The payment is handled by Link, a company of the Stripe group, as the reseller. The
-          payment form says "Sold through Link", Link sends you the receipt, and the charge on your
-          statement starts with LINK.COM. <a href={LINK_TERMS_URL}>Link's terms</a> apply to the
-          payment.
+          In the app for iPhone or Android, Apple or Google takes the payment, and their terms apply
+          to it. For what you buy there, this section replaces what the rest of this page says about
+          price, payment, emails, cancelling, refunds and how to withdraw.
         </p>
+        <ul>
+          <li>
+            The app shows the price in your currency, and Apple or Google sends you the receipt.
+          </li>
+          <li>
+            VIP renews every month until you cancel it in the subscription settings of the App Store
+            or Google Play. Deleting the app does not cancel it. If you delete your account, VIP
+            bought in Google Play ends, but you must cancel VIP bought in the App Store yourself.
+          </li>
+          <li>
+            To withdraw or to get a refund, ask Apple or Google, who took the payment. They decide
+            by their own rules, and the rights that the law gives you stay the same.
+          </li>
+          <li>What you bought belongs to your player, in the apps and on the web.</li>
+        </ul>
       </SiteSection>
 
       <SiteSection title="What we sell">
@@ -61,8 +87,8 @@ export function SalesTermsPage() {
           ships faster while it runs. The store lists what it gives before you pay.
         </p>
         <p>
-          Both work only in Beltwork, in a current web browser with an internet connection, and need
-          a saved account.
+          Both work only in Beltwork, in a current web browser or our phone app with an internet
+          connection, and need a saved account.
         </p>
       </SiteSection>
 
@@ -91,7 +117,7 @@ export function SalesTermsPage() {
         </p>
         <p>
           If the price goes up, we tell you at least 30 days before, and you can cancel before it
-          applies. If you delete your account, VIP ends at once.
+          applies. If you delete your account, VIP bought on the web ends at once.
         </p>
       </SiteSection>
 
@@ -108,9 +134,16 @@ export function SalesTermsPage() {
         </ul>
         <p>
           <Link to={`${CONTACT_PATH}?topic=purchase`}>Write to us</Link> with the number of your
-          receipt. You can also ask Link, which has{' '}
-          <a href={LINK_REFUNDS_URL}>refund rules of its own</a>. Its terms give consumers in the EU
-          and the UK 14 days to cancel an order with Link, and nothing here takes that away.
+          receipt.
+          {isNativeApp() ? null : (
+            <>
+              {' '}
+              You can also ask Link, which has{' '}
+              <a href={LINK_REFUNDS_URL}>refund rules of its own</a>. Its terms give consumers in
+              the EU and the UK 14 days to cancel an order with Link, and nothing here takes that
+              away.
+            </>
+          )}
         </p>
       </SiteSection>
 

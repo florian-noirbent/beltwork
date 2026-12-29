@@ -1,10 +1,21 @@
-import type { DailyGift, ShopDeal, ShopResponse, ShopVip } from '@beltwork/contracts'
+import type {
+  AppStore,
+  DailyGift,
+  ShopDeal,
+  ShopResponse,
+  ShopStore,
+  ShopVip,
+} from '@beltwork/contracts'
 
 /** What the player buys, as it was offered: a bought deal leaves the store. */
 export type ShopProduct = { kind: 'deal'; deal: ShopDeal } | { kind: 'vip'; vip: ShopVip }
 
 export function productName(product: ShopProduct): string {
   return product.kind === 'vip' ? product.vip.name : product.deal.name
+}
+
+export function storeProductId(product: ShopProduct): string {
+  return product.kind === 'vip' ? product.vip.store_product_id : product.deal.store_product_id
 }
 
 export function isSameProduct(a: ShopProduct, b: ShopProduct): boolean {
@@ -39,6 +50,21 @@ export function dealImagePath(deal: ShopDeal): string {
 export const DAILY_GIFT_IMAGE_PATH = `${STORE_IMAGE_ROOT}/daily_gift.webp`
 
 export const VIP_IMAGE_PATH = `${STORE_IMAGE_ROOT}/vip.webp`
+
+export function isAppStore(store: ShopStore | null): store is AppStore {
+  return store === 'apple' || store === 'google'
+}
+
+export const APP_STORE_NAMES: Record<AppStore, string> = {
+  apple: 'the App Store',
+  google: 'Google Play',
+}
+
+/** Where a buyer sees and cancels their subscriptions. A phone opens them in the app of its store. */
+export const STORE_SUBSCRIPTIONS_URLS: Record<AppStore, string> = {
+  apple: 'https://apps.apple.com/account/subscriptions',
+  google: 'https://play.google.com/store/account/subscriptions',
+}
 
 /** `$3.00` */
 export function formatPrice(cents: number, currency: string): string {

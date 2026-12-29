@@ -170,13 +170,20 @@ export function HelpPage() {
         <h3>How do I cancel VIP?</h3>
         <p>
           Open the store in the game and press "Cancel renewal". You keep VIP until the end of the
-          month you paid for.
+          month you paid for. If you bought it in our phone app, cancel it in the subscription
+          settings of the App Store or Google Play.
+        </p>
+        <h3>I bought something in the phone app. Do I have it on the web?</h3>
+        <p>
+          Yes, it belongs to your player. If it is missing, open the store in the app with the same
+          player and press "Restore purchases".
         </p>
         <h3>Can I get a refund?</h3>
         <p>
           Not once your purchase is delivered, unless something went wrong with it: then{' '}
           <Link to={`${CONTACT_PATH}?topic=purchase`}>write to us</Link>. Buyers of VIP in the EU
-          and the UK can also withdraw within 14 days by writing to us. The{' '}
+          and the UK can also withdraw within 14 days by writing to us. For a purchase in our phone
+          app, ask Apple or Google. The{' '}
           <Link to={`${SALES_TERMS_PATH}#refunds`}>terms of sale</Link> have the details.
         </p>
       </SiteSection>

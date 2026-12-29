@@ -1,9 +1,11 @@
-import { type SubmitEvent, useState } from 'react'
+import { type SubmitEvent, useContext, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiErrorCodeOf } from '../../api/errors'
 import { requestErrorMessage } from '../../api/requestErrorMessage'
 import { useAuthSession } from '../../features/auth/useAuthSession'
 import { isNativeApp } from '../../native/nativeApp'
+import { ShopContext } from '../../features/shop/shopContext'
+import { STORE_SUBSCRIPTIONS_URLS } from '../../features/shop/shopModels'
 import { Popup } from '../popup/Popup'
 import {
   stationFieldClassName,
@@ -59,6 +61,28 @@ async function askAppleCode(): Promise<string | 'refused' | undefined> {
   } catch {
     return 'refused'
   }
+}
+
+/** Apple lets nobody but the buyer end a subscription (ADR-0019). */
+function AppleSubscriptionWarning() {
+  const vip = useContext(ShopContext)?.shop?.vip
+  if (vip?.store !== 'apple' || (vip.status !== 'active' && vip.status !== 'payment_failed')) {
+    return null
+  }
+  return (
+    <p className="m-0 text-sm text-amber-200">
+      You bought {vip.name} in the App Store, which goes on charging you.{' '}
+      <a
+        href={STORE_SUBSCRIPTIONS_URLS.apple}
+        target="_blank"
+        rel="noreferrer"
+        className="underline underline-offset-2"
+      >
+        Cancel it there
+      </a>{' '}
+      first.
+    </p>
+  )
 }
 
 function DeleteAccountPopup({ onClose }: { onClose: () => void }) {
@@ -127,6 +151,7 @@ function DeleteAccountPopup({ onClose }: { onClose: () => void }) {
         <p className="m-0 text-sm text-slate-200">
           {profile.displayName} and everything on the station will be gone. This cannot be undone.
         </p>
+        <AppleSubscriptionWarning />
         {profile.hasPassword ? (
           <div className="grid gap-1.5">
             <label htmlFor="delete-password" className={stationLabelClassName}>

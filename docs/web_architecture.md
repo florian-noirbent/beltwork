@@ -869,6 +869,10 @@ The store (`docs/route.md`), which the store page, the popups of the shell and t
   the purchase shows, for two minutes at most. After that the journal entry of the purchase tells.
 - `stripe.ts`: opens a checkout and loads Stripe.js, only when the player presses Buy or Subscribe.
   Without `VITE_STRIPE_PUBLISHABLE_KEY` the payment popup says that the form could not be opened.
+- `appPurchases.ts`: the purchases of a phone app (ADR-0019), over `native/appStore.ts`, which alone
+  talks to the store plugin. It orders, opens the payment sheet, submits what was paid and finishes
+  it. `followAppPurchases` submits what is left over when the game starts.
+- `useStorePrices.ts` and `useProductPrice.ts`: the price of a product, in an app that of its store.
 - `shopModels.ts`: the products, their prices and dates as text, and whether a purchase has arrived.
 
 ## 7.14 Site Feature (`features/site`)
@@ -1327,6 +1331,8 @@ one popup shows at a time, the "While you were away" dialog included.
 - `DailyGiftPopup` introduces the daily gift when the first refinery unlocks it, and opens the first one
   in place. The browser remembers per player that it was closed.
 - `DealPopup` shows each new deal once, when the page is visible, and marks it shown.
+- In a phone app, `PaymentPopup` waits behind the payment sheet of the store and tells how it ended.
+  The store page has `RestorePurchases` there, and VIP of a phone store links to its settings.
 - `PaymentPopup` holds Stripe's embedded payment form (`StripeCheckout`), so the player never leaves
   the game, then the thank-you message until the purchase has arrived. Above the form,
   `DeliveryConsent` asks for the delivery right away with a box to tick (ADR-0016, section 8). Until

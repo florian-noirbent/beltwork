@@ -3,10 +3,12 @@ import { type ReactNode, useEffect, useId } from 'react'
 import { EmptyState, ErrorState, LoadingState } from '../components/feedback/StateMessages'
 import { DailyGiftOffer } from '../components/shop/DailyGiftOffer'
 import { DealOffer } from '../components/shop/DealOffer'
+import { RestorePurchases } from '../components/shop/RestorePurchases'
 import { VipOffer } from '../components/shop/VipOffer'
 import { stationCardClassName, stationTitleClassName } from '../components/styles'
 import { isStoreShown } from '../features/shop/shopModels'
 import { useShop } from '../features/shop/useShop'
+import { isNativeApp } from '../native/nativeApp'
 
 function ProductCard({ name, children }: { name: string; children: ReactNode }) {
   const titleId = useId()
@@ -62,6 +64,7 @@ export function StorePage() {
           )}
         </div>
       )}
+      {isNativeApp() && shop?.enabled ? <RestorePurchases /> : null}
     </div>
   )
 }

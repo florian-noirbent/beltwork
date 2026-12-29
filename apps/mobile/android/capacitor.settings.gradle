@@ -20,3 +20,6 @@ project(':capawesome-capacitor-apple-sign-in').projectDir = new File('../../../n
 
 include ':capawesome-capacitor-google-sign-in'
 project(':capawesome-capacitor-google-sign-in').projectDir = new File('../../../node_modules/@capawesome/capacitor-google-sign-in/android')
+
+include ':capgo-native-purchases'
+project(':capgo-native-purchases').projectDir = new File('../../../node_modules/@capgo/native-purchases/android')
