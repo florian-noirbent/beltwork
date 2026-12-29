@@ -340,6 +340,7 @@ describe('auth routes', () => {
       const guestCookie = await startGuest(app)
 
       const saved = await saveSettings(app, guestCookie, credentials)
+      expect(saved.json<AuthenticatedSessionResponse>().profile.has_password).toBe(true)
       const upgradedCookie = getSessionCookiePair(saved.headers['set-cookie'])
 
       expect(upgradedCookie).not.toBe(guestCookie)
@@ -419,7 +420,11 @@ describe('auth routes', () => {
 
       const { profile } = response.json<AuthenticatedSessionResponse>()
       expect(profile.display_name).toMatch(/^\w+ \w+ \d{4}$/)
-      expect(profile).toMatchObject({ auth_type: 'google', email: credentials.email })
+      expect(profile).toMatchObject({
+        auth_type: 'google',
+        email: credentials.email,
+        has_password: false,
+      })
     })
 
     it('takes an account over for the Google owner of its email', async () => {

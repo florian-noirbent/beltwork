@@ -240,7 +240,10 @@ describe.runIf(runDbTests)('password reset', () => {
     expect((await player.reset(await player.requestToken())).statusCode).toBe(200)
 
     expect(await player.canSignIn(NEW_PASSWORD)).toBe(true)
-    expect((await google()).json<AuthenticatedSessionResponse>().profile).toEqual(profile)
+    expect((await google()).json<AuthenticatedSessionResponse>().profile).toEqual({
+      ...profile,
+      has_password: true,
+    })
     const [row] = await db.select().from(players).where(eq(players.id, profile.id))
     expect(row.authType).toBe('google')
   })

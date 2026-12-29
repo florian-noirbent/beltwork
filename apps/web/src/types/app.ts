@@ -366,6 +366,7 @@ export type Profile = {
   email: string
   googleLinked: boolean
   googleLinkedEmail: string
+  hasPassword: boolean
   /** Commander portrait, from 1 to `COMMANDER_PORTRAIT_COUNT`. */
   portrait: number
 }

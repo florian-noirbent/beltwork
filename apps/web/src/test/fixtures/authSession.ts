@@ -14,6 +14,7 @@ export function buildAuthSession(profile: Partial<Profile> = {}): AuthSessionCon
       email: '',
       googleLinked: false,
       googleLinkedEmail: '',
+      hasPassword: false,
       portrait: 3,
       ...profile,
     },

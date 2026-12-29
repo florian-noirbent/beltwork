@@ -46,7 +46,7 @@ describe('AccountPage', () => {
   })
 
   it('asks for the current password before a new one, and explains a refusal', async () => {
-    const session = buildAuthSession({ authType: 'google' })
+    const session = buildAuthSession({ hasPassword: true })
     renderPage({
       ...session,
       settingsForm: { ...session.settingsForm, password: 'a new password' },
@@ -57,12 +57,11 @@ describe('AccountPage', () => {
         )
       },
     })
-    expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Enter your current password')
     expect(screen.getByLabelText('Current password')).toBeRequired()
+
+    fireEvent.submit(screen.getByRole('button', { name: 'Save settings' }).closest('form')!)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your current password is not right')
   })
 
   it('disconnects from the account page', async () => {

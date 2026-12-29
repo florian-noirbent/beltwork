@@ -30,6 +30,7 @@ export const authProfileSchema = z.strictObject({
   display_name: z.string(),
   auth_type: authTypeSchema,
   email: z.string(),
+  has_password: z.boolean(),
   google_linked: z.boolean(),
   google_linked_email: z.string(),
   portrait: commanderPortraitSchema,

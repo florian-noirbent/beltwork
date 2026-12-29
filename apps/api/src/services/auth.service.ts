@@ -1,5 +1,5 @@
 import type { AuthProfile } from '@beltwork/contracts'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNotNull } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { lockPlayerRowByEmail } from '../db/row-locks.js'
 import { playerIdentities, players } from '../db/schema.js'
@@ -129,6 +129,7 @@ export async function loadAuthProfile(
       display_name: players.displayName,
       auth_type: players.authType,
       email: players.email,
+      has_password: isNotNull(players.passwordHash).mapWith(Boolean),
       portrait: players.portrait,
     })
     .from(players)

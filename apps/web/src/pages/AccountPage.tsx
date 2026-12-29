@@ -27,12 +27,10 @@ const PORTRAITS = Array.from({ length: COMMANDER_PORTRAIT_COUNT }, (_, index) =>
 
 type SettingsMessage = { isError: boolean; text: string }
 
-function settingsErrorText(error: unknown, hasSentCurrentPassword: boolean): string {
+function settingsErrorText(error: unknown): string {
   switch (apiErrorCodeOf(error)) {
     case 'invalid_credentials':
-      return hasSentCurrentPassword
-        ? 'Your current password is not right.'
-        : 'Enter your current password to go on.'
+      return 'Your current password is not right.'
     case 'email_already_used':
       return 'Another account uses this email.'
     default:
@@ -54,25 +52,17 @@ export function AccountPage() {
     setSettingsPortrait,
     settingsForm,
   } = useAuthSession()
-  const [asksCurrentPassword, setAsksCurrentPassword] = useState(false)
   const [settingsMessage, setSettingsMessage] = useState<SettingsMessage | null>(null)
   const [googleMessage, setGoogleMessage] = useState<string | null>(null)
 
-  const changesCredentials = settingsForm.password !== ''
-  const showsCurrentPassword =
-    changesCredentials && (asksCurrentPassword || profile.authType === 'local')
+  const showsCurrentPassword = profile.hasPassword && settingsForm.password !== ''
 
   const handleSave = async (event: SubmitEvent<HTMLFormElement>) => {
     try {
       await saveSettings(event)
       setSettingsMessage({ isError: false, text: 'Your settings are saved.' })
     } catch (error) {
-      const code = apiErrorCodeOf(error)
-      setSettingsMessage({ isError: true, text: settingsErrorText(error, showsCurrentPassword) })
-      // A Google player can have a password too, which the profile does not tell.
-      if (code === 'invalid_credentials') {
-        setAsksCurrentPassword(true)
-      }
+      setSettingsMessage({ isError: true, text: settingsErrorText(error) })
     }
   }
 

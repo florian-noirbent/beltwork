@@ -22,6 +22,7 @@ function getDefaultGuestProfile(): Profile {
     email: '',
     googleLinked: false,
     googleLinkedEmail: '',
+    hasPassword: false,
     portrait: 1,
   }
 }
@@ -34,6 +35,7 @@ function toProfile(authProfile: AuthProfile): Profile {
     email: authProfile.email,
     googleLinked: authProfile.google_linked,
     googleLinkedEmail: authProfile.google_linked_email,
+    hasPassword: authProfile.has_password,
     portrait: authProfile.portrait,
   }
 }
