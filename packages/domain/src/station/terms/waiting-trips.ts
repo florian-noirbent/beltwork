@@ -21,9 +21,21 @@ function earliestHomeAt(operation: MiningOperation): number | null {
     : miningOperationHomeAt(operation)
 }
 
+/** Whether a rig of the station stays on the asteroid, or on its way there, until after `at`. */
+function isHeldAfter(state: StationState, asteroidId: string, at: number): boolean {
+  return state.miningOperations.some(
+    (operation) =>
+      operation.asteroidId === asteroidId &&
+      isMiningOperationActive(operation) &&
+      operation.phase !== 'returning' &&
+      (operation.phaseFinishAt === null || operation.phaseFinishAt > at),
+  )
+}
+
 /**
  * The asteroids of the waiting trips when one of them may start by `at`, which the settle must lock
  * before it simulates up to there. A rig is free when one comes home or when the docks get a slot.
+ * With a free rig, a trip waits only for the station's own rig to leave its asteroid.
  */
 export function waitingTripAsteroidIds(
   state: StationState,
@@ -34,7 +46,8 @@ export function waitingTripAsteroidIds(
     return []
   }
   const mayStart =
-    hasFreeRig(state, rules) ||
+    (hasFreeRig(state, rules) &&
+      state.waitingTrips.some(({ asteroidId }) => !isHeldAfter(state, asteroidId, at))) ||
     state.buildings.some(({ upgrade }) => upgrade !== null && upgrade.finishAt <= at) ||
     state.miningOperations.some((operation) => {
       const homeAt = earliestHomeAt(operation)
