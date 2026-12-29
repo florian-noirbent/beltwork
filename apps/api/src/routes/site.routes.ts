@@ -2,7 +2,7 @@ import { apiRoutes } from '@beltwork/contracts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { registerContractRoute } from '../http/contract-route.js'
 import { resolveAuth } from '../services/auth.service.js'
-import { readSite, requestWithdrawal, sendContactMessage } from '../services/site.service.js'
+import { readSite, sendContactMessage } from '../services/site.service.js'
 import type { AppServices } from '../types/api.js'
 
 const routes = apiRoutes.site
@@ -16,11 +16,6 @@ export function registerSiteRoutes(app: FastifyInstance, services: AppServices):
 
   registerContractRoute(app, routes.sendContactMessage, async (request, _reply, { body }) => {
     await sendContactMessage(services, body, await playerIdOf(request))
-    return { ok: true }
-  })
-
-  registerContractRoute(app, routes.requestWithdrawal, async (request, _reply, { body }) => {
-    await requestWithdrawal(services, body, await playerIdOf(request))
     return { ok: true }
   })
 }

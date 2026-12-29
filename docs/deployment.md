@@ -308,7 +308,7 @@ missing, and the API refuses a secret or token shorter than 32 characters.
 | `SMTP_USER`                 | no                           | User of the mail server. Needs `SMTP_PASSWORD`.                                                                                                                                                                                                                                                                                                                                                                         |
 | `SMTP_PASSWORD`             | no                           | Password of that user.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `MAIL_FROM`                 | for emails and the store     | The address the emails come from. The mail server must be allowed to send for its domain.                                                                                                                                                                                                                                                                                                                               |
-| `CONTACT_EMAIL`             | for emails and the store     | Receives the messages of the contact and withdrawal forms. No route shows it.                                                                                                                                                                                                                                                                                                                                           |
+| `CONTACT_EMAIL`             | for emails and the store     | Receives the messages of the contact form. No route shows it.                                                                                                                                                                                                                                                                                                                                                           |
 | `LEGAL_NAME`                | for the store                | Name of the publisher. This value and the next ones are public.                                                                                                                                                                                                                                                                                                                                                         |
 | `LEGAL_ADDRESS`             | for the store                | Address of the publisher, as it is to be shown.                                                                                                                                                                                                                                                                                                                                                                         |
 | `LEGAL_PHONE`               | no                           | Phone number of the publisher, if it is to be shown.                                                                                                                                                                                                                                                                                                                                                                    |
@@ -389,15 +389,15 @@ and refunds are still applied, and players can still cancel.
 A restricted key needs write access to Checkout Sessions and Subscriptions, and read access to
 Prices, Invoices, Invoice Payments, Payment Intents and Charges.
 
-**Refunds.** The rules are in the terms of sale and ADR-0016, section 8. A withdrawal from VIP within
-14 days is one step in Stripe's Dashboard: **Cancel subscription**, immediately, with a prorated refund.
+**Refunds.** The rules are in the terms of sale and ADR-0016, section 8. Buyers write to
+`CONTACT_EMAIL`, and you refund by hand. A withdrawal from VIP within 14 days is one step in Stripe's Dashboard: **Cancel subscription**, immediately, with a prorated refund.
 VIP then ends in the game too. A partial refund alone changes nothing: Stripe goes on charging and the
 player keeps VIP. A full refund of the last month ends the subscription by itself.
 
 ## Email and legal details
 
-The mail server sends the contact form, the withdrawal form, the password reset and the confirmation
-of a purchase. Without it the game runs, and the first three answer
+The mail server sends the contact form, the password reset and the confirmation
+of a purchase. Without it the game runs, and the first two answer
 `503 email_unavailable`. The publisher's details are on the legal pages, which everyone can read.
 
 [Resend](https://resend.com) sends the emails. The deploy workflow holds its host, port and user and

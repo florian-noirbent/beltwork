@@ -7,7 +7,14 @@ import { sendEmail, webAppUrl } from './email.service.js'
 
 type PaidPurchase = Pick<
   typeof purchases.$inferSelect,
-  'playerId' | 'productId' | 'productName' | 'credits' | 'resources' | 'amountCents' | 'currency'
+  | 'playerId'
+  | 'productId'
+  | 'productName'
+  | 'credits'
+  | 'resources'
+  | 'amountCents'
+  | 'currency'
+  | 'deliveryRequestedAt'
 > & { readonly paidAt: Date }
 
 /**
@@ -55,6 +62,9 @@ async function readBuyerEmail(
 function confirmationText(services: AppServices, purchase: PaidPurchase): string {
   const { env, catalog } = services
   const url = webAppUrl(services)
+  const askedForDelivery = purchase.deliveryRequestedAt !== null
+  const withdrawal =
+    'In the EU and the UK, you can withdraw within 14 days from now: reply to this email.'
   const isVip = purchase.productId === catalog.config.shop.vip.id
   const price = new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -82,14 +92,15 @@ function confirmationText(services: AppServices, purchase: PaidPurchase): string
     '',
     ...(isVip
       ? [
-          'Before you paid, you asked us to start VIP right away.',
+          ...(askedForDelivery ? ['Before you paid, you asked us to start VIP right away.'] : []),
           'It renews every month until you cancel it in the store of the game.',
-          'Where the law lets you withdraw, as in the EU and the UK, you have 14 days from now. You then pay only for the days you had VIP:',
-          `${url}/withdraw`,
+          `${withdrawal} You then pay only for the days you had VIP.`,
         ]
-      : [
-          'Before you paid, you asked us to deliver it right away and agreed that you then lose your right to withdraw within 14 days. It is now in your station.',
-        ]),
+      : askedForDelivery
+        ? [
+            'Before you paid, you asked us to deliver it right away and agreed that you then lose your right to withdraw within 14 days. It is now in your station.',
+          ]
+        : ['It is now in your station.', withdrawal]),
     '',
     'The terms of sale, with your rights if something is wrong:',
     `${url}/legal/sales`,

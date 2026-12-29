@@ -1,12 +1,7 @@
 import { Link } from 'react-router-dom'
 import { PublisherDetails, PublisherValue } from '../../components/site/PublisherDetails'
 import { SitePage, SiteSection } from '../../components/site/SitePage'
-import {
-  CONTACT_PATH,
-  LEGAL_NOTICE_PATH,
-  PRIVACY_PATH,
-  WITHDRAWAL_PATH,
-} from '../../features/site/sitePaths'
+import { CONTACT_PATH, LEGAL_NOTICE_PATH, PRIVACY_PATH } from '../../features/site/sitePaths'
 import { useSite } from '../../features/site/useSite'
 import { ConformityNotice } from './ConformityNotice'
 import { LEGAL_UPDATED_ON } from './legalDates'
@@ -29,8 +24,8 @@ export function SalesTermsPage() {
         <ul>
           <li>The game is free. The store is optional.</li>
           <li>
-            A purchase is not refunded once it is delivered, unless it doesn't work, you didn't
-            authorise it, or the law says so.
+            A purchase is not refunded once it is delivered, unless it doesn't work or you didn't
+            authorise it. The sections on refunds and withdrawal have the details.
           </li>
           <li>VIP renews every month until you cancel. You can cancel in the store at any time.</li>
         </ul>
@@ -109,7 +104,7 @@ export function SalesTermsPage() {
           <li>your purchase didn't arrive, and we can't deliver it;</li>
           <li>it doesn't work as described, as the guarantee below explains;</li>
           <li>you were charged twice, or someone paid without your permission;</li>
-          <li>the law gives you the right, as the next section explains.</li>
+          <li>you withdraw in time, as the next section explains.</li>
         </ul>
         <p>
           <Link to={`${CONTACT_PATH}?topic=purchase`}>Write to us</Link> with the number of your
@@ -137,10 +132,10 @@ export function SalesTermsPage() {
           </li>
         </ul>
         <p>
-          Use the page <Link to={WITHDRAWAL_PATH}>Withdraw from a purchase</Link>, or tell us in any
-          other clear way, for example through the <Link to={CONTACT_PATH}>contact page</Link> or
-          with the form below. We confirm by email that we got your message, and refund you within
-          14 days of it, to the payment method you used and at no cost to you.
+          Tell us in any clear way, for example through the{' '}
+          <Link to={`${CONTACT_PATH}?topic=purchase`}>contact page</Link> or by email with the form
+          below. We confirm by email that we got your message, and refund you within 14 days of it,
+          to the payment method you used and at no cost to you.
         </p>
         <h3>Model withdrawal form</h3>
         <p>You can copy this text. You don't have to use it.</p>

@@ -4,31 +4,26 @@ import { formatCredits } from '../../features/wallet/creditsFormat'
 import { formatUnits } from '../../pages/market/marketFormat'
 import { CatalogIcon } from '../catalog/CatalogIcon'
 import { UiIcon } from '../icons/UiIcon'
-
-const lineClassName =
-  'flex items-center gap-2 rounded-lg border border-slate-300/10 bg-slate-950/40 px-2.5 py-1.5'
+import { perkClassName, perkListClassName } from './perkStyles'
 
 export function DealContents({ deal }: { deal: ShopDeal }) {
   const { resources } = useCatalog()
 
   return (
-    <ul
-      aria-label={`Contents of ${deal.name}`}
-      className="m-0 grid list-none grid-cols-2 gap-2 p-0 text-sm text-slate-100"
-    >
+    <ul aria-label={`Contents of ${deal.name}`} className={perkListClassName}>
       {deal.credits > 0 ? (
-        <li className={`${lineClassName} col-span-2 text-amber-100`}>
-          <UiIcon name="credits" className="size-6 text-amber-300" />
+        <li className={`${perkClassName} text-amber-100`}>
+          <UiIcon name="credits" className="size-5 shrink-0 text-amber-300" />
           {formatCredits(deal.credits)}
         </li>
       ) : null}
       {deal.resources.map((line) => (
-        <li key={line.resource_key} className={lineClassName}>
+        <li key={line.resource_key} className={perkClassName}>
           <CatalogIcon
             src={resources.iconPath(line.resource_key)}
             family="resource"
             alt=""
-            className="size-6 shrink-0 object-contain"
+            className="size-5 shrink-0 object-contain"
           />
           <span className="min-w-0">
             {formatUnits(line.amount)} {resources.name(line.resource_key)}

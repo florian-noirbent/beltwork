@@ -21,7 +21,7 @@ type Product = {
 export async function syncStripeProducts(stripe: Stripe, catalog: GameCatalog): Promise<string[]> {
   const { vip, deals } = catalog.config.shop
   const products: Product[] = [
-    { ...vip, billing: 'monthly' },
+    { ...vip, description: vip.perks.join(', '), billing: 'monthly' },
     ...deals.map((deal) => ({ ...deal, billing: 'once' as const })),
   ]
   const report: string[] = []

@@ -33,7 +33,6 @@ const productShape = {
   /** Also the lookup key of the product's price in Stripe. */
   id: idSchema,
   name: textSchema,
-  description: textSchema,
   /** Taxes included. */
   price_cents: z.number().int().min(MIN_PRICE_CENTS),
   /** The ISO 4217 code in lower case, for a currency with cents. */
@@ -45,6 +44,8 @@ const speedMultiplierSchema = z.number().min(1)
 /** The monthly subscription. */
 const vipSchema = z.strictObject({
   ...productShape,
+  /** What the store lists. Keep it in step with the numbers below. */
+  perks: z.array(textSchema).min(1),
   /** Divides the time of a construction or an upgrade that starts during VIP. */
   build_speed_multiplier: speedMultiplierSchema,
   /** For the flights of rigs and freighters that leave during VIP. */
@@ -60,6 +61,7 @@ const vipSchema = z.strictObject({
 /** A deal that a player can buy once, for real money (ADR-0016). */
 const shopDealSchema = z.strictObject({
   ...productShape,
+  description: textSchema,
   /** The objective of `objectives.json` that makes the deal available. */
   unlock_objective_id: idSchema,
   /** From the moment the player first sees the deal. It never comes back. */

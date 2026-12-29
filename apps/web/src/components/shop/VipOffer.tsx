@@ -3,9 +3,11 @@ import { useState } from 'react'
 import { formatPrice, VIP_IMAGE_PATH } from '../../features/shop/shopModels'
 import { useShop } from '../../features/shop/useShop'
 import { ErrorState } from '../feedback/StateMessages'
+import { UiIcon } from '../icons/UiIcon'
 import { Popup } from '../popup/Popup'
 import { stationButtonClassName, stationSecondaryButtonClassName } from '../styles'
 import { BuyButton } from './BuyButton'
+import { perkClassName, perkListClassName } from './perkStyles'
 import { SaleConditions } from './SaleConditions'
 import { StoreImage } from './StoreImage'
 
@@ -48,10 +50,17 @@ export function VipOffer({ vip }: { vip: ShopVip }) {
   const price = formatPrice(vip.price_cents, vip.currency)
 
   return (
-    <>
+    <div className="flex grow flex-col gap-3">
       <StoreImage src={VIP_IMAGE_PATH} />
-      <p className="m-0 text-sm text-slate-300">{vip.description}</p>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <ul aria-label={`What ${vip.name} gives`} className={perkListClassName}>
+        {vip.perks.map((perk) => (
+          <li key={perk} className={perkClassName}>
+            <UiIcon name="check" className="size-5 shrink-0 text-emerald-300" />
+            {perk}
+          </li>
+        ))}
+      </ul>
+      <div className="mt-auto grid gap-2">
         <div>
           <p className="m-0 font-display text-xl text-slate-50">
             {price} <span className="text-sm text-slate-300">per month</span>
@@ -59,29 +68,25 @@ export function VipOffer({ vip }: { vip: ShopVip }) {
           <p className="m-0 text-xs text-slate-300">
             {canSubscribe ? 'Billed monthly until you cancel, taxes included' : 'Taxes included'}
           </p>
-          {canSubscribe ? (
-            <SaleConditions refunds="A started month is not refunded, unless the law says so." />
-          ) : null}
           <VipStatus vip={vip} />
         </div>
-        <div className="flex flex-wrap gap-2">
-          {canCancel ? (
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => setIsConfirming(true)}
-              className={stationSecondaryButtonClassName}
-            >
-              Cancel renewal
-            </button>
-          ) : null}
-          {canSubscribe ? <BuyButton product={{ kind: 'vip', vip }}>Subscribe</BuyButton> : null}
-        </div>
+        {canSubscribe ? <BuyButton product={{ kind: 'vip', vip }}>Subscribe</BuyButton> : null}
+        {canCancel ? (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setIsConfirming(true)}
+            className={stationSecondaryButtonClassName}
+          >
+            Cancel renewal
+          </button>
+        ) : null}
+        {canSubscribe ? <SaleConditions refunds="A started month is not refunded." /> : null}
       </div>
       {isConfirming ? (
         <CancelRenewalPopup vip={vip} onClose={() => setIsConfirming(false)} />
       ) : null}
-    </>
+    </div>
   )
 }
 

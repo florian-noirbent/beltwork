@@ -23,6 +23,8 @@ export type CheckoutRequest = {
     Purchase,
     'productId' | 'productName' | 'credits' | 'resources' | 'amountCents' | 'currency'
   >
+  /** The buyer has just asked for the delivery right away, which the purchase records. */
+  readonly immediateDelivery: boolean
   /** Runs under the station lock, and throws when the player may not buy the product now. */
   readonly assertSellable: (tx: Tx) => Promise<void>
 }
@@ -114,29 +116,36 @@ async function openPurchase(
   services: AppServices,
   request: CheckoutRequest,
 ): Promise<{ purchase: Purchase; isNew: boolean }> {
-  const { playerId, product, assertSellable } = request
+  const { playerId, product, immediateDelivery, assertSellable } = request
   return services.stationTransactions.run(async (tx) => {
     const stationId = await services.stationRepository.findStationIdOfPlayer(tx, playerId)
     if (stationId === null || !(await services.stationTransactions.lockStation(tx, stationId))) {
       throw new ApiError('deal_not_available')
     }
     await assertSellable(tx)
+    const now = services.clock.now()
     const [open] = await tx
       .select()
       .from(purchases)
       .where(isOpenPurchase(playerId, product.productId))
     if (open !== undefined) {
+      if (immediateDelivery) {
+        await tx
+          .update(purchases)
+          .set({ deliveryRequestedAt: now })
+          .where(eq(purchases.id, open.id))
+      }
       return { purchase: open, isNew: false }
     }
 
-    const createdAt = services.clock.now()
     const [created] = await tx
       .insert(purchases)
       .values({
         ...product,
         playerId,
-        createdAt,
-        expiresAt: new Date(createdAt.getTime() + CHECKOUT_DURATION_MS),
+        deliveryRequestedAt: immediateDelivery ? now : null,
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + CHECKOUT_DURATION_MS),
       })
       .returning()
     if (created === undefined) {

@@ -22,7 +22,7 @@ export const buildShopDeal: (overrides?: Partial<ShopDeal>) => ShopDeal = fixtur
 /** That the player can subscribe to. */
 export const buildShopVip: (overrides?: Partial<ShopVip>) => ShopVip = fixtureBuilder(vipSchema, {
   name: 'VIP',
-  description: 'Queue buildings and fly faster.',
+  perks: ['Queue buildings', 'Fly faster'],
   price_cents: 500,
   currency: 'usd',
   status: 'none',

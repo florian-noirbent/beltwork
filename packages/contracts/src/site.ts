@@ -47,36 +47,16 @@ export type ContactTopic = (typeof CONTACT_TOPICS)[number]
 
 export const CONTACT_MESSAGE_MAX_LENGTH = 4000
 
-const senderNameSchema = z.string().trim().min(1).max(100)
-
-const senderEmailSchema = z.string().trim().max(254).pipe(z.email())
-
 export const contactRequestSchema = z.object({
   topic: z.enum(CONTACT_TOPICS),
-  name: senderNameSchema.optional(),
-  email: senderEmailSchema,
+  name: z.string().trim().min(1).max(100).optional(),
+  email: z.string().trim().max(254).pipe(z.email()),
   message: z.string().trim().min(1).max(CONTACT_MESSAGE_MAX_LENGTH),
   /** A field that people do not see. A message that fills it in is dropped without an error. */
   website: z.string().max(500).optional(),
 })
 
 export type ContactRequest = z.input<typeof contactRequestSchema>
-
-export const WITHDRAWAL_PRODUCTS = ['starter_pack', 'vip'] as const
-
-export type WithdrawalProduct = (typeof WITHDRAWAL_PRODUCTS)[number]
-
-export const withdrawalRequestSchema = z.object({
-  name: senderNameSchema,
-  /** Of the purchase. The acknowledgement goes to it. */
-  email: senderEmailSchema,
-  product: z.enum(WITHDRAWAL_PRODUCTS),
-  /** Such as the order number of the receipt or the commander's name. */
-  details: z.string().trim().max(1000).optional(),
-  website: z.string().max(500).optional(),
-})
-
-export type WithdrawalRequest = z.input<typeof withdrawalRequestSchema>
 
 const okResponseSchema = z.strictObject({ ok: z.literal(true) })
 
@@ -97,19 +77,6 @@ export const siteRoutes = {
     summary: 'Email a message of a visitor to the publisher.',
     rateLimit: 'email',
     body: contactRequestSchema,
-    responses: {
-      200: okResponseSchema,
-      400: invalidPayloadErrorSchema,
-      429: rateLimitedErrorSchema,
-      503: emailUnavailableErrorSchema,
-    },
-  },
-  requestWithdrawal: {
-    method: 'POST',
-    path: '/v1/site/withdrawal',
-    summary: 'Withdraw from a purchase: email the publisher, and an acknowledgement to the buyer.',
-    rateLimit: 'email',
-    body: withdrawalRequestSchema,
     responses: {
       200: okResponseSchema,
       400: invalidPayloadErrorSchema,
