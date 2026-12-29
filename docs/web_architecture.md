@@ -1116,7 +1116,7 @@ Core responsibilities:
   empty slot's panel, with the cancelled type buildable again
 - Slot hover/select hit detection
 - Keyboard selection (roadmap item `P8-03`): the "Station slots" list over the canvas
-  (`CanvasElementList`, section 10.1) names every slot as a button, the buildings first and then
+  (`CanvasElementList`, section 10.1), out of sight until the keyboard focus is in it, names every slot as a button, the buildings first and then
   the empty slots, each by slot (`stationSlotListItems` of `pages/station/stationSlotList.ts`)
 - Build, upgrade, cancel and mining recall action dispatch (the mining docks panel counts the
   docked rigs and lists the active operations)
@@ -1436,7 +1436,7 @@ the click and not on the pointer down, since the click would then land on the ba
 
 **Keyboard path into a canvas** (`components/CanvasElementList.tsx`). A canvas is not reachable by
 the keyboard, so each canvas page adds a folded list (a native `details` element) over it, in the
-row of chips at its top left. It names every element as a button, grouped by kind, and a button
+row of chips at its top left. On the station page it is out of sight until it has the focus. It names every element as a button, grouped by kind, and a button
 selects its element as a click would, which opens the details panel and moves the focus into it.
 The selected item carries `aria-current`. Below the `lg` breakpoint the row of chips starts under
 the Menu button of the shell.
