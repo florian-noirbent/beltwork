@@ -5,6 +5,7 @@ import type { EmailSender } from '../application/ports/email.js'
 import { players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import type { AppServices } from '../types/api.js'
+import { oneLine } from '../utils/one-line.js'
 import { sendEmail } from './email.service.js'
 
 type ContactMessage = z.output<typeof contactRequestSchema>
@@ -84,9 +85,4 @@ async function describePlayer(
     .from(players)
     .where(eq(players.id, playerId))
   return `${playerId} (${oneLine(player?.displayName)})`
-}
-
-/** So that a name cannot pass for another line of the email. */
-function oneLine(text: string | undefined): string {
-  return text === undefined ? '-' : text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
 }

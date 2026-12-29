@@ -52,6 +52,7 @@ visible tab carries every kind of update; the web app opens no other.
 
 - `journal` (data `{}`): rows were added to the journal of the stream's player. It carries no game
   state.
+- `chat_removed` (data `{}`): messages of the world chat were removed, so the client loads it again.
 - `chat` (data `{ "message": {...}, "previous_id": ... }`): a message was posted to the world chat.
 
 Their schemas are `streamEventSchemas` of `@beltwork/contracts`.

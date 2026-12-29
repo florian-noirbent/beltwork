@@ -1,10 +1,10 @@
 import { and, eq, gt } from 'drizzle-orm'
-import { createHash, randomBytes } from 'node:crypto'
 import type { Tx } from '../db/client.js'
 import { lockPlayerRow, lockPlayerRowByEmail } from '../db/row-locks.js'
 import { passwordResetTokens, players } from '../db/schema.js'
 import { ApiError, isApiError } from '../errors/api-error.js'
 import type { AppServices } from '../types/api.js'
+import { createLinkToken, hashLinkToken } from '../utils/link-token.js'
 import { hashPassword } from '../utils/passwords.js'
 import { sendEmail, webAppUrl } from './email.service.js'
 import { revokeSessionsOfPlayer } from './session.service.js'
@@ -75,7 +75,7 @@ export async function resetPassword(
 ): Promise<string> {
   const now = services.clock.now()
   const isUsable = and(
-    eq(passwordResetTokens.tokenHash, hashToken(token)),
+    eq(passwordResetTokens.tokenHash, hashLinkToken(token)),
     gt(passwordResetTokens.expiresAt, now),
   )
   const [found] = await services.db
@@ -115,8 +115,7 @@ async function createToken(
   services: Pick<AppServices, 'db' | 'clock'>,
   email: string,
 ): Promise<{ token: string; tokenHash: string } | null> {
-  const token = randomBytes(32).toString('base64url')
-  const tokenHash = hashToken(token)
+  const { token, tokenHash } = createLinkToken()
   const now = services.clock.now()
 
   return services.db.transaction(async (tx) => {
@@ -145,9 +144,4 @@ async function createToken(
     })
     return { token, tokenHash }
   })
-}
-
-/** The token is random, so a fast hash without a salt is enough. */
-function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex')
 }

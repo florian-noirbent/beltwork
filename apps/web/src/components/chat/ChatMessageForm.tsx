@@ -2,17 +2,23 @@ import { CHAT_MESSAGE_MAX_LENGTH, chatMessageBodySchema } from '@beltwork/contra
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { apiErrorCodeOf } from '../../api/errors'
-import { chatBanSecondsOf } from '../../features/chat/chatBan'
+import { chatBanSecondsOf, chatSuspensionOf } from '../../features/chat/chatBan'
 import { REPORT_PATH } from '../../features/site/sitePaths'
 import { useNowMs } from '../../hooks/useNowMs'
 import { stationButtonClassName } from '../styles'
 import { formatDuration } from '../formatDuration'
+import { formatChatDate } from './chatTime'
 
 const COUNTDOWN_TICK_MS = 1000
 
 type ChatMessageFormProps = {
   /** Rejects when the API refuses it. */
   onSend: (body: string) => Promise<void>
+}
+
+function suspendedMessage(until: string | null): string {
+  const end = until === null ? '' : ` until ${formatChatDate(new Date(until))}`
+  return `This message was not sent: you cannot write in the chat${end}, because of a report about your messages.`
 }
 
 function sendErrorMessage(error: unknown): string {
@@ -24,6 +30,8 @@ function sendErrorMessage(error: unknown): string {
       return 'This message was not sent: an automated check found that it does not follow the chat rules (no abuse, sexual content, advertising or scams). Change it before you send it again.'
     case 'chat_banned':
       return 'This message was not sent: an automated check found that an earlier one did not follow the chat rules.'
+    case 'chat_suspended':
+      return suspendedMessage(chatSuspensionOf(error)?.until ?? null)
     case 'chat_check_unavailable':
       return 'Messages cannot be checked right now, so yours was not sent. Try again in a moment.'
     default:
@@ -40,7 +48,7 @@ export function ChatMessageForm({ onSend }: ChatMessageFormProps) {
   const [draft, setDraft] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  /** Whether the automated check refused this message or an earlier one. */
+  /** Whether the player may contest it: a check or a person refused this message or an earlier one. */
   const [isRefused, setIsRefused] = useState(false)
   /** End of the ban from posting, on the browser's clock. */
   const [bannedUntilMs, setBannedUntilMs] = useState<number | null>(null)
@@ -68,7 +76,9 @@ export function ChatMessageForm({ onSend }: ChatMessageFormProps) {
     } catch (sendError) {
       const code = apiErrorCodeOf(sendError)
       setError(sendErrorMessage(sendError))
-      setIsRefused(code === 'chat_message_refused' || code === 'chat_banned')
+      setIsRefused(
+        code === 'chat_message_refused' || code === 'chat_banned' || code === 'chat_suspended',
+      )
       const banSeconds = chatBanSecondsOf(sendError)
       setBannedUntilMs(banSeconds === null ? null : Date.now() + banSeconds * 1000)
     } finally {

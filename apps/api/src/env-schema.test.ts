@@ -147,6 +147,15 @@ describe('parseEnv', () => {
     })
   })
 
+  describe('report rate limit', () => {
+    it('defaults to 20 requests per 10 minutes, and refuses zero', () => {
+      const env = parseEnv({})
+      expect(env.REPORT_RATE_LIMIT_MAX).toBe(20)
+      expect(env.REPORT_RATE_LIMIT_WINDOW_MS).toBe(600_000)
+      expect(refusal({ REPORT_RATE_LIMIT_MAX: '0' })).toMatch(/REPORT_RATE_LIMIT_MAX/)
+    })
+  })
+
   describe('email rate limit', () => {
     it('defaults to 5 requests per 10 minutes, and refuses zero', () => {
       const env = parseEnv({})

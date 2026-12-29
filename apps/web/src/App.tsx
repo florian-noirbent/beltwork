@@ -11,6 +11,7 @@ import { useAuthSession } from './features/auth/useAuthSession'
 import { STORE_PATH } from './features/shop/shopModels'
 import {
   ABOUT_PATH,
+  CHAT_REPORT_PATH,
   CONTACT_PATH,
   FORGOT_PASSWORD_PATH,
   HELP_PATH,
@@ -105,6 +106,11 @@ const SITE_PAGES = [
     ...lazyPage(() =>
       import('./pages/ResetPasswordPage').then((module) => module.ResetPasswordPage),
     ),
+  },
+  {
+    path: CHAT_REPORT_PATH,
+    name: 'report',
+    ...lazyPage(() => import('./pages/ChatReportPage').then((module) => module.ChatReportPage)),
   },
   {
     path: TERMS_PATH,

@@ -1,4 +1,4 @@
-import type { ChatBanDetail } from '@beltwork/contracts'
+import type { ChatBanDetail, ChatSuspensionDays } from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { keySharePlayer, lockChatStanding, type LockedChatStanding } from '../db/row-locks.js'
@@ -12,7 +12,7 @@ const MS_PER_DAY = 24 * 60 * 60 * MS_PER_SECOND
 /**
  * Every message that gets this far counts, whatever becomes of it; one refused here does not.
  *
- * @throws ApiError `chat_banned`, `chat_too_fast`, or `unauthorized` when the player does not exist
+ * @throws ApiError `chat_suspended`, `chat_banned`, `chat_too_fast`, or `unauthorized` when the player does not exist
  * any more.
  */
 export async function admitChatAttempt(
@@ -22,7 +22,7 @@ export async function admitChatAttempt(
   await db.transaction(async (tx) => {
     const standing = await lockStanding(tx, playerId)
     const now = clock.now()
-    refuseBanned(standing.bannedUntil, now)
+    refuseBanned(standing, now)
 
     const windowStart = now.getTime() - env.CHAT_POST_WINDOW_SECONDS * MS_PER_SECOND
     const recentAttempts = standing.recentAttempts.filter((at) => at.getTime() > windowStart)
@@ -75,14 +75,58 @@ export async function banFromChat(
 /**
  * Does not lock the standing.
  *
- * @throws ApiError `chat_banned` during a ban.
+ * @throws ApiError `chat_banned` during a ban, `chat_suspended` during a suspension.
  */
 export async function requireNotBanned(tx: Tx, playerId: string, now: Date): Promise<void> {
   const [standing] = await tx
-    .select({ bannedUntil: chatStandings.bannedUntil })
+    .select({
+      bannedUntil: chatStandings.bannedUntil,
+      suspendedAt: chatStandings.suspendedAt,
+      suspendedUntil: chatStandings.suspendedUntil,
+    })
     .from(chatStandings)
     .where(eq(chatStandings.playerId, playerId))
-  refuseBanned(standing?.bannedUntil ?? null, now)
+  if (standing !== undefined) {
+    refuseBanned(standing, now)
+  }
+}
+
+/** Replaces a running suspension. `null` days last until `liftChatSuspension`. */
+export async function suspendFromChat(
+  tx: Tx,
+  playerId: string,
+  days: ChatSuspensionDays,
+  now: Date,
+): Promise<void> {
+  await lockStanding(tx, playerId)
+  await tx
+    .update(chatStandings)
+    .set({
+      suspendedAt: now,
+      suspendedUntil: days === null ? null : new Date(now.getTime() + days * MS_PER_DAY),
+    })
+    .where(eq(chatStandings.playerId, playerId))
+}
+
+/** A ban of the automated check stays. */
+export async function liftChatSuspension(tx: Tx, playerId: string): Promise<void> {
+  await tx
+    .update(chatStandings)
+    .set({ suspendedAt: null, suspendedUntil: null })
+    .where(eq(chatStandings.playerId, playerId))
+}
+
+type SuspensionDates = Pick<LockedChatStanding, 'suspendedAt' | 'suspendedUntil'>
+
+/** `null` for a player who is not suspended. */
+export function runningSuspension(
+  { suspendedAt, suspendedUntil }: SuspensionDates,
+  now: Date,
+): { until: string | null } | null {
+  if (suspendedAt === null || (suspendedUntil !== null && suspendedUntil <= now)) {
+    return null
+  }
+  return { until: suspendedUntil?.toISOString() ?? null }
 }
 
 /** Creates it for a first message. The lock is held until the transaction ends. */
@@ -109,8 +153,16 @@ function banSecondsLeft(bannedUntil: Date | null, now: Date): number {
     : Math.max(0, Math.ceil((bannedUntil.getTime() - now.getTime()) / MS_PER_SECOND))
 }
 
-function refuseBanned(bannedUntil: Date | null, now: Date): void {
-  const secondsLeft = banSecondsLeft(bannedUntil, now)
+function refuseBanned(
+  standing: SuspensionDates & Pick<LockedChatStanding, 'bannedUntil'>,
+  now: Date,
+): void {
+  const suspension = runningSuspension(standing, now)
+  if (suspension !== null) {
+    const message = 'The publisher stopped the player from posting to the chat'
+    throw new ApiError('chat_suspended', [{ message, ...suspension }])
+  }
+  const secondsLeft = banSecondsLeft(standing.bannedUntil, now)
   if (secondsLeft > 0) {
     throw new ApiError('chat_banned', [toBanDetail(secondsLeft)])
   }

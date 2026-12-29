@@ -1,13 +1,15 @@
-import type { ChatMessage, PostedChatMessage } from '@beltwork/contracts'
+import type { BlockedPlayer, ChatMessage, PostedChatMessage } from '@beltwork/contracts'
 import { fetchChatMessages } from './api'
 
 type ChatLogSnapshot = {
-  /** Oldest first. */
+  /** Oldest first, those of blocked players included. */
   messages: readonly ChatMessage[]
   /** Whether the API has messages older than the first one. */
   hasOlder: boolean
   /** The newest message when the log first loaded, 0 for an empty chat: later ones are news. */
   firstLoadedId: number
+  /** Of the last answer that listed them, the last one blocked first. */
+  blockedPlayers: readonly BlockedPlayer[]
 }
 
 export type ChatLog = {
@@ -16,35 +18,33 @@ export type ChatLog = {
   /** Returns the end of the subscription. */
   subscribe: (listener: () => void) => () => void
   /**
-   * Loads what was posted after the newest message held, or the newest page the first time. When
-   * more than one page was posted meanwhile, the log starts over from the newest page, so it never
-   * has a gap.
+   * Loads the newest page, which takes the place of the messages held from there on: they may have
+   * been removed. Older ones stay, unless more than one page was posted meanwhile: then the log
+   * starts over from the newest page, so it never has a gap.
    */
   loadNew: () => Promise<void>
   loadOlder: () => Promise<void>
   /** Adds a message that was just posted, without a request. */
   receive: (posted: PostedChatMessage) => boolean
+  /** Starts over from the newest page, since messages it holds may be gone. */
+  reload: () => Promise<void>
+  /** The answer of a block or an unblock. */
+  setBlockedPlayers: (blockedPlayers: readonly BlockedPlayer[]) => void
 }
 
-/** Without duplicates, in the order of their ids. */
-function mergeMessages(
-  held: readonly ChatMessage[],
-  loaded: readonly ChatMessage[],
-): readonly ChatMessage[] {
-  if (loaded.length === 0) {
-    return held
-  }
-  const byId = new Map([...held, ...loaded].map((message) => [message.id, message]))
-  return [...byId.values()].sort((a, b) => a.id - b.id)
-}
-
-/**
- * Loads may overlap: each answer is merged into what the log holds when it arrives, so their order
- * does not matter.
- */
+/** Loads may overlap: the answer of one sent before another that was already used is dropped. */
 export function createChatLog(): ChatLog {
   let held: ChatLogSnapshot | null = null
   const listeners = new Set<() => void>()
+  /** Counts the blocks and unblocks, so that a load sent before one does not undo it. */
+  let blockRevision = 0
+  let sentLoads = 0
+  /** The number of the last load whose answer the log holds. */
+  let heldLoad = 0
+  /** The number of the last reload. Until its answer, or a later one, is held, no older message is kept. */
+  let lastReload = 0
+  /** Counts the calls of `reload`, so that an older page read before one does not bring back a removed message. */
+  let reloads = 0
 
   function hold(next: ChatLogSnapshot): void {
     held = next
@@ -53,37 +53,45 @@ export function createChatLog(): ChatLog {
     }
   }
 
-  async function loadNew(): Promise<void> {
-    const newestId = held?.messages.at(-1)?.id
-    if (newestId !== undefined) {
-      const page = await fetchChatMessages({ after: newestId })
-      if (!page.has_more && held !== null) {
-        if (page.messages.length > 0) {
-          hold({ ...held, messages: mergeMessages(held.messages, page.messages) })
-        }
-        return
-      }
+  async function loadNewest(): Promise<void> {
+    sentLoads += 1
+    const load = sentLoads
+    const revision = blockRevision
+    const newestIdBefore = held?.messages.at(-1)?.id ?? 0
+    const page = await fetchChatMessages(null)
+    if (load < heldLoad) {
+      return
     }
+    const isReloaded = heldLoad >= lastReload
+    heldLoad = load
 
-    const newest = await fetchChatMessages(null)
+    const messages = held?.messages ?? []
+    const firstId = page.messages[0]?.id ?? 0
+    const lastId = page.messages.at(-1)?.id ?? 0
+    const connects = page.has_more && (messages.at(-1)?.id ?? 0) >= firstId
+    const older = isReloaded && connects ? messages.filter(({ id }) => id < firstId) : []
+    const receivedMeanwhile = messages.filter(({ id }) => id > Math.max(lastId, newestIdBefore))
     hold({
-      messages: newest.messages,
-      hasOlder: newest.has_more,
-      firstLoadedId: held?.firstLoadedId ?? newest.messages.at(-1)?.id ?? 0,
+      messages: [...older, ...page.messages, ...receivedMeanwhile],
+      hasOlder: older.length > 0 ? (held?.hasOlder ?? false) : page.has_more,
+      firstLoadedId: held?.firstLoadedId ?? lastId,
+      blockedPlayers:
+        held === null || revision === blockRevision ? page.blocked_players : held.blockedPlayers,
     })
   }
 
   async function loadOlder(): Promise<void> {
     const oldestId = held?.messages[0]?.id
     if (held === null || oldestId === undefined) {
-      return loadNew()
+      return loadNewest()
     }
+    const reloadsBefore = reloads
     const page = await fetchChatMessages({ before: oldestId })
     // The log may have started over from a newer page meanwhile: this page would leave a gap.
-    if (held.messages[0]?.id === oldestId) {
+    if (held.messages[0]?.id === oldestId && reloads === reloadsBefore) {
       hold({
         ...held,
-        messages: mergeMessages(page.messages, held.messages),
+        messages: [...page.messages, ...held.messages],
         hasOlder: page.has_more,
       })
     }
@@ -105,6 +113,19 @@ export function createChatLog(): ChatLog {
     return true
   }
 
+  function reload(): Promise<void> {
+    reloads += 1
+    lastReload = sentLoads + 1
+    return loadNewest()
+  }
+
+  function setBlockedPlayers(blockedPlayers: readonly BlockedPlayer[]): void {
+    blockRevision += 1
+    if (held !== null) {
+      hold({ ...held, blockedPlayers })
+    }
+  }
+
   return {
     getSnapshot: () => held,
     subscribe(listener) {
@@ -113,8 +134,10 @@ export function createChatLog(): ChatLog {
         listeners.delete(listener)
       }
     },
-    loadNew,
+    loadNew: loadNewest,
     loadOlder,
     receive,
+    reload,
+    setBlockedPlayers,
   }
 }

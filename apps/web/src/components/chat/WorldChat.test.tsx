@@ -1,26 +1,34 @@
 import {
   apiRoutes,
   chatMessageSchema,
+  type BlockedPlayer,
   type ChatMessage,
   type ChatMessagesResponse,
 } from '@beltwork/contracts'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { WorldChatProvider } from '../../features/chat/WorldChatProvider'
 import { LiveUpdatesProvider } from '../../features/liveUpdates/LiveUpdatesProvider'
 import { expectNoAxeViolations } from '../../test/axe'
 import {
   fixtureBuilder,
+  fixtureId,
   requestErrorResponse,
   routeResponse,
 } from '../../test/fixtures/apiResponses'
 import { stubEventSource } from '../../test/fixtures/eventSource'
+import { BlockedPlayers } from '../account/BlockedPlayers'
 import { WorldChat } from './WorldChat'
 
-const { listMessages, postMessage } = apiRoutes.chat
+const { listMessages, postMessage, reportMessage, blockPlayer } = apiRoutes.chat
+
+const AUTHOR_ID = fixtureId(1)
+const OTHER_ID = fixtureId(2)
 
 const buildChatMessage = fixtureBuilder(chatMessageSchema, {
   id: 1,
+  author_id: AUTHOR_ID,
   author_name: 'Calm Prospector 0421',
   body: 'Anyone selling water?',
   sent_at: '2026-03-11T18:00:00.000Z',
@@ -28,6 +36,7 @@ const buildChatMessage = fixtureBuilder(chatMessageSchema, {
 })
 
 let stored: ChatMessage[] = []
+let blocked: BlockedPlayer[] = []
 /** Answers the next post instead of storing it. */
 let refusal: (() => Response) | null = null
 const PAGE_SIZE = 50
@@ -37,7 +46,7 @@ function listPage(params: URLSearchParams): ChatMessagesResponse {
   const before = Number(params.get('before') ?? Number.MAX_SAFE_INTEGER)
   const matching = stored.filter(({ id }) => id > after && id < before)
   const page = after > 0 ? matching.slice(0, PAGE_SIZE) : matching.slice(-PAGE_SIZE)
-  return { messages: page, has_more: matching.length > page.length }
+  return { messages: page, has_more: matching.length > page.length, blocked_players: blocked }
 }
 
 function stubApi() {
@@ -45,6 +54,23 @@ function stubApi() {
     'fetch',
     vi.fn((input: string, init?: RequestInit) => {
       const url = new URL(input, 'http://localhost')
+      const [, blockedId] = /^\/v1\/chat\/blocks\/(.+)$/.exec(url.pathname) ?? []
+      if (blockedId !== undefined) {
+        if (refusal !== null) {
+          return Promise.resolve(refusal())
+        }
+        const name = stored.find(({ author_id }) => author_id === blockedId)?.author_name ?? ''
+        blocked = blocked.filter(({ player_id }) => player_id !== blockedId)
+        if (init?.method === 'PUT') {
+          blocked = [{ player_id: blockedId, display_name: name }, ...blocked]
+        }
+        return Promise.resolve(routeResponse(blockPlayer, 200, { blocked_players: blocked }))
+      }
+      if (url.pathname.endsWith('/reports')) {
+        return Promise.resolve(
+          refusal === null ? routeResponse(reportMessage, 200, { ok: true }) : refusal(),
+        )
+      }
       if (url.pathname !== listMessages.path) {
         return Promise.resolve(requestErrorResponse(404, { error: 'not_found' }))
       }
@@ -74,7 +100,10 @@ async function renderChat() {
   const view = render(
     <MemoryRouter>
       <LiveUpdatesProvider>
-        <WorldChat />
+        <WorldChatProvider>
+          <WorldChat />
+          <BlockedPlayers />
+        </WorldChatProvider>
       </LiveUpdatesProvider>
     </MemoryRouter>,
   )
@@ -82,6 +111,10 @@ async function renderChat() {
   return {
     ...view,
     /** The stream brings the message unless it is `missed`. */
+    remove: async (id: number) => {
+      stored = stored.filter((message) => message.id !== id)
+      await act(async () => sources.latest().emit('chat_removed', {}))
+    },
     receive: async (fields: Partial<ChatMessage>, { missed = false } = {}) => {
       const previousId = stored.at(-1)?.id ?? null
       const message = buildChatMessage({ id: (previousId ?? 0) + 1, ...fields })
@@ -111,6 +144,7 @@ function sendDraft(text: string) {
 describe('WorldChat', () => {
   beforeEach(() => {
     stored = [buildChatMessage()]
+    blocked = []
     refusal = null
     stubApi()
   })
@@ -293,5 +327,118 @@ describe('WorldChat', () => {
     stubApi()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await within(log()).findByText('Anyone selling water?')).toBeVisible()
+  })
+
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+  const openActions = () => press('Report or block Calm Prospector 0421')
+
+  it('reports a message with a reason, and offers no action on an own message', async () => {
+    stored.push(buildChatMessage({ id: 2, author_name: 'Me', is_own: true }))
+    const { container } = await renderChat()
+    fireEvent.click(bar())
+    await within(log()).findAllByText('Anyone selling water?')
+    expect(within(log()).getAllByRole('button')).toHaveLength(1)
+
+    openActions()
+    press('Report message')
+    expect(screen.getByRole('group', { name: /^Actions on the message/ })).toHaveFocus()
+    await expectNoAxeViolations(container)
+    press('Spam or scam')
+
+    expect(await within(log()).findByText('Reported. We will look at it.')).toBeVisible()
+    const [url, init] = vi.mocked(fetch).mock.lastCall ?? []
+    expect(String(url)).toMatch(/\/v1\/chat\/messages\/1\/reports$/)
+    expect(JSON.parse(String(init?.body))).toEqual({ reason: 'spam' })
+    expect(screen.getByRole('button', { name: 'Block player' })).toBeEnabled()
+  })
+
+  it.each([
+    [() => routeResponse(reportMessage, 404, { error: 'chat_message_not_found' }), /already gone/],
+    [() => routeResponse(reportMessage, 503, { error: 'email_unavailable' }), /cannot send/],
+    [() => routeResponse(reportMessage, 429, { error: 'rate_limited' }), /Wait a few minutes/],
+  ])('says why a report was not sent, and lets the player try again', async (answer, reason) => {
+    await renderChat()
+    fireEvent.click(bar())
+    await within(log()).findByText('Anyone selling water?')
+    refusal = answer
+    openActions()
+    press('Report message')
+    press('Something else')
+    expect(await screen.findByRole('alert')).toHaveTextContent(reason)
+    expect(screen.getByRole('button', { name: 'Something else' })).toBeEnabled()
+  })
+
+  it('hides the messages of a blocked player in the panel, the bar and the unread count, until undone', async () => {
+    stored.unshift(
+      buildChatMessage({ author_id: OTHER_ID, author_name: 'Bold Miner 7', body: 'hi' }),
+    )
+    stored[1] = buildChatMessage({ id: 2 })
+    const { receive } = await renderChat()
+    fireEvent.click(bar())
+    await within(log()).findByText('Anyone selling water?')
+    openActions()
+    press('Block player')
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus())
+    expect(within(log()).queryByText('Anyone selling water?')).not.toBeInTheDocument()
+    expect(within(log()).getByText('hi')).toBeVisible()
+    fireEvent.click(bar())
+    await receive({ body: 'still here' })
+    expect(bar()).toHaveAccessibleName('World chat')
+    expect(screen.getByText('Bold Miner 7: hi')).toBeVisible()
+
+    // The account page shares the list.
+    press('Unblock Calm Prospector 0421')
+    expect(await screen.findByText('Calm Prospector 0421: still here')).toBeVisible()
+    fireEvent.click(bar())
+    openActionsOfFirst()
+    press('Block player')
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(await within(log()).findByText('still here')).toBeVisible()
+    fireEvent.keyDown(screen.getByRole('region', { name: 'World chat' }), { key: 'Escape' })
+    expect(screen.queryByRole('log')).not.toBeInTheDocument()
+  })
+
+  function openActionsOfFirst() {
+    const [first] = screen.getAllByRole('button', { name: 'Report or block Calm Prospector 0421' })
+    fireEvent.click(first as HTMLElement)
+  }
+
+  it('says when a block fails, and keeps the messages', async () => {
+    await renderChat()
+    fireEvent.click(bar())
+    await within(log()).findByText('Anyone selling water?')
+    refusal = () => requestErrorResponse(500, { error: 'internal_error' })
+    openActions()
+    press('Block player')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not be blocked/)
+    expect(within(log()).getByText('Anyone selling water?')).toBeVisible()
+  })
+
+  it('takes a removed message off the screen', async () => {
+    stored.push(buildChatMessage({ id: 2, body: 'rude' }))
+    const { remove } = await renderChat()
+    fireEvent.click(bar())
+    await within(log()).findByText('rude')
+    await remove(2)
+    await waitFor(() => expect(within(log()).queryByText('rude')).not.toBeInTheDocument())
+    expect(within(log()).getByText('Anyone selling water?')).toBeVisible()
+  })
+
+  it.each([
+    [null, /^This message was not sent: you cannot write in the chat, because/],
+    ['2026-03-20T18:00:00.000Z', /chat until Mar 20, 2026.*because of a report/],
+  ])('tells a suspended player why, until when, and where to contest it', async (until, text) => {
+    refusal = () =>
+      routeResponse(postMessage, 409, {
+        error: 'chat_suspended',
+        details: [{ message: 'suspended', until }],
+      })
+    await renderChat()
+    fireEvent.click(bar())
+    sendDraft('hello')
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    expect(screen.getByRole('link', { name: /think this is a mistake/i })).toBeVisible()
+    expect(field()).toHaveValue('hello')
   })
 })

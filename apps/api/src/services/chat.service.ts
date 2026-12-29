@@ -7,10 +7,12 @@ import {
 } from '@beltwork/contracts'
 import { and, asc, desc, eq, gt, lt } from 'drizzle-orm'
 import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.js'
+import { keySharePlayer } from '../db/row-locks.js'
 import { chatMessages, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { notifyLiveUpdate, type SharedChatMessage } from '../infra/live-update-channel.js'
 import type { AppServices } from '../types/api.js'
+import { listBlockedPlayers } from './chat-block.service.js'
 import { admitChatAttempt, banFromChat, requireNotBanned } from './chat-standing.service.js'
 
 type ChatMessageRow = typeof chatMessages.$inferSelect
@@ -21,7 +23,7 @@ export async function listChatMessages(
   { before, after, limit = CHAT_PAGE_DEFAULT_SIZE }: ChatMessagesQuery,
 ): Promise<ChatMessagesResponse> {
   const readsForward = after !== undefined
-  const rows = await services.db
+  const pageQuery = services.db
     .select()
     .from(chatMessages)
     .where(
@@ -32,6 +34,10 @@ export async function listChatMessages(
     )
     .orderBy(readsForward ? asc(chatMessages.id) : desc(chatMessages.id))
     .limit(limit + 1)
+  const [rows, blockedPlayers] = await Promise.all([
+    pageQuery,
+    listBlockedPlayers(services.db, viewerId),
+  ])
 
   const page = rows.slice(0, limit)
   if (!readsForward) {
@@ -40,6 +46,7 @@ export async function listChatMessages(
   return {
     messages: page.map((row) => toChatMessage(row, viewerId)),
     has_more: rows.length > limit,
+    blocked_players: blockedPlayers,
   }
 }
 
@@ -72,6 +79,10 @@ export async function postChatMessage(
 
     await requireNotBanned(tx, playerId, sentAt)
 
+    // Until the end, so that the deletion of the account finds the message, or this finds no player.
+    if (!(await keySharePlayer(tx, playerId))) {
+      throw new ApiError('unauthorized')
+    }
     const [author] = await tx
       .select({ displayName: players.displayName })
       .from(players)
@@ -115,5 +126,5 @@ function toSharedChatMessage(row: ChatMessageRow): SharedChatMessage {
 }
 
 function toChatMessage(row: ChatMessageRow, viewerId: string): ChatMessage {
-  return { ...toSharedChatMessage(row), is_own: row.playerId === viewerId }
+  return { ...toSharedChatMessage(row), author_id: row.playerId, is_own: row.playerId === viewerId }
 }

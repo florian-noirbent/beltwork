@@ -1,14 +1,21 @@
 import { z } from 'zod'
-import { isoDateTimeSchema, singleQueryValueSchema } from './common.js'
+import {
+  entityIdSchema,
+  isoDateTimeSchema,
+  requestUuidSchema,
+  singleQueryValueSchema,
+} from './common.js'
 import {
   apiErrorSchema,
   apiErrorWithDetailsSchema,
   CHAT_BANNED_ERROR_CODE,
   CHAT_CHECK_UNAVAILABLE_ERROR_CODE,
   CHAT_MESSAGE_REFUSED_ERROR_CODE,
+  CHAT_SUSPENDED_ERROR_CODE,
   CHAT_TOO_FAST_ERROR_CODE,
   invalidPayloadErrorSchema,
   RATE_LIMITED_ERROR_CODE,
+  rateLimitedErrorSchema,
   unauthorizedErrorSchema,
 } from './errors.js'
 import type { RouteContract } from './route.js'
@@ -51,6 +58,8 @@ export const chatMessageIdSchema = z.int().positive()
 
 export const chatMessageSchema = z.strictObject({
   id: chatMessageIdSchema,
+  /** To hide the messages of a blocked player. `null` on the oldest messages of deleted players. */
+  author_id: entityIdSchema.nullable(),
   /** Two players may have the same name. */
   author_name: z.string(),
   body: z.string(),
@@ -83,11 +92,27 @@ export const chatMessagesQuerySchema = z
 
 export type ChatMessagesQuery = z.output<typeof chatMessagesQuerySchema>
 
+/** A player whose messages the reader does not want to see. */
+const blockedPlayerSchema = z.strictObject({
+  player_id: entityIdSchema,
+  /** The name on their messages when the reader blocked them. */
+  display_name: z.string(),
+})
+
+export type BlockedPlayer = z.infer<typeof blockedPlayerSchema>
+
+/** Every player the reader blocked, the last one first. */
+const blockedPlayersSchema = z.array(blockedPlayerSchema)
+
 export const chatMessagesResponseSchema = z.strictObject({
-  /** Oldest first, whatever the direction of the request. */
+  /**
+   * Oldest first, whatever the direction of the request. The messages of blocked players are among
+   * them, so that every reader pages alike; the client hides them.
+   */
   messages: z.array(chatMessageSchema).max(CHAT_PAGE_MAX_SIZE),
   /** Whether more messages follow in the direction of the request. */
   has_more: z.boolean(),
+  blocked_players: blockedPlayersSchema,
 })
 
 export type ChatMessagesResponse = z.infer<typeof chatMessagesResponseSchema>
@@ -138,13 +163,40 @@ const chatMessageRefusedErrorSchema = apiErrorWithDetailsSchema(
 /** The player is banned from posting, and the text was not checked. */
 const chatBannedErrorSchema = apiErrorWithDetailsSchema(CHAT_BANNED_ERROR_CODE, chatBanDetailSchema)
 
+const chatSuspensionDetailSchema = z.strictObject({
+  message: z.string(),
+  /** `null` when it does not end by itself. */
+  until: isoDateTimeSchema.nullable(),
+})
+
+export type ChatSuspensionDetail = z.infer<typeof chatSuspensionDetailSchema>
+
+/** The publisher stopped the player from posting, after a report. The text was not checked. */
+const chatSuspendedErrorSchema = apiErrorWithDetailsSchema(
+  CHAT_SUSPENDED_ERROR_CODE,
+  chatSuspensionDetailSchema,
+)
+
 export const chatPostConflictErrorSchema = z.union([
   chatMessageRefusedErrorSchema,
   chatBannedErrorSchema,
+  chatSuspendedErrorSchema,
 ])
 
 /** The text could not be checked, so it was not posted. */
 const chatCheckUnavailableErrorSchema = apiErrorSchema([CHAT_CHECK_UNAVAILABLE_ERROR_CODE])
+
+export const CHAT_REPORT_REASONS = ['abuse', 'sexual', 'spam', 'other'] as const
+
+export type ChatReportReason = (typeof CHAT_REPORT_REASONS)[number]
+
+const chatMessageParamsSchema = z.object({ messageId: queryIntegerSchema })
+
+const chatReportRequestSchema = z.strictObject({ reason: z.enum(CHAT_REPORT_REASONS) })
+
+const blockedPlayerParamsSchema = z.object({ playerId: requestUuidSchema })
+
+const blockedPlayersResponseSchema = z.strictObject({ blocked_players: blockedPlayersSchema })
 
 export const chatRoutes = {
   listMessages: {
@@ -171,6 +223,49 @@ export const chatRoutes = {
       409: chatPostConflictErrorSchema,
       429: chatPostRefusedErrorSchema,
       503: chatCheckUnavailableErrorSchema,
+    },
+  },
+  reportMessage: {
+    method: 'POST',
+    path: '/v1/chat/messages/:messageId/reports',
+    summary: 'Report a message of another player to the publisher, by email.',
+    params: chatMessageParamsSchema,
+    body: chatReportRequestSchema,
+    rateLimit: 'report',
+    responses: {
+      200: z.strictObject({ ok: z.literal(true) }),
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      404: apiErrorSchema(['chat_message_not_found']),
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['email_unavailable']),
+    },
+  },
+  blockPlayer: {
+    method: 'PUT',
+    path: '/v1/chat/blocks/:playerId',
+    summary: 'Block a player, whose messages the client then hides.',
+    params: blockedPlayerParamsSchema,
+    rateLimit: 'write',
+    responses: {
+      200: blockedPlayersResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      404: apiErrorSchema(['player_not_found']),
+      429: rateLimitedErrorSchema,
+    },
+  },
+  unblockPlayer: {
+    method: 'DELETE',
+    path: '/v1/chat/blocks/:playerId',
+    summary: 'Unblock a player. It answers the same when they were not blocked.',
+    params: blockedPlayerParamsSchema,
+    rateLimit: 'write',
+    responses: {
+      200: blockedPlayersResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      429: rateLimitedErrorSchema,
     },
   },
 } as const satisfies Record<string, RouteContract>

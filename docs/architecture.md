@@ -812,7 +812,7 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   (default 86400) and `CHAT_BAN_FORGET_DAYS` (default 7) set the bans from the world chat (section
   4.22). `CHAT_POST_MAX` (default 5), `CHAT_POST_WINDOW_SECONDS`
   (default 30) and `CHAT_MESSAGE_RETENTION_DAYS` (default 30) set the pace limit and the retention
-  of the world chat (section 4.22), and `JOURNAL_RETENTION_DAYS` (default 90) the retention of the
+  of the world chat, `CHAT_REPORT_RETENTION_DAYS` (default 365) that of the reports of its messages (section 4.22), and `JOURNAL_RETENTION_DAYS` (default 90) the retention of the
   journal (section 4.8). `CHAT_MODERATION_ENABLED` (default `true`, but `false` in test)
   turns on the check of its messages, which needs `CHAT_MODERATION_API_KEY`;
   `CHAT_MODERATION_BASE_URL`, `CHAT_MODERATION_MODEL` and `CHAT_MODERATION_THRESHOLD` (default
@@ -859,7 +859,8 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `TRADE_RATE_LIMIT_MAX` per `TRADE_RATE_LIMIT_WINDOW_MS`, and the `write` budget (every other
   `POST`, `PUT`, `PATCH` and `DELETE`) `WRITE_RATE_LIMIT_MAX` per `WRITE_RATE_LIMIT_WINDOW_MS`, the
   `email` budget (the routes that send an email, section 4.25) `EMAIL_RATE_LIMIT_MAX` per
-  `EMAIL_RATE_LIMIT_WINDOW_MS`, and
+  `EMAIL_RATE_LIMIT_WINDOW_MS`, the `report` budget (the reports of chat messages, section 4.22)
+  `REPORT_RATE_LIMIT_MAX` per `REPORT_RATE_LIMIT_WINDOW_MS`, and
   the `stream` budget (the opening of the live update stream, section 4.21)
   `STREAM_RATE_LIMIT_MAX` per `STREAM_RATE_LIMIT_WINDOW_MS`. Each budget has a limiter and a store of its own, so the budgets
   are counted apart, each per client IP address. The check is an `onRequest`
@@ -2588,9 +2589,10 @@ contract.
 ### 4.21 Live Updates
 
 Roadmap item `P8-10`, decision D12, [ADR-0014](adr/0014-live-updates-over-server-sent-events.md).
-The API pushes two kinds of change to the browsers over one Server-Sent Events stream per visible
+The API pushes three kinds of change to the browsers over one Server-Sent Events stream per visible
 tab, `GET /v1/stream` (`docs/route.md`, section 1.15): `journal` (rows were added to the player's
-journal) and `chat` (a message was posted to the world chat, section 4.22). A `journal` event
+journal), `chat` (a message was posted to the world chat, section 4.22) and `chat_removed` (messages
+of it were removed). A `journal` event
 carries no game state: the browser loads the entries through their route. A `chat` event carries the
 message and the id of the one before it, so the browser shows it without a request, and loads the
 chat only when the stream opens or when that id shows that it missed a message.
@@ -2639,12 +2641,14 @@ One conversation shared by every player (`docs/route.md`, section 1.16).
 
 | Layer      | Where                                                                                | What                                                                                                                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contracts  | `packages/contracts/src/chat.ts`                                                     | The two routes, the message, the limits of a text and its normalization (`chatMessageBodySchema`), which the web client shares.                                                                                                                                                                      |
-| Route      | `routes/chat.routes.ts`                                                              | `GET` and `POST /v1/chat/messages`, for any session.                                                                                                                                                                                                                                                 |
+| Contracts  | `packages/contracts/src/chat.ts`                                                     | The routes, the message, the limits of a text and its normalization (`chatMessageBodySchema`), which the web client shares.                                                                                                                                                                          |
+| Route      | `routes/chat.routes.ts`                                                              | The messages, the blocks and the reports, for any session, and the two routes of the publisher (`packages/contracts/src/chat-moderation.ts`), for the token of a report.                                                                                                                             |
 | Service    | `services/chat.service.ts`                                                           | `listChatMessages` pages by message id. `postChatMessage` counts the attempt, has the text checked, stores the message under their current display name and sends it as the `chat` live update, in one transaction under the `chatPost` advisory lock (`docs/database.md`, section `chat_messages`). |
-| Standing   | `services/chat-standing.service.ts`                                                  | The pace limit (`admitChatAttempt`) and the bans (`banFromChat`, `requireNotBanned`) of each player, in `chat_standings`.                                                                                                                                                                            |
+| Standing   | `services/chat-standing.service.ts`                                                  | The pace limit (`admitChatAttempt`), the bans (`banFromChat`, `requireNotBanned`) and the suspensions (`suspendFromChat`, `liftChatSuspension`) of each player, in `chat_standings`.                                                                                                                 |
+| Blocks     | `services/chat-block.service.ts`                                                     | The players whose messages a player does not want to see, in `chat_blocks`.                                                                                                                                                                                                                          |
+| Reports    | `services/chat-report.service.ts`                                                    | `reportChatMessage` stores a report and emails its link to the publisher, `viewReport` and `decideOnReport` answer the page behind the link.                                                                                                                                                         |
 | Moderation | `application/ports/chat-moderator.ts`, `infra/chat-moderator.ts`                     | `AppServices.chatModerator`, which `postChatMessage` asks about each text: `JevChatModerator`, or `allowAllChatModerator` when the check is off.                                                                                                                                                     |
-| Cleanup    | `services/chat-cleanup.service.ts`, `domain-events/handlers/chat-cleanup.handler.ts` | The bootstrap step that schedules `world.chat_messages.cleanup.v1`, and its handler, which deletes the messages older than `CHAT_MESSAGE_RETENTION_DAYS` every hour.                                                                                                                                 |
+| Cleanup    | `services/chat-cleanup.service.ts`, `domain-events/handlers/chat-cleanup.handler.ts` | The bootstrap step that schedules `world.chat_messages.cleanup.v1`, and its handler, which deletes the messages older than `CHAT_MESSAGE_RETENTION_DAYS` and the reports older than `CHAT_REPORT_RETENTION_DAYS` every hour.                                                                         |
 | Web        | `features/chat`, `components/chat`                                                   | The chat bar and panel of the shell (`docs/web_architecture.md`, section 7.12).                                                                                                                                                                                                                      |
 
 **The check of a message.** `JevChatModerator` sends the text, and nothing about its author, to Jev,
@@ -2660,13 +2664,31 @@ check, so a player has at most `CHAT_POST_MAX` texts checked per `CHAT_POST_WIND
 the verdicts. A refused text bans its author from posting, each time for twice as long
 (`docs/route.md`, section 1.16), and a banned player's messages are not checked at all. A check that
 fails bans nobody. The rules are the same for guests, registered players and bots, but the messages
-of bots are not checked, so bots are never banned.
+of bots are not checked, so the check never bans one. The publisher can suspend a bot like any player.
+
+**Blocks and reports.** A block hides a player's messages in the client: the page of messages still
+holds them, so that every reader pages alike, and lists the players the reader blocked. Messages and
+blocks keep the author's id after a guest is deleted, so a block outlives a logout.
+
+The first report of a message emails the publisher, at the address of the contact form, a link to
+`/chat-report` with a random token, of which `chat_reports` holds the SHA-256. The token stands for a
+session: whoever has it can remove the message, remove every message of its author, and stop the
+author from posting for some days or for good, or let them again. There is no administrator account.
+Opening the link changes nothing, so a mail scanner that follows it does no harm. Reports that
+come while that email is on its way wait for it: when it fails, each of these players is told, and the
+next report of the message sends one. The token is stored only once the email is sent. A decision holds the
+`chatPost` lock, so a message on its way is removed or refused, and a removal sends `chat_removed`
+to every stream.
+
+A report names its author, never whether that is a bot, and every route here treats a bot like a
+player.
 
 The check belongs to the server, not to the request. `buildServer` takes a `chatModerator` option,
 so a process that posts the game's own messages through a server of its own can pass
 `allowAllChatModerator`. The API process passes none, and gets the one its environment sets.
 
-**Tests.** `routes/chat.routes.test.ts` the routes on Postgres: paging, the pace limit under
+**Tests.** `routes/chat-reports.routes.test.ts` the blocks, the reports, their email and the decisions
+on Postgres; `routes/chat.routes.test.ts` the messages: paging, the pace limit under
 simultaneous posts, the bans, the verdicts of the check, a renamed and a deleted author, the event on another player's stream and the
 cleanup; `infra/chat-moderator.test.ts` the requests to Jev and its failures, against a local
 stand-in; `infra/chat-moderator.live.test.ts` the verdicts of the real Jev on sample messages, with

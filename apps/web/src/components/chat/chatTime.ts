@@ -7,3 +7,8 @@ export function formatChatTime(sentAt: Date, now: Date): string {
     minute: '2-digit',
   })
 }
+
+/** The day and the time, such as the end of a suspension. */
+export function formatChatDate(at: Date): string {
+  return at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}

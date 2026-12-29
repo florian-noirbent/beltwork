@@ -48,6 +48,7 @@ const sampleErrorBodies: ApiErrorResponse[] = [
     error,
     details: [{ message: 'banned', retry_after_seconds: 60 }],
   })),
+  { error: 'chat_suspended', details: [{ message: 'suspended', until: null }] },
   {
     error: 'hub_stock_limit',
     details: [
@@ -252,11 +253,12 @@ describe('apiRoutes', () => {
   })
 
   it('parses the data of every stream event, and refuses other data', () => {
-    expect(STREAM_EVENT_NAMES).toEqual(['journal', 'chat'])
+    expect(STREAM_EVENT_NAMES).toEqual(['journal', 'chat', 'chat_removed'])
     expect(streamEventSchemas.journal.parse({})).toEqual({})
     const posted = {
       message: {
         id: 2,
+        author_id: null,
         author_name: 'Ada',
         body: 'hello',
         sent_at: '2026-03-11T18:00:00.000Z',
@@ -267,6 +269,7 @@ describe('apiRoutes', () => {
     expect(streamEventSchemas.chat.parse(posted)).toEqual(posted)
     expect(streamEventSchemas.chat.parse({ ...posted, previous_id: null }).previous_id).toBeNull()
     expect(streamEventSchemas.chat.safeParse({}).success).toBe(false)
+    expect(streamEventSchemas.chat_removed.parse({})).toEqual({})
     expect(streamEventSchemas.journal.safeParse({ entries: [] }).success).toBe(false)
   })
 
@@ -284,12 +287,14 @@ describe('apiRoutes', () => {
     ])
   })
 
-  it('rate-limits every route that sends an email on a budget of its own', () => {
+  it('rate-limits every route that sends an email, and the chat reports on a budget of their own', () => {
     const email = routes.filter(({ route }) => route.rateLimit === 'email')
     expect(email.map(({ name }) => name)).toEqual([
       'auth.requestPasswordReset',
       'site.sendContactMessage',
     ])
+    const reports = routes.filter(({ route }) => route.rateLimit === 'report')
+    expect(reports.map(({ name }) => name)).toEqual(['chat.reportMessage'])
   })
 
   it('rate-limits the quotes and the trip commit on the trade budget (ADR-0013)', () => {
@@ -328,6 +333,10 @@ describe('apiRoutes', () => {
       'shop.googleWebhook',
       'shop.stripeWebhook',
       'chat.postMessage',
+      'chat.blockPlayer',
+      'chat.unblockPlayer',
+      'chatModeration.viewReport',
+      'chatModeration.decide',
     ])
     for (const { name, route } of routes) {
       if (route.method !== 'GET') {

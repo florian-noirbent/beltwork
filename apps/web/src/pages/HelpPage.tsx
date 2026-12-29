@@ -191,8 +191,15 @@ export function HelpPage() {
         </p>
         <h3>How do I report someone?</h3>
         <p>
-          <Link to={`${CONTACT_PATH}?topic=report`}>Write to us</Link> with the commander's name,
-          the time and what they wrote.
+          Press the dots next to their message, then "Report message", and pick a reason. We read
+          every report, and can remove messages and stop a player from chatting. For anything else,{' '}
+          <Link to={`${CONTACT_PATH}?topic=report`}>write to us</Link>.
+        </p>
+        <h3>How do I block someone?</h3>
+        <p>
+          Press the dots next to one of their messages, then "Block player". You no longer see what
+          they write, and they are not told. The account page lists the players you blocked and lets
+          you unblock them.
         </p>
       </SiteSection>
 

@@ -1,5 +1,7 @@
+import type { BlockedPlayer, ChatMessage } from '@beltwork/contracts'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useWorldChat } from '../../features/chat/useWorldChat'
+import { BlockedNotice } from './BlockedNotice'
 import { ChatMessageForm } from './ChatMessageForm'
 import { ChatMessageList } from './ChatMessageList'
 
@@ -16,6 +18,9 @@ export function WorldChat() {
   const [isOpen, setIsOpen] = useState(false)
   /** The newest message shown when the panel was last closed. */
   const [readId, setReadId] = useState(0)
+  /** The player blocked last, until the panel closes. */
+  const [justBlocked, setJustBlocked] = useState<BlockedPlayer | null>(null)
+  const panelRef = useRef<HTMLElement>(null)
   const barRef = useRef<HTMLButtonElement>(null)
 
   const latest = chat.messages.at(-1)
@@ -28,7 +33,22 @@ export function WorldChat() {
 
   function close() {
     setReadId(latest?.id ?? 0)
+    setJustBlocked(null)
     setIsOpen(false)
+  }
+
+  async function handleBlock({ author_id: playerId, author_name: name }: ChatMessage) {
+    if (playerId !== null) {
+      await chat.block(playerId)
+      setJustBlocked({ player_id: playerId, display_name: name })
+    }
+  }
+
+  async function handleUndoBlock(playerId: string) {
+    await chat.unblock(playerId)
+    setJustBlocked(null)
+    // The pressed button is gone, and Escape must still close the panel.
+    panelRef.current?.focus()
   }
 
   function handlePanelKeyDown(event: KeyboardEvent) {
@@ -43,12 +63,21 @@ export function WorldChat() {
     <div className="sticky bottom-0 z-20">
       {isOpen ? (
         <section
+          ref={panelRef}
+          tabIndex={-1}
           id={CHAT_PANEL_ID}
           aria-label="World chat"
           onKeyDown={handlePanelKeyDown}
-          className="absolute bottom-full left-0 flex h-[min(28rem,60dvh)] w-full flex-col overflow-hidden rounded-t-xl border border-slate-300/25 bg-slate-950/95 shadow-2xl backdrop-blur-md sm:w-96"
+          className="absolute bottom-full left-0 flex h-[min(28rem,60dvh)] w-full flex-col overflow-hidden rounded-t-xl outline-none border border-slate-300/25 bg-slate-950/95 shadow-2xl backdrop-blur-md sm:w-96"
         >
-          <ChatMessageList chat={chat} />
+          <ChatMessageList chat={chat} onBlock={handleBlock} />
+          {justBlocked === null ? null : (
+            <BlockedNotice
+              key={justBlocked.player_id}
+              name={justBlocked.display_name}
+              onUndo={() => handleUndoBlock(justBlocked.player_id)}
+            />
+          )}
           <ChatMessageForm onSend={chat.send} />
         </section>
       ) : null}

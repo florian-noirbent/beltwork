@@ -19,10 +19,14 @@ const journalStreamEventSchema = z.strictObject({})
 /** One event per message, in the order of their ids. */
 const chatStreamEventSchema = postedChatMessageSchema
 
+/** Messages were removed, so the client loads the chat again. The data is an empty object. */
+const chatRemovedStreamEventSchema = z.strictObject({})
+
 /** By event name. */
 export const streamEventSchemas = {
   journal: journalStreamEventSchema,
   chat: chatStreamEventSchema,
+  chat_removed: chatRemovedStreamEventSchema,
 } as const
 
 /** The `event:` field. */

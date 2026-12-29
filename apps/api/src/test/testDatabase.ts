@@ -8,6 +8,8 @@ const testTables = [
   'purchases',
   'shop_offers',
   'daily_gifts',
+  'chat_reports',
+  'chat_blocks',
   'chat_messages',
   'chat_standings',
   'idempotency_keys',

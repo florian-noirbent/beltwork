@@ -1,9 +1,10 @@
-import { and, asc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import type { Tx } from './client.js'
 import {
   accounts,
   asteroid,
+  chatMessages,
   chatStandings,
   contractWeeks,
   domainEvents,
@@ -37,8 +38,11 @@ import {
  * A change of a player's credentials locks their row alone (`lockPlayerRow`,
  * `lockPlayerRowByEmail`), before their password reset tokens.
  *
+ * `keyShareChatMessage` comes after the row of the player who reports or blocks, and nothing follows it.
+ *
  * `lockChatStanding` is outside this order: a transaction that locks a standing takes no other
- * lock, but for the player's row when it creates the standing (`keySharePlayer`).
+ * lock, but for the player's row when it creates the standing (`keySharePlayer`) and, before it,
+ * the `chatPost` advisory lock in a decision on a report.
  *
  * The net worth recount writes `station_net_worth` rows without the station lock (ADR-0012, section
  * 6). It holds only a key share lock on the stations and the lock on those rows, and a settle
@@ -342,10 +346,30 @@ export async function keySharePlayer(tx: Tx, playerId: string): Promise<boolean>
   return rows.length > 0
 }
 
+/**
+ * So that the message and its author's data are not deleted before the caller has stored what refers
+ * to them: a deletion waits, then finds that too.
+ */
+export async function keyShareChatMessage(
+  tx: Tx,
+  where: SQL | undefined,
+): Promise<typeof chatMessages.$inferSelect | undefined> {
+  const [message] = await tx
+    .select()
+    .from(chatMessages)
+    .where(where)
+    .orderBy(desc(chatMessages.sentAt))
+    .limit(1)
+    .for('key share')
+  return message
+}
+
 export type LockedChatStanding = {
   recentAttempts: Date[]
   banCount: number
   bannedUntil: Date | null
+  suspendedAt: Date | null
+  suspendedUntil: Date | null
 }
 
 /** So that simultaneous messages of the player count one after the other. */
@@ -358,6 +382,8 @@ export async function lockChatStanding(
       recentAttempts: chatStandings.recentAttempts,
       banCount: chatStandings.banCount,
       bannedUntil: chatStandings.bannedUntil,
+      suspendedAt: chatStandings.suspendedAt,
+      suspendedUntil: chatStandings.suspendedUntil,
     })
     .from(chatStandings)
     .where(eq(chatStandings.playerId, playerId))

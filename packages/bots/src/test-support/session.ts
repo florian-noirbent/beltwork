@@ -193,7 +193,7 @@ export class FakeGame implements GameApi {
       case 'POST /v1/trade/trips':
         return this.#tripTo(body)
       case 'GET /v1/chat/messages':
-        return ok({ messages: this.chat, has_more: false })
+        return ok({ messages: this.chat, has_more: false, blocked_players: [] })
       case 'POST /v1/chat/messages':
         return ok({ message: this.#say(String(body.body)) })
       default:
@@ -280,6 +280,7 @@ export class FakeGame implements GameApi {
   #say(body: string): ChatMessage {
     const message = {
       id: (this.chat.at(-1)?.id ?? 0) + 1,
+      author_id: null,
       author_name: 'Bot',
       body,
       sent_at: hoursLater(0),
