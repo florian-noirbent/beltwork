@@ -68,7 +68,9 @@ describe('entityRenderers', () => {
     expect(station.getIconPath({ id: 's-1', name: 'Base', x: 0, y: 0, tier: 1 })).toContain(
       'stations',
     )
-    expect(station.getIconSize({ id: 's-1', name: 'Base', x: 0, y: 0, tier: 1 })).toBeGreaterThan(0)
+    expect(
+      station.getIconSize({ id: 's-1', name: 'Base', x: 0, y: 0, tier: 1 }, 1),
+    ).toBeGreaterThan(0)
     expect(
       station.getSelectionStyle({ id: 's-1', name: 'Base', x: 0, y: 0, tier: 1 }).radiusScale,
     ).toBeGreaterThan(0)
@@ -87,14 +89,17 @@ describe('entityRenderers', () => {
       }),
     ).toContain('asteroids')
     expect(
-      asteroid.getIconSize({
-        id: 'a-1',
-        x: 0,
-        y: 0,
-        isScanned: false,
-        inScanRange: true,
-        drift: { x: 0, y: 0 },
-      }),
+      asteroid.getIconSize(
+        {
+          id: 'a-1',
+          x: 0,
+          y: 0,
+          isScanned: false,
+          inScanRange: true,
+          drift: { x: 0, y: 0 },
+        },
+        1,
+      ),
     ).toBeGreaterThan(0)
     expect(
       asteroid.getSelectionStyle({
@@ -114,6 +119,23 @@ describe('entityRenderers', () => {
     ).toBeGreaterThan(0)
   })
 
+  it('shrinks an asteroid when zoomed out and keeps it as easy to hit', () => {
+    const { asteroid } = entityRenderers
+    const rock = {
+      id: 'a-1',
+      x: 0,
+      y: 0,
+      isScanned: false,
+      inScanRange: true,
+      drift: { x: 0, y: 0 },
+    }
+
+    expect(asteroid.getIconSize(rock, 4)).toBe(36)
+    expect(asteroid.getIconSize(rock, 1)).toBe(36)
+    expect(asteroid.getIconSize(rock, 0.125)).toBeCloseTo(18)
+    expect(asteroid.getHitRadius(rock, 0.125) * 0.125).toBe(18)
+  })
+
   it('draws a hub with the icon and the fallback colour of its operator', () => {
     const hub = entityRenderers.hub
     const mars = {
@@ -131,10 +153,10 @@ describe('entityRenderers', () => {
     expect(hub.getIconPath(moon)).toBe('/img/icons/hubs/hub_moon.webp')
     expect(hub.getFallbackColor(mars)).not.toBe(hub.getFallbackColor(moon))
     // A hub is drawn larger than a station, and its hit radius follows its icon on screen.
-    expect(hub.getIconSize(mars)).toBeGreaterThan(
-      entityRenderers.station.getIconSize({ ...mars, tier: 1 }),
+    expect(hub.getIconSize(mars, 1)).toBeGreaterThan(
+      entityRenderers.station.getIconSize({ ...mars, tier: 1 }, 1),
     )
-    expect(hub.getHitRadius(mars, 2)).toBe(hub.getIconSize(mars) / 2 / 2)
+    expect(hub.getHitRadius(mars, 2)).toBe(hub.getIconSize(mars, 1) / 2 / 2)
 
     const result = render(<div>{hub.renderTooltip(mars)}</div>)
     expect(result.getByText('Ares Freight Depot')).toBeInTheDocument()

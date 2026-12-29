@@ -20,7 +20,8 @@ type MapEntityRenderer<TData> = {
   getLabel: (data: TData) => string
   getCoordinates: (data: TData) => MapCoordinates
   getIconPath: (data: TData) => string
-  getIconSize: (data: TData) => number
+  /** In screen pixels, at a camera scale. */
+  getIconSize: (data: TData, scale: number) => number
   getFallbackColor: (data: TData) => string
   getSelectionStyle: (data: TData) => {
     strokeStyle: string

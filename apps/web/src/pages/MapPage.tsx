@@ -410,7 +410,7 @@ export function MapPage() {
     }
     const { coordinates, iconSize } = withMapEntityRenderer(element, (renderer, data) => ({
       coordinates: renderer.getCoordinates(data),
-      iconSize: renderer.getIconSize(data),
+      iconSize: renderer.getIconSize(data, scale),
     }))
     ambientFocus.push({
       x: coordinates.x * scale + offset.x,

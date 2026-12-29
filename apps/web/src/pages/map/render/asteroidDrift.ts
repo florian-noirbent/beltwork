@@ -1,5 +1,6 @@
 import { driftAt, driftOnLine, isInScanArea } from '@beltwork/domain'
 import type { MapAsteroid, MapCoordinates, MapSnapshot, MapWorldBounds } from '../../../types/app'
+import { asteroidIconSize } from './asteroidSize'
 import type { CameraState } from './mapCanvas'
 
 /** An asteroid moves less than a pixel between two ticks at the usual zoom. */
@@ -40,8 +41,8 @@ export function rigTarget(
 }
 
 const ARROW_COLOR = '#34d399'
-/** Clear of the selection ring and its ticks. */
-const ARROW_START_PX = 38
+/** From the edge of the icon, clear of the selection ring and its ticks. */
+const ARROW_GAP_PX = 20
 const ARROW_MIN_LENGTH_PX = 18
 const ARROW_PX_PER_UNIT_PER_HOUR = 0.9
 const ARROW_MAX_LENGTH_PX = 90
@@ -66,15 +67,16 @@ export function drawDriftArrow(
     x: asteroid.x * camera.scale + camera.offsetX,
     y: asteroid.y * camera.scale + camera.offsetY,
   }
+  const arrowStart = asteroidIconSize(camera.scale) / 2 + ARROW_GAP_PX
   const along = (distance: number, side = 0) => ({
     x: centre.x + direction.x * distance - direction.y * side,
     y: centre.y + direction.y * distance + direction.x * side,
   })
-  const start = along(ARROW_START_PX)
-  const neck = along(ARROW_START_PX + length - ARROW_HEAD_PX)
-  const tip = along(ARROW_START_PX + length)
-  const left = along(ARROW_START_PX + length - ARROW_HEAD_PX, ARROW_HEAD_PX * 0.6)
-  const right = along(ARROW_START_PX + length - ARROW_HEAD_PX, -ARROW_HEAD_PX * 0.6)
+  const start = along(arrowStart)
+  const neck = along(arrowStart + length - ARROW_HEAD_PX)
+  const tip = along(arrowStart + length)
+  const left = along(arrowStart + length - ARROW_HEAD_PX, ARROW_HEAD_PX * 0.6)
+  const right = along(arrowStart + length - ARROW_HEAD_PX, -ARROW_HEAD_PX * 0.6)
 
   context.save()
   context.strokeStyle = ARROW_COLOR
@@ -91,7 +93,7 @@ export function drawDriftArrow(
   context.lineTo(right.x, right.y)
   context.closePath()
   context.fill()
-  const label = along(ARROW_START_PX + length + 8)
+  const label = along(arrowStart + length + 8)
   context.font = '600 12px system-ui, sans-serif'
   context.textAlign = direction.x > 0.4 ? 'left' : direction.x < -0.4 ? 'right' : 'center'
   context.textBaseline = direction.y > 0.4 ? 'top' : direction.y < -0.4 ? 'bottom' : 'middle'

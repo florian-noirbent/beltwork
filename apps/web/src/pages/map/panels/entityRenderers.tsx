@@ -6,6 +6,7 @@ import {
   getStationIconPath,
 } from '../../../features/station/iconPaths'
 import { CYCLER_NAME, hubOperatorName } from '../../market/marketPresentation'
+import { ASTEROID_HIT_RADIUS_PX, asteroidIconSize } from '../render/asteroidSize'
 import { CYCLER_COLOR } from '../render/cyclerPath'
 import { AsteroidPanel } from './AsteroidPanel'
 import { CyclerPanel } from './CyclerPanel'
@@ -78,14 +79,14 @@ const asteroidRenderer: MapEntityRendererRegistry['asteroid'] = {
     data.isScanned && data.templateId
       ? getAsteroidIconPath(`ast_${data.templateId}`, data.id)
       : getDefaultAsteroidIconPath(),
-  getIconSize: () => 36,
+  getIconSize: (_data, scale) => asteroidIconSize(scale),
   getFallbackColor: () => '#fbbf24',
   getSelectionStyle: () => ({
     strokeStyle: '#34d399',
     lineWidth: 2,
     radiusScale: 0.7,
   }),
-  getHitRadius: (_data, scale) => (36 * 0.5) / scale,
+  getHitRadius: (_data, scale) => ASTEROID_HIT_RADIUS_PX / scale,
   renderTooltip: (data) => (
     <>
       <p className="font-semibold text-sky-100">
