@@ -39,6 +39,12 @@ function refusal(status: number, code: ConstructorParameters<typeof ApiRequestEr
   return new ApiRequestError(apiRoutes.shop.createCheckout, status, code)
 }
 
+/** Asks for the delivery right away, and goes on to the payment form. */
+function consent() {
+  fireEvent.click(screen.getByRole('checkbox'))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }))
+}
+
 async function settle(ms = 0) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms)
@@ -58,16 +64,21 @@ describe('PaymentPopup', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Buy' }))
     expect(screen.getByRole('dialog', { name: 'Pay for Starter pack' })).toBeInTheDocument()
+    const consentBox = screen.getByRole('checkbox', {
+      name: /deliver my purchase right away.* lose my right to withdraw within 14 days/i,
+    })
+    expect(consentBox).not.toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }))
     await settle()
-    expect(openStripeForm).toHaveBeenCalledExactlyOnceWith({ kind: 'deal', deal: deals[0] })
+    expect(openStripeForm).not.toHaveBeenCalled()
 
-    expect(screen.getByRole('dialog')).toHaveTextContent(
-      'By paying, you ask to get your purchase right away and accept the terms of sale',
-    )
     const terms = within(screen.getByRole('dialog')).getByRole('link', { name: /terms of sale/ })
     expect(terms).toHaveAttribute('href', '/legal/sales')
     expect(terms).toHaveAttribute('target', '_blank')
 
+    consent()
+    await settle()
+    expect(openStripeForm).toHaveBeenCalledExactlyOnceWith({ kind: 'deal', deal: deals[0] })
     fireEvent.click(screen.getByRole('button', { name: 'Pay with secret' }))
     const thanks = screen.getByRole('dialog', { name: 'Thank you!' })
     expect(thanks).toHaveTextContent('Starter pack arrives in a moment')
@@ -94,6 +105,8 @@ describe('PaymentPopup', () => {
     renderStore()
     await settle()
     fireEvent.click(screen.getByRole('button', { name: 'Subscribe' }))
+    expect(screen.getByRole('checkbox', { name: /I pay for the days I had it/ })).toBeRequired()
+    consent()
     await settle()
 
     api.state.shop = { ...api.state.shop, vip: buildShopVip({ status: 'active' }) }
@@ -109,6 +122,7 @@ describe('PaymentPopup', () => {
     renderStore()
     await settle()
     fireEvent.click(screen.getByRole('button', { name: 'Buy' }))
+    consent()
     await settle()
     expect(screen.getByRole('alert')).toHaveTextContent('could not be opened')
 
@@ -128,6 +142,7 @@ describe('PaymentPopup', () => {
     api.state.shop = { ...api.state.shop, deals: [] }
 
     fireEvent.click(screen.getByRole('button', { name: 'Buy' }))
+    consent()
     await settle()
 
     expect(screen.getByRole('alert')).toHaveTextContent('no longer available')
@@ -140,6 +155,7 @@ describe('PaymentPopup', () => {
     renderStore()
     await settle()
     fireEvent.click(screen.getByRole('button', { name: 'Buy' }))
+    consent()
     await settle()
 
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Save your account')

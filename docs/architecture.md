@@ -2704,6 +2704,8 @@ Stripe is called outside transactions only, through `askProvider` (`services/pay
 - `services/shop.service.ts` holds the rules of the deals, `services/vip.service.ts` those of the
   subscription (checkout, cancel, what the store shows).
 - `services/purchase.service.ts` applies the webhook events. A paid deal gives its contents once.
+- `services/purchase-confirmation.service.ts` emails the buyer what they bought and agreed to, after
+  the transaction. It is sent once, and not again when the mail server fails (`email_failed`).
 - `services/vip-subscription.service.ts` stores what Stripe says of a subscription and writes
   `stations.vip_until` after a settle, under the station lock.
 - `services/account-deletion.service.ts` closes the open checkouts (`closeCheckout`) and ends the

@@ -31,7 +31,7 @@ export function DealOffer({ deal, onBuy }: DealOfferProps) {
             {formatPrice(deal.price_cents, deal.currency)}
           </p>
           <p className="m-0 text-xs text-slate-300">One payment, taxes included</p>
-          {isOver ? null : <SaleConditions />}
+          {isOver ? null : <SaleConditions refunds="Not refundable once delivered." />}
           {leftMs !== null && !isOver ? (
             <p className="m-0 text-xs text-amber-200">Ends in {formatDuration(leftMs / 1_000)}</p>
           ) : null}

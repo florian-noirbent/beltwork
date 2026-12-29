@@ -5,6 +5,7 @@ import {
   withdrawalRequestSchema,
 } from '@beltwork/contracts'
 import { type SubmitEvent, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { requestErrorMessage } from '../api/requestErrorMessage'
 import { LoadingState } from '../components/feedback/StateMessages'
 import { EmailUnavailable } from '../components/site/EmailUnavailable'
@@ -19,6 +20,7 @@ import {
 import { stationLabelClassName } from '../components/styles'
 import { useAuthSession } from '../features/auth/useAuthSession'
 import { requestWithdrawal } from '../features/site/api'
+import { SALES_TERMS_PATH } from '../features/site/sitePaths'
 import { useSite } from '../features/site/useSite'
 
 const PRODUCT_LABELS: Record<WithdrawalProduct, string> = {
@@ -36,7 +38,13 @@ export function WithdrawalPage() {
   return (
     <SitePage
       title="Withdraw from a purchase"
-      intro="You can cancel a purchase within 14 days of buying it, without giving a reason."
+      intro={
+        <>
+          For a purchase that you may still withdraw from: VIP in its first 14 days, or a starter
+          pack that was not delivered. The{' '}
+          <Link to={`${SALES_TERMS_PATH}#withdrawal`}>terms of sale</Link> say who has this right.
+        </>
+      }
     >
       {site === null && !hasFailed ? (
         <LoadingState>Loading the form...</LoadingState>

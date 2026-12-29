@@ -15,6 +15,7 @@ import { db } from '../db/client.js'
 import { miningOperations, players, stations, vipSubscriptions } from '../db/schema.js'
 import { startMiningOperationForPlayer } from '../services/mining.service.js'
 import { get, readPurchases, sendEvent, startBuyer, type Buyer } from '../test/buyerFixtures.js'
+import { FakeEmail } from '../test/fakeEmail.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
 import { insertMiningAsteroid, recordScan } from '../test/miningFixtures.js'
 import {
@@ -41,6 +42,7 @@ function post(buyer: Buyer, action: 'checkout' | 'cancel') {
     method: 'POST',
     url: `/v1/shop/vip/${action}`,
     headers: { cookie: buyer.cookie },
+    payload: action === 'checkout' ? { immediate_delivery: true } : undefined,
   })
 }
 
@@ -172,6 +174,20 @@ describe.runIf(runDbTests)('the VIP subscription', () => {
     expect(await readVipJournal(buyer)).toEqual(['station.vip.started.v1'])
     expect((await get<WalletResponse>(buyer, '/v1/wallet')).balance_credits).toBe(credits)
     expect((await post(buyer, 'checkout')).json()).toEqual({ error: 'vip_already_active' })
+  })
+
+  it('confirms the subscription and the right to withdraw by email', async () => {
+    const buyer = await startBuyer()
+    const email = new FakeEmail()
+    buyer.services.email = email
+
+    const { checkout } = await payCheckout(buyer)
+    await sendEvent(buyer, { kind: 'checkout', ...checkout })
+
+    expect(email.sent).toHaveLength(1)
+    expect(email.sent[0].text).toContain('per month')
+    expect(email.sent[0].text).toContain('/withdraw')
+    expect(email.sent[0].text).not.toContain('lose your right')
   })
 
   it('starts from a subscription event alone, when the one of the checkout is late', async () => {

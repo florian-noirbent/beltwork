@@ -12,6 +12,7 @@ import type { CheckoutStatus, PaymentEvent } from '../application/ports/payments
 import { db } from '../db/client.js'
 import { players } from '../db/schema.js'
 import { get, readPurchases, sendEvent, startBuyer, type Buyer } from '../test/buyerFixtures.js'
+import { FakeEmail } from '../test/fakeEmail.js'
 import { expectLedgerConsistent } from '../test/invariants.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
 
@@ -26,6 +27,7 @@ function post(buyer: Buyer, action: 'show' | 'checkout') {
     method: 'POST',
     url: `${DEAL_PATH}/${action}`,
     headers: { cookie: buyer.cookie },
+    payload: action === 'checkout' ? { immediate_delivery: true } : undefined,
   })
 }
 
@@ -110,6 +112,19 @@ describe.runIf(runDbTests)('the store', () => {
     expect(await readPurchases()).toEqual([])
   })
 
+  it('opens no checkout before the buyer asked for the delivery right away', async () => {
+    const buyer = await startBuyer()
+
+    const refused = await buyer.app.inject({
+      method: 'POST',
+      url: `${DEAL_PATH}/checkout`,
+      headers: { cookie: buyer.cookie },
+    })
+
+    expect(refused.statusCode).toBe(400)
+    expect(await readPurchases()).toEqual([])
+  })
+
   it('opens one checkout, at the price of the config, however often it is asked', async () => {
     const buyer = await startBuyer()
 
@@ -182,6 +197,38 @@ describe.runIf(runDbTests)('the store', () => {
     expect((await get<ShopResponse>(buyer, '/v1/shop')).deals).toEqual([])
     expect((await post(buyer, 'checkout')).statusCode).toBe(409)
     await expectLedgerConsistent()
+  })
+
+  it('confirms the purchase and what the buyer agreed to in one email', async () => {
+    const buyer = await startBuyer()
+    const email = new FakeEmail()
+    buyer.services.email = email
+    const session = await openCheckout(buyer)
+    expect(email.sent).toEqual([])
+
+    await sendEvent(buyer, checkoutEvent(session))
+    await sendEvent(buyer, checkoutEvent(session))
+
+    expect(email.sent).toHaveLength(1)
+    const [{ to, subject, text }] = email.sent
+    expect(to).toBe('buyer@example.com')
+    expect(subject).toContain(DEAL.name)
+    expect(text).toContain(`${DEAL.contents.credits.toLocaleString('en-US')} credits`)
+    expect(text).toContain('you then lose your right to withdraw within 14 days')
+    expect(text).toContain('/legal/sales')
+  })
+
+  it('delivers when the confirmation cannot be sent', async () => {
+    const buyer = await startBuyer()
+    const email = new FakeEmail()
+    email.isDown = true
+    buyer.services.email = email
+    const before = await readAssets(buyer)
+
+    const answer = await sendEvent(buyer, checkoutEvent(await openCheckout(buyer)))
+
+    expect(answer.statusCode).toBe(200)
+    expect((await readAssets(buyer)).credits).toBe(before.credits + DEAL.contents.credits)
   })
 
   it('still gives a checkout that is paid after the offer or the store closed', async () => {

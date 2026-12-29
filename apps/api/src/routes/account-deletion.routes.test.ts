@@ -43,7 +43,7 @@ async function startAccount(): Promise<Buyer> {
 }
 
 async function openCheckout(buyer: Buyer, url: string): Promise<string> {
-  const response = await post(buyer, url)
+  const response = await post(buyer, url, { immediate_delivery: true })
   expect(response.statusCode, response.body).toBe(200)
   return (await readPurchases()).at(-1)!.checkoutSessionId!
 }
@@ -238,7 +238,7 @@ describe.runIf(runDbTests)('account deletion', () => {
       return createCheckout(order)
     }
 
-    const response = await post(buyer, DEAL_CHECKOUT)
+    const response = await post(buyer, DEAL_CHECKOUT, { immediate_delivery: true })
 
     expect(response.json()).toEqual({ error: 'deal_not_available' })
     const [purchase] = await readPurchases()

@@ -31,7 +31,7 @@ const uses = [
   },
   {
     data: 'Purchases: what, when, how much and the payment number. We never see your card.',
-    why: 'To deliver, refund and keep accounts',
+    why: 'To deliver, confirm by email, refund and keep accounts',
     basis: 'Our contract with you, and our legal duties',
     kept: '10 years, also after you delete your account, and then without your name',
   },

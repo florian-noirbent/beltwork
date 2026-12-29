@@ -36,8 +36,9 @@ describe('StorePage', () => {
     const deal = screen.getByRole('region', { name: 'Starter pack' })
     expect(vip).toHaveTextContent('Billed monthly until you cancel')
     expect(deal).toHaveTextContent('One payment')
+    expect(vip).toHaveTextContent('A started month is not refunded, unless the law says so.')
+    expect(deal).toHaveTextContent('Not refundable once delivered.')
     for (const card of [vip, deal]) {
-      expect(card).toHaveTextContent('You can withdraw within 14 days.')
       expect(within(card).getByRole('link', { name: 'Terms of sale' })).toHaveAttribute(
         'href',
         '/legal/sales',
