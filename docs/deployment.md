@@ -357,8 +357,9 @@ A restricted key needs write access to Checkout Sessions and Subscriptions, and 
 Prices, Invoices, Invoice Payments, Payment Intents and Charges.
 
 **Refunds.** The rules are in the terms of sale and ADR-0016, section 8. A withdrawal from VIP within
-14 days is a partial refund in Stripe, the month's price less the days used, and Stripe goes on with
-the subscription after one: cancel it there at once too.
+14 days is one step in Stripe's Dashboard: **Cancel subscription**, immediately, with a prorated refund.
+VIP then ends in the game too. A partial refund alone changes nothing: Stripe goes on charging and the
+player keeps VIP. A full refund of the last month ends the subscription by itself.
 
 ## Email and legal details
 

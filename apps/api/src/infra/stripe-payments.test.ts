@@ -211,6 +211,7 @@ describe('a subscription of StripePayments', () => {
         id: 'sub_1',
         status: 'active',
         cancel_at_period_end: false,
+        ended_at: null,
         cancel_at: null,
         customer: 'cus_1',
         metadata: { beltwork_purchase_id: 'purchase-1' },
@@ -249,6 +250,19 @@ describe('a subscription of StripePayments', () => {
       paidUntil: null,
       paymentId: 'pi_1',
     })
+  })
+
+  it('has no paid time left once it was cancelled at once', async () => {
+    const endedAt = PERIOD_END / 1000 - 3600
+    expect(
+      await subscriptionOf({ status: 'canceled', ended_at: endedAt }).readSubscription('sub_1'),
+    ).toMatchObject({ status: 'ended', paidUntil: new Date(endedAt * 1000) })
+    expect(
+      await subscriptionOf({
+        status: 'canceled',
+        ended_at: PERIOD_END / 1000 + 3600,
+      }).readSubscription('sub_1'),
+    ).toMatchObject({ status: 'ended', paidUntil: new Date(PERIOD_END) })
   })
 
   it.each([
