@@ -52,6 +52,13 @@ gives up a stream that stays quiet for longer than two heartbeats, because a pho
 Both stores refuse the payment form of Stripe for digital goods. Until the apps sell through the stores,
 they show no price. A player keeps the daily gift, and sees and can cancel a subscription they have.
 
+### 5. The phone keeps the notifications
+
+When the player leaves an app, it leaves the phone a message for each group of rigs, freighters and
+buildings that will be done (`StationNotifications`), and takes them back when the player returns. So no
+push service and no device tokens are needed. The phone cannot know of what happens meanwhile: a trip
+that a queue starts, or a message in the chat, sends none.
+
 ## Consequences
 
 - A change of the web client reaches the apps with their next version only. **Every contract between

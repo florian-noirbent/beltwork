@@ -5,6 +5,7 @@
   "description": "The Android and iOS apps of Beltwork",
   "type": "module",
   "scripts": {
+    "build:icons": "node scripts/build-icons.mjs",
     "build:web": "node scripts/build-web.mjs",
     "sync": "npm run build:web && cap sync",
     "open:android": "cap open android",
@@ -17,10 +18,12 @@
     "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.1",
     "@capacitor/ios": "^9.2.1",
+    "@capacitor/local-notifications": "^9.0.1",
     "@capacitor/splash-screen": "^9.0.3"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1",
+    "sharp": "^0.35.6",
     "typescript": "~6.0.3"
   }
 }

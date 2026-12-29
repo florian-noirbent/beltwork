@@ -12,6 +12,12 @@ const config: CapacitorConfig = {
   backgroundColor: BACKGROUND_COLOR,
   zoomEnabled: false,
   plugins: {
+    LocalNotifications: {
+      smallIcon: 'ic_notification',
+      iconColor: '#38bdf8',
+      // For iOS, which would else show them over the open game.
+      presentationOptions: [],
+    },
     SplashScreen: {
       // The web client hides it once it knows whether the player is signed in. This is the longest it
       // may take, on a slow network.

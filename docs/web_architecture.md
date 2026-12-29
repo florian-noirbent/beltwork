@@ -57,8 +57,8 @@ App root:
   accessibility parts every page uses: the state messages (`feedback/`), the error boundaries
   (`errors/`), the details panel (`SidePanel`) and the keyboard list of a canvas
   (`CanvasElementList`), section 10.1
-- `native/`: what runs in the phone apps only (ADR-0018): the session token, the back button and the
-  splash screen. `isNativeApp()` tells whether the build is for them
+- `native/`: what runs in the phone apps only (ADR-0018): the session token, the back button, the
+  notifications and the splash screen. `isNativeApp()` tells whether the build is for them
 - `types/`: shared front-end types
 - `test/`: test environment setup and typed test fixtures
 

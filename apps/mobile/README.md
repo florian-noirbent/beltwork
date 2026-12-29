@@ -3,12 +3,13 @@
 The web client (`apps/web`) in two native projects of [Capacitor](https://capacitorjs.com/docs).
 [ADR-0018](../../docs/adr/0018-phone-apps.md) says why, and how an app signs in.
 
-| Path                    | What it is                                                               |
-| ----------------------- | ------------------------------------------------------------------------ |
-| `capacitor.config.ts`   | App id, name, colours and plugin settings                                |
-| `scripts/build-web.mjs` | Builds the web client into `www`                                         |
-| `android/`, `ios/`      | The native projects. `cap sync` writes the plugin lists and copies `www` |
-| `../web/src/native`     | The code of the web client that runs in the apps only                    |
+| Path                      | What it is                                                               |
+| ------------------------- | ------------------------------------------------------------------------ |
+| `capacitor.config.ts`     | App id, name, colours and plugin settings                                |
+| `scripts/build-web.mjs`   | Builds the web client into `www`                                         |
+| `scripts/build-icons.mjs` | Draws the icons and splash images from the game's art                    |
+| `android/`, `ios/`        | The native projects. `cap sync` writes the plugin lists and copies `www` |
+| `../web/src/native`       | The code of the web client that runs in the apps only                    |
 
 ## Build
 
@@ -26,6 +27,12 @@ Run `npm run sync` again after every change of the web client or of a plugin.
 
 `http://localhost:3000` is the computer itself for the iOS simulator. An Android device reaches it after
 `adb reverse tcp:3000 tcp:3000`, in a debug build only.
+
+## Icons and splash screen
+
+`npm run build:icons` draws them into both native projects. Run it after changing the script or its art
+(which needs Git LFS), and commit the images. Only the small icon of Android's notifications is drawn by
+hand (`ic_notification.xml`).
 
 ## Add a plugin
 
