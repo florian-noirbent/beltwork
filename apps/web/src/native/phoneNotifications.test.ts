@@ -6,6 +6,7 @@ const plugin = vi.hoisted(() => ({
   getPending: vi.fn(),
   cancel: vi.fn(),
   schedule: vi.fn(),
+  createChannel: vi.fn(),
   removeAllDeliveredNotifications: vi.fn(),
 }))
 vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: plugin }))
@@ -13,6 +14,7 @@ vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: plugin })
 import {
   areNotificationsOn,
   askForNotificationsOnce,
+  clearNotifications,
   replaceNotifications,
   turnNotificationsOff,
   turnNotificationsOn,
@@ -27,14 +29,18 @@ describe('phoneNotifications', () => {
     plugin.checkPermissions.mockResolvedValue({ display: 'granted' })
     plugin.requestPermissions.mockResolvedValue({ display: 'granted' })
     plugin.getPending.mockResolvedValue({ notifications: [] })
+    plugin.removeAllDeliveredNotifications.mockResolvedValue(undefined)
   })
 
   it('replaces the messages left before', async () => {
-    plugin.getPending.mockResolvedValue({ notifications: [{ id: 7, title: '', body: '' }] })
+    plugin.getPending.mockResolvedValue({ notifications: [{ id: 1 }, { id: 7 }] })
 
     await replaceNotifications([planned])
 
     expect(plugin.cancel).toHaveBeenCalledWith({ notifications: [{ id: 7 }] })
+    expect(plugin.schedule.mock.invocationCallOrder[0]).toBeLessThan(
+      plugin.cancel.mock.invocationCallOrder[0],
+    )
     expect(plugin.schedule).toHaveBeenCalledWith({
       notifications: [
         expect.objectContaining({
@@ -77,5 +83,23 @@ describe('phoneNotifications', () => {
     await replaceNotifications([planned])
     expect(plugin.schedule).toHaveBeenCalledTimes(1)
     consoleError.mockRestore()
+  })
+
+  it('takes back a message whose plan was still on its way to the phone', async () => {
+    const pending: { id: number }[] = []
+    plugin.getPending.mockImplementation(async () => ({ notifications: [...pending] }))
+    plugin.schedule.mockImplementation(async ({ notifications }) => {
+      pending.push(...notifications)
+    })
+    plugin.cancel.mockImplementation(async () => {
+      pending.length = 0
+    })
+
+    void replaceNotifications([planned])
+    await clearNotifications()
+
+    expect(plugin.schedule).toHaveBeenCalledTimes(1)
+    expect(pending).toEqual([])
+    expect(plugin.removeAllDeliveredNotifications).toHaveBeenCalled()
   })
 })

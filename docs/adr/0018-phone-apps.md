@@ -57,7 +57,8 @@ they show no price. A player keeps the daily gift, and sees and can cancel a sub
 When the player leaves an app, it leaves the phone a message for each group of rigs, freighters and
 buildings that will be done (`StationNotifications`), and takes them back when the player returns. So no
 push service and no device tokens are needed. The phone cannot know of what happens meanwhile: a trip
-that a queue starts, or a message in the chat, sends none.
+that a queue starts, or a message in the chat, sends none. Android may deliver a message up to about an
+hour late, since the app does not ask for the permission to set exact alarms.
 
 ## Consequences
 

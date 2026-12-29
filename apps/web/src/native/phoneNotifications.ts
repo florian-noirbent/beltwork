@@ -1,7 +1,11 @@
+import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import type { PlannedNotification } from './stationNotifications'
 
 const DISABLED_KEY = 'beltwork-notifications-off'
+
+/** Android lists its name in the settings of the app. */
+const CHANNEL = { id: 'station', name: 'Station reports' }
 
 /** What the player chose in the game. The phone's own permission is separate. */
 function isTurnedOff(): boolean {
@@ -41,20 +45,34 @@ export function replaceNotifications(planned: readonly PlannedNotification[]): P
 }
 
 async function replaceNow(planned: readonly PlannedNotification[]): Promise<void> {
-  const { notifications } = await LocalNotifications.getPending()
-  if (notifications.length > 0) {
-    await LocalNotifications.cancel({ notifications: notifications.map(({ id }) => ({ id })) })
+  const { notifications: pending } = await LocalNotifications.getPending()
+  const kept = planned.length > 0 && (await areNotificationsOn()) ? planned : []
+  // The new ones first, which replace those of the same id: the phone may stop the page in between.
+  if (kept.length > 0) {
+    await schedule(kept)
   }
-  if (planned.length === 0 || !(await areNotificationsOn())) {
-    return
+  const outdated = pending.filter(({ id }) => !kept.some((notification) => notification.id === id))
+  if (outdated.length > 0) {
+    await LocalNotifications.cancel({ notifications: outdated.map(({ id }) => ({ id })) })
+  }
+}
+
+async function schedule(planned: readonly PlannedNotification[]): Promise<void> {
+  if (Capacitor.getPlatform() === 'android') {
+    await LocalNotifications.createChannel(CHANNEL)
   }
   await LocalNotifications.schedule({
     notifications: planned.map(({ id, atMs, title, body }) => ({
       id,
       title,
       body,
+      // Android cuts `body` to one line.
+      largeBody: body,
+      channelId: CHANNEL.id,
+      // No file has this name, so iOS plays its own sound. Without a name it plays none.
+      sound: 'default',
       schedule: { at: new Date(atMs), allowWhileIdle: true },
-      // An exact alarm needs a permission that Google Play keeps for alarm clocks and calendars.
+      // On Android an exact alarm needs a permission that the player must find in the settings.
       isExactNotification: false,
     })),
   })

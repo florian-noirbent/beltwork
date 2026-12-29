@@ -17,7 +17,7 @@ import { AwaySummaryDialog } from './AwaySummaryDialog'
 import { ShellStoragePanel } from '../../pages/station/panels/ShellStoragePanel'
 import { StationLayout, type ShellPanelName } from './StationLayout'
 
-/** Only in the phone apps. The web build leaves its code out. */
+/** Only in the phone apps. A browser never downloads its code. */
 const StationNotifications = isNativeApp()
   ? lazy(() =>
       import('../../native/StationNotifications').then((module) => ({

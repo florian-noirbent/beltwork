@@ -25,7 +25,7 @@ import {
 /** The portraits a player can pick, from 1 to `COMMANDER_PORTRAIT_COUNT`. */
 const PORTRAITS = Array.from({ length: COMMANDER_PORTRAIT_COUNT }, (_, index) => index + 1)
 
-/** Only in the phone apps. The web build leaves its code out. */
+/** Only in the phone apps. A browser never downloads its code. */
 const NotificationSettings = isNativeApp()
   ? lazy(() =>
       import('../native/NotificationSettings').then((module) => ({

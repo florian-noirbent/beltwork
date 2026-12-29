@@ -3,17 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   listener: null as ((state: { isActive: boolean }) => void) | null,
+  removeListener: vi.fn(),
   fetchTrips: vi.fn(),
   station: { activeMiningOperations: [], buildings: [] as unknown[], freighterCapacity: 1 },
   askForNotificationsOnce: vi.fn(),
-  clearNotifications: vi.fn(),
   replaceNotifications: vi.fn(),
 }))
 vi.mock('@capacitor/app', () => ({
   App: {
     addListener: (_: string, listener: (state: { isActive: boolean }) => void) => {
       mocks.listener = listener
-      return Promise.resolve({ remove: () => Promise.resolve() })
+      return Promise.resolve({ remove: mocks.removeListener })
     },
   },
 }))
@@ -33,9 +33,9 @@ describe('StationNotifications', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.askForNotificationsOnce.mockResolvedValue(undefined)
-    mocks.clearNotifications.mockResolvedValue(undefined)
     mocks.replaceNotifications.mockResolvedValue(undefined)
     mocks.station.buildings = []
+    mocks.station.freighterCapacity = 1
   })
 
   it('leaves the messages when the app closes, the freighters once their trips arrive', async () => {
@@ -51,7 +51,6 @@ describe('StationNotifications', () => {
     mocks.fetchTrips.mockResolvedValue([{ returnAtMs: inAnHour + 7_200_000 }])
     render(<StationNotifications />)
     expect(mocks.askForNotificationsOnce).toHaveBeenCalledTimes(1)
-    expect(mocks.clearNotifications).toHaveBeenCalledTimes(1)
 
     act(() => mocks.listener?.({ isActive: false }))
 
@@ -72,6 +71,22 @@ describe('StationNotifications', () => {
     await act(async () => arrive([{ returnAtMs: Date.now() + 60_000 }]))
 
     expect(mocks.replaceNotifications).toHaveBeenCalledTimes(1)
-    expect(mocks.clearNotifications).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps its one listener when the first Trade Dock is built, and removes it at the end', async () => {
+    mocks.station.freighterCapacity = 0
+    const { rerender, unmount } = render(<StationNotifications />)
+    const listener = mocks.listener
+    act(() => listener?.({ isActive: false }))
+    await waitFor(() => expect(mocks.replaceNotifications).toHaveBeenCalledTimes(1))
+    expect(mocks.fetchTrips).not.toHaveBeenCalled()
+
+    mocks.station.freighterCapacity = 1
+    rerender(<StationNotifications />)
+    expect(mocks.listener).toBe(listener)
+    expect(mocks.replaceNotifications).toHaveBeenCalledTimes(1)
+
+    unmount()
+    await waitFor(() => expect(mocks.removeListener).toHaveBeenCalledTimes(1))
   })
 })

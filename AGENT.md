@@ -217,7 +217,8 @@ documents that match the code matter as much as features.
 
 - **Phone apps.** `apps/mobile` puts the web client in an Android and an iOS app with Capacitor
   ([ADR-0018](docs/adr/0018-phone-apps.md)). An app signs in with a bearer token instead of the cookie,
-  and sells nothing yet. Players keep an old version for weeks, so a change of a contract must stay
+  and sells nothing yet. When the player leaves it, it tells the phone when to report rigs, freighters
+  and buildings (`apps/web/src/native`), with a switch on the account page. Players keep an old version for weeks, so a change of a contract must stay
   compatible with the apps already released.
 
 The map draws every player's rigs and freighters (`GET /v1/map/ships`), those of the others smaller and

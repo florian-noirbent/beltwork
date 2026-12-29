@@ -91,4 +91,16 @@ describe('planNotifications', () => {
   it('leaves out what is over already', () => {
     expect(planNotifications([{ kind: 'rig_home', atMs: NOW_MS }], NOW_MS)).toEqual([])
   })
+
+  it('starts a new message after ten minutes, and leaves twenty at most', () => {
+    const events: StationEvent[] = Array.from({ length: 25 }, (_, index) => ({
+      kind: 'rig_home',
+      atMs: inMinutes(1 + index * 10),
+    }))
+
+    const planned = planNotifications(events, NOW_MS)
+
+    expect(planned).toHaveLength(20)
+    expect(planned[19]).toMatchObject({ id: 20, atMs: inMinutes(191) })
+  })
 })
