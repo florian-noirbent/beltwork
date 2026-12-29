@@ -50,6 +50,18 @@ describe.runIf(runDbTests)('the connection of an authenticated request (D32)', (
     expect(await connectionState(playerId)).toEqual({ lastSeenAt: START, days: ['2026-12-09'] })
   })
 
+  it('is not recorded by the poll of an open map, which would count a tab left open', async () => {
+    await clearTestDatabase()
+    const { app, clock, cookie, playerId } = await startPlayer()
+    await app.inject({ method: 'GET', url: '/v1/station', headers: { cookie } })
+    clock.set(NEXT_DAY)
+
+    const response = await app.inject({ method: 'GET', url: '/v1/map/ships', headers: { cookie } })
+
+    expect(response.statusCode).toBe(200)
+    expect(await connectionState(playerId)).toEqual({ lastSeenAt: START, days: ['2026-12-09'] })
+  })
+
   it('is recorded by a command: last_seen_at and the row of the day', async () => {
     await clearTestDatabase()
     const { app, clock, cookie, playerId } = await startPlayer()

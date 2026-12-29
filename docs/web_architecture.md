@@ -1052,6 +1052,9 @@ Core responsibilities:
   (`freighterLeg`, `freighterPosition`): out from the launch to the arrival, back from the arrival
   to the return. The clock of the rigs moves it while the feed reports a trip that is not completed
   (`hasActiveFreighterTrip`)
+- The other players' ships: `useMapShips` reads them every `MAP_SHIPS_POLL_MS` (20 seconds) while the
+  page is visible, and loads the map again when one flies from a station or to an asteroid that the
+  snapshot does not hold, if the player used the page in the last minute. `MapShipsCanvas` draws them (section 13.2)
 - The Aldrin Cycler (roadmap item `P7-11`): the week's cycler of the map snapshot, placed with
   `placeCycler` at a clock of the page's own (`useNowMs`, every `CYCLER_TICK_MS`, 5 seconds, while
   the snapshot has a cycler), so it moves with no request. Its path is drawn under the entities,
@@ -1766,6 +1769,12 @@ game state with or without it, so the main canvas still redraws only when the st
 changes. The ambient canvas comes after the main one in the document (tests and the end-to-end
 helpers find the main canvas first, and skip `aria-hidden` canvases) and paints under it
 (`-z-10`).
+
+Between the two, `MapShipsCanvas` draws the other players' ships (`render/otherShips.ts`) at 10 frames
+a second, placed for the current time from their stored times. They have a canvas of their own so that
+hundreds of them move without a render of the page. `placeShips` gives the positions, and `drawShips`
+draws one path per colour: a small dim dot with a short trail and no route line. A rig at its asteroid
+is a dot beside the icon.
 
 ## 13.3 Station Camera
 

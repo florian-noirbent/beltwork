@@ -1146,6 +1146,12 @@ describe('route contracts', () => {
       expect(map.asteroids.map((row) => row.is_scanned).sort()).toEqual([false, false, true])
       expect(map.scan_area).toMatchObject({ x: station.x, y: station.y })
 
+      expectContractResponse(
+        routes.getMapShips,
+        200,
+        await app.inject({ method: 'GET', url: routes.getMapShips.path, headers: { cookie } }),
+      )
+
       const boxedMap = expectContractResponse(
         routes.getMap,
         200,

@@ -8,7 +8,7 @@ import { expectNoAxeViolations } from '../test/axe'
 import { captureCanvasDrawing, type CanvasContextSpies } from '../test/fixtures/canvasContext'
 import { stubCanvasViewport } from '../test/fixtures/canvasViewport'
 import { buildStationContextValue } from '../test/fixtures/stationContext'
-import type { MapCycler, MapSnapshot } from '../types/app'
+import type { MapCycler, MapShip, MapSnapshot } from '../types/app'
 import { MapPage } from './MapPage'
 import { inRangeRingRadius } from './map/render/scanArea'
 import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
@@ -26,10 +26,13 @@ import {
   FIXTURE_WEEK,
 } from '../test/fixtures/contractResponses'
 import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS } from './map/render/cyclerPath'
+import { MAP_SHIPS_POLL_MS } from './map/useMapShips'
 
+const fetchMapShipsMock = vi.fn<() => Promise<MapShip[]>>()
 const scanAsteroidMock = vi.fn<(asteroidId: string) => Promise<void>>(async () => {})
 
 vi.mock('../features/station/api', () => ({
+  fetchMapShips: () => fetchMapShipsMock(),
   scanAsteroid: (asteroidId: string) => scanAsteroidMock(asteroidId),
   // It never answers: `StationPanel.test.tsx` covers the loaded panel.
   fetchStationProfile: () => new Promise(() => {}),
@@ -84,6 +87,7 @@ function renderWithState(state: StationContextValue, path?: string) {
 
 // The map page polls the market feed for the hub panel and the freighters.
 beforeEach(() => {
+  fetchMapShipsMock.mockReset().mockResolvedValue([])
   stubMarketApi()
 })
 
@@ -792,5 +796,84 @@ describe('MapPage cycler', () => {
     })
     const { offsetX, offsetY, scale } = drawnCamera(spies)
     expect(spies.lineTo).toHaveBeenCalledWith(5_000 * scale + offsetX, 4_500 * scale + offsetY)
+  })
+})
+
+describe("MapPage other players' ships", () => {
+  const ship = (stationId: string, asteroidId: string): MapShip => ({
+    stationId,
+    destination: { kind: 'asteroid', asteroidId },
+    launchedAtMs: 0,
+    homeAtMs: 100_000,
+    outboundMs: 10_000,
+    returnMs: 10_000,
+  })
+
+  it('asks for them again while the map is open, without a reload', async () => {
+    vi.useFakeTimers()
+    stubCanvasViewport({ width: 800, height: 600 })
+    const state = buildBaseState()
+    renderWithState(state)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(fetchMapShipsMock).toHaveBeenCalledTimes(1)
+
+    await act(() => vi.advanceTimersByTimeAsync(MAP_SHIPS_POLL_MS))
+    expect(fetchMapShipsMock).toHaveBeenCalledTimes(2)
+    expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('loads the map again, once, for a ship whose station or asteroid it does not hold', async () => {
+    vi.useFakeTimers()
+    stubCanvasViewport({ width: 800, height: 600 })
+    fetchMapShipsMock.mockResolvedValue([ship('station-1', 'asteroid-1')])
+    const state = buildBaseState()
+    renderWithState(state)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
+
+    fetchMapShipsMock.mockResolvedValue([ship('station-new', 'asteroid-new')])
+    await act(() => vi.advanceTimersByTimeAsync(3 * MAP_SHIPS_POLL_MS))
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits with that load for a player who has left the page open', async () => {
+    vi.useFakeTimers()
+    stubCanvasViewport({ width: 800, height: 600 })
+    const state = buildBaseState()
+    renderWithState(state)
+    await act(() => vi.advanceTimersByTimeAsync(5 * MAP_SHIPS_POLL_MS))
+    fetchMapShipsMock.mockImplementation(async () => [ship('station-new', 'asteroid-1')])
+    await act(() => vi.advanceTimersByTimeAsync(2 * MAP_SHIPS_POLL_MS))
+    expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
+
+    fireEvent.pointerMove(window)
+    await act(() => vi.advanceTimersByTimeAsync(MAP_SHIPS_POLL_MS))
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws a ship where the clock puts it', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(5_000)
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    fetchMapShipsMock.mockResolvedValue([ship('station-1', 'asteroid-1')])
+    renderWithState(buildBaseState())
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    // Half of the way from (140, -25) to (300, 100), with the view clamped at (32, 32).
+    expect(spies.arc).toHaveBeenCalledWith(220 + 32, 37.5 + 32, 2, 0, Math.PI * 2)
+  })
+
+  it('tries that load again at the next poll when it fails', async () => {
+    vi.useFakeTimers()
+    stubCanvasViewport({ width: 800, height: 600 })
+    // A new list each time, as the API client gives.
+    fetchMapShipsMock.mockImplementation(async () => [ship('station-new', 'asteroid-1')])
+    const state = buildBaseState()
+    vi.mocked(state.refreshMapSnapshot).mockRejectedValueOnce(new Error('offline'))
+    renderWithState(state)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    await act(() => vi.advanceTimersByTimeAsync(2 * MAP_SHIPS_POLL_MS))
+    expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(2)
   })
 })

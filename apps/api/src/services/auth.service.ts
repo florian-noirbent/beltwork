@@ -85,8 +85,27 @@ export function sessionTokenOfRequest(services: AppServices, request: AuthReques
   )
 }
 
+/** Finds the active session of the request's signed cookie and writes nothing. */
+async function findSessionOfRequest(services: AppServices, request: AuthRequest) {
+  const sessionToken = sessionTokenOfRequest(services, request)
+  return sessionToken === null ? undefined : findActiveSessionByToken(services, sessionToken)
+}
+
 /**
- * The authentication step of every route that reads a session: finds the active session of the
+ * The authentication step of a route that an open page calls on a timer. It does not record a
+ * connection: a tab left open would otherwise count as an active player every day (ADR-0014,
+ * Consequences).
+ */
+export async function resolveAuthOfPoll(
+  services: AppServices,
+  request: AuthRequest,
+): Promise<ResolvedAuthSession | null> {
+  const sessionRow = await findSessionOfRequest(services, request)
+  return sessionRow ? { sessionId: sessionRow.sessionId, playerId: sessionRow.playerId } : null
+}
+
+/**
+ * The authentication step of every other route that reads a session: finds the active session of the
  * request's signed cookie, and records the request as a connection of its player, before the
  * request's own transaction, while no lock is held (ADR-0011, section 10). Most requests come within
  * `LAST_SEEN_THROTTLE_SECONDS` of the last recorded connection and run only the session query. The
@@ -97,8 +116,7 @@ export async function resolveAuth(
   services: AppServices,
   request: AuthRequest,
 ): Promise<ResolvedAuthSession | null> {
-  const sessionToken = sessionTokenOfRequest(services, request)
-  const sessionRow = sessionToken && (await findActiveSessionByToken(services, sessionToken))
+  const sessionRow = await findSessionOfRequest(services, request)
   if (!sessionRow) {
     return null
   }

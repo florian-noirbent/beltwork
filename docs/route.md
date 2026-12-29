@@ -757,6 +757,7 @@ Contracts: `apiRoutes.map` (`packages/contracts/src/map.ts`). Every route return
 | Method | Path                       | Contract            | Purpose                                                                                                         | Input schemas                       | 200 body                       | Errors                                                                                                                           |
 | ------ | -------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`  | `/v1/map`                  | `getMap`            | World bounds, stations, hubs, asteroids and the week's Aldrin Cycler for the map view.                          | query `mapQuerySchema`              | `mapSnapshotResponseSchema`    | `400 invalid_payload`                                                                                                            |
+| `GET`  | `/v1/map/ships`            | `getMapShips`       | The other players' mining rigs and freighters that are away from their stations.                                | none                                | `mapShipsResponseSchema`       | none                                                                                                                             |
 | `GET`  | `/v1/stations/:id/profile` | `getStationProfile` | The owner of a station of the map: portrait, leaderboard rank and net worth, last connection.                   | params `stationProfileParamsSchema` | `stationProfileResponseSchema` | `400 invalid_payload`, `404 station_not_found`                                                                                   |
 | `POST` | `/v1/asteroids/:id/scan`   | `scanAsteroid`      | Store or refresh the player's scan snapshot of an asteroid that the map lists, within the station's scan range. | params `asteroidParamsSchema`       | `asteroidScanResponseSchema`   | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 scanner_required \| out_of_range`, `429 rate_limited` |
 
@@ -831,6 +832,24 @@ hubs from the game config (`getMapSnapshot` in `apps/api/src/services/map.servic
 of queries does not grow with the number of stations, players, hubs or asteroids. The route takes
 no lock and writes nothing, except the creation of a week that has no row, in a transaction of its
 own.
+
+### Map Ships
+
+`GET /v1/map/ships` lists the mining rigs and freighters of the other players that are away, for a map
+that is open: the web client reads it every 20 seconds. The reader's own are in `GET /v1/station` and
+`GET /v1/trade/trips`. Each of `ships` has the `station_id` it left, its `destination` (an `asteroid`,
+a `hub`, or the `meeting_point` of a delivery trip with the cycler), `launched_at`, `home_at`, and
+`outbound_ms` and `return_ms`, the length of each whole flight. The share of the way it is from its
+station at an instant is the least of 1, the time since `launched_at` over `outbound_ms`, and the time
+until `home_at` over `return_ms`. That holds for a rig recalled on its way out too, which turns where
+the last two meet. `home_at` assumes that nothing recalls the rig, so a later read may change it. The time a
+rig spends at its asteroid can be told from these fields, as from watching it.
+
+The response never says what a ship carries, nor anything that tells a bot from a player. The ships of
+a station that the map hides are left out. The route is two queries, takes no lock and writes
+nothing. It does not record a connection of the player (ADR-0014, Consequences), so a map left
+open does not count as an active player. It settles no station: it works from the stored times, since a stored phase is late until its
+station is next settled.
 
 ### Station Profile
 

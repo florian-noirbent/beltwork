@@ -192,6 +192,10 @@ describe('Login page', () => {
       )
     }
 
+    if (pathname.endsWith('/v1/map/ships') && method === 'GET') {
+      return routeResponse(apiRoutes.map.getMapShips, 200, { ships: [] })
+    }
+
     if (pathname.endsWith('/v1/wallet') && method === 'GET') {
       return routeResponse(
         apiRoutes.wallet.getWallet,

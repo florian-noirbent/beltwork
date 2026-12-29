@@ -1,7 +1,13 @@
 import { apiRoutes, type StationProfileResponse } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
-import type { MapArea, MapSnapshot, ProductionOrder, StationSnapshot } from '../../types/app'
-import { toMapSnapshot, toStationSnapshot } from './snapshotMapping'
+import type {
+  MapArea,
+  MapShip,
+  MapSnapshot,
+  ProductionOrder,
+  StationSnapshot,
+} from '../../types/app'
+import { toMapShip, toMapSnapshot, toStationSnapshot } from './snapshotMapping'
 
 /** Station, production, mining and map calls, mapped to the view models of `types/app.ts`. */
 
@@ -133,6 +139,11 @@ export async function fetchMapSnapshot(area?: MapArea): Promise<MapSnapshot> {
       query: { bbox: area ? toBoundingBoxParameter(area) : undefined },
     }),
   )
+}
+
+/** The rigs and freighters of the other players that are away from their stations. */
+export async function fetchMapShips(): Promise<MapShip[]> {
+  return (await callRoute(apiRoutes.map.getMapShips)).ships.map(toMapShip)
 }
 
 /** `min_x,min_y,max_x,max_y` */
