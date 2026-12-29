@@ -211,7 +211,6 @@ function fakeVerifyGoogleIdToken(idToken: string): Promise<GoogleIdentityClaims>
   return Promise.resolve({
     sub: `google-${idToken}`,
     email: `${idToken}@example.com`,
-    name: 'Test Pilot',
     emailVerified: true,
   })
 }
@@ -558,6 +557,16 @@ describe('route contracts', () => {
       expectContractResponse(routes.accountSettings, 200, saved)
       // Saving credentials replaces the session (session rotation).
       const accountCookie = getSessionCookiePair(saved.headers['set-cookie'])
+      expectContractResponse(
+        routes.accountSettings,
+        401,
+        await app.inject({
+          method: 'POST',
+          url: routes.accountSettings.path,
+          headers: { cookie: accountCookie },
+          payload: { email: 'pilot@example.com', password: 'another secret' },
+        }),
+      )
       const otherCookie = await startGuestSession(app)
 
       for (const route of [routes.login, routes.loginAlias]) {

@@ -162,8 +162,8 @@ The rest of this document applies unchanged, with these differences:
 - Never build an image there: a build can use up the memory.
 - The disk holds 12 GB. Once a release works, remove the images of the old ones with
   `docker image prune -a`.
-- `cron` is turned off for the user that runs the stack. Schedule the backups with a systemd timer
-  of that user (`systemctl --user`).
+- `cron` is turned off for the user that runs the stack. The workflow of the section "Watching the
+  server" makes the daily backup.
 
 ## Automated deployment
 
@@ -183,7 +183,8 @@ that key, the settings of the store (section "The store") and those of the secti
 details" to the server over SSH. On the server, `deploy/server/deploy.sh`, from the tag of the
 release:
 
-1. downloads the Compose files, the Caddyfiles and `.env.example` of the tag;
+1. downloads the Compose files, the Caddyfiles, `.env.example` and the scripts of the maintenance of
+   the tag;
 2. on the first deployment, creates `.env` with new secrets, which never leave the server, and with
    the bot players on; later, backs the database up in `~/beltwork/backups`, which keeps the last 7
    files;
@@ -217,8 +218,8 @@ Once, before the first deployment:
    ```
 
    With this line the key opens no shell and no tunnel. It runs that one command, which accepts the
-   version of a release and nothing else, so a stolen key can deploy a published release and
-   replace the Runware key, the settings of the store, the mail server and the legal details, and no
+   version of a release or `maintain`, and nothing else, so a stolen key can deploy a published
+   release, run the maintenance, and replace the Runware key, the settings of the store, the mail server and the legal details, and no
    more.
 
 3. In the repository settings, store the private key as the Actions secret `DEPLOY_SSH_KEY`, next to
@@ -229,6 +230,38 @@ Once, before the first deployment:
 The workflow names the address of the server and its public host key, and refuses any other host
 key. When the server changes, change both in `deploy.yml`. When `entrypoint.sh` changes, install it
 again; every other file comes from the tag of the release.
+
+## Watching the server
+
+The workflow `.github/workflows/watch.yml` looks after `beltwork.nofl.uk` every hour. It requests the
+home page and `/v1/catalog`, then runs `deploy/server/maintain.sh` of the deployed release on the
+server, which:
+
+1. backs the database up once a day in `~/beltwork/backups` (`back-up.sh`, which also reads the dump
+   back) and copies the backups to an object store, where they stay 30 days;
+2. checks that every service runs and is healthy, and that the disk is less than 85% full;
+3. looks for new lines of the level `error` in the logs of all services, such as
+   `payment_provider_failed`, `email_failed` or `chat_check_failed`.
+
+When something is wrong, it emails the list to `CONTACT_EMAIL` through Resend and the run fails. The
+email comes again every hour until the problem is gone. The log of the run says no more than that,
+because everyone can read it.
+
+To set it up, after the first deployment:
+
+1. Create a bucket for the backups in an S3-compatible object store, in another place than the
+   server, and a user who may write only there. Keep the bucket private.
+2. In the repository settings, add the variables `BACKUP_S3_ENDPOINT` (such as
+   `https://s3.gra.io.cloud.ovh.net`), `BACKUP_S3_REGION` (such as `gra`) and `BACKUP_S3_BUCKET`, and
+   the secrets `BACKUP_S3_ACCESS_KEY_ID` and `BACKUP_S3_SECRET_ACCESS_KEY`. Without them the backups
+   stay on the server and each run warns about it. The server does not keep them.
+3. Set the variable `WATCH_SERVER` to `true`, and start the workflow once by hand (Actions, Watch, "Run
+   workflow"). It must be green, and the bucket must hold a file.
+4. Restore that file into a scratch database (section "Backups").
+
+GitHub may start a run late or skip one, and turns the schedule off after 60 days without a change
+of the repository: it sends an email before. Stripe itself emails when the game does not take its
+events.
 
 ## First setup
 
@@ -516,7 +549,8 @@ docker compose exec -T postgres pg_dump --username beltwork --format custom belt
   > "beltwork-$(date -u +%Y%m%dT%H%M%SZ).dump"
 ```
 
-Take one before every release, and at least daily from `cron` on the host. Copy each file off the
+The public game does all of this by itself (section "Watching the server"). On another host, take one
+before every release, and at least daily from `cron`. Copy each file off the
 host (another machine or an object store), keep several days of them, and restore one into a
 scratch database from time to time to know that they work: a backup that was never restored is
 not known to be one.
@@ -524,7 +558,7 @@ not known to be one.
 To restore, stop everything that writes, restore, and start again:
 
 ```bash
-docker compose stop proxy api worker
+docker compose stop proxy api worker bots
 docker compose exec -T postgres pg_restore --username beltwork --dbname beltwork \
   --clean --if-exists --single-transaction < beltwork-20270101T000000Z.dump
 docker compose up --detach --wait
@@ -554,6 +588,5 @@ Content-Security-Policy are production's.
   would replace the `postgres` service and the database URL of `compose.yml`.
 - **Image visibility.** Public packages on ghcr.io need no login on the host; private ones need a
   token there.
-- **Where backups go, and how long they are kept.**
 - **Google sign-in.** It needs a client id for the chosen domain, set as the repository variable
   `VITE_GOOGLE_CLIENT_ID` and as `GOOGLE_CLIENT_ID` in `.env`.

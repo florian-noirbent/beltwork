@@ -1,4 +1,4 @@
-# Keeps the pinned action versions and the npm lockfile current. Weekly, so updates arrive in
+# Keeps the pinned action versions, the npm lockfile and the images current. Weekly, so updates arrive in
 # small batches; npm minor and patch bumps share one PR, majors get their own.
 version: 2
 updates:
@@ -14,3 +14,17 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+
+  # A tag such as nginx:1.30-alpine-slim gets its fixes with the next release, which builds the
+  # images again. This tells of a new branch, because the old ones get no more fixes.
+  - package-ecosystem: docker
+    directories:
+      - /apps/api
+      - /apps/web
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly

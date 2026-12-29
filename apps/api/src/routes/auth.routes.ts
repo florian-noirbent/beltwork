@@ -7,6 +7,7 @@ import { registerContractRoute, type ContractRouteHandler } from '../http/contra
 import { requireSession } from '../http/session.js'
 import { deleteAccount } from '../services/account-deletion.service.js'
 import {
+  assertCurrentPassword,
   createGuestPlayer,
   findPlayerByEmail,
   linkGoogleIdentityToPlayer,
@@ -23,6 +24,7 @@ import {
 } from '../services/password-reset.service.js'
 import {
   createSessionForPlayer,
+  extendSession,
   replaceSession,
   revokeSessionAndDeleteEphemeralGuestIfNeeded,
   revokeSessionByToken,
@@ -87,8 +89,13 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
   /** Its session is optional, so it does not use `requireSession`. */
   const handleSessionBootstrap: ContractRouteHandler<typeof routes.sessionBootstrap> = async (
     request,
+    reply,
   ) => {
     const auth = await resolveAuth(services, request)
+    const sessionToken = sessionTokenOfRequest(services, request)
+    if (auth && sessionToken && (await extendSession(services, auth.sessionId))) {
+      reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
+    }
     const profile = auth ? await loadAuthProfile(services, auth.playerId) : null
     return profile ? { authenticated: true, profile } : { authenticated: false }
   }
@@ -180,7 +187,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     typeof routes.accountSettings,
     ResolvedAuthSession
   > = async (_request, reply, { auth, body }) => {
-    const { display_name, email, password, portrait } = body
+    const { display_name, email, password, current_password, portrait } = body
     if ((email && !password) || (!email && password)) {
       throw new ApiError('invalid_payload', [
         { message: 'email and password must be provided together' },
@@ -207,6 +214,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     }
 
     if (email && password) {
+      await assertCurrentPassword(services, auth.playerId, current_password)
       nextValues.email = normalizeEmail(email)
       nextValues.passwordHash = await hashPassword(password)
       nextValues.authType = 'local'

@@ -10,6 +10,7 @@ export type AuthSessionContextValue = {
   startNowAsGuest: () => Promise<boolean>
   signIn: (event: SubmitEvent<HTMLFormElement>) => Promise<boolean>
   signInWithGoogleToken: (idToken: string) => Promise<boolean>
+  /** Rejects when the API refuses the settings. */
   saveSettings: (event: SubmitEvent<HTMLFormElement>) => Promise<boolean>
   disconnect: () => Promise<boolean>
   linkCurrentAccountWithGoogle: (idToken: string) => Promise<boolean>
@@ -20,6 +21,7 @@ export type AuthSessionContextValue = {
   setSettingsDisplayName: (value: string) => void
   setSettingsEmail: (value: string) => void
   setSettingsPassword: (value: string) => void
+  setSettingsCurrentPassword: (value: string) => void
   setSettingsPortrait: (value: number) => void
 }
 

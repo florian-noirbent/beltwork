@@ -89,7 +89,7 @@ except the routes that say otherwise.
 | `POST` | `/v1/auth/login`                   | `login`                | Email and password login.                                   | `loginRequestSchema`           | `400 invalid_payload`, `401 invalid_credentials`, `404 player_not_found`, `429 rate_limited`                                                                                                   |
 | `POST` | `/auth/login`                      | `loginAlias`           | Alias for `/v1/auth/login`.                                 | `loginRequestSchema`           | same as `/v1/auth/login`                                                                                                                                                                       |
 | `POST` | `/v1/auth/google`                  | `googleSignIn`         | Google sign-in, creating the player if needed.              | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `429 rate_limited`                                                                     |
-| `POST` | `/v1/settings/account`             | `accountSettings`      | Rename, pick a portrait, or save email and password.        | `accountSettingsRequestSchema` | `400 invalid_payload`, `401 unauthorized`, `404 player_not_found`, `409 email_already_used`, `429 rate_limited`                                                                                |
+| `POST` | `/v1/settings/account`             | `accountSettings`      | Rename, pick a portrait, or save email and password.        | `accountSettingsRequestSchema` | `400 invalid_payload`, `401 unauthorized \| invalid_credentials`, `404 player_not_found`, `409 email_already_used`, `429 rate_limited`                                                         |
 | `POST` | `/v1/settings/account/google-link` | `googleLink`           | Link a Google identity to the current account.              | `googleIdTokenRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_google_token \| google_email_not_verified`, `404 player_not_found`, `409 google_identity_in_use \| email_already_used`, `429 rate_limited` |
 | `POST` | `/v1/auth/password-reset/request`  | `requestPasswordReset` | Email a link to set a new password.                         | `passwordResetRequestSchema`   | `400 invalid_payload`, `429 rate_limited`, `503 email_unavailable`. `200` body: `{ "ok": true }`, whether or not an account has the email                                                      |
 | `POST` | `/v1/auth/password-reset`          | `resetPassword`        | Set a new password with the token of the link, and sign in. | `passwordResetSchema`          | `400 invalid_payload \| invalid_reset_token`, `404 player_not_found`, `429 rate_limited`                                                                                                       |
@@ -123,12 +123,14 @@ Every request counts, invalid and unauthenticated ones included. Responses of th
 carries `retry-after`, in seconds.
 
 `AuthProfile` (`authProfileSchema`): `id`, `display_name`, `auth_type` (`guest`, `local` or
-`google`), `email`, `google_linked`, `google_linked_email`, `portrait`. `email` and
+`google`), `email`, `has_password`, `google_linked`, `google_linked_email`, `portrait`. `email` and
 `google_linked_email` are empty strings when the player has none. `portrait` is the commander
 portrait, from 1 to `COMMANDER_PORTRAIT_COUNT` (16): the one the player picked (`players.portrait`),
 a random one stored when the account is created (guests, Google sign-ups and bots alike); players created before that get the one a hash of their id gives.
 
-`POST /v1/settings/account` takes `display_name`, `email`, `password` and `portrait`, all optional.
+`POST /v1/settings/account` takes `display_name`, `email`, `password`, `current_password` and
+`portrait`, all optional. A player who has a password must send it as `current_password` with a new
+email and password, or the answer is `401 invalid_credentials`.
 A `portrait` outside 1 to `COMMANDER_PORTRAIT_COUNT` answers `400 invalid_payload`. `email`
 and `password` must be sent together; otherwise the route answers `400 invalid_payload` with the
 single detail `{ "message": "email and password must be provided together" }`. A saved password
@@ -147,6 +149,11 @@ Session rotation: a session token is never carried across a sign-in or a change 
   no cookie.
 - `googleLink` answers with a new session cookie and revokes the request's session when it links
   the identity, and keeps the session when the identity was already the player's.
+- `google` with an email that belongs to a player without this Google account hands the player over:
+  Google proves the email, which the player never did. The password, the other Google accounts, the
+  reset links and every session of the player end.
+- `sessionBootstrap` extends the session to 30 days again, at most once a day, and then sends the same
+  cookie again.
 - `resetPassword` revokes every session of the player and answers with a new session cookie.
 
 Password reset. `requestPasswordReset` answers `{ "ok": true }` before it looks the account up, so
@@ -1755,8 +1762,9 @@ subscription of `gameconfig/shop.json` for real money, through Stripe.
 subscription, `status` and `paid_until`:
 
 - `none`: the player can subscribe. `paid_until` is `null`;
-- `active`: the subscription renews at `paid_until`. When `paid_until` is `null` or in the past, the
-  last payment failed or was refunded, or a renewal is about to be charged;
+- `active`: the subscription renews at `paid_until`;
+- `payment_failed`: the last payment failed, so the player has no VIP. They can cancel, or open a new
+  checkout, which replaces the subscription;
 - `cancelled`: VIP runs until `paid_until` and does not renew.
 
 `vip` is `null` while the store is off, unless the player still has a subscription, which they can

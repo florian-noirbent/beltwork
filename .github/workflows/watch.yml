@@ -1,0 +1,91 @@
+# Looks after the public game every hour: docs/deployment.md, "Watching the server". It checks that
+# the game answers, runs deploy/server/maintain.sh on the server (the daily backup, its copy, and the
+# checks of the services, the disk and the logs), and emails what is wrong to CONTACT_EMAIL.
+#
+# It does nothing until the repository variable WATCH_SERVER is `true`. Everybody can read the log of
+# a public repository, so the log says only that there is a problem, and the email says which.
+
+name: Watch
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+# Not in a queue behind a slow run: the next hour comes soon.
+concurrency:
+  group: watch-production
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  watch:
+    name: Watch beltwork.nofl.uk
+    if: vars.WATCH_SERVER == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The same as in deploy.yml.
+      SERVER: 217.182.64.232
+      SERVER_HOST_KEY: ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPmUU2ql+tiZ+jsx1GwtawNpmW9HpObYQKccxET6NlggKuA5FzIk/vJVTE/KUt7oG7s11It+cKiOTs1YllNc6M8=
+      MAIL_FROM: noreply@beltwork.nofl.uk
+    steps:
+      - name: Check the public address
+        run: |
+          for path in / /v1/catalog; do
+            if ! curl --fail --silent --output /dev/null --max-time 20 --retry 3 --retry-delay 20 \
+              --retry-all-errors "https://beltwork.nofl.uk$path"; then
+              echo "https://beltwork.nofl.uk$path does not answer." >> "$RUNNER_TEMP/problems"
+            fi
+          done
+
+      - name: Back up and check the server
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_REGION: ${{ vars.BACKUP_S3_REGION }}
+          BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+        run: |
+          umask 077
+          directory=$(mktemp --directory)
+          trap 'rm -rf "$directory"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$directory/key"
+          printf '%s %s\n' "$SERVER" "$SERVER_HOST_KEY" > "$directory/known_hosts"
+          values() {
+            for name in BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID \
+              BACKUP_S3_SECRET_ACCESS_KEY; do
+              if [ -n "${!name}" ]; then printf '%s=%s\n' "$name" "${!name}"; fi
+            done
+          }
+          if [ -z "$BACKUP_S3_BUCKET" ]; then
+            echo '::warning::The backups have no copy outside the server (docs/deployment.md, "Watching the server").'
+          fi
+          if ! values | ssh -T -i "$directory/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$directory/known_hosts" \
+            "beltwork@$SERVER" maintain > "$directory/report" 2>&1; then
+            { echo 'The maintenance on the server reported:'; cat "$directory/report"; } >> "$RUNNER_TEMP/problems"
+          fi
+
+      - name: Email the problems
+        env:
+          RESEND: ${{ secrets.RESEND }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if ! [ -s "$RUNNER_TEMP/problems" ]; then
+            echo 'All is well.'
+            exit 0
+          fi
+          jq --null-input --rawfile problems "$RUNNER_TEMP/problems" \
+            '{from: "Beltwork <\(env.MAIL_FROM)>", to: [env.CONTACT_EMAIL], subject: "Beltwork needs you", text: "\($problems)\n\(env.RUN_URL)"}' |
+            curl --fail --silent --show-error --output /dev/null --max-time 20 --retry 3 \
+              --header @<(printf 'Authorization: Bearer %s' "$RESEND") \
+              --header 'Content-Type: application/json' --data @- https://api.resend.com/emails ||
+            echo '::warning::The email could not be sent.'
+          echo '::error::There is a problem. The email says which.'
+          exit 1
