@@ -432,6 +432,15 @@ describe('StationHomePage keyboard access and accessibility', () => {
     expect(slotButton).toHaveFocus()
   })
 
+  it('keeps the slot list out of sight without the focus, and shows no slot count or zoom', () => {
+    renderWithState(buildBaseState())
+
+    expect(screen.getByText(/^Station slots/).closest('.sr-only')).toHaveClass(
+      'focus-within:not-sr-only',
+    )
+    expect(screen.queryByText(/^(Slots|Zoom):/)).not.toBeInTheDocument()
+  })
+
   it('opens the panel of an empty slot from the list of a station with no building', async () => {
     renderWithState(buildBaseState())
     await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
