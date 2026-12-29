@@ -51,12 +51,17 @@ export async function reportChatMessage(
   if (services.email === null) {
     throw new ApiError('email_unavailable')
   }
-  const { message, reporterName } = await storeReport(services, reporterId, messageId, reason)
+  const { reportId, message, reporterName } = await storeReport(
+    services,
+    reporterId,
+    messageId,
+    reason,
+  )
   let onItsWay = emailsOnTheirWay.get(messageId)
   if (onItsWay === undefined) {
     onItsWay = emailReport(services, services.email.publisherAddress, {
+      reportId,
       message,
-      reporterId,
       reporterName,
       reason,
     }).finally(() => emailsOnTheirWay.delete(messageId))
@@ -70,7 +75,7 @@ async function storeReport(
   reporterId: string,
   messageId: number,
   reason: ChatReportReason,
-): Promise<{ message: ChatMessageRow; reporterName: string }> {
+): Promise<{ reportId: string; message: ChatMessageRow; reporterName: string }> {
   return db.transaction(async (tx) => {
     if (!(await keySharePlayer(tx, reporterId))) {
       throw new ApiError('unauthorized')
@@ -93,11 +98,15 @@ async function storeReport(
       })
       .onConflictDoNothing()
 
-    const [reporter] = await tx
-      .select({ displayName: players.displayName })
-      .from(players)
-      .where(eq(players.id, reporterId))
-    return { message, reporterName: reporter?.displayName ?? '-' }
+    const [stored] = await tx
+      .select({ reportId: chatReports.id, reporterName: players.displayName })
+      .from(chatReports)
+      .innerJoin(players, eq(players.id, chatReports.reporterId))
+      .where(and(eq(chatReports.messageId, messageId), eq(chatReports.reporterId, reporterId)))
+    if (stored === undefined) {
+      throw new Error('the chat report was not inserted')
+    }
+    return { ...stored, message }
   })
 }
 
@@ -110,13 +119,13 @@ async function emailReport(
   services: Pick<AppServices, 'db' | 'env' | 'email' | 'logger'>,
   publisherAddress: string,
   report: {
+    reportId: string
     message: ChatMessageRow
-    reporterId: string
     reporterName: string
     reason: ChatReportReason
   },
 ): Promise<void> {
-  const { message, reporterId, reporterName, reason } = report
+  const { reportId, message, reporterName, reason } = report
   const [emailed] = await services.db
     .select({ id: chatReports.id })
     .from(chatReports)
@@ -142,10 +151,7 @@ async function emailReport(
       'Do not forward this email: whoever has the link can decide.',
     ].join('\n'),
   })
-  await services.db
-    .update(chatReports)
-    .set({ tokenHash })
-    .where(and(eq(chatReports.messageId, message.id), eq(chatReports.reporterId, reporterId)))
+  await services.db.update(chatReports).set({ tokenHash }).where(eq(chatReports.id, reportId))
 }
 
 /** @throws ApiError `chat_report_not_found` for an unknown token. */

@@ -41,6 +41,8 @@ export function createChatLog(): ChatLog {
   let sentLoads = 0
   /** The number of the last load whose answer the log holds. */
   let heldLoad = 0
+  /** The number of the last reload. Until its answer, or a later one, is held, no older message is kept. */
+  let lastReload = 0
   /** Counts the calls of `reload`, so that an older page read before one does not bring back a removed message. */
   let reloads = 0
 
@@ -51,7 +53,7 @@ export function createChatLog(): ChatLog {
     }
   }
 
-  async function loadNewest(keepsOlder: boolean): Promise<void> {
+  async function loadNewest(): Promise<void> {
     sentLoads += 1
     const load = sentLoads
     const revision = blockRevision
@@ -60,13 +62,14 @@ export function createChatLog(): ChatLog {
     if (load < heldLoad) {
       return
     }
+    const isReloaded = heldLoad >= lastReload
     heldLoad = load
 
     const messages = held?.messages ?? []
     const firstId = page.messages[0]?.id ?? 0
     const lastId = page.messages.at(-1)?.id ?? 0
     const connects = page.has_more && (messages.at(-1)?.id ?? 0) >= firstId
-    const older = keepsOlder && connects ? messages.filter(({ id }) => id < firstId) : []
+    const older = isReloaded && connects ? messages.filter(({ id }) => id < firstId) : []
     const receivedMeanwhile = messages.filter(({ id }) => id > Math.max(lastId, newestIdBefore))
     hold({
       messages: [...older, ...page.messages, ...receivedMeanwhile],
@@ -77,12 +80,10 @@ export function createChatLog(): ChatLog {
     })
   }
 
-  const loadNew = () => loadNewest(true)
-
   async function loadOlder(): Promise<void> {
     const oldestId = held?.messages[0]?.id
     if (held === null || oldestId === undefined) {
-      return loadNew()
+      return loadNewest()
     }
     const reloadsBefore = reloads
     const page = await fetchChatMessages({ before: oldestId })
@@ -114,7 +115,8 @@ export function createChatLog(): ChatLog {
 
   function reload(): Promise<void> {
     reloads += 1
-    return loadNewest(false)
+    lastReload = sentLoads + 1
+    return loadNewest()
   }
 
   function setBlockedPlayers(blockedPlayers: readonly BlockedPlayer[]): void {
@@ -132,7 +134,7 @@ export function createChatLog(): ChatLog {
         listeners.delete(listener)
       }
     },
-    loadNew,
+    loadNew: loadNewest,
     loadOlder,
     receive,
     reload,

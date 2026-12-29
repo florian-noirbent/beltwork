@@ -203,6 +203,31 @@ describe('createChatLog', () => {
     expect(idsOf(log)).toEqual([2, 3, 4])
   })
 
+  it('starts over at the next load when a reload failed or was overtaken', async () => {
+    stored = [1, 2, 3, 4, 5, 6]
+    for (const isOvertaken of [false, true]) {
+      const log = createChatLog()
+      await log.loadNew()
+      await log.loadOlder()
+      let release = () => {}
+      vi.mocked(fetchChatMessages).mockImplementationOnce(async (position) => {
+        if (!isOvertaken) {
+          throw new Error('offline')
+        }
+        const page = await answer(position)
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return page
+      })
+      const reloading = log.reload().catch(() => undefined)
+      await log.loadNew()
+      release()
+      await reloading
+      expect(idsOf(log)).toEqual([4, 5, 6])
+    }
+  })
+
   it('takes the blocked players of each load, unless they changed while it was on its way', async () => {
     const ada = { player_id: 'ada', display_name: 'Ada' }
     const bob = { player_id: 'bob', display_name: 'Bob' }
