@@ -2035,6 +2035,7 @@ describe('route contracts', () => {
           method: route.method,
           url: fillPath(route, { dealId }),
           headers: { cookie: buyer.cookie },
+          payload: route.body === undefined ? undefined : { immediate_delivery: true },
         })
 
       expectContractResponse(shop.getShop, 200, await call(shop.getShop))
@@ -2044,6 +2045,13 @@ describe('route contracts', () => {
       for (const route of [shop.showDeal, shop.createCheckout]) {
         expectContractResponse(route, 400, await call(route, ''))
       }
+      const unasked = await app.inject({
+        method: 'POST',
+        url: shop.createVipCheckout.path,
+        headers: { cookie: buyer.cookie },
+        payload: { immediate_delivery: false },
+      })
+      expectContractResponse(shop.createVipCheckout, 400, unasked)
       expectContractResponse(shop.cancelVip, 409, await call(shop.cancelVip))
 
       for (const route of [shop.createCheckout, shop.createVipCheckout]) {

@@ -356,10 +356,14 @@ and refunds are still applied, and players can still cancel.
 A restricted key needs write access to Checkout Sessions and Subscriptions, and read access to
 Prices, Invoices, Invoice Payments, Payment Intents and Charges.
 
+**Refunds.** The rules are in the terms of sale and ADR-0016, section 8. A withdrawal from VIP within
+14 days is a partial refund in Stripe, the month's price less the days used, and Stripe goes on with
+the subscription after one: cancel it there at once too.
+
 ## Email and legal details
 
-The mail server sends the contact form, the withdrawal form and the password reset. Without it the
-game runs, and these answer `503 email_unavailable`. The publisher's details are on the legal pages,
+The mail server sends the contact form, the withdrawal form, the password reset and the confirmation
+of a purchase. Without it the game runs, and the first three answer `503 email_unavailable`. The publisher's details are on the legal pages,
 which everyone can read. They are settings because the repository is public: never write them in it.
 
 [Resend](https://resend.com) sends the emails. The deploy workflow holds its host, port and user and

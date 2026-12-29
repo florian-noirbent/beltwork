@@ -1742,14 +1742,14 @@ are deleted after `CHAT_MESSAGE_RETENTION_DAYS` (default 30).
 Contracts: `apiRoutes.shop` (`packages/contracts/src/shop.ts`). The store sells the deals and the VIP
 subscription of `gameconfig/shop.json` for real money, through Stripe.
 
-| Method | Path                              | Contract            | Purpose                                                           | Input schemas                       | 200 body                     | Errors                                                                                                                                  |
-| ------ | --------------------------------- | ------------------- | ----------------------------------------------------------------- | ----------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/shop`                        | `getShop`           | The deals the player can buy, and their VIP subscription.         | -                                   | `shopResponseSchema`         | `401 unauthorized`                                                                                                                      |
-| `POST` | `/v1/shop/deals/:dealId/show`     | `showDeal`          | Record that the player sees a deal, which starts its time limit.  | params `dealParamsSchema`           | `shopDealSchema`             | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available`, `429 rate_limited`                                                 |
-| `POST` | `/v1/shop/deals/:dealId/checkout` | `createCheckout`    | Open a checkout for a deal, or return the open one.               | params `dealParamsSchema`           | `shopCheckoutResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required`, `429 rate_limited`, `503 payments_unavailable` |
-| `POST` | `/v1/shop/vip/checkout`           | `createVipCheckout` | Open a checkout for the VIP subscription, or return the open one. | -                                   | `shopCheckoutResponseSchema` | `401 unauthorized`, `409 deal_not_available \| account_required \| vip_already_active`, `429 rate_limited`, `503 payments_unavailable`  |
-| `POST` | `/v1/shop/vip/cancel`             | `cancelVip`         | Stop the renewal of the VIP subscription.                         | -                                   | `shopVipSchema`              | `401 unauthorized`, `409 vip_not_active`, `429 rate_limited`, `503 payments_unavailable`                                                |
-| `POST` | `/v1/shop/webhook/stripe`         | `stripeWebhook`     | Receive the signed events of Stripe.                              | raw body, `Stripe-Signature` header | `{ "received": true }`       | `400 invalid_webhook_signature`, `429 rate_limited`, `503 payments_unavailable`                                                         |
+| Method | Path                              | Contract            | Purpose                                                           | Input schemas                                               | 200 body                     | Errors                                                                                                                                                        |
+| ------ | --------------------------------- | ------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/shop`                        | `getShop`           | The deals the player can buy, and their VIP subscription.         | -                                                           | `shopResponseSchema`         | `401 unauthorized`                                                                                                                                            |
+| `POST` | `/v1/shop/deals/:dealId/show`     | `showDeal`          | Record that the player sees a deal, which starts its time limit.  | params `dealParamsSchema`                                   | `shopDealSchema`             | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available`, `429 rate_limited`                                                                       |
+| `POST` | `/v1/shop/deals/:dealId/checkout` | `createCheckout`    | Open a checkout for a deal, or return the open one.               | params `dealParamsSchema`, body `shopCheckoutRequestSchema` | `shopCheckoutResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required`, `429 rate_limited`, `503 payments_unavailable`                       |
+| `POST` | `/v1/shop/vip/checkout`           | `createVipCheckout` | Open a checkout for the VIP subscription, or return the open one. | body `shopCheckoutRequestSchema`                            | `shopCheckoutResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required \| vip_already_active`, `429 rate_limited`, `503 payments_unavailable` |
+| `POST` | `/v1/shop/vip/cancel`             | `cancelVip`         | Stop the renewal of the VIP subscription.                         | -                                                           | `shopVipSchema`              | `401 unauthorized`, `409 vip_not_active`, `429 rate_limited`, `503 payments_unavailable`                                                                      |
+| `POST` | `/v1/shop/webhook/stripe`         | `stripeWebhook`     | Receive the signed events of Stripe.                              | raw body, `Stripe-Signature` header                         | `{ "received": true }`       | `400 invalid_webhook_signature`, `429 rate_limited`, `503 payments_unavailable`                                                                               |
 
 `GET /v1/shop` never calls Stripe. Its `vip` has the name, description and price of the
 subscription, `status` and `paid_until`:
@@ -1761,6 +1761,11 @@ subscription, `status` and `paid_until`:
 
 `vip` is `null` while the store is off, unless the player still has a subscription, which they can
 cancel then too.
+
+Both checkouts take `{ "immediate_delivery": true }` (`shopCheckoutRequestSchema`): the buyer asked
+for the delivery right away and accepted what this does to their right to withdraw (ADR-0016, section
+8). Anything else answers `400 invalid_payload`. When the payment arrives, one email confirms the
+purchase and this statement to the address of the account.
 
 A checkout answers a `client_secret`, with which the browser shows Stripe's payment form. The
 subscription starts when Stripe's event arrives, not when the form closes. A checkout answers
@@ -1798,7 +1803,8 @@ nothing.
 A withdrawal also sends the buyer a receipt with the product, their address and the time (UTC) at
 which it was received. The receipt leaves out the name and the details, since anyone can type a
 stranger's address. When only the receipt cannot be sent, the withdrawal still counts and the answer
-is `200`. The publisher gives the money back by hand.
+is `200`. The publisher gives the money back by hand, for VIP without the days that were
+used, and ends the subscription.
 
 ## 2. Frontend Route Contract (Implemented)
 

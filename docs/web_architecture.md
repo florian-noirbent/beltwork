@@ -1281,10 +1281,11 @@ one popup shows at a time, the "While you were away" dialog included.
   (`features/auth/saveAccountReminder.ts`). The first case does not depend on the store.
 - `DealPopup` shows each new deal once, when the page is visible, and marks it shown.
 - `PaymentPopup` holds Stripe's embedded payment form (`StripeCheckout`), so the player never leaves
-  the game, then the thank-you message until the purchase has arrived. Above the form it says that
-  paying accepts the terms of sale, whose link opens a new tab so that the form stays.
+  the game, then the thank-you message until the purchase has arrived. Before the form,
+  `DeliveryConsent` asks for the delivery right away with a box to tick (ADR-0016, section 8). The
+  checkout opens only then.
 
-Each button that opens a payment has `SaleConditions` beside it: the 14 days to withdraw and the terms
+Each button that opens a payment has `SaleConditions` beside it: when it is not refunded, and the terms
 of sale. The store page also links to the withdrawal.
 
 `components/chat/WorldChat.tsx` is the world chat of the shell: a bar in a row of its own under every

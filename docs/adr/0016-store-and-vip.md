@@ -88,9 +88,32 @@ for, so the game asks them to save the account first.
 applied, a paid VIP goes on and can be cancelled. The API accepts no test key in production and no
 live key anywhere else.
 
+### 8. No refund once delivered
+
+The owner's rule is the one of the app stores: a purchase that was delivered is not refunded, unless
+it is defective, was not authorised, or the law gives the right. EU law gives a consumer 14 days to
+withdraw, and an exception decides each product:
+
+- **The starter pack** is digital content. The right ends with the delivery, but only when the buyer
+  asked for it at once, acknowledged the loss, and got a confirmation of both.
+- **VIP** is a service that runs for a month, so the right stays. A buyer who asked for an immediate
+  start pays for the days they had.
+
+So a step of the game, before Stripe's form, asks for that statement with a box that is never ticked
+in advance. The API opens no checkout without it (`immediate_delivery`), so the creation time of a
+purchase is the time of the statement. An email confirms the purchase and the statement. The
+withdrawal page stays, for VIP and for a pack that was not delivered.
+
+Two things are not ours to decide. Link, Stripe's reseller, gives consumers in the EU and the UK 14
+days to cancel in its own terms, which prevail over a stricter policy of the seller. And the
+consumer authorities of the EU hold, without binding force, that in-game currency is not digital
+content, so that unused credits stay refundable for 14 days; the app stores and large games do not
+follow this.
+
 ## Consequences
 
 - VIP gives an advantage in time. Its size shows in the leaderboards, and must be watched there.
+- A checkout takes one more step than a plain payment form.
 - Purchases and subscriptions are records of payments: they outlive the player's account.
 - The page's Content-Security-Policy allows Stripe's origins, only in a build that has a key.
 - The settle locks the asteroids of the waiting trips after the station, in the order of ADR-0003.

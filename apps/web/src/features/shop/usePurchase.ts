@@ -13,7 +13,8 @@ type Purchase = {
   product: ShopProduct
   /** Rises when the player opens the payment form again after a failure. */
   attempt: number
-  form: Promise<StripeForm>
+  /** `null` until the buyer has asked for the delivery. */
+  form: Promise<StripeForm> | null
   isPaid: boolean
   /** The player may close the payment form and wait for the delivery in the game. */
   isPopupOpen: boolean
@@ -24,6 +25,8 @@ export type PurchaseState = {
   /** A guest tried to buy, and must save their account first. */
   isAccountRequired: boolean
   buy: (product: ShopProduct) => void
+  /** The buyer asks for the delivery right away, or tries again after a failure. */
+  openPaymentForm: () => void
   requireAccount: () => void
   dismissAccountRequirement: () => void
   markPaid: () => void
@@ -68,19 +71,21 @@ export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): 
       if (needsAccount) {
         requireAccount()
       } else {
-        // Here and not in an effect of the form, so that one press opens one checkout.
-        const form = openStripeForm(product)
-        setPurchase((current) => ({
-          product,
-          attempt: (current?.attempt ?? 0) + 1,
-          form,
-          isPaid: false,
-          isPopupOpen: true,
-        }))
+        setPurchase({ product, attempt: 0, form: null, isPaid: false, isPopupOpen: true })
       }
     },
     [needsAccount, requireAccount],
   )
+
+  const product = purchase?.product
+  const openPaymentForm = useCallback(() => {
+    if (product === undefined) {
+      return
+    }
+    // Here and not in an effect of the form, so that one press opens one checkout.
+    const form = openStripeForm(product)
+    setPurchase((current) => current && { ...current, attempt: current.attempt + 1, form })
+  }, [product])
 
   const dismissAccountRequirement = useCallback(() => setIsAccountRequired(false), [])
 
@@ -99,6 +104,7 @@ export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): 
       purchase: purchase === null ? null : { ...purchase, isDelivered: hasArrived },
       isAccountRequired,
       buy,
+      openPaymentForm,
       requireAccount,
       dismissAccountRequirement,
       markPaid,
@@ -109,6 +115,7 @@ export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): 
       hasArrived,
       isAccountRequired,
       buy,
+      openPaymentForm,
       requireAccount,
       dismissAccountRequirement,
       markPaid,
