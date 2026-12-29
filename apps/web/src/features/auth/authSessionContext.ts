@@ -1,6 +1,6 @@
 import type { SubmitEvent } from 'react'
 import { createContext } from 'react'
-import type { AccountSettingsRequest } from '@beltwork/contracts'
+import type { AccountSettingsRequest, DeleteAccountRequest } from '@beltwork/contracts'
 import type { BootstrapFailure } from '../../hooks/useSessionProfileState'
 import type { Profile } from '../../types/app'
 
@@ -16,14 +16,16 @@ export type AuthSessionContextValue = {
   startNowAsGuest: () => Promise<boolean>
   signIn: (event: SubmitEvent<HTMLFormElement>) => Promise<boolean>
   signInWithGoogleToken: (idToken: string) => Promise<boolean>
+  signInWithAppleToken: (idToken: string) => Promise<void>
   /** Rejects when the API refuses the settings. */
   updateAccount: (settings: AccountSettingsRequest) => Promise<void>
   disconnect: () => Promise<boolean>
   linkCurrentAccountWithGoogle: (idToken: string) => Promise<boolean>
+  linkCurrentAccountWithApple: (idToken: string) => Promise<void>
   /** Signs the player in with the new password. Rejects when the API refuses the token. */
   resetPassword: (token: string, password: string) => Promise<void>
   /** Deletes the player for good and signs out. Rejects when the API refuses it. */
-  deleteAccount: (password?: string) => Promise<void>
+  deleteAccount: (proof: DeleteAccountRequest) => Promise<void>
 }
 
 export const AuthSessionContext = createContext<AuthSessionContextValue | null>(null)

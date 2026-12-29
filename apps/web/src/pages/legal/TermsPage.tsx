@@ -30,7 +30,7 @@ export function TermsPage() {
           <li>
             A guest's station belongs to the browser that started it. If you log out, clear your
             cookies or stay away for 30 days, it is lost. Add an email and a password, or link
-            Google, to keep it.
+            Google or Apple, to keep it.
           </li>
           <li>Keep your password to yourself, and tell us if someone else uses your account.</li>
           <li>If you are under 15, ask a parent before you create an account or use the chat.</li>

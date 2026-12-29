@@ -38,7 +38,10 @@ export function SaveAccountPopup() {
     return (
       <Popup title="Your account is saved" onClose={close}>
         <p role="status" className="m-0 text-sm text-slate-200">
-          You keep all your progress. Sign in with {profile.email} to play on any device.
+          You keep all your progress.{' '}
+          {profile.email === ''
+            ? 'Sign in the same way on your other devices.'
+            : `Sign in with ${profile.email} to play on any device.`}
         </p>
         <footer className="flex justify-end">
           <button type="button" onClick={close} className={stationButtonClassName}>

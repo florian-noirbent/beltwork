@@ -12,7 +12,7 @@ const uses = [
     kept: 'As long as your account. Journal entries for 90 days, except the few that complete an objective.',
   },
   {
-    data: 'Email, password (as a hash only) or Google account number and email',
+    data: 'Email, password (as a hash only) or Google or Apple account number and email',
     why: 'To let you sign in and reset your password',
     basis: 'Our contract with you',
     kept: 'As long as your account',
@@ -109,6 +109,9 @@ export function PrivacyPage() {
           <li>
             <strong>Google</strong>, on the login and account pages, which load its sign-in button,
             and when you sign in with it.
+          </li>
+          <li>
+            <strong>Apple</strong>, when you sign in with it in the iPhone app.
           </li>
           <li>
             <strong>Our email provider</strong> carries password resets, the messages of our forms

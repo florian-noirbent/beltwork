@@ -12,6 +12,7 @@ import { useAccountRequest } from '../components/account/useAccountRequest'
 import { CommanderPortrait } from '../components/station/CommanderPortrait'
 import { UiIcon } from '../components/icons/UiIcon'
 import { SiteLinks } from '../components/site/SiteLinks'
+import { LinkApple } from '../features/auth/appleSignIn'
 import { useAuthSession } from '../features/auth/useAuthSession'
 import { isNativeApp } from '../native/nativeApp'
 import {
@@ -186,6 +187,17 @@ export function AccountPage() {
         <section aria-label="Sign-in" className={stationSectionWrapperClassName}>
           <h2 className={stationSectionTitleClassName}>Sign-in</h2>
           <ChangePassword />
+          {profile.appleLinked ? (
+            <p className={stationLabelClassName}>
+              Sign in with Apple is linked
+              {profile.appleLinkedEmail === '' ? '' : ` to: "${profile.appleLinkedEmail}"`}
+            </p>
+          ) : (
+            <LinkApple
+              heading={<p className={stationLabelClassName}>Sign in with Apple (not linked)</p>}
+              onLinked={() => setAccountText('Your Apple account is linked.')}
+            />
+          )}
           {profile.googleLinked ? (
             <p className={stationLabelClassName}>
               Google Sign-In linked to: "{profile.googleLinkedEmail}"

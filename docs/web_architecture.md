@@ -349,7 +349,8 @@ Files:
 - `authSessionContext.ts`: context object and `AuthSessionContextValue` type
 - `AuthSessionProvider.tsx`: context provider exposing auth state/actions
 - `useAuthSession.ts`: context access hook
-- `GoogleSignInButton.tsx`: Google Identity script integration and button rendering
+- `GoogleSignInButton.tsx`: Google Identity script integration and button rendering; in the phone apps, the phone's own Google sign-in
+- `appleSignIn.tsx`: the buttons of Sign in with Apple, in the iPhone app only (`native/phoneSignIn.ts`)
 
 What this feature owns:
 
@@ -891,7 +892,7 @@ Owns:
 - `bootstrapFailure`, only in the phone apps: the bootstrap got no answer, or the phone did not give the
   token back. The app then offers `retryBootstrap`, since a login page would cost a guest their station
 - `profile`
-- Actions: `startNowAsGuest`, `signIn`, `signInWithGoogleToken`, `updateAccount`, `disconnect`, `linkCurrentAccountWithGoogle`, `resetPassword`, `deleteAccount`
+- Actions: `startNowAsGuest`, `signIn`, `signInWithGoogleToken`, `signInWithAppleToken`, `updateAccount`, `disconnect`, `linkCurrentAccountWithGoogle`, `linkCurrentAccountWithApple`, `resetPassword`, `deleteAccount`
 
 Lifecycle:
 
@@ -1029,7 +1030,7 @@ Account settings UI:
 
 - Holds what the player changed until it is saved with `updateAccount`, and says that it was saved or
   why not (`components/account/FormMessage.tsx`). A new email asks for the current password
-- A guest gets `SaveAccountForm`: an email with a password typed twice, or Google (`LinkGoogle`). The
+- A guest gets `SaveAccountForm`: an email with a password typed twice, or Google (`LinkGoogle`), or Apple in the iPhone app (`LinkApple`). The
   "Save your account" popup of the shell holds the same form
 - `ChangePassword` opens a popup with the current password, the new one and its confirmation. It sets a
   first password for a player who only uses Google

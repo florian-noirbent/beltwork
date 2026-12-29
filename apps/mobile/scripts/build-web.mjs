@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import path from 'node:path'
+import { readSignInVariables } from './sign-in-settings.mjs'
 
 /**
  * Builds the web client for the apps into `www`, which `cap sync` copies into both projects.
@@ -20,6 +21,7 @@ execFileSync('npx', ['vite', 'build', '--outDir', outputDirectory, '--emptyOutDi
     ...process.env,
     VITE_NATIVE_APP: 'true',
     VITE_API_URL: process.env.BELTWORK_SERVER_URL || PUBLIC_SERVER_URL,
+    ...readSignInVariables(path.join(mobileRoot, 'ios/App/SignIn.xcconfig')),
     // Neither works inside an app: Google refuses its web sign-in there, and the stores Stripe.
     VITE_GOOGLE_CLIENT_ID: '',
     VITE_STRIPE_PUBLISHABLE_KEY: '',

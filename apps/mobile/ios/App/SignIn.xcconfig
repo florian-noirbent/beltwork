@@ -1,0 +1,14 @@
+// Sign-in with Google and Apple in the apps. README.md, "Sign-in", says where the values come from.
+// They are public. Xcode reads them, and scripts/build-web.mjs, for Android too.
+
+// The web client id of Google. "none" turns Google sign-in off in both apps.
+GOOGLE_WEB_CLIENT_ID = none
+
+// The iOS client id of Google, without ".apps.googleusercontent.com". "none" turns it off on iOS.
+GOOGLE_IOS_CLIENT_ID_PREFIX = none
+
+// YES or NO. Apple requires it beside Google's.
+APPLE_SIGN_IN = NO
+
+ENTITLEMENTS_YES = App/App.entitlements
+CODE_SIGN_ENTITLEMENTS = $(ENTITLEMENTS_$(APPLE_SIGN_IN))

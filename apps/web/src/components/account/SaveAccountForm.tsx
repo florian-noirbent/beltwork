@@ -1,4 +1,5 @@
 import { type SubmitEvent, useId, useState } from 'react'
+import { LinkApple } from '../../features/auth/appleSignIn'
 import { useAuthSession } from '../../features/auth/useAuthSession'
 import { stationButtonClassName, stationFieldClassName, stationLabelClassName } from '../styles'
 import { FormMessage } from './FormMessage'
@@ -8,7 +9,7 @@ import { PASSWORDS_DIFFER } from './passwordMessages'
 import { useAccountRequest } from './useAccountRequest'
 import { useNewPassword } from './useNewPassword'
 
-/** Turns a guest into an account: an email with a password typed twice, or a Google account. */
+/** Turns a guest into an account: an email with a password typed twice, or a Google or Apple account. */
 export function SaveAccountForm({ onSaved }: { onSaved: () => void }) {
   const { updateAccount } = useAuthSession()
   const { run, isSaving, error, setError } = useAccountRequest()
@@ -50,6 +51,10 @@ export function SaveAccountForm({ onSaved }: { onSaved: () => void }) {
           {isSaving ? 'Saving...' : 'Save my account'}
         </button>
       </form>
+      <LinkApple
+        heading={<p className={`m-0 ${stationLabelClassName}`}>Or use your Apple account</p>}
+        onLinked={onSaved}
+      />
       <LinkGoogle
         heading={<p className={`m-0 ${stationLabelClassName}`}>Or use your Google account</p>}
         onLinked={onSaved}

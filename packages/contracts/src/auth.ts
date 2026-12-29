@@ -114,6 +114,8 @@ export const deleteAccountRequestSchema = z.object({
   apple_authorization_code: z.string().min(1).max(1000).optional(),
 })
 
+export type DeleteAccountRequest = z.infer<typeof deleteAccountRequestSchema>
+
 /** Sent with status 401. */
 const GOOGLE_TOKEN_ERROR_CODES = [
   'invalid_google_token',
