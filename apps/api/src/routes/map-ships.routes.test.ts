@@ -243,6 +243,32 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships since a curs
     )
   })
 
+  it('sends a rig that turned back and is home, also when the worker is hours behind', async () => {
+    const { clock, other, read } = await startReader()
+    const asteroidId = await insertMiningAsteroid(1_300, 1_000)
+    const occupied = await insertRig(other.stationId, asteroidId)
+    const depleted = await insertRig(other.stationId, asteroidId)
+    const homeAt = new Date(START + 2 * TRAVEL_MS)
+    clock.advance(5 * 3_600_000)
+    const { cursor } = await read()
+    for (const [id, returnReason] of [
+      [occupied, 'destination_occupied'],
+      [depleted, 'destination_depleted'],
+    ] as const) {
+      await changeRig(id, {
+        status: 'returning',
+        returnReason,
+        phaseFinishAt: homeAt,
+        completedAt: homeAt,
+      })
+    }
+
+    const { is_full, ships } = await read(cursor)
+    expect(is_full).toBe(false)
+    expect(ships.map((ship) => ship.id).sort()).toEqual([occupied, depleted].sort())
+    expect(ships.map((ship) => ship.home_at)).toEqual([homeAt.toISOString(), homeAt.toISOString()])
+  })
+
   it('leaves out a rig that came home as planned, which the client drops by its time', async () => {
     const { other, read } = await startReader()
     const rig = await insertRig(other.stationId, await insertMiningAsteroid(1_300, 1_000))

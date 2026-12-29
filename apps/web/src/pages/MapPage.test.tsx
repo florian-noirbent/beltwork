@@ -835,6 +835,23 @@ describe("MapPage other players' ships", () => {
     expect(fetchMapShipsMock.mock.calls).toEqual([[null], [first], [first]])
   })
 
+  it('goes on from any state when two answers cross', async () => {
+    vi.useFakeTimers()
+    stubCanvasViewport({ width: 800, height: 600 })
+    const late = { cursor: '1-0', ships: [] }
+    const answered = { cursor: '2-0', ships: [ship('station-1', 'asteroid-1')] }
+    fetchMapShipsMock
+      .mockImplementationOnce(
+        () => new Promise((resolve) => setTimeout(() => resolve(late), 1.5 * MAP_SHIPS_POLL_MS)),
+      )
+      .mockResolvedValueOnce(answered)
+    renderWithState(buildBaseState())
+    await act(() => vi.advanceTimersByTimeAsync(2 * MAP_SHIPS_POLL_MS))
+
+    // The late answer came last. It is whole as of its own cursor, so nothing is lost from there.
+    expect(fetchMapShipsMock.mock.calls).toEqual([[null], [null], [late]])
+  })
+
   it('loads the map again, once, for a ship whose station or asteroid it does not hold', async () => {
     vi.useFakeTimers()
     stubCanvasViewport({ width: 800, height: 600 })

@@ -35,8 +35,11 @@ type ShipsCursor = {
  */
 const CURSOR_LIFETIME_MS = 5 * 60_000
 
-/** How far back a completed rig is looked for: the life of a cursor, and a worker that runs late. */
-const COMPLETED_WINDOW_MS = 2 * CURSOR_LIFETIME_MS
+/**
+ * How far back a completed rig is looked for. `completed_at` is when the rig was home, not when the
+ * settle wrote it, so the window is as long as a worker may be behind.
+ */
+const COMPLETED_WINDOW_MS = 6 * 3_600_000
 
 function parseCursor(text: string): ShipsCursor {
   const [openTransaction = '', at = ''] = text.split('-')

@@ -837,7 +837,7 @@ own.
 
 `GET /v1/map/ships` lists the mining rigs and freighters of the other players that are away, for a map
 that is open: the web client reads it every 20 seconds. The reader's own are in `GET /v1/station` and
-`GET /v1/trade/trips`. Each of `ships` has the `station_id` it left, its `destination` (an `asteroid`,
+`GET /v1/trade/trips`. Each of `ships` has its `id`, the `station_id` it left, its `destination` (an `asteroid`,
 a `hub`, or the `meeting_point` of a delivery trip with the cycler), `launched_at`, `home_at`, and
 `outbound_ms` and `return_ms`, the length of each whole flight. The share of the way it is from its
 station at an instant is the least of 1, the time since `launched_at` over `outbound_ms`, and the time
@@ -854,8 +854,10 @@ was recalled or turned back. A cursor older than 5 minutes gets every ship again
 A change is recognised by the number of the transaction that wrote its row (PostgreSQL's `xmin`), and
 the cursor holds the oldest transaction still open at the read. `updated_at` would miss changes: a
 wake event settles its station at the time it was due, however late it runs. So a late or failed
-request loses nothing, and at worst a change is sent twice. One case is left to the full read: the
-ships of a station that is deleted fly on until they are home.
+request loses nothing, and at worst a change is sent twice. Two cases are left
+to the times that the client has: the ships of a station that is deleted fly on until they are home,
+and so does a rig that turned back when its station is settled more than 6 hours after it came home. A
+transaction that stays open for long makes each response repeat what was written since it began.
 
 The response never says what a ship carries, nor anything that tells a bot from a player. The ships of
 a station that the map hides are left out. The route is three queries (the cursor, the rigs and the freighters), takes no lock and
