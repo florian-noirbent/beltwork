@@ -1,7 +1,7 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
-import { beforeEach, vi } from 'vitest'
+import { beforeAll, beforeEach, vi } from 'vitest'
 import App from './App'
 import { expectNoAxeViolations } from './test/axe'
 import { buildContractsResponse } from './test/fixtures/contractResponses'
@@ -26,6 +26,15 @@ import {
   routeResponse,
   unvalidatedJsonResponse,
 } from './test/fixtures/apiResponses'
+
+// The first test to open the station would otherwise wait for its modules, longer than a query does on
+// a busy computer.
+beforeAll(async () => {
+  await Promise.all([
+    import('./components/station/AuthenticatedShell'),
+    import('./pages/StationPage'),
+  ])
+}, 30_000)
 
 describe('Login page', () => {
   function renderAppAt(path: string) {
