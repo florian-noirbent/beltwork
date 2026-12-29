@@ -53,6 +53,14 @@ jobs:
       SMTP_PORT: '587'
       SMTP_USER: resend
       MAIL_FROM: noreply@beltwork.nofl.uk
+      # Receives what visitors write in the forms.
+      CONTACT_EMAIL: florian.noirbent@gmail.com
+      # Who publishes the game and sells in its store, as the legal pages show it.
+      LEGAL_NAME: Florian Noirbent EI
+      LEGAL_ADDRESS: Naveil, France
+      LEGAL_EMAIL: florian.noirbent@gmail.com
+      LEGAL_REGISTRATION: 990 168 957
+      LEGAL_HOST: OVH SAS, 2 rue Kellermann, 59100 Roubaix, France, +33 9 72 10 10 07
     steps:
       - name: Check the version and the secrets
         env:
@@ -63,15 +71,6 @@ jobs:
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           STRIPE_PUBLISHEABLE: ${{ secrets.STRIPE_PUBLISHEABLE }}
           RESEND: ${{ secrets.RESEND }}
-          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
-          LEGAL_NAME: ${{ vars.LEGAL_NAME }}
-          LEGAL_ADDRESS: ${{ secrets.LEGAL_ADDRESS }}
-          LEGAL_PHONE: ${{ secrets.LEGAL_PHONE }}
-          LEGAL_EMAIL: ${{ vars.LEGAL_EMAIL }}
-          LEGAL_REGISTRATION: ${{ vars.LEGAL_REGISTRATION }}
-          LEGAL_VAT_NUMBER: ${{ vars.LEGAL_VAT_NUMBER }}
-          LEGAL_HOST: ${{ vars.LEGAL_HOST }}
-          LEGAL_MEDIATOR: ${{ vars.LEGAL_MEDIATOR }}
         run: |
           version=${REQUESTED_VERSION#v}
           if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -100,26 +99,18 @@ jobs:
           check_stripe STRIPE_WEBHOOK_SECRET '^whsec_[A-Za-z0-9_-]+$'
           check_stripe STRIPE_PUBLISHEABLE '^pk_live_[A-Za-z0-9_]+$'
           # The API refuses these too, but only once the deployment has started.
-          email='RESEND CONTACT_EMAIL'
-          publisher='LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_HOST'
-          if [ "$SHOP_ENABLED" = 'true' ]; then
-            for name in $email $publisher; do
-              if [ -z "${!name}" ]; then
-                echo "::error::SHOP_ENABLED is true, but $name is not set (docs/deployment.md, \"Email and legal details\")."
-                exit 1
-              fi
-            done
-          fi
-          if [ -z "$RESEND" ] || [ -z "$CONTACT_EMAIL" ]; then
-            echo '::warning::This deployment sets no mail server: it needs the secrets RESEND and CONTACT_EMAIL (docs/deployment.md, "Email and legal details").'
-          fi
-          # deploy.sh refuses them, since they could end the quotes around a value in .env.
-          for name in LEGAL_VAT_NUMBER LEGAL_MEDIATOR $email $publisher; do
-            if [[ "${!name}" == *[\'\"\\\$\`]* || "${!name}" == *[[:cntrl:]]* ]]; then
-              echo "::error::$name has a quote, a backslash, a \$, a backtick or a line break. Write an apostrophe as ’."
+          if [ -z "$RESEND" ]; then
+            if [ "$SHOP_ENABLED" = 'true' ]; then
+              echo '::error::SHOP_ENABLED is true, but the secret RESEND is not set (docs/deployment.md, "Email and legal details").'
               exit 1
             fi
-          done
+            echo '::warning::This deployment sets no mail server: it needs the secret RESEND (docs/deployment.md, "Email and legal details").'
+          fi
+          # deploy.sh refuses these characters, since they could end the quotes around a value in .env.
+          if [[ "$RESEND" == *[\'\"\\\$\`]* || "$RESEND" == *[[:cntrl:]]* ]]; then
+            echo '::error::The secret RESEND has a quote, a backslash, a $, a backtick or a line break.'
+            exit 1
+          fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       # A refused key would leave the bots silent and the world chat closed. Runware being
@@ -146,9 +137,8 @@ jobs:
       - name: Check that Resend sends from the address of the game
         env:
           RESEND: ${{ secrets.RESEND }}
-          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
         run: |
-          if [ -z "$RESEND" ] || [ -z "$CONTACT_EMAIL" ]; then
+          if [ -z "$RESEND" ]; then
             echo 'No mail server to check.'
             exit 0
           fi
@@ -174,15 +164,6 @@ jobs:
           STRIPE_SECRET: ${{ secrets.STRIPE_SECRET }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           RESEND: ${{ secrets.RESEND }}
-          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
-          LEGAL_NAME: ${{ vars.LEGAL_NAME }}
-          LEGAL_ADDRESS: ${{ secrets.LEGAL_ADDRESS }}
-          LEGAL_PHONE: ${{ secrets.LEGAL_PHONE }}
-          LEGAL_EMAIL: ${{ vars.LEGAL_EMAIL }}
-          LEGAL_REGISTRATION: ${{ vars.LEGAL_REGISTRATION }}
-          LEGAL_VAT_NUMBER: ${{ vars.LEGAL_VAT_NUMBER }}
-          LEGAL_HOST: ${{ vars.LEGAL_HOST }}
-          LEGAL_MEDIATOR: ${{ vars.LEGAL_MEDIATOR }}
         run: |
           umask 077
           directory=$(mktemp --directory)
@@ -195,14 +176,13 @@ jobs:
             if [ -n "$STRIPE_SECRET" ]; then printf 'STRIPE_SECRET_KEY=%s\n' "$STRIPE_SECRET"; fi
             if [ -n "$STRIPE_WEBHOOK_SECRET" ]; then printf 'STRIPE_WEBHOOK_SECRET=%s\n' "$STRIPE_WEBHOOK_SECRET"; fi
             # The API refuses a part of the email settings.
-            if [ -n "$RESEND" ] && [ -n "$CONTACT_EMAIL" ]; then
+            if [ -n "$RESEND" ]; then
               printf 'SMTP_PASSWORD=%s\n' "$RESEND"
               for name in SMTP_HOST SMTP_PORT SMTP_USER MAIL_FROM CONTACT_EMAIL; do
                 printf '%s=%s\n' "$name" "${!name}"
               done
             fi
-            for name in LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_VAT_NUMBER \
-              LEGAL_HOST LEGAL_MEDIATOR; do
+            for name in LEGAL_NAME LEGAL_ADDRESS LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_HOST; do
               if [ -n "${!name}" ]; then printf '%s=%s\n' "$name" "${!name}"; fi
             done
           }

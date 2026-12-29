@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import { PublisherDetails, PublisherValue } from '../../components/site/PublisherDetails'
 import { SitePage, SiteSection } from '../../components/site/SitePage'
-import { useSite } from '../../features/site/useSite'
 import {
   CONTACT_PATH,
   PRIVACY_PATH,
@@ -16,12 +15,10 @@ const publisherRows = [
   { label: 'Phone', field: 'phone' },
   { label: 'Email', field: 'email' },
   { label: 'Company number', field: 'registration' },
+  { label: 'VAT number', field: 'vat_number' },
 ] as const
 
 export function LegalNoticePage() {
-  const { site } = useSite()
-  const hasVatNumber = site !== null && site.publisher.vat_number !== null
-
   return (
     <SitePage
       title="Legal notice"
@@ -29,13 +26,7 @@ export function LegalNoticePage() {
       intro="Who is behind Beltwork, and how to reach us."
     >
       <SiteSection title="Publisher">
-        <PublisherDetails
-          rows={
-            hasVatNumber
-              ? [...publisherRows, { label: 'VAT number', field: 'vat_number' }]
-              : publisherRows
-          }
-        />
+        <PublisherDetails rows={publisherRows} />
         <p>The publisher is also the publication director.</p>
       </SiteSection>
 

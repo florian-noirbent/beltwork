@@ -67,27 +67,28 @@ describe('the text pages', () => {
 
     expect((await screen.findAllByText(publisher.name)).length).toBeGreaterThan(0)
     expect(screen.getByText(publisher.mediator)).toBeVisible()
+    expect(screen.getByText(publisher.phone)).toBeVisible()
   })
 
-  it('mentions no mediator when none is set', async () => {
-    stubSiteApi(buildSiteResponse({ publisher: { ...publisher, mediator: null } }))
+  it('mentions no phone and no mediator when none is set', async () => {
+    stubSiteApi(buildSiteResponse({ publisher: { ...publisher, phone: null, mediator: null } }))
     renderOnSite(<SalesTermsPage />)
 
     expect((await screen.findAllByText(publisher.name)).length).toBeGreaterThan(0)
-    expect(screen.queryByText(/mediator|not published yet/)).toBeNull()
+    expect(screen.queryByText(/^Phone$|mediator|not published yet/)).toBeNull()
   })
 
   it('marks a detail that is not set', async () => {
     stubSiteApi(buildSiteResponse())
     renderOnSite(<LegalNoticePage />)
 
-    expect((await screen.findAllByText('not published yet')).length).toBe(6)
+    expect((await screen.findAllByText('not published yet')).length).toBe(5)
   })
 
   it('says when the details could not be loaded', async () => {
     stubSiteApi(null)
     renderOnSite(<LegalNoticePage />)
 
-    expect((await screen.findAllByText(/could not be loaded/)).length).toBe(6)
+    expect((await screen.findAllByText(/could not be loaded/)).length).toBe(5)
   })
 })
