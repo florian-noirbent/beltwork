@@ -833,7 +833,7 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   value, except the phone, the VAT number and the mediator. Development and test keep the permissive defaults: the
   default secret is accepted, the metrics are open without a token and `WEB_APP_URL` is optional.
 - CORS (`corsOrigin`, `http/plugins.ts`): production allows only `WEB_APP_URL` (reduced to its
-  origin), with credentials. Development and test reflect any origin, so the Vite dev server, a
+  origin) and the phone apps (`APP_ORIGINS`), with credentials. Development and test reflect any origin, so the Vite dev server, a
   preview build or a LAN address work without configuration.
 - Security headers and origin check (`securityPlugin`, `http/security.ts`): an `onRequest` hook
   adds `securityHeaders` to every response that reaches routing, errors included

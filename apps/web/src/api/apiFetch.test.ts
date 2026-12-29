@@ -34,6 +34,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   fetchMock.mockReset().mockImplementation(async () => answer())
   storage.get.mockReset().mockResolvedValue(null)
+  localStorage.clear()
   vi.clearAllMocks()
 })
 
@@ -94,10 +95,29 @@ describe('apiFetch in a phone app', () => {
     storage.get.mockRejectedValueOnce(new Error('locked')).mockResolvedValue('stored')
     const apiFetch = await startApp()
 
-    await expect(apiFetch('/v1/session/bootstrap')).rejects.toThrow('locked')
+    await expect(apiFetch('/v1/session/bootstrap')).rejects.toMatchObject({
+      name: 'SessionStorageError',
+    })
     expect(fetchMock).not.toHaveBeenCalled()
     await apiFetch('/v1/session/bootstrap')
     expect(sentAuthorization(0)).toBe('Bearer stored')
+  })
+
+  it('keeps the token in the page when the phone refuses to store it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    storage.set.mockRejectedValueOnce(new Error('no key'))
+    fetchMock.mockImplementationOnce(async () => answer('token-1'))
+    await (
+      await startApp()
+    )('/v1/session/start-now', { method: 'POST' })
+    fetchMock.mockImplementationOnce(async () => answer('token-2'))
+    const apiFetch = await startApp()
+    await apiFetch('/v1/session/bootstrap')
+
+    expect(sentAuthorization(1)).toBe('Bearer token-1')
+    // The next one is stored where it belongs.
+    expect(storage.set).toHaveBeenLastCalledWith('session', 'token-2')
+    expect(localStorage).toHaveLength(0)
   })
 
   it('starts signed out when the stored token is corrupted', async () => {

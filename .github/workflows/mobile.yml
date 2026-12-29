@@ -3,7 +3,8 @@
 # It runs for a change of the apps themselves. "Run workflow" builds an app to try: with the game's
 # art, which the other runs leave out to save Git LFS bandwidth, and for the server given.
 #
-# The runners are GitHub's own, which are free for a public repository. Never run this workflow on a
+# The runners are GitHub's own, `xcode-27` included, which are free for a public repository
+# (https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Never run this workflow on a
 # machine of the owner while it has the `pull_request` trigger: anyone can open one, and so run their
 # code there.
 
@@ -16,6 +17,8 @@ on:
       - .github/workflows/mobile.yml
       - apps/mobile/**
       - apps/web/src/native/**
+      - apps/web/src/api/apiFetch.ts
+      - apps/web/src/features/liveUpdates/eventStream.ts
       - apps/web/build/**
       - apps/web/vite.config.ts
   pull_request:
@@ -57,7 +60,7 @@ jobs:
           cache: gradle
       - run: npm run sync --workspace @beltwork/mobile
       - name: Check that the native projects list the plugins installed
-        run: git diff --exit-code -- apps/mobile
+        run: test -z "$(git status --porcelain -- apps/mobile | tee /dev/stderr)"
       # The bundle too, since only a release build shrinks the code (R8).
       - run: ./gradlew assembleDebug bundleRelease
         working-directory: apps/mobile/android

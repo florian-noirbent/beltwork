@@ -5,6 +5,8 @@ import type { Env } from '../env-schema.js'
 import { rateLimitPlugin } from './rate-limit.js'
 import { securityPlugin, type AllowedOrigins } from './security.js'
 
+const PREFLIGHT_MAX_AGE_SECONDS = 3_600
+
 /**
  * Production allows only `WEB_APP_URL` and the phone apps. Elsewhere any origin is reflected.
  */
@@ -29,6 +31,8 @@ export function registerHttpPlugins(app: FastifyInstance, env: Env): void {
   void app.register(cors, {
     origin: allowedOrigins === true ? true : [...allowedOrigins],
     credentials: true,
+    // The apps send a header that needs a preflight, which a browser forgets within seconds by default.
+    maxAge: PREFLIGHT_MAX_AGE_SECONDS,
     exposedHeaders: [SESSION_TOKEN_HEADER],
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   })

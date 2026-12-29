@@ -800,10 +800,10 @@ The browser side of the live update stream (roadmap item `P8-10`,
 
 - `eventStream.ts`: opens the stream, with `EventSource` in a browser and with `fetch` in the phone
   apps, whose session is a header. `FetchEventStream` never reconnects by itself, so the provider does.
-- `LiveUpdatesProvider.tsx`: holds one stream on `liveUpdatesUrl()`, with credentials, for
+- `LiveUpdatesProvider.tsx`: holds one stream, with the player's session, for
   the authenticated shell, while the page is visible: it opens it when it mounts and when the page
   becomes visible, and closes it while the page is hidden and when it unmounts. Its status
-  (`unavailable` without `EventSource`, `closed`, `connecting`, `open`) is in the context. When an
+  (`unavailable` in a browser without `EventSource`, `closed`, `connecting`, `open`) is in the context. When an
   open stream breaks, the browser opens it again after the API's `retry:` delay and the status is
   `connecting` meanwhile; when the API refuses it (`401`, `429`, a `5xx`) the browser gives it up,
   and the provider opens a new one after `LIVE_UPDATES_RETRY_DELAYS_MS` (5 s, 15 s, 1 min, then
@@ -876,8 +876,8 @@ This hook is the auth state machine for UI.
 Owns:
 
 - `hasSession`, `isBootstrapping`
-- `isUnreachable`, only in the phone apps: the bootstrap got no answer. The app then offers
-  `retryBootstrap`, since a login page would cost a guest their station
+- `bootstrapFailure`, only in the phone apps: the bootstrap got no answer, or the phone did not give the
+  token back. The app then offers `retryBootstrap`, since a login page would cost a guest their station
 - `profile`
 - Actions: `startNowAsGuest`, `signIn`, `signInWithGoogleToken`, `updateAccount`, `disconnect`, `linkCurrentAccountWithGoogle`, `resetPassword`, `deleteAccount`
 

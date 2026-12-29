@@ -40,6 +40,7 @@ still cannot reach the token. The token, the `sessions` table and the rotation a
 The app keeps the token in the Keychain or encrypted with the Keystore, since the system may clear the
 storage of the page and a guest who loses the token loses their station. For the same reason, an app
 that cannot reach the API says so and tries again, where the web client shows the login page.
+A phone whose secure storage refuses the token gets it in the storage of the page.
 
 ### 3. Live updates over `fetch`
 
@@ -59,6 +60,9 @@ they show no price. A player keeps the daily gift, and sees and can cancel a sub
   page gets no session: it has no cookie, and must bring a token.
 - The app id `uk.nofl.beltwork` cannot change after the first publication.
 - A browser on the same phone has a session of its own.
+
+- A WebView without document start scripts, which only a phone that never updates it has, cannot run the
+  app: Capacitor then starts its bridge with an inline script, which the Content-Security-Policy blocks.
 
 ## Alternatives considered
 

@@ -2,6 +2,7 @@ import type { ShopVip } from '@beltwork/contracts'
 import { useState } from 'react'
 import { formatPrice, VIP_IMAGE_PATH } from '../../features/shop/shopModels'
 import { useShop } from '../../features/shop/useShop'
+import { isNativeApp } from '../../native/nativeApp'
 import { ErrorState } from '../feedback/StateMessages'
 import { UiIcon } from '../icons/UiIcon'
 import { Popup } from '../popup/Popup'
@@ -18,7 +19,12 @@ function formatDate(at: string): string {
 
 function VipStatus({ vip }: { vip: ShopVip }) {
   if (vip.status === 'payment_failed') {
-    return (
+    return isNativeApp() ? (
+      <p className="m-0 max-w-prose text-sm text-amber-200">
+        {vip.name} is off, because your last payment did not go through. Cancel it so that no other
+        payment is tried.
+      </p>
+    ) : (
       <p className="m-0 max-w-prose text-sm text-amber-200">
         {vip.name} is off, because your last payment did not go through. Subscribe again to get it
         back, or cancel so that no other payment is tried.
@@ -62,12 +68,18 @@ export function VipOffer({ vip }: { vip: ShopVip }) {
       </ul>
       <div className="mt-auto grid gap-2">
         <div>
-          <p className="m-0 font-display text-xl text-slate-50">
-            {price} <span className="text-sm text-slate-300">per month</span>
-          </p>
-          <p className="m-0 text-xs text-slate-300">
-            {canSubscribe ? 'Billed monthly until you cancel, taxes included' : 'Taxes included'}
-          </p>
+          {isNativeApp() ? null : (
+            <>
+              <p className="m-0 font-display text-xl text-slate-50">
+                {price} <span className="text-sm text-slate-300">per month</span>
+              </p>
+              <p className="m-0 text-xs text-slate-300">
+                {canSubscribe
+                  ? 'Billed monthly until you cancel, taxes included'
+                  : 'Taxes included'}
+              </p>
+            </>
+          )}
           <VipStatus vip={vip} />
         </div>
         {canSubscribe ? <BuyButton product={{ kind: 'vip', vip }}>Subscribe</BuyButton> : null}

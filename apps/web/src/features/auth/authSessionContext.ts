@@ -1,14 +1,17 @@
 import type { SubmitEvent } from 'react'
 import { createContext } from 'react'
 import type { AccountSettingsRequest } from '@beltwork/contracts'
+import type { BootstrapFailure } from '../../hooks/useSessionProfileState'
 import type { Profile } from '../../types/app'
 
 export type AuthSessionContextValue = {
   hasSession: boolean
   isBootstrapping: boolean
-  /** In the phone apps: the game server did not answer, so nobody knows if the player is signed in. */
-  isUnreachable: boolean
+  /** In the phone apps: nobody knows whether the player is signed in, for this reason. */
+  bootstrapFailure: BootstrapFailure | null
   retryBootstrap: () => void
+  /** For a session that the phone cannot read any more. The player then signs in again. */
+  forgetSession: () => Promise<void>
   profile: Profile
   startNowAsGuest: () => Promise<boolean>
   signIn: (event: SubmitEvent<HTMLFormElement>) => Promise<boolean>
