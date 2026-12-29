@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { STATION_BUILDING_PARAM } from '../../features/station/stationLinks'
 import { useStation } from '../../features/station/useStation'
@@ -207,7 +207,8 @@ export function StationHomePage() {
     }
   }, [hasRunningConstructionJob])
 
-  useEffect(() => {
+  // Before the paint, like the layers over and under this canvas: they show the same camera.
+  useLayoutEffect(() => {
     if (!canvasSize) {
       return
     }

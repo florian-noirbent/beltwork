@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { MarketTrip } from '../features/market/marketModels'
 import { useMarketFeed } from '../features/market/useMarketFeed'
@@ -217,7 +217,8 @@ export function MapPage() {
     )
   }, [activeMiningOperations, asteroids, driftNowMs, mapSnapshot.worldBounds])
 
-  useEffect(() => {
+  // Before the paint, like the layers over and under this canvas: they show the same camera.
+  useLayoutEffect(() => {
     if (!canvasSize) {
       return
     }

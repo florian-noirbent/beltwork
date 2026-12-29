@@ -31,6 +31,7 @@ export function StationFxLayer({ width, height, frame, traffic }: StationFxLayer
     <AnimatedLayer
       width={width}
       height={height}
+      camera={frame.camera}
       draw={(context, timeMs) => {
         const visits = berthVisits(traffic, Date.now())
         drawStationFxFrame(
