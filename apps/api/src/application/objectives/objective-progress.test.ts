@@ -81,17 +81,31 @@ describe('readObjectiveProgress', () => {
     },
     { id: 'first_sale', title: 'Sell', hint: 'Open the Market.', goal: { kind: 'hub_sale' } },
   ]
+  const contractSteps: ObjectiveDefinition[] = [
+    {
+      id: 'make_parts',
+      title: 'Make parts',
+      hint: 'Open the Assembler.',
+      goal: { kind: 'blueprint_produced', blueprint_id: 'assemble_station_parts' },
+    },
+  ]
 
-  it('lists every objective in the order of the config with the instant it was done', async () => {
+  it('lists the objectives and the contract steps in the order of the config with the instant it was done', async () => {
     const asked: { playerId: string; matches: readonly JournalEntryMatch[] }[] = []
     const journal: ObjectiveJournalReader = {
       firstMatchedAt(playerId, matches) {
         asked.push({ playerId, matches })
-        return Promise.resolve([null, Date.parse('2026-03-11T18:05:00.000Z')])
+        return Promise.resolve([
+          null,
+          Date.parse('2026-03-11T18:05:00.000Z'),
+          Date.parse('2026-03-12T18:05:00.000Z'),
+        ])
       },
     }
 
-    await expect(readObjectiveProgress({ journal, objectives }, 'player-1')).resolves.toEqual({
+    await expect(
+      readObjectiveProgress({ journal, objectives, contractSteps }, 'player-1'),
+    ).resolves.toEqual({
       objectives: [
         {
           id: 'send_rig',
@@ -108,11 +122,22 @@ describe('readObjectiveProgress', () => {
           completed_at: '2026-03-11T18:05:00.000Z',
         },
       ],
+      contract_steps: [
+        {
+          id: 'make_parts',
+          title: 'Make parts',
+          hint: 'Open the Assembler.',
+          blueprint_id: 'assemble_station_parts',
+          completed_at: '2026-03-12T18:05:00.000Z',
+        },
+      ],
     })
     expect(asked).toEqual([
       {
         playerId: 'player-1',
-        matches: objectives.map((objective) => journalEntryMatchOfGoal(objective.goal)),
+        matches: [...objectives, ...contractSteps].map((objective) =>
+          journalEntryMatchOfGoal(objective.goal),
+        ),
       },
     ])
   })

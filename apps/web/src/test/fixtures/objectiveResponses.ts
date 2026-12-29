@@ -11,8 +11,12 @@ function buildObjective(overrides: Partial<Objective> = {}): Objective {
   }
 }
 
-/** Three objectives, of which the ids in `doneIds` are done. */
+/** Three objectives and two contract steps, of which the ids in `doneIds` are done. */
 export function buildObjectivesResponse(doneIds: readonly string[] = []): ObjectivesResponse {
+  const withProgress = (objective: Objective): Objective =>
+    doneIds.includes(objective.id)
+      ? { ...objective, completed_at: '2026-03-11T18:05:00.000Z' }
+      : objective
   return {
     objectives: [
       buildObjective({ id: 'send_rig', title: 'Send a mining rig' }),
@@ -26,10 +30,20 @@ export function buildObjectivesResponse(doneIds: readonly string[] = []): Object
         title: 'Sell goods at a hub',
         hint: 'Open the Market and sell.',
       }),
-    ].map((objective) =>
-      doneIds.includes(objective.id)
-        ? { ...objective, completed_at: '2026-03-11T18:05:00.000Z' }
-        : objective,
-    ),
+    ].map(withProgress),
+    contract_steps: [
+      buildObjective({
+        id: 'build_assembler',
+        title: 'Build an Assembler',
+        hint: 'Select an empty slot and build an Assembler.',
+      }),
+      buildObjective({
+        id: 'open_contracts',
+        title: 'Upgrade the Trade Dock to level 5',
+        hint: 'Select the Trade Dock and upgrade it.',
+      }),
+    ].map(withProgress),
   }
 }
+
+export const FIRST_SESSION_IDS = ['send_rig', 'build_radiators', 'first_sale'] as const

@@ -930,7 +930,8 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   - the sessions that expired or were revoked more than one day before;
   - the password reset tokens that expired;
   - the journal entries older than `JOURNAL_RETENTION_DAYS`, except, for each player, the first entry
-    that matches each objective of the config, which the objective is done from (section 4.20). The
+    that matches each objective and each contract step of the config, which it is done from (section
+    4.20). The
     journal page and an away summary of a longer absence hold what is left;
   - the asteroids depleted for more than 7 days that no active operation targets, with their finished
     operations and their scans. Nothing reads these: the map, the snapshots and the settle use only
@@ -2536,15 +2537,19 @@ that complete the objectives of the config, so an objective stays done. An objec
 config later is judged on the entries that are left. The list leads to station upgrades, with a sale at a
 hub as the way to turn a surplus into credits; no goal kind refers to a contract (decision D30).
 
-| Layer       | Where                                                                  | What                                                                                                                                                                                                                          |
-| ----------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Game config | `packages/game-config/src/schemas/objectives.ts`                       | The goal kinds, the text check against contract words (`CONTRACT_TERMS`), and four reference rules: references exist, goals are reachable, the list follows the prerequisites, and no upgrade goal reaches the contract gate. |
-| Port        | `application/ports/objective-journal.ts`                               | `JournalEntryMatch` (the event types, metadata values that must be equal, metadata numbers with a lower bound) and `ObjectiveJournalReader` (`firstMatchedAt`).                                                               |
-| Application | `application/objectives/objective-progress.ts`                         | `journalEntryMatchOfGoal`, the journal entry of each goal kind, and `readObjectiveProgress`, the response.                                                                                                                    |
-| Adapter     | `infra/objective-journal.ts`                                           | `DrizzleObjectiveJournal`: one statement, the player's row with one scalar subquery per objective, the `min` of the `occurred_at` of the matching rows of `player_journal_entries`.                                           |
-| Services    | `services/objectives.service.ts`                                       | `getObjectivesForPlayer`: the adapter and the objectives of the catalog.                                                                                                                                                      |
-| HTTP        | `routes/objectives.routes.ts`                                          | `GET /v1/objectives` (`docs/route.md`, section 1.13).                                                                                                                                                                         |
-| Web         | `features/objectives`, `components/station/FirstSessionObjectives.tsx` | The shell's list (`docs/web_architecture.md`, sections 7.10 and 10).                                                                                                                                                          |
+The steps that open the contracts (`contract_steps` of the same file) work the same way. The shell
+shows them once every objective is done, until the last one, the Trade Dock at the contract gate, is
+done.
+
+| Layer       | Where                                                        | What                                                                                                                                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Game config | `packages/game-config/src/schemas/objectives.ts`             | The goal kinds, the text check against contract words (`CONTRACT_TERMS`), and five reference rules: references exist, goals are reachable, the lists follow the prerequisites, no upgrade goal of the first session reaches the contract gate, and the contract steps end at it. |
+| Port        | `application/ports/objective-journal.ts`                     | `JournalEntryMatch` (the event types, metadata values that must be equal, metadata numbers with a lower bound) and `ObjectiveJournalReader` (`firstMatchedAt`).                                                                                                                  |
+| Application | `application/objectives/objective-progress.ts`               | `journalEntryMatchOfGoal`, the journal entry of each goal kind, and `readObjectiveProgress`, the response.                                                                                                                                                                       |
+| Adapter     | `infra/objective-journal.ts`                                 | `DrizzleObjectiveJournal`: one statement, the player's row with one scalar subquery per objective, the `min` of the `occurred_at` of the matching rows of `player_journal_entries`.                                                                                              |
+| Services    | `services/objectives.service.ts`                             | `getObjectivesForPlayer`: the adapter and the objectives of the catalog.                                                                                                                                                                                                         |
+| HTTP        | `routes/objectives.routes.ts`                                | `GET /v1/objectives` (`docs/route.md`, section 1.13).                                                                                                                                                                                                                            |
+| Web         | `features/objectives`, `components/station/StationGuide.tsx` | The shell's list (`docs/web_architecture.md`, sections 7.10 and 10).                                                                                                                                                                                                             |
 
 **No settle.** The route reads the journal as written, takes no lock and writes nothing. The entry
 of an objective is written by the settle that applies its change, so an objective is done from the
@@ -2553,7 +2558,7 @@ and again after every refresh of the station snapshots, and each of them settles
 
 **Tests.** `packages/game-config/src/schemas/objectives.test.ts` checks the real list (radiators
 before the refinery, and no objective that refers to a contract or a delivery) and the schema, and
-`references.test.ts` the four rules; `application/objectives/objective-progress.test.ts` the match
+`references.test.ts` the five rules; `application/objectives/objective-progress.test.ts` the match
 of each goal kind and the response; `infra/objective-journal.test.ts` the matches on Postgres
 against rows written with the settle's own journal records (the earliest entry, a level reached
 later, a purchase-only trip and a contract reward that are not sales, another player's entries,

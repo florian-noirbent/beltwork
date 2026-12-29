@@ -1,16 +1,17 @@
+import type { ObjectivesResponse } from '@beltwork/contracts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStation } from '../station/useStation'
 import { fetchObjectives } from './api'
-import { summarizeObjectives, type ObjectivesSummary } from './objectivesModel'
+import { currentGuide, type StationGuide } from './objectivesModel'
 
 /**
  * Loads after every refresh of the station snapshots. `GET /v1/objectives` settles no station, so
  * the first load waits for the first snapshot, whose settle writes the journal entry that completes
  * an objective. A failed load keeps the last list.
  */
-export function useObjectives(): ObjectivesSummary | null {
+export function useStationGuide(): StationGuide | null {
   const { snapshotRefreshRevision, playerStation, inventoryError } = useStation()
-  const [objectives, setObjectives] = useState<ObjectivesSummary['objectives'] | null>(null)
+  const [response, setResponse] = useState<ObjectivesResponse | null>(null)
   const requestRef = useRef(0)
   const hasFirstSnapshotEnded = playerStation !== null || inventoryError !== null
 
@@ -21,9 +22,9 @@ export function useObjectives(): ObjectivesSummary | null {
     requestRef.current += 1
     const request = requestRef.current
     fetchObjectives().then(
-      (response) => {
+      (loaded) => {
         if (request === requestRef.current) {
-          setObjectives(response.objectives)
+          setResponse(loaded)
         }
       },
       () => {
@@ -35,5 +36,5 @@ export function useObjectives(): ObjectivesSummary | null {
     }
   }, [hasFirstSnapshotEnded, snapshotRefreshRevision])
 
-  return useMemo(() => (objectives === null ? null : summarizeObjectives(objectives)), [objectives])
+  return useMemo(() => (response === null ? null : currentGuide(response)), [response])
 }

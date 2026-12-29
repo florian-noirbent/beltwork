@@ -150,7 +150,7 @@ describe.runIf(runDbTests)('old rows cleanup', () => {
     expect(rows).toEqual([{ hash: 'live' }])
   })
 
-  it('deletes old journal entries but never the one that completes an objective', async () => {
+  it('deletes old journal entries but never the one that completes an objective or a contract step', async () => {
     const services = createTestServices()
     const ada = await seedMiningStation(0, 0)
     const bob = await seedMiningStation(500, 0)
@@ -165,6 +165,8 @@ describe.runIf(runDbTests)('old rows cleanup', () => {
       await insertJournalEntry(ada, arrived, old(1)),
       await insertJournalEntry(ada, upgraded, old(3), { building_type: 'storage', level: 2 }),
       await insertJournalEntry(ada, upgraded, old(5), { building_type: 'storage', level: 3 }),
+      // Only a contract step matches this one: other upgrades did the objectives before it.
+      await insertJournalEntry(ada, upgraded, old(6), { building_type: 'life_support', level: 2 }),
       await insertJournalEntry(ada, sold, old(7), { released_credits: 50 }),
       await insertJournalEntry(bob, arrived, old(8)),
       await insertJournalEntry(ada, 'station.relocated.v1', JOURNAL_CUTOFF),
@@ -176,6 +178,7 @@ describe.runIf(runDbTests)('old rows cleanup', () => {
     await insertJournalEntry(ada, 'station.relocated.v1', JOURNAL_CUTOFF - 1)
     const before = await getObjectivesForPlayer(services, ada.playerId)
     expect(before.objectives.filter((objective) => objective.completed_at !== null)).toHaveLength(4)
+    expect(before.contract_steps.filter((step) => step.completed_at !== null)).toHaveLength(1)
 
     await runCleanup(services)
     expect(await journalIds()).toEqual([...kept].sort())

@@ -1332,7 +1332,7 @@ Current runtime behavior:
 
 Purpose: player-facing history of completed gameplay events. The world-scoped event
 `world.old_rows.cleanup.v1` deletes the entries older than `JOURNAL_RETENTION_DAYS` (90 by default)
-before its `due_at`, except the first entry of each player that completes each objective.
+before its `due_at`, except the first entry of each player that completes each objective or contract step.
 
 Key constraints:
 

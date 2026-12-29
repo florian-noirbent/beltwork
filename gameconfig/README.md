@@ -912,6 +912,16 @@ as the player's journal holds an entry that its goal names, whatever the order. 
 
   No kind matches a contract entry: contracts are late game (decision D30).
 
+- `contract_steps[]`: the list "Unlock contracts", which the shell shows once every objective is
+  done and until contracts are open. Same fields and goals as `objectives[]`, but its texts may name
+  the contracts. The last step must be the upgrade of the Trade Dock to `min_trade_dock_level` of
+  `contracts.json` (rule `contract-steps-end-at-contract-gate`), so change the two together.
+
+The steps are what that level takes: it costs station parts, which the assembler makes from level 2
+out of coolant cells, metal plates and wire spools. The assembler requires a refinery at level 2, and
+life support bounds the level of both. Station parts bought at a hub open the contracts too, and the
+list then ends with a step undone.
+
 Intent of the values: the list follows the first session of the first-hour scenario
 (`FIRST_SESSION_TARGETS`, see `new-station.json` above) and leads to station upgrades, with the
 sale at a hub as the way to turn a surplus into credits. The rig goes first, because its load pays for the
