@@ -818,7 +818,12 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `CHAT_MODERATION_BASE_URL`, `CHAT_MODERATION_MODEL` and `CHAT_MODERATION_THRESHOLD` (default
   `0.7`) set it. `SHOP_ENABLED` (default `false`) opens the store, which needs `STRIPE_SECRET_KEY` and
   `STRIPE_WEBHOOK_SECRET`; `STRIPE_MANAGED_PAYMENTS` (default `true`) makes Stripe the seller (section
-  4.24). `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` and
+  4.24). `APPLE_STORE_ENABLED` and `GOOGLE_PLAY_ENABLED` (default `false`) open the stores of the phone
+  apps. Each needs its settings, all of them or none: `APPLE_BUNDLE_ID`, `APPLE_APP_ID`,
+  `APPLE_ISSUER_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`; `GOOGLE_PLAY_PACKAGE_NAME`,
+  `GOOGLE_PLAY_SERVICE_ACCOUNT`, `GOOGLE_PLAY_PRIVATE_KEY`, `GOOGLE_PLAY_PUSH_ACCOUNT` and
+  `GOOGLE_PLAY_PUSH_AUDIENCE`. `STORE_TEST_PURCHASES` (default `true`, but `false` in production)
+  delivers purchases made with the stores' test money. `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` and
   `CONTACT_EMAIL` set the mail server, and the `LEGAL_*` variables name the publisher (section 4.25).
   Once one of the email settings but the port is set, the host and the two addresses are required,
   and a user needs a password. The `BOTS_*` variables are read by the bots process only (section 4.23):
@@ -829,7 +834,7 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   16 characters).
 - Production refusals (`NODE_ENV=production`): the default `SESSION_COOKIE_SECRET` (it is public),
   a secret shorter than 32 characters, a missing `METRICS_TOKEN` or one shorter than 32
-  characters, a missing `WEB_APP_URL`, and, with `SHOP_ENABLED`, a missing mail server or `LEGAL_*`
+  characters, a missing `WEB_APP_URL`, and, with any store on, a missing mail server or `LEGAL_*`
   value, except the phone, the VAT number and the mediator. Development and test keep the permissive defaults: the
   default secret is accepted, the metrics are open without a token and `WEB_APP_URL` is optional.
 - CORS (`corsOrigin`, `http/plugins.ts`): production allows only `WEB_APP_URL` (reduced to its
@@ -2734,6 +2739,20 @@ Stripe is called outside transactions only, through `askProvider` (`services/pay
 - `services/account-deletion.service.ts` closes the open checkouts (`closeCheckout`) and ends the
   subscription of a player who deletes their account (section 4.25).
 
+**Stores of the phone apps** ([ADR-0019](adr/0019-app-store-purchases.md)). The port is
+`AppStoreProvider` (`application/ports/app-stores.ts`), implemented by `AppleStore`
+(`infra/apple-store.ts`, Apple's own server library) and `GooglePlay` (`infra/google-play.ts`, the
+REST API). `services/store-purchase.service.ts` handles what an app submits and what a store
+notifies in the same way: it reads the transaction from the store, finds the order it names, applies
+the state through `purchase.service.ts` and `vip-subscription.service.ts`, then confirms the delivery
+to the store. These errors in the log need the operator:
+
+- `store_purchase_without_order`: paid, but no order of the game is named. Google returns the money by
+  itself; at Apple the buyer asks for it.
+- `store_purchase_left_to_refund`: a second starter pack, one paid while another payment for it is under way, or one of a deleted player, which Google
+  returns after three days.
+- `subscription_without_player_goes_on`: Apple still charges a player who deleted their account.
+
 **Subscription events.** Events come late, twice and out of order, so one only says that a
 subscription changed: its state is read again from Stripe. The paid time is the end of the last paid
 invoice's period, not of the subscription's: Stripe moves the latter on before it charges the
@@ -2750,8 +2769,9 @@ after that.
 `SHOP_ENABLED` is `false`, as long as the Stripe secrets stay set.
 
 **Tests.** `routes/shop.routes.test.ts`, `routes/daily-gift.routes.test.ts` and `routes/vip.routes.test.ts` the flows on Postgres with
-`test/fakePayments.ts`; `infra/stripe-payments.test.ts` the requests to Stripe and the reading of its
-answers.
+`test/fakePayments.ts`, `routes/store-purchases.routes.test.ts` those of the phone stores with
+`test/fakeAppStore.ts`; `infra/stripe-payments.test.ts`, `infra/apple-store.test.ts` and
+`infra/google-play.test.ts` the requests to each provider and the reading of its answers.
 
 ### 4.25 Site, Emails and Accounts
 
@@ -2771,8 +2791,8 @@ for one hour (`password_reset_tokens`). The email is sent after the answer, so t
 nothing about the account; one still being sent when the process stops is lost, and the player asks
 again. Setting the password deletes the tokens and revokes every session of the player.
 
-**Account deletion.** `services/account-deletion.service.ts` first stops the payments at Stripe, which
-no transaction can hold, then takes the station lock and checks the payments again: when a purchase
+**Account deletion.** `services/account-deletion.service.ts` first stops the payments at Stripe and Google
+(Apple's cannot be stopped), which no transaction can hold, then takes the station lock and checks the payments again: when a purchase
 or a subscription appeared meanwhile, it starts over, at most three times. A bank payment that Stripe
 is already processing cannot be stopped: when it arrives, the API logs
 `purchase_paid_without_station`, and the operator refunds it by hand.

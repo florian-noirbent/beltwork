@@ -11,7 +11,7 @@ import { callRoute } from '../../api/contractClient'
 import type { ShopProduct } from './shopModels'
 
 export function fetchShop(): Promise<ShopResponse> {
-  return callRoute(apiRoutes.shop.getShop)
+  return callRoute(apiRoutes.shop.getShop, { query: { store: 'web' } })
 }
 
 export function claimDailyGift(): Promise<DailyGift> {

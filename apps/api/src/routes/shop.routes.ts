@@ -8,10 +8,19 @@ import { claimDailyGift } from '../services/daily-gift.service.js'
 import { applyPaymentEvent } from '../services/purchase.service.js'
 import {
   createCheckoutForPlayer,
+  createStoreOrderForPlayer,
   getShopForPlayer,
   showDealToPlayer,
 } from '../services/shop.service.js'
-import { cancelVipForPlayer, createVipCheckoutForPlayer } from '../services/vip.service.js'
+import {
+  applyStoreNotification,
+  submitStorePurchaseForPlayer,
+} from '../services/store-purchase.service.js'
+import {
+  cancelVipForPlayer,
+  createVipCheckoutForPlayer,
+  createVipStoreOrderForPlayer,
+} from '../services/vip.service.js'
 import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 
 const routes = apiRoutes.shop
@@ -22,8 +31,8 @@ export function registerShopRoutes(app: FastifyInstance, services: AppServices):
   const handleShop: ContractRouteHandler<typeof routes.getShop, ResolvedAuthSession> = (
     _request,
     _reply,
-    { auth },
-  ) => getShopForPlayer(services, auth.playerId)
+    { auth, query },
+  ) => getShopForPlayer(services, auth.playerId, query.store)
   registerContractRoute(app, routes.getShop, handleShop, session)
 
   const handleGift: ContractRouteHandler<typeof routes.claimGift, ResolvedAuthSession> = (
@@ -60,6 +69,43 @@ export function registerShopRoutes(app: FastifyInstance, services: AppServices):
     { auth },
   ) => cancelVipForPlayer(services, auth.playerId)
   registerContractRoute(app, routes.cancelVip, handleVipCancel, session)
+
+  const handleOrder: ContractRouteHandler<typeof routes.createStoreOrder, ResolvedAuthSession> = (
+    _request,
+    _reply,
+    { auth, params, body },
+  ) => createStoreOrderForPlayer(services, auth.playerId, params.dealId, body.store)
+  registerContractRoute(app, routes.createStoreOrder, handleOrder, session)
+
+  const handleVipOrder: ContractRouteHandler<
+    typeof routes.createVipStoreOrder,
+    ResolvedAuthSession
+  > = (_request, _reply, { auth, body }) =>
+    createVipStoreOrderForPlayer(services, auth.playerId, body.store)
+  registerContractRoute(app, routes.createVipStoreOrder, handleVipOrder, session)
+
+  const handleStorePurchase: ContractRouteHandler<
+    typeof routes.submitStorePurchase,
+    ResolvedAuthSession
+  > = (_request, _reply, { auth, body }) =>
+    submitStorePurchaseForPlayer(services, auth.playerId, body)
+  registerContractRoute(app, routes.submitStorePurchase, handleStorePurchase, session)
+
+  registerContractRoute(app, routes.appleWebhook, async (_request, _reply, { body }) => {
+    await applyStoreNotification(services, 'apple', {
+      payload: body.signedPayload,
+      authorization: undefined,
+    })
+    return { received: true }
+  })
+
+  registerContractRoute(app, routes.googleWebhook, async (request, _reply, { body }) => {
+    await applyStoreNotification(services, 'google', {
+      payload: body.message.data,
+      authorization: request.headers.authorization,
+    })
+    return { received: true }
+  })
 
   void app.register((scope, _options, done) => {
     registerStripeWebhook(scope, services)

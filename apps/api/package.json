@@ -27,6 +27,7 @@
   "type": "module",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",
+    "@apple/app-store-server-library": "^4.0.0",
     "@beltwork/bots": "0.1.0",
     "@beltwork/contracts": "0.1.0",
     "@beltwork/domain": "0.1.0",

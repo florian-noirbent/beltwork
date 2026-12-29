@@ -32,8 +32,10 @@ const dealContentsSchema = z
 const productShape = {
   /** Also the lookup key of the product's price in Stripe. */
   id: idSchema,
+  /** In Apple's and Google's stores, where an id can never be used again once it was created. */
+  store_product_id: z.string().regex(/^[a-z0-9][a-z0-9_.]{0,99}$/),
   name: textSchema,
-  /** Taxes included. */
+  /** On the web, taxes included. Apple and Google keep their own prices. */
   price_cents: z.number().int().min(MIN_PRICE_CENTS),
   /** The ISO 4217 code in lower case, for a currency with cents. */
   currency: z.enum(['usd', 'eur']),
@@ -102,6 +104,13 @@ export const shopConfigSchema = z
       [config.vip.id, ...config.deals.map((deal) => deal.id)],
       (index) => (index === 0 ? ['vip', 'id'] : ['deals', index - 1, 'id']),
       'product id',
+    )
+    reportDuplicates(
+      ctx,
+      [config.vip.store_product_id, ...config.deals.map((deal) => deal.store_product_id)],
+      (index) =>
+        index === 0 ? ['vip', 'store_product_id'] : ['deals', index - 1, 'store_product_id'],
+      'store product id',
     )
   })
 

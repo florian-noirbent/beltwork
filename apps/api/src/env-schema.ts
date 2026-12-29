@@ -88,6 +88,39 @@ const textSettingSchema = z.preprocess(
 
 const emailSettingSchema = z.preprocess(emptyAsUnset, z.email().optional())
 
+/** A PEM key on one line, with `\n` for its line ends. */
+const privateKeySchema = z.preprocess(
+  emptyAsUnset,
+  z
+    .string()
+    .transform((value) => value.replaceAll('\\n', '\n').trim())
+    .refine(
+      (value) => /^-----BEGIN PRIVATE KEY-----\n[^-]+\n-----END PRIVATE KEY-----$/.test(value),
+      {
+        error: 'must be a PKCS #8 key in PEM format, on one line with \\n for its line ends',
+      },
+    )
+    .optional(),
+)
+
+/** What each phone store needs, all together. */
+const APP_STORE_SETTINGS = {
+  APPLE_STORE_ENABLED: [
+    'APPLE_BUNDLE_ID',
+    'APPLE_APP_ID',
+    'APPLE_ISSUER_ID',
+    'APPLE_KEY_ID',
+    'APPLE_PRIVATE_KEY',
+  ],
+  GOOGLE_PLAY_ENABLED: [
+    'GOOGLE_PLAY_PACKAGE_NAME',
+    'GOOGLE_PLAY_SERVICE_ACCOUNT',
+    'GOOGLE_PLAY_PRIVATE_KEY',
+    'GOOGLE_PLAY_PUSH_ACCOUNT',
+    'GOOGLE_PLAY_PUSH_AUDIENCE',
+  ],
+} as const
+
 /** Emails are sent once all of them are set. */
 const REQUIRED_EMAIL_SETTINGS = ['SMTP_HOST', 'MAIL_FROM', 'CONTACT_EMAIL'] as const
 
@@ -222,6 +255,29 @@ const envSchema = z
     STRIPE_WEBHOOK_SECRET: z.preprocess(emptyAsUnset, z.string().optional()),
     /** Whether Stripe is the seller and handles the taxes. `true` by default. */
     STRIPE_MANAGED_PAYMENTS: booleanFlagSchema,
+    /** Whether the iPhone app sells through Apple. It needs every `APPLE_*` setting. */
+    APPLE_STORE_ENABLED: booleanFlagSchema,
+    APPLE_BUNDLE_ID: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** The app's numeric id in App Store Connect. */
+    APPLE_APP_ID: z.preprocess(emptyAsUnset, z.coerce.number().int().positive().optional()),
+    /** Of the In-App Purchase key of App Store Connect. */
+    APPLE_ISSUER_ID: z.preprocess(emptyAsUnset, z.string().optional()),
+    APPLE_KEY_ID: z.preprocess(emptyAsUnset, z.string().optional()),
+    APPLE_PRIVATE_KEY: privateKeySchema,
+    /** Whether the Android app sells through Google Play. It needs every `GOOGLE_PLAY_*` setting. */
+    GOOGLE_PLAY_ENABLED: booleanFlagSchema,
+    GOOGLE_PLAY_PACKAGE_NAME: z.preprocess(emptyAsUnset, z.string().optional()),
+    /** The service account that reads purchases through the Google Play Developer API. */
+    GOOGLE_PLAY_SERVICE_ACCOUNT: emailSettingSchema,
+    GOOGLE_PLAY_PRIVATE_KEY: privateKeySchema,
+    /** The service account and the audience of the Pub/Sub push subscription. */
+    GOOGLE_PLAY_PUSH_ACCOUNT: emailSettingSchema,
+    GOOGLE_PLAY_PUSH_AUDIENCE: z.preprocess(emptyAsUnset, z.string().optional()),
+    /**
+     * Whether purchases with the test money of Apple and Google are delivered. By default everywhere
+     * but in production. Apple's reviewers buy with test money, also from the production server.
+     */
+    STORE_TEST_PURCHASES: booleanFlagSchema,
     /**
      * The server that sends the emails. Without it, the contact form and the
      * password reset are off.
@@ -361,6 +417,19 @@ const envSchema = z
         }
       }
     }
+    for (const flag of ['APPLE_STORE_ENABLED', 'GOOGLE_PLAY_ENABLED'] as const) {
+      const settings: readonly (keyof typeof values)[] = APP_STORE_SETTINGS[flag]
+      const isUsed = values[flag] === 'true' || settings.some((name) => values[name] !== undefined)
+      for (const name of settings) {
+        if (isUsed && values[name] === undefined) {
+          context.addIssue({
+            code: 'custom',
+            path: [name],
+            message: `must be set: ${settings.join(', ')} go together, and ${flag} needs them`,
+          })
+        }
+      }
+    }
     if (values.STRIPE_SECRET_KEY !== undefined) {
       const isTestKey = STRIPE_TEST_KEY.test(values.STRIPE_SECRET_KEY)
       if (isTestKey === (values.NODE_ENV === 'production')) {
@@ -455,7 +524,12 @@ const envSchema = z
       })
     }
 
-    if (values.SHOP_ENABLED === 'true') {
+    const isSelling = [
+      values.SHOP_ENABLED,
+      values.APPLE_STORE_ENABLED,
+      values.GOOGLE_PLAY_ENABLED,
+    ].includes('true')
+    if (isSelling) {
       // A partial email setting is already refused above.
       const missing = [
         ...(hasEmailSetting ? [] : REQUIRED_EMAIL_SETTINGS),
@@ -466,7 +540,7 @@ const envSchema = z
           code: 'custom',
           path: [name],
           message:
-            'must be set in production when SHOP_ENABLED is true: a seller must say who they are and answer buyers',
+            'must be set in production when a store is on: a seller must say who they are and answer buyers',
         })
       }
     }
@@ -477,11 +551,20 @@ const envSchema = z
       TEST_CLOCK_ENABLED,
       CHAT_MODERATION_ENABLED,
       SHOP_ENABLED,
+      APPLE_STORE_ENABLED,
+      GOOGLE_PLAY_ENABLED,
+      STORE_TEST_PURCHASES,
       STRIPE_MANAGED_PAYMENTS,
       ...values
     }) => ({
       ...values,
       SHOP_ENABLED: SHOP_ENABLED === 'true',
+      APPLE_STORE_ENABLED: APPLE_STORE_ENABLED === 'true',
+      GOOGLE_PLAY_ENABLED: GOOGLE_PLAY_ENABLED === 'true',
+      STORE_TEST_PURCHASES:
+        STORE_TEST_PURCHASES === undefined
+          ? values.NODE_ENV !== 'production'
+          : STORE_TEST_PURCHASES === 'true',
       STRIPE_MANAGED_PAYMENTS: STRIPE_MANAGED_PAYMENTS !== 'false',
       CHAT_MODERATION_ENABLED: moderatesChat({
         CHAT_MODERATION_ENABLED,

@@ -14,6 +14,7 @@ function testServerOptions(overrides: Partial<BuildServerOptions>): BuildServerO
     clock: createTestClock(),
     chatModerator: allowAllChatModerator,
     payments: null,
+    appStores: { apple: null, google: null },
     email: null,
     ...overrides,
   }

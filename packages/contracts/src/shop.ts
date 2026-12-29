@@ -9,11 +9,25 @@ import {
 import type { RouteContract } from './route.js'
 import { resourceAmountSchema } from './station.js'
 
+/**
+ * Where a purchase is made: through Stripe on the web, or through the store of the phone app, which
+ * alone may sell there (ADR-0019).
+ */
+export const shopStoreSchema = z.enum(['web', 'apple', 'google'])
+
+export type ShopStore = z.infer<typeof shopStoreSchema>
+
+export const appStoreSchema = shopStoreSchema.exclude(['web'])
+
+export type AppStore = z.infer<typeof appStoreSchema>
+
 const shopDealSchema = z.strictObject({
   id: z.string(),
+  /** The product's id in Apple's and Google's stores, which tell the app its local price. */
+  store_product_id: z.string(),
   name: z.string(),
   description: z.string(),
-  /** Taxes included. */
+  /** On the web, taxes included. */
   price_cents: z.int().positive(),
   /** The ISO 4217 code in lower case. */
   currency: z.string(),
@@ -36,12 +50,16 @@ const vipStatusSchema = z.enum(['none', 'active', 'payment_failed', 'cancelled']
 
 const shopVipSchema = z.strictObject({
   name: z.string(),
+  /** The subscription's id in Apple's and Google's stores. */
+  store_product_id: z.string(),
   /** What it gives, one line each. */
   perks: z.array(z.string()),
-  /** For a month, taxes included. */
+  /** For a month on the web, taxes included. */
   price_cents: z.int().positive(),
   currency: z.string(),
   status: vipStatusSchema,
+  /** Where the subscription was bought, and so where it is cancelled. `null` without one. */
+  store: shopStoreSchema.nullable(),
   paid_until: isoDateTimeSchema.nullable(),
 })
 
@@ -64,7 +82,7 @@ const dailyGiftSchema = z.strictObject({
 export type DailyGift = z.infer<typeof dailyGiftSchema>
 
 export const shopResponseSchema = z.strictObject({
-  /** `false` while nothing is sold. Then it has no deals, but still the daily gift. */
+  /** `false` while the asked store sells nothing. Then it has no deals, but still the daily gift. */
   enabled: z.boolean(),
   /** Whether the player must save their account before they can buy. */
   account_required: z.boolean(),
@@ -95,6 +113,39 @@ export const shopCheckoutResponseSchema = z.strictObject({
 
 export type ShopCheckoutResponse = z.infer<typeof shopCheckoutResponseSchema>
 
+const shopQuerySchema = z.object({ store: shopStoreSchema.default('web') })
+
+export const storeOrderRequestSchema = z.object({ store: appStoreSchema })
+
+export const storeOrderResponseSchema = z.strictObject({
+  /**
+   * The app passes it to the store with the purchase, as Apple's `appAccountToken` or Google's
+   * `obfuscatedAccountId`. It ties the purchase to the player without telling the store who they are.
+   */
+  order_token: z.uuid(),
+  store_product_id: z.string(),
+})
+
+export type StoreOrderResponse = z.infer<typeof storeOrderResponseSchema>
+
+export const storePurchaseRequestSchema = z.object({
+  store: appStoreSchema,
+  store_product_id: z.string().min(1).max(200),
+  /** Apple's transaction id, or Google's purchase token. */
+  transaction_id: z.string().regex(/^[\w.-]{1,1000}$/),
+})
+
+/**
+ * - `delivered`: the player has it, now or since an earlier call. The app finishes the transaction;
+ * - `pending`: the store waits for the payment, and tells the API once it is made;
+ * - `refused`: nothing was given, since the store cancelled or refunded it, or it was bought twice.
+ */
+const storePurchaseStatusSchema = z.enum(['delivered', 'pending', 'refused'])
+
+export const storePurchaseResponseSchema = z.strictObject({ status: storePurchaseStatusSchema })
+
+export type StorePurchaseResponse = z.infer<typeof storePurchaseResponseSchema>
+
 const dealParamsSchema = z.object({ dealId: z.string().min(1).max(100) })
 
 /** The deal is unknown, locked, over or bought, or the store is off. */
@@ -104,9 +155,11 @@ export const shopRoutes = {
   getShop: {
     method: 'GET',
     path: '/v1/shop',
-    summary: 'Read the daily gift and what the current player can buy.',
+    summary: 'Read the daily gift and what the current player can buy in a store.',
+    query: shopQuerySchema,
     responses: {
       200: shopResponseSchema,
+      400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
     },
   },
@@ -175,7 +228,79 @@ export const shopRoutes = {
     responses: {
       200: shopVipSchema,
       401: unauthorizedErrorSchema,
-      409: apiErrorSchema(['vip_not_active']),
+      409: apiErrorSchema(['vip_not_active', 'vip_managed_by_store']),
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['payments_unavailable']),
+    },
+  },
+  createStoreOrder: {
+    method: 'POST',
+    path: '/v1/shop/deals/:dealId/orders',
+    summary: 'Order a deal that the phone app then buys in its store.',
+    rateLimit: 'write',
+    params: dealParamsSchema,
+    body: storeOrderRequestSchema,
+    responses: {
+      200: storeOrderResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      409: apiErrorSchema(['deal_not_available', 'account_required']),
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['payments_unavailable']),
+    },
+  },
+  createVipStoreOrder: {
+    method: 'POST',
+    path: '/v1/shop/vip/orders',
+    summary: 'Order the VIP subscription that the phone app then buys in its store.',
+    rateLimit: 'write',
+    body: storeOrderRequestSchema,
+    responses: {
+      200: storeOrderResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      409: apiErrorSchema(['deal_not_available', 'account_required', 'vip_already_active']),
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['payments_unavailable']),
+    },
+  },
+  submitStorePurchase: {
+    method: 'POST',
+    path: '/v1/shop/store-purchases',
+    summary: 'Check a purchase of the phone app with its store and deliver it once.',
+    rateLimit: 'write',
+    body: storePurchaseRequestSchema,
+    responses: {
+      200: storePurchaseResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      409: apiErrorSchema(['purchase_not_recognized', 'purchase_of_another_player']),
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['payments_unavailable']),
+    },
+  },
+  appleWebhook: {
+    method: 'POST',
+    path: '/v1/shop/webhook/apple',
+    summary: 'Receive the signed App Store Server Notifications of Apple (version 2).',
+    rateLimit: 'write',
+    body: z.object({ signedPayload: z.string().min(1) }),
+    responses: {
+      200: z.strictObject({ received: z.literal(true) }),
+      400: z.union([invalidPayloadErrorSchema, apiErrorSchema(['invalid_webhook_signature'])]),
+      429: rateLimitedErrorSchema,
+      503: apiErrorSchema(['payments_unavailable']),
+    },
+  },
+  googleWebhook: {
+    method: 'POST',
+    path: '/v1/shop/webhook/google',
+    summary: 'Receive the real-time developer notifications of Google Play, pushed by Pub/Sub.',
+    rateLimit: 'write',
+    body: z.object({ message: z.object({ data: z.string() }) }),
+    responses: {
+      200: z.strictObject({ received: z.literal(true) }),
+      400: z.union([invalidPayloadErrorSchema, apiErrorSchema(['invalid_webhook_signature'])]),
       429: rateLimitedErrorSchema,
       503: apiErrorSchema(['payments_unavailable']),
     },
