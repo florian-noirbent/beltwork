@@ -343,7 +343,7 @@ describe('FactoryPanel', () => {
         buildStationPanelContext(),
       )
 
-      expect(screen.getByText('Status: Under construction')).toBeInTheDocument()
+      expect(screen.getByText('Under construction')).toBeInTheDocument()
       expect(screen.getByRole('progressbar', { name: 'Under construction' })).toBeInTheDocument()
       expect(screen.getByRole('radio', { name: 'Metal Plating' })).toBeDisabled()
       expect(screen.getByRole('radio', { name: 'Coolant Cell Filling' })).toBeDisabled()

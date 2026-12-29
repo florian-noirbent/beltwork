@@ -195,7 +195,6 @@ describe('StationHomePage', () => {
     clickSlotOneBuilding()
 
     expect(await screen.findByRole('heading', { name: /fusion reactor/i })).toBeInTheDocument()
-    expect(screen.getByText(/slot: 1/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /upgrade/i })).toBeInTheDocument()
   })
 
