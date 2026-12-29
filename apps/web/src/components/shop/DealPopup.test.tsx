@@ -20,7 +20,7 @@ describe('DealPopup', () => {
     const popup = await screen.findByRole('dialog', POPUP)
     expect(popup).toHaveTextContent('20,000 cr')
     expect(popup).toHaveTextContent('200 Water Ice')
-    expect(popup).toHaveTextContent('You can withdraw within 14 days. Terms of sale')
+    expect(popup).toHaveTextContent('Not refundable once delivered. Terms of sale')
     expect(await screen.findByText(/^Ends in /)).toBeInTheDocument()
     expect(api.requests).toEqual(['GET /v1/shop', 'GET /v1/shop', SHOW_REQUEST])
 
