@@ -48,7 +48,7 @@ export function SiteFooter() {
             </li>
           </ul>
         </nav>
-        <p className="mt-3 mb-0">Beltwork, a portfolio project</p>
+        <p className="mt-3 mb-0">© 2026 Beltwork</p>
       </div>
     </footer>
   )
