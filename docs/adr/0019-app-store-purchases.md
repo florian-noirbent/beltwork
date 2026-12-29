@@ -73,7 +73,15 @@ Google's subscription is cancelled with the account. Apple's cannot be, so the a
 player to cancel it in the App Store before they delete. A subscription that outlives its account may
 be restored by the next account that reports it.
 
-### 8. Off by default
+### 8. The app decides nothing
+
+The app opens the payment sheet through the plugin `@capgo/native-purchases`, whose own confirmations
+are turned off. It submits every purchase of the phone's store account when the game starts, when the
+store tells of one, and when the player presses "Restore purchases". It finishes a transaction of
+Apple only after the API has dealt with it, so one that got lost on the way is submitted again.
+Nothing is sold while the store does not tell its price.
+
+### 9. Off by default
 
 `APPLE_STORE_ENABLED` and `GOOGLE_PLAY_ENABLED` are separate from `SHOP_ENABLED`. While one is off,
 its notifications are still applied as long as its keys are set. Purchases made with test money are

@@ -1,6 +1,12 @@
 import type { ShopVip } from '@beltwork/contracts'
 import { useState } from 'react'
-import { formatPrice, VIP_IMAGE_PATH } from '../../features/shop/shopModels'
+import {
+  APP_STORE_NAMES,
+  isAppStore,
+  STORE_SUBSCRIPTIONS_URLS,
+  VIP_IMAGE_PATH,
+} from '../../features/shop/shopModels'
+import { useProductPrice } from '../../features/shop/useProductPrice'
 import { useShop } from '../../features/shop/useShop'
 import { isNativeApp } from '../../native/nativeApp'
 import { ErrorState } from '../feedback/StateMessages'
@@ -9,6 +15,7 @@ import { Popup } from '../popup/Popup'
 import { stationButtonClassName, stationSecondaryButtonClassName } from '../styles'
 import { BuyButton } from './BuyButton'
 import { perkClassName, perkListClassName } from './perkStyles'
+import { ProductPrice } from './ProductPrice'
 import { SaleConditions } from './SaleConditions'
 import { StoreImage } from './StoreImage'
 
@@ -19,15 +26,12 @@ function formatDate(at: string): string {
 
 function VipStatus({ vip }: { vip: ShopVip }) {
   if (vip.status === 'payment_failed') {
-    return isNativeApp() ? (
+    return (
       <p className="m-0 max-w-prose text-sm text-amber-200">
-        {vip.name} is off, because your last payment did not go through. Cancel it so that no other
-        payment is tried.
-      </p>
-    ) : (
-      <p className="m-0 max-w-prose text-sm text-amber-200">
-        {vip.name} is off, because your last payment did not go through. Subscribe again to get it
-        back, or cancel so that no other payment is tried.
+        {vip.name} is off, because your last payment did not go through.{' '}
+        {isAppStore(vip.store)
+          ? `Update your payment method in ${APP_STORE_NAMES[vip.store]} to get it back.`
+          : 'Subscribe again to get it back, or cancel so that no other payment is tried.'}
       </p>
     )
   }
@@ -50,10 +54,12 @@ function VipStatus({ vip }: { vip: ShopVip }) {
 export function VipOffer({ vip }: { vip: ShopVip }) {
   const [isConfirming, setIsConfirming] = useState(false)
   const { shop } = useShop()
+  const { store } = vip
   const canSubscribe =
-    vip.status === 'none' || (vip.status === 'payment_failed' && shop?.enabled === true)
-  const canCancel = vip.status === 'active' || vip.status === 'payment_failed'
-  const price = formatPrice(vip.price_cents, vip.currency)
+    vip.status === 'none' ||
+    (vip.status === 'payment_failed' && !isAppStore(store) && shop?.enabled === true)
+  const isRenewing = vip.status === 'active' || vip.status === 'payment_failed'
+  const price = useProductPrice({ kind: 'vip', vip })
 
   return (
     <div className="flex grow flex-col gap-3">
@@ -68,22 +74,36 @@ export function VipOffer({ vip }: { vip: ShopVip }) {
       </ul>
       <div className="mt-auto grid gap-2">
         <div>
-          {isNativeApp() ? null : (
+          {!canSubscribe && (isNativeApp() || isAppStore(store)) ? null : (
             <>
-              <p className="m-0 font-display text-xl text-slate-50">
-                {price} <span className="text-sm text-slate-300">per month</span>
-              </p>
+              <ProductPrice price={price}>
+                {' '}
+                <span className="text-sm text-slate-300">per month</span>
+              </ProductPrice>
               <p className="m-0 text-xs text-slate-300">
-                {canSubscribe
-                  ? 'Billed monthly until you cancel, taxes included'
-                  : 'Taxes included'}
+                {isNativeApp()
+                  ? 'Renews monthly until you cancel in the settings of the store'
+                  : canSubscribe
+                    ? 'Billed monthly until you cancel, taxes included'
+                    : 'Taxes included'}
               </p>
             </>
           )}
           <VipStatus vip={vip} />
         </div>
-        {canSubscribe ? <BuyButton product={{ kind: 'vip', vip }}>Subscribe</BuyButton> : null}
-        {canCancel ? (
+        {canSubscribe && price !== null ? (
+          <BuyButton product={{ kind: 'vip', vip }}>Subscribe</BuyButton>
+        ) : null}
+        {isAppStore(store) ? (
+          <a
+            href={STORE_SUBSCRIPTIONS_URLS[store]}
+            target="_blank"
+            rel="noreferrer"
+            className={`${stationSecondaryButtonClassName} text-center no-underline`}
+          >
+            Manage in {APP_STORE_NAMES[store]}
+          </a>
+        ) : isRenewing ? (
           <button
             type="button"
             aria-haspopup="dialog"

@@ -107,6 +107,11 @@ export function PrivacyPage() {
             are in the game.
           </li>
           <li>
+            <strong>Apple and Google</strong> handle payments in our phone apps, and are responsible
+            for the data you give them for it. We send them the product and a purchase number, not
+            who you are in the game.
+          </li>
+          <li>
             <strong>Google</strong>, on the login and account pages, which load its sign-in button,
             and when you sign in with it.
           </li>

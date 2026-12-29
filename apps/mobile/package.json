@@ -19,7 +19,8 @@
     "@capacitor/core": "^9.2.1",
     "@capacitor/ios": "^9.2.1",
     "@capacitor/local-notifications": "^9.0.1",
-    "@capacitor/splash-screen": "^9.0.3"
+    "@capacitor/splash-screen": "^9.0.3",
+    "@capgo/native-purchases": "^9.0.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1",
