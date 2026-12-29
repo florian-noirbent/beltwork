@@ -8,7 +8,7 @@ import {
   type Random01,
   type StationState,
 } from '@beltwork/domain'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import type { ContractTemplateRules } from '../application/contract/contract-rules.js'

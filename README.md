@@ -173,6 +173,9 @@ docker compose up --build
 
 Then open [http://localhost:5173](http://localhost:5173) and press **Start now**.
 
+A database volume made by PostgreSQL 17 does not start with PostgreSQL 19. Delete it with
+`docker compose down -v`, which erases the local game, and start again.
+
 For development, with the API and the web app reloading on change:
 
 ```bash
@@ -435,7 +438,7 @@ Gates CI enforces, one job each. Together they are `npm run check`:
 | Game config           | `npm run config:validate`                                                                         |
 | Build                 | `npm run build`                                                                                   |
 | Web and package tests | `npm test` in `@beltwork/web`, `@beltwork/contracts`, `@beltwork/game-config`, `@beltwork/domain` |
-| API tests             | `npm test --workspace @beltwork/api` against PostgreSQL 17, migrations applied                    |
+| API tests             | `npm test --workspace @beltwork/api` against PostgreSQL 19, migrations applied                    |
 
 Two more jobs are not part of `npm run check`. **End-to-end** needs Docker and a browser: it
 installs the Chromium of the pinned `@playwright/test`, builds the images and starts the

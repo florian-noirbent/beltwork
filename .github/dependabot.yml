@@ -15,7 +15,7 @@ updates:
       npm-minor-and-patch:
         update-types: [minor, patch]
 
-  # A tag such as nginx:1.30-alpine-slim gets its fixes with the next release, which builds the
+  # A tag such as nginx:1.31-alpine-slim gets its fixes with the next release, which builds the
   # images again. This tells of a new branch, because the old ones get no more fixes.
   - package-ecosystem: docker
     directories:

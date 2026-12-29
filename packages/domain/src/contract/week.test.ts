@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
 import { WEEK_MS, assertContractWeek, weekOf } from './week.js'

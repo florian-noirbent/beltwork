@@ -1,5 +1,5 @@
 import type { LevelScaling } from '@beltwork/game-config'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { DomainError } from '../errors.js'
 import { evaluateStat, findLevelScaling } from './level-scaling.js'

@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { stationBuilding, storageBuilding } from '../test-support/factory-jobs.js'
 import { quantityMap } from '../test-support/quantity-map.js'

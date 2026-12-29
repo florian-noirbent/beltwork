@@ -1,5 +1,5 @@
 import { ledgerEntryTag, type LedgerMovement } from '@beltwork/domain'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { db, pool } from '../db/client.js'
 import { insertPlayer, insertSystemAccount } from '../test/ledgerFixtures.js'

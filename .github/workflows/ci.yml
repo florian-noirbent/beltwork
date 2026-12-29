@@ -120,7 +120,7 @@ jobs:
     services:
       postgres:
         # Same major version as docker-compose.yml. POSTGRES_DB creates the test database.
-        image: postgres:17-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { quoteTrip, type HubState } from '../hub/trip.js'
 import type { DeliveryLine, TradeLine, TripLine } from '../trip/lines.js'

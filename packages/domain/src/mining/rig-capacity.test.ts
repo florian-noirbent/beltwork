@@ -1,5 +1,5 @@
 import type { SteppedLevelScaling } from '@beltwork/game-config'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { miningRigCapacityForLevel } from './rig-capacity.js'
 

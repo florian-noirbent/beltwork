@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Point } from '../geometry/point.js'
 import type { MiningOperation, MiningRig } from './operation.js'

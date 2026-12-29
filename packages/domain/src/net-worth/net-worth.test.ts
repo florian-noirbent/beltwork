@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { ConstructionCurve } from '../construction/level-cost.js'
 import { buildStationBuilding, type BuildingConstruction } from '../station/commands/build.js'

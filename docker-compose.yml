@@ -35,7 +35,7 @@ x-api-environment: &api-environment
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     container_name: beltwork-postgres
     restart: unless-stopped
     environment:
@@ -45,7 +45,7 @@ services:
     ports:
       - '127.0.0.1:5433:5432'
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U postgres -d beltwork']
       interval: 60s
