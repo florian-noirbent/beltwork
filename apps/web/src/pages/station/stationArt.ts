@@ -31,7 +31,7 @@ type SpriteLamp = {
 
 type StationDecoration = StationSprite & {
   id: string
-  /** On the outer ring, in grid units. */
+  /** On the outer ring, in grid units. The floor of the deck hides what reaches over it. */
   position: { x: number; y: number }
   lamp?: SpriteLamp
 }
@@ -53,30 +53,30 @@ const solarRight = sprite('solar-right', 3.5, 0.5, 0.78)
 export const stationDecorations: readonly StationDecoration[] = [
   {
     id: 'tower',
-    position: { x: -4.7, y: -9.6 },
+    position: { x: -4.7, y: -8.9 },
     ...sprite('tower', 2.9, 0.502, 0.866),
     lamp: { x: 0.704, y: 0.075, color: RED, periodMs: 3400, duty: 0.12 },
   },
   {
     id: 'generator',
-    position: { x: -1.5, y: -9.5 },
+    position: { x: -1.5, y: -8.8 },
     ...sprite('generator', 2.6, 0.503, 0.713),
     lamp: { x: 0.145, y: 0.5, color: AMBER, periodMs: 5200, duty: 0.6 },
   },
   {
     id: 'tanks',
-    position: { x: 1.7, y: -9.5 },
+    position: { x: 1.7, y: -8.8 },
     ...sprite('tanks', 2.9, 0.516, 0.737),
   },
   {
     id: 'antenna',
-    position: { x: 5, y: -9.6 },
+    position: { x: 5, y: -8.9 },
     ...sprite('antenna', 2.3, 0.5, 0.883),
     lamp: { x: 0.485, y: 0.022, color: RED, periodMs: 2600, duty: 0.14 },
   },
   {
     id: 'crane',
-    position: { x: 8.5, y: -8.5 },
+    position: { x: 8.5, y: -7.8 },
     ...sprite('crane', 4.4, 0.285, 0.84),
   },
   {

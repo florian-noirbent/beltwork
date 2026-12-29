@@ -8,6 +8,7 @@ function createCanvasContextSpies() {
     beginPath: vi.fn<CanvasRenderingContext2D['beginPath']>(),
     clearRect: vi.fn<CanvasRenderingContext2D['clearRect']>(),
     clip: vi.fn<() => void>(),
+    closePath: vi.fn<CanvasRenderingContext2D['closePath']>(),
     drawImage: vi.fn<(image: CanvasImageSource, ...coordinates: number[]) => void>(),
     fill: vi.fn<() => void>(),
     fillRect: vi.fn<CanvasRenderingContext2D['fillRect']>(),
