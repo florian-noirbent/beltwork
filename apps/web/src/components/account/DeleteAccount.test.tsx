@@ -61,7 +61,7 @@ describe('DeleteAccount', () => {
 
   it('asks a player with a password for it, and says when it is wrong', async () => {
     const session = {
-      ...buildAuthSession({ authType: 'local' }),
+      ...buildAuthSession({ hasPassword: true }),
       deleteAccount: vi.fn().mockRejectedValueOnce(refusal(401, 'invalid_credentials')),
     }
     const { baseElement } = renderSection(session)
@@ -76,18 +76,6 @@ describe('DeleteAccount', () => {
     confirm()
     await waitFor(() => expect(session.deleteAccount).toHaveBeenLastCalledWith('right'))
     expect(await screen.findByText('The landing page')).toBeInTheDocument()
-  })
-
-  it('asks a Google player for a password only once the API does', async () => {
-    renderSection({
-      ...buildAuthSession({ authType: 'google' }),
-      deleteAccount: () => Promise.reject(refusal(401, 'invalid_credentials')),
-    })
-    expect(screen.queryByLabelText('Your password')).not.toBeInTheDocument()
-    confirm()
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Enter your password to go on.')
-    expect(screen.getByLabelText('Your password')).toBeInTheDocument()
   })
 
   it.each([

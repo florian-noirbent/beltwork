@@ -3,9 +3,10 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from '@beltwork/contracts'
-import { useCallback, useState } from 'react'
+import { type SubmitEvent, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiErrorCodeOf } from '../api/errors'
+import { requestErrorMessage } from '../api/requestErrorMessage'
 import { DeleteAccount } from '../components/account/DeleteAccount'
 import { CommanderPortrait } from '../components/station/CommanderPortrait'
 import { UiIcon } from '../components/icons/UiIcon'
@@ -24,6 +25,19 @@ import {
 /** The portraits a player can pick, from 1 to `COMMANDER_PORTRAIT_COUNT`. */
 const PORTRAITS = Array.from({ length: COMMANDER_PORTRAIT_COUNT }, (_, index) => index + 1)
 
+type SettingsMessage = { isError: boolean; text: string }
+
+function settingsErrorText(error: unknown): string {
+  switch (apiErrorCodeOf(error)) {
+    case 'invalid_credentials':
+      return 'Your current password is not right.'
+    case 'email_already_used':
+      return 'Another account uses this email.'
+    default:
+      return requestErrorMessage(error, 'Your settings could not be saved. Please try again.')
+  }
+}
+
 export function AccountPage() {
   const navigate = useNavigate()
   const {
@@ -33,11 +47,24 @@ export function AccountPage() {
     saveSettings,
     setSettingsDisplayName,
     setSettingsEmail,
+    setSettingsCurrentPassword,
     setSettingsPassword,
     setSettingsPortrait,
     settingsForm,
   } = useAuthSession()
+  const [settingsMessage, setSettingsMessage] = useState<SettingsMessage | null>(null)
   const [googleMessage, setGoogleMessage] = useState<string | null>(null)
+
+  const showsCurrentPassword = profile.hasPassword && settingsForm.password !== ''
+
+  const handleSave = async (event: SubmitEvent<HTMLFormElement>) => {
+    try {
+      await saveSettings(event)
+      setSettingsMessage({ isError: false, text: 'Your settings are saved.' })
+    } catch (error) {
+      setSettingsMessage({ isError: true, text: settingsErrorText(error) })
+    }
+  }
 
   const handleGoogleLink = useCallback(
     async (idToken: string) => {
@@ -75,7 +102,7 @@ export function AccountPage() {
       <section aria-label="Account settings page" className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>Account settings</h2>
         <p>Set your commander portrait, display name, email and password.</p>
-        <form onSubmit={saveSettings} className="grid gap-2">
+        <form onSubmit={(event) => void handleSave(event)} className="grid gap-2">
           <fieldset className="m-0 grid gap-2 border-0 p-0">
             <legend className={`${stationLabelClassName} mb-2`}>Commander portrait</legend>
             <div className="flex items-center gap-4">
@@ -145,12 +172,38 @@ export function AccountPage() {
             className={stationFieldClassName}
           />
           <p id="settings-password-rule" className="text-sm text-slate-300">
-            {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters.
+            {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters. A new email needs a password
+            too.
           </p>
+
+          {showsCurrentPassword ? (
+            <>
+              <label htmlFor="settings-current-password" className={stationLabelClassName}>
+                Current password
+              </label>
+              <input
+                id="settings-current-password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={settingsForm.currentPassword}
+                onChange={(event) => setSettingsCurrentPassword(event.target.value)}
+                className={stationFieldClassName}
+              />
+            </>
+          ) : null}
 
           <button type="submit" className={stationButtonClassName}>
             Save settings
           </button>
+          {settingsMessage === null ? null : (
+            <p
+              role={settingsMessage.isError ? 'alert' : 'status'}
+              className={`m-0 text-sm ${settingsMessage.isError ? 'text-rose-200' : 'text-emerald-200'}`}
+            >
+              {settingsMessage.text}
+            </p>
+          )}
         </form>
 
         <div className="mt-4 grid gap-2">

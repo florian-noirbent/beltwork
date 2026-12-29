@@ -15,6 +15,14 @@ function formatDate(at: string): string {
 }
 
 function VipStatus({ vip }: { vip: ShopVip }) {
+  if (vip.status === 'payment_failed') {
+    return (
+      <p className="m-0 max-w-prose text-sm text-amber-200">
+        {vip.name} is off, because your last payment did not go through. Subscribe again to get it
+        back, or cancel so that no other payment is tried.
+      </p>
+    )
+  }
   if (vip.status === 'none' || vip.paid_until === null) {
     return null
   }
@@ -33,6 +41,10 @@ function VipStatus({ vip }: { vip: ShopVip }) {
 /** The monthly subscription without its name, which the title of the card shows. */
 export function VipOffer({ vip }: { vip: ShopVip }) {
   const [isConfirming, setIsConfirming] = useState(false)
+  const { shop } = useShop()
+  const canSubscribe =
+    vip.status === 'none' || (vip.status === 'payment_failed' && shop?.enabled === true)
+  const canCancel = vip.status === 'active' || vip.status === 'payment_failed'
   const price = formatPrice(vip.price_cents, vip.currency)
 
   return (
@@ -45,28 +57,26 @@ export function VipOffer({ vip }: { vip: ShopVip }) {
             {price} <span className="text-sm text-slate-300">per month</span>
           </p>
           <p className="m-0 text-xs text-slate-300">
-            {vip.status === 'none'
-              ? 'Billed monthly until you cancel, taxes included'
-              : 'Taxes included'}
+            {canSubscribe ? 'Billed monthly until you cancel, taxes included' : 'Taxes included'}
           </p>
-          {vip.status === 'none' ? (
+          {canSubscribe ? (
             <SaleConditions refunds="A started month is not refunded, unless the law says so." />
           ) : null}
           <VipStatus vip={vip} />
         </div>
-        {vip.status === 'none' ? (
-          <BuyButton product={{ kind: 'vip', vip }}>Subscribe</BuyButton>
-        ) : null}
-        {vip.status === 'active' ? (
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => setIsConfirming(true)}
-            className={stationSecondaryButtonClassName}
-          >
-            Cancel renewal
-          </button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {canCancel ? (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setIsConfirming(true)}
+              className={stationSecondaryButtonClassName}
+            >
+              Cancel renewal
+            </button>
+          ) : null}
+          {canSubscribe ? <BuyButton product={{ kind: 'vip', vip }}>Subscribe</BuyButton> : null}
+        </div>
       </div>
       {isConfirming ? (
         <CancelRenewalPopup vip={vip} onClose={() => setIsConfirming(false)} />
@@ -86,7 +96,7 @@ function CancelRenewalPopup({ vip, onClose }: { vip: ShopVip; onClose: () => voi
   return (
     <Popup title={`Cancel the renewal of ${vip.name}?`} onClose={onClose}>
       <p className="m-0 text-sm text-slate-200">
-        {vip.paid_until === null
+        {vip.status === 'payment_failed' || vip.paid_until === null
           ? 'You will not be charged again.'
           : `You keep ${vip.name} until ${formatDate(vip.paid_until)}, and you will not be charged again.`}
       </p>

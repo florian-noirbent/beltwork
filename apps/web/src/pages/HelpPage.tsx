@@ -139,7 +139,7 @@ export function HelpPage() {
         <h3>I play as a guest. Is my station safe?</h3>
         <p>
           Only in this browser. It is lost when you log out or clear your cookies, and 30 days after
-          you started. Press your commander's card in the station menu and add an email and a
+          your last visit. Press your commander's card in the station menu and add an email and a
           password, or link Google, to keep it.
         </p>
         <h3>I forgot my password</h3>

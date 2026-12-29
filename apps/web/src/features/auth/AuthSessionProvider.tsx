@@ -30,6 +30,8 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
         sessionState.setSettingsForm((current) => ({ ...current, email: nextEmail })),
       setSettingsPassword: (nextPassword: string) =>
         sessionState.setSettingsForm((current) => ({ ...current, password: nextPassword })),
+      setSettingsCurrentPassword: (nextPassword: string) =>
+        sessionState.setSettingsForm((current) => ({ ...current, currentPassword: nextPassword })),
       setSettingsPortrait: (nextPortrait: number) =>
         sessionState.setSettingsForm((current) => ({ ...current, portrait: nextPortrait })),
     }),

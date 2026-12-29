@@ -23,7 +23,9 @@ readonly source=${BELTWORK_SOURCE:-https://raw.githubusercontent.com/florian-noi
 readonly domain=beltwork.nofl.uk
 # The address compose.vps.yml publishes the proxy on.
 readonly origin=http://172.20.0.1:8300
-readonly files=(compose.yml compose.vps.yml Caddyfile Caddyfile.vps .env.example)
+# They stay on the server. The scripts come from server/ of the tag.
+readonly scripts=(back-up.sh maintain.sh)
+readonly files=(compose.yml compose.vps.yml Caddyfile Caddyfile.vps .env.example "${scripts[@]}")
 readonly passed_variables=(SHOP_ENABLED STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET SMTP_PORT)
 # Names, addresses and a password: any character but those of `is_text`.
 readonly passed_texts=(
@@ -31,7 +33,6 @@ readonly passed_texts=(
   LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL
   LEGAL_REGISTRATION LEGAL_VAT_NUMBER LEGAL_HOST LEGAL_MEDIATOR
 )
-readonly backups_kept=7
 # Seconds. A container that ends and restarts all the time would otherwise be waited for forever.
 readonly start_timeout=300
 
@@ -66,23 +67,6 @@ create_env() {
   set_variable POSTGRES_PASSWORD "$(openssl rand -hex 32)"
   set_variable SESSION_COOKIE_SECRET "$(openssl rand -hex 32)"
   set_variable METRICS_TOKEN "$(openssl rand -hex 32)"
-}
-
-back_up_database() {
-  local file
-  file=backups/beltwork-$(date -u +%Y%m%dT%H%M%SZ).dump
-  mkdir -p backups
-  docker compose up --detach --wait --wait-timeout "$start_timeout" postgres </dev/null
-  docker compose exec -T postgres pg_dump --username beltwork --format custom beltwork \
-    </dev/null >"$file.partial"
-  mv "$file.partial" "$file"
-
-  # The names sort by date, the oldest first.
-  local dumps=(backups/beltwork-*.dump)
-  local surplus=$((${#dumps[@]} - backups_kept))
-  if ((surplus > 0)); then
-    rm -- "${dumps[@]:0:surplus}"
-  fi
 }
 
 start_stack() {
@@ -155,13 +139,18 @@ log "Downloading the files of $version"
 rm -rf .incoming
 mkdir .incoming
 for file in "${files[@]}"; do
-  curl --fail --silent --show-error --location --retry 3 --output ".incoming/$file" "$source/$file"
+  path=$file
+  if [[ " ${scripts[*]} " == *" $file "* ]]; then
+    path=server/$file
+  fi
+  curl --fail --silent --show-error --location --retry 3 --output ".incoming/$file" "$source/$path"
 done
 
 if [[ -f .env ]]; then
   has_previous=true
   log 'Backing the database up'
-  back_up_database
+  docker compose up --detach --wait --wait-timeout "$start_timeout" postgres </dev/null
+  bash .incoming/back-up.sh
   rm -rf .previous
   mkdir .previous
   cp .env "${files[@]}" .previous/

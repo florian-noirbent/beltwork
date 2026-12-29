@@ -1,11 +1,13 @@
-import { gt, and, eq, exists, inArray, isNull, ne, not, sql, type SQL } from 'drizzle-orm'
+import { gt, and, eq, exists, inArray, isNull, lt, ne, not, sql, type SQL } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
 import { playerIdentities, sessions, players } from '../db/schema.js'
 import type { Tx } from '../db/client.js'
 import { lockStationRowForDeletion } from '../db/row-locks.js'
 import type { AppServices } from '../types/api.js'
 
-const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const SESSION_DURATION_MS = 30 * DAY_MS
 
 export async function createSessionForPlayer(
   services: AppServices,
@@ -21,6 +23,29 @@ export async function createSessionForPlayer(
   })
 
   return sessionToken
+}
+
+/**
+ * Lets an active session last its full time again, at most once a day. `true` when it did: the
+ * cookie of the browser must then be sent again, as it expires at the same time.
+ */
+export async function extendSession(
+  services: Pick<AppServices, 'db' | 'clock'>,
+  sessionId: string,
+): Promise<boolean> {
+  const expiresAt = new Date(services.clock.now().getTime() + SESSION_DURATION_MS)
+  const extended = await services.db
+    .update(sessions)
+    .set({ expiresAt })
+    .where(
+      and(
+        eq(sessions.id, sessionId),
+        isActiveSession(services),
+        lt(sessions.expiresAt, new Date(expiresAt.getTime() - DAY_MS)),
+      ),
+    )
+    .returning({ id: sessions.id })
+  return extended.length > 0
 }
 
 /** The condition of a session that is neither revoked nor expired at the clock's time. */

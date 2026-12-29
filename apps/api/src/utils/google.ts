@@ -60,10 +60,6 @@ export function createDefaultVerifyGoogleIdToken(
     return {
       sub: payload.sub,
       email: normalizeEmail(payload.email),
-      name:
-        typeof payload.name === 'string' && payload.name.trim().length > 0
-          ? payload.name
-          : 'Google Pilot',
       emailVerified,
     }
   }

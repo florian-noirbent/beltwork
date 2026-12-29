@@ -51,6 +51,7 @@ const buildAuthProfile = fixtureBuilder(authProfileSchema, {
   email: '',
   google_linked: false,
   google_linked_email: '',
+  has_password: false,
   portrait: 1,
 })
 

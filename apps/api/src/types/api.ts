@@ -25,7 +25,6 @@ import type { DomainEventHandlerRegistry } from '../services/domain-events/types
 export type GoogleIdentityClaims = {
   sub: string
   email: string
-  name: string
   emailVerified: boolean
 }
 

@@ -211,7 +211,6 @@ function fakeVerifyGoogleIdToken(idToken: string): Promise<GoogleIdentityClaims>
   return Promise.resolve({
     sub: `google-${idToken}`,
     email: `${idToken}@example.com`,
-    name: 'Test Pilot',
     emailVerified: true,
   })
 }
@@ -723,6 +722,24 @@ describe('route contracts', () => {
       expectContractResponse(deleteAccount, 400, await send(deleteAccount, { password: 1 }, cookie))
       expectContractResponse(deleteAccount, 401, await send(deleteAccount, {}, cookie))
       expectContractResponse(deleteAccount, 200, await send(deleteAccount, { password }, cookie))
+    })
+
+    it('account settings answer 401 for a password change without the current password', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const route = apiRoutes.auth.accountSettings
+      const save = async (cookie: string, password: string) =>
+        app.inject({
+          method: 'POST',
+          url: route.path,
+          headers: { cookie },
+          payload: { email: 'pilot@example.com', password },
+        })
+
+      const saved = await save(await startGuestSession(app), 'long secret')
+      expectContractResponse(route, 200, saved)
+      const cookie = getSessionCookiePair(saved.headers['set-cookie'])
+      expectContractResponse(route, 401, await save(cookie, 'another secret'))
     })
 
     it('account settings answer 409 email_already_used for a taken email', async () => {
