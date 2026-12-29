@@ -9,6 +9,7 @@ import {
   routeResponse,
   unvalidatedJsonResponse,
 } from '../test/fixtures/apiResponses'
+import { buildObjectivesResponse } from '../test/fixtures/objectiveResponses'
 import { callRoute, IDEMPOTENT_RETRY_DELAYS_MS, newIdempotencyKey } from './contractClient'
 import { ApiContractError, ApiRequestError, apiErrorCodeOf } from './errors'
 
@@ -167,6 +168,15 @@ describe('callRoute', () => {
       answerWith(routeResponse(apiRoutes.station.getStation, 200, body))
 
       await expect(callRoute(apiRoutes.station.getStation)).resolves.toEqual(body)
+    })
+
+    it('accepts a 200 body with a field that a later version of the API added', async () => {
+      const errorLog = captureContractErrorLog()
+      const body = buildObjectivesResponse(['send_rig'])
+      answerWith(unvalidatedJsonResponse(200, { ...body, added_later: [] }))
+
+      await expect(callRoute(apiRoutes.objective.listObjectives)).resolves.toEqual(body)
+      expect(errorLog).not.toHaveBeenCalled()
     })
 
     it('throws ApiRequestError with the code of an error the route declares', async () => {

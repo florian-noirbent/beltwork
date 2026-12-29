@@ -468,6 +468,10 @@ it:
   `google_identity_in_use` in `AccountPage`. A caller that needs the `details` of an error, such
   as the market page for `409 price_moved` and the refusals by a quantity cap, parses `body` again with
   the schema of that error.
+- A field the contract does not know is dropped before the parse (`parseFromApi`), here and in the
+  events of the live update stream. The page keeps the contracts it was built with, so a tab left
+  open over a deployment keeps working when an answer gains a field. A field that is missing or has
+  another type still fails.
 - A `5xx` that no contract declares (a proxy or gateway error): `ApiRequestError` with no code
   and a `null` body.
 - Anything else, a body that fails its schema, a body that is not JSON or another undeclared
@@ -774,7 +778,7 @@ The data of the guided first session (roadmap item `P8-01`), which the shell sho
   last step has opened them.
 - `useStationGuide.ts`: loads the lists once the first station snapshot is in or has failed
   (`playerStation` or `inventoryError` of the station state), and again whenever
-  `snapshotRefreshRevision` changes (section 8.2): after a station action or a due-event refresh.
+  `snapshotRefreshRevision` changes (section 8.2): after a station action or any reload of the station.
   Each of these settles the station, which writes the journal entry that
   completes an objective, and the route itself settles nothing, so the first load waits for the
   first snapshot instead of racing it and the list follows the station without a poll of its own. A failed load keeps the last list, and a response that arrives after a newer request
@@ -901,7 +905,9 @@ It exposes:
   construction or upgrade), `discardInventoryGoods`, `startProductionInBuilding`,
   `stopProductionInBuilding`, `deployMiningRigToAsteroid` (start a mining operation),
   `recallMiningOperationById`, selection setters
-- Refresh signal: `snapshotRefreshRevision` for shell-level observers
+- Refresh signal: `snapshotRefreshRevision` for shell-level observers. It rises after every reload
+  of the station (`refreshStationSnapshot`) and every station action, whether or not the map then
+  loads
 
 Important behavior:
 
