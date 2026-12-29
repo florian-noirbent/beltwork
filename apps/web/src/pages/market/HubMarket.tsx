@@ -141,6 +141,8 @@ export function HubMarket({
             hubId={hub.id}
             resourceId={chartCommodity.resourceId}
             spotPriceCredits={chartCommodity.spotPriceCredits}
+            stockUnits={chartCommodity.stockUnits}
+            targetStockUnits={chartCommodity.targetStockUnits}
           />
         </div>
       )}

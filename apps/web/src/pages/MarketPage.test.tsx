@@ -342,7 +342,6 @@ describe('MarketPage', () => {
     expect(sell).toHaveAttribute('aria-pressed', 'true')
     // A new line waits for its quantity.
     expect(screen.getByRole('spinbutton', { name: 'Quantity of Water Ice' })).toHaveFocus()
-    expect(water).toHaveTextContent('1,000 / 1,000')
   })
 
   it('shows the price chart of the row the player selects, but not from its actions', async () => {
@@ -359,7 +358,7 @@ describe('MarketPage', () => {
               buildHub({
                 commodities: [
                   buildPricedHubCommodity('water', 5_000),
-                  buildPricedHubCommodity('metals', 5_000),
+                  buildPricedHubCommodity('metals', 2_000),
                 ],
               }),
             ],
@@ -370,14 +369,18 @@ describe('MarketPage', () => {
     const market = await findHubMarket('Ares Freight Depot')
     const water = within(market).getByRole('button', { name: 'Water Ice' })
     const metals = within(market).getByRole('button', { name: 'Metals' })
-    expect(screen.getByRole('region', { name: 'Price chart of Water Ice' })).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Price chart of Water Ice' })).toHaveTextContent(
+      'Stock / target 5,000 / 1,000',
+    )
     expect(water).toHaveAttribute('aria-pressed', 'true')
 
     // A click on any cell of the row.
     fireEvent.click(
       within(within(market).getByRole('row', { name: 'Metals' })).getAllByRole('cell')[0],
     )
-    expect(screen.getByRole('region', { name: 'Price chart of Metals' })).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Price chart of Metals' })).toHaveTextContent(
+      'Stock / target 2,000 / 1,000',
+    )
     // The chart can be off screen.
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
     expect(metals).toHaveAttribute('aria-pressed', 'true')
