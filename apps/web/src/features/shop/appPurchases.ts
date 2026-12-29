@@ -41,7 +41,7 @@ export function buyInApp(product: ShopProduct): Promise<AppPurchaseOutcome> {
 }
 
 async function buy(product: ShopProduct): Promise<AppPurchaseOutcome> {
-  const { appStore, buyFromStore } = await loadStore()
+  const { appStore, buyFromStore, readStorePurchases } = await loadStore()
   const order = await openStoreOrder(product, appStore)
   const bought = await buyFromStore(
     order.store_product_id,
@@ -55,19 +55,43 @@ async function buy(product: ShopProduct): Promise<AppPurchaseOutcome> {
       // Google already lists it, so the API learns that a payment is under way.
       await submitAll().catch(() => undefined)
       return 'pending'
-    case 'owned':
-      return (await submitAll()) ? 'delivered' : 'other_player'
+    case 'owned': {
+      const owned = (await readStorePurchases()).find(
+        ({ storeProductId }) => storeProductId === order.store_product_id,
+      )
+      return owned === undefined ? 'other_player' : submitPaid(owned)
+    }
     default:
-      return submit(bought).catch((error: unknown) => {
-        // It stays unfinished and is submitted again, and the store tells the API too.
-        console.error('the purchase could not be submitted', error)
-        return 'pending'
-      })
+      return submitPaid(bought)
   }
 }
 
-/** Rejects when the API cannot check the purchase now, which then stays unfinished. */
-async function submit(purchase: AppStorePurchase): Promise<SubmitOutcome> {
+function submitPaid(purchase: AppStorePurchase): Promise<SubmitOutcome> {
+  return submit(purchase).catch((error: unknown) => {
+    // It stays unfinished and is submitted again, and the store tells the API too.
+    console.error('the purchase could not be submitted', error)
+    return 'pending'
+  })
+}
+
+const submissions = new Map<string, Promise<SubmitOutcome>>()
+
+/**
+ * Rejects when the API cannot check the purchase now, which then stays unfinished. Google's side of
+ * the plugin tells of a new purchase twice, so a submission that still runs answers both.
+ */
+function submit(purchase: AppStorePurchase): Promise<SubmitOutcome> {
+  const { transactionId } = purchase
+  const running = submissions.get(transactionId)
+  if (running !== undefined) {
+    return running
+  }
+  const submission = submitToApi(purchase).finally(() => submissions.delete(transactionId))
+  submissions.set(transactionId, submission)
+  return submission
+}
+
+async function submitToApi(purchase: AppStorePurchase): Promise<SubmitOutcome> {
   const { appStore, finishStorePurchase } = await loadStore()
   let status: SubmitOutcome
   try {

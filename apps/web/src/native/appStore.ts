@@ -96,8 +96,13 @@ export async function buyFromStore(
   // Google sells a plan of a subscription.
   const [plan] =
     isSubscription && appStore === 'google' ? await readProducts([storeProductId], productType) : []
-  // A read that runs keeps its connection, and one that starts under the payment sheet leaves it alone.
-  await lastRead.catch(() => undefined)
+  // The payment closes the connection of a read that runs, whose answer then never comes. A read that
+  // starts under the payment sheet leaves the connection alone.
+  let read: Promise<unknown>
+  do {
+    read = lastRead
+    await read.catch(() => undefined)
+  } while (read !== lastRead)
   try {
     const transaction = await NativePurchases.purchaseProduct({
       productIdentifier: storeProductId,

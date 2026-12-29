@@ -92,6 +92,24 @@ describe('the store of the phone', () => {
     })
   })
 
+  it('opens the payment sheet once no read is left', async () => {
+    const store = await loadStore('android')
+    const calls: string[] = []
+    plugin.getPurchases.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      calls.push('read')
+      return { purchases: [] }
+    })
+    plugin.purchaseProduct.mockImplementation(() => {
+      calls.push('buy')
+      return Promise.resolve(transaction('t1', 'pack'))
+    })
+    const first = store.readStorePurchases()
+    const payment = store.buyFromStore('pack', false, 'order-1')
+    await Promise.all([first, store.readStorePurchases(), payment])
+    expect(calls).toEqual(['read', 'read', 'buy'])
+  })
+
   it.each([
     [{ code: 'USER_CANCELED', message: 'Purchase is not purchased' }, 'cancelled'],
     [{ message: 'User cancelled' }, 'cancelled'],

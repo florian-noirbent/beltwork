@@ -177,6 +177,28 @@ describe('purchases in a phone app', () => {
     expect(screen.getByRole('dialog', { name: 'Thank you!' })).toBeInTheDocument()
   })
 
+  it('does not take another purchase for the one that the store account already has', async () => {
+    const api = stubAppApi()
+    await renderStore()
+    store.buyFromStore.mockResolvedValue('owned')
+    store.readStorePurchases.mockResolvedValue([{ ...bought, storeProductId: 'another' }])
+    api.submitted.body = { status: 'delivered' }
+    await press('Buy')
+    expect(screen.getByRole('dialog')).toHaveTextContent('for another player of the game')
+  })
+
+  it('submits a purchase once when the store tells of it twice', async () => {
+    const api = stubAppApi()
+    await renderStore()
+    store.buyFromStore.mockImplementation(() => {
+      watchers.forEach((tell) => tell(bought))
+      return Promise.resolve(bought)
+    })
+    await press('Buy')
+    expect(screen.getByRole('dialog', { name: 'Thank you!' })).toBeInTheDocument()
+    expect(api.requests.filter((request) => request.endsWith('store-purchases'))).toHaveLength(1)
+  })
+
   it('opens one payment sheet, however often the player presses Buy', async () => {
     stubAppApi()
     await renderStore()
