@@ -18,6 +18,9 @@ const config: CapacitorConfig = {
       // For iOS, which would else show them over the open game.
       presentationOptions: [],
     },
+    // The app finishes a purchase of Apple once the API has delivered it, and the API confirms those of
+    // Google.
+    NativePurchases: { autoFinishTransactions: false },
     SplashScreen: {
       // The web client hides it once it knows whether the player is signed in. This is the longest it
       // may take, on a slow network.

@@ -7,10 +7,13 @@ import { useAuthSession } from '../auth/useAuthSession'
 import { useJournalNotifications } from '../journal/useJournalNotifications'
 import { useStation } from '../station/useStation'
 import { useWallet } from '../wallet/useWallet'
+import { isNativeApp } from '../../native/nativeApp'
 import { cancelVipRenewal, claimDailyGift, fetchShop, markDealShown } from './api'
+import { followAppPurchases, restoreAppPurchases } from './appPurchases'
 import { isGiftReady } from './shopModels'
 import { ShopContext, type ShopContextValue } from './shopContext'
 import { usePurchase } from './usePurchase'
+import { useStorePrices } from './useStorePrices'
 
 const CONSTRUCTION_COMPLETED: JournalEventType = 'station.building.construction.completed.v1'
 /** For a browser whose clock is ahead, and between two tries when a load fails. */
@@ -70,6 +73,18 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       refresh()
     }
   }, [hasFirstSnapshotEnded, profile.authType, refresh])
+
+  useEffect(() => {
+    if (isNativeApp() && hasFirstSnapshotEnded) {
+      return followAppPurchases(refreshAll)
+    }
+  }, [hasFirstSnapshotEnded, refreshAll])
+
+  const restorePurchases = useCallback(async () => {
+    const hasRestored = await restoreAppPurchases()
+    refreshAll()
+    return hasRestored
+  }, [refreshAll])
 
   const constructionEntryId = newestEntryId(notifications, CONSTRUCTION_COMPLETED)
   useEffect(() => {
@@ -141,10 +156,31 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   }, [change])
 
   const purchaseState = usePurchase(shop, refreshAll)
+  const storePrices = useStorePrices(shop)
 
   const value = useMemo<ShopContextValue>(
-    () => ({ ...purchaseState, shop, hasFailed, refresh, showDeal, claimGift, cancelVip }),
-    [purchaseState, shop, hasFailed, refresh, showDeal, claimGift, cancelVip],
+    () => ({
+      ...purchaseState,
+      shop,
+      hasFailed,
+      refresh,
+      showDeal,
+      claimGift,
+      cancelVip,
+      storePrices,
+      restorePurchases,
+    }),
+    [
+      purchaseState,
+      shop,
+      hasFailed,
+      refresh,
+      showDeal,
+      claimGift,
+      cancelVip,
+      storePrices,
+      restorePurchases,
+    ],
   )
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>

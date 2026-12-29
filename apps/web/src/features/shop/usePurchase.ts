@@ -1,5 +1,7 @@
 import type { ShopResponse } from '@beltwork/contracts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { isNativeApp } from '../../native/nativeApp'
+import { buyInApp, type AppPurchaseOutcome } from './appPurchases'
 import { isDelivered, type ShopProduct } from './shopModels'
 import { openStripeForm, type StripeForm } from './stripe'
 
@@ -9,11 +11,22 @@ const DELIVERY_CHECK_MS = 2_000
 /** After about two minutes the journal tells the player instead. */
 const MAX_DELIVERY_CHECKS = 60
 
+/** Stripe's form on the web, or the payment sheet of the phone's store. */
+type Payment =
+  | { kind: 'form'; form: Promise<StripeForm> }
+  | { kind: 'app'; outcome: Promise<AppPurchaseOutcome> }
+
+function startPayment(product: ShopProduct): Payment {
+  return isNativeApp()
+    ? { kind: 'app', outcome: buyInApp(product) }
+    : { kind: 'form', form: openStripeForm(product) }
+}
+
 type Purchase = {
   product: ShopProduct
-  /** Rises when the player opens the payment form again after a failure. */
+  /** Rises when the player starts the payment again after a failure. */
   attempt: number
-  form: Promise<StripeForm>
+  payment: Payment
   isPaid: boolean
   /** The player may close the payment form and wait for the delivery in the game. */
   isPopupOpen: boolean
@@ -24,7 +37,7 @@ export type PurchaseState = {
   /** A guest tried to buy, and must save their account first. */
   isAccountRequired: boolean
   buy: (product: ShopProduct) => void
-  /** Opens the payment form again after a failure. */
+  /** Starts the payment again after a failure. */
   retryPayment: () => void
   requireAccount: () => void
   dismissAccountRequirement: () => void
@@ -70,9 +83,9 @@ export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): 
       if (needsAccount) {
         requireAccount()
       } else {
-        // Here and not in an effect of the form, so that one press opens one checkout.
-        const form = openStripeForm(product)
-        setPurchase({ product, attempt: 0, form, isPaid: false, isPopupOpen: true })
+        // Here and not in an effect of the popup, so that one press starts one payment.
+        const payment = startPayment(product)
+        setPurchase({ product, attempt: 0, payment, isPaid: false, isPopupOpen: true })
       }
     },
     [needsAccount, requireAccount],
@@ -83,8 +96,8 @@ export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): 
     if (product === undefined) {
       return
     }
-    const form = openStripeForm(product)
-    setPurchase((current) => current && { ...current, attempt: current.attempt + 1, form })
+    const payment = startPayment(product)
+    setPurchase((current) => current && { ...current, attempt: current.attempt + 1, payment })
   }, [product])
 
   const dismissAccountRequirement = useCallback(() => setIsAccountRequired(false), [])

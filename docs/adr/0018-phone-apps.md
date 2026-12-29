@@ -47,10 +47,11 @@ A phone whose secure storage refuses the token gets it in the storage of the pag
 `EventSource` sends no header, so an app reads the same stream with `fetch` (`FetchEventStream`). It
 gives up a stream that stays quiet for longer than two heartbeats, because a phone changes networks.
 
-### 4. Nothing for sale yet
+### 4. The apps sell through their stores
 
-Both stores refuse the payment form of Stripe for digital goods. Until the apps sell through the stores,
-they show no price. A player keeps the daily gift, and sees and can cancel a subscription they have.
+Both stores refuse the payment form of Stripe for digital goods, so an app sells through the store of its
+phone only ([ADR-0019](0019-app-store-purchases.md)). While that store is off, an app shows no price.
+A player keeps the daily gift, and sees a subscription they have.
 
 ### 5. The phone keeps the notifications
 

@@ -197,7 +197,7 @@ documents that match the code matter as much as features.
   finished, and a monthly VIP subscription: waiting builds and mining trips, faster constructions and
   flights ([ADR-0016](docs/adr/0016-store-and-vip.md), `gameconfig/shop.json`). The payment form is
   Stripe's, inside the page: a player never leaves the game to pay. Only the signed webhook gives
-  what was bought, under the station lock. The phone apps will buy the same products through Apple and
+  what was bought, under the station lock. The phone apps buy the same products through Apple and
   Google ([ADR-0019](docs/adr/0019-app-store-purchases.md)): the API reads each purchase from the store itself. `SHOP_ENABLED` is off by default. Whether it is on or off,
   the store also gives every player who has built a refinery one free random gift a day, credits or a
   raw material. It resets at the same hour for everyone, a popup introduces it, and the Store button
@@ -220,7 +220,7 @@ documents that match the code matter as much as features.
 
 - **Phone apps.** `apps/mobile` puts the web client in an Android and an iOS app with Capacitor
   ([ADR-0018](docs/adr/0018-phone-apps.md)). An app signs in with a bearer token instead of the cookie,
-  and sells nothing yet. When the player leaves it, it tells the phone when to report rigs, freighters
+  and sells through the store of the phone only. When the player leaves it, it tells the phone when to report rigs, freighters
   and buildings (`apps/web/src/native`), with a switch on the account page. Players keep an old version for weeks, so a change of a contract must stay
   compatible with the apps already released, or `MIN_APP_BUILD` must turn them off.
 

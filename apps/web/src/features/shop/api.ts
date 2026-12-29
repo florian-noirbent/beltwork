@@ -1,26 +1,28 @@
 import {
   apiRoutes,
+  type AppStore,
   type DailyGift,
   type ShopCheckoutRequest,
   type ShopCheckoutResponse,
   type ShopDeal,
   type ShopResponse,
+  type ShopStore,
   type ShopVip,
+  type StoreOrderResponse,
+  type StorePurchaseResponse,
 } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
+import type { AppStorePurchase } from '../../native/appStore'
 import { isNativeApp } from '../../native/nativeApp'
 import type { ShopProduct } from './shopModels'
 
-/**
- * The apps sell nothing yet: both stores refuse the payment form of the web. A player still gets the
- * daily gift there, and reaches the subscription they have.
- */
+/** A phone app sells through the store of the phone only (ADR-0019). */
+async function readShopStore(): Promise<ShopStore> {
+  return isNativeApp() ? (await import('../../native/appStore')).appStore : 'web'
+}
+
 export async function fetchShop(): Promise<ShopResponse> {
-  const shop = await callRoute(apiRoutes.shop.getShop, { query: { store: 'web' } })
-  if (!isNativeApp()) {
-    return shop
-  }
-  return { ...shop, enabled: false, deals: [], vip: shop.vip?.status === 'none' ? null : shop.vip }
+  return callRoute(apiRoutes.shop.getShop, { query: { store: await readShopStore() } })
 }
 
 export function claimDailyGift(): Promise<DailyGift> {
@@ -43,6 +45,24 @@ export function openCheckout(
   return product.kind === 'vip'
     ? callRoute(apiRoutes.shop.createVipCheckout, { body })
     : callRoute(apiRoutes.shop.createCheckout, { params: { dealId: product.deal.id }, body })
+}
+
+/** Before the player pays in the store of a phone app. */
+export function openStoreOrder(product: ShopProduct, store: AppStore): Promise<StoreOrderResponse> {
+  const body = { store }
+  return product.kind === 'vip'
+    ? callRoute(apiRoutes.shop.createVipStoreOrder, { body })
+    : callRoute(apiRoutes.shop.createStoreOrder, { params: { dealId: product.deal.id }, body })
+}
+
+/** The API checks the purchase with the store and delivers it. */
+export function submitStorePurchase(
+  store: AppStore,
+  { storeProductId, transactionId }: AppStorePurchase,
+): Promise<StorePurchaseResponse> {
+  return callRoute(apiRoutes.shop.submitStorePurchase, {
+    body: { store, store_product_id: storeProductId, transaction_id: transactionId },
+  })
 }
 
 export function cancelVipRenewal(): Promise<ShopVip> {
