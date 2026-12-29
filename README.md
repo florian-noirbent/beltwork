@@ -14,7 +14,7 @@ components, assemble components into advanced goods, and then reinvest them in t
 them at the trading hubs of Mars and the Moon, or deliver them to the weekly contracts of the
 Aldrin Cycler. The tone is cozy: nothing is ever destroyed, and no player can cause another a loss.
 
-It is also a portfolio project. The code is a TypeScript monorepo (React, Fastify, PostgreSQL)
+The code is a TypeScript monorepo (React, Fastify, PostgreSQL)
 built through a [roadmap](docs/roadmap.md) of 98 items, each one a reviewed pull request, with a pure,
 deterministic game engine, contracts shared by the client and the server, a double-entry ledger,
 architecture decision records for every major choice, and documents kept true to the code.
