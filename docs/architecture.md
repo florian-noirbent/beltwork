@@ -463,6 +463,7 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
 - `mining_rig_capacity`
 - `docks_mining_rate_units_per_min`
 - `mining_rig`, the docks' rig (cargo and flight speed), `null` without built docks
+- `freighter_capacity`, the freighters the built Trade Dock can have out at once, `0` without one
 - `active_mining_operations[]`, each with the `mining_rate_units_per_min` and the one-way
   `travel_ms` its launch fixed
 - `construction_queue` and `mining_queue`, what waits and how much may wait

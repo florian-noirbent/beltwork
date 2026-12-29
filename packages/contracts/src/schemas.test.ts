@@ -143,6 +143,7 @@ const stationSnapshot: StationSnapshotResponse = {
   mining_rig_capacity: 1,
   docks_mining_rate_units_per_min: 65.4,
   mining_rig: { cargo_units: 600, move_speed_units_per_min: 300 },
+  freighter_capacity: 1,
   construction_queue: { capacity: 0, jobs: [] },
   mining_queue: { capacity: 0, trips: [] },
   active_mining_operations: [

@@ -24,6 +24,7 @@ export function buildStationContextValue(
     miningRigCapacity: 1,
     docksMiningRateUnitsPerMin: 60,
     miningRig: { cargoUnits: 600, moveSpeedUnitsPerMin: 300 },
+    freighterCapacity: 0,
     activeMiningOperations: [],
     constructionQueue: { capacity: 0, jobs: [] },
     miningQueue: { capacity: 0, trips: [] },

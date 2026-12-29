@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { STATION_BUILDING_PARAM } from '../../features/station/stationLinks'
 import { useStation } from '../../features/station/useStation'
+import { useNowMs } from '../../hooks/useNowMs'
 import { useRedraw } from '../../hooks/useRedraw'
 import { CanvasElementList } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
@@ -9,7 +10,7 @@ import { stationSlotListItems } from './stationSlotList'
 import { StationPanel } from './panels/StationPanel'
 import { findRunningConstructionJob } from './panels/construction/constructionOrder'
 import { canvasPixelRatio } from '../../components/canvas/canvasPixelRatio'
-import { hasBuiltTradeDock } from '../../features/station/tradeDock'
+import { activeTripCount } from '../../features/market/tripEstimate'
 import { clampCameraOffset, drawStationScene, findStationSlotAt } from './render/stationScene'
 import {
   getCoverScale,
@@ -27,11 +28,11 @@ import {
   canvasViewportClassName,
 } from '../../components/styles'
 import { StationFxLayer, StationSpaceLayer } from './StationLayers'
-import { waitingRigCount } from './stationShips'
+import { freeFreighterCount, waitingRigCount } from './stationShips'
 import { useStationPanelContext } from './panels/useStationPanelContext'
 import { findSlotOfBuildingType, useStationEntities } from './useStationEntities'
 import { useStationTrips } from './useStationTrips'
-import { WaitingRigNote } from './WaitingRigNote'
+import { WaitingShipNote } from './WaitingShipNote'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
@@ -40,6 +41,7 @@ const MIN_SCALE_FACTOR = 0.8
 /** Against the scale at which the station covers the canvas. */
 const MAX_SCALE_FACTOR = 2.1
 const CONSTRUCTION_PROGRESS_TICK_MS = 250
+const FREIGHTER_RETURN_TICK_MS = 1000
 
 function clampToStationImage(
   offset: CameraOffset,
@@ -58,9 +60,20 @@ function clampToStationImage(
 }
 
 export function StationHomePage() {
-  const { buildings, miningRigCapacity, activeMiningOperations, stationStatus, inventoryError } =
-    useStation()
+  const {
+    buildings,
+    miningRigCapacity,
+    activeMiningOperations,
+    freighterCapacity,
+    stationStatus,
+    inventoryError,
+  } = useStation()
   const trips = useStationTrips()
+  const freighterTraffic = {
+    trips: trips ?? [],
+    freighterCapacity: trips === null ? 0 : freighterCapacity,
+  }
+  const nowMs = useNowMs(activeTripCount(freighterTraffic.trips) > 0, FREIGHTER_RETURN_TICK_MS)
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
@@ -402,17 +415,27 @@ export function StationHomePage() {
             traffic={{
               miningOperations: activeMiningOperations,
               miningRigCapacity,
-              trips,
-              hasTradeDock: hasBuiltTradeDock(buildings),
+              ...freighterTraffic,
             }}
           />
         ) : null}
 
         {canvasSize && stationStatus !== null ? (
-          <WaitingRigNote
-            count={waitingRigCount({ miningOperations: activeMiningOperations, miningRigCapacity })}
-            camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
-          />
+          <>
+            <WaitingShipNote
+              ship="rig"
+              count={waitingRigCount({
+                miningOperations: activeMiningOperations,
+                miningRigCapacity,
+              })}
+              camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
+            />
+            <WaitingShipNote
+              ship="freighter"
+              count={freeFreighterCount(freighterTraffic, nowMs)}
+              camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
+            />
+          </>
         ) : null}
 
         <StationPanel

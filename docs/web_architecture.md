@@ -888,7 +888,8 @@ shell and the refresh revision.
 It exposes:
 
 - Station data: `inventory`, `buildings`, `buildableBuildings`, `playerStation`,
-  `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `miningRig`, `activeMiningOperations`,
+  `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `miningRig`, `freighterCapacity`,
+  `activeMiningOperations`,
   `stationStatus` (the constraint figures of the snapshot, `null` before the first one)
 - Map data: `mapSnapshot`, `mapEntities` (`toMapElements`: stations, hubs, asteroids), selection
   refs. It resolves no selected element: the cycler moves and is not one of `mapEntities`, so the
@@ -1775,8 +1776,10 @@ right one at the times of the trips (`useStationTrips`). A service shuttle, whic
 in the game, calls once a minute at a berth no trip needs.
 
 While a rig is home it waits for an assignment, so it blinks yellow at its berth, twice a second
-(steady under `prefers-reduced-motion`). `WaitingRigNote.tsx` lies over it and says how many rigs wait,
-under a mouse, with the keyboard focus or on a tap, with a link to the map.
+(steady under `prefers-reduced-motion`). While the Trade Dock has a freighter free to leave, the one at
+the right berth glows purple, swelling and fading over four seconds so that it distracts less.
+`WaitingShipNote.tsx` lies over each and says how many ships wait, under a mouse, with the keyboard
+focus or on a tap, with a link to the map or the market.
 
 A building's base is measured on its image (`features/station/buildingBases.json`: its ends, and how
 much to flatten the image, because the generated art is up to a few degrees off the grid), so every

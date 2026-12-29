@@ -498,6 +498,7 @@ section 6), and the journal gets a `station.inventory.discarded.v1` entry (`info
   "mining_rig_capacity": 1,
   "docks_mining_rate_units_per_min": 65.4,
   "mining_rig": { "cargo_units": 250, "move_speed_units_per_min": 300 },
+  "freighter_capacity": 0,
   "active_mining_operations": [
     {
       "id": "operation-uuid",
@@ -603,6 +604,9 @@ Notes:
 - `mining_rig_capacity` is the number of rigs the station's `mining_docks` level allows, `0`
   without mining docks or while they are under construction. A launch answers `409 no_available_mining_rig` when
   `active_mining_operations` already holds that many.
+- `freighter_capacity` is the number of freighters the station's `trade_dock` level allows, `0`
+  without a Trade Dock or while it is under construction. `GET /v1/hubs` gives the same number as
+  `max_active_freighters`.
 - `docks_mining_rate_units_per_min` is the units a rig launched now mines in one minute before the
   asteroid's yield multiplier: the rig's `mining_speed_units_per_min` times the docks'
   `mining_rate_multiplier` at their level, to the millionth (`65.4` at level 2). `null` without

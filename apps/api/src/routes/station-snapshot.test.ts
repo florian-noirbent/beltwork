@@ -25,7 +25,7 @@ const EXPECTED_BODY = [
   '"next_level":{"level":2,"cost":[{"resource_key":"metals","amount":78},{"resource_key":"carbon_materials","amount":39}],"duration_sec":204,"unmet_prerequisites":[],"effects":[{"kind":"storage_capacity_cm3","current":10000000,"next":14000000}],"life_support_gate":null}}],',
   '"mining_rig_capacity":2,',
   '"docks_mining_rate_units_per_min":71.286,',
-  '"mining_rig":{"cargo_units":350,"move_speed_units_per_min":300},',
+  '"mining_rig":{"cargo_units":350,"move_speed_units_per_min":300},"freighter_capacity":0,',
   '"active_mining_operations":[',
   '{"id":"00000000-0000-4000-8000-000000000301","asteroid_id":"00000000-0000-4000-8000-000000000201","status":"flying_to_destination","started_at":"2026-03-11T17:40:00.000Z","phase_started_at":"2026-03-11T17:50:00.000Z","phase_finish_at":"2026-03-11T18:05:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":0,"cargo_capacity":600,"estimated_asteroid_remaining_units":777,"asteroid_remaining_units_at_launch":null,"mining_rate_units_per_min":60,"travel_ms":900000},',
   '{"id":"00000000-0000-4000-8000-000000000302","asteroid_id":"00000000-0000-4000-8000-000000000202","status":"mining","started_at":"2026-03-11T17:41:00.000Z","phase_started_at":"2026-03-11T17:51:00.000Z","phase_finish_at":"2026-03-11T18:10:00.000Z","return_origin_progress":null,"quantity":0,"quantity_target":500,"cargo_capacity":600,"estimated_asteroid_remaining_units":4000,"asteroid_remaining_units_at_launch":4500,"mining_rate_units_per_min":71.286,"travel_ms":600000},',
