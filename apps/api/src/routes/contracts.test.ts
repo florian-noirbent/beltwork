@@ -339,8 +339,8 @@ describe('route contracts', () => {
   })
 
   describe('site', () => {
-    it('answers the publisher, and the forms with and without emails', async () => {
-      const { getSite, sendContactMessage, requestWithdrawal } = apiRoutes.site
+    it('answers the publisher, and the contact form with and without emails', async () => {
+      const { getSite, sendContactMessage } = apiRoutes.site
       const withEmail = buildContractTestServer(undefined, { email: new FakeEmail() })
       const withoutEmail = buildContractTestServer()
       expectContractResponse(
@@ -350,16 +350,12 @@ describe('route contracts', () => {
       )
 
       const email = 'visitor@example.com'
-      for (const [route, payload] of [
-        [sendContactMessage, { topic: 'question', email, message: 'Hello' }],
-        [requestWithdrawal, { name: 'Ada', email, product: 'vip' }],
-      ] as const) {
-        const send = (app: FastifyInstance, body: Record<string, unknown>) =>
-          app.inject({ method: 'POST', url: route.path, payload: body })
-        expectContractResponse(route, 200, await send(withEmail, payload))
-        expectContractResponse(route, 400, await send(withEmail, {}))
-        expectContractResponse(route, 503, await send(withoutEmail, payload))
-      }
+      const message = { topic: 'question', email, message: 'Hello' }
+      const send = (app: FastifyInstance, payload: Record<string, unknown>) =>
+        app.inject({ method: 'POST', url: sendContactMessage.path, payload })
+      expectContractResponse(sendContactMessage, 200, await send(withEmail, message))
+      expectContractResponse(sendContactMessage, 400, await send(withEmail, {}))
+      expectContractResponse(sendContactMessage, 503, await send(withoutEmail, message))
     })
   })
 
@@ -2073,7 +2069,7 @@ describe('route contracts', () => {
         method: 'POST',
         url: shop.createVipCheckout.path,
         headers: { cookie: buyer.cookie },
-        payload: { immediate_delivery: false },
+        payload: {},
       })
       expectContractResponse(shop.createVipCheckout, 400, unasked)
       expectContractResponse(shop.cancelVip, 409, await call(shop.cancelVip))

@@ -8,7 +8,7 @@ It focuses on responsibilities, data flow, and how React concepts are applied in
 The web app is a React SPA responsible for:
 
 - The landing page that presents the game to visitors (`/`, and `/about` for everybody)
-- The public site: help, contact, legal pages, password reset, withdrawal from a purchase (section 6.8)
+- The public site: help, contact, legal pages, password reset (section 6.8)
 - Authentication UX (`/login`, Start now, Google sign-in)
 - Authenticated gameplay shell (`/station`, `/journal`, `/map`, `/account`)
 - Station canvas interactions (slot selection, build, upgrade, cancel of a construction or
@@ -141,7 +141,7 @@ graph TD
 
     E --> AB["/about -> RouteErrorBoundary -> LandingPage (lazy)"]
     E --> SL[SiteLayout]
-    SL --> SP["RouteErrorBoundary and Suspense per lazy page: help, contact, legal, password reset, withdrawal, page not found"]
+    SL --> SP["RouteErrorBoundary and Suspense per lazy page: help, contact, legal, password reset, page not found"]
     E --> F{hasSession}
     F -->|false| LA["/ -> RouteErrorBoundary -> LandingPage (lazy)"]
     F -->|false| G["/login -> RouteErrorBoundary -> LoginPage"]
@@ -325,12 +325,10 @@ elements so that a text needs no class names. The browser tab says "Beltwork" ev
 - `/forgot-password`: asks for a reset link. Its answer never says whether the account exists
 - `/reset-password#token=...`: opened by the email. The page keeps the token in memory and takes it
   out of the address at once. A new password signs the player in
-- `/withdraw`: the withdrawal function that EU law asks of an online store: the form, a second step
-  that restates the request, then a dated confirmation
 
-The three forms that need an email from the server show `EmailUnavailable` instead while
-`GET /v1/site` says that it cannot send any. A form that fails keeps what was typed. The contact and
-withdrawal forms hold a field that only a bot fills in (`HoneypotField`).
+The two forms that need an email from the server show `EmailUnavailable` instead while
+`GET /v1/site` says that it cannot send any. A form that fails keeps what was typed. The contact
+form holds a field that only a bot fills in (`HoneypotField`).
 
 No page of the site loads a script of Google or Stripe. `public/robots.txt` lets crawlers read
 everything but `/reset-password`; nginx serves it as a file.
@@ -852,7 +850,7 @@ The store (`docs/route.md`), which the store page, the popups of the shell and t
 - `sitePaths.ts`: the addresses of the public site (section 6.8).
 - `useSite.ts` and `siteCache.ts`: who publishes the game and whether the server can send emails
   (`GET /v1/site`), loaded once per page load. A failed load is tried again by the next page.
-- `api.ts`: the contact and withdrawal requests.
+- `api.ts`: the contact request.
 
 `api/requestErrorMessage.ts` words the failures that every form shares, such as the rate limit.
 
@@ -1255,7 +1253,8 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
 `/store` shows the VIP offer (`VipOffer`: price, benefits, state, renewal or end date, Subscribe, and
 Cancel renewal with a confirmation) and one card per deal (`DealOffer`), or a message when there is
 none. A deal seen there for the first time is marked shown, like in the popup, which starts its time
-limit.
+limit. Both are narrow vertical cards: a small image, what it gives as a list (`perks` of
+`shop.json`, or the contents of the deal), the price and the button.
 
 ## 10. Components Layer (Role of `components/`)
 
@@ -1283,12 +1282,12 @@ one popup shows at a time, the "While you were away" dialog included.
   closed (`features/auth/saveAccountReminder.ts`). The first case does not depend on the store.
 - `DealPopup` shows each new deal once, when the page is visible, and marks it shown.
 - `PaymentPopup` holds Stripe's embedded payment form (`StripeCheckout`), so the player never leaves
-  the game, then the thank-you message until the purchase has arrived. Before the form,
-  `DeliveryConsent` asks for the delivery right away with a box to tick (ADR-0016, section 8). The
-  checkout opens only then.
+  the game, then the thank-you message until the purchase has arrived. Above the form,
+  `DeliveryConsent` asks for the delivery right away with a box to tick (ADR-0016, section 8). Until
+  the API has recorded it, the form shows dimmed and `inert`.
 
 Each button that opens a payment has `SaleConditions` beside it: when it is not refunded, and the terms
-of sale. The store page also links to the withdrawal.
+of sale.
 
 `components/chat/WorldChat.tsx` is the world chat of the shell: a bar in a row of its own under every
 page, which sticks to the bottom of the window on a page longer than it, with the last message and the

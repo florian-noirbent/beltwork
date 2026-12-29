@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { apiErrorCodeOf } from '../../api/errors'
 import { productName, type ShopProduct } from '../../features/shop/shopModels'
-import type { StripeForm } from '../../features/shop/stripe'
+import { requestDelivery, type StripeForm } from '../../features/shop/stripe'
 import { useShop } from '../../features/shop/useShop'
 import { ErrorState, LoadingState } from '../feedback/StateMessages'
 import { Popup } from '../popup/Popup'
@@ -9,9 +9,9 @@ import { stationButtonClassName, stationSecondaryButtonClassName } from '../styl
 import { DealContents } from './DealContents'
 import { DeliveryConsent } from './DeliveryConsent'
 
-/** The buyer's consent, the payment of a product inside the game, then the thanks. */
+/** The payment of a product inside the game, then the thanks. */
 export function PaymentPopup() {
-  const { purchase, openPaymentForm, closePurchase } = useShop()
+  const { purchase, retryPayment, closePurchase } = useShop()
   if (purchase === null || !purchase.isPopupOpen) {
     return null
   }
@@ -37,11 +37,7 @@ export function PaymentPopup() {
       widthClassName="max-w-xl"
       closeLabel="Close the payment form"
     >
-      {form === null ? (
-        <DeliveryConsent product={product} onConsent={openPaymentForm} />
-      ) : (
-        <PaymentForm key={attempt} form={form} onRetry={openPaymentForm} />
-      )}
+      <PaymentForm key={attempt} product={product} form={form} onRetry={retryPayment} />
       <footer className="flex flex-wrap items-center justify-between gap-2">
         <p className="m-0 text-xs text-slate-300">Stripe handles the payment securely.</p>
         <button type="button" onClick={closePurchase} className={stationSecondaryButtonClassName}>
@@ -69,14 +65,32 @@ function PurchaseThanks({ product, isDelivered }: { product: ShopProduct; isDeli
 }
 
 type PaymentFormProps = {
+  product: ShopProduct
   form: Promise<StripeForm>
   onRetry: () => void
 }
 
-function PaymentForm({ form, onRetry }: PaymentFormProps) {
+/** Stripe's form, locked until the API has recorded the buyer's consent. */
+function PaymentForm({ product, form, onRetry }: PaymentFormProps) {
   const { markPaid, refresh, requireAccount } = useShop()
   const [opened, setOpened] = useState<StripeForm | null>(null)
+  const [consent, setConsent] = useState<'missing' | 'saving' | 'recorded'>('missing')
   const [error, setError] = useState<'offer_gone' | 'failed' | null>(null)
+
+  const handleFailure = useCallback(
+    (failure: unknown) => {
+      const code = apiErrorCodeOf(failure)
+      if (code === 'account_required') {
+        requireAccount()
+      } else if (code === 'deal_not_available' || code === 'vip_already_active') {
+        setError('offer_gone')
+        refresh()
+      } else {
+        setError('failed')
+      }
+    },
+    [refresh, requireAccount],
+  )
 
   useEffect(() => {
     let isCancelled = false
@@ -87,24 +101,40 @@ function PaymentForm({ form, onRetry }: PaymentFormProps) {
         }
       },
       (failure: unknown) => {
-        if (isCancelled) {
-          return
-        }
-        const code = apiErrorCodeOf(failure)
-        if (code === 'account_required') {
-          requireAccount()
-        } else if (code === 'deal_not_available' || code === 'vip_already_active') {
-          setError('offer_gone')
-          refresh()
-        } else {
-          setError('failed')
+        if (!isCancelled) {
+          handleFailure(failure)
         }
       },
     )
     return () => {
       isCancelled = true
     }
-  }, [form, refresh, requireAccount])
+  }, [form, handleFailure])
+
+  const isSaving = consent === 'saving'
+  useEffect(() => {
+    // The box may be ticked while the form still loads.
+    if (!isSaving || opened === null) {
+      return
+    }
+    let isCancelled = false
+    requestDelivery(product, opened).then(
+      (next) => {
+        if (!isCancelled) {
+          setOpened(next)
+          setConsent('recorded')
+        }
+      },
+      (failure: unknown) => {
+        if (!isCancelled) {
+          handleFailure(failure)
+        }
+      },
+    )
+    return () => {
+      isCancelled = true
+    }
+  }, [isSaving, opened, product, handleFailure])
 
   if (error === 'offer_gone') {
     return <ErrorState message="This offer is no longer available." />
@@ -112,16 +142,30 @@ function PaymentForm({ form, onRetry }: PaymentFormProps) {
   if (error === 'failed') {
     return <ErrorState message="The payment form could not be opened." onRetry={onRetry} />
   }
-  if (opened === null) {
-    return <LoadingState>Opening the payment form...</LoadingState>
-  }
+  const isLocked = consent !== 'recorded'
   return (
-    <div className="overflow-hidden rounded-xl bg-white">
-      <opened.Checkout
-        stripe={opened.stripe}
-        clientSecret={opened.clientSecret}
-        onPaid={markPaid}
+    <>
+      <DeliveryConsent
+        product={product}
+        isGiven={consent !== 'missing'}
+        onChange={(isGiven) => setConsent(isGiven ? 'saving' : 'missing')}
       />
-    </div>
+      {opened === null ? (
+        <LoadingState>Opening the payment form...</LoadingState>
+      ) : (
+        // `inert` also keeps the mouse and the keyboard out of Stripe's frame.
+        <div
+          inert={isLocked}
+          className={`overflow-hidden rounded-xl bg-white transition-opacity ${isLocked ? 'opacity-40' : ''}`}
+        >
+          <opened.Checkout
+            key={opened.clientSecret}
+            stripe={opened.stripe}
+            clientSecret={opened.clientSecret}
+            onPaid={markPaid}
+          />
+        </div>
+      )}
+    </>
   )
 }

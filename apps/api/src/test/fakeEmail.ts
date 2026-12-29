@@ -5,11 +5,9 @@ export class FakeEmail implements EmailSender {
   readonly publisherAddress = 'publisher@example.com'
   readonly sent: EmailMessage[] = []
   isDown = false
-  /** Emails to these addresses fail. */
-  readonly refusedRecipients = new Set<string>()
 
   send(message: EmailMessage): Promise<void> {
-    if (this.isDown || this.refusedRecipients.has(message.to)) {
+    if (this.isDown) {
       return Promise.reject(new Error(`the mail server refused ${message.to}`))
     }
     this.sent.push(message)

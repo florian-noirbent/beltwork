@@ -22,12 +22,12 @@ const DEAL = testGameCatalog.config.shop.deals[0]
 const DEAL_PATH = `/v1/shop/deals/${DEAL.id}`
 const OFFER_MS = DEAL.offer_duration_minutes * 60_000
 
-function post(buyer: Buyer, action: 'show' | 'checkout') {
+function post(buyer: Buyer, action: 'show' | 'checkout', immediateDelivery = true) {
   return buyer.app.inject({
     method: 'POST',
     url: `${DEAL_PATH}/${action}`,
     headers: { cookie: buyer.cookie },
-    payload: action === 'checkout' ? { immediate_delivery: true } : undefined,
+    payload: action === 'checkout' ? { immediate_delivery: immediateDelivery } : undefined,
   })
 }
 
@@ -112,17 +112,19 @@ describe.runIf(runDbTests)('the store', () => {
     expect(await readPurchases()).toEqual([])
   })
 
-  it('opens no checkout before the buyer asked for the delivery right away', async () => {
+  it('records when the buyer asked for the delivery right away, on the checkout already open', async () => {
     const buyer = await startBuyer()
 
-    const refused = await buyer.app.inject({
-      method: 'POST',
-      url: `${DEAL_PATH}/checkout`,
-      headers: { cookie: buyer.cookie },
-    })
+    const opened = await post(buyer, 'checkout', false)
+    expect(opened.statusCode, opened.body).toBe(200)
+    expect(await readPurchases()).toMatchObject([{ deliveryRequestedAt: null }])
 
-    expect(refused.statusCode).toBe(400)
-    expect(await readPurchases()).toEqual([])
+    buyer.clock.advance(60_000)
+    const askedAt = buyer.clock.now()
+    expect((await post(buyer, 'checkout', true)).json()).toEqual(opened.json())
+    buyer.clock.advance(60_000)
+    await post(buyer, 'checkout', false)
+    expect(await readPurchases()).toMatchObject([{ deliveryRequestedAt: askedAt }])
   })
 
   it('opens one checkout, at the price of the config, however often it is asked', async () => {
@@ -216,6 +218,20 @@ describe.runIf(runDbTests)('the store', () => {
     expect(text).toContain(`${DEAL.contents.credits.toLocaleString('en-US')} credits`)
     expect(text).toContain('you then lose your right to withdraw within 14 days')
     expect(text).toContain('/legal/sales')
+  })
+
+  it('leaves the 14 days to a buyer who paid without asking for the delivery', async () => {
+    const buyer = await startBuyer()
+    const email = new FakeEmail()
+    buyer.services.email = email
+    await post(buyer, 'checkout', false)
+    const [purchase] = await readPurchases()
+
+    await sendEvent(buyer, checkoutEvent(purchase.checkoutSessionId!))
+
+    const [{ text }] = email.sent
+    expect(text).not.toContain('you asked us')
+    expect(text).toContain('you can withdraw within 14 days')
   })
 
   it('delivers when the confirmation cannot be sent', async () => {

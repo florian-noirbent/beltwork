@@ -35,7 +35,7 @@ Run from the repository root with `--workspace @beltwork/web`, or from `apps/web
   leaderboard, live updates, market, objectives, shop, site, station, wallet).
 - `src/hooks/`: state orchestration hooks.
 - `src/pages/`: route pages (login, station, map, journal, market, contracts, leaderboard,
-  account, store) and the public site (landing, help, contact, legal, password reset, withdrawal). The station and the map are
+  account, store) and the public site (landing, help, contact, legal, password reset). The station and the map are
   canvas scenes: their renderers are in `src/pages/station/render/` and `src/pages/map/render/`,
   and the shared camera and image loading in `src/pages/render/`.
 - `src/components/`: shared presentational components.

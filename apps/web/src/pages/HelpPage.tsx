@@ -5,7 +5,6 @@ import {
   FORGOT_PASSWORD_PATH,
   SALES_TERMS_PATH,
   TERMS_PATH,
-  WITHDRAWAL_PATH,
 } from '../features/site/sitePaths'
 
 const topics = [
@@ -170,8 +169,8 @@ export function HelpPage() {
         <h3>Can I get a refund?</h3>
         <p>
           Not once your purchase is delivered, unless something went wrong with it: then{' '}
-          <Link to={`${CONTACT_PATH}?topic=purchase`}>write to us</Link>. The law gives some buyers
-          of VIP 14 days to <Link to={WITHDRAWAL_PATH}>withdraw</Link>. The{' '}
+          <Link to={`${CONTACT_PATH}?topic=purchase`}>write to us</Link>. Buyers of VIP in the EU
+          and the UK can also withdraw within 14 days by writing to us. The{' '}
           <Link to={`${SALES_TERMS_PATH}#refunds`}>terms of sale</Link> have the details.
         </p>
       </SiteSection>

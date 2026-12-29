@@ -7,7 +7,6 @@ import {
   PRIVACY_PATH,
   SALES_TERMS_PATH,
   TERMS_PATH,
-  WITHDRAWAL_PATH,
 } from '../../features/site/sitePaths'
 import { siteContentClassName } from './siteStyles'
 
@@ -21,7 +20,6 @@ const links = [
   { to: SALES_TERMS_PATH, label: 'Terms of sale' },
   { to: PRIVACY_PATH, label: 'Privacy' },
   { to: LEGAL_NOTICE_PATH, label: 'Legal notice' },
-  { to: WITHDRAWAL_PATH, label: 'Withdraw from a purchase' },
 ]
 
 const linkClassName =

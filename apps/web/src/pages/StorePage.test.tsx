@@ -19,7 +19,12 @@ describe('StorePage', () => {
 
     const vip = await screen.findByRole('region', { name: 'VIP' })
     expect(vip).toHaveTextContent('$5.00 per month')
-    expect(vip).toHaveTextContent('Queue buildings and fly faster.')
+    const perks = within(vip).getByRole('list', { name: 'What VIP gives' })
+    expect(
+      within(perks)
+        .getAllByRole('listitem')
+        .map((perk) => perk.textContent),
+    ).toEqual(['Queue buildings', 'Fly faster'])
     const deal = screen.getByRole('region', { name: 'Starter pack' })
     expect(deal).toHaveTextContent('$3.00')
     expect(deal).toHaveTextContent('200 Water Ice')
@@ -28,7 +33,7 @@ describe('StorePage', () => {
     await expectNoAxeViolations(container)
   })
 
-  it('tells a buyer the conditions beside each button, and links to the withdrawal', async () => {
+  it('tells a buyer the conditions beside each button', async () => {
     stubShopApi({ deals: [buildShopDeal()] })
     renderPage()
 
@@ -36,7 +41,7 @@ describe('StorePage', () => {
     const deal = screen.getByRole('region', { name: 'Starter pack' })
     expect(vip).toHaveTextContent('Billed monthly until you cancel')
     expect(deal).toHaveTextContent('One payment')
-    expect(vip).toHaveTextContent('A started month is not refunded, unless the law says so.')
+    expect(vip).toHaveTextContent('A started month is not refunded.')
     expect(deal).toHaveTextContent('Not refundable once delivered.')
     for (const card of [vip, deal]) {
       expect(within(card).getByRole('link', { name: 'Terms of sale' })).toHaveAttribute(
@@ -44,10 +49,6 @@ describe('StorePage', () => {
         '/legal/sales',
       )
     }
-    expect(screen.getByRole('link', { name: 'Withdraw from a purchase' })).toHaveAttribute(
-      'href',
-      '/withdraw',
-    )
   })
 
   it('no longer sells a deal whose time is over', async () => {

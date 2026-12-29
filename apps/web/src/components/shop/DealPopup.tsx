@@ -35,7 +35,7 @@ export function DealPopup() {
     setOpenDealId(null)
   }
   return (
-    <Popup key={deal.id} title={`New deal: ${deal.name}`} onClose={close}>
+    <Popup key={deal.id} title={`New deal: ${deal.name}`} onClose={close} widthClassName="max-w-sm">
       <SeenDeal deal={deal} onSeen={setOpenDealId} onClose={close} />
     </Popup>
   )

@@ -2,7 +2,12 @@
   "vip": {
     "id": "vip",
     "name": "VIP",
-    "description": "Queue buildings, upgrades and mining trips, build 20% faster and fly 20% faster.",
+    "perks": [
+      "Queue 2 more buildings or upgrades",
+      "Queue 1 more trip for each mining rig",
+      "Build and upgrade 20% faster",
+      "Rigs and freighters fly 20% faster"
+    ],
     "price_cents": 500,
     "currency": "usd",
     "build_speed_multiplier": 1.2,
@@ -15,7 +20,7 @@
     {
       "id": "starter_pack",
       "name": "Starter pack",
-      "description": "A one-time head start for a station that just opened its Trade Dock: credits for your first purchases at the hubs, and a second starting kit.",
+      "description": "A one-time head start for your new Trade Dock.",
       "price_cents": 300,
       "currency": "usd",
       "unlock_objective_id": "build_trade_dock",

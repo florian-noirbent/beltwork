@@ -99,10 +99,14 @@ withdraw, and an exception decides each product:
 - **VIP** is a service that runs for a month, so the right stays. A buyer who asked for an immediate
   start pays for the days they had.
 
-So a step of the game, before Stripe's form, asks for that statement with a box that is never ticked
-in advance. The API opens no checkout without it (`immediate_delivery`), so the creation time of a
-purchase is the time of the statement. An email confirms the purchase and the statement. The
-withdrawal page stays, for VIP and for a pack that was not delivered.
+So a box that is never ticked in advance asks for that statement, above Stripe's form on the same
+screen. The form is locked until the box is ticked and the API has recorded the time
+(`purchases.delivery_requested_at`). An email confirms the purchase and the statement. A buyer
+withdraws by writing to the publisher, who refunds by hand: the owner wants no page for it.
+
+The box is the game's own, since Stripe refuses `custom_text` with Managed Payments, and its own box
+only accepts terms of service. The lock is in the page: a buyer who gets around it pays without the
+statement, so they keep the 14 days, and the email says so.
 
 Two things are not ours to decide. Link, Stripe's reseller, gives consumers in the EU and the UK 14
 days to cancel in its own terms, which prevail over a stricter policy of the seller. And the
@@ -113,7 +117,6 @@ follow this.
 ## Consequences
 
 - VIP gives an advantage in time. Its size shows in the leaderboards, and must be watched there.
-- A checkout takes one more step than a plain payment form.
 - Purchases and subscriptions are records of payments: they outlive the player's account.
 - The page's Content-Security-Policy allows Stripe's origins, only in a build that has a key.
 - The settle locks the asteroids of the waiting trips after the station, in the order of ADR-0003.

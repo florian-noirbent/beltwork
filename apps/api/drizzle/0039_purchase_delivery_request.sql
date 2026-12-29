@@ -1,0 +1,1 @@
+ALTER TABLE "purchases" ADD COLUMN "delivery_requested_at" timestamp with time zone;
