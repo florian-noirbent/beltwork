@@ -516,6 +516,7 @@ describe('buildingsConfigSchema', () => {
 describe('levelScalingSchema', () => {
   it.each([
     { stat: 'a', base: 1, per_level_multiplier: 1.1 },
+    { stat: 'a', base: 1, per_level_add: 2, per_level_add_growth: 1 },
     { stat: 'a', base: 1, per_level_add: 2, semantics: 'some_meaning' },
     { stat: 'a', base: 1, per_level_add_every_n_levels: 3, add_value: 1 },
   ])('accepts each form: %o', (scaling) => {

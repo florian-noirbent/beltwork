@@ -281,7 +281,8 @@ processing what it sells.
     most, and `move_speed_units_per_min`, above zero; exactly one building has it, roadmap
     `P6-07`);
   - `level_scaling[]`: one stat per entry, `stat`, `base`, optional `semantics`, and one growth
-    form: `per_level_multiplier`, `per_level_add`, or `per_level_add_every_n_levels` with
+    form: `per_level_multiplier`, `per_level_add` (optionally with `per_level_add_growth`, above
+    zero: what each level adds more than the level below it added), or `per_level_add_every_n_levels` with
     `add_value`. The stepped form counts discrete things, so its `base` is a whole number of zero
     or more and its `add_value` a whole number of one or more. Used by: mining rig slots (the
     stat named by `asteroids.json` `mining_rules.rig_slot_stat`, which must use the stepped form)
@@ -358,8 +359,8 @@ own (what to build or upgrade next), and the pass gives every level of each a re
   level 1 and 100 more per level, so 650 at level 6 and 1,050 at level 10. Before, a rig carried 600
   units at every level. The first trips are small and fast, and every level of the docks makes each
   rig carry more (see "Owner decisions of 2026-12-22").
-- **Storage** (owner decision of 2026-12-29): 10 m3 at level 1, growing by 1.4 per level to 405 m3 at
-  level 12 (60 m3 plus 40 per level before, see "Owner decision of 2026-12-29: smaller storage").
+- **Storage** (owner decision of 2026-12-29): 10 m3 at level 1 and steps of 6, 12, 18 m3 and so on, to
+  406 m3 at level 12 (60 m3 plus 40 per level before, see "Owner decision of 2026-12-29: smaller storage").
 - **Mining docks, scanner, life support.** Otherwise unchanged by the pass: one rig and one
   more every two levels, a mining rate that grows by 1.09 per level, 6 kW per rig away, a scan range of 1,200 units plus 300 per level, and a factory gate of the
   level of life support.
@@ -1053,7 +1054,7 @@ support gate and the dry life support rule since `P4-05`.
 
 Storage works in whole cubic centimetres. The capacity is the stat that
 `station_constraints.storage_capacity_stat` names, summed over the buildings that scale it at their
-level and rounded down to whole cm3: storage holds 10 m3 at level 1 and 40 percent more with each level, and a
+level and rounded down to whole cm3: storage holds 10 m3 at level 1, 16 at level 2 and 406 at level 12, and a
 station without storage holds nothing. The use is the sum of `amount * base_volume_m3` over the
 inventory. While the use is above the capacity (exactly full is not over), no factory cycle starts
 (the job is blocked with `storage_full`) and no mining rig is launched, but everything that arrives
@@ -1123,8 +1124,8 @@ they try, and may move a target together with the values in the same pull reques
 
 | Target                                                                                                                                                                                                                    | Figure with these files                                                                                                                                                 | Scenario               |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Storage holds between 5 and 25 full loads of the most frequent asteroid by a rig of docks at its own level (`STORAGE_RIG_LOADS`).                                                                                         | 6 to 9 loads up to level 6, 21 at level 10. At level 1: 10 m3 against 150 units of common chondrite of 9 250 cm3 on average (1.39 m3).                                  | `constraints.test.ts`  |
-| Storage one level below holds the cost of every level, storage's own included.                                                                                                                                            | The tightest is level 10 of the assembler: 109 m3 against 148 m3.                                                                                                       | `constraints.test.ts`  |
+| Storage holds between 5 and 30 full loads of the most frequent asteroid by a rig of docks at its own level (`STORAGE_RIG_LOADS`).                                                                                         | 7 to 9 loads up to level 3, 29 at level 10. At level 1: 10 m3 against 150 units of common chondrite of 9 250 cm3 on average (1.39 m3).                                  | `constraints.test.ts`  |
+| Storage one level below holds the cost of every level, storage's own included.                                                                                                                                            | The tightest is level 10 of the assembler: 109 m3 against 226 m3.                                                                                                       | `constraints.test.ts`  |
 | The station of the first session (the core, life support, radiators, a refinery and the Trade Dock at level 1) runs its refinery at full speed with a rig away, at level 1 or 2 and with any blueprint.                   | Heat of at most 7.19 hps (a refinery at level 2 filling coolant cells) against the 7.5 hps of the radiators at level 1. Power at most 62.2 kW against 120 kW.           | `constraints.test.ts`  |
 | A second factory (the assembler at level 1, with the refinery and life support at level 2 that it requires) slows the station by heat with a rig away, and radiators at level 3 restore full speed. Power is never short. | Station factor from 807 to 900 with every pair of blueprints at radiators level 1, up to 1000 at level 2 for some pairs, and 1000 for all at level 3.                   | `constraints.test.ts`  |
 | The reactor and life support burn at most 6 percent of the water that the first rig brings home per hour of mining (`MAX_BURN_SHARE_OF_RIG_WATER`).                                                                       | 10.8 water an hour (0.002 and 0.001 per second) against about 212: a load of 22 water every 6.2 minutes.                                                                | `constraints.test.ts`  |
@@ -1423,7 +1424,7 @@ from raw resources to components.
 wire of 8 rig kits): eight loads of the common asteroid, one load of a conductor-veined one, or
 the proceeds of about one load of ore spent at the Tranquility Relay, so the player has three ways and
 no wall. No level costs more than storage can hold when it is due: the largest cost, level 10 of
-the assembler, takes 109 m3, which storage at level 9 holds (level 3 before 2026-12-29). The one wall left is the station with
+the assembler, takes 109 m3, which storage at level 7 holds (level 3 before 2026-12-29). The one wall left is the station with
 no asteroid in range, which is question Q2. The starting grant of that time, 10,000 credits, bought 24 conductors
 and offered no decision, but the review left it: a new account is one click, so a larger grant
 would be a faucet that anyone can open again, and the first load of ore sells for several times as much.
@@ -1800,16 +1801,19 @@ more trips and deliver 8 to 9 percent fewer units, and the contract budgets stay
 ## Owner decision of 2026-12-29: smaller storage
 
 Storage at level 1 was never a constraint: its 60 m3 held 43 loads of the first rig. It now holds 10
-m3, 7 loads, and each level holds 1.4 times the level below (40 m3 more per level before):
+m3, 7 loads. Level 2 adds 6 m3, and each level after it adds 6 m3 more than the level below it added
+(40 m3 more per level before):
 
-| Level  | 1   | 2   | 3    | 4    | 5    | 6    | 7    | 8   | 9   | 10  | 11  | 12  |
-| ------ | --- | --- | ---- | ---- | ---- | ---- | ---- | --- | --- | --- | --- | --- |
-| Before | 60  | 100 | 140  | 180  | 220  | 260  | 300  | 340 | 380 | 420 | 460 | 500 |
-| After  | 10  | 14  | 19.6 | 27.4 | 38.4 | 53.8 | 75.3 | 105 | 148 | 207 | 289 | 405 |
+| Level  | 1   | 2   | 3   | 4   | 5   | 6   | 7   | 8   | 9   | 10  | 11  | 12  |
+| ------ | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Before | 60  | 100 | 140 | 180 | 220 | 260 | 300 | 340 | 380 | 420 | 460 | 500 |
+| After  | 10  | 16  | 28  | 46  | 70  | 100 | 136 | 178 | 226 | 280 | 340 | 406 |
 
-The starting kit takes 2.9 m3 and the starter pack as much again. A steady growth was chosen over
-equal steps because the costs of the upgrades grow by about 1.6 per level: with 10 m3 more per level,
-storage at its last level (120 m3) barely holds level 10 of the assembler (109 m3).
+The starting kit takes 2.9 m3 and the starter pack as much again. The steps grow
+because the costs of the upgrades grow by about 1.6 per level: with 10 m3 more per level, storage at
+its last level (120 m3) barely holds level 10 of the assembler (109 m3). For a few hours the capacity
+grew by 1.4 per level instead (14 m3 at level 2, 38.4 at level 5, 405 at level 12); the
+owner then chose the start 10, 16, 28.
 
 A station that holds more than its new capacity loses nothing. As with any station over capacity, no
 rig leaves and no factory cycle starts until the player uses, sells or discards enough.
@@ -1820,11 +1824,11 @@ can sell. In runs of 12 weeks of the harness, before with the bots of then and a
 
 | Figure                                                                               | Before        | After         |
 | ------------------------------------------------------------------------------------ | ------------- | ------------- |
-| Mean reward of `station_parts` and `rig_kits`, times the reference value, 10 players | 1.04 and 1.00 | 1.04 and 1.01 |
-| Growth of the money supply per daily active player and week                          | 4,690,861     | 4,517,715     |
-| Launches refused with `storage_full`                                                 | 0             | 0             |
+| Mean reward of `station_parts` and `rig_kits`, times the reference value, 10 players | 1.04 and 1.00 | 1.01 and 0.99 |
+| Growth of the money supply per daily active player and week                          | 4,690,861     | 4,670,665     |
+| Launches refused with `storage_full`                                                 | 0             | 1             |
 
-With 14 players the rewards are 1.21 and 1.14 times the reference value. The contract budgets are
+With 14 players the rewards are 1.27 and 1.19 times the reference value. The contract budgets are
 unchanged.
 
 ## Notes

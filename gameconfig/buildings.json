@@ -120,7 +120,8 @@
         {
           "stat": "inventory_capacity_m3",
           "base": 10,
-          "per_level_multiplier": 1.4
+          "per_level_add": 6,
+          "per_level_add_growth": 6
         }
       ],
       "icon_level_visuals": [

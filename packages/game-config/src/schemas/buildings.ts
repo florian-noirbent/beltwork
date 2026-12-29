@@ -170,6 +170,8 @@ const multiplicativeLevelScalingSchema = z.strictObject({
 const additiveLevelScalingSchema = z.strictObject({
   ...levelScalingBaseShape,
   per_level_add: z.number(),
+  /** What each level adds more than the level below it added. */
+  per_level_add_growth: positiveNumberSchema.optional(),
 })
 
 /** For discrete things, such as rig or queue slots. */
