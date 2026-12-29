@@ -47,6 +47,12 @@ jobs:
       # The public host key of the server: ssh refuses any other one.
       SERVER_HOST_KEY: ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPmUU2ql+tiZ+jsx1GwtawNpmW9HpObYQKccxET6NlggKuA5FzIk/vJVTE/KUt7oG7s11It+cKiOTs1YllNc6M8=
       REQUESTED_VERSION: ${{ inputs.version }}
+      # Resend sends the emails, from an address of a domain verified at https://resend.com/domains.
+      # The password is the API key, the secret RESEND.
+      SMTP_HOST: smtp.resend.com
+      SMTP_PORT: '587'
+      SMTP_USER: resend
+      MAIL_FROM: noreply@beltwork.nofl.uk
     steps:
       - name: Check the version and the secrets
         env:
@@ -56,11 +62,7 @@ jobs:
           STRIPE_SECRET: ${{ secrets.STRIPE_SECRET }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           STRIPE_PUBLISHEABLE: ${{ secrets.STRIPE_PUBLISHEABLE }}
-          SMTP_HOST: ${{ vars.SMTP_HOST }}
-          SMTP_PORT: ${{ vars.SMTP_PORT }}
-          SMTP_USER: ${{ vars.SMTP_USER }}
-          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          RESEND: ${{ secrets.RESEND }}
           CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
           LEGAL_NAME: ${{ vars.LEGAL_NAME }}
           LEGAL_ADDRESS: ${{ secrets.LEGAL_ADDRESS }}
@@ -98,8 +100,8 @@ jobs:
           check_stripe STRIPE_WEBHOOK_SECRET '^whsec_[A-Za-z0-9_-]+$'
           check_stripe STRIPE_PUBLISHEABLE '^pk_live_[A-Za-z0-9_]+$'
           # The API refuses these too, but only once the deployment has started.
-          email='SMTP_HOST MAIL_FROM CONTACT_EMAIL'
-          publisher='LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_HOST LEGAL_MEDIATOR'
+          email='RESEND CONTACT_EMAIL'
+          publisher='LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_HOST'
           if [ "$SHOP_ENABLED" = 'true' ]; then
             for name in $email $publisher; do
               if [ -z "${!name}" ]; then
@@ -108,8 +110,11 @@ jobs:
               fi
             done
           fi
+          if [ -z "$RESEND" ] || [ -z "$CONTACT_EMAIL" ]; then
+            echo '::warning::This deployment sets no mail server: it needs the secrets RESEND and CONTACT_EMAIL (docs/deployment.md, "Email and legal details").'
+          fi
           # deploy.sh refuses them, since they could end the quotes around a value in .env.
-          for name in SMTP_PORT SMTP_USER SMTP_PASSWORD LEGAL_VAT_NUMBER $email $publisher; do
+          for name in LEGAL_VAT_NUMBER LEGAL_MEDIATOR $email $publisher; do
             if [[ "${!name}" == *[\'\"\\\$\`]* || "${!name}" == *[[:cntrl:]]* ]]; then
               echo "::error::$name has a quote, a backslash, a \$, a backtick or a line break. Write an apostrophe as ’."
               exit 1
@@ -136,6 +141,31 @@ jobs:
             *) echo "::warning::Runware could not check the key (status $status)." ;;
           esac
 
+      # Sends an email to Resend's own test address, the only check that covers both the key and the
+      # domain. A refusal would leave the password reset and the contact form without emails.
+      - name: Check that Resend sends from the address of the game
+        env:
+          RESEND: ${{ secrets.RESEND }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+        run: |
+          if [ -z "$RESEND" ] || [ -z "$CONTACT_EMAIL" ]; then
+            echo 'No mail server to check.'
+            exit 0
+          fi
+          email=$(printf '{"from":"Beltwork <%s>","to":["delivered@resend.dev"],"subject":"Deployment check","text":"Beltwork can send emails."}' "$MAIL_FROM")
+          status=$(printf 'Authorization: Bearer %s' "$RESEND" | curl --silent --output /dev/null \
+            --write-out '%{http_code}' --max-time 20 --header @- \
+            --header 'Content-Type: application/json' --data "$email" \
+            https://api.resend.com/emails) || true
+          case "$status" in
+            200) echo "Resend sends from $MAIL_FROM." ;;
+            400 | 401 | 403)
+              echo "::error::Resend refuses the key of the secret RESEND, or the domain of $MAIL_FROM is not verified (https://resend.com/domains). Nothing was deployed."
+              exit 1
+              ;;
+            *) echo "::warning::Resend could not check the mail server (status $status)." ;;
+          esac
+
       - name: Deploy the release
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -143,11 +173,7 @@ jobs:
           SHOP_ENABLED: ${{ vars.SHOP_ENABLED }}
           STRIPE_SECRET: ${{ secrets.STRIPE_SECRET }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          SMTP_HOST: ${{ vars.SMTP_HOST }}
-          SMTP_PORT: ${{ vars.SMTP_PORT }}
-          SMTP_USER: ${{ vars.SMTP_USER }}
-          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          RESEND: ${{ secrets.RESEND }}
           CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
           LEGAL_NAME: ${{ vars.LEGAL_NAME }}
           LEGAL_ADDRESS: ${{ secrets.LEGAL_ADDRESS }}
@@ -168,8 +194,14 @@ jobs:
             if [ "$SHOP_ENABLED" = 'true' ]; then echo 'SHOP_ENABLED=true'; else echo 'SHOP_ENABLED=false'; fi
             if [ -n "$STRIPE_SECRET" ]; then printf 'STRIPE_SECRET_KEY=%s\n' "$STRIPE_SECRET"; fi
             if [ -n "$STRIPE_WEBHOOK_SECRET" ]; then printf 'STRIPE_WEBHOOK_SECRET=%s\n' "$STRIPE_WEBHOOK_SECRET"; fi
-            for name in SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD MAIL_FROM CONTACT_EMAIL \
-              LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_VAT_NUMBER \
+            # The API refuses a part of the email settings.
+            if [ -n "$RESEND" ] && [ -n "$CONTACT_EMAIL" ]; then
+              printf 'SMTP_PASSWORD=%s\n' "$RESEND"
+              for name in SMTP_HOST SMTP_PORT SMTP_USER MAIL_FROM CONTACT_EMAIL; do
+                printf '%s=%s\n' "$name" "${!name}"
+              done
+            fi
+            for name in LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_VAT_NUMBER \
               LEGAL_HOST LEGAL_MEDIATOR; do
               if [ -n "${!name}" ]; then printf '%s=%s\n' "$name" "${!name}"; fi
             done
