@@ -47,6 +47,19 @@ export class StationScreen {
     await expect(this.scene.getByText(`Selected: ${label}`)).toBeVisible()
   }
 
+  /** From the storage panel. */
+  async discard(resourceName: string, units: number): Promise<void> {
+    await this.page.getByRole('button', { name: 'Open the storage' }).click()
+    await this.page.getByRole('button', { name: `Discard ${resourceName}` }).click()
+    const form = this.page.getByRole('form', { name: `Discard ${resourceName}` })
+    await form.getByLabel('Units to discard').fill(String(units))
+    const answer = this.page.waitForResponse((response) =>
+      response.url().endsWith('/v1/station/inventory/discard'),
+    )
+    await form.getByRole('button', { name: /^Discard/ }).click()
+    expect((await answer).ok()).toBe(true)
+  }
+
   /** Waits until the slot shows the construction. */
   async build(slotIndex: number, buildingName: string): Promise<void> {
     await this.selectSlot(slotIndex, `Empty slot #${slotIndex}`)
