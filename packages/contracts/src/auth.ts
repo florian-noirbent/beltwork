@@ -279,7 +279,7 @@ export const authRoutes = {
     responses: {
       200: z.strictObject({ ok: z.literal(true) }),
       400: invalidPayloadErrorSchema,
-      401: apiErrorSchema([UNAUTHORIZED_ERROR_CODE, 'invalid_credentials']),
+      401: apiErrorSchema([UNAUTHORIZED_ERROR_CODE, 'invalid_credentials', 'invalid_apple_token']),
       429: rateLimitedErrorSchema,
       503: apiErrorSchema(['payments_unavailable']),
     },

@@ -29,8 +29,8 @@ const CHARGING_STATUSES = ['active', 'past_due'] as const
  *
  * Apple lets only the buyer end a subscription, so the app tells them to before they delete.
  *
- * With a code of a new Apple sign-in it also ends the game's access to the Apple account. That comes
- * last and may fail: the player can also end it in the settings of their Apple account.
+ * With a code of a new Apple sign-in it also ends the game's access to the Apple account. A code that
+ * Apple refuses deletes nothing.
  */
 export async function deleteAccount(
   services: AppServices,
@@ -38,7 +38,7 @@ export async function deleteAccount(
   { password, appleAuthorizationCode }: DeletionProof,
 ): Promise<void> {
   await assertCurrentPassword(services, playerId, password)
-  const appleIds = await readAppleIdentities(services, playerId)
+  const appleToken = await exchangeAppleCode(services, playerId, appleAuthorizationCode)
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     await endPayments(services, playerId)
@@ -47,7 +47,7 @@ export async function deleteAccount(
         beforeDelete: (tx) => prepareDeletion(services, tx, playerId),
       })
       services.logger.info({ playerId }, 'account_deleted')
-      await revokeAppleAccess(services, appleIds, appleAuthorizationCode)
+      await revokeAppleAccess(services, appleToken)
       return
     } catch (error) {
       if (!(error instanceof PaymentStillOpenError)) {
@@ -59,16 +59,39 @@ export async function deleteAccount(
   throw new ApiError('payments_unavailable')
 }
 
+/**
+ * Before anything is deleted, so that the app can ask again, or delete without a code. `null` when
+ * there is nothing to revoke.
+ */
+async function exchangeAppleCode(
+  { appleSignIn, db, logger }: AppServices,
+  playerId: string,
+  authorizationCode: string | undefined,
+): Promise<string | null> {
+  if (appleSignIn === null || authorizationCode === undefined) {
+    return null
+  }
+  const appleIds = await readAppleIdentities({ db }, playerId)
+  if (appleIds.length === 0) {
+    return null
+  }
+  try {
+    return await appleSignIn.exchangeCode(authorizationCode, appleIds)
+  } catch (error) {
+    logger.warn({ err: error }, 'apple_code_refused')
+    throw new ApiError('invalid_apple_token')
+  }
+}
+
 async function revokeAppleAccess(
   { appleSignIn, logger }: Pick<AppServices, 'appleSignIn' | 'logger'>,
-  appleIds: readonly string[],
-  authorizationCode: string | undefined,
+  refreshToken: string | null,
 ): Promise<void> {
-  if (appleSignIn === null || authorizationCode === undefined || appleIds.length === 0) {
+  if (appleSignIn === null || refreshToken === null) {
     return
   }
   try {
-    await appleSignIn.revokeAccess(authorizationCode, appleIds)
+    await appleSignIn.revokeAccess(refreshToken)
   } catch (error) {
     logger.warn({ err: error }, 'apple_access_not_revoked')
   }

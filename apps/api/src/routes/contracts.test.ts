@@ -229,6 +229,7 @@ const fakeAppleSignIn: AppleSignIn = {
           sub: `apple-${idToken}`,
           email: idToken === 'taken' ? 'taken@example.com' : null,
         }),
+  exchangeCode: () => Promise.reject(new Error('invalid_grant')),
   revokeAccess: () => Promise.resolve(),
 }
 
@@ -783,7 +784,18 @@ describe('route contracts', () => {
 
       expectContractResponse(deleteAccount, 400, await send(deleteAccount, { password: 1 }, cookie))
       expectContractResponse(deleteAccount, 401, await send(deleteAccount, {}, cookie))
-      expectContractResponse(deleteAccount, 200, await send(deleteAccount, { password }, cookie))
+      const linked = await send(apiRoutes.auth.appleLink, { id_token: 'deleted' }, cookie)
+      const appleCookie = getSessionCookiePair(linked.headers['set-cookie'])
+      expectContractResponse(
+        deleteAccount,
+        401,
+        await send(deleteAccount, { password, apple_authorization_code: 'old' }, appleCookie),
+      )
+      expectContractResponse(
+        deleteAccount,
+        200,
+        await send(deleteAccount, { password }, appleCookie),
+      )
     })
 
     it('account settings answer 401 for a password change without the current password', async () => {

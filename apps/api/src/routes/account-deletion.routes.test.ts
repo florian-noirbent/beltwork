@@ -298,40 +298,54 @@ describe.runIf(runDbTests)('account deletion', () => {
   })
 
   describe('of a player who signs in with Apple', () => {
-    async function deleteWithApple(revokeAccess: AppleSignIn['revokeAccess'], code?: string) {
+    async function deleteWithApple(code: string | undefined, apple: Partial<AppleSignIn> = {}) {
       const buyer = await startAccount()
       await db.insert(playerIdentities).values([
         { playerId: buyer.playerId, provider: 'apple', providerUserId: 'apple-1' },
         { playerId: buyer.playerId, provider: 'google', providerUserId: 'google-1' },
       ])
       const logger = createTestLogger()
-      Object.assign(buyer.services, {
-        logger,
-        appleSignIn: { verifyIdentityToken: () => Promise.reject(new Error()), revokeAccess },
-      })
+      const appleSignIn = {
+        verifyIdentityToken: vi.fn(() => Promise.reject(new Error('unused'))),
+        exchangeCode: vi.fn(() => Promise.resolve('refresh')),
+        revokeAccess: vi.fn(() => Promise.resolve()),
+        ...apple,
+      }
+      Object.assign(buyer.services, { logger, appleSignIn })
       const response = await post(buyer, '/v1/settings/account/delete', {
         password: PASSWORD,
         apple_authorization_code: code,
       })
-      expect(response.statusCode, response.body).toBe(200)
-      expect(await playerExists(buyer)).toBe(false)
-      return logger
+      return { response, appleSignIn, logger, isDeleted: !(await playerExists(buyer)) }
     }
 
     it('ends the access to the Apple account with a new code', async () => {
-      const revokeAccess = vi.fn(() => Promise.resolve())
-      await deleteWithApple(revokeAccess, 'code')
-      expect(revokeAccess).toHaveBeenCalledExactlyOnceWith('code', ['apple-1'])
+      const { isDeleted, appleSignIn } = await deleteWithApple('code')
+      expect(isDeleted).toBe(true)
+      expect(appleSignIn.exchangeCode).toHaveBeenCalledExactlyOnceWith('code', ['apple-1'])
+      expect(appleSignIn.revokeAccess).toHaveBeenCalledExactlyOnceWith('refresh')
     })
 
     it('deletes without a code, as on the website', async () => {
-      const revokeAccess = vi.fn(() => Promise.resolve())
-      await deleteWithApple(revokeAccess)
-      expect(revokeAccess).not.toHaveBeenCalled()
+      const { isDeleted, appleSignIn } = await deleteWithApple(undefined)
+      expect(isDeleted).toBe(true)
+      expect(appleSignIn.revokeAccess).not.toHaveBeenCalled()
     })
 
-    it('deletes when Apple does not answer', async () => {
-      const logger = await deleteWithApple(() => Promise.reject(new Error('down')), 'code')
+    it('deletes nothing with a code that Apple refuses', async () => {
+      const { isDeleted, response } = await deleteWithApple('old', {
+        exchangeCode: () => Promise.reject(new Error('invalid_grant')),
+      })
+      expect(isDeleted).toBe(false)
+      expect(response.statusCode).toBe(401)
+      expect(response.json()).toEqual({ error: 'invalid_apple_token' })
+    })
+
+    it('deletes when Apple does not take the token back', async () => {
+      const { isDeleted, logger } = await deleteWithApple('code', {
+        revokeAccess: () => Promise.reject(new Error('down')),
+      })
+      expect(isDeleted).toBe(true)
       expect(logger.warn).toHaveBeenCalledWith(expect.anything(), 'apple_access_not_revoked')
     })
   })

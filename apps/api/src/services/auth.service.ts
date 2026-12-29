@@ -1,5 +1,5 @@
 import { isAppOrigin, type AuthProfile } from '@beltwork/contracts'
-import { and, eq, isNotNull, ne } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { lockPlayerRowByEmail } from '../db/row-locks.js'
 import { playerIdentities, players } from '../db/schema.js'
@@ -265,41 +265,68 @@ export async function resolvePlayerForIdentity(
   services: AppServices,
   identity: Identity,
 ): Promise<{ playerId: string; isNewPlayer: boolean }> {
-  const linkedPlayerId = await findLinkedPlayerId(services, identity)
-  if (linkedPlayerId !== null) {
-    return { playerId: linkedPlayerId, isNewPlayer: false }
-  }
   try {
-    return await services.db.transaction(async (tx) => {
-      const emailPlayerId =
-        identity.email === null ? null : await lockPlayerRowByEmail(tx, identity.email)
-      if (emailPlayerId !== null) {
-        if (!(await hasProvenEmail(tx, emailPlayerId, identity))) {
-          await handOver(services, tx, emailPlayerId, identity)
-        }
-        await insertIdentity(tx, emailPlayerId, identity)
-        return { playerId: emailPlayerId, isNewPlayer: false }
-      }
-      const [{ playerId }] = await tx
-        .insert(players)
-        .values({
-          displayName: buildGuestDisplayName(),
-          email: identity.email,
-          authType: identity.provider,
-          portrait: randomCommanderPortrait(),
-        })
-        .returning({ playerId: players.id })
-      await insertIdentity(tx, playerId, identity)
-      return { playerId, isNewPlayer: true }
-    })
+    return await findOrCreatePlayer(services, identity)
   } catch (error) {
-    // Another sign-in with the same identity came first.
-    const playerId = isUniqueViolation(error) ? await findLinkedPlayerId(services, identity) : null
-    if (playerId === null) {
+    if (!isUniqueViolation(error)) {
       throw error
     }
-    return { playerId, isNewPlayer: false }
+    // Another first sign-in with the same account or the same email came first, so it is found now.
+    return findOrCreatePlayer(services, identity)
   }
+}
+
+async function findOrCreatePlayer(
+  services: AppServices,
+  identity: Identity,
+): Promise<{ playerId: string; isNewPlayer: boolean }> {
+  const linkedPlayerId = await findLinkedPlayerId(services, identity)
+  if (linkedPlayerId !== null) {
+    await refreshIdentityEmail(services, identity)
+    return { playerId: linkedPlayerId, isNewPlayer: false }
+  }
+  return services.db.transaction(async (tx) => {
+    const emailPlayerId =
+      identity.email === null ? null : await lockPlayerRowByEmail(tx, identity.email)
+    if (emailPlayerId !== null) {
+      if (!(await hasProvenEmail(tx, emailPlayerId, identity))) {
+        await handOver(services, tx, emailPlayerId, identity)
+      }
+      await insertIdentity(tx, emailPlayerId, identity)
+      return { playerId: emailPlayerId, isNewPlayer: false }
+    }
+    const [{ playerId }] = await tx
+      .insert(players)
+      .values({
+        displayName: buildGuestDisplayName(),
+        email: identity.email,
+        authType: identity.provider,
+        portrait: randomCommanderPortrait(),
+      })
+      .returning({ playerId: players.id })
+    await insertIdentity(tx, playerId, identity)
+    return { playerId, isNewPlayer: true }
+  })
+}
+
+/** The owner of an account can change its email. */
+async function refreshIdentityEmail(
+  services: Pick<AppServices, 'db' | 'clock'>,
+  { provider, sub, email }: Identity,
+): Promise<void> {
+  if (email === null) {
+    return
+  }
+  await services.db
+    .update(playerIdentities)
+    .set({ email, updatedAt: services.clock.now() })
+    .where(
+      and(
+        eq(playerIdentities.provider, provider),
+        eq(playerIdentities.providerUserId, sub),
+        or(isNull(playerIdentities.email), ne(playerIdentities.email, email)),
+      ),
+    )
 }
 
 /** Whether the other provider proved the same email for this player, so both are the same person. */

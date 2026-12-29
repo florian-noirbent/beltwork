@@ -40,10 +40,12 @@ export type AppleIdentityClaims = {
 export type AppleSignIn = {
   verifyIdentityToken: (identityToken: string) => Promise<AppleIdentityClaims>
   /**
-   * Ends the game's access to an Apple account. The code comes from a new sign-in to it, which must
-   * be one of `subs`. It works once, within five minutes.
+   * The code comes from a new sign-in to an Apple account, which must be one of `subs`. It works once,
+   * within five minutes. Gives the token that `revokeAccess` takes.
    */
-  revokeAccess: (authorizationCode: string, subs: readonly string[]) => Promise<void>
+  exchangeCode: (authorizationCode: string, subs: readonly string[]) => Promise<string>
+  /** Ends the game's access to the Apple account. */
+  revokeAccess: (refreshToken: string) => Promise<void>
 }
 
 export type VerifyGoogleIdToken = (idToken: string) => Promise<GoogleIdentityClaims>

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, isNotNull } from 'drizzle-orm'
 import { formatJournalResourceList } from '../application/catalog-names.js'
 import { playerIdentities, players, type purchases } from '../db/schema.js'
 import { isApiError } from '../errors/api-error.js'
@@ -53,7 +53,10 @@ async function readBuyerEmail(
   const [player] = await services.db
     .select({ email: players.email, linkedEmail: playerIdentities.email })
     .from(players)
-    .leftJoin(playerIdentities, eq(playerIdentities.playerId, players.id))
+    .leftJoin(
+      playerIdentities,
+      and(eq(playerIdentities.playerId, players.id), isNotNull(playerIdentities.email)),
+    )
     .where(eq(players.id, playerId))
     .limit(1)
   return player?.email ?? player?.linkedEmail ?? null

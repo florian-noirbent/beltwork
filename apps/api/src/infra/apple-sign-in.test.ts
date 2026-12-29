@@ -108,7 +108,7 @@ describe('createAppleSignIn', () => {
   it('exchanges the code and revokes the token', async () => {
     const { signIn, requests } = await buildWithAnswers('apple-1')
 
-    await signIn.revokeAccess('code', ['apple-0', 'apple-1'])
+    await signIn.revokeAccess(await signIn.exchangeCode('code', ['apple-0', 'apple-1']))
 
     const [exchange, revocation] = requests
     expect(exchange).toMatchObject({
@@ -128,12 +128,12 @@ describe('createAppleSignIn', () => {
 
   it('does not touch another Apple account', async () => {
     const { signIn, requests } = await buildWithAnswers('apple-2')
-    await expect(signIn.revokeAccess('code', ['apple-1'])).rejects.toThrow('another Apple account')
+    await expect(signIn.exchangeCode('code', ['apple-1'])).rejects.toThrow('another Apple account')
     expect(requests).toHaveLength(1)
   })
 
   it('reports a refusal of Apple', async () => {
     const { signIn } = await buildWithAnswers('apple-1', 400)
-    await expect(signIn.revokeAccess('code', ['apple-1'])).rejects.toThrow('400 to auth/revoke')
+    await expect(signIn.revokeAccess('refresh')).rejects.toThrow('400 to auth/revoke')
   })
 })

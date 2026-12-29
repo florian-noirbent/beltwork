@@ -95,7 +95,7 @@ except the routes that say otherwise.
 | `POST` | `/v1/settings/account/apple-link`  | `appleLink`            | Link an Apple identity to the current account.              | `idTokenRequestSchema`         | `400 invalid_payload`, `401 unauthorized \| invalid_apple_token`, `404 player_not_found`, `409 apple_identity_in_use \| email_already_used`, `429 rate_limited`                                |
 | `POST` | `/v1/auth/password-reset/request`  | `requestPasswordReset` | Email a link to set a new password.                         | `passwordResetRequestSchema`   | `400 invalid_payload`, `429 rate_limited`, `503 email_unavailable`. `200` body: `{ "ok": true }`, whether or not an account has the email                                                      |
 | `POST` | `/v1/auth/password-reset`          | `resetPassword`        | Set a new password with the token of the link, and sign in. | `passwordResetSchema`          | `400 invalid_payload \| invalid_reset_token`, `404 player_not_found`, `429 rate_limited`                                                                                                       |
-| `POST` | `/v1/settings/account/delete`      | `deleteAccount`        | Delete the player and their station for good.               | `deleteAccountRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_credentials`, `429 rate_limited`, `503 payments_unavailable`. `200` body: `{ "ok": true }`                                                 |
+| `POST` | `/v1/settings/account/delete`      | `deleteAccount`        | Delete the player and their station for good.               | `deleteAccountRequestSchema`   | `400 invalid_payload`, `401 unauthorized \| invalid_credentials \| invalid_apple_token`, `429 rate_limited`, `503 payments_unavailable`. `200` body: `{ "ok": true }`                          |
 | `POST` | `/v1/session/logout`               | `logout`               | Revoke the session, if any, and clear the cookie.           | none                           | `429 rate_limited`. `200` body: `logoutResponseSchema` (`{ "ok": true }`)                                                                                                                      |
 
 Rate limit: a route contract that names a rate-limit budget (`rateLimit`, `RATE_LIMIT_BUDGETS`)
@@ -175,16 +175,16 @@ Google. A used, expired or unknown token answers `400 invalid_reset_token`.
 
 Sign in with Apple. Only the iPhone app offers it. An Apple account whose email Apple does not prove, or
 does not give, signs in without one, and always leads to the same player. A server without the
-`APPLE_SIGN_IN_*` settings answers `401 invalid_apple_token`.
+`APPLE_SIGN_IN_*` settings answers `401 invalid_apple_token`. A player with an account who hides their
+email from Apple gets a second one, since nothing tells that they are the same person. To join both, they
+delete the second and link Apple to the first.
 
 Account deletion. A player who has a password must send it, or the answer is
 `401 invalid_credentials`. The API first closes the player's open payment forms at Stripe and ends a
 subscription that would renew, at once and without a refund. When Stripe does not answer, the route
 answers `503 payments_unavailable` and deletes nothing, though a subscription that already ended
 stays ended. Then it deletes the player, their station and their chat messages in one transaction and
-clears the cookie. `apple_authorization_code`, a fresh one of Sign in with Apple that only the iPhone
-app has, then ends the game's access to the player's Apple account; when Apple refuses it, the account
-is deleted all the same. What stays, without the player, is in `docs/database.md`, "Foreign Keys".
+clears the cookie. With `apple_authorization_code`, a fresh one of Sign in with Apple that only the iPhone app has, it also ends the game's access to the player's Apple account. A code that Apple refuses answers `401 invalid_apple_token` and deletes nothing; the app then asks again or sends none. What stays, without the player, is in `docs/database.md`, "Foreign Keys".
 
 ## 1.3 Station
 

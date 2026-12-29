@@ -67,7 +67,9 @@ async function verifyAppleToken(services: AppServices, idToken: string): Promise
   }
   try {
     return { provider: 'apple', ...(await services.appleSignIn.verifyIdentityToken(idToken)) }
-  } catch {
+  } catch (error) {
+    // Also when Apple's keys cannot be read.
+    services.logger.warn({ err: error }, 'apple_token_refused')
     throw new ApiError('invalid_apple_token')
   }
 }

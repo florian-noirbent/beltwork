@@ -81,7 +81,7 @@ export function createAppleSignIn(
       return toClaims(payload)
     },
 
-    async revokeAccess(authorizationCode, subs) {
+    async exchangeCode(authorizationCode, subs) {
       const response = await post('token', {
         grant_type: 'authorization_code',
         code: authorizationCode,
@@ -95,7 +95,11 @@ export function createAppleSignIn(
       if (sub === undefined || !subs.includes(sub)) {
         throw new Error('the code is of another Apple account')
       }
-      await post('revoke', { token: tokens.refresh_token, token_type_hint: 'refresh_token' })
+      return tokens.refresh_token
+    },
+
+    async revokeAccess(refreshToken) {
+      await post('revoke', { token: refreshToken, token_type_hint: 'refresh_token' })
     },
   }
 }

@@ -486,6 +486,7 @@ describe('auth routes', () => {
             Promise.resolve({ sub: 'google-1', email: credentials.email, emailVerified: true }),
           appleSignIn: {
             verifyIdentityToken: () => Promise.resolve(identity),
+            exchangeCode: () => Promise.resolve('refresh'),
             revokeAccess: () => Promise.resolve(),
           },
         })
@@ -541,6 +542,74 @@ describe('auth routes', () => {
           apple_linked_email: credentials.email,
         })
         expect(await isSignedIn(app, getSessionCookiePair(google.headers['set-cookie']))).toBe(true)
+      })
+
+      it('is joined by the Google account with the same email', async () => {
+        await clearTestDatabase()
+        const app = buildAppleServer()
+        const apple = await signInWithApple(app)
+
+        const google = await signInWithGoogle(app)
+
+        expect(google.json<AuthenticatedSessionResponse>().profile).toMatchObject({
+          id: apple.id,
+          auth_type: 'apple',
+          google_linked: true,
+          apple_linked: true,
+        })
+      })
+
+      it('removes a Google account with another email when it takes an account over', async () => {
+        await clearTestDatabase()
+        const app = buildAppleServer()
+        await saveSettings(app, await startGuest(app), credentials)
+        const [{ id: playerId }] = await db.select({ id: players.id }).from(players)
+        await db.insert(playerIdentities).values({
+          playerId,
+          provider: 'google',
+          providerUserId: 'google-squatter',
+          email: 'squatter@example.com',
+        })
+
+        expect(await signInWithApple(app)).toMatchObject({ id: playerId, google_linked: false })
+      })
+
+      it('keeps the last email of the account', async () => {
+        await clearTestDatabase()
+        await signInWithApple(buildAppleServer({ sub: 'apple-1', email: 'old@example.com' }))
+        await signInWithApple(buildAppleServer({ sub: 'apple-1', email: null }))
+        const read = () => db.select({ email: playerIdentities.email }).from(playerIdentities)
+        expect(await read()).toEqual([{ email: 'old@example.com' }])
+
+        await signInWithApple(buildAppleServer({ sub: 'apple-1', email: 'new@example.com' }))
+        expect(await read()).toEqual([{ email: 'new@example.com' }])
+      })
+
+      it('gives one player to first sign-ins with both providers at once', async () => {
+        await clearTestDatabase()
+        const app = buildAppleServer()
+        const [apple, google] = await Promise.all([signInWithApple(app), signInWithGoogle(app)])
+        expect(google.json<AuthenticatedSessionResponse>().profile.id).toBe(apple.id)
+        expect(await db.select().from(playerIdentities)).toHaveLength(2)
+      })
+
+      it('turns a guest who links it into an account, with a new session', async () => {
+        await clearTestDatabase()
+        const app = buildAppleServer()
+        const guestCookie = await startGuest(app)
+        const linked = await app.inject({
+          method: 'POST',
+          url: '/v1/settings/account/apple-link',
+          headers: { cookie: guestCookie },
+          payload: { id_token: 'token' },
+        })
+        expect(linked.json<AuthenticatedSessionResponse>().profile).toMatchObject({
+          auth_type: 'apple',
+          email: credentials.email,
+          apple_linked: true,
+        })
+        expect(await isSignedIn(app, guestCookie)).toBe(false)
+        expect(await isSignedIn(app, getSessionCookiePair(linked.headers['set-cookie']))).toBe(true)
       })
 
       it('is refused while it is off', async () => {

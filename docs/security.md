@@ -81,6 +81,8 @@ questions.
   such as the confirmation of a purchase, go to the unverified address.
 - **A session is enough to delete an account without a password.** A player who only uses Google or
   Apple, or a guest, has no password to ask for, so a stolen session can delete the account for good.
+- **An ID token works more than once.** The routes of Google and Apple ask for no nonce, so a token
+  taken from a device signs in until it expires.
 - **The access to a deleted player's Apple account may stay.** The game stores no token of Apple. The
   iPhone app sends a new code with the deletion, which ends the access. A deletion on the website, or
   one that Apple does not answer, leaves it: the player ends it in the settings of their Apple account.

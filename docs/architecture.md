@@ -2823,9 +2823,9 @@ or a subscription appeared meanwhile, it starts over, at most three times. A ban
 is already processing cannot be stopped: when it arrives, the API logs
 `purchase_paid_without_station`, and the operator refunds it by hand.
 
-After the deletion, the code of a new Apple sign-in, which the iPhone app sends, is exchanged at Apple
-and its token revoked (`infra/apple-sign-in.ts`). A failure is logged as `apple_access_not_revoked` and
-keeps nothing of the player.
+The code of a new Apple sign-in, which the iPhone app sends, is exchanged at Apple before the deletion
+(`infra/apple-sign-in.ts`), so a refused code deletes nothing. The token is revoked after it; a failure
+of that is logged as `apple_access_not_revoked`.
 
 **Tests.** `routes/site.routes.test.ts`, `routes/password-reset.routes.test.ts` and
 `routes/account-deletion.routes.test.ts` the flows on Postgres with `test/fakeEmail.ts`;
