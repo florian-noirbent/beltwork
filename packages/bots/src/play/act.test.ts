@@ -10,6 +10,7 @@ import {
   contractWeek,
   hoursLater,
   hub,
+  job,
   profileWith,
   purchaseTrip,
   strategyWith,
@@ -30,6 +31,7 @@ const UPGRADE = 'PATCH /v1/station/buildings/:buildingId'
 const BUILD = 'POST /v1/station/buildings'
 const DISCARD = 'POST /v1/station/inventory/discard'
 const PRODUCE = 'PUT /v1/station/buildings/:buildingId/production'
+const STOP = 'DELETE /v1/station/buildings/:buildingId/production'
 
 function setUp(
   options: ViewOptions,
@@ -233,6 +235,26 @@ describe('act', () => {
         body: { blueprint_id: 'refine_metal_plates', mode: 'batch', batch_count: 10 },
       },
     ])
+  })
+
+  it('stops a useless job before it starts another, and starts none when the stop fails', async () => {
+    const options = {
+      buildings: [building('refinery', 2, { factory_job: job('refine_wire_spools') })],
+      inventory: { metals: 1000 },
+    }
+    const strategy = { produce: [{ resource: 'metal_plates', units: 60 }] }
+    const { game, context, records } = setUp(options, { strategy })
+    await act(context)
+    expect(game.routes).toEqual([STOP, PRODUCE])
+    expect(records().slice(0, 2)).toEqual([
+      ['stop_job', 'ok', null],
+      ['start_job', 'ok', null],
+    ])
+
+    const refused = setUp(options, { strategy })
+    refused.game.overrides.set(STOP, { status: 404, error: 'factory_job_not_found' })
+    await act(refused.context)
+    expect(refused.game.routes).toEqual([STOP])
   })
 
   it('delivers before it trades, one freighter each', async () => {

@@ -61,8 +61,8 @@ export async function discardGoods(resourceKey: string, amount: number): Promise
 }
 
 /**
- * Replaces the job the building has. A start is never refused for missing inputs: the job then
- * shows as `blocked`.
+ * Refused while the building has a running or blocked job. A start is never refused for missing
+ * inputs: the job then shows as `blocked`.
  */
 export async function startProduction(
   buildingId: string,

@@ -244,7 +244,7 @@ describe('production routes', () => {
   )
 
   it.runIf(runDbTests)(
-    'replaces a running job, returning the inputs of its cycle, and keeps one row per building',
+    'refuses to start a job while another one runs, and starts it once that one is stopped',
     async () => {
       await clearTestDatabase()
       const { app, clock } = buildApp()
@@ -254,12 +254,21 @@ describe('production routes', () => {
         mode: 'continuous',
       })
       clock.advance(30_000)
+      const before = await readStation(app, pilot)
+      const startPolymer = () =>
+        startProduction(app, pilot, pilot.refineryId, {
+          blueprint_id: 'refine_polymer_parts',
+          mode: 'batch',
+          batch_count: 1,
+        })
 
-      const response = await startProduction(app, pilot, pilot.refineryId, {
-        blueprint_id: 'refine_polymer_parts',
-        mode: 'batch',
-        batch_count: 1,
-      })
+      const refused = await startPolymer()
+      expect(refused.statusCode).toBe(409)
+      expect(refused.json()).toEqual({ error: 'factory_job_active' })
+      expect(await readStation(app, pilot)).toEqual(before)
+
+      await stopProduction(app, pilot, pilot.refineryId)
+      const response = await startPolymer()
 
       expect(response.statusCode, response.body).toBe(200)
       const snapshot = response.json<StationSnapshotResponse>()

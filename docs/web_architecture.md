@@ -1647,7 +1647,7 @@ the API refuses production until the building is built. Its parts:
   level they need), the recipe of the selected blueprint with the units the station holds
   (`RecipeLines`), the mode (continuous or batch) and the start button. The batch count is a whole
   number from 1 to the catalog's `maxBatchCycles`, so the web app does not repeat the config
-  value. Starting a job while another runs or is blocked replaces it, which the button says.
+  value. The start button is disabled while a job runs or is blocked: the player stops it first.
 
 ## 12. Data Flow: API to UI
 

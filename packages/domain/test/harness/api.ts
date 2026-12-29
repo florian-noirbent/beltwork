@@ -124,6 +124,8 @@ export function harnessApi(
           world.discard(botId, at, String(body.resource_key), Number(body.amount)),
           station,
         )
+      case 'DELETE /v1/station/buildings/:buildingId/production':
+        return done(world.stopJob(botId, at, String(params.buildingId)), station)
       case 'POST /v1/trade/trips':
         return done(commitTrip(world, botId, at, body), () => {
           const trip = trips(world.station(botId)).at(-1)

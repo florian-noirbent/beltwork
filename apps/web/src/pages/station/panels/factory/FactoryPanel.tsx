@@ -7,8 +7,8 @@ import { blueprintOptions, defaultBlueprintId, factorySpeedIssues } from './fact
 import { ProductionOrderForm } from './ProductionOrderForm'
 
 /**
- * Panel of every factory building. One blueprint runs at a time, so starting a new job replaces the
- * current one.
+ * Panel of every factory building. One blueprint runs at a time, so the player stops the current job
+ * before they start another.
  */
 export function FactoryPanel({ data, context }: BuildingPanelProps) {
   const catalog = useCatalog()
@@ -34,7 +34,7 @@ export function FactoryPanel({ data, context }: BuildingPanelProps) {
         initialBlueprintId={defaultBlueprintId(options, job)}
         maxBatchCycles={catalog.maxBatchCycles}
         inventory={context.inventory}
-        replacesJob={job !== null && job.status !== 'completed'}
+        hasActiveJob={job !== null && job.status !== 'completed'}
         isActionPending={context.isActionPending}
         onStart={(order) => {
           void context.onStartProduction(data.buildingId, order)
