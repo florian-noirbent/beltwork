@@ -7,6 +7,7 @@ import type { Tx } from '../db/client.js'
 import { purchases } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
 import { settleStationDeps } from './station-settlement.js'
+import { sendPurchaseConfirmation } from './purchase-confirmation.service.js'
 import { refreshRefundedVip, refreshVipSubscription } from './vip-subscription.service.js'
 
 type Purchase = typeof purchases.$inferSelect
@@ -26,7 +27,8 @@ export async function applyPaymentEvent(services: AppServices, event: PaymentEve
 
 /**
  * Brings a purchase to the state of its checkout. A paid one gives its contents, once: the status
- * is read again under the station lock and changes in the transaction of the grant.
+ * is read again under the station lock and changes in the transaction of the grant. The buyer then
+ * gets one email that confirms it.
  */
 export async function applyCheckoutState(
   services: AppServices,
@@ -54,7 +56,7 @@ export async function applyCheckoutState(
     await refreshVipSubscription(services, checkout.subscriptionId)
   }
 
-  await services.stationTransactions.run(async (tx) => {
+  const delivered = await services.stationTransactions.run(async (tx) => {
     const stationId =
       known.playerId === null
         ? null
@@ -64,7 +66,7 @@ export async function applyCheckoutState(
     }
     const [purchase] = await tx.select().from(purchases).where(bySession)
     if (purchase === undefined || purchase.paidAt !== null) {
-      return
+      return null
     }
     if (checkout.status !== 'paid') {
       await tx
@@ -73,7 +75,7 @@ export async function applyCheckoutState(
         .where(
           and(eq(purchases.id, purchase.id), inArray(purchases.status, ['open', 'processing'])),
         )
-      return
+      return null
     }
 
     const paidAt = services.clock.now()
@@ -82,18 +84,22 @@ export async function applyCheckoutState(
       .set({ status: 'paid', paymentId: checkout.paymentId, paidAt })
       .where(eq(purchases.id, purchase.id))
     if (checkout.subscriptionId !== null) {
-      return
+      return { ...purchase, paidAt }
     }
     if (stationId === null) {
       services.logger.error({ purchaseId: purchase.id }, 'purchase_paid_without_station')
-      return
+      return null
     }
     await grantPurchase(services, tx, stationId, purchase, paidAt)
     services.logger.info(
       { purchaseId: purchase.id, productId: purchase.productId },
       'purchase_granted',
     )
+    return { ...purchase, paidAt }
   })
+  if (delivered !== null) {
+    await sendPurchaseConfirmation(services, delivered)
+  }
 }
 
 async function grantPurchase(

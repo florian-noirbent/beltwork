@@ -58,6 +58,14 @@ export const shopResponseSchema = z.strictObject({
 
 export type ShopResponse = z.infer<typeof shopResponseSchema>
 
+/**
+ * The buyer's request to get the purchase before the 14 days to withdraw are over, and what they
+ * accept with it (ADR-0016, section 8). No checkout opens without it.
+ */
+export const shopCheckoutRequestSchema = z.object({ immediate_delivery: z.literal(true) })
+
+export type ShopCheckoutRequest = z.infer<typeof shopCheckoutRequestSchema>
+
 export const shopCheckoutResponseSchema = z.strictObject({
   /** Opens Stripe's payment form inside the game. */
   client_secret: z.string().min(1),
@@ -100,6 +108,7 @@ export const shopRoutes = {
     summary: 'Open a checkout for a deal, or return the one that is still open.',
     rateLimit: 'write',
     params: dealParamsSchema,
+    body: shopCheckoutRequestSchema,
     responses: {
       200: shopCheckoutResponseSchema,
       400: invalidPayloadErrorSchema,
@@ -114,8 +123,10 @@ export const shopRoutes = {
     path: '/v1/shop/vip/checkout',
     summary: 'Open a checkout for the monthly VIP subscription, or return the one still open.',
     rateLimit: 'write',
+    body: shopCheckoutRequestSchema,
     responses: {
       200: shopCheckoutResponseSchema,
+      400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
       409: apiErrorSchema(['deal_not_available', 'account_required', 'vip_already_active']),
       429: rateLimitedErrorSchema,

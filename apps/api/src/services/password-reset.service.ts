@@ -6,16 +6,13 @@ import { passwordResetTokens, players } from '../db/schema.js'
 import { ApiError, isApiError } from '../errors/api-error.js'
 import type { AppServices } from '../types/api.js'
 import { hashPassword } from '../utils/passwords.js'
-import { sendEmail } from './email.service.js'
+import { sendEmail, webAppUrl } from './email.service.js'
 import { revokeSessionsOfPlayer } from './session.service.js'
 
 export const PASSWORD_RESET_DURATION_MS = 60 * 60 * 1000
 
 /** At most one email per account within it, so that nobody can flood a player's mailbox. */
 export const PASSWORD_RESET_PAUSE_MS = 2 * 60 * 1000
-
-/** Where `npm run dev:web` serves the web app. */
-const DEVELOPMENT_WEB_APP_URL = 'http://localhost:5173'
 
 /**
  * Does not wait for the email, nor for the lookup of the account: the time of the answer would tell
@@ -44,7 +41,7 @@ export async function sendPasswordResetEmail(services: AppServices, email: strin
   }
   const { token, tokenHash } = created
   // In the fragment, which browsers send to no server, so no log holds it.
-  const link = `${services.env.WEB_APP_URL ?? DEVELOPMENT_WEB_APP_URL}/reset-password#token=${token}`
+  const link = `${webAppUrl(services)}/reset-password#token=${token}`
   try {
     await sendEmail(services, 'password_reset', {
       to: email,

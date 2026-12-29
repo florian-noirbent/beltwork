@@ -168,9 +168,10 @@ export function HelpPage() {
         </p>
         <h3>Can I get a refund?</h3>
         <p>
-          Yes, within 14 days and without a reason:{' '}
-          <Link to={WITHDRAWAL_PATH}>withdraw from a purchase</Link>. The{' '}
-          <Link to={SALES_TERMS_PATH}>terms of sale</Link> have the details.
+          Not once your purchase is delivered, unless something went wrong with it: then{' '}
+          <Link to={`${CONTACT_PATH}?topic=purchase`}>write to us</Link>. The law gives some buyers
+          of VIP 14 days to <Link to={WITHDRAWAL_PATH}>withdraw</Link>. The{' '}
+          <Link to={`${SALES_TERMS_PATH}#refunds`}>terms of sale</Link> have the details.
         </p>
       </SiteSection>
 

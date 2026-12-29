@@ -23,7 +23,7 @@ describe('WithdrawalPage', () => {
   it('restates the request, sends it once confirmed, and gives its date', async () => {
     const api = stubSiteApi(buildSiteResponse(), route)
     const { page } = renderOnSite(<WithdrawalPage />)
-    expect(screen.getByText(/within 14 days .* without giving a reason/)).toBeInTheDocument()
+    expect(screen.getByText(/VIP in its first 14 days/)).toBeInTheDocument()
     await screen.findByLabelText('Your name')
     await expectNoAxeViolations(page)
 

@@ -49,7 +49,9 @@ export function VipOffer({ vip }: { vip: ShopVip }) {
               ? 'Billed monthly until you cancel, taxes included'
               : 'Taxes included'}
           </p>
-          {vip.status === 'none' ? <SaleConditions /> : null}
+          {vip.status === 'none' ? (
+            <SaleConditions refunds="A started month is not refunded, unless the law says so." />
+          ) : null}
           <VipStatus vip={vip} />
         </div>
         {vip.status === 'none' ? (

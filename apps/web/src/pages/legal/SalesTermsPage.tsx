@@ -19,12 +19,15 @@ export function SalesTermsPage() {
     <SitePage
       title="Terms of sale"
       updatedOn={LEGAL_UPDATED_ON}
-      intro="What you can buy in Beltwork, how you pay, and how you get your money back."
+      intro="What you can buy in Beltwork, how you pay, and when you get your money back."
     >
       <SiteSection title="In short">
         <ul>
           <li>The game is free. The store is optional.</li>
-          <li>You can withdraw from any purchase within 14 days and get all your money back.</li>
+          <li>
+            A purchase is not refunded once it is delivered, unless it doesn't work, you didn't
+            authorise it, or the law says so.
+          </li>
           <li>VIP renews every month until you cancel. You can cancel in the store at any time.</li>
         </ul>
       </SiteSection>
@@ -73,9 +76,10 @@ export function SalesTermsPage() {
 
       <SiteSection title="Delivery">
         <p>
-          When you pay, you ask us to deliver right away. Your purchase reaches your station within
-          a few minutes. If it doesn't, <Link to={`${CONTACT_PATH}?topic=purchase`}>tell us</Link>,
-          and we deliver it or refund you.
+          Before you pay, you ask us to deliver right away. We confirm the purchase, and what you
+          agreed to, by email. Your purchase reaches your station within a few minutes. If it
+          doesn't, <Link to={`${CONTACT_PATH}?topic=purchase`}>tell us</Link>, and we deliver it or
+          refund you.
         </p>
       </SiteSection>
 
@@ -92,21 +96,47 @@ export function SalesTermsPage() {
         </p>
       </SiteSection>
 
+      <SiteSection title="Refunds" id="refunds">
+        <p>
+          We don't refund a purchase that was delivered because you changed your mind or didn't use
+          it. We do refund you when:
+        </p>
+        <ul>
+          <li>your purchase didn't arrive, and we can't deliver it;</li>
+          <li>it doesn't work as described, as the guarantee below explains;</li>
+          <li>you were charged twice, or someone paid without your permission;</li>
+          <li>the law gives you the right, as the next section explains.</li>
+        </ul>
+        <p>
+          <Link to={`${CONTACT_PATH}?topic=purchase`}>Write to us</Link> with the number of your
+          receipt. You can also ask Link, which has{' '}
+          <a href={LINK_REFUNDS_URL}>refund rules of its own</a>. Its terms give consumers in the EU
+          and the UK 14 days to cancel an order with Link, and nothing here takes that away.
+        </p>
+      </SiteSection>
+
       <SiteSection title="Your right to withdraw" id="withdrawal">
         <p>
-          You have 14 days from the day of your purchase to change your mind, without giving a
-          reason. For VIP, the days count from the day you subscribed.
+          The law of some countries, such as those of the EU and the UK, gives consumers 14 days to
+          withdraw from an online purchase without a reason.
         </p>
+        <ul>
+          <li>
+            <strong>Starter pack:</strong> it is digital content that we deliver at once. Before you
+            pay, you ask for that and agree that you then lose this right. Until the pack is
+            delivered, you can still withdraw.
+          </li>
+          <li>
+            <strong>VIP:</strong> you can withdraw within 14 days of the day you subscribed. Because
+            you asked us to start right away, you pay for the days until you withdraw, as a share of
+            the month's price. We refund the rest, and VIP ends.
+          </li>
+        </ul>
         <p>
           Use the page <Link to={WITHDRAWAL_PATH}>Withdraw from a purchase</Link>, or tell us in any
           other clear way, for example through the <Link to={CONTACT_PATH}>contact page</Link> or
-          with the form below. You can use the page at any time during the 14 days, and we confirm
-          by email that we got your message.
-        </p>
-        <p>
-          We refund everything you paid for that purchase, also if you already used it, within 14
-          days of your message, to the payment method you used, and at no cost to you. VIP ends when
-          it is refunded.
+          with the form below. We confirm by email that we got your message, and refund you within
+          14 days of it, to the payment method you used and at no cost to you.
         </p>
         <h3>Model withdrawal form</h3>
         <p>You can copy this text. You don't have to use it.</p>
@@ -124,15 +154,6 @@ export function SalesTermsPage() {
           <p>Address:</p>
           <p>Date:</p>
         </blockquote>
-      </SiteSection>
-
-      <SiteSection title="Other refunds" id="refunds">
-        <p>
-          After 14 days, a purchase is not refunded just because you changed your mind. If something
-          went wrong, <Link to={`${CONTACT_PATH}?topic=purchase`}>write to us</Link>: you may still
-          have a right to a refund, for example under the guarantee below. You can also ask Link,
-          which explains <a href={LINK_REFUNDS_URL}>how its refunds work</a>.
-        </p>
       </SiteSection>
 
       <SiteSection title="Legal guarantee" id="guarantee">

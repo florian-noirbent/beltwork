@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { apiErrorCodeOf } from '../../api/errors'
 import { productName, type ShopProduct } from '../../features/shop/shopModels'
 import type { StripeForm } from '../../features/shop/stripe'
 import { useShop } from '../../features/shop/useShop'
-import { SALES_TERMS_PATH } from '../../features/site/sitePaths'
 import { ErrorState, LoadingState } from '../feedback/StateMessages'
 import { Popup } from '../popup/Popup'
 import { stationButtonClassName, stationSecondaryButtonClassName } from '../styles'
 import { DealContents } from './DealContents'
+import { DeliveryConsent } from './DeliveryConsent'
 
-/** The payment of a product inside the game, then the thanks. */
+/** The buyer's consent, the payment of a product inside the game, then the thanks. */
 export function PaymentPopup() {
-  const { purchase, buy, closePurchase } = useShop()
+  const { purchase, openPaymentForm, closePurchase } = useShop()
   if (purchase === null || !purchase.isPopupOpen) {
     return null
   }
@@ -38,7 +37,11 @@ export function PaymentPopup() {
       widthClassName="max-w-xl"
       closeLabel="Close the payment form"
     >
-      <PaymentForm key={attempt} form={form} onRetry={() => buy(product)} />
+      {form === null ? (
+        <DeliveryConsent product={product} onConsent={openPaymentForm} />
+      ) : (
+        <PaymentForm key={attempt} form={form} onRetry={openPaymentForm} />
+      )}
       <footer className="flex flex-wrap items-center justify-between gap-2">
         <p className="m-0 text-xs text-slate-300">Stripe handles the payment securely.</p>
         <button type="button" onClick={closePurchase} className={stationSecondaryButtonClassName}>
@@ -113,27 +116,12 @@ function PaymentForm({ form, onRetry }: PaymentFormProps) {
     return <LoadingState>Opening the payment form...</LoadingState>
   }
   return (
-    <>
-      <p className="m-0 text-xs text-slate-300">
-        By paying, you ask to get your purchase right away and accept the{' '}
-        {/* In a new tab, so that the payment form stays. */}
-        <Link
-          to={SALES_TERMS_PATH}
-          target="_blank"
-          rel="noopener"
-          className="text-sky-200 underline underline-offset-2"
-        >
-          terms of sale<span className="sr-only"> (opens in a new tab)</span>
-        </Link>
-        .
-      </p>
-      <div className="overflow-hidden rounded-xl bg-white">
-        <opened.Checkout
-          stripe={opened.stripe}
-          clientSecret={opened.clientSecret}
-          onPaid={markPaid}
-        />
-      </div>
-    </>
+    <div className="overflow-hidden rounded-xl bg-white">
+      <opened.Checkout
+        stripe={opened.stripe}
+        clientSecret={opened.clientSecret}
+        onPaid={markPaid}
+      />
+    </div>
   )
 }
