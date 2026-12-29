@@ -1,6 +1,6 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError } from '../../api/errors'
 import { StationContext, type StationContextValue } from '../../features/station/stationContext'
@@ -38,7 +38,8 @@ function buildingRow(id: string, type: string, slotIndex: number) {
 function renderStation(overrides: Partial<StationContextValue> = {}) {
   const moveBuildingToSlot = vi.fn(async () => {})
   const view = render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/station']}>
+      <Link to="/station?building=storage">Storage link</Link>
       <StationContext.Provider
         value={buildStationContextValue({
           stationStatus: buildStationStatusRow(),
@@ -157,6 +158,7 @@ describe('swap mode of the station page', () => {
     fireEvent.pointerMove(sceneCanvas(), { ...slotPoint(8), pointerId: 1 })
     fireEvent.pointerDown(sceneCanvas(), { ...slotPoint(5), pointerId: 2 })
     fireEvent.pointerUp(sceneCanvas(), { ...slotPoint(5), pointerId: 2 })
+    fireEvent.pointerCancel(sceneCanvas(), { ...slotPoint(5), pointerId: 2 })
     fireEvent.pointerUp(sceneCanvas(), { ...slotPoint(8), pointerId: 1 })
 
     await waitFor(() => expect(moveBuildingToSlot).toHaveBeenCalledWith('b-storage', 8))
@@ -187,6 +189,36 @@ describe('swap mode of the station page', () => {
     expect(screen.getByText('Drag a building to another slot')).toBeInTheDocument()
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(swapButton()).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('moves nothing when Escape or the browser ends the drag', () => {
+    const { moveBuildingToSlot } = renderStation()
+    fireEvent.click(swapButton())
+
+    fireEvent.pointerDown(sceneCanvas(), slotPoint(1))
+    fireEvent.pointerMove(sceneCanvas(), slotPoint(5))
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    fireEvent.pointerMove(sceneCanvas(), slotPoint(8))
+    fireEvent.pointerUp(sceneCanvas(), slotPoint(8))
+
+    fireEvent.pointerDown(sceneCanvas(), slotPoint(1))
+    fireEvent.pointerMove(sceneCanvas(), slotPoint(5))
+    fireEvent.pointerCancel(sceneCanvas(), slotPoint(5))
+
+    expect(moveBuildingToSlot).not.toHaveBeenCalled()
+    expect(screen.getByText('Drag a building to another slot')).toBeInTheDocument()
+  })
+
+  it('makes way for the panel that a link opens, until it is closed', async () => {
+    renderStation()
+    fireEvent.click(swapButton())
+
+    fireEvent.click(screen.getByRole('link', { name: 'Storage link' }))
+    const panel = await screen.findByRole('dialog')
+    expect(screen.queryByText('Drag a building to another slot')).not.toBeInTheDocument()
+
+    fireEvent.click(within(panel).getByRole('button', { name: /close/i }))
+    expect(await screen.findByText('Drag a building to another slot')).toBeInTheDocument()
   })
 
   it('says why a move failed', async () => {

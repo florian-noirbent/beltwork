@@ -1126,7 +1126,8 @@ Core responsibilities:
   border surrounds the scene, every pad is outlined, and no panel opens. A building is dragged to its
   new slot, or picked and placed by two taps or two choices in the "Station slots" list, which is the
   keyboard's way. It stands there at once (`withPendingMove`), and goes back if the API refuses.
-  Dragging from anywhere else still pans. Escape puts a picked building back, then leaves the mode
+  Dragging from anywhere else still pans. Escape puts a picked building back, then leaves the mode.
+  A link to a building (`building`) still opens its panel, and the mode waits until it is closed
 - Build, upgrade, cancel and mining recall action dispatch (the mining docks panel counts the
   docked rigs and lists the active operations)
 - Right-side contextual panel rendering via station renderer registry, inside the shared

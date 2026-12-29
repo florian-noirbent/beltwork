@@ -143,8 +143,14 @@ export function StationHomePage() {
       await moveBuilding(buildingId, slotIndex)
       setPendingMove(null)
     },
+    onEscape: () => {
+      draggedRef.current = null
+      setIsDragging(false)
+    },
   })
-  const { isOn: isSwapOn, heldAt } = swap
+  const { heldAt } = swap
+  // A link to a building opens its panel, and the mode waits until it is closed.
+  const isSwapOn = swap.isOn && linkedType === null
   const heldSlotIndex = swap.heldEntity?.slot.slotIndex ?? null
 
   function handleToggleSwap() {
@@ -483,7 +489,10 @@ export function StationHomePage() {
               setHoveredSlotIndex(null)
               setHoverPosition(null)
             }}
-            onPointerCancel={() => {
+            onPointerCancel={(event) => {
+              if (isOtherPointer(event)) {
+                return
+              }
               setIsDragging(false)
               didDragRef.current = false
               draggedRef.current = null

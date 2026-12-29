@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import type { StationSlotEntity } from './panels/types'
 
 export type ScenePoint = { x: number; y: number }
@@ -15,6 +15,8 @@ type HeldBuilding = {
 type BuildingSwapOptions = {
   entities: readonly StationSlotEntity[]
   moveBuilding: (buildingId: string, slotIndex: number) => Promise<void>
+  /** Escape was pressed, so a drag that goes on must not move the building any more. */
+  onEscape: () => void
 }
 
 /**
@@ -22,7 +24,7 @@ type BuildingSwapOptions = {
  * two taps or two choices in the slot list, for the keyboard. What stands in that slot takes the
  * old one. Escape puts a picked building back, then leaves the mode.
  */
-export function useBuildingSwap({ entities, moveBuilding }: BuildingSwapOptions) {
+export function useBuildingSwap({ entities, moveBuilding, onEscape }: BuildingSwapOptions) {
   const [isOn, setIsOn] = useState(false)
   const [held, setHeld] = useState<HeldBuilding | null>(null)
 
@@ -31,6 +33,7 @@ export function useBuildingSwap({ entities, moveBuilding }: BuildingSwapOptions)
       (entity) => entity.kind === 'building_slot' && entity.building.id === held?.buildingId,
     ) ?? null
 
+  const handleEscape = useEffectEvent(onEscape)
   useEffect(() => {
     if (!isOn) {
       return
@@ -43,6 +46,7 @@ export function useBuildingSwap({ entities, moveBuilding }: BuildingSwapOptions)
         setIsOn(false)
       }
       setHeld(null)
+      handleEscape()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
