@@ -127,8 +127,8 @@ documents that match the code matter as much as features.
 - **Live updates.** While a page of the shell is visible, the browser holds one Server-Sent Events
   stream, `GET /v1/stream` ([ADR-0014](docs/adr/0014-live-updates-over-server-sent-events.md)):
   the API tells it when the player's journal grew, and the journal banners then load, and sends it
-  each message of the world chat, from PostgreSQL `LISTEN/NOTIFY` (`P8-10`). Only the chat polls
-  while the stream is not open. The market and contracts pages load when they open and when the
+  each message of the world chat, from PostgreSQL `LISTEN/NOTIFY` (`P8-10`). The chat polls
+  while the stream is not open, and an open map reads the other players' ships every 20 seconds. The market and contracts pages load when they open and when the
   player starts a new trip.
 - **Production.** The API starts and stops a factory job in the refinery or the assembler
   (`PUT` and `DELETE /v1/station/buildings/:buildingId/production`,
@@ -211,6 +211,9 @@ documents that match the code matter as much as features.
   API, injected in process. `bot_players` is the only place that tells a bot from a player: never read
   it in a route or show it to a player. Players get no notice that bots exist. A bot speaks as the
   character that the model wrote for it, and never claims to be a human or denies being a bot.
+
+The map draws every player's rigs and freighters (`GET /v1/map/ships`), those of the others smaller and
+dimmer, and never tells which belong to a bot.
 
 The map draws the week's cycler on its path from side to side, moved in the browser with
 `cyclerPosition` of the domain and no request, and the freighters of delivery trips on their way to

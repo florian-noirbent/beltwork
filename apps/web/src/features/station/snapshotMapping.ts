@@ -2,6 +2,7 @@ import type {
   BuildableBuilding as BuildableBuildingResponse,
   BuildingNextLevel as BuildingNextLevelResponse,
   MapAsteroid as MapAsteroidResponse,
+  MapShip as MapShipResponse,
   MapSnapshotResponse,
   StationFactoryJob,
   StationSnapshotResponse,
@@ -11,6 +12,7 @@ import type {
   ConstructionLevelRow,
   FactoryJobRow,
   MapAsteroidCourse,
+  MapShip,
   MapSnapshot,
   StationSnapshot,
   StationStatusRow,
@@ -199,6 +201,28 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
               exit: { x: payload.cycler.path.exit.x, y: payload.cycler.path.exit.y },
             },
           },
+  }
+}
+
+export function toMapShip(ship: MapShipResponse): MapShip {
+  return {
+    stationId: ship.station_id,
+    destination: toShipDestination(ship.destination),
+    launchedAtMs: Date.parse(ship.launched_at),
+    homeAtMs: Date.parse(ship.home_at),
+    outboundMs: ship.outbound_ms,
+    returnMs: ship.return_ms,
+  }
+}
+
+function toShipDestination(destination: MapShipResponse['destination']): MapShip['destination'] {
+  switch (destination.kind) {
+    case 'asteroid':
+      return { kind: 'asteroid', asteroidId: destination.asteroid_id }
+    case 'hub':
+      return { kind: 'hub', hubId: destination.hub_id }
+    case 'meeting_point':
+      return { kind: 'meeting_point', point: { x: destination.x, y: destination.y } }
   }
 }
 

@@ -37,6 +37,8 @@ import {
   canvasViewportClassName,
 } from '../components/styles'
 import { MapAmbientCanvas } from './map/MapAmbientCanvas'
+import { MapShipsCanvas } from './map/MapShipsCanvas'
+import { useMapShips } from './map/useMapShips'
 import {
   DRIFT_TICK_MS,
   driftAsteroids,
@@ -80,6 +82,8 @@ export function MapPage() {
   // For the hub panel, and the player's trips for the freighters.
   const market = useMarketFeed()
   const trips = market.snapshot?.trips ?? NO_TRIPS
+
+  const ships = useMapShips({ mapSnapshot, isMapLoading, refreshMapSnapshot })
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
@@ -514,6 +518,17 @@ export function MapPage() {
               scanArea: mapSnapshot.scanArea,
               focus: ambientFocus,
             }}
+          />
+        ) : null}
+
+        {/* After the ambient canvas, so it paints over the sky and under the entities. */}
+        {canvasSize ? (
+          <MapShipsCanvas
+            width={canvasSize.width}
+            height={canvasSize.height}
+            camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
+            ships={ships}
+            mapSnapshot={mapSnapshot}
           />
         ) : null}
 

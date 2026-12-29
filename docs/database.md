@@ -1068,7 +1068,8 @@ Key constraints:
 - Primary key: `id`
 - Foreign keys: `station_id -> stations.id` (cascade), `asteroid_id -> asteroid.id` (no action)
 - Indexes: `(station_id, completed_at)`,
-  `(asteroid_id)` where `completed_at is null` (`mining_operations_active_asteroid_idx`), and
+  `(asteroid_id)` where `completed_at is null` (`mining_operations_active_asteroid_idx`), by which
+  `GET /v1/map/ships` also finds the rigs that are away, and
   `(asteroid_id)` over every row (`mining_operations_asteroid_idx`), for the deletion of an asteroid
   and the check of the foreign key
 - Several rigs may work one asteroid at once; an asteroid accepts launches until its
@@ -1610,7 +1611,7 @@ Key constraints:
 - Foreign keys: `station_id -> stations.id` (`ON DELETE CASCADE`), `hub_id -> hubs.id` and
   `contract_week_id -> contract_weeks.id` (no `ON DELETE` action)
 - Index `trade_trips_station_active_idx` on `(station_id)` where `phase <> 'completed'`, by which
-  the repository loads the active trips of a station
+  the repository loads the active trips of a station and `GET /v1/map/ships` those of every station
 - Index `trade_trips_station_launched_idx` on `(station_id, launched_at, id)`, by which
   `GET /v1/trade/trips` reads the latest completed trips of a station
 - Unique index `trade_trips_id_contract_week_unique_idx` on `(id, contract_week_id)`, the target of

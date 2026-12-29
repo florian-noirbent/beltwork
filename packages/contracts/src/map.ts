@@ -156,6 +156,34 @@ export const mapSnapshotResponseSchema = z.strictObject({
 
 export type MapSnapshotResponse = z.infer<typeof mapSnapshotResponseSchema>
 
+/** The meeting point is where a delivery trip meets the cycler. */
+const mapShipDestinationSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('asteroid'), asteroid_id: entityIdSchema }),
+  z.strictObject({ kind: z.literal('hub'), hub_id: z.string() }),
+  z.strictObject({ kind: z.literal('meeting_point'), x: z.number(), y: z.number() }),
+])
+
+/**
+ * A mining rig (its destination is an asteroid) or a freighter of another player, on its way
+ * between its station and its destination. It has left its station for as long as `launched_at` is
+ * past, needs `outbound_ms` for the whole way out and `return_ms` for the whole way home, and is
+ * home at `home_at` if nothing recalls it. A rig between the two flights is at its asteroid.
+ */
+export const mapShipSchema = z.strictObject({
+  station_id: entityIdSchema,
+  destination: mapShipDestinationSchema,
+  launched_at: isoDateTimeSchema,
+  home_at: isoDateTimeSchema,
+  outbound_ms: countSchema,
+  return_ms: countSchema,
+})
+
+export type MapShip = z.infer<typeof mapShipSchema>
+
+export const mapShipsResponseSchema = z.strictObject({ ships: z.array(mapShipSchema) })
+
+export type MapShipsResponse = z.infer<typeof mapShipsResponseSchema>
+
 /** `GET /v1/stations/:id/profile` path parameters. */
 const stationProfileParamsSchema = z.object({
   id: requestUuidSchema,
@@ -201,6 +229,16 @@ export const mapRoutes = {
     responses: {
       200: mapSnapshotResponseSchema,
       400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+    },
+  },
+  getMapShips: {
+    method: 'GET',
+    path: '/v1/map/ships',
+    summary:
+      "List the other players' mining rigs and freighters that are away from their stations.",
+    responses: {
+      200: mapShipsResponseSchema,
       401: unauthorizedErrorSchema,
     },
   },

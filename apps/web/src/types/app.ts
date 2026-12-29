@@ -293,6 +293,22 @@ export type MapSnapshot = {
   cycler: MapCycler | null
 }
 
+/**
+ * A mining rig or a freighter of another player. Each `Ms` duration is that of the whole way, and it
+ * is home at `homeAtMs` unless it is recalled.
+ */
+export type MapShip = {
+  stationId: string
+  destination:
+    | { kind: 'asteroid'; asteroidId: string }
+    | { kind: 'hub'; hubId: string }
+    | { kind: 'meeting_point'; point: MapCoordinates }
+  launchedAtMs: number
+  homeAtMs: number
+  outboundMs: number
+  returnMs: number
+}
+
 export type StationSnapshot = {
   id: string
   x: number
