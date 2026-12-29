@@ -20,7 +20,6 @@ const page = (
   <>
     <SaveAccountPopup />
     <Routes>
-      <Route path="/account" element={<p>The account page</p>} />
       <Route path="/store" element={<StorePage />} />
       <Route path="*" element={null} />
     </Routes>
@@ -46,13 +45,27 @@ describe('SaveAccountPopup', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('opens the account page', async () => {
+  it('saves the account in place, says so, and does not ask again', async () => {
     stubShopApi()
-    renderInShop(page, { profile: GUEST, buildings: [refineryWith('refine_metal_plates')] })
+    const { session } = renderInShop(page, {
+      profile: GUEST,
+      buildings: [refineryWith('refine_metal_plates')],
+    })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Save my account' }))
+    fireEvent.change(await screen.findByLabelText('Email'), {
+      target: { value: 'ada@example.com' },
+    })
+    for (const label of ['Password', 'Confirm password']) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: 'long enough' } })
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Save my account' }))
 
-    expect(screen.getByText('The account page')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Your account is saved' })).toBeInTheDocument()
+    expect(session.updateAccount).toHaveBeenCalledExactlyOnceWith({
+      email: 'ada@example.com',
+      password: 'long enough',
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 

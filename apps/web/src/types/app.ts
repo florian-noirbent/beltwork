@@ -364,18 +364,9 @@ export type Profile = {
   authType: AuthType
   displayName: string
   email: string
+  hasPassword: boolean
   googleLinked: boolean
   googleLinkedEmail: string
-  hasPassword: boolean
   /** Commander portrait, from 1 to `COMMANDER_PORTRAIT_COUNT`. */
-  portrait: number
-}
-
-export type SettingsForm = {
-  displayName: string
-  email: string
-  password: string
-  currentPassword: string
-  /** The commander portrait picked on the account page. */
   portrait: number
 }

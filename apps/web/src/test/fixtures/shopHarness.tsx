@@ -112,6 +112,7 @@ export function renderInShop(ui: ReactNode, options: ShopHarnessOptions = {}) {
   const view = render(tree(session, []))
   return {
     ...view,
+    session,
     station,
     wallet,
     /** The journal gets a new entry of the type. */

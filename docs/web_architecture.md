@@ -863,14 +863,14 @@ This hook is the auth state machine for UI.
 Owns:
 
 - `hasSession`, `isBootstrapping`
-- `profile`, `settingsForm`
-- Actions: `startNowAsGuest`, `signIn`, `signInWithGoogleToken`, `saveSettings`, `disconnect`, `linkCurrentAccountWithGoogle`, `resetPassword`, `deleteAccount`
+- `profile`
+- Actions: `startNowAsGuest`, `signIn`, `signInWithGoogleToken`, `updateAccount`, `disconnect`, `linkCurrentAccountWithGoogle`, `resetPassword`, `deleteAccount`
 
 Lifecycle:
 
 - On mount: `bootstrapSession()`
 - If unauthenticated: sets guest defaults
-- If authenticated: loads profile and pre-fills settings form
+- If authenticated: loads profile
 
 ## 8.2 `useStationState`
 
@@ -997,12 +997,14 @@ tests compare them with `gameconfig/`. The canvases stop while they are off scre
 
 Account settings UI:
 
-- Reads and writes settings form via auth context setters
-- Submits settings via `saveSettings`
-- Handles Google linking via `linkCurrentAccountWithGoogle`
+- Holds what the player changed until it is saved with `updateAccount`, and says that it was saved or
+  why not (`components/account/FormMessage.tsx`). A new email asks for the current password
+- A guest gets `SaveAccountForm`: an email with a password typed twice, or Google (`LinkGoogle`). The
+  "Save your account" popup of the shell holds the same form
+- `ChangePassword` opens a popup with the current password, the new one and its confirmation. It sets a
+  first password for a player who only uses Google
 - Deletes the account (`components/account/DeleteAccount.tsx`): what is lost, then a popup that asks
-  for the password of a player who has one. A Google player can have one too, which only the API
-  knows: the popup asks for it after a `401 invalid_credentials`. Then `/` opens, signed out
+  for the password of a player who has one. Then `/` opens, signed out
 
 ## 9.3 `MapPage`
 
@@ -1274,9 +1276,9 @@ one popup shows at a time, the "While you were away" dialog included.
 
 `components/shop/` holds the popups of the store, mounted beside every page:
 
-- `SaveAccountPopup` asks a guest to save their account when their first metal plates job runs, and
-  each time they try to buy. The browser remembers per player that it was closed
-  (`features/auth/saveAccountReminder.ts`). The first case does not depend on the store.
+- `SaveAccountPopup` asks a guest to save their account, with the form in the popup, when their first
+  metal plates job runs, and each time they try to buy. The browser remembers per player that it was
+  closed (`features/auth/saveAccountReminder.ts`). The first case does not depend on the store.
 - `DealPopup` shows each new deal once, when the page is visible, and marks it shown.
 - `PaymentPopup` holds Stripe's embedded payment form (`StripeCheckout`), so the player never leaves
   the game, then the thank-you message until the purchase has arrived. Before the form,

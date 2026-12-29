@@ -1,0 +1,59 @@
+import { type SubmitEvent, useId, useState } from 'react'
+import { useAuthSession } from '../../features/auth/useAuthSession'
+import { stationButtonClassName, stationFieldClassName, stationLabelClassName } from '../styles'
+import { FormMessage } from './FormMessage'
+import { LinkGoogle } from './LinkGoogle'
+import { NewPasswordFields } from './NewPasswordFields'
+import { PASSWORDS_DIFFER } from './passwordMessages'
+import { useAccountRequest } from './useAccountRequest'
+import { useNewPassword } from './useNewPassword'
+
+/** Turns a guest into an account: an email with a password typed twice, or a Google account. */
+export function SaveAccountForm({ onSaved }: { onSaved: () => void }) {
+  const { updateAccount } = useAuthSession()
+  const { run, isSaving, error, setError } = useAccountRequest()
+  const [email, setEmail] = useState('')
+  const newPassword = useNewPassword()
+  const emailId = useId()
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!newPassword.isConfirmed) {
+      setError(PASSWORDS_DIFFER)
+      return
+    }
+    if (await run(() => updateAccount({ email, password: newPassword.password }))) {
+      onSaved()
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      <form onSubmit={(event) => void handleSubmit(event)} className="grid gap-3">
+        <div className="grid gap-1.5">
+          <label htmlFor={emailId} className={stationLabelClassName}>
+            Email
+          </label>
+          <input
+            id={emailId}
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className={stationFieldClassName}
+          />
+        </div>
+        <NewPasswordFields label="Password" value={newPassword} />
+        <FormMessage message={error === null ? null : { kind: 'failed', text: error }} />
+        <button type="submit" disabled={isSaving} className={stationButtonClassName}>
+          {isSaving ? 'Saving...' : 'Save my account'}
+        </button>
+      </form>
+      <LinkGoogle
+        heading={<p className={`m-0 ${stationLabelClassName}`}>Or use your Google account</p>}
+        onLinked={onSaved}
+      />
+    </div>
+  )
+}

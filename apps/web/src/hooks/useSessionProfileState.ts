@@ -1,4 +1,4 @@
-import type { AuthProfile } from '@beltwork/contracts'
+import type { AccountSettingsRequest, AuthProfile } from '@beltwork/contracts'
 import { type SubmitEvent, useCallback, useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -12,7 +12,7 @@ import {
   signInWithGoogle,
   startNowAsGuest as startNowAsGuestApi,
 } from '../features/auth/api'
-import type { Profile, SettingsForm } from '../types/app'
+import type { Profile } from '../types/app'
 
 function getDefaultGuestProfile(): Profile {
   return {
@@ -20,9 +20,9 @@ function getDefaultGuestProfile(): Profile {
     authType: 'guest',
     displayName: 'Calm Prospector 0421',
     email: '',
+    hasPassword: false,
     googleLinked: false,
     googleLinkedEmail: '',
-    hasPassword: false,
     portrait: 1,
   }
 }
@@ -33,49 +33,26 @@ function toProfile(authProfile: AuthProfile): Profile {
     authType: authProfile.auth_type,
     displayName: authProfile.display_name,
     email: authProfile.email,
+    hasPassword: authProfile.has_password,
     googleLinked: authProfile.google_linked,
     googleLinkedEmail: authProfile.google_linked_email,
-    hasPassword: authProfile.has_password,
     portrait: authProfile.portrait,
   }
-}
-
-/** The settings form of a profile: its name, email and portrait, with empty passwords. */
-function settingsFormOf(profile: Profile): SettingsForm {
-  return {
-    displayName: profile.displayName,
-    email: profile.email,
-    password: '',
-    currentPassword: '',
-    portrait: profile.portrait,
-  }
-}
-
-const emptySettingsForm: SettingsForm = {
-  displayName: '',
-  email: '',
-  password: '',
-  currentPassword: '',
-  portrait: 1,
 }
 
 export function useSessionProfileState() {
   const [hasSession, setHasSession] = useState(false)
   const [isBootstrapping, setIsBootstrapping] = useState(true)
   const [profile, setProfile] = useState<Profile>(getDefaultGuestProfile)
-  const [settingsForm, setSettingsForm] = useState<SettingsForm>(emptySettingsForm)
 
   const showSignedOut = useCallback(() => {
     setHasSession(false)
     setProfile(getDefaultGuestProfile())
-    setSettingsForm(emptySettingsForm)
   }, [])
 
   const showSignedIn = useCallback((authProfile: AuthProfile) => {
-    const nextProfile = toProfile(authProfile)
     setHasSession(true)
-    setProfile(nextProfile)
-    setSettingsForm(settingsFormOf(nextProfile))
+    setProfile(toProfile(authProfile))
   }, [])
 
   useEffect(() => {
@@ -142,32 +119,9 @@ export function useSessionProfileState() {
     return true
   }
 
-  async function saveSettings(event: SubmitEvent<HTMLFormElement>): Promise<boolean> {
-    event.preventDefault()
-
-    const normalizedDisplayName = settingsForm.displayName.trim()
-    const normalizedEmail = settingsForm.email.trim()
-    const normalizedPassword = settingsForm.password
-
-    const response = await saveAccountSettings({
-      display_name: normalizedDisplayName.length > 0 ? normalizedDisplayName : profile.displayName,
-      portrait: settingsForm.portrait,
-      ...(normalizedEmail.length > 0 && normalizedPassword.length > 0
-        ? {
-            email: normalizedEmail,
-            password: normalizedPassword,
-            ...(settingsForm.currentPassword.length > 0
-              ? { current_password: settingsForm.currentPassword }
-              : {}),
-          }
-        : {}),
-    })
-
-    const nextProfile = toProfile(response.profile)
-    setProfile(nextProfile)
-    setSettingsForm(settingsFormOf(nextProfile))
-
-    return true
+  async function updateAccount(settings: AccountSettingsRequest): Promise<void> {
+    const response = await saveAccountSettings(settings)
+    setProfile(toProfile(response.profile))
   }
 
   async function disconnect(): Promise<boolean> {
@@ -200,9 +154,7 @@ export function useSessionProfileState() {
 
   async function linkCurrentAccountWithGoogle(idToken: string): Promise<boolean> {
     const response = await linkGoogleAccount(idToken)
-    const nextProfile = toProfile(response.profile)
-    setProfile(nextProfile)
-    setSettingsForm(settingsFormOf(nextProfile))
+    setProfile(toProfile(response.profile))
     return true
   }
 
@@ -210,12 +162,10 @@ export function useSessionProfileState() {
     hasSession,
     isBootstrapping,
     profile,
-    settingsForm,
-    setSettingsForm,
     startNowAsGuest,
     signIn,
     signInWithGoogleToken,
-    saveSettings,
+    updateAccount,
     disconnect,
     linkCurrentAccountWithGoogle,
     resetPassword,
