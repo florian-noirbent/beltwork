@@ -112,8 +112,8 @@ fails, or does not answer within the same time, loses the connection like an err
 ### 5. The stream follows the controls of `P8-06`
 
 - **Session.** The route authenticates the session cookie before it opens a stream, like every
-  route (`requireSession`, `401 unauthorized`), which also records the request as a connection of
-  the player. One timer per process, which runs only while a stream is open, beats every
+  route (`requireSessionOfPoll`, `401 unauthorized`), without recording a connection of the player (see
+  Presence). One timer per process, which runs only while a stream is open, beats every
   `STREAM_HEARTBEAT_MS` (default 25 seconds). It sends every stream a comment line, which keeps
   proxies from closing an idle connection, and checks the sessions of all streams with one query
   (`findActiveSessionIds`). A stream whose session is gone (logout, expiry) or was replaced by
@@ -124,8 +124,8 @@ fails, or does not answer within the same time, loses the connection like an err
   section 4), and a heartbeat is the server's own timer. So the rule of `P8-02` holds unchanged
   with the stream: a tab that sends no request for longer than the minimum absence records one at
   its next request, and a tab left open counts as active for the contract budgets (D32) only on
-  the days it sends a request. The opening of a stream is a request and is recorded like any
-  other.
+  the days it sends a request. The opening of a stream records none either, since the browser opens a
+  broken stream again by itself (changed on 2026-12-29).
 - **Origin.** A route whose contract is `stream` gets the origin check of state-changing requests
   (`isAllowedRequestOrigin`): opening it authenticates the session and holds a connection and one
   of the player's stream slots, which a page of a sibling subdomain could otherwise do with the
@@ -195,7 +195,10 @@ is open only while the page is visible, like the polls.
   day and raise the contract budgets (D32), and no "While you were away" summary would follow a
   tab left open on any page, which changes two game rules through a transport. For the same reason
   the poll of the ships on the map records no connection (`requireSessionOfPoll`), and the map loads
-  again for a new station or asteroid only while the player uses the page.
+  again for a new station or asteroid only while the player uses the page. Since 2026-12-29 no
+  request of a tab that is hidden, or without input for five minutes, records a connection: the web
+  app marks it with the header `x-player-idle`. Until then a tab left open connected its player at
+  every change of the station, and its return showed no summary.
 - The limits and the rate limit are kept in the memory of each API process, like the rate limits
   of `P8-06`. Several API processes each allow `STREAM_MAX_PER_PLAYER` streams to one player.
 - The duration histogram of the HTTP metrics records each stream for as long as it stayed open,

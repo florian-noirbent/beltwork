@@ -5382,7 +5382,8 @@ this a finished portfolio piece.
   with the summary's `since` clears `away_since` only when it still holds that value, so a late
   request cannot clear a newer absence; it needs no idempotency key. The web shell's
   `AwaySummaryDialog` (inside `CatalogProvider`) reads the summary when it mounts, marks it seen at
-  once, which makes it shown once per return even across a reload, and shows a dialog with one
+  once (since 2026-12-29 when the player closes it, and an absence without any event shows too;
+  `docs/web_architecture.md`, section 6.6), which makes it shown once per return even across a reload, and shows a dialog with one
   section per kind, in the catalog's names, unless the absence left no journal entry and no closed
   contract. Continuous factory production writes no journal entry (ADR-0006), so "items produced"
   counts the batches that finished and their cycles, not units. A tab that keeps

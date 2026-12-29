@@ -2392,8 +2392,14 @@ once per throttle on one day, and every player has one row per UTC day on which 
 guest is recorded like everyone else. The same statement records a return after an absence: when
 the stored value lies more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` before the request, it sets
 `players.away_since` to the stored value, unless a summary already waits (section 4.1). A request
+of a page that nobody uses (the header `x-player-idle`, below), one of a route that an open page calls
+on a timer (`requireSessionOfPoll`: the ships on the map and the opening of a live update stream), a request
 without a valid session, the worker's settle of a station, and the heartbeat of a live update
 stream (section 4.21), which only reads the session, write nothing.
+
+The web app sends `x-player-idle: 1` (`PLAYER_IDLE_HEADER` of the contracts) with every request while
+its tab is hidden or has had no input for five minutes (`apps/web/src/api/playerPresence.ts`). A tab
+left open loads the station at each of its changes, and those requests are not the player's.
 
 **Inactive stations.** A station is hidden once its player has not connected for
 `inactive_stations.hide_after_days` (30 days). Nothing is stored for it: `isActiveStation`

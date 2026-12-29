@@ -1,11 +1,13 @@
 import { apiRoutes, type AwaySummary } from '@beltwork/contracts'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import { StationContext } from '../../features/station/stationContext'
 import { expectNoAxeViolations } from '../../test/axe'
 import { requestErrorResponse, routeResponse } from '../../test/fixtures/apiResponses'
 import { buildEmptyAwaySummary } from '../../test/fixtures/awaySummary'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
+import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { PopupQueueProvider } from '../popup/PopupQueueProvider'
 import { AwaySummaryDialog } from './AwaySummaryDialog'
 
@@ -32,16 +34,18 @@ function renderDialog() {
   return render(
     <MemoryRouter>
       <CatalogTestProvider>
-        <PopupQueueProvider>
-          <AwaySummaryDialog />
-        </PopupQueueProvider>
+        <StationContext.Provider value={buildStationContextValue()}>
+          <PopupQueueProvider>
+            <AwaySummaryDialog />
+          </PopupQueueProvider>
+        </StationContext.Provider>
       </CatalogTestProvider>
     </MemoryRouter>,
   )
 }
 
 describe('AwaySummaryDialog', () => {
-  it('shows the waiting summary once, marks it seen at once, and closes', async () => {
+  it('shows the waiting summary, and marks it seen when the player closes it', async () => {
     const seen = stubAwaySummary(
       buildEmptyAwaySummary({
         entry_count: 4,
@@ -58,11 +62,17 @@ describe('AwaySummaryDialog', () => {
     expect(screen.getByRole('region', { name: 'Hub trips' })).toHaveTextContent(
       '1 freighter reached a hub: 420 cr of sales.',
     )
-    await waitFor(() => expect(seen).toEqual([{ since: '2026-12-20T22:00:00.000Z' }]))
+    expect(seen).toEqual([])
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(seen).toHaveLength(1)
+    await waitFor(() => expect(seen).toEqual([{ since: '2026-12-20T22:00:00.000Z' }]))
+
+    // A read that started before the close still answers with the summary.
+    document.dispatchEvent(new Event('visibilitychange'))
+    await waitFor(() => expect(vi.mocked(window.fetch)).toHaveBeenCalledTimes(3))
+    await act(async () => undefined)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('reads the summary again when the player returns to a tab left open', async () => {
@@ -82,6 +92,24 @@ describe('AwaySummaryDialog', () => {
     )
     visibility.mockReturnValue('visible')
     document.dispatchEvent(new Event('visibilitychange'))
+    expect(await screen.findByRole('dialog', { name: 'While you were away' })).toBeInTheDocument()
+  })
+
+  it('reads the summary again when the player uses a page that stayed on screen', async () => {
+    const now = vi.spyOn(Date, 'now')
+    const openedAtMs = Date.parse('2026-12-20T22:00:00.000Z')
+    now.mockReturnValue(openedAtMs)
+    stubAwaySummary(null)
+    fireEvent.pointerMove(window)
+    renderDialog()
+    await waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1))
+
+    fireEvent.pointerMove(window)
+    expect(window.fetch).toHaveBeenCalledTimes(1)
+
+    now.mockReturnValue(openedAtMs + 10 * 3_600_000)
+    stubAwaySummary(buildEmptyAwaySummary({ entry_count: 1 }))
+    fireEvent.pointerMove(window)
     expect(await screen.findByRole('dialog', { name: 'While you were away' })).toBeInTheDocument()
   })
 
@@ -125,12 +153,20 @@ describe('AwaySummaryDialog', () => {
     expect(seen).toEqual([])
   })
 
-  it('marks an empty summary seen without showing it', async () => {
+  it('says that nothing finished, and what stands idle, after an absence without any event', async () => {
     const seen = stubAwaySummary(buildEmptyAwaySummary())
     renderDialog()
 
-    await waitFor(() => expect(seen).toEqual([{ since: '2026-12-20T22:00:00.000Z' }]))
+    const dialog = await screen.findByRole('dialog', { name: 'While you were away' })
+    expect(dialog).toHaveTextContent(
+      'You were away for 10h 00m. No trip, construction or batch finished.',
+    )
+    const idle = screen.getByRole('region', { name: 'Waiting for your orders' })
+    expect(idle).toHaveTextContent('1 mining rig at home')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Open the map' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(seen).toEqual([{ since: '2026-12-20T22:00:00.000Z' }]))
   })
 
   it('shows nothing when the summary cannot be read', async () => {

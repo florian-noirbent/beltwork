@@ -1,4 +1,4 @@
-import type { AuthenticatedSessionResponse } from '@beltwork/contracts'
+import { PLAYER_IDLE_HEADER, type AuthenticatedSessionResponse } from '@beltwork/contracts'
 import { asc, eq } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { db, pool } from '../db/client.js'
@@ -60,6 +60,33 @@ describe.runIf(runDbTests)('the connection of an authenticated request (D32)', (
 
     expect(response.statusCode).toBe(200)
     expect(await connectionState(playerId)).toEqual({ lastSeenAt: START, days: ['2026-12-09'] })
+  })
+
+  it('is not recorded by the requests of a page that nobody uses, so the return shows a summary', async () => {
+    await clearTestDatabase()
+    const { app, clock, cookie, playerId } = await startPlayer()
+    await app.inject({ method: 'GET', url: '/v1/station', headers: { cookie } })
+
+    // A tab left open loads the station whenever a rig or a factory has something new.
+    for (let quarter = 1; quarter <= 20; quarter += 1) {
+      clock.advance(15 * 60_000)
+      const response = await app.inject({
+        method: 'GET',
+        url: '/v1/station',
+        headers: { cookie, [PLAYER_IDLE_HEADER]: '1' },
+      })
+      expect(response.statusCode).toBe(200)
+    }
+    expect(await connectionState(playerId)).toEqual({ lastSeenAt: START, days: ['2026-12-09'] })
+
+    const summary = await app.inject({
+      method: 'GET',
+      url: '/v1/journal/away-summary',
+      headers: { cookie },
+    })
+    expect(summary.json()).toMatchObject({
+      summary: { since: START.toISOString(), until: clock.now().toISOString() },
+    })
   })
 
   it('is recorded by a command: last_seen_at and the row of the day', async () => {

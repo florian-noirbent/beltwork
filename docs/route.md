@@ -26,6 +26,8 @@ API's security headers ([`docs/security.md`](security.md)).
    (300 by default) on one day (`docs/database.md`, `players` and `player_connection_days`). A
    request more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` after the last connection also starts the
    "While you were away" summary (section 1.6).
+   A request with the header `x-player-idle` (a page that nobody uses), `GET /v1/map/ships` and
+   `GET /v1/stream` record no connection.
 3. The inputs the contract declares are validated in the order path parameters, query, body,
    then, on an idempotent command (section 1.10), the `Idempotency-Key` header. When any is invalid
    the route answers `400 invalid_payload`, and `details` lists the issues of every invalid input,
@@ -1120,11 +1122,10 @@ Roadmap item `P8-02`. A summary waits for the player after an absence: the authe
 (section 1, step 2) treats a request that comes more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` (1800
 by default) after the player's stored last connection as a return, and records that last connection
 as `players.away_since`. While a summary waits, a further return keeps the earlier start, so one
-summary covers both absences. A first connection is no return. A tab that keeps
-sending requests keeps the last connection fresh, so it records no absence. A tab left open that
-sends nothing for longer than that (a hidden tab, a market or contracts page the player only
-watches, or a station with no change due) records one at its next request; the web shell reads the
-summary only when it mounts, so it shows that summary at the next load of the page.
+summary covers both absences. A first connection is no return. The
+requests that a tab left open sends on its own are no connections (section 1, step 2), so they do
+not end the absence. The web shell reads the summary when it mounts and when the player comes back
+to the page.
 
 `GET /v1/journal/away-summary` answers `{ "summary": null }` when no summary waits. Otherwise it
 settles the player's station up to the clock's time, as `GET /v1/station` does, so the entries of

@@ -1,14 +1,23 @@
 import type { AwayContractResult, AwaySummary, ResourceAmount } from '@beltwork/contracts'
 import type { Catalog } from '../../features/catalog/catalog'
+import { stationBuildingPath } from '../../features/station/stationLinks'
+import type { StationContextValue } from '../../features/station/stationContext'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { formatUnits } from '../../pages/market/marketFormat'
+import { waitingRigCount } from '../../pages/station/stationShips'
 
 type AwaySummarySection = {
   readonly title: string
   readonly lines: readonly string[]
 }
 
-/** The shell shows no dialog for an empty summary, and still marks it seen. */
+type IdleItem = {
+  readonly text: string
+  /** Where the player gives the order. */
+  readonly link: { readonly to: string; readonly label: string }
+}
+
+/** Then the dialog says so, and lists what stands idle (`idleItems`). */
 export function isAwaySummaryEmpty(summary: AwaySummary): boolean {
   return summary.entry_count === 0 && summary.contracts.length === 0
 }
@@ -80,6 +89,40 @@ export function awaySummarySections(summary: AwaySummary, catalog: Catalog): Awa
     },
   ]
   return sections.filter((section) => section.lines.length > 0)
+}
+
+/** What the player could start now: the rigs at home and the factories without a job. */
+export function idleItems(
+  {
+    buildings,
+    activeMiningOperations,
+    miningRigCapacity,
+  }: Pick<StationContextValue, 'buildings' | 'activeMiningOperations' | 'miningRigCapacity'>,
+  catalog: Catalog,
+): IdleItem[] {
+  const rigs = waitingRigCount({ miningOperations: activeMiningOperations, miningRigCapacity })
+  const factoryTypes = new Set(catalog.blueprints.all.map((blueprint) => blueprint.buildingId))
+  const idleFactories = buildings.filter(
+    ({ type, level, status, factoryJob }) =>
+      factoryTypes.has(type) &&
+      level >= 1 &&
+      status === 'idle' &&
+      (factoryJob === null || factoryJob.status === 'completed'),
+  )
+  return [
+    ...(rigs > 0
+      ? [
+          {
+            text: `${plural(rigs, 'mining rig', 'mining rigs')} at home`,
+            link: { to: '/map', label: 'Open the map' },
+          },
+        ]
+      : []),
+    ...idleFactories.map(({ type }) => ({
+      text: `${catalog.buildings.name(type)} without a job`,
+      link: { to: stationBuildingPath(type), label: `Open the ${catalog.buildings.name(type)}` },
+    })),
+  ]
 }
 
 function contractLine(contract: AwayContractResult, catalog: Catalog): string {
