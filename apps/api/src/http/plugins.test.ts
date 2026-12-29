@@ -1,7 +1,7 @@
 import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { parseEnv } from '../env-schema.js'
-import { apiRoutes } from '@beltwork/contracts'
+import { APP_ORIGINS, apiRoutes } from '@beltwork/contracts'
 import { corsOrigin, httpServerOptions, registerHttpPlugins } from './plugins.js'
 
 const webAppUrl = 'https://beltwork.example'
@@ -27,12 +27,9 @@ async function preflightAllowOrigin(env: ReturnType<typeof parseEnv>, origin: st
 }
 
 describe('corsOrigin', () => {
-  it('allows only WEB_APP_URL in production', () => {
-    expect(corsOrigin(productionEnv)).toBe(webAppUrl)
-  })
-
-  it('refuses every origin in production when WEB_APP_URL is missing', () => {
-    expect(corsOrigin({ NODE_ENV: 'production', WEB_APP_URL: undefined })).toBe(false)
+  it('allows only WEB_APP_URL and the phone apps in production', () => {
+    expect(corsOrigin(productionEnv)).toEqual([webAppUrl, ...APP_ORIGINS])
+    expect(corsOrigin({ NODE_ENV: 'production', WEB_APP_URL: undefined })).toEqual(APP_ORIGINS)
   })
 
   it('reflects any origin outside production', () => {
@@ -42,11 +39,11 @@ describe('corsOrigin', () => {
 })
 
 describe('registerHttpPlugins', () => {
-  it('allows only the web app origin in production, whatever the request origin', async () => {
-    // A fixed allowed origin is sent as is: a browser on another origin sees a mismatch and
-    // refuses the response.
-    expect(await preflightAllowOrigin(productionEnv, webAppUrl)).toBe(webAppUrl)
-    expect(await preflightAllowOrigin(productionEnv, 'https://elsewhere.example')).toBe(webAppUrl)
+  it('allows only the web app and the phone apps in production', async () => {
+    for (const origin of [webAppUrl, ...APP_ORIGINS]) {
+      expect(await preflightAllowOrigin(productionEnv, origin)).toBe(origin)
+    }
+    expect(await preflightAllowOrigin(productionEnv, 'https://elsewhere.example')).toBeUndefined()
   })
 
   it('answers a development preflight for any origin', async () => {

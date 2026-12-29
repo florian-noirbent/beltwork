@@ -5,6 +5,7 @@ import { players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
 import { requireSession } from '../http/session.js'
+import { sendSessionEnd, sendSessionToken } from '../http/session-token.js'
 import { deleteAccount } from '../services/account-deletion.service.js'
 import {
   assertCurrentPassword,
@@ -32,7 +33,6 @@ import {
 } from '../services/session.service.js'
 import { createStationForPlayer } from '../services/station.service.js'
 import type { AppServices, GoogleIdentityClaims, ResolvedAuthSession } from '../types/api.js'
-import { serializeExpiredSessionCookie, serializeSessionCookie } from '../utils/cookies.js'
 import { googleTokenErrorCode } from '../utils/google.js'
 import { hashPassword, verifySignInPassword } from '../utils/passwords.js'
 import { throwOnUniqueViolation } from '../utils/postgres-errors.js'
@@ -64,7 +64,7 @@ async function verifyGoogleToken(
 
 export function registerAuthRoutes(app: FastifyInstance, services: AppServices): void {
   /**
-   * Also revokes the session the cookie held before, so a token planted or seen earlier cannot ride
+   * Also revokes the session the client held before, so a token planted or seen earlier cannot ride
    * on the new sign-in. A guest left this way can never sign in again, and the guest cleanup
    * deletes them.
    */
@@ -74,16 +74,17 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       await revokeSessionByToken(services, previousToken)
     }
     const sessionToken = await createSessionForPlayer(services, playerId)
-    reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
+    sendSessionToken(request, reply, services.env, sessionToken)
   }
 
   async function rotateSession(
+    request: FastifyRequest,
     reply: FastifyReply,
     auth: ResolvedAuthSession,
     revoke: SessionReplacement,
   ) {
     const sessionToken = await replaceSession(services, auth, revoke)
-    reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
+    sendSessionToken(request, reply, services.env, sessionToken)
   }
 
   /** Its session is optional, so it does not use `requireSession`. */
@@ -94,7 +95,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     const auth = await resolveAuth(services, request)
     const sessionToken = sessionTokenOfRequest(services, request)
     if (auth && sessionToken && (await extendSession(services, auth.sessionId))) {
-      reply.header('Set-Cookie', serializeSessionCookie(sessionToken, services.env))
+      sendSessionToken(request, reply, services.env, sessionToken)
     }
     const profile = auth ? await loadAuthProfile(services, auth.playerId) : null
     return profile ? { authenticated: true, profile } : { authenticated: false }
@@ -145,7 +146,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
   const handleGoogleLink: ContractRouteHandler<
     typeof routes.googleLink,
     ResolvedAuthSession
-  > = async (_request, reply, { auth, body }) => {
+  > = async (request, reply, { auth, body }) => {
     const claims = await verifyGoogleToken(services, body.id_token)
     const link = await linkGoogleIdentityToPlayer(services, auth.playerId, claims)
 
@@ -177,7 +178,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     }
 
     if (link === 'linked') {
-      await rotateSession(reply, auth, 'current')
+      await rotateSession(request, reply, auth, 'current')
     }
 
     return loadAuthenticatedSession(services, auth.playerId)
@@ -186,7 +187,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
   const handleSaveSettings: ContractRouteHandler<
     typeof routes.accountSettings,
     ResolvedAuthSession
-  > = async (_request, reply, { auth, body }) => {
+  > = async (request, reply, { auth, body }) => {
     const { display_name, email, password, current_password, portrait } = body
     if ((email && !password) || (!email && password)) {
       throw new ApiError('invalid_payload', [
@@ -231,7 +232,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     )
 
     if (nextValues.passwordHash !== undefined) {
-      await rotateSession(reply, auth, 'all')
+      await rotateSession(request, reply, auth, 'all')
     }
 
     return loadAuthenticatedSession(services, auth.playerId)
@@ -259,9 +260,9 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
   const handleDeleteAccount: ContractRouteHandler<
     typeof routes.deleteAccount,
     ResolvedAuthSession
-  > = async (_request, reply, { auth, body }) => {
+  > = async (request, reply, { auth, body }) => {
     await deleteAccount(services, auth.playerId, body.password)
-    reply.header('Set-Cookie', serializeExpiredSessionCookie(services.env))
+    sendSessionEnd(request, reply, services.env)
     return { ok: true }
   }
 
@@ -271,7 +272,7 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
       await revokeSessionAndDeleteEphemeralGuestIfNeeded(services, sessionToken)
     }
 
-    reply.header('Set-Cookie', serializeExpiredSessionCookie(services.env))
+    sendSessionEnd(request, reply, services.env)
     return { ok: true }
   }
 

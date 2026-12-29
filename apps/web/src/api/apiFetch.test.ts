@@ -1,0 +1,112 @@
+import { SESSION_ENDED, SESSION_TOKEN_HEADER } from '@beltwork/contracts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const storage = vi.hoisted(() => ({
+  get: vi.fn<() => Promise<unknown>>(),
+  set: vi.fn(async () => undefined),
+  remove: vi.fn(async () => true),
+  clear: vi.fn(async () => undefined),
+}))
+vi.mock('@aparajita/capacitor-secure-storage', () => ({
+  SecureStorage: storage,
+  StorageErrorType: { invalidData: 'invalidData' },
+}))
+
+const fetchMock = vi.fn<typeof fetch>()
+
+/** Each app start has modules of its own, and so an empty memory. */
+async function startApp() {
+  vi.resetModules()
+  return (await import('./apiFetch')).apiFetch
+}
+
+function answer(token?: string): Response {
+  return new Response('{}', {
+    headers: token === undefined ? {} : { [SESSION_TOKEN_HEADER]: token },
+  })
+}
+
+function sentAuthorization(call: number): string | null {
+  return new Headers(fetchMock.mock.calls[call]?.[1]?.headers).get('authorization')
+}
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetchMock)
+  fetchMock.mockReset().mockImplementation(async () => answer())
+  storage.get.mockReset().mockResolvedValue(null)
+  vi.clearAllMocks()
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
+
+describe('apiFetch in a browser', () => {
+  it('sends the session cookie and never touches a token', async () => {
+    fetchMock.mockImplementation(async () => answer('ignored'))
+    const apiFetch = await startApp()
+    await apiFetch('/v1/station')
+
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual({ credentials: 'include' })
+    expect(storage.get).not.toHaveBeenCalled()
+    expect(storage.set).not.toHaveBeenCalled()
+  })
+})
+
+describe('apiFetch in a phone app', () => {
+  beforeEach(() => vi.stubEnv('VITE_NATIVE_APP', 'true'))
+
+  it('stores the token of a sign-in and sends it with the next requests', async () => {
+    fetchMock.mockImplementationOnce(async () => answer('token-1'))
+    const apiFetch = await startApp()
+    await apiFetch('/v1/auth/start-now', { method: 'POST' })
+    await apiFetch('/v1/station')
+
+    expect(fetchMock.mock.calls.map(([, init]) => init?.credentials)).toEqual(['omit', 'omit'])
+    expect(sentAuthorization(0)).toBeNull()
+    expect(sentAuthorization(1)).toBe('Bearer token-1')
+    expect(storage.set).toHaveBeenCalledExactlyOnceWith('session', 'token-1')
+  })
+
+  it('sends the token stored before the app was closed', async () => {
+    storage.get.mockResolvedValue('stored')
+    const apiFetch = await startApp()
+    await Promise.all([apiFetch('/v1/station'), apiFetch('/v1/wallet')])
+
+    expect([sentAuthorization(0), sentAuthorization(1)]).toEqual(['Bearer stored', 'Bearer stored'])
+    expect(storage.get).toHaveBeenCalledOnce()
+  })
+
+  it('forgets the token when the session ends', async () => {
+    storage.get.mockResolvedValue('stored')
+    fetchMock.mockImplementationOnce(async () => answer(SESSION_ENDED))
+    const apiFetch = await startApp()
+    await apiFetch('/v1/auth/logout', { method: 'POST' })
+    await apiFetch('/v1/session/bootstrap')
+
+    expect(storage.remove).toHaveBeenCalledExactlyOnceWith('session')
+    expect(sentAuthorization(1)).toBeNull()
+  })
+
+  it('fails while the storage cannot be read, and reads it again for the next request', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    storage.get.mockRejectedValueOnce(new Error('locked')).mockResolvedValue('stored')
+    const apiFetch = await startApp()
+
+    await expect(apiFetch('/v1/session/bootstrap')).rejects.toThrow('locked')
+    expect(fetchMock).not.toHaveBeenCalled()
+    await apiFetch('/v1/session/bootstrap')
+    expect(sentAuthorization(0)).toBe('Bearer stored')
+  })
+
+  it('starts signed out when the stored token is corrupted', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    storage.get.mockRejectedValue(Object.assign(new Error('bad'), { code: 'invalidData' }))
+    const apiFetch = await startApp()
+    await apiFetch('/v1/session/bootstrap')
+
+    expect(storage.clear).toHaveBeenCalledOnce()
+    expect(sentAuthorization(0)).toBeNull()
+  })
+})

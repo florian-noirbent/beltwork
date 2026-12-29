@@ -5,3 +5,8 @@ drizzle
 package-lock.json
 e2e/test-results
 e2e/playwright-report
+
+# The native projects of the apps, which Capacitor and Xcode write, and the web build in them
+apps/mobile/android
+apps/mobile/ios
+apps/mobile/www

@@ -14,6 +14,8 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
     () => ({
       hasSession: sessionState.hasSession,
       isBootstrapping: sessionState.isBootstrapping,
+      isUnreachable: sessionState.isUnreachable,
+      retryBootstrap: sessionState.retryBootstrap,
       profile: sessionState.profile,
       startNowAsGuest: sessionState.startNowAsGuest,
       signIn: sessionState.signIn,

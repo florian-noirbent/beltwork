@@ -1,16 +1,16 @@
+import { APP_ORIGINS, SESSION_TOKEN_HEADER } from '@beltwork/contracts'
 import cors from '@fastify/cors'
 import type { FastifyInstance, FastifyServerOptions } from 'fastify'
 import type { Env } from '../env-schema.js'
 import { rateLimitPlugin } from './rate-limit.js'
-import { securityPlugin } from './security.js'
+import { securityPlugin, type AllowedOrigins } from './security.js'
 
 /**
- * Production allows only `WEB_APP_URL`. Were it missing, `false` would refuse every cross-origin
- * request rather than allow them all. Elsewhere any origin is reflected.
+ * Production allows only `WEB_APP_URL` and the phone apps. Elsewhere any origin is reflected.
  */
-export function corsOrigin(env: Pick<Env, 'NODE_ENV' | 'WEB_APP_URL'>): string | boolean {
+export function corsOrigin(env: Pick<Env, 'NODE_ENV' | 'WEB_APP_URL'>): AllowedOrigins {
   if (env.NODE_ENV === 'production') {
-    return env.WEB_APP_URL ?? false
+    return [...(env.WEB_APP_URL === undefined ? [] : [env.WEB_APP_URL]), ...APP_ORIGINS]
   }
   return true
 }
@@ -25,13 +25,14 @@ export function httpServerOptions(env: Pick<Env, 'TRUST_PROXY'>): FastifyServerO
 
 /** Call it before the routes are registered. */
 export function registerHttpPlugins(app: FastifyInstance, env: Env): void {
-  const allowedOrigin = corsOrigin(env)
+  const allowedOrigins = corsOrigin(env)
   void app.register(cors, {
-    origin: allowedOrigin,
+    origin: allowedOrigins === true ? true : [...allowedOrigins],
     credentials: true,
+    exposedHeaders: [SESSION_TOKEN_HEADER],
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   })
-  void app.register(securityPlugin, { nodeEnv: env.NODE_ENV, allowedOrigin })
+  void app.register(securityPlugin, { nodeEnv: env.NODE_ENV, allowedOrigins })
   void app.register(rateLimitPlugin, {
     budgets: {
       auth: { max: env.AUTH_RATE_LIMIT_MAX, timeWindowMs: env.AUTH_RATE_LIMIT_WINDOW_MS },

@@ -6,6 +6,9 @@ import type { Profile } from '../../types/app'
 export type AuthSessionContextValue = {
   hasSession: boolean
   isBootstrapping: boolean
+  /** In the phone apps: the game server did not answer, so nobody knows if the player is signed in. */
+  isUnreachable: boolean
+  retryBootstrap: () => void
   profile: Profile
   startNowAsGuest: () => Promise<boolean>
   signIn: (event: SubmitEvent<HTMLFormElement>) => Promise<boolean>

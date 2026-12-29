@@ -12,6 +12,7 @@ import {
   signInWithGoogle,
   startNowAsGuest as startNowAsGuestApi,
 } from '../features/auth/api'
+import { isNativeApp } from '../native/nativeApp'
 import type { Profile } from '../types/app'
 
 function getDefaultGuestProfile(): Profile {
@@ -43,6 +44,9 @@ function toProfile(authProfile: AuthProfile): Profile {
 export function useSessionProfileState() {
   const [hasSession, setHasSession] = useState(false)
   const [isBootstrapping, setIsBootstrapping] = useState(true)
+  /** Only in the apps, which must not take a lost network for a signed-out player. */
+  const [isUnreachable, setIsUnreachable] = useState(false)
+  const [bootstrapAttempt, setBootstrapAttempt] = useState(0)
   const [profile, setProfile] = useState<Profile>(getDefaultGuestProfile)
 
   const showSignedOut = useCallback(() => {
@@ -76,6 +80,7 @@ export function useSessionProfileState() {
         // again.
         if (isMounted) {
           showSignedOut()
+          setIsUnreachable(isNativeApp())
         }
       } finally {
         if (isMounted) {
@@ -89,7 +94,13 @@ export function useSessionProfileState() {
     return () => {
       isMounted = false
     }
-  }, [showSignedIn, showSignedOut])
+  }, [bootstrapAttempt, showSignedIn, showSignedOut])
+
+  const retryBootstrap = useCallback(() => {
+    setIsUnreachable(false)
+    setIsBootstrapping(true)
+    setBootstrapAttempt((attempt) => attempt + 1)
+  }, [])
 
   async function startNowAsGuest(): Promise<boolean> {
     const response = await startNowAsGuestApi()
@@ -161,6 +172,8 @@ export function useSessionProfileState() {
   return {
     hasSession,
     isBootstrapping,
+    isUnreachable,
+    retryBootstrap,
     profile,
     startNowAsGuest,
     signIn,

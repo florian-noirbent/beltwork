@@ -215,6 +215,11 @@ documents that match the code matter as much as features.
   it in a route or show it to a player. Players get no notice that bots exist. A bot speaks as the
   character that the model wrote for it, and never claims to be a human or denies being a bot.
 
+- **Phone apps.** `apps/mobile` puts the web client in an Android and an iOS app with Capacitor
+  ([ADR-0018](docs/adr/0018-phone-apps.md)). An app signs in with a bearer token instead of the cookie,
+  and sells nothing yet. Players keep an old version for weeks, so a change of a contract must stay
+  compatible with the apps already released.
+
 The map draws every player's rigs and freighters (`GET /v1/map/ships`), those of the others smaller and
 dimmer, and never tells which belong to a bot.
 
@@ -232,6 +237,8 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
 - The server sets a signed session cookie (`HttpOnly`, `SameSite=Lax`, and `Secure` in
   production). It holds a random session token, and the `sessions` table maps the token to the
   player. The server never trusts a player id sent by the client.
+- The phone apps cannot use the cookie. They get the same token in a response header and send it as a
+  bearer token (ADR-0018). The API reads each from its own kind of client only.
 - A guest gets a generated display name (for example `Calm Prospector 0421`).
 - The account settings let a player set an email and a password, link a Google account, and
   rename the display name. Upgrading a guest to an account keeps all progress.
@@ -271,6 +278,7 @@ station, and at the Trade Dock gate the week's contracts with their "Deliver" li
 
 ## Module Boundaries
 
+- `apps/mobile`: the Android and iOS projects around the web client.
 - `apps/web`: React client. It renders API state and sends player actions; it does not decide
   game outcomes.
 - `apps/api`: HTTP API and domain event processing. It owns the database schema and the
@@ -341,6 +349,7 @@ pull request:
 - `docs/style-guide.md`: lint and formatting rules.
 - `gameconfig/README.md`: the game config files.
 - `apps/web/README.md`: the web client workspace.
+- `apps/mobile/README.md`: building the phone apps.
 - `AGENT.md`: this file.
 
 Significant design decisions are recorded as ADRs, see [`docs/adr/README.md`](docs/adr/README.md).

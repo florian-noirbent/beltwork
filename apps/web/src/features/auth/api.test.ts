@@ -28,6 +28,16 @@ describe('auth api', () => {
     await expect(bootstrapSession()).resolves.toEqual({ authenticated: false })
   })
 
+  it('does not take an error status for signed out in a phone app', async () => {
+    vi.stubEnv('VITE_NATIVE_APP', 'true')
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      requestErrorResponse(500, { error: 'internal_error' }),
+    )
+
+    await expect(bootstrapSession()).rejects.toBeInstanceOf(ApiRequestError)
+    vi.unstubAllEnvs()
+  })
+
   it('throws ApiContractError when the bootstrap body breaks the contract', async () => {
     captureContractErrorLog()
     vi.spyOn(window, 'fetch').mockResolvedValue(

@@ -6,7 +6,7 @@ import {
   type RouteSuccessResponse,
 } from '@beltwork/contracts'
 import type { z } from 'zod'
-import { resolveApiBaseUrl } from './apiUrl'
+import { apiFetch } from './apiFetch'
 import { ApiContractError, ApiRequestError } from './errors'
 import { parseFromApi } from './parseFromApi'
 
@@ -56,10 +56,6 @@ type RouteCallArguments<Route extends RouteContract> =
     ? [inputs?: RouteCallInputs<Route>]
     : [inputs: RouteCallInputs<Route>]
 
-export function apiBaseUrl(): string {
-  return resolveApiBaseUrl(import.meta.env.VITE_API_URL)
-}
-
 export async function callRoute<Route extends RouteContract>(
   route: Route,
   ...[inputs]: RouteCallArguments<Route>
@@ -80,9 +76,8 @@ export async function callRoute<Route extends RouteContract>(
   }
 
   const send = () =>
-    fetch(`${apiBaseUrl()}${buildPath(route.path, params)}${buildQuery(query)}`, {
+    apiFetch(`${buildPath(route.path, params)}${buildQuery(query)}`, {
       method: route.method,
-      credentials: 'include',
       headers,
       body: typeof body === 'undefined' ? undefined : JSON.stringify(body),
     })

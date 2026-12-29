@@ -5,10 +5,13 @@ import type { Env } from '../env-schema.js'
 import { sendErrorCode } from './error-handler.js'
 import { requestRouteKey, streamRouteKeys } from './route-keys.js'
 
+/** `true` allows every origin. */
+export type AllowedOrigins = readonly string[] | true
+
 type SecuritySettings = {
   nodeEnv: Env['NODE_ENV']
   /** The `origin` option of CORS (`corsOrigin`), so the two never disagree. */
-  allowedOrigin: string | boolean
+  allowedOrigins: AllowedOrigins
   /** By `"<METHOD> <path>"` key. `streamRouteKeys` by default. */
   streamRoutes?: ReadonlySet<string>
 }
@@ -44,19 +47,19 @@ export function securityHeaders(nodeEnv: Env['NODE_ENV']): Readonly<Record<strin
  *   session and holds a connection.
  * - A request without `Origin` passes: browsers send it with every state-changing request and every
  *   cross-origin `EventSource`.
- * - Otherwise the origin must be the one CORS allows.
+ * - Otherwise the origin must be one that CORS allows.
  */
 export function isAllowedRequestOrigin(
   method: string,
   origin: string | undefined,
-  allowedOrigin: string | boolean,
+  allowedOrigins: AllowedOrigins,
   opensStream = false,
 ): boolean {
   const isChecked = opensStream || STATE_CHANGING_METHODS.has(method.toUpperCase())
   if (!isChecked || origin === undefined) {
     return true
   }
-  return typeof allowedOrigin === 'boolean' ? allowedOrigin : origin === allowedOrigin
+  return allowedOrigins === true || allowedOrigins.includes(origin)
 }
 
 const securityPluginBody: FastifyPluginCallback<SecuritySettings> = (app, settings, done) => {
@@ -71,7 +74,7 @@ const securityPluginBody: FastifyPluginCallback<SecuritySettings> = (app, settin
       !isAllowedRequestOrigin(
         request.method,
         request.headers.origin,
-        settings.allowedOrigin,
+        settings.allowedOrigins,
         opensStream,
       )
     ) {

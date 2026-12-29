@@ -4,7 +4,7 @@ import './App.css'
 import { AmbientBackdrop } from './components/canvas/AmbientBackdrop'
 import { lazyPage } from './components/errors/lazyPage'
 import { AppErrorBoundary, RouteErrorBoundary } from './components/errors/RouteErrorBoundary'
-import { LoadingState } from './components/feedback/StateMessages'
+import { ErrorState, LoadingState } from './components/feedback/StateMessages'
 import { SiteLayout } from './components/site/SiteLayout'
 import { AuthSessionProvider } from './features/auth/AuthSessionProvider'
 import { useAuthSession } from './features/auth/useAuthSession'
@@ -20,6 +20,7 @@ import {
   SALES_TERMS_PATH,
   TERMS_PATH,
 } from './features/site/sitePaths'
+import { isNativeApp } from './native/nativeApp'
 import { LoginPage } from './pages/LoginPage'
 
 /** The providers and the layout around the shell pages. */
@@ -154,8 +155,15 @@ function shellPathPrefix(page: ShellPage): string {
 function AppRoutes() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { hasSession, isBootstrapping, startNowAsGuest, signIn, signInWithGoogleToken } =
-    useAuthSession()
+  const {
+    hasSession,
+    isBootstrapping,
+    isUnreachable,
+    retryBootstrap,
+    startNowAsGuest,
+    signIn,
+    signInWithGoogleToken,
+  } = useAuthSession()
 
   const shellPage = SHELL_PAGES.find((page) => location.pathname.startsWith(shellPathPrefix(page)))
   const sitePage =
@@ -180,6 +188,12 @@ function AppRoutes() {
     )
     return () => window.clearTimeout(timer)
   }, [hasSession, shellPage])
+
+  useEffect(() => {
+    if (!isBootstrapping && isNativeApp()) {
+      void import('./native/setUpNativeApp').then(({ hideSplashScreen }) => hideSplashScreen())
+    }
+  }, [isBootstrapping])
 
   /**
    * Starts a guest session and routes to station view.
@@ -216,7 +230,21 @@ function AppRoutes() {
     )
   }
 
-  const landing = (
+  if (isUnreachable) {
+    return (
+      <main className="grid h-dvh place-items-center bg-slate-950 p-5 text-slate-100">
+        <ErrorState
+          message="Beltwork cannot be reached. Check your connection and try again."
+          onRetry={retryBootstrap}
+        />
+      </main>
+    )
+  }
+
+  const landing = isNativeApp() ? (
+    // The landing page presents the game to a visitor who has not got it yet.
+    <Navigate replace to="/login" />
+  ) : (
     <RouteErrorBoundary pageName="landing">
       <Suspense
         fallback={

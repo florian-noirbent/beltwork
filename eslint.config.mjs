@@ -202,11 +202,14 @@ export default defineConfig([
     'apps/api/drizzle/',
     'e2e/test-results/',
     'e2e/playwright-report/',
+    'apps/mobile/android/',
+    'apps/mobile/ios/',
+    'apps/mobile/www/',
   ]),
 
   {
     name: 'beltwork/scripts',
-    files: ['*.mjs', 'scripts/**/*.mjs'],
+    files: ['*.mjs', 'scripts/**/*.mjs', 'apps/mobile/scripts/**/*.mjs'],
     extends: [js.configs.recommended],
     languageOptions: {
       ecmaVersion: 'latest',

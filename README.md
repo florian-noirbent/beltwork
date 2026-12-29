@@ -220,6 +220,7 @@ request. The rest of this file is the reference for every command.
 ## Project structure
 
 - `apps/web`: React app
+- `apps/mobile`: the Android and iOS apps, the web client in Capacitor ([README](apps/mobile/README.md))
 - `apps/api`: Fastify API, the worker process that runs deferred game events, and the bots process
 - `packages/bots`: how a bot player behaves
 - `packages/game-config`: schemas, typed catalog and loader for the game config

@@ -1,5 +1,8 @@
 import {
+  APP_ORIGINS,
   COMMANDER_PORTRAIT_COUNT,
+  SESSION_ENDED,
+  SESSION_TOKEN_HEADER,
   type ApiErrorResponse,
   type AuthenticatedSessionResponse,
   type SessionBootstrapResponse,
@@ -531,5 +534,63 @@ describe('auth routes', () => {
       expect(again.statusCode).toBe(200)
       expect(again.headers['set-cookie']).toBeUndefined()
     })
+  })
+})
+
+describe.skipIf(process.env.RUN_DB_TESTS !== '1')('session of a phone app', () => {
+  const [origin] = APP_ORIGINS
+
+  function buildApp() {
+    return buildTestServer({ checkReadiness: async () => {} })
+  }
+
+  it('gives the token in a header, takes it as a bearer token and ends it at logout', async () => {
+    await clearTestDatabase()
+    const app = buildApp()
+    const started = await app.inject({
+      method: 'POST',
+      url: '/v1/session/start-now',
+      headers: { origin },
+    })
+    const token = String(started.headers[SESSION_TOKEN_HEADER])
+    expect(started.statusCode).toBe(200)
+    expect(token).toMatch(/^\S+\.\S+$/)
+    expect(started.headers).not.toHaveProperty('set-cookie')
+    expect(started.headers['access-control-expose-headers']).toBe(SESSION_TOKEN_HEADER)
+
+    const bootstrap = () =>
+      app.inject({
+        method: 'GET',
+        url: '/v1/session/bootstrap',
+        headers: { origin, authorization: `Bearer ${token}` },
+      })
+    expect((await bootstrap()).json<SessionBootstrapResponse>().authenticated).toBe(true)
+
+    const logout = await app.inject({
+      method: 'POST',
+      url: '/v1/session/logout',
+      headers: { origin, authorization: `Bearer ${token}` },
+    })
+    expect(logout.headers[SESSION_TOKEN_HEADER]).toBe(SESSION_ENDED)
+    expect(logout.headers).not.toHaveProperty('set-cookie')
+    expect((await bootstrap()).json()).toEqual({ authenticated: false })
+  })
+
+  it('keeps the cookie of a browser and the token of an app apart', async () => {
+    await clearTestDatabase()
+    const app = buildApp()
+    const started = await app.inject({ method: 'POST', url: '/v1/session/start-now' })
+    expect(started.headers).not.toHaveProperty(SESSION_TOKEN_HEADER)
+    const cookie = getSessionCookiePair(started.headers['set-cookie'])
+    const token = decodeURIComponent(cookie.slice(cookie.indexOf('=') + 1))
+
+    const read = (headers: Record<string, string>) =>
+      app.inject({ method: 'GET', url: '/v1/station', headers })
+    expect((await read({ cookie })).statusCode).toBe(200)
+    // A page on the player's computer may have the origin of the Android app.
+    expect((await read({ cookie, origin: 'https://localhost' })).statusCode).toBe(401)
+    expect((await read({ authorization: `Bearer ${token}` })).statusCode).toBe(401)
+    expect((await read({ origin, authorization: `Bearer ${token}` })).statusCode).toBe(200)
+    expect((await read({ origin, authorization: 'Bearer forged.token' })).statusCode).toBe(401)
   })
 })

@@ -34,33 +34,35 @@ afterEach(async () => {
 describe('isAllowedRequestOrigin', () => {
   it('allows reads from any origin', () => {
     for (const method of ['GET', 'HEAD', 'OPTIONS']) {
-      expect(isAllowedRequestOrigin(method, 'https://evil.example', webAppUrl)).toBe(true)
+      expect(isAllowedRequestOrigin(method, 'https://evil.example', [webAppUrl])).toBe(true)
     }
   })
 
   it('allows a state-changing request only from the allowed origin', () => {
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'post']) {
-      expect(isAllowedRequestOrigin(method, webAppUrl, webAppUrl)).toBe(true)
-      expect(isAllowedRequestOrigin(method, 'https://evil.example', webAppUrl)).toBe(false)
-      expect(isAllowedRequestOrigin(method, 'https://api.beltwork.example', webAppUrl)).toBe(false)
-      expect(isAllowedRequestOrigin(method, 'null', webAppUrl)).toBe(false)
+      expect(isAllowedRequestOrigin(method, webAppUrl, [webAppUrl])).toBe(true)
+      expect(isAllowedRequestOrigin(method, 'https://evil.example', [webAppUrl])).toBe(false)
+      expect(isAllowedRequestOrigin(method, 'https://api.beltwork.example', [webAppUrl])).toBe(
+        false,
+      )
+      expect(isAllowedRequestOrigin(method, 'null', [webAppUrl])).toBe(false)
     }
   })
 
   it('checks the opening of a stream like a state-changing request', () => {
-    expect(isAllowedRequestOrigin('GET', webAppUrl, webAppUrl, true)).toBe(true)
-    expect(isAllowedRequestOrigin('GET', 'https://evil.example', webAppUrl, true)).toBe(false)
+    expect(isAllowedRequestOrigin('GET', webAppUrl, [webAppUrl], true)).toBe(true)
+    expect(isAllowedRequestOrigin('GET', 'https://evil.example', [webAppUrl], true)).toBe(false)
     expect(isAllowedRequestOrigin('GET', 'https://evil.example', true, true)).toBe(true)
-    expect(isAllowedRequestOrigin('GET', undefined, webAppUrl, true)).toBe(true)
+    expect(isAllowedRequestOrigin('GET', undefined, [webAppUrl], true)).toBe(true)
   })
 
   it('allows a state-changing request without an Origin header', () => {
-    expect(isAllowedRequestOrigin('POST', undefined, webAppUrl)).toBe(true)
+    expect(isAllowedRequestOrigin('POST', undefined, [webAppUrl])).toBe(true)
   })
 
-  it('follows a boolean allowed origin: any or none', () => {
+  it('allows every origin, or none', () => {
     expect(isAllowedRequestOrigin('POST', 'http://localhost:5173', true)).toBe(true)
-    expect(isAllowedRequestOrigin('POST', webAppUrl, false)).toBe(false)
+    expect(isAllowedRequestOrigin('POST', webAppUrl, [])).toBe(false)
   })
 })
 
