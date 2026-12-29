@@ -16,7 +16,7 @@ import type { ShopProduct } from './shopModels'
  * daily gift there, and reaches the subscription they have.
  */
 export async function fetchShop(): Promise<ShopResponse> {
-  const shop = await callRoute(apiRoutes.shop.getShop)
+  const shop = await callRoute(apiRoutes.shop.getShop, { query: { store: 'web' } })
   if (!isNativeApp()) {
     return shop
   }

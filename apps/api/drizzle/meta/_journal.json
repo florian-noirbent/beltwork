@@ -302,6 +302,13 @@
       "when": 1798548569297,
       "tag": "0042_map_ship_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798551380892,
+      "tag": "0043_app_stores",
+      "breakpoints": true
     }
   ]
 }

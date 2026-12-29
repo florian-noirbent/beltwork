@@ -42,7 +42,7 @@ export type SubscriptionStatus = 'active' | 'past_due' | 'cancelled' | 'ended'
 
 export type SubscriptionState = {
   readonly subscriptionId: string
-  /** The `purchaseId` of the checkout that opened it, or `null` for one that is not of the game. */
+  /** The `purchaseId` of the checkout or order that opened it, or `null` when the provider has none. */
   readonly purchaseId: string | null
   readonly customerId: string | null
   readonly status: SubscriptionStatus
@@ -65,22 +65,31 @@ export type PaymentEvent =
 /** The request did not come from the provider, or is too old. */
 export class InvalidPaymentEventError extends Error {}
 
-/** The payment provider: it takes the money and holds every card and billing detail (ADR-0016). */
-export interface PaymentProvider {
-  createCheckout(order: CheckoutOrder): Promise<OpenedCheckout>
-
-  readCheckout(checkoutSessionId: string): Promise<CheckoutState>
-
-  /** So that it can no longer be paid. The state says how one that was already done went. */
-  closeCheckout(checkoutSessionId: string): Promise<CheckoutState>
+/** Whoever charges a subscription: Stripe, Apple or Google. */
+export interface SubscriptionProvider {
+  /** Whether the game can stop the charges. With Apple only the buyer can. */
+  readonly canStopCharges: boolean
 
   readSubscription(subscriptionId: string): Promise<SubscriptionState>
 
   /** The paid period stays. */
   stopRenewal(subscriptionId: string): Promise<void>
 
-  /** At once and for good, unpaid periods included. Nothing happens to one that has ended. */
+  /**
+   * For good, unpaid periods included. Stripe ends it at once, and Google at the end of the paid
+   * period. Nothing happens to one that has ended.
+   */
   endSubscription(subscriptionId: string): Promise<void>
+}
+
+/** Stripe: it takes the money and holds every card and billing detail (ADR-0016). */
+export interface PaymentProvider extends SubscriptionProvider {
+  createCheckout(order: CheckoutOrder): Promise<OpenedCheckout>
+
+  readCheckout(checkoutSessionId: string): Promise<CheckoutState>
+
+  /** So that it can no longer be paid. The state says how one that was already done went. */
+  closeCheckout(checkoutSessionId: string): Promise<CheckoutState>
 
   /**
    * Checks the signature, which covers the exact bytes of the body. `null` for an event that the

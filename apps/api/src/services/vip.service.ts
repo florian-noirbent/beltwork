@@ -1,10 +1,16 @@
-import type { ShopCheckoutResponse, ShopVip } from '@beltwork/contracts'
+import type {
+  AppStore,
+  ShopCheckoutResponse,
+  ShopStore,
+  ShopVip,
+  StoreOrderResponse,
+} from '@beltwork/contracts'
 import { and, eq } from 'drizzle-orm'
 import type { Database, Tx } from '../db/client.js'
 import { purchases } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import type { AppServices } from '../types/api.js'
-import { needsAccount, openCheckout } from './checkout.service.js'
+import { needsAccount, openCheckout, openStoreOrder } from './checkout.service.js'
 import { askProvider, isShopOpen } from './payment-provider.js'
 import {
   readVipSubscriptions,
@@ -17,9 +23,10 @@ import {
 export async function readShopVip(
   services: AppServices,
   playerId: string,
+  store: ShopStore,
 ): Promise<ShopVip | null> {
   const vip = await readVip(services, playerId)
-  return isShopOpen(services) || vip.status !== 'none' ? vip : null
+  return isShopOpen(services, store) || vip.status !== 'none' ? vip : null
 }
 
 /**
@@ -31,19 +38,39 @@ export async function createVipCheckoutForPlayer(
   playerId: string,
   immediateDelivery: boolean,
 ): Promise<ShopCheckoutResponse> {
-  if (!isShopOpen(services)) {
+  return openCheckout(services, {
+    ...(await prepareVipPurchase(services, playerId, 'web')),
+    billing: 'monthly',
+    immediateDelivery,
+  })
+}
+
+export async function createVipStoreOrderForPlayer(
+  services: AppServices,
+  playerId: string,
+  store: AppStore,
+): Promise<StoreOrderResponse> {
+  const request = await prepareVipPurchase(services, playerId, store)
+  return {
+    order_token: await openStoreOrder(services, { ...request, store, immediateDelivery: false }),
+    store_product_id: services.catalog.config.shop.vip.store_product_id,
+  }
+}
+
+async function prepareVipPurchase(services: AppServices, playerId: string, store: ShopStore) {
+  if (!isShopOpen(services, store)) {
     throw new ApiError('deal_not_available')
   }
   if (await needsAccount(services, playerId)) {
     throw new ApiError('account_required')
   }
+  await refreshLapsedSubscriptions(services, playerId)
   await assertNotSubscribed(services, services.db, playerId)
   await endUnpaidSubscriptions(services, playerId)
 
   const { vip } = services.catalog.config.shop
-  return openCheckout(services, {
+  return {
     playerId,
-    billing: 'monthly',
     product: {
       productId: vip.id,
       productName: vip.name,
@@ -52,9 +79,8 @@ export async function createVipCheckoutForPlayer(
       credits: 0,
       resources: [],
     },
-    immediateDelivery,
-    assertSellable: (tx) => assertNotSubscribed(services, tx, playerId),
-  })
+    assertSellable: (tx: Tx) => assertNotSubscribed(services, tx, playerId),
+  }
 }
 
 /** Also while the store is off. Without paid time left, the subscription ends at once. */
@@ -64,8 +90,11 @@ export async function cancelVipForPlayer(
 ): Promise<ShopVip> {
   const subscription = await findRenewing(services, playerId)
   if (subscription !== undefined) {
+    if (subscription.store !== 'web') {
+      throw new ApiError('vip_managed_by_store')
+    }
     const { subscriptionId } = subscription
-    await refreshVipSubscription(services, subscriptionId)
+    await refreshVipSubscription(services, subscription)
     const renewing = await findRenewing(services, playerId)
     if (renewing?.subscriptionId === subscriptionId) {
       const hasPaidTime = renewing.paidUntil !== null && renewing.paidUntil > services.clock.now()
@@ -74,7 +103,7 @@ export async function cancelVipForPlayer(
           ? payments.stopRenewal(subscriptionId)
           : payments.endSubscription(subscriptionId),
       )
-      await refreshVipSubscription(services, subscriptionId)
+      await refreshVipSubscription(services, subscription)
     }
   }
   const vip = await readVip(services, playerId)
@@ -100,6 +129,14 @@ function givesVip(services: AppServices, subscription: VipSubscription): boolean
   return end !== null && end > services.clock.now().getTime()
 }
 
+/**
+ * Apple or Google still tries to charge it, and the player pays it there. Another subscription could
+ * then be charged next to it.
+ */
+function isUnpaidInAppStore({ status, store }: VipSubscription): boolean {
+  return status === 'past_due' && store !== 'web'
+}
+
 async function assertNotSubscribed(
   services: AppServices,
   db: Database | Tx,
@@ -116,23 +153,35 @@ async function assertNotSubscribed(
         eq(purchases.status, 'processing'),
       ),
     )
-  if (processing !== undefined || subscriptions.some((row) => givesVip(services, row))) {
+  if (
+    processing !== undefined ||
+    subscriptions.some((row) => givesVip(services, row) || isUnpaidInAppStore(row))
+  ) {
     throw new ApiError('vip_already_active')
   }
 }
 
-async function endUnpaidSubscriptions(services: AppServices, playerId: string): Promise<void> {
-  const findUnpaid = async () =>
-    (await readVipSubscriptions(services.db, playerId)).filter(
-      (row) => row.status !== 'ended' && !givesVip(services, row),
-    )
-  for (const { subscriptionId } of await findUnpaid()) {
-    // Its payment may have succeeded since.
-    await refreshVipSubscription(services, subscriptionId)
+async function findLapsed(services: AppServices, playerId: string): Promise<VipSubscription[]> {
+  return (await readVipSubscriptions(services.db, playerId)).filter(
+    (row) => row.status !== 'ended' && !givesVip(services, row),
+  )
+}
+
+/** Its payment may have succeeded since, or its end may have come without an event. */
+async function refreshLapsedSubscriptions(services: AppServices, playerId: string): Promise<void> {
+  for (const subscription of await findLapsed(services, playerId)) {
+    await refreshVipSubscription(services, subscription)
   }
-  for (const { subscriptionId } of await findUnpaid()) {
-    await askProvider(services, (payments) => payments.endSubscription(subscriptionId))
-    await refreshVipSubscription(services, subscriptionId)
+}
+
+async function endUnpaidSubscriptions(services: AppServices, playerId: string): Promise<void> {
+  for (const subscription of await findLapsed(services, playerId)) {
+    if (subscription.store === 'web') {
+      await askProvider(services, (payments) =>
+        payments.endSubscription(subscription.subscriptionId),
+      )
+      await refreshVipSubscription(services, subscription)
+    }
   }
 }
 
@@ -150,6 +199,7 @@ function vipStatus({ status }: VipSubscription): ShopVip['status'] {
 async function readVip(services: AppServices, playerId: string): Promise<ShopVip> {
   const { vip } = services.catalog.config.shop
   const product = {
+    store_product_id: vip.store_product_id,
     name: vip.name,
     perks: [...vip.perks],
     price_cents: vip.price_cents,
@@ -159,11 +209,12 @@ async function readVip(services: AppServices, playerId: string): Promise<ShopVip
   const subscription =
     subscriptions.find(isRenewing) ?? subscriptions.find((row) => givesVip(services, row))
   if (subscription === undefined) {
-    return { ...product, status: 'none', paid_until: null }
+    return { ...product, status: 'none', store: null, paid_until: null }
   }
   return {
     ...product,
     status: vipStatus(subscription),
+    store: subscription.store,
     paid_until: subscription.paidUntil?.toISOString() ?? null,
   }
 }

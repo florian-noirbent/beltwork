@@ -1815,17 +1815,23 @@ are deleted after `CHAT_MESSAGE_RETENTION_DAYS` (default 30).
 ## 1.17 Store
 
 Contracts: `apiRoutes.shop` (`packages/contracts/src/shop.ts`). The store sells the deals and the VIP
-subscription of `gameconfig/shop.json` for real money, through Stripe, and gives the free daily gift.
+subscription of `gameconfig/shop.json` for real money, through Stripe on the web and through the stores of Apple
+and Google in the phone apps, and gives the free daily gift.
 
-| Method | Path                              | Contract            | Purpose                                                                   | Input schemas                                               | 200 body                     | Errors                                                                                                                                                        |
-| ------ | --------------------------------- | ------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/shop`                        | `getShop`           | The daily gift, the deals the player can buy, and their VIP subscription. | -                                                           | `shopResponseSchema`         | `401 unauthorized`                                                                                                                                            |
-| `POST` | `/v1/shop/gift/claim`             | `claimGift`         | Take the daily gift.                                                      | -                                                           | `dailyGiftSchema`            | `401 unauthorized`, `409 daily_gift_locked`, `429 rate_limited`                                                                                               |
-| `POST` | `/v1/shop/deals/:dealId/show`     | `showDeal`          | Record that the player sees a deal, which starts its time limit.          | params `dealParamsSchema`                                   | `shopDealSchema`             | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available`, `429 rate_limited`                                                                       |
-| `POST` | `/v1/shop/deals/:dealId/checkout` | `createCheckout`    | Open a checkout for a deal, or return the open one.                       | params `dealParamsSchema`, body `shopCheckoutRequestSchema` | `shopCheckoutResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required`, `429 rate_limited`, `503 payments_unavailable`                       |
-| `POST` | `/v1/shop/vip/checkout`           | `createVipCheckout` | Open a checkout for the VIP subscription, or return the open one.         | body `shopCheckoutRequestSchema`                            | `shopCheckoutResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required \| vip_already_active`, `429 rate_limited`, `503 payments_unavailable` |
-| `POST` | `/v1/shop/vip/cancel`             | `cancelVip`         | Stop the renewal of the VIP subscription.                                 | -                                                           | `shopVipSchema`              | `401 unauthorized`, `409 vip_not_active`, `429 rate_limited`, `503 payments_unavailable`                                                                      |
-| `POST` | `/v1/shop/webhook/stripe`         | `stripeWebhook`     | Receive the signed events of Stripe.                                      | raw body, `Stripe-Signature` header                         | `{ "received": true }`       | `400 invalid_webhook_signature`, `429 rate_limited`, `503 payments_unavailable`                                                                               |
+| Method | Path                              | Contract              | Purpose                                                                              | Input schemas                                               | 200 body                      | Errors                                                                                                                                                        |
+| ------ | --------------------------------- | --------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/shop`                        | `getShop`             | The daily gift, the deals the player can buy in a store, and their VIP subscription. | query `store`: `web` (default), `apple` or `google`         | `shopResponseSchema`          | `400 invalid_payload`, `401 unauthorized`                                                                                                                     |
+| `POST` | `/v1/shop/gift/claim`             | `claimGift`           | Take the daily gift.                                                                 | -                                                           | `dailyGiftSchema`             | `401 unauthorized`, `409 daily_gift_locked`, `429 rate_limited`                                                                                               |
+| `POST` | `/v1/shop/deals/:dealId/show`     | `showDeal`            | Record that the player sees a deal, which starts its time limit.                     | params `dealParamsSchema`                                   | `shopDealSchema`              | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available`, `429 rate_limited`                                                                       |
+| `POST` | `/v1/shop/deals/:dealId/checkout` | `createCheckout`      | Open a checkout for a deal, or return the open one.                                  | params `dealParamsSchema`, body `shopCheckoutRequestSchema` | `shopCheckoutResponseSchema`  | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required`, `429 rate_limited`, `503 payments_unavailable`                       |
+| `POST` | `/v1/shop/vip/checkout`           | `createVipCheckout`   | Open a checkout for the VIP subscription, or return the open one.                    | body `shopCheckoutRequestSchema`                            | `shopCheckoutResponseSchema`  | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required \| vip_already_active`, `429 rate_limited`, `503 payments_unavailable` |
+| `POST` | `/v1/shop/vip/cancel`             | `cancelVip`           | Stop the renewal of the VIP subscription.                                            | -                                                           | `shopVipSchema`               | `401 unauthorized`, `409 vip_not_active \| vip_managed_by_store`, `429 rate_limited`, `503 payments_unavailable`                                              |
+| `POST` | `/v1/shop/webhook/stripe`         | `stripeWebhook`       | Receive the signed events of Stripe.                                                 | raw body, `Stripe-Signature` header                         | `{ "received": true }`        | `400 invalid_webhook_signature`, `429 rate_limited`, `503 payments_unavailable`                                                                               |
+| `POST` | `/v1/shop/deals/:dealId/orders`   | `createStoreOrder`    | Order a deal that the phone app then buys in its store.                              | params `dealParamsSchema`, body `storeOrderRequestSchema`   | `storeOrderResponseSchema`    | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required`, `429 rate_limited`, `503 payments_unavailable`                       |
+| `POST` | `/v1/shop/vip/orders`             | `createVipStoreOrder` | Order the VIP subscription that the phone app then buys in its store.                | body `storeOrderRequestSchema`                              | `storeOrderResponseSchema`    | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required \| vip_already_active`, `429 rate_limited`, `503 payments_unavailable` |
+| `POST` | `/v1/shop/store-purchases`        | `submitStorePurchase` | Check a purchase of the phone app with its store and deliver it once.                | body `storePurchaseRequestSchema`                           | `storePurchaseResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 purchase_not_recognized \| purchase_of_another_player`, `429 rate_limited`, `503 payments_unavailable`        |
+| `POST` | `/v1/shop/webhook/apple`          | `appleWebhook`        | Receive the signed App Store Server Notifications (version 2).                       | `{ "signedPayload" }`                                       | `{ "received": true }`        | `400 invalid_payload \| invalid_webhook_signature`, `429 rate_limited`, `503 payments_unavailable`                                                            |
+| `POST` | `/v1/shop/webhook/google`         | `googleWebhook`       | Receive Google Play's developer notifications, pushed by Pub/Sub.                    | Pub/Sub message, `Authorization: Bearer` token of Google    | `{ "received": true }`        | `400 invalid_payload \| invalid_webhook_signature`, `429 rate_limited`, `503 payments_unavailable`                                                            |
 
 `daily_gift` is `null` until the player has completed the objective that unlocks it
 (`unlock_objective_id` of `shop.json`, the first refinery). It does not depend on `SHOP_ENABLED`, and
@@ -1835,7 +1841,9 @@ has taken a gift for the first time. `POST /v1/shop/gift/claim` draws the gift a
 goods also above the storage capacity. Repeating it before the reset answers the same gift and gives
 nothing more.
 
-`GET /v1/shop` never calls Stripe. Its `vip` has the name, description and price of the
+`GET /v1/shop` never calls Stripe or a store. `enabled` is that of the asked `store`, and each product has its
+`store_product_id`, with which an app asks its store for the local price: `price_cents` and `currency`
+are those of the web. Its `vip` has the name, description and price of the
 subscription, `status` and `paid_until`:
 
 - `none`: the player can subscribe. `paid_until` is `null`;
@@ -1843,6 +1851,10 @@ subscription, `status` and `paid_until`:
 - `payment_failed`: the last payment failed, so the player has no VIP. They can cancel, or open a new
   checkout, which replaces the subscription;
 - `cancelled`: VIP runs until `paid_until` and does not renew.
+
+`vip.store` tells where the subscription was bought, and so where it is cancelled. For `apple` and
+`google`, `POST /v1/shop/vip/cancel` answers `409 vip_managed_by_store`, and a failed payment is
+settled in the store too, so a new purchase answers `409 vip_already_active` until the store gives up.
 
 `vip` is `null` while the store is off, unless the player still has a subscription, which they can
 cancel then too.
@@ -1862,6 +1874,21 @@ before a new one is opened.
 `POST /v1/shop/vip/cancel` keeps the paid time. Without paid time left, the subscription ends at once,
 so nothing more is charged, and the answer has the status `none`. Repeating the call on a cancelled
 subscription changes nothing and answers `409 vip_not_active` only once no VIP time is left.
+
+**Purchases in the phone apps** ([ADR-0019](adr/0019-app-store-purchases.md)). The app:
+
+1. orders the product and gets an `order_token`. A repeated call returns the open order;
+2. buys `store_product_id` in the store, with the token as Apple's `appAccountToken` or Google's
+   `obfuscatedAccountId`;
+3. submits the transaction: Apple's transaction id, or Google's purchase token as `transaction_id`;
+4. on `delivered` and `refused`, finishes the transaction at Apple. On `pending` it waits: the store
+   tells the API once the payment is made. The API itself acknowledges or consumes at Google, never
+   the app.
+
+A purchase is submitted as often as needed, and gives its contents once. The app submits every
+unfinished transaction and current subscription when it starts, and when the player asks to restore
+their purchases. `purchase_not_recognized` means that the store does not know the transaction, or
+that it names no order of the game; `purchase_of_another_player` that another account ordered it.
 
 While a station is VIP, constructions, upgrades, mining rigs and freighters that start take less time
 (`gameconfig/README.md`, `shop.json`). Every duration and speed that the API answers includes it.
@@ -2026,10 +2053,13 @@ table written out by hand, so moving a code to another status fails a test.
 | `account_required`                   | `409`  | A guest must save their account before they buy                                                                   |
 | `vip_already_active`                 | `409`  | The player still has VIP time, or a payment for it is being processed                                             |
 | `vip_not_active`                     | `409`  | The player has no VIP subscription to cancel                                                                      |
-| `invalid_webhook_signature`          | `400`  | The event was not signed by Stripe with the secret of the endpoint, or is too old                                 |
+| `vip_managed_by_store`               | `409`  | The subscription was bought in the App Store or Google Play, and is cancelled there                               |
+| `purchase_not_recognized`            | `409`  | The store does not know the purchase, or it was not ordered in the game                                           |
+| `purchase_of_another_player`         | `409`  | Another player ordered the purchase                                                                               |
+| `invalid_webhook_signature`          | `400`  | The event was not signed by Stripe, Apple or Google for this game, or is too old                                  |
 | `invalid_reset_token`                | `400`  | The password reset link is unknown, used or older than one hour                                                   |
 | `email_unavailable`                  | `503`  | The mail server did not take the email, or is not set                                                             |
-| `payments_unavailable`               | `503`  | Stripe did not answer, or its keys are not set                                                                    |
+| `payments_unavailable`               | `503`  | Stripe or the asked store did not answer, or its keys are not set                                                 |
 
 ### 3.2 Errors Outside the Route Contracts
 
