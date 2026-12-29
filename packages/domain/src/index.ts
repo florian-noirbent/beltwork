@@ -109,6 +109,7 @@ export {
 } from './station/commands/build.js'
 export { cancelStationConstruction } from './station/commands/cancel.js'
 export { discardGoods, type DiscardRefusal } from './station/commands/discard.js'
+export { moveStationBuilding } from './station/commands/move.js'
 export { receiveGoods } from './station/commands/receive.js'
 export {
   commitTradeTrip,

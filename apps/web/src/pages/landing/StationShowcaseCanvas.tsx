@@ -51,6 +51,7 @@ export function StationShowcaseCanvas({
         entities,
         selectedSlotIndex: null,
         hoveredSlotIndex: null,
+        swap: null,
         nowMs: Date.now(),
       },
       {

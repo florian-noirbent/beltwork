@@ -456,6 +456,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0038_password_reset_tokens.sql`        | Creates `password_reset_tokens`. Changes no row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `0039_purchase_delivery_request.sql`    | Adds `purchases.delivery_requested_at`, `null` for the purchases that exist                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `0040_daily_gift.sql`                   | Creates `daily_gifts` and adds the ledger kind `daily_gift` ([ADR-0016](adr/0016-store-and-vip.md)). Changes no row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `0041_movable_buildings.sql`            | Replaces the unique index `station_buildings_station_slot_unique_idx` with the constraint `station_buildings_station_slot_unique`, checked at the commit, so that two buildings can swap their slots. Changes no row, and the previous release works with it.                                                                                                                                                                                                                                                                                                                           |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -928,7 +929,9 @@ Key constraints:
 
 - Primary key: `id`
 - Foreign key: `station_id -> stations.id`
-- Unique slot per station: `(station_id, slot_index)`
+- Unique slot per station: `(station_id, slot_index)`, checked at the commit
+  (`station_buildings_station_slot_unique`, `DEFERRABLE INITIALLY DEFERRED`), so that two buildings
+  can swap their slots
 - Unique type per station: `(station_id, building_type)`
 - Slot range check: `slot_index BETWEEN 1 AND 10`
 - Check `station_buildings_level_status_chk`: `level >= 0`, and `level = 0` exactly when

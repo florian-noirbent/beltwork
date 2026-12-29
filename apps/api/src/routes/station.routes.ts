@@ -9,6 +9,7 @@ import {
   cancelWaitingBuildForPlayer,
   createStationBuildingForPlayer,
   getStationSnapshotForPlayer,
+  moveStationBuildingForPlayer,
   upgradeStationBuildingForPlayer,
 } from '../services/station.service.js'
 import type { AppServices, ResolvedAuthSession } from '../types/api.js'
@@ -55,6 +56,13 @@ export function registerStationRoutes(app: FastifyInstance, services: AppService
         )
       case 'cancel':
         return cancelStationConstructionForPlayer(services, auth.playerId, input, idempotency)
+      case 'move':
+        return moveStationBuildingForPlayer(
+          services,
+          auth.playerId,
+          { ...input, slotIndex: body.slot_index },
+          idempotency,
+        )
     }
   }
 
