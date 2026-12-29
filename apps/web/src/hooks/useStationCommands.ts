@@ -5,6 +5,7 @@ import {
   cancelWaitingTrip,
   createStationBuilding,
   discardGoods,
+  moveStationBuilding,
   recallMiningOperation,
   startMiningOperation,
   startProduction,
@@ -38,6 +39,8 @@ export function useStationCommands(onSnapshot: (snapshot: StationSnapshot) => vo
       upgradeBuildingById: (buildingId: string, queue: boolean) =>
         run(upgradeStationBuilding(buildingId, queue)),
       cancelConstructionById: (buildingId: string) => run(cancelStationConstruction(buildingId)),
+      moveBuildingToSlot: (buildingId: string, slotIndex: number) =>
+        run(moveStationBuilding(buildingId, slotIndex)),
       cancelWaitingBuildById: (jobId: string) => run(cancelWaitingBuild(jobId)),
       discardInventoryGoods: (resourceKey: string, amount: number) =>
         run(discardGoods(resourceKey, amount)),

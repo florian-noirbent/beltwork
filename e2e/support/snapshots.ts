@@ -8,7 +8,7 @@ import { driftAt } from '../../packages/domain/src/map/drift'
 import { stationSlotLayout } from '../../apps/web/src/pages/station/slotLayout'
 
 /** As costs and inventories are given. */
-type ResourceLines = ReadonlyArray<{ resource_key: string; amount: number }>
+export type ResourceLines = ReadonlyArray<{ resource_key: string; amount: number }>
 
 export function unitsHeld(station: StationSnapshotResponse, resourceId: string): number {
   return station.inventory.find((line) => line.resource_key === resourceId)?.amount ?? 0
@@ -60,6 +60,23 @@ export function totalOf(...lists: ResourceLines[]): ResourceLines {
 
 export function holds(station: StationSnapshotResponse, needed: ResourceLines): boolean {
   return needed.every((line) => unitsHeld(station, line.resource_key) >= line.amount)
+}
+
+/** The resource with the most units above what is needed, and how many. */
+export function largestSurplus(
+  station: StationSnapshotResponse,
+  needed: ResourceLines,
+): { resourceId: string; units: number } {
+  const [largest] = station.inventory
+    .map(({ resource_key, amount }) => ({
+      resourceId: resource_key,
+      units: amount - (needed.find((line) => line.resource_key === resource_key)?.amount ?? 0),
+    }))
+    .sort((a, b) => b.units - a.units)
+  if (largest === undefined || largest.units <= 0) {
+    throw new Error('the station holds nothing above what is needed')
+  }
+  return largest
 }
 
 export function cycleInputs(catalog: CatalogResponse, blueprintId: string): ResourceLines {

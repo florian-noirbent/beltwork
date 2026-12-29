@@ -8,6 +8,7 @@ import {
 import type { z } from 'zod'
 import { resolveApiBaseUrl } from './apiUrl'
 import { ApiContractError, ApiRequestError } from './errors'
+import { parseFromApi } from './parseFromApi'
 
 /**
  * HTTP client of the web app, driven by the route contracts of `@beltwork/contracts`. The web app
@@ -17,6 +18,7 @@ import { ApiContractError, ApiRequestError } from './errors'
  *   `5xx` (a proxy's `502`) throws one with no code.
  * - Anything else that breaks the contract throws an `ApiContractError`, also written to the
  *   console, because callers show their usual failure state for it.
+ * - A field the contract does not know is dropped (`parseFromApi`).
  * - A network failure rejects with the error of `fetch`.
  *
  * An `idempotent` route is sent with an `Idempotency-Key`, and sent again with the same key when
@@ -190,7 +192,7 @@ function parseWithFirstMatch(
 ): { success: true; data: unknown } | { success: false; issues: z.core.$ZodIssue[] } {
   let firstIssues: z.core.$ZodIssue[] | undefined
   for (const schema of schemas) {
-    const result = schema.safeParse(value)
+    const result = parseFromApi(schema, value)
     if (result.success) {
       return { success: true, data: result.data }
     }

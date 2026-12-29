@@ -21,6 +21,8 @@ type StationPanelContextOptions = {
 export function useStationPanelContext({ onBuilt }: StationPanelContextOptions = {}): {
   panelContext: Omit<StationPanelContext, 'missingBuildingType'>
   clearActionError: () => void
+  /** Not a panel's: the station page moves buildings on the scene (`useBuildingSwap`). */
+  moveBuilding: (buildingId: string, slotIndex: number) => Promise<void>
 } {
   const navigate = useNavigate()
   const {
@@ -35,6 +37,7 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
     buildBuildingInSlot,
     upgradeBuildingById,
     cancelConstructionById,
+    moveBuildingToSlot,
     cancelWaitingBuildById,
     cancelWaitingTripById,
     discardInventoryGoods,
@@ -92,6 +95,15 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
       await cancelConstructionById(buildingId)
     } catch (error) {
       await reportConstructionFailure('cancel', error)
+    }
+  }
+
+  async function moveBuilding(buildingId: string, slotIndex: number) {
+    try {
+      setActionError(null)
+      await moveBuildingToSlot(buildingId, slotIndex)
+    } catch (error) {
+      await reportConstructionFailure('move', error)
     }
   }
 
@@ -183,5 +195,6 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
       onGoToMap: () => navigate('/map'),
     },
     clearActionError: () => setActionError(null),
+    moveBuilding,
   }
 }

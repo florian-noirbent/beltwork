@@ -44,6 +44,19 @@ export async function cancelStationConstruction(buildingId: string): Promise<Sta
   )
 }
 
+/** What stands in the slot takes the building's old one. */
+export async function moveStationBuilding(
+  buildingId: string,
+  slotIndex: number,
+): Promise<StationSnapshot> {
+  return toStationSnapshot(
+    await callRoute(apiRoutes.station.updateBuilding, {
+      params: { buildingId },
+      body: { action: 'move', slot_index: slotIndex },
+    }),
+  )
+}
+
 /** The API gives the full cost back. */
 export async function cancelWaitingBuild(jobId: string): Promise<StationSnapshot> {
   return toStationSnapshot(

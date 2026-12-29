@@ -1,10 +1,10 @@
 import type { ApiErrorCode } from '@beltwork/contracts'
 import { apiErrorCodeOf } from '../../../../api/errors'
 
-export type ConstructionCommand = 'build' | 'upgrade' | 'cancel'
+export type ConstructionCommand = 'build' | 'upgrade' | 'cancel' | 'move'
 
 /**
- * The build, upgrade and cancel refusals. A refusal carries only its code; the panels show the
+ * The build, upgrade, cancel and move refusals. A refusal carries only its code; the panels show the
  * details from the station snapshot, which the page reloads after it.
  */
 const refusalMessages: Partial<Record<ApiErrorCode, string>> = {
@@ -28,6 +28,7 @@ const fallbackMessages: Record<ConstructionCommand, string> = {
   build: 'Build failed. Please try again.',
   upgrade: 'Upgrade failed. Please try again.',
   cancel: 'Cancel failed. Please try again.',
+  move: 'Move failed. Please try again.',
 }
 
 /** After a refusal, the station snapshot the panels read is stale and should be reloaded. */

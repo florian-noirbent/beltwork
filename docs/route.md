@@ -332,6 +332,24 @@ cancelled. Two cancels of one station run one after the other under the station 
 first refunds: the second answers `404 building_not_found` for a cancelled construction and
 `409 construction_not_running` for a cancelled upgrade.
 
+### Station Move Request
+
+`PATCH /v1/station/buildings/:buildingId` with the body `moveStationBuildingRequestSchema`. A
+`buildingId` that is not a UUID answers `404 building_not_found`.
+
+```json
+{
+  "action": "move",
+  "slot_index": 9
+}
+```
+
+The building takes the slot, and whatever holds the slot, a building or a waiting construction, takes
+the building's old one (`moveStationBuilding` in `packages/domain/src/station/commands/move.ts`). It
+costs nothing and changes nothing else: constructions, upgrades, factory jobs, the queue and trips go
+on. A building may move while it is constructed or upgraded. A move to its own slot changes nothing.
+A slot outside 1 to 10 answers `400 invalid_payload`.
+
 ### Discard Goods Request
 
 `POST /v1/station/inventory/discard` with the body `discardGoodsRequestSchema`, a resource and a

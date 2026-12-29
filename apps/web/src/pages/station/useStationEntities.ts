@@ -4,14 +4,17 @@ import { useCatalog } from '../../features/catalog/useCatalog'
 import { useStation } from '../../features/station/useStation'
 import type { StationSlotEntity } from './panels/types'
 import { stationSlotLayout } from './slotLayout'
+import { withPendingMove, type PendingMove } from './useBuildingSwap'
 
-/** Every slot of the station, with the building on it. */
-export function useStationEntities(): StationSlotEntity[] {
+/** Every slot of the station, with the building on it, or on its way to it. */
+export function useStationEntities(pendingMove: PendingMove | null = null): StationSlotEntity[] {
   const { buildings } = useStation()
   const catalog = useCatalog()
 
   return useMemo(() => {
-    const buildingBySlotIndex = new Map(buildings.map((building) => [building.slotIndex, building]))
+    const buildingBySlotIndex = new Map(
+      withPendingMove(buildings, pendingMove).map((building) => [building.slotIndex, building]),
+    )
     return stationSlotLayout.map((slot) => {
       const building = buildingBySlotIndex.get(slot.slotIndex)
       if (!building) {
@@ -31,7 +34,7 @@ export function useStationEntities(): StationSlotEntity[] {
         },
       }
     })
-  }, [buildings, catalog])
+  }, [buildings, catalog, pendingMove])
 }
 
 /**

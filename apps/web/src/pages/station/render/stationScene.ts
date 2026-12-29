@@ -23,6 +23,12 @@ const BAR_PAD_SHARE = 0.55
 /** How far a building under the pointer rises, in scene pixels. */
 const HOVER_LIFT_PX = 6
 
+const SWAP_STYLE = {
+  outlineColor: 'rgba(253, 224, 71, 0.55)',
+  targetOutlineColor: 'rgba(253, 224, 71, 1)',
+  targetFill: 'rgba(253, 224, 71, 0.35)',
+} as const
+
 /** Level 0 must read apart from a built building. */
 const UNDER_CONSTRUCTION_STYLE = {
   iconAlpha: 0.45,
@@ -72,6 +78,15 @@ export function clampCameraOffset(
   }
 }
 
+/** What the swap mode shows: every pad outlined, and the held building with its target. */
+export type StationSwapMarks = {
+  heldSlotIndex: number | null
+  /** The middle of the held building's base while it is dragged, in scene pixels. */
+  heldAt: { x: number; y: number } | null
+  /** The slot it would drop on. */
+  targetSlotIndex: number | null
+}
+
 export type StationSceneFrame = {
   width: number
   height: number
@@ -79,6 +94,8 @@ export type StationSceneFrame = {
   entities: readonly StationSlotEntity[]
   selectedSlotIndex: number | null
   hoveredSlotIndex: number | null
+  /** `null` outside the swap mode. */
+  swap: StationSwapMarks | null
   nowMs: number
 }
 
@@ -124,9 +141,13 @@ export function drawStationScene(
     context.restore()
   }
 
+  if (frame.swap) {
+    drawSwapPads(context, frame, frame.swap)
+  }
+
   // The bars come last, so a building in front never hides the progress of one behind it.
   const progressBars: Array<() => void> = []
-  for (const entity of frame.entities) {
+  for (const entity of sceneEntities(frame)) {
     if (entity.kind === 'empty_slot') {
       drawEmptyPad(context, entity, frame)
       continue
@@ -135,6 +156,38 @@ export function drawStationScene(
     progressBars.push(() => drawConstructionProgressBar(context, entity, rect, camera, frame.nowMs))
   }
   progressBars.forEach((draw) => draw())
+}
+
+/** A dragged building comes last, under the pointer, and leaves its pad empty. */
+function sceneEntities({ entities, swap }: StationSceneFrame): readonly StationSlotEntity[] {
+  const held = entities.find((entity) => entity.slot.slotIndex === swap?.heldSlotIndex)
+  if (!swap?.heldAt || !held) {
+    return entities
+  }
+  return [
+    ...entities.filter((entity) => entity !== held),
+    { ...held, slot: { ...held.slot, ...swap.heldAt } },
+  ]
+}
+
+function drawSwapPads(
+  context: CanvasRenderingContext2D,
+  { entities, camera }: StationSceneFrame,
+  { heldSlotIndex, targetSlotIndex }: StationSwapMarks,
+) {
+  context.save()
+  for (const { slot } of entities) {
+    const isMarked = slot.slotIndex === targetSlotIndex || slot.slotIndex === heldSlotIndex
+    tracePad(context, slot, camera)
+    if (isMarked) {
+      context.fillStyle = SWAP_STYLE.targetFill
+      context.fill()
+    }
+    context.strokeStyle = isMarked ? SWAP_STYLE.targetOutlineColor : SWAP_STYLE.outlineColor
+    context.lineWidth = isMarked ? 3 : 1.5
+    context.stroke()
+  }
+  context.restore()
 }
 
 function drawPlatform(
@@ -224,7 +277,8 @@ function drawBuilding(
   const { camera } = frame
   const { slot, building, presentation } = entity
   const isSelected = frame.selectedSlotIndex === slot.slotIndex
-  const isHovered = frame.hoveredSlotIndex === slot.slotIndex
+  const isHovered =
+    frame.hoveredSlotIndex === slot.slotIndex || frame.swap?.heldSlotIndex === slot.slotIndex
   const isUnderConstruction = building.status === 'constructing'
   const sceneRect = buildingRect(entity)
   const rect: Rect = {
@@ -352,4 +406,17 @@ export function findStationSlotAt(
     }
   }
   return null
+}
+
+/**
+ * The slot that a building dragged to the point drops on. A pad counts before the buildings in front
+ * of it, since the base of the dragged one is what stands under the pointer.
+ */
+export function findDropSlotAt(
+  sceneX: number,
+  sceneY: number,
+  entities: readonly StationSlotEntity[],
+): number | null {
+  const pad = entities.find(({ slot }) => isOnPad(slot, sceneX, sceneY))
+  return pad?.slot.slotIndex ?? findStationSlotAt(sceneX, sceneY, entities)
 }
