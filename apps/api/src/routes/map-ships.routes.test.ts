@@ -1,6 +1,6 @@
 import { mapShipsResponseSchema, type MapShipsResponse } from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { db, pool } from '../db/client.js'
 import { miningOperations, players, stations, tradeTrips } from '../db/schema.js'
 import { insertDeliveryContracts } from '../test/deliveryTripFixtures.js'
@@ -63,8 +63,22 @@ async function startReader() {
     expect(response.statusCode).toBe(200)
     return mapShipsResponseSchema.parse(response.json())
   }
+  /**
+   * Reads on from a cursor until a response is empty. A transaction open anywhere on the server, such
+   * as in the database of another test worker, makes a response repeat what was written since.
+   */
+  const readUntilQuiet = (since: string): Promise<string> =>
+    vi.waitFor(
+      async () => {
+        const next = await read(since)
+        since = next.cursor
+        expect(next).toMatchObject({ is_full: false, ships: [] })
+        return next.cursor
+      },
+      { timeout: 4_000, interval: 20 },
+    )
   const readShips = async () => (await read()).ships
-  return { app, cookie, read, clock, ownStationId: own.id, other, readShips }
+  return { app, cookie, read, readUntilQuiet, clock, ownStationId: own.id, other, readShips }
 }
 
 describe('GET /v1/map/ships', () => {
@@ -198,13 +212,13 @@ async function changeRig(id: string, values: Partial<typeof miningOperations.$in
 }
 
 describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships since a cursor', () => {
-  it('sends nothing while nothing changes, then a launch and a trip, once', async () => {
-    const { other, read } = await startReader()
+  it('sends nothing while nothing changes, then a launch and a trip', async () => {
+    const { other, read, readUntilQuiet } = await startReader()
     const asteroidId = await insertMiningAsteroid(1_300, 1_000)
     await insertRig(other.stationId, asteroidId)
     const first = await read()
     expect(first).toMatchObject({ is_full: true, ships: [{ station_id: other.stationId }] })
-    expect(await read(first.cursor)).toMatchObject({ is_full: false, ships: [] })
+    const quiet = await readUntilQuiet(first.cursor)
 
     const rig = await insertRig(other.stationId, asteroidId)
     await db.insert(tradeTrips).values({
@@ -215,11 +229,11 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships since a curs
       arriveAt: new Date(START + 30_000),
       returnAt: new Date(START + 60_000),
     })
-    const second = await read(first.cursor)
+    const second = await read(quiet)
     expect(second.is_full).toBe(false)
     expect(second.ships.map((ship) => ship.destination.kind)).toEqual(['asteroid', 'hub'])
     expect(second.ships[0]?.id).toBe(rig)
-    expect((await read(second.cursor)).ships).toEqual([])
+    await readUntilQuiet(second.cursor)
   })
 
   it('sends the new home time of a recalled rig, also when it is home already', async () => {
