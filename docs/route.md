@@ -26,6 +26,8 @@ API's security headers ([`docs/security.md`](security.md)).
    (300 by default) on one day (`docs/database.md`, `players` and `player_connection_days`). A
    request more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` after the last connection also starts the
    "While you were away" summary (section 1.6).
+   A `GET` with the header `x-player-idle: 1` (a page that nobody uses), `GET /v1/map/ships` and
+   `GET /v1/stream` record no connection.
 3. The inputs the contract declares are validated in the order path parameters, query, body,
    then, on an idempotent command (section 1.10), the `Idempotency-Key` header. When any is invalid
    the route answers `400 invalid_payload`, and `details` lists the issues of every invalid input,
@@ -1042,7 +1044,7 @@ Contracts: `apiRoutes.journal` (`packages/contracts/src/journal.ts`).
 | ------ | ------------------------------- | ----------------- | ---------------------------------------------------------------------------- | ----------------------------------- | ------------------------------- | ------------------------------------------------------------- |
 | `GET`  | `/v1/journal/events`            | `listEvents`      | Page through the player's journal, newest first.                             | query `journalEventsQuerySchema`    | `journalEventsResponseSchema`   | `400 invalid_payload`, `401 unauthorized`                     |
 | `GET`  | `/v1/journal/away-summary`      | `awaySummary`     | Settle the station and read the "While you were away" summary, if one waits. | none                                | `awaySummaryResponseSchema`     | `401 unauthorized`                                            |
-| `POST` | `/v1/journal/away-summary/seen` | `awaySummarySeen` | Mark the waiting summary as seen, so it is shown once.                       | body `awaySummarySeenRequestSchema` | `awaySummarySeenResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `429 rate_limited` |
+| `POST` | `/v1/journal/away-summary/seen` | `awaySummarySeen` | Mark the waiting summary as seen, when the player closes it.                 | body `awaySummarySeenRequestSchema` | `awaySummarySeenResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `429 rate_limited` |
 
 Query parameters, all optional and each given at most once:
 
@@ -1120,11 +1122,10 @@ Roadmap item `P8-02`. A summary waits for the player after an absence: the authe
 (section 1, step 2) treats a request that comes more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` (1800
 by default) after the player's stored last connection as a return, and records that last connection
 as `players.away_since`. While a summary waits, a further return keeps the earlier start, so one
-summary covers both absences. A first connection is no return. A tab that keeps
-sending requests keeps the last connection fresh, so it records no absence. A tab left open that
-sends nothing for longer than that (a hidden tab, a market or contracts page the player only
-watches, or a station with no change due) records one at its next request; the web shell reads the
-summary only when it mounts, so it shows that summary at the next load of the page.
+summary covers both absences. A first connection is no return. The
+requests that a tab left open sends on its own are no connections (section 1, step 2), so they do
+not end the absence. The web shell reads the summary when it mounts and when the player comes back
+to the page.
 
 `GET /v1/journal/away-summary` answers `{ "summary": null }` when no summary waits. Otherwise it
 settles the player's station up to the clock's time, as `GET /v1/station` does, so the entries of
@@ -1755,7 +1756,7 @@ The route answers a Server-Sent Events stream that stays open (roadmap item `P8-
 is the one `stream` route of `apiRoutes`. Before it opens, the origin check refuses an `Origin`
 the API does not serve (`403 origin_not_allowed`, section 3.2), the opening draws on the `stream`
 rate-limit budget (section 1.2), and the session is authenticated like on every route
-(`401 unauthorized`, which also records the request as a connection of the player). A player
+(`401 unauthorized`), but the opening records no connection of the player. A player
 holds at most `STREAM_MAX_PER_PLAYER` open streams (default 4) and one API process at most
 `STREAM_MAX_TOTAL` (default 1000); a further opening answers `429 stream_limit_reached`. Unlike
 the other `GET` routes, it has no `HEAD`, which answers `404`.
@@ -1778,8 +1779,8 @@ CORS headers of every response. The body is a sequence of messages, each ended b
 The data of each event follows `streamEventSchemas`. A `journal` event carries no game state:
 the client reads the journal through its route (section 1.6).
 An event is sent only for a committed write. At every heartbeat the API checks the
-session of the stream again; it ends once the session is gone or another session replaced it. The check records
-no connection of the player: only the opening, like every authenticated request, does. It also ends when
+session of the stream again; it ends once the session is gone or another session replaced it. Neither the
+opening nor the check records a connection of the player. It also ends when
 the API loses its `LISTEN` connection to the database, since changes may then have been missed,
 and when the API shuts down. A client that opens it again should load its data again.
 

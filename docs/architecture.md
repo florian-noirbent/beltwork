@@ -115,7 +115,7 @@ Additional behavior:
 - `/` redirects to `/station` when authenticated. Any other path without a session redirects to
   `/login`.
 - `/station/*` unknown subpaths render a station-area not-found view.
-- After an absence, the shell shows a "While you were away" dialog once (`AwaySummaryDialog`,
+- After an absence, also one without any event, the shell shows a "While you were away" dialog until the player closes it (`AwaySummaryDialog`,
   `docs/web_architecture.md`, section 6.6).
 - Every page renders inside its own error boundary, so a page that fails to render shows a
   fallback with a retry while the shell keeps working, and one boundary around the whole app offers
@@ -384,7 +384,7 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
      The type of `registerContractRoute` only accepts this option on a contract that declares
      that response. The handler gets the session as `input.auth`, typed and never `null`. The
      lookup, `resolveAuth` (`services/auth.service.ts`), also records the request as a connection
-     of its player (section 4.18).
+     of its player, unless a page that nobody uses sent it (section 4.18).
   2. Input: `parseRouteInputs` (`http/validation.ts`) parses the inputs the contract declares, in
      the order `params`, `query`, `body`, and on a contract marked `idempotent`,
      `readIdempotencyKey` (`http/idempotency.ts`) then reads the `Idempotency-Key` header
@@ -2391,9 +2391,15 @@ earlier day (`ON CONFLICT DO NOTHING`). So `last_seen_at` never moves back, it i
 once per throttle on one day, and every player has one row per UTC day on which they connected. A
 guest is recorded like everyone else. The same statement records a return after an absence: when
 the stored value lies more than `AWAY_SUMMARY_MIN_ABSENCE_SECONDS` before the request, it sets
-`players.away_since` to the stored value, unless a summary already waits (section 4.1). A request
+`players.away_since` to the stored value, unless a summary already waits (section 4.1). A read
+by a page that nobody uses (the header `x-player-idle`, below), one of a route that an open page calls
+on a timer (`requireSessionOfPoll`: the ships on the map and the opening of a live update stream), a request
 without a valid session, the worker's settle of a station, and the heartbeat of a live update
 stream (section 4.21), which only reads the session, write nothing.
+
+The web app sends `x-player-idle: 1` (`PLAYER_IDLE_HEADER` of the contracts) with every request while
+its tab is hidden or has had no input for five minutes (`apps/web/src/api/playerPresence.ts`). A tab
+left open loads the station at each of its changes, and those requests are not the player's. A command always records a connection, whatever its headers.
 
 **Inactive stations.** A station is hidden once its player has not connected for
 `inactive_stations.hide_after_days` (30 days). Nothing is stored for it: `isActiveStation`
@@ -2608,7 +2614,7 @@ chat only when the stream opens or when that id shows that it missed a message.
 | Adapters  | `infra/live-update-listener.ts`                | `PgLiveUpdateListener`: a dedicated `pg.Client`, outside the pool, that runs `LISTEN` when the first stream opens, hands each decoded notification on, and reports a lost connection once (`live_update_listener_lost`); the next opening connects again. It probes the connection with `SELECT 1` every `LIVE_UPDATE_LISTENER_PROBE_MS` (30 seconds), and a probe that fails or is late loses it. |
 | HTTP      | `http/live-update-streams.ts`                  | `LiveUpdateStreams`, one per process in `AppServices.liveUpdateStreams` (`createLiveUpdateStreams`): the open streams, by player, their limits, the one heartbeat timer that checks all sessions with one query, `journal` to the player's streams, `chat` to all, with `is_own` true for its author only.                                                                                         |
 | HTTP      | `http/server-sent-events.ts`                   | The wire format (`formatStreamEvent`, `formatStreamComment`, `formatStreamRetry`) and `sendEventStream`, which answers with the event stream headers.                                                                                                                                                                                                                                              |
-| Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSession`, then `LiveUpdateStreams.open`.                                                                                                                                                                                                                                                                                                                                 |
+| Route     | `routes/stream.routes.ts`                      | `GET /v1/stream`: `requireSessionOfPoll`, then `LiveUpdateStreams.open`.                                                                                                                                                                                                                                                                                                                           |
 | Web       | `features/liveUpdates`, `hooks/useLiveFeed.ts` | `LiveUpdatesProvider` holds the `EventSource`; `useLiveFeed` stops the polls of a feed while the stream is open (the world chat uses it) (`docs/web_architecture.md`, sections 7.11 and 8.3).                                                                                                                                                                                                      |
 
 **Delivery.** A notification is sent in the transaction of the write, so it is delivered when the

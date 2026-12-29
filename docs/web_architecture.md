@@ -286,13 +286,15 @@ of the board opens `/map?station=<id>` (`mapStationPath` of `features/station/ma
   banner is a labelled group
 - The "While you were away" dialog (`components/station/AwaySummaryDialog.tsx`, roadmap item
   `P8-02`). It sits inside `CatalogProvider`, next to the page, and on mount and each
-  time the tab becomes visible again reads `GET /v1/journal/away-summary`. When a summary waits, it marks it seen at once
-  (`POST /v1/journal/away-summary/seen`), so it is shown once per return even if the page is
-  reloaded, and shows a modal dialog with the time away, the number of journal entries, one section
+  time the player comes back to the page (`onPlayerReturn` of `src/api/playerPresence.ts`: the tab
+  becomes visible, or the first input after five minutes without one) reads
+  `GET /v1/journal/away-summary`. When a summary waits, it shows a modal dialog with the time away, the number of journal entries, one section
   per kind (mining, construction, production, hub trips, deliveries, contracts closed, warnings,
   from `awaySummarySections` of `awaySummaryModel.ts`, in the catalog's names) and a link to the
-  journal. An absence that left no journal entry and no closed contract shows nothing, and a failed
-  request shows nothing either. The completion banners seed their anchor with the
+  journal. Closing it marks the summary seen (`POST /v1/journal/away-summary/seen`), so it shows
+  again after a reload that came first. After an absence that left no journal entry and no closed
+  contract, it says that nothing finished and links to the rigs at home and the factories without a
+  job (`idleItems`). A failed request shows nothing. The completion banners seed their anchor with the
   newest entry when the shell mounts, so the entries of the absence already in the journal appear
   in the dialog and not as banners; an entry that the settle of the first reads writes after that
   seed can also appear as a banner. The dialog is modal for the keyboard (`useDialogFocus`,
@@ -1081,7 +1083,7 @@ Core responsibilities:
 - The other players' ships: `useMapShips` reads them when the map opens, and what changed since every
   `MAP_SHIPS_POLL_MS` (20 seconds) while the
   page is visible, and loads the map again when one flies from a station or to an asteroid that the
-  snapshot does not hold, if the player used the page in the last minute. `MapShipsCanvas` draws them (section 13.2)
+  snapshot does not hold, if the player used the page in the last five minutes (`isPlayerPresent`). `MapShipsCanvas` draws them (section 13.2)
 - The Aldrin Cycler (roadmap item `P7-11`): the week's cycler of the map snapshot, placed with
   `placeCycler` at a clock of the page's own (`useNowMs`, every `CYCLER_TICK_MS`, 5 seconds, while
   the snapshot has a cycler), so it moves with no request. Its path is drawn under the entities,

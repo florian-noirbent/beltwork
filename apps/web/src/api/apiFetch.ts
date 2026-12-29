@@ -2,12 +2,14 @@ import {
   APP_BUILD_HEADER,
   API_ERROR_STATUS,
   APP_OUTDATED_ERROR_CODE,
+  PLAYER_IDLE_HEADER,
   SESSION_ENDED,
   SESSION_TOKEN_HEADER,
 } from '@beltwork/contracts'
 import { isNativeApp } from '../native/nativeApp'
 import { markAppOutdated } from '../native/outdatedApp'
 import { resolveApiBaseUrl } from './apiUrl'
+import { isPlayerPresent } from './playerPresence'
 
 export function apiBaseUrl(): string {
   return resolveApiBaseUrl(import.meta.env.VITE_API_URL)
@@ -15,11 +17,21 @@ export function apiBaseUrl(): string {
 
 /**
  * `fetch` of a path of the API with the player's session: the cookie in a browser, a bearer token in
- * the phone apps (`APP_ORIGINS` of the contracts).
+ * the phone apps (`APP_ORIGINS` of the contracts). It tells the API when nobody uses the page
+ * (`PLAYER_IDLE_HEADER`).
  */
 export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const url = `${apiBaseUrl()}${path}`
-  return isNativeApp() ? fetchWithToken(url, init) : fetch(url, { ...init, credentials: 'include' })
+  const request = isPlayerPresent() ? init : withIdleHeader(init)
+  return isNativeApp()
+    ? fetchWithToken(url, request)
+    : fetch(url, { ...request, credentials: 'include' })
+}
+
+function withIdleHeader(init: RequestInit): RequestInit {
+  const headers = new Headers(init.headers)
+  headers.set(PLAYER_IDLE_HEADER, '1')
+  return { ...init, headers }
 }
 
 async function fetchWithToken(url: string, init: RequestInit): Promise<Response> {

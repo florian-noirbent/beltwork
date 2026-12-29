@@ -27,6 +27,7 @@ import {
   FIXTURE_WEEK,
 } from '../test/fixtures/contractResponses'
 import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS } from './map/render/cyclerPath'
+import { PLAYER_PRESENT_MS } from '../api/playerPresence'
 import { MAP_SHIPS_POLL_MS } from './map/useMapShips'
 
 const fetchMapShipsMock = vi.fn<(previous: MapShipsState | null) => Promise<MapShipsState>>()
@@ -874,7 +875,7 @@ describe("MapPage other players' ships", () => {
     stubCanvasViewport({ width: 800, height: 600 })
     const state = buildBaseState()
     renderWithState(state)
-    await act(() => vi.advanceTimersByTimeAsync(5 * MAP_SHIPS_POLL_MS))
+    await act(() => vi.advanceTimersByTimeAsync(PLAYER_PRESENT_MS + 1))
     fetchMapShipsMock.mockImplementation(async () => ({
       cursor: '1-0',
       ships: [ship('station-new', 'asteroid-1')],

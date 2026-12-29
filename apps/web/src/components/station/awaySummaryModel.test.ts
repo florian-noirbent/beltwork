@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { buildJournalEvent, fixtureId } from '../../test/fixtures/apiResponses'
 import { buildEmptyAwaySummary } from '../../test/fixtures/awaySummary'
 import { buildTestCatalog } from '../../test/fixtures/catalog'
-import { awaySummarySections, isAwaySummaryEmpty } from './awaySummaryModel'
+import { buildBuildingRow } from '../../test/fixtures/stationRows'
+import { awaySummarySections, idleItems, isAwaySummaryEmpty } from './awaySummaryModel'
 
 const catalog = buildTestCatalog()
 
@@ -10,6 +11,36 @@ describe('isAwaySummaryEmpty', () => {
   it('is true only without journal entries and closed contracts', () => {
     expect(isAwaySummaryEmpty(buildEmptyAwaySummary())).toBe(true)
     expect(isAwaySummaryEmpty(buildEmptyAwaySummary({ entry_count: 1 }))).toBe(false)
+  })
+})
+
+describe('idleItems', () => {
+  const refinery = (overrides: Parameters<typeof buildBuildingRow>[0] = {}) =>
+    buildBuildingRow({ building_type: 'refinery', level: 1, ...overrides })
+
+  it('lists the rigs at home and the factories without a job, with where to go', () => {
+    expect(
+      idleItems(
+        { buildings: [refinery()], activeMiningOperations: [], miningRigCapacity: 2 },
+        catalog,
+      ),
+    ).toEqual([
+      { text: '2 mining rigs at home', link: { to: '/map', label: 'Open the map' } },
+      {
+        text: 'Refinery without a job',
+        link: { to: '/station?building=refinery', label: 'Open the Refinery' },
+      },
+    ])
+  })
+
+  it('leaves out other buildings, and a factory that is still being built', () => {
+    const buildings = [
+      buildBuildingRow({ building_type: 'storage', level: 1 }),
+      refinery({ level: 0 }),
+    ]
+    expect(
+      idleItems({ buildings, activeMiningOperations: [], miningRigCapacity: 0 }, catalog),
+    ).toEqual([])
   })
 })
 

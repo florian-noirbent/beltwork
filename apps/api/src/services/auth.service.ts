@@ -1,4 +1,4 @@
-import { isAppOrigin, type AuthProfile } from '@beltwork/contracts'
+import { isAppOrigin, PLAYER_IDLE_HEADER, type AuthProfile } from '@beltwork/contracts'
 import { and, eq, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { lockPlayerRowByEmail } from '../db/row-locks.js'
@@ -75,10 +75,12 @@ export function buildGuestDisplayName(random: () => number = Math.random): strin
  * Fastify types.
  */
 type AuthRequest = {
+  method?: string
   headers: {
     cookie?: string
     origin?: string
     authorization?: string
+    [PLAYER_IDLE_HEADER]?: string | string[]
   }
 }
 
@@ -129,12 +131,17 @@ export async function resolveAuthOfPoll(
  * request's own transaction, while no lock is held (ADR-0011, section 10). Most requests come within
  * `LAST_SEEN_THROTTLE_SECONDS` of the last recorded connection and run only the session query. The
  * others record the connection (`recordPlayerConnection`), which first returns a hidden station to
- * the map (`returnHiddenStation`), so the request already sees it there.
+ * the map (`returnHiddenStation`), so the request already sees it there. A read by a page that
+ * nobody uses (`PLAYER_IDLE_HEADER`) is no connection, like a poll. A command always is one.
  */
 export async function resolveAuth(
   services: AppServices,
   request: AuthRequest,
 ): Promise<ResolvedAuthSession | null> {
+  const isRead = request.method === 'GET' || request.method === 'HEAD'
+  if (isRead && request.headers[PLAYER_IDLE_HEADER] === '1') {
+    return resolveAuthOfPoll(services, request)
+  }
   const sessionRow = await findSessionOfRequest(services, request)
   if (!sessionRow) {
     return null

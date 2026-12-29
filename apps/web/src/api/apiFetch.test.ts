@@ -1,4 +1,4 @@
-import { SESSION_ENDED, SESSION_TOKEN_HEADER } from '@beltwork/contracts'
+import { PLAYER_IDLE_HEADER, SESSION_ENDED, SESSION_TOKEN_HEADER } from '@beltwork/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const storage = vi.hoisted(() => ({
@@ -57,6 +57,39 @@ describe('apiFetch in a browser', () => {
   })
 })
 
+describe('apiFetch of a page that nobody uses', () => {
+  const sentIdle = (call: number) =>
+    new Headers(fetchMock.mock.calls[call]?.[1]?.headers).get(PLAYER_IDLE_HEADER)
+
+  it('says so five minutes after the last input, until the next one', async () => {
+    vi.useFakeTimers()
+    const apiFetch = await startApp()
+    vi.advanceTimersByTime(5 * 60_000)
+    await apiFetch('/v1/station')
+    vi.advanceTimersByTime(1)
+    await apiFetch('/v1/station', { headers: { accept: 'text/plain' } })
+    window.dispatchEvent(new Event('keydown'))
+    await apiFetch('/v1/station')
+
+    expect([sentIdle(0), sentIdle(1), sentIdle(2)]).toEqual([null, '1', null])
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('accept')).toBe('text/plain')
+    vi.useRealTimers()
+  })
+
+  it('says so while the tab is hidden, also when it was opened hidden', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const apiFetch = await startApp()
+    await apiFetch('/v1/station')
+    visibility.mockReturnValue('visible')
+    await apiFetch('/v1/station')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await apiFetch('/v1/station')
+    visibility.mockRestore()
+
+    expect([sentIdle(0), sentIdle(1), sentIdle(2)]).toEqual(['1', '1', null])
+  })
+})
+
 describe('apiFetch in a phone app', () => {
   beforeEach(() => vi.stubEnv('VITE_NATIVE_APP', 'true'))
 
@@ -79,6 +112,17 @@ describe('apiFetch in a phone app', () => {
 
     expect([sentAuthorization(0), sentAuthorization(1)]).toEqual(['Bearer stored', 'Bearer stored'])
     expect(storage.get).toHaveBeenCalledOnce()
+  })
+
+  it('says that nobody uses the page, next to the token', async () => {
+    storage.get.mockResolvedValue('stored')
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const apiFetch = await startApp()
+    await apiFetch('/v1/station')
+    visibility.mockRestore()
+
+    expect(sentAuthorization(0)).toBe('Bearer stored')
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get(PLAYER_IDLE_HEADER)).toBe('1')
   })
 
   it('forgets the token when the session ends', async () => {

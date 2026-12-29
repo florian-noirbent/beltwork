@@ -184,7 +184,7 @@ describe.runIf(runDbTests)('stream routes', () => {
     expect((await open(trader.cookie)).response.status).toBe(401)
   })
 
-  it('records no connection of the player at a heartbeat: an open stream alone is an absence', async () => {
+  it('records no connection of the player at a heartbeat or an opening: an open stream alone is an absence', async () => {
     // Ten minutes before the end of a UTC day.
     const openedAt = new Date('2026-03-11T23:50:00.000Z')
     const clock = createTestClock(openedAt)
@@ -215,6 +215,11 @@ describe.runIf(runDbTests)('stream routes', () => {
     expect(stream.ended()).toBe(false)
     expect(await readPlayer()).toEqual({ lastSeenAt: openedAt, awaySince: null })
     expect(await readDays()).toEqual(['2026-03-11'])
+
+    // Nor does a stream that the browser opens again by itself.
+    const reopened = await open(trader.cookie)
+    expect(reopened.response.status).toBe(200)
+    expect(await readPlayer()).toEqual({ lastSeenAt: openedAt, awaySince: null })
 
     // The next request of the browser is the connection: a new day, after an absence.
     expect(env.AWAY_SUMMARY_MIN_ABSENCE_SECONDS).toBeLessThan(60 * 60)
