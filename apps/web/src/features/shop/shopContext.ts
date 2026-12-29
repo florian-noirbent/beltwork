@@ -9,6 +9,8 @@ export type ShopContextValue = PurchaseState & {
   refresh: () => void
   /** Starts the time limit of a deal that the player now sees. */
   showDeal: (dealId: string) => void
+  /** Opens the daily gift. Rejects when it could not be opened. */
+  claimGift: () => Promise<void>
   /** Rejects when the renewal could not be stopped. */
   cancelVip: () => Promise<void>
 }

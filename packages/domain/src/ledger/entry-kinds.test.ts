@@ -26,6 +26,7 @@ describe('ledger entry kinds', () => {
     ).toEqual({
       starting_grant: 'faucet',
       shop_grant: 'faucet',
+      daily_gift: 'faucet',
       hub_sale: 'faucet',
       contract_reward: 'faucet',
       hub_purchase: 'sink',
@@ -74,6 +75,7 @@ describe('ledger entry kinds', () => {
     expect(allowed).toEqual([
       'starting_grant: treasury -> wallet',
       'shop_grant: treasury -> wallet',
+      'daily_gift: treasury -> wallet',
       'hub_sale: hub -> transit',
       'contract_reward: contract -> transit',
       'hub_purchase: wallet -> hub',

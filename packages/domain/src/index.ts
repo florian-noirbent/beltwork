@@ -13,6 +13,12 @@ export {
   type Random01,
   type WorldBounds,
 } from './map/placement.js'
+export {
+  dailyGiftPeriod,
+  drawDailyGift,
+  type DailyGift,
+  type DailyGiftRules,
+} from './gift/daily-gift.js'
 export { stationSpawnBounds, stationSpawnRules, type SpawnDistances } from './map/spawn-rules.js'
 export { evaluateStat, findLevelScaling } from './buildings/level-scaling.js'
 export { constructionBlockers } from './construction/blockers.js'
@@ -105,6 +111,7 @@ export {
 } from './station/commands/build.js'
 export { cancelStationConstruction } from './station/commands/cancel.js'
 export { discardGoods, type DiscardRefusal } from './station/commands/discard.js'
+export { moveStationBuilding } from './station/commands/move.js'
 export { receiveGoods } from './station/commands/receive.js'
 export {
   commitTradeTrip,

@@ -34,6 +34,21 @@ export function stationPoint(x: number, y: number, z = 0): { x: number; y: numbe
   }
 }
 
+/** In grid units: the outer ring lies below the deck. */
+export const RING_HEIGHT = -0.6
+
+/** The outline of the raised floor painted on the platform, in scene pixels. */
+export const deckFloorOutline: ReadonlyArray<{ x: number; y: number }> = [
+  stationPoint(-7.1, -7.9),
+  stationPoint(7.1, -7.9),
+  stationPoint(14.25, -0.75),
+  stationPoint(14.25, 0.75),
+  stationPoint(7.1, 7.9),
+  stationPoint(-7.1, 7.9),
+  stationPoint(-14.25, 0.75),
+  stationPoint(-14.25, -0.75),
+]
+
 /** From its left corner to its right one, in grid units. */
 const PAD_UNITS = 6
 

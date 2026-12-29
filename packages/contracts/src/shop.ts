@@ -47,11 +47,29 @@ const shopVipSchema = z.strictObject({
 
 export type ShopVip = z.infer<typeof shopVipSchema>
 
+const dailyGiftSchema = z.strictObject({
+  /** What a gift is worth, in credits or in raw materials at their base value. */
+  min_value_credits: z.int().positive(),
+  max_value_credits: z.int().positive(),
+  /** The next gift is ready for every player at this instant. */
+  resets_at: isoDateTimeSchema,
+  /** The player has never taken a gift, so the game introduces it. */
+  is_first: z.boolean(),
+  /** The gift the player took since the last reset, `null` while one waits for them. */
+  received: z
+    .strictObject({ credits: countSchema, resources: z.array(resourceAmountSchema) })
+    .nullable(),
+})
+
+export type DailyGift = z.infer<typeof dailyGiftSchema>
+
 export const shopResponseSchema = z.strictObject({
-  /** `false` while the store is switched off. Then it has no deals. */
+  /** `false` while nothing is sold. Then it has no deals, but still the daily gift. */
   enabled: z.boolean(),
   /** Whether the player must save their account before they can buy. */
   account_required: z.boolean(),
+  /** `null` until the player has unlocked it. It does not depend on `enabled`. */
+  daily_gift: dailyGiftSchema.nullable(),
   /** What the player can buy now, in the order of `gameconfig/shop.json`. */
   deals: z.array(shopDealSchema),
   /** `null` while the store is off, unless the player still has a subscription. */
@@ -86,10 +104,22 @@ export const shopRoutes = {
   getShop: {
     method: 'GET',
     path: '/v1/shop',
-    summary: 'List the deals that the current player can buy.',
+    summary: 'Read the daily gift and what the current player can buy.',
     responses: {
       200: shopResponseSchema,
       401: unauthorizedErrorSchema,
+    },
+  },
+  claimGift: {
+    method: 'POST',
+    path: '/v1/shop/gift/claim',
+    summary: 'Take the daily gift. A repeated call answers the gift already taken.',
+    rateLimit: 'write',
+    responses: {
+      200: dailyGiftSchema,
+      401: unauthorizedErrorSchema,
+      409: apiErrorSchema(['daily_gift_locked']),
+      429: rateLimitedErrorSchema,
     },
   },
   showDeal: {

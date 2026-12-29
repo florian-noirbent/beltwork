@@ -8,6 +8,7 @@ import {
   cancelRunningConstruction,
   cancelWaitingConstruction,
   findPointWithFallback,
+  moveStationBuilding,
   orderBuild,
   orderUpgrade,
   type MiningOperation,
@@ -289,6 +290,7 @@ export async function readStationSnapshot(
     buildableBuildings: buildableBuildings(services),
     buildingDefinitions: services.catalog.buildingsById,
     miningDockRig: services.miningDockRig,
+    tradeDock: services.tradeDock,
     activeMiningOperations: await readActiveMiningOperations(tx, station),
     nextChangeAt: settled.nextChangeAt,
     stationRules: services.stationRules,
@@ -430,6 +432,29 @@ export async function cancelStationConstructionForPlayer(
     constructionCommand((state, at) =>
       cancelRunningConstruction(state, at, input.buildingId, services.stationRules),
     ),
+    idempotency,
+  )
+  if (!snapshot) {
+    throw new StationBuildError('station_not_found')
+  }
+  return snapshot
+}
+
+/** Swaps the building with whatever holds the slot. Nothing that runs or waits is disturbed. */
+export async function moveStationBuildingForPlayer(
+  services: AppServices,
+  playerId: string,
+  input: StationBuildingInput & Pick<CreateStationBuildingInput, 'slotIndex'>,
+  idempotency: IdempotentRequest<StationSnapshotResponse> | null = null,
+): Promise<StationSnapshotResponse> {
+  if (!uuidLikePattern.test(input.buildingId)) {
+    throw new StationBuildError('building_not_found')
+  }
+
+  const snapshot = await settleAndSnapshot(
+    services,
+    playerId,
+    constructionCommand((state) => moveStationBuilding(state, input.buildingId, input.slotIndex)),
     idempotency,
   )
   if (!snapshot) {

@@ -9,6 +9,7 @@ import type { AccountKind, PlayerAccountKind, SystemAccountKind } from './accoun
 export const LEDGER_ENTRY_KINDS = [
   'starting_grant',
   'shop_grant',
+  'daily_gift',
   'hub_sale',
   'contract_reward',
   'hub_purchase',
@@ -53,6 +54,7 @@ export type LedgerEntryKindRules<Kind extends string = LedgerEntryKind> = {
 export const LEDGER_ENTRY_KIND_RULES: LedgerEntryKindRules = {
   starting_grant: { tag: 'faucet', from: ['treasury'], to: ['wallet'] },
   shop_grant: { tag: 'faucet', from: ['treasury'], to: ['wallet'] },
+  daily_gift: { tag: 'faucet', from: ['treasury'], to: ['wallet'] },
   hub_sale: { tag: 'faucet', from: ['hub'], to: ['transit'] },
   contract_reward: { tag: 'faucet', from: ['contract'], to: ['transit'] },
   hub_purchase: { tag: 'sink', from: ['transit', 'wallet'], to: ['hub'] },

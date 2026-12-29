@@ -58,6 +58,7 @@ export const accountKindEnum = pgEnum('account_kind', [
 export const ledgerEntryKindEnum = pgEnum('ledger_entry_kind', [
   'starting_grant',
   'shop_grant',
+  'daily_gift',
   'hub_sale',
   'contract_reward',
   'hub_purchase',
@@ -224,7 +225,9 @@ export const stationBuildings = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('station_buildings_station_slot_unique_idx').on(table.stationId, table.slotIndex),
+    // Checked at the commit (`DEFERRABLE INITIALLY DEFERRED`, which Drizzle cannot say), so that two
+    // buildings can swap their slots.
+    unique('station_buildings_station_slot_unique').on(table.stationId, table.slotIndex),
     uniqueIndex('station_buildings_station_type_unique_idx').on(
       table.stationId,
       table.buildingType,
@@ -1339,6 +1342,20 @@ export const shopOffers = pgTable(
     primaryKey({ name: 'shop_offers_pkey', columns: [table.playerId, table.dealId] }),
     check('shop_offers_interval_chk', sql`${table.endsAt} > ${table.shownAt}`),
   ],
+)
+
+/** The last daily gift of each player, written under the station lock. */
+export const dailyGifts = pgTable(
+  'daily_gifts',
+  {
+    playerId: uuid('player_id')
+      .references(() => players.id, { onDelete: 'cascade' })
+      .primaryKey(),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }).notNull(),
+    credits: integer('credits').notNull(),
+    resources: jsonb('resources').$type<{ resource_key: string; amount: number }[]>().notNull(),
+  },
+  (table) => [check('daily_gifts_credits_non_negative_chk', sql`${table.credits} >= 0`)],
 )
 
 /**

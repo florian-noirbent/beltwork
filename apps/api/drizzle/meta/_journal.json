@@ -281,6 +281,20 @@
       "when": 1798541817658,
       "tag": "0039_purchase_delivery_request",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798543208169,
+      "tag": "0040_daily_gift",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798544671214,
+      "tag": "0041_movable_buildings",
+      "breakpoints": true
     }
   ]
 }

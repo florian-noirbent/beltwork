@@ -42,10 +42,8 @@ describe('the example stations of the landing page', () => {
   })
 
   it('has a freighter only once the Trade Dock stands', () => {
-    expect(showcaseStages.map((stage) => showcaseTraffic(stage).hasTradeDock)).toEqual([
-      false,
-      true,
-      true,
+    expect(showcaseStages.map((stage) => showcaseTraffic(stage).freighterCapacity)).toEqual([
+      0, 1, 1,
     ])
   })
 })

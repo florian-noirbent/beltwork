@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { STATION_BUILDING_PARAM } from '../../features/station/stationLinks'
 import { useStation } from '../../features/station/useStation'
+import { useNowMs } from '../../hooks/useNowMs'
 import { useRedraw } from '../../hooks/useRedraw'
 import { CanvasElementList } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
@@ -9,8 +10,13 @@ import { stationSlotListItems } from './stationSlotList'
 import { StationPanel } from './panels/StationPanel'
 import { findRunningConstructionJob } from './panels/construction/constructionOrder'
 import { canvasPixelRatio } from '../../components/canvas/canvasPixelRatio'
-import { hasBuiltTradeDock } from '../../features/station/tradeDock'
-import { clampCameraOffset, drawStationScene, findStationSlotAt } from './render/stationScene'
+import { activeTripCount } from '../../features/market/tripEstimate'
+import {
+  clampCameraOffset,
+  drawStationScene,
+  findDropSlotAt,
+  findStationSlotAt,
+} from './render/stationScene'
 import {
   getCoverScale,
   getFitScale,
@@ -27,11 +33,13 @@ import {
   canvasViewportClassName,
 } from '../../components/styles'
 import { StationFxLayer, StationSpaceLayer } from './StationLayers'
-import { waitingRigCount } from './stationShips'
+import { freeFreighterCount, waitingRigCount } from './stationShips'
+import { SwapModeOverlay } from './SwapModeOverlay'
+import { useBuildingSwap, type PendingMove } from './useBuildingSwap'
 import { useStationPanelContext } from './panels/useStationPanelContext'
 import { findSlotOfBuildingType, useStationEntities } from './useStationEntities'
 import { useStationTrips } from './useStationTrips'
-import { WaitingRigNote } from './WaitingRigNote'
+import { WaitingShipNote } from './WaitingShipNote'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
@@ -40,6 +48,7 @@ const MIN_SCALE_FACTOR = 0.8
 /** Against the scale at which the station covers the canvas. */
 const MAX_SCALE_FACTOR = 2.1
 const CONSTRUCTION_PROGRESS_TICK_MS = 250
+const FREIGHTER_RETURN_TICK_MS = 1000
 
 function clampToStationImage(
   offset: CameraOffset,
@@ -58,14 +67,27 @@ function clampToStationImage(
 }
 
 export function StationHomePage() {
-  const { buildings, miningRigCapacity, activeMiningOperations, stationStatus, inventoryError } =
-    useStation()
+  const {
+    buildings,
+    miningRigCapacity,
+    activeMiningOperations,
+    freighterCapacity,
+    stationStatus,
+    inventoryError,
+  } = useStation()
   const trips = useStationTrips()
+  const freighterTraffic = {
+    trips: trips ?? [],
+    freighterCapacity: trips === null ? 0 : freighterCapacity,
+  }
+  const nowMs = useNowMs(activeTripCount(freighterTraffic.trips) > 0, FREIGHTER_RETURN_TICK_MS)
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
   const didDragRef = useRef(false)
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
+  /** In swap mode, the building under the pointer that went down first. */
+  const draggedRef = useRef<{ buildingId: string; pointerId: number } | null>(null)
 
   const {
     containerRef,
@@ -90,7 +112,8 @@ export function StationHomePage() {
     [buildings],
   )
 
-  const stationEntities = useStationEntities()
+  const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
+  const stationEntities = useStationEntities(pendingMove)
 
   // A link to the page may name a building type (`stationBuildingPath`): its slot is selected, or
   // the first empty one while the station has no such building. The next selection drops the link.
@@ -107,10 +130,34 @@ export function StationHomePage() {
     }
   }
 
-  const { panelContext, clearActionError } = useStationPanelContext({
+  const { panelContext, clearActionError, moveBuilding } = useStationPanelContext({
     onBuilt: setSelectedSlotIndex,
   })
   const { actionError } = panelContext
+
+  const swap = useBuildingSwap({
+    entities: stationEntities,
+    // The building stands in its new slot at once, and goes back if the move is refused.
+    moveBuilding: async (buildingId, slotIndex) => {
+      setPendingMove({ buildingId, slotIndex })
+      await moveBuilding(buildingId, slotIndex)
+      setPendingMove(null)
+    },
+    onEscape: () => {
+      draggedRef.current = null
+      setIsDragging(false)
+    },
+  })
+  const { heldAt } = swap
+  // A link to a building opens its panel, and the mode waits until it is closed.
+  const isSwapOn = swap.isOn && linkedType === null
+  const heldSlotIndex = swap.heldEntity?.slot.slotIndex ?? null
+
+  function handleToggleSwap() {
+    setSelectedSlotIndex(null)
+    clearActionError()
+    swap.toggle()
+  }
 
   const selectedEntity = useMemo(() => {
     if (selectedSlotIndex === null) {
@@ -181,6 +228,8 @@ export function StationHomePage() {
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
     }
 
+    const targetSlotIndex =
+      heldAt === null ? hoveredSlotIndex : findDropSlotAt(heldAt.x, heldAt.y, stationEntities)
     drawStationScene(
       context,
       {
@@ -189,7 +238,14 @@ export function StationHomePage() {
         camera: { scale, offsetX: offset.x, offsetY: offset.y },
         entities: stationEntities,
         selectedSlotIndex,
-        hoveredSlotIndex,
+        hoveredSlotIndex: heldAt === null ? hoveredSlotIndex : null,
+        swap: isSwapOn
+          ? {
+              heldSlotIndex,
+              heldAt,
+              targetSlotIndex: heldSlotIndex === null ? null : targetSlotIndex,
+            }
+          : null,
         nowMs: Date.now(),
       },
       {
@@ -199,8 +255,11 @@ export function StationHomePage() {
     )
   }, [
     canvasSize,
+    heldAt,
+    heldSlotIndex,
     hoveredSlotIndex,
     imageVersion,
+    isSwapOn,
     offset.x,
     offset.y,
     scale,
@@ -226,7 +285,15 @@ export function StationHomePage() {
     }
   }
 
+  /** A second finger does not disturb the one that drags a building. */
+  function isOtherPointer(event: PointerEvent<HTMLCanvasElement>): boolean {
+    return draggedRef.current !== null && draggedRef.current.pointerId !== event.pointerId
+  }
+
   function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    if (isOtherPointer(event)) {
+      return
+    }
     dragThresholdRef.current =
       event.pointerType === 'touch' ? DRAG_THRESHOLD_TOUCH_PX : DRAG_THRESHOLD_MOUSE_PX
     dragStartRef.current = {
@@ -237,9 +304,22 @@ export function StationHomePage() {
     }
     didDragRef.current = false
     setIsDragging(true)
+    const world = toWorldCoordinates(event.clientX, event.clientY)
+    const buildingId =
+      isSwapOn && pendingMove === null && world !== null
+        ? swap.buildingIdAt(findStationSlotAt(world.x, world.y, stationEntities))
+        : null
+    draggedRef.current = buildingId === null ? null : { buildingId, pointerId: event.pointerId }
+    if (draggedRef.current !== null) {
+      // So a drop outside the canvas still ends the drag.
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }
   }
 
   function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    if (isOtherPointer(event)) {
+      return
+    }
     const world = toWorldCoordinates(event.clientX, event.clientY)
     if (world) {
       setHoverPosition({ x: world.screenX, y: world.screenY })
@@ -256,6 +336,13 @@ export function StationHomePage() {
       didDragRef.current = true
     }
 
+    if (draggedRef.current !== null) {
+      if (didDragRef.current && world) {
+        swap.drag(draggedRef.current.buildingId, { x: world.x, y: world.y })
+      }
+      return
+    }
+
     setView({
       scale,
       offset: {
@@ -266,18 +353,41 @@ export function StationHomePage() {
   }
 
   function handlePointerUp(event: PointerEvent<HTMLCanvasElement>) {
+    if (isOtherPointer(event)) {
+      return
+    }
     const world = toWorldCoordinates(event.clientX, event.clientY)
     const didDrag = didDragRef.current
+    const dragged = draggedRef.current
     setIsDragging(false)
     didDragRef.current = false
+    draggedRef.current = null
+
+    if (dragged !== null && didDrag) {
+      clearActionError()
+      swap.place(dragged.buildingId, world && findDropSlotAt(world.x, world.y, stationEntities))
+      return
+    }
 
     if (!world || didDrag) {
       return
     }
 
     const hit = findStationSlotAt(world.x, world.y, stationEntities)
+    if (isSwapOn) {
+      handleChooseSwapSlot(hit)
+      return
+    }
     setSelectedSlotIndex(hit)
     clearActionError()
+  }
+
+  /** One move at a time: the next one waits for the answer of the API. */
+  function handleChooseSwapSlot(slotIndex: number | null) {
+    if (pendingMove === null) {
+      clearActionError()
+      swap.choose(slotIndex)
+    }
   }
 
   function handleWheel(event: WheelEvent) {
@@ -308,6 +418,7 @@ export function StationHomePage() {
 
   useCanvasWheel(canvasRef, canvasSize !== null, handleWheel)
 
+  const markedSlotIndex = isSwapOn ? heldSlotIndex : selectedSlotIndex
   const tooltipStyle =
     canvasSize && hoverPosition
       ? {
@@ -319,7 +430,7 @@ export function StationHomePage() {
   return (
     <section aria-label="Station page canvas" className={canvasPageClassName}>
       <div ref={containerRef} className={canvasViewportClassName}>
-        <div className={canvasOverlayClassName}>
+        <div className={`${canvasOverlayClassName} max-w-[calc(100%-5rem)]`}>
           {selectedLabel ? (
             <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
               Selected: {selectedLabel}
@@ -330,8 +441,10 @@ export function StationHomePage() {
             <CanvasElementList
               title="Station slots"
               items={listItems}
-              selectedKey={selectedSlotIndex === null ? null : String(selectedSlotIndex)}
-              onSelect={(key) => setSelectedSlotIndex(Number(key))}
+              selectedKey={markedSlotIndex === null ? null : String(markedSlotIndex)}
+              onSelect={(key) =>
+                isSwapOn ? handleChooseSwapSlot(Number(key)) : setSelectedSlotIndex(Number(key))
+              }
             />
           </div>
           {inventoryError ? (
@@ -352,7 +465,7 @@ export function StationHomePage() {
           ) : null}
         </div>
 
-        {hoveredEntity && hoverPosition && selectedSlotIndex === null ? (
+        {hoveredEntity && hoverPosition && selectedSlotIndex === null && !isSwapOn ? (
           <div
             className="bw-glass pointer-events-none absolute z-20 animate-fade-in rounded-xl px-3 py-2 text-xs text-slate-100"
             style={tooltipStyle}
@@ -368,7 +481,7 @@ export function StationHomePage() {
             ref={canvasRef}
             // The tests wait for the view to fit before they click a slot.
             data-zoom-percent={(scale * 100).toFixed(0)}
-            className={`block h-full w-full touch-none ${hoveredSlotIndex !== null ? 'cursor-pointer' : isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+            className={`block h-full w-full touch-none ${hoveredSlotIndex !== null && !isSwapOn ? 'cursor-pointer' : isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -376,9 +489,14 @@ export function StationHomePage() {
               setHoveredSlotIndex(null)
               setHoverPosition(null)
             }}
-            onPointerCancel={() => {
+            onPointerCancel={(event) => {
+              if (isOtherPointer(event)) {
+                return
+              }
               setIsDragging(false)
               didDragRef.current = false
+              draggedRef.current = null
+              swap.release()
             }}
           />
         ) : (
@@ -395,23 +513,47 @@ export function StationHomePage() {
             height={canvasSize.height}
             frame={{
               camera: { scale, offsetX: offset.x, offsetY: offset.y },
-              entities: stationEntities,
-              hoveredSlotIndex,
+              // A dragged building has left its pad, and its lamp with it.
+              entities:
+                heldAt === null
+                  ? stationEntities
+                  : stationEntities.filter((entity) => entity !== swap.heldEntity),
+              hoveredSlotIndex: isSwapOn ? null : hoveredSlotIndex,
               selectedSlotIndex,
             }}
             traffic={{
               miningOperations: activeMiningOperations,
               miningRigCapacity,
-              trips,
-              hasTradeDock: hasBuiltTradeDock(buildings),
+              ...freighterTraffic,
             }}
           />
         ) : null}
 
         {canvasSize && stationStatus !== null ? (
-          <WaitingRigNote
-            count={waitingRigCount({ miningOperations: activeMiningOperations, miningRigCapacity })}
-            camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
+          <>
+            <WaitingShipNote
+              ship="rig"
+              count={waitingRigCount({
+                miningOperations: activeMiningOperations,
+                miningRigCapacity,
+              })}
+              camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
+            />
+            <WaitingShipNote
+              ship="freighter"
+              count={freeFreighterCount(freighterTraffic, nowMs)}
+              camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
+            />
+          </>
+        ) : null}
+
+        {stationStatus !== null ? (
+          <SwapModeOverlay
+            isOn={isSwapOn}
+            heldName={
+              swap.heldEntity?.kind === 'building_slot' ? swap.heldEntity.presentation.name : null
+            }
+            onToggle={handleToggleSwap}
           />
         ) : null}
 

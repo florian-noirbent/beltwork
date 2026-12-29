@@ -25,6 +25,7 @@ import {
   cancelWaitingTrip,
   createStationBuilding,
   discardGoods,
+  moveStationBuilding,
   fetchMapSnapshot,
   fetchStationSnapshot,
   recallMiningOperation,
@@ -83,6 +84,7 @@ describe('station api', () => {
           mining_rig_capacity: 2,
           docks_mining_rate_units_per_min: 65.4,
           mining_rig: { cargo_units: 500, move_speed_units_per_min: 250 },
+          freighter_capacity: 2,
           active_mining_operations: [
             buildActiveMiningOperation({
               status: 'returning',
@@ -181,6 +183,7 @@ describe('station api', () => {
       miningRigCapacity: 2,
       docksMiningRateUnitsPerMin: 65.4,
       miningRig: { cargoUnits: 500, moveSpeedUnitsPerMin: 250 },
+      freighterCapacity: 2,
       constructionQueue: {
         capacity: 2,
         jobs: [
@@ -341,6 +344,7 @@ describe('station api', () => {
     await createStationBuilding('life_support', 3, true)
     await upgradeStationBuilding(fixtureId(201), false)
     await cancelStationConstruction(fixtureId(201))
+    await moveStationBuilding(fixtureId(201), 7)
     await cancelWaitingBuild(fixtureId(501))
     await discardGoods('metals', 40)
     await startMiningOperation(fixtureId(401), true)
@@ -374,6 +378,11 @@ describe('station api', () => {
         'PATCH',
         `http://localhost:3000/v1/station/buildings/${fixtureId(201)}`,
         '{"action":"cancel"}',
+      ],
+      [
+        'PATCH',
+        `http://localhost:3000/v1/station/buildings/${fixtureId(201)}`,
+        '{"action":"move","slot_index":7}',
       ],
       [
         'DELETE',

@@ -1,5 +1,6 @@
 import {
   apiRoutes,
+  type DailyGift,
   type JournalEventType,
   type ShopDeal,
   type ShopResponse,
@@ -46,6 +47,15 @@ export function stubShopApi(shop: Partial<ShopResponse> = {}) {
         objectives: [{ ...objective, blueprint_id: 'refine_metal_plates' }],
         contract_steps: [],
       })
+    }
+    if (request === 'POST /v1/shop/gift/claim') {
+      const gift: DailyGift = {
+        ...state.shop.daily_gift!,
+        is_first: false,
+        received: { credits: 0, resources: [{ resource_key: 'water', amount: 14 }] },
+      }
+      state.shop = { ...state.shop, daily_gift: gift }
+      return routeResponse(apiRoutes.shop.claimGift, 200, gift)
     }
     if (request === 'POST /v1/shop/vip/cancel') {
       const vip: ShopVip = { ...state.shop.vip!, status: 'cancelled' }

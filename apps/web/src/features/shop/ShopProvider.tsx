@@ -1,16 +1,21 @@
 import type { JournalEventType, ShopResponse } from '@beltwork/contracts'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiErrorCodeOf } from '../../api/errors'
+import { useIsPageVisible } from '../../hooks/useIsPageVisible'
 import type { JournalBannerNotification } from '../../types/app'
 import { useAuthSession } from '../auth/useAuthSession'
 import { useJournalNotifications } from '../journal/useJournalNotifications'
 import { useStation } from '../station/useStation'
 import { useWallet } from '../wallet/useWallet'
-import { cancelVipRenewal, fetchShop, markDealShown } from './api'
+import { cancelVipRenewal, claimDailyGift, fetchShop, markDealShown } from './api'
+import { isGiftReady } from './shopModels'
 import { ShopContext, type ShopContextValue } from './shopContext'
 import { usePurchase } from './usePurchase'
 
 const CONSTRUCTION_COMPLETED: JournalEventType = 'station.building.construction.completed.v1'
+/** For a browser whose clock is ahead, and between two tries when a load fails. */
+const MIN_GIFT_REFRESH_MS = 10_000
+
 const PURCHASE_RECEIVED: JournalEventType = 'shop.purchase.received.v1'
 
 function newestEntryId(
@@ -24,7 +29,7 @@ function newestEntryId(
  * Holds the store of the shell. `GET /v1/shop` settles no station, so the first load waits for the
  * first station snapshot, whose settle writes the journal entry that unlocks a deal. It loads again
  * when the player saves their account and when the journal tells of a finished construction or of a
- * purchase, and never polls but for a purchase on its way.
+ * purchase, and never polls but for a purchase on its way. After a daily gift it loads again at the reset.
  */
 export function ShopProvider({ children }: { children: ReactNode }) {
   const { profile } = useAuthSession()
@@ -103,6 +108,33 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     [change, refresh],
   )
 
+  const claimGift = useCallback(async () => {
+    const gift = await claimDailyGift()
+    change((current) => ({ ...current, daily_gift: gift }))
+    refreshWallet()
+    refreshStationSnapshot().catch(() => undefined)
+  }, [change, refreshWallet, refreshStationSnapshot])
+
+  // Each load gives a new object, which starts the timer again. So does the return to the page, since
+  // a browser stops the timers of a sleeping tab.
+  const gift = shop?.daily_gift ?? null
+  const isPageVisible = useIsPageVisible()
+  useEffect(() => {
+    if (gift === null || isGiftReady(gift) || !isPageVisible) {
+      return
+    }
+    let timer: ReturnType<typeof setTimeout>
+    const refreshAtReset = () => {
+      const delayMs = Math.max(Date.parse(gift.resets_at) - Date.now(), MIN_GIFT_REFRESH_MS)
+      timer = setTimeout(() => {
+        refresh()
+        refreshAtReset()
+      }, delayMs)
+    }
+    refreshAtReset()
+    return () => clearTimeout(timer)
+  }, [gift, isPageVisible, refresh])
+
   const cancelVip = useCallback(async () => {
     const vip = await cancelVipRenewal()
     change((current) => ({ ...current, vip }))
@@ -111,8 +143,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const purchaseState = usePurchase(shop, refreshAll)
 
   const value = useMemo<ShopContextValue>(
-    () => ({ ...purchaseState, shop, hasFailed, refresh, showDeal, cancelVip }),
-    [purchaseState, shop, hasFailed, refresh, showDeal, cancelVip],
+    () => ({ ...purchaseState, shop, hasFailed, refresh, showDeal, claimGift, cancelVip }),
+    [purchaseState, shop, hasFailed, refresh, showDeal, claimGift, cancelVip],
   )
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>

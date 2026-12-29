@@ -14,6 +14,7 @@ const NO_STATION: Pick<
   | 'miningRigCapacity'
   | 'docksMiningRateUnitsPerMin'
   | 'miningRig'
+  | 'freighterCapacity'
   | 'activeMiningOperations'
   | 'constructionQueue'
   | 'miningQueue'
@@ -24,6 +25,7 @@ const NO_STATION: Pick<
   miningRigCapacity: 0,
   docksMiningRateUnitsPerMin: null,
   miningRig: null,
+  freighterCapacity: 0,
   activeMiningOperations: [],
   constructionQueue: { capacity: 0, jobs: [] },
   miningQueue: { capacity: 0, trips: [] },
@@ -31,8 +33,12 @@ const NO_STATION: Pick<
 
 /** The station and map state of the app, shared through `StationProvider`. */
 export function useStationState() {
-  const { station, inventoryError, applyStationSnapshot, refreshStationSnapshot } =
-    useStationSnapshot()
+  const {
+    station,
+    inventoryError,
+    applyStationSnapshot,
+    refreshStationSnapshot: loadStationSnapshot,
+  } = useStationSnapshot()
   const map = useMapSnapshot()
   const { refreshMapSnapshot } = map
   const [snapshotRefreshRevision, setSnapshotRefreshRevision] = useState(0)
@@ -40,6 +46,15 @@ export function useStationState() {
   const markSnapshotsRefreshed = useCallback(() => {
     setSnapshotRefreshRevision((currentRevision) => currentRevision + 1)
   }, [])
+
+  /**
+   * Every reload settles the station, so what follows the revision (the wallet, the journal, the
+   * goals) loads again whoever asked for it.
+   */
+  const refreshStationSnapshot = useCallback(async () => {
+    await loadStationSnapshot()
+    markSnapshotsRefreshed()
+  }, [loadStationSnapshot, markSnapshotsRefreshed])
 
   /**
    * The map is read after the station, not with it: only `GET /v1/station` settles the station, so
@@ -52,9 +67,8 @@ export function useStationState() {
       if (withMap) {
         await refreshMapSnapshot()
       }
-      markSnapshotsRefreshed()
     },
-    [markSnapshotsRefreshed, refreshMapSnapshot, refreshStationSnapshot],
+    [refreshMapSnapshot, refreshStationSnapshot],
   )
 
   useDueEventRefresh(station, refreshSnapshots)
@@ -75,6 +89,7 @@ export function useStationState() {
     miningRigCapacity,
     docksMiningRateUnitsPerMin,
     miningRig,
+    freighterCapacity,
     activeMiningOperations,
     constructionQueue,
     miningQueue,
@@ -88,6 +103,7 @@ export function useStationState() {
     miningRigCapacity,
     docksMiningRateUnitsPerMin,
     miningRig,
+    freighterCapacity,
     activeMiningOperations,
     constructionQueue,
     miningQueue,

@@ -58,6 +58,31 @@ const vipSchema = z.strictObject({
   waiting_trips_per_rig: nonNegativeIntSchema,
 })
 
+/** A free random gift that every player who unlocked it can take once between two resets. */
+const dailyGiftSchema = z
+  .strictObject({
+    /** The objective of `objectives.json` that makes the gifts available, for good. */
+    unlock_objective_id: idSchema,
+    /** The hour of the day, UTC, at which the next gift is ready for everyone. */
+    reset_hour_utc: z.number().int().min(0).max(23),
+    /** The chance of credits. The rest is shared equally by `resource_keys`. */
+    credits_chance_permille: z.number().int().min(0).max(1000),
+    min_value_credits: positiveIntSchema,
+    /** Inclusive. A resource counts at its `base_value_credits`. */
+    max_value_credits: positiveIntSchema,
+    resource_keys: z.array(idSchema).min(1),
+  })
+  .superRefine((gift, ctx) => {
+    reportDuplicates(ctx, gift.resource_keys, (index) => ['resource_keys', index], 'resource key')
+    if (gift.max_value_credits < gift.min_value_credits) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['max_value_credits'],
+        message: 'must be at least min_value_credits',
+      })
+    }
+  })
+
 /** A deal that a player can buy once, for real money (ADR-0016). */
 const shopDealSchema = z.strictObject({
   ...productShape,
@@ -70,7 +95,7 @@ const shopDealSchema = z.strictObject({
 })
 
 export const shopConfigSchema = z
-  .strictObject({ vip: vipSchema, deals: z.array(shopDealSchema) })
+  .strictObject({ vip: vipSchema, daily_gift: dailyGiftSchema, deals: z.array(shopDealSchema) })
   .superRefine((config, ctx) => {
     reportDuplicates(
       ctx,
@@ -79,5 +104,7 @@ export const shopConfigSchema = z
       'product id',
     )
   })
+
+export type DailyGiftConfig = z.infer<typeof dailyGiftSchema>
 
 export type ShopDeal = z.infer<typeof shopDealSchema>

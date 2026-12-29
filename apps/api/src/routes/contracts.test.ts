@@ -28,7 +28,7 @@ import {
 } from '../db/schema.js'
 import { IMMEDIATE_OUTBOUND_RECALL_WINDOW_MS } from '../services/mining.service.js'
 import { registerErrorHandler } from '../http/error-handler.js'
-import { readPurchases, sendEvent, startBuyer } from '../test/buyerFixtures.js'
+import { finishConstruction, readPurchases, sendEvent, startBuyer } from '../test/buyerFixtures.js'
 import { createTestServices } from '../test/createTestServices.js'
 import { FakeEmail } from '../test/fakeEmail.js'
 import { bootstrapTestHubs } from '../test/hubFixtures.js'
@@ -2080,6 +2080,9 @@ describe('route contracts', () => {
         })
 
       expectContractResponse(shop.getShop, 200, await call(shop.getShop))
+      expectContractResponse(shop.claimGift, 409, await call(shop.claimGift))
+      await finishConstruction(buyer, 'refinery')
+      expectContractResponse(shop.claimGift, 200, await call(shop.claimGift))
       expectContractResponse(shop.showDeal, 200, await call(shop.showDeal))
       expectContractResponse(shop.showDeal, 409, await call(shop.showDeal, 'unknown'))
       expectContractResponse(shop.createCheckout, 409, await call(shop.createCheckout, 'unknown'))

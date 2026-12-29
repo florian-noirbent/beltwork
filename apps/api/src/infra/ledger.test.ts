@@ -385,6 +385,7 @@ describe.runIf(runDbTests)('DrizzleLedger', () => {
       totals: [
         { kind: 'starting_grant', credits: 0 },
         { kind: 'shop_grant', credits: 0 },
+        { kind: 'daily_gift', credits: 0 },
         { kind: 'hub_sale', credits: 50 },
         { kind: 'contract_reward', credits: 0 },
         { kind: 'hub_purchase', credits: 0 },

@@ -21,9 +21,14 @@ export type Buyer = {
   stationId: string
 }
 
-/** With a saved account and a finished Trade Dock, unless told otherwise. */
+/** With a saved account, a finished Trade Dock and no refinery, unless told otherwise. */
 export async function startBuyer(
-  options: { hasTradeDock?: boolean; isGuest?: boolean; shopEnabled?: boolean } = {},
+  options: {
+    hasTradeDock?: boolean
+    hasRefinery?: boolean
+    isGuest?: boolean
+    shopEnabled?: boolean
+  } = {},
 ): Promise<Buyer> {
   await clearTestDatabase()
   const clock = createTestClock()
@@ -45,18 +50,30 @@ export async function startBuyer(
       .set({ authType: 'local', email: 'buyer@example.com', passwordHash: 'scrypt$x$y' })
       .where(eq(players.id, playerId))
   }
-  if (options.hasTradeDock ?? true) {
-    await db.insert(playerJournalEntries).values({
-      playerId,
-      stationId,
-      eventType: 'station.building.construction.completed.v1',
-      importance: 'info',
-      description: 'Trade Dock built.',
-      occurredAt: clock.now(),
-      metadataJson: { building_type: 'trade_dock' },
-    })
+  const built = [
+    ...((options.hasTradeDock ?? true) ? ['trade_dock'] : []),
+    ...(options.hasRefinery === true ? ['refinery'] : []),
+  ]
+  for (const buildingType of built) {
+    await finishConstruction({ playerId, stationId, clock }, buildingType)
   }
   return { app, services, clock, payments, cookie, playerId, stationId }
+}
+
+/** Writes the journal entry of a finished construction, and nothing else. */
+export async function finishConstruction(
+  { playerId, stationId, clock }: Pick<Buyer, 'playerId' | 'stationId' | 'clock'>,
+  buildingType: string,
+): Promise<void> {
+  await db.insert(playerJournalEntries).values({
+    playerId,
+    stationId,
+    eventType: 'station.building.construction.completed.v1',
+    importance: 'info',
+    description: `${buildingType} built.`,
+    occurredAt: clock.now(),
+    metadataJson: { building_type: buildingType },
+  })
 }
 
 export function get<T>(buyer: Buyer, url: string): Promise<T> {

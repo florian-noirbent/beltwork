@@ -36,7 +36,8 @@ documents that match the code matter as much as features.
   (`PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`), which the cancel
   button of a building panel sends (`P2-08`). An upgrade to level 5 or above (6 or above for
   storage) also costs station parts, and each docks level that adds a rig costs rig kits, so the
-  assembler's advanced components have a use on the station (`P3-09`, `P5-07`).
+  assembler's advanced components have a use on the station (`P3-09`, `P5-07`). A player can move
+  a building to another slot for free, where it swaps places with what stands there.
 - **Map and mining.** The shared map is a canvas scene of the belt, with every station, trading
   hub and asteroid, and the week's Aldrin Cycler on its path. A player can scan an asteroid within the range of the station's built scanner, which
   grows with the scanner's level (`409 scanner_required`, `409 out_of_range`, decision D18), send
@@ -194,7 +195,10 @@ documents that match the code matter as much as features.
   finished, and a monthly VIP subscription: waiting builds and mining trips, faster constructions and
   flights ([ADR-0016](docs/adr/0016-store-and-vip.md), `gameconfig/shop.json`). The payment form is
   Stripe's, inside the page: a player never leaves the game to pay. Only the signed webhook gives
-  what was bought, under the station lock. `SHOP_ENABLED` is off by default.
+  what was bought, under the station lock. `SHOP_ENABLED` is off by default. Whether it is on or off,
+  the store also gives every player who has built a refinery one free random gift a day, credits or a
+  raw material. It resets at the same hour for everyone, a popup introduces it, and the Store button
+  glows while a gift waits.
 
 - **Accounts and site.** A player can reset a forgotten password by email and delete their account,
   which ends a subscription and deletes the station. `GET /v1/site` tells who publishes the game, and
