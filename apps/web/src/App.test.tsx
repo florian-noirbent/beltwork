@@ -378,7 +378,8 @@ describe('Login page', () => {
   it('opens the station with a new password, and drops the token from the address', async () => {
     renderAppAt('/reset-password#token=secret')
     const field = await screen.findByLabelText('New password')
-    expect(window.location.hash).toBe('')
+    // An effect drops it, which may run after the field is on the page.
+    await waitFor(() => expect(window.location.hash).toBe(''))
 
     fireEvent.change(field, { target: { value: 'new-password' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save and open my station' }))
