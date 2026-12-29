@@ -119,6 +119,8 @@ services:
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       STRIPE_MANAGED_PAYMENTS: ${STRIPE_MANAGED_PAYMENTS:-true}
+      # The oldest build of the phone apps that may still play.
+      MIN_APP_BUILD: ${MIN_APP_BUILD:-}
       # The stores of the phone apps, off unless they are set.
       APPLE_STORE_ENABLED: ${APPLE_STORE_ENABLED:-false}
       APPLE_BUNDLE_ID: ${APPLE_BUNDLE_ID:-}

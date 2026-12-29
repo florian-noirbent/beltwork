@@ -1,14 +1,24 @@
-import { ORIGIN_NOT_ALLOWED_ERROR_CODE } from '@beltwork/contracts'
-import type { FastifyPluginCallback } from 'fastify'
+import {
+  APP_BUILD_HEADER,
+  APP_OUTDATED_ERROR_CODE,
+  isAppOrigin,
+  ORIGIN_NOT_ALLOWED_ERROR_CODE,
+} from '@beltwork/contracts'
+import type { FastifyPluginCallback, FastifyRequest } from 'fastify'
 import fastifyPlugin from 'fastify-plugin'
 import type { Env } from '../env-schema.js'
 import { sendErrorCode } from './error-handler.js'
 import { requestRouteKey, streamRouteKeys } from './route-keys.js'
 
+/** `true` allows every origin. */
+export type AllowedOrigins = readonly string[] | true
+
 type SecuritySettings = {
   nodeEnv: Env['NODE_ENV']
   /** The `origin` option of CORS (`corsOrigin`), so the two never disagree. */
-  allowedOrigin: string | boolean
+  allowedOrigins: AllowedOrigins
+  /** `MIN_APP_BUILD`. */
+  minAppBuild: number
   /** By `"<METHOD> <path>"` key. `streamRouteKeys` by default. */
   streamRoutes?: ReadonlySet<string>
 }
@@ -44,19 +54,28 @@ export function securityHeaders(nodeEnv: Env['NODE_ENV']): Readonly<Record<strin
  *   session and holds a connection.
  * - A request without `Origin` passes: browsers send it with every state-changing request and every
  *   cross-origin `EventSource`.
- * - Otherwise the origin must be the one CORS allows.
+ * - Otherwise the origin must be one that CORS allows.
  */
 export function isAllowedRequestOrigin(
   method: string,
   origin: string | undefined,
-  allowedOrigin: string | boolean,
+  allowedOrigins: AllowedOrigins,
   opensStream = false,
 ): boolean {
   const isChecked = opensStream || STATE_CHANGING_METHODS.has(method.toUpperCase())
   if (!isChecked || origin === undefined) {
     return true
   }
-  return typeof allowedOrigin === 'boolean' ? allowedOrigin : origin === allowedOrigin
+  return allowedOrigins === true || allowedOrigins.includes(origin)
+}
+
+/** A request without a build number passes, since it says nothing of an old app. */
+function isOutdatedApp(request: FastifyRequest, minAppBuild: number): boolean {
+  const build = request.headers[APP_BUILD_HEADER]
+  if (!isAppOrigin(request.headers.origin) || build === undefined) {
+    return false
+  }
+  return !/^\d+$/.test(String(build)) || Number(build) < minAppBuild
 }
 
 const securityPluginBody: FastifyPluginCallback<SecuritySettings> = (app, settings, done) => {
@@ -71,18 +90,21 @@ const securityPluginBody: FastifyPluginCallback<SecuritySettings> = (app, settin
       !isAllowedRequestOrigin(
         request.method,
         request.headers.origin,
-        settings.allowedOrigin,
+        settings.allowedOrigins,
         opensStream,
       )
     ) {
       return sendErrorCode(request, reply, ORIGIN_NOT_ALLOWED_ERROR_CODE)
+    }
+    if (isOutdatedApp(request, settings.minAppBuild)) {
+      return sendErrorCode(request, reply, APP_OUTDATED_ERROR_CODE)
     }
   })
   done()
 }
 
 /**
- * Adds the security headers to every response and refuses a forbidden origin before the input is
+ * Adds the security headers to every response and refuses a forbidden origin or an outdated app before the input is
  * read, the session checked or the rate limit counted. Register it before the rate limit. It is not
  * encapsulated: its hook applies to the whole instance.
  */

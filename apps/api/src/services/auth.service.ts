@@ -1,4 +1,4 @@
-import type { AuthProfile } from '@beltwork/contracts'
+import { isAppOrigin, type AuthProfile } from '@beltwork/contracts'
 import { and, eq, isNotNull } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { lockPlayerRowByEmail } from '../db/row-locks.js'
@@ -70,22 +70,34 @@ export function buildGuestDisplayName(random: () => number = Math.random): strin
 type AuthRequest = {
   headers: {
     cookie?: string
+    origin?: string
+    authorization?: string
   }
 }
 
 /**
- * Reads the session token of a request: the value of the session cookie, if its signature is
- * valid. The token is not looked up: it may be unknown, revoked or expired.
+ * Reads the session token of a request, if its signature is valid. The token is not looked up: it may
+ * be unknown, revoked or expired.
+ *
+ * A phone app sends it as a bearer token (`APP_ORIGINS` of the contracts), everyone else in the
+ * session cookie. Each is read from its own kind of client only, so a page that passes for an app
+ * cannot use the cookie of a browser.
  */
 export function sessionTokenOfRequest(services: AppServices, request: AuthRequest): string | null {
-  const cookies = parseCookies(request.headers.cookie)
+  const { cookie, origin, authorization } = request.headers
   return decodeAndVerifySignedSessionCookieValue(
-    cookies[services.env.SESSION_COOKIE_NAME],
+    isAppOrigin(origin)
+      ? bearerToken(authorization)
+      : parseCookies(cookie)[services.env.SESSION_COOKIE_NAME],
     services.env.SESSION_COOKIE_SECRET,
   )
 }
 
-/** Finds the active session of the request's signed cookie and writes nothing. */
+function bearerToken(authorization: string | undefined): string | undefined {
+  return authorization?.match(/^Bearer (\S+)$/i)?.[1]
+}
+
+/** Finds the active session of the request and writes nothing. */
 async function findSessionOfRequest(services: AppServices, request: AuthRequest) {
   const sessionToken = sessionTokenOfRequest(services, request)
   return sessionToken === null ? undefined : findActiveSessionByToken(services, sessionToken)
@@ -106,7 +118,7 @@ export async function resolveAuthOfPoll(
 
 /**
  * The authentication step of every other route that reads a session: finds the active session of the
- * request's signed cookie, and records the request as a connection of its player, before the
+ * request, and records the request as a connection of its player, before the
  * request's own transaction, while no lock is held (ADR-0011, section 10). Most requests come within
  * `LAST_SEEN_THROTTLE_SECONDS` of the last recorded connection and run only the session query. The
  * others record the connection (`recordPlayerConnection`), which first returns a hidden station to

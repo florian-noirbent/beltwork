@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import blueprintsConfig from '../../../../../gameconfig/blueprints.json'
 import resourcesConfig from '../../../../../gameconfig/resources.json'
-import { goodsNeededFor, productionChain } from './productionChain'
+import { goodsNeededFor, productionChain } from './chainGoods'
 
 const goods = productionChain.flatMap((step) => step.goods)
 

@@ -1,12 +1,9 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubEventSource } from '../../test/fixtures/eventSource'
+import { liveUpdatesUrl } from './eventStream'
 import { LiveUpdatesProvider } from './LiveUpdatesProvider'
-import {
-  LIVE_UPDATES_RETRY_DELAYS_MS,
-  liveUpdatesRetryDelayMs,
-  liveUpdatesUrl,
-} from './liveUpdatesTransport'
+import { LIVE_UPDATES_RETRY_DELAYS_MS, liveUpdatesRetryDelayMs } from './liveUpdatesTransport'
 import { useLiveUpdateEvent, useLiveUpdates } from './useLiveUpdates'
 
 /** And tells the listeners. */

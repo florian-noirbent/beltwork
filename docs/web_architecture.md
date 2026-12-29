@@ -57,6 +57,8 @@ App root:
   accessibility parts every page uses: the state messages (`feedback/`), the error boundaries
   (`errors/`), the details panel (`SidePanel`) and the keyboard list of a canvas
   (`CanvasElementList`), section 10.1
+- `native/`: what runs in the phone apps only (ADR-0018): the session token, the back button, the
+  notifications and the splash screen. `outdatedApp.ts` holds whether the API refused the app as too old. `isNativeApp()` tells whether the build is for them
 - `types/`: shared front-end types
 - `test/`: test environment setup and typed test fixtures
 
@@ -455,7 +457,8 @@ part of the wire format (`AuthType`, `StationBuildingStatus`, `MiningOperationSt
 `docs/route.md` names the contract and the schemas of every route.
 
 Every HTTP call goes through `callRoute(route, inputs)` in `src/api/contractClient.ts`, with a
-route contract of `apiRoutes`. It sends the request to the path of the contract under the base URL
+route contract of `apiRoutes`, and then `apiFetch` (`src/api/apiFetch.ts`), which adds the session: the
+cookie, or a bearer token in the phone apps. It sends the request to the path of the contract under the base URL
 of `resolveApiBaseUrl` (`src/api/apiUrl.ts`): the build's `VITE_API_URL`,
 `http://localhost:3000` when it is not set, and the page's own origin when it is empty, as in the
 release images, where the production proxy routes `/v1/` to the API. The Content-Security-Policy
@@ -797,10 +800,12 @@ The browser side of the live update stream (roadmap item `P8-10`,
 [ADR-0014](adr/0014-live-updates-over-server-sent-events.md), `GET /v1/stream` in
 `docs/route.md`, section 1.15).
 
-- `LiveUpdatesProvider.tsx`: holds one `EventSource` on `liveUpdatesUrl()`, with credentials, for
+- `eventStream.ts`: opens the stream, with `EventSource` in a browser and with `fetch` in the phone
+  apps, whose session is a header. `FetchEventStream` never reconnects by itself, so the provider does.
+- `LiveUpdatesProvider.tsx`: holds one stream, with the player's session, for
   the authenticated shell, while the page is visible: it opens it when it mounts and when the page
   becomes visible, and closes it while the page is hidden and when it unmounts. Its status
-  (`unavailable` without `EventSource`, `closed`, `connecting`, `open`) is in the context. When an
+  (`unavailable` in a browser without `EventSource`, `closed`, `connecting`, `open`) is in the context. When an
   open stream breaks, the browser opens it again after the API's `retry:` delay and the status is
   `connecting` meanwhile; when the API refuses it (`401`, `429`, a `5xx`) the browser gives it up,
   and the provider opens a new one after `LIVE_UPDATES_RETRY_DELAYS_MS` (5 s, 15 s, 1 min, then
@@ -813,7 +818,7 @@ The browser side of the live update stream (roadmap item `P8-10`,
   `subscribe` that delivers nothing outside the provider, so a feed works the same without it;
   `useLiveUpdateEvent(name, onData)` hands on the data of each event `name` for as long as the
   component is mounted.
-- `liveUpdatesTransport.ts`: the URL and the retry delays (`liveUpdatesRetryDelayMs`).
+- `liveUpdatesTransport.ts`: the retry delays (`liveUpdatesRetryDelayMs`).
 
 Two features follow the stream today. The journal banners load the new entries at each `journal`
 event. The world chat (section 7.12) takes each message from its `chat` event, and polls in every
@@ -883,6 +888,8 @@ This hook is the auth state machine for UI.
 Owns:
 
 - `hasSession`, `isBootstrapping`
+- `bootstrapFailure`, only in the phone apps: the bootstrap got no answer, or the phone did not give the
+  token back. The app then offers `retryBootstrap`, since a login page would cost a guest their station
 - `profile`
 - Actions: `startNowAsGuest`, `signIn`, `signInWithGoogleToken`, `updateAccount`, `disconnect`, `linkCurrentAccountWithGoogle`, `resetPassword`, `deleteAccount`
 
@@ -999,7 +1006,7 @@ guest and reports a failure). It uses the game's own art and renderers wherever 
 - `LandingHero` draws an example station with the renderers of the station page, at three stages
   (`showcaseStation.ts`). The canvas covers the whole section, and `useStageView` fits the station to
   the place the layout gives it
-- `ProductionChain` shows the goods from ore to advanced goods (`productionChain.ts`)
+- `ProductionChain` shows the goods from ore to advanced goods (`chainGoods.ts`)
 - `BeltShowcase` shows a small example of the map (`showcaseBelt.ts`)
 - `Screenshots` shows three pictures of the game, one on a desktop and two on a phone. They do not
   follow the game: after a visible change, replace the PNGs of `public/assets/landing`

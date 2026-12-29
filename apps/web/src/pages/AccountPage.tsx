@@ -1,5 +1,5 @@
 import { COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
-import { type SubmitEvent, useCallback, useState } from 'react'
+import { lazy, Suspense, type SubmitEvent, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BlockedPlayers } from '../components/account/BlockedPlayers'
 import { ChangePassword } from '../components/account/ChangePassword'
@@ -13,6 +13,7 @@ import { CommanderPortrait } from '../components/station/CommanderPortrait'
 import { UiIcon } from '../components/icons/UiIcon'
 import { SiteLinks } from '../components/site/SiteLinks'
 import { useAuthSession } from '../features/auth/useAuthSession'
+import { isNativeApp } from '../native/nativeApp'
 import {
   stationButtonClassName,
   stationFieldClassName,
@@ -24,6 +25,15 @@ import {
 
 /** The portraits a player can pick, from 1 to `COMMANDER_PORTRAIT_COUNT`. */
 const PORTRAITS = Array.from({ length: COMMANDER_PORTRAIT_COUNT }, (_, index) => index + 1)
+
+/** Only in the phone apps. A browser never downloads its code. */
+const NotificationSettings = isNativeApp()
+  ? lazy(() =>
+      import('../native/NotificationSettings').then((module) => ({
+        default: module.NotificationSettings,
+      })),
+    )
+  : null
 
 type SettingsDraft = { displayName?: string; email?: string; portrait?: number }
 
@@ -187,6 +197,11 @@ export function AccountPage() {
             />
           )}
         </section>
+      )}
+      {NotificationSettings === null ? null : (
+        <Suspense fallback={null}>
+          <NotificationSettings />
+        </Suspense>
       )}
       <BlockedPlayers />
       <section aria-label="Session" className={stationSectionWrapperClassName}>

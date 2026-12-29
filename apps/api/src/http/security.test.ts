@@ -1,4 +1,4 @@
-import { apiRoutes } from '@beltwork/contracts'
+import { APP_ORIGINS, apiRoutes } from '@beltwork/contracts'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseEnv, type Env } from '../env-schema.js'
@@ -34,33 +34,35 @@ afterEach(async () => {
 describe('isAllowedRequestOrigin', () => {
   it('allows reads from any origin', () => {
     for (const method of ['GET', 'HEAD', 'OPTIONS']) {
-      expect(isAllowedRequestOrigin(method, 'https://evil.example', webAppUrl)).toBe(true)
+      expect(isAllowedRequestOrigin(method, 'https://evil.example', [webAppUrl])).toBe(true)
     }
   })
 
   it('allows a state-changing request only from the allowed origin', () => {
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'post']) {
-      expect(isAllowedRequestOrigin(method, webAppUrl, webAppUrl)).toBe(true)
-      expect(isAllowedRequestOrigin(method, 'https://evil.example', webAppUrl)).toBe(false)
-      expect(isAllowedRequestOrigin(method, 'https://api.beltwork.example', webAppUrl)).toBe(false)
-      expect(isAllowedRequestOrigin(method, 'null', webAppUrl)).toBe(false)
+      expect(isAllowedRequestOrigin(method, webAppUrl, [webAppUrl])).toBe(true)
+      expect(isAllowedRequestOrigin(method, 'https://evil.example', [webAppUrl])).toBe(false)
+      expect(isAllowedRequestOrigin(method, 'https://api.beltwork.example', [webAppUrl])).toBe(
+        false,
+      )
+      expect(isAllowedRequestOrigin(method, 'null', [webAppUrl])).toBe(false)
     }
   })
 
   it('checks the opening of a stream like a state-changing request', () => {
-    expect(isAllowedRequestOrigin('GET', webAppUrl, webAppUrl, true)).toBe(true)
-    expect(isAllowedRequestOrigin('GET', 'https://evil.example', webAppUrl, true)).toBe(false)
+    expect(isAllowedRequestOrigin('GET', webAppUrl, [webAppUrl], true)).toBe(true)
+    expect(isAllowedRequestOrigin('GET', 'https://evil.example', [webAppUrl], true)).toBe(false)
     expect(isAllowedRequestOrigin('GET', 'https://evil.example', true, true)).toBe(true)
-    expect(isAllowedRequestOrigin('GET', undefined, webAppUrl, true)).toBe(true)
+    expect(isAllowedRequestOrigin('GET', undefined, [webAppUrl], true)).toBe(true)
   })
 
   it('allows a state-changing request without an Origin header', () => {
-    expect(isAllowedRequestOrigin('POST', undefined, webAppUrl)).toBe(true)
+    expect(isAllowedRequestOrigin('POST', undefined, [webAppUrl])).toBe(true)
   })
 
-  it('follows a boolean allowed origin: any or none', () => {
+  it('allows every origin, or none', () => {
     expect(isAllowedRequestOrigin('POST', 'http://localhost:5173', true)).toBe(true)
-    expect(isAllowedRequestOrigin('POST', webAppUrl, false)).toBe(false)
+    expect(isAllowedRequestOrigin('POST', webAppUrl, [])).toBe(false)
   })
 })
 
@@ -140,6 +142,24 @@ describe('securityPlugin', () => {
 
     expect((await open({ origin: webAppUrl })).statusCode).toBe(200)
     expect((await open({})).statusCode).toBe(200)
+  })
+
+  it('refuses the phone apps older than MIN_APP_BUILD, and nobody else', async () => {
+    const server = buildApp({ ...productionEnv, MIN_APP_BUILD: 12 })
+    const read = (headers: Record<string, string>) =>
+      server.inject({ method: 'GET', url: '/probe', headers })
+
+    for (const origin of APP_ORIGINS) {
+      const outdated = await read({ origin, 'x-app-build': '11' })
+      expect(outdated.statusCode).toBe(426)
+      expect(outdated.json()).toEqual({ error: 'app_outdated' })
+      // Without it the page cannot read the status.
+      expect(outdated.headers['access-control-allow-origin']).toBe(origin)
+      expect((await read({ origin, 'x-app-build': '12, 12' })).statusCode).toBe(426)
+      expect((await read({ origin, 'x-app-build': '12' })).statusCode).toBe(200)
+      expect((await read({ origin })).statusCode).toBe(200)
+    }
+    expect((await read({ origin: webAppUrl, 'x-app-build': '1' })).statusCode).toBe(200)
   })
 
   it('still answers the CORS preflight of the web app', async () => {

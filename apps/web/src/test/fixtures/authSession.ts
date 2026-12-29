@@ -7,6 +7,9 @@ export function buildAuthSession(profile: Partial<Profile> = {}): AuthSessionCon
   return {
     hasSession: true,
     isBootstrapping: false,
+    bootstrapFailure: null,
+    retryBootstrap: vi.fn(),
+    forgetSession: vi.fn(async () => undefined),
     profile: {
       id: 'player-1',
       authType: 'guest',

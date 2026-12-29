@@ -12,6 +12,8 @@ import {
   signInWithGoogle,
   startNowAsGuest as startNowAsGuestApi,
 } from '../features/auth/api'
+import { isNativeApp } from '../native/nativeApp'
+import { SessionStorageError } from '../native/sessionStorageError'
 import type { Profile } from '../types/app'
 
 function getDefaultGuestProfile(): Profile {
@@ -40,9 +42,21 @@ function toProfile(authProfile: AuthProfile): Profile {
   }
 }
 
+/**
+ * Only in the phone apps, which must not take it for a signed-out player: the game server did not
+ * answer, or the phone did not give the session token back.
+ */
+export type BootstrapFailure = 'unreachable' | 'session_unreadable'
+
+function bootstrapFailureOf(error: unknown): BootstrapFailure {
+  return error instanceof SessionStorageError ? 'session_unreadable' : 'unreachable'
+}
+
 export function useSessionProfileState() {
   const [hasSession, setHasSession] = useState(false)
   const [isBootstrapping, setIsBootstrapping] = useState(true)
+  const [bootstrapFailure, setBootstrapFailure] = useState<BootstrapFailure | null>(null)
+  const [bootstrapAttempt, setBootstrapAttempt] = useState(0)
   const [profile, setProfile] = useState<Profile>(getDefaultGuestProfile)
 
   const showSignedOut = useCallback(() => {
@@ -71,11 +85,12 @@ export function useSessionProfileState() {
         }
 
         showSignedIn(response.profile)
-      } catch {
+      } catch (error) {
         // The session could not be resolved: show the sign-in page, from which the player can start
         // again.
         if (isMounted) {
           showSignedOut()
+          setBootstrapFailure(isNativeApp() ? bootstrapFailureOf(error) : null)
         }
       } finally {
         if (isMounted) {
@@ -89,7 +104,19 @@ export function useSessionProfileState() {
     return () => {
       isMounted = false
     }
-  }, [showSignedIn, showSignedOut])
+  }, [bootstrapAttempt, showSignedIn, showSignedOut])
+
+  const retryBootstrap = useCallback(() => {
+    setBootstrapFailure(null)
+    setIsBootstrapping(true)
+    setBootstrapAttempt((attempt) => attempt + 1)
+  }, [])
+
+  const forgetSession = useCallback(async () => {
+    const { writeSessionToken } = await import('../native/appSession')
+    await writeSessionToken(null)
+    retryBootstrap()
+  }, [retryBootstrap])
 
   async function startNowAsGuest(): Promise<boolean> {
     const response = await startNowAsGuestApi()
@@ -161,6 +188,9 @@ export function useSessionProfileState() {
   return {
     hasSession,
     isBootstrapping,
+    bootstrapFailure,
+    retryBootstrap,
+    forgetSession,
     profile,
     startNowAsGuest,
     signIn,

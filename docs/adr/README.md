@@ -79,6 +79,7 @@ reverses a decision of the record still needs a new ADR that supersedes it.
 | [0015](0015-bot-players.md)                          | Bot players                                             | Proposed | none                                  |
 | [0016](0016-store-and-vip.md)                        | The store, the VIP subscription and payments            | Accepted | D4, D8                                |
 | [0017](0017-one-rig-per-asteroid.md)                 | One rig mines an asteroid at a time                     | Accepted | D15                                   |
+| [0018](0018-phone-apps.md)                           | The phone apps are the web client in Capacitor          | Accepted | none                                  |
 | [0019](0019-app-store-purchases.md)                  | Purchases through the stores of Apple and Google        | Accepted | none                                  |
 
 ## Where each design decision is recorded

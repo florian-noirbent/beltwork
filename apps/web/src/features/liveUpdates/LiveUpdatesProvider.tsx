@@ -7,7 +7,8 @@ import {
   type LiveUpdatesContextValue,
   type LiveUpdatesStatus,
 } from './liveUpdatesContext'
-import { liveUpdatesRetryDelayMs, liveUpdatesUrl } from './liveUpdatesTransport'
+import { canStream, openLiveUpdates, STREAM_CLOSED, type EventStream } from './eventStream'
+import { liveUpdatesRetryDelayMs } from './liveUpdatesTransport'
 
 function isDocumentVisible(): boolean {
   return document.visibilityState !== 'hidden'
@@ -20,7 +21,7 @@ type LiveUpdatesProviderProps = {
 type Listeners = Map<StreamEventName, Set<LiveUpdateListener<StreamEventName>>>
 
 /**
- * Holds the live update stream of the authenticated shell (ADR-0014): one `EventSource` while the
+ * Holds the live update stream of the authenticated shell (ADR-0014): one stream while the
  * page is visible.
  *
  * When a stream breaks after it was open, the browser opens it again by itself. When the API
@@ -32,7 +33,7 @@ type Listeners = Map<StreamEventName, Set<LiveUpdateListener<StreamEventName>>>
  */
 export function LiveUpdatesProvider({ children }: LiveUpdatesProviderProps) {
   const [status, setStatus] = useState<LiveUpdatesStatus>(() =>
-    typeof EventSource === 'undefined' ? 'unavailable' : 'closed',
+    canStream() ? 'closed' : 'unavailable',
   )
   const listenersRef = useRef<Listeners>(new Map())
 
@@ -52,11 +53,11 @@ export function LiveUpdatesProvider({ children }: LiveUpdatesProviderProps) {
   )
 
   useEffect(() => {
-    if (typeof EventSource === 'undefined') {
+    if (!canStream()) {
       return
     }
 
-    let source: EventSource | null = null
+    let source: EventStream | null = null
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     let failures = 0
 
@@ -92,7 +93,7 @@ export function LiveUpdatesProvider({ children }: LiveUpdatesProviderProps) {
       if (source !== null || retryTimer !== null || !isDocumentVisible()) {
         return
       }
-      const opened = new EventSource(liveUpdatesUrl(), { withCredentials: true })
+      const opened = openLiveUpdates()
       source = opened
       setStatus('connecting')
       opened.addEventListener('open', () => {
@@ -100,7 +101,7 @@ export function LiveUpdatesProvider({ children }: LiveUpdatesProviderProps) {
         setStatus('open')
       })
       opened.addEventListener('error', () => {
-        if (opened.readyState !== EventSource.CLOSED) {
+        if (opened.readyState !== STREAM_CLOSED) {
           // The browser opens it again after the `retry:` delay.
           setStatus('connecting')
           return
@@ -115,7 +116,9 @@ export function LiveUpdatesProvider({ children }: LiveUpdatesProviderProps) {
         }, delay)
       })
       for (const name of STREAM_EVENT_NAMES) {
-        opened.addEventListener(name, (event) => dispatch(name, event.data))
+        opened.addEventListener(name, (event) => {
+          dispatch(name, (event as MessageEvent<unknown>).data)
+        })
       }
     }
 

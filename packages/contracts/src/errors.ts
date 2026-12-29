@@ -97,6 +97,7 @@ export const API_ERROR_CODES = [
   'stream_limit_reached',
   'rate_limited',
   'origin_not_allowed',
+  'app_outdated',
   'not_found',
   'unsupported_media_type',
   'payload_too_large',
@@ -108,7 +109,7 @@ export const API_ERROR_CODES = [
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 
 export type ApiErrorStatus =
-  400 | 401 | 403 | 404 | 408 | 409 | 413 | 415 | 422 | 429 | 431 | 500 | 503
+  400 | 401 | 403 | 404 | 408 | 409 | 413 | 415 | 422 | 426 | 429 | 431 | 500 | 503
 
 /**
  * A code always answers with the same status, whatever the route. The API's error handler reads the
@@ -196,6 +197,7 @@ export const API_ERROR_STATUS = {
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
+  app_outdated: 426,
   chat_too_fast: 429,
   stream_limit_reached: 429,
   rate_limited: 429,
@@ -253,6 +255,8 @@ export const STREAM_LIMIT_REACHED_ERROR_CODE = 'stream_limit_reached' satisfies 
 
 export const ORIGIN_NOT_ALLOWED_ERROR_CODE = 'origin_not_allowed' satisfies ApiErrorCode
 
+export const APP_OUTDATED_ERROR_CODE = 'app_outdated' satisfies ApiErrorCode
+
 const IDEMPOTENCY_KEY_REUSED_ERROR_CODE = 'idempotency_key_reused' satisfies ApiErrorCode
 
 /** For errors that carry no `details`. */
@@ -306,6 +310,7 @@ export const idempotencyKeyReusedErrorSchema = apiErrorSchema([IDEMPOTENCY_KEY_R
  * - `403 origin_not_allowed`: a state-changing request carries an `Origin` that is not the web
  *   app's. A request without the header passes, since browsers always send it.
  * - `408` and `431`: the connection is closed after these.
+ * - `426 app_outdated`: a phone app older than the API still serves. It must be updated.
  * - `500 internal_error`: the body never carries the error message.
  */
 export const requestErrorResponses = {
@@ -315,6 +320,7 @@ export const requestErrorResponses = {
   408: apiErrorSchema(['request_timeout']),
   413: apiErrorSchema(['payload_too_large']),
   415: apiErrorSchema(['unsupported_media_type']),
+  426: apiErrorSchema([APP_OUTDATED_ERROR_CODE]),
   431: apiErrorSchema(['request_header_too_large']),
   500: apiErrorSchema(['internal_error']),
 } as const satisfies Partial<Record<ApiErrorStatus, z.ZodType>>

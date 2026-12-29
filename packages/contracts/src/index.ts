@@ -2,6 +2,7 @@
  * Zod schemas and types for every request, response and error of the API. Imports only `zod`, so
  * that the API and the web client can both use it.
  */
+export * from './app-session.js'
 export * from './auth.js'
 export * from './catalog.js'
 export * from './chat.js'

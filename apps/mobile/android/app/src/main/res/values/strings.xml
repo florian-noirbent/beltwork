@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Beltwork</string>
+    <string name="title_activity_main">Beltwork</string>
+    <string name="package_name">uk.nofl.beltwork</string>
+    <string name="custom_url_scheme">uk.nofl.beltwork</string>
+</resources>

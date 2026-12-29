@@ -48,6 +48,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['operation_not_found', 404],
   ['not_found', 404],
   ['request_timeout', 408],
+  ['app_outdated', 426],
   ['google_identity_in_use', 409],
   ['email_already_used', 409],
   ['slot_occupied', 409],

@@ -18,7 +18,7 @@ API's security headers ([`docs/security.md`](security.md)).
 
 1. A route that returns `429 rate_limited` checks the request budget of the client first (section
    1.2). Over budget, it answers `429 rate_limited`, before the session or any input is read.
-2. A route that returns `401 unauthorized` checks the session cookie next. Without a valid
+2. A route that returns `401 unauthorized` checks the session next: the cookie, or the bearer token of a phone app. Without a valid
    session it answers `401 unauthorized`, even when the inputs are also invalid. With one, the
    request counts as a connection of its player, for the daily active players that size the
    delivery contracts (D32): the player's last connection date and the row of the UTC day are
@@ -84,7 +84,7 @@ except the routes that say otherwise.
 
 | Method | Path                               | Contract               | Purpose                                                     | Body schema                    | Errors                                                                                                                                                                                         |
 | ------ | ---------------------------------- | ---------------------- | ----------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/session/bootstrap`            | `sessionBootstrap`     | Resolve auth state from the session cookie.                 | none                           | none. `200` body: `sessionBootstrapResponseSchema` (`{ "authenticated": false }` or the authenticated body)                                                                                    |
+| `GET`  | `/v1/session/bootstrap`            | `sessionBootstrap`     | Resolve auth state from the session.                        | none                           | none. `200` body: `sessionBootstrapResponseSchema` (`{ "authenticated": false }` or the authenticated body)                                                                                    |
 | `POST` | `/v1/session/start-now`            | `startNow`             | Create guest player, station and session.                   | none                           | `404 player_not_found`, `429 rate_limited`                                                                                                                                                     |
 | `POST` | `/v1/auth/login`                   | `login`                | Email and password login.                                   | `loginRequestSchema`           | `400 invalid_payload`, `401 invalid_credentials`, `404 player_not_found`, `429 rate_limited`                                                                                                   |
 | `POST` | `/auth/login`                      | `loginAlias`           | Alias for `/v1/auth/login`.                                 | `loginRequestSchema`           | same as `/v1/auth/login`                                                                                                                                                                       |
@@ -143,6 +143,9 @@ so `401 invalid_credentials` takes as long in every case.
 
 Session rotation: a session token is never carried across a sign-in or a change of credentials.
 
+- A phone app (`Origin` in `APP_ORIGINS`) gets no cookie. Where this section says cookie, the answer
+  has the token in the `x-session-token` header, or `ended` after a logout or a deletion, and the app
+  sends it as `Authorization: Bearer <token>` (ADR-0018).
 - `start-now`, `login`, its alias and `google` sign the browser in with a new session and revoke the
   session its cookie held before, if any. The player of that old session is kept.
 - `accountSettings` with an email and a password answers with a new session cookie and revokes
@@ -1740,7 +1743,7 @@ Contracts: `apiRoutes.stream` (`packages/contracts/src/stream.ts`), [ADR-0014](a
 The route answers a Server-Sent Events stream that stays open (roadmap item `P8-10`); its contract
 is the one `stream` route of `apiRoutes`. Before it opens, the origin check refuses an `Origin`
 the API does not serve (`403 origin_not_allowed`, section 3.2), the opening draws on the `stream`
-rate-limit budget (section 1.2), and the session cookie is authenticated like on every route
+rate-limit budget (section 1.2), and the session is authenticated like on every route
 (`401 unauthorized`, which also records the request as a connection of the player). A player
 holds at most `STREAM_MAX_PER_PLAYER` open streams (default 4) and one API process at most
 `STREAM_MAX_TOTAL` (default 1000); a further opening answers `429 stream_limit_reached`. Unlike
@@ -2017,6 +2020,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `chat_report_not_found`              | `404`  | The token of a report's link is unknown, or the report was deleted (section 1.16)                                 |
 | `chat_check_unavailable`             | `503`  | A chat message could not be checked, so it was not posted (section 1.16)                                          |
 | `chat_too_fast`                      | `429`  | The player already sent `CHAT_POST_MAX` chat messages within `CHAT_POST_WINDOW_SECONDS` (section 1.16)            |
+| `app_outdated`                       | `426`  | The phone app is older than `MIN_APP_BUILD` (`x-app-build` header). Its player must update it                     |
 | `origin_not_allowed`                 | `403`  | A state-changing request or a stream opening comes from a browser origin the API does not serve (section 3.2)     |
 | `player_not_found`                   | `404`  | The player of the request no longer exists                                                                        |
 | `station_not_found`                  | `404`  | The player has no station                                                                                         |

@@ -8,10 +8,19 @@ import {
   type ShopVip,
 } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
+import { isNativeApp } from '../../native/nativeApp'
 import type { ShopProduct } from './shopModels'
 
-export function fetchShop(): Promise<ShopResponse> {
-  return callRoute(apiRoutes.shop.getShop, { query: { store: 'web' } })
+/**
+ * The apps sell nothing yet: both stores refuse the payment form of the web. A player still gets the
+ * daily gift there, and reaches the subscription they have.
+ */
+export async function fetchShop(): Promise<ShopResponse> {
+  const shop = await callRoute(apiRoutes.shop.getShop, { query: { store: 'web' } })
+  if (!isNativeApp()) {
+    return shop
+  }
+  return { ...shop, enabled: false, deals: [], vip: shop.vip?.status === 'none' ? null : shop.vip }
 }
 
 export function claimDailyGift(): Promise<DailyGift> {

@@ -6,12 +6,15 @@ import {
 } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
 import { ApiRequestError } from '../../api/errors'
+import { isNativeApp } from '../../native/nativeApp'
 
 export async function bootstrapSession(): Promise<SessionBootstrapResponse> {
   try {
     return await callRoute(apiRoutes.auth.sessionBootstrap)
   } catch (error) {
-    if (error instanceof ApiRequestError) {
+    // An app often starts without a network, or while the server restarts. It then waits for an answer
+    // instead of offering a new station to a guest, whose own would be lost.
+    if (error instanceof ApiRequestError && !isNativeApp()) {
       return { authenticated: false }
     }
 

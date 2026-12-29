@@ -1,0 +1,117 @@
+# Builds the Android and iOS apps (apps/mobile, ADR-0018), unsigned for the stores.
+#
+# It runs for a change of the apps themselves. "Run workflow" builds an app to try: with the game's
+# art, which the other runs leave out to save Git LFS bandwidth, and for the server given.
+#
+# The runners are GitHub's own, `xcode-27` included, which are free for a public repository
+# (https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Never run this workflow on a
+# machine of the owner while it has the `pull_request` trigger: anyone can open one, and so run their
+# code there.
+
+name: Mobile apps
+
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - .github/workflows/mobile.yml
+      - apps/mobile/**
+      - apps/web/src/native/**
+      - apps/web/src/api/apiFetch.ts
+      - apps/web/src/features/liveUpdates/eventStream.ts
+      - apps/web/build/**
+      - apps/web/vite.config.ts
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: The game server that the apps play on
+        default: https://beltwork.nofl.uk
+        type: string
+
+concurrency:
+  group: mobile-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  BELTWORK_SERVER_URL: ${{ inputs.server_url }}
+  # Grows with each run, as the stores want.
+  APP_BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: ${{ github.event_name == 'workflow_dispatch' }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm run sync --workspace @beltwork/mobile
+      - name: Check that the native projects list the plugins installed
+        run: test -z "$(git status --porcelain -- apps/mobile | tee /dev/stderr)"
+      # The bundle too, since only a release build shrinks the code (R8).
+      - run: ./gradlew assembleDebug bundleRelease
+        working-directory: apps/mobile/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beltwork-android-debug
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+  ios:
+    name: iOS
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: ${{ github.event_name == 'workflow_dispatch' }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm run sync --workspace @beltwork/mobile
+      - name: Choose a simulator
+        run: |
+          device=$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          echo "SIMULATOR=$device" >> "$GITHUB_ENV"
+          # Its first start takes minutes, so it goes on during the build.
+          xcrun simctl boot "$device"
+      # Signed ad hoc, without which the Keychain refuses the session.
+      - name: Build for the simulator
+        working-directory: apps/mobile/ios/App
+        run: >-
+          xcodebuild build -project App.xcodeproj -scheme App -configuration Debug
+          -destination "id=$SIMULATOR" -derivedDataPath build
+          CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -quiet
+      - name: Wait for the simulator
+        timeout-minutes: 15
+        run: xcrun simctl bootstatus "$SIMULATOR"
+      - name: Start the app
+        timeout-minutes: 5
+        working-directory: apps/mobile/ios/App
+        run: |
+          xcrun simctl install "$SIMULATOR" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$SIMULATOR" uk.nofl.beltwork
+          sleep 20
+          xcrun simctl io "$SIMULATOR" screenshot first-screen.png
+          # Fails when the app has crashed.
+          xcrun simctl spawn "$SIMULATOR" launchctl list | grep uk.nofl.beltwork
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beltwork-ios-simulator
+          path: |
+            apps/mobile/ios/App/build/Build/Products/Debug-iphonesimulator/App.app
+            apps/mobile/ios/App/first-screen.png
+          retention-days: 14

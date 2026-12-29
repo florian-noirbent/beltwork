@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { CatalogProvider } from '../../features/catalog/CatalogProvider'
 import { WorldChatProvider } from '../../features/chat/WorldChatProvider'
@@ -8,6 +8,7 @@ import { MarketCacheProvider } from '../../features/market/MarketCacheProvider'
 import { ShopProvider } from '../../features/shop/ShopProvider'
 import { StationProvider } from '../../features/station/StationProvider'
 import { WalletProvider } from '../../features/wallet/WalletProvider'
+import { isNativeApp } from '../../native/nativeApp'
 import { PopupQueueProvider } from '../popup/PopupQueueProvider'
 import { DailyGiftPopup } from '../shop/DailyGiftPopup'
 import { DealPopup } from '../shop/DealPopup'
@@ -16,6 +17,15 @@ import { SaveAccountPopup } from '../shop/SaveAccountPopup'
 import { AwaySummaryDialog } from './AwaySummaryDialog'
 import { ShellStoragePanel } from '../../pages/station/panels/ShellStoragePanel'
 import { StationLayout, type ShellPanelName } from './StationLayout'
+
+/** Only in the phone apps. A browser never downloads its code. */
+const StationNotifications = isNativeApp()
+  ? lazy(() =>
+      import('../../native/StationNotifications').then((module) => ({
+        default: module.StationNotifications,
+      })),
+    )
+  : null
 
 /**
  * The layout route of every authenticated page: the providers, the station layout and the outlet.
@@ -48,6 +58,11 @@ export function AuthenticatedShell() {
                   >
                     <CatalogProvider>
                       <MarketCacheProvider>
+                        {StationNotifications === null ? null : (
+                          <Suspense fallback={null}>
+                            <StationNotifications />
+                          </Suspense>
+                        )}
                         <AwaySummaryDialog />
                         <SaveAccountPopup />
                         <DailyGiftPopup />

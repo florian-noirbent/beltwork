@@ -4,8 +4,9 @@ import './App.css'
 import { AmbientBackdrop } from './components/canvas/AmbientBackdrop'
 import { lazyPage } from './components/errors/lazyPage'
 import { AppErrorBoundary, RouteErrorBoundary } from './components/errors/RouteErrorBoundary'
-import { LoadingState } from './components/feedback/StateMessages'
+import { ErrorState, LoadingState } from './components/feedback/StateMessages'
 import { SiteLayout } from './components/site/SiteLayout'
+import { stationSecondaryButtonClassName } from './components/styles'
 import { AuthSessionProvider } from './features/auth/AuthSessionProvider'
 import { useAuthSession } from './features/auth/useAuthSession'
 import { STORE_PATH } from './features/shop/shopModels'
@@ -21,6 +22,8 @@ import {
   SALES_TERMS_PATH,
   TERMS_PATH,
 } from './features/site/sitePaths'
+import { isNativeApp } from './native/nativeApp'
+import { useIsAppOutdated } from './native/outdatedApp'
 import { LoginPage } from './pages/LoginPage'
 
 /** The providers and the layout around the shell pages. */
@@ -160,8 +163,17 @@ function shellPathPrefix(page: ShellPage): string {
 function AppRoutes() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { hasSession, isBootstrapping, startNowAsGuest, signIn, signInWithGoogleToken } =
-    useAuthSession()
+  const isAppOutdated = useIsAppOutdated()
+  const {
+    hasSession,
+    isBootstrapping,
+    bootstrapFailure,
+    retryBootstrap,
+    forgetSession,
+    startNowAsGuest,
+    signIn,
+    signInWithGoogleToken,
+  } = useAuthSession()
 
   const shellPage = SHELL_PAGES.find((page) => location.pathname.startsWith(shellPathPrefix(page)))
   const sitePage =
@@ -186,6 +198,12 @@ function AppRoutes() {
     )
     return () => window.clearTimeout(timer)
   }, [hasSession, shellPage])
+
+  useEffect(() => {
+    if (!isBootstrapping && isNativeApp()) {
+      void import('./native/setUpNativeApp').then(({ hideSplashScreen }) => hideSplashScreen())
+    }
+  }, [isBootstrapping])
 
   /**
    * Starts a guest session and routes to station view.
@@ -222,7 +240,56 @@ function AppRoutes() {
     )
   }
 
-  const landing = (
+  if (isAppOutdated) {
+    return (
+      <main className="grid h-dvh place-content-center justify-items-start gap-3 bg-slate-950 p-5 text-slate-100">
+        <h1 className="m-0 text-xl font-semibold">Update Beltwork</h1>
+        <p className="m-0">
+          This version is too old for the game. Get the new one from the store of your phone. Your
+          station is safe.
+        </p>
+        <button
+          type="button"
+          className={stationSecondaryButtonClassName}
+          onClick={() => window.location.reload()}
+        >
+          Try again
+        </button>
+      </main>
+    )
+  }
+
+  if (bootstrapFailure !== null) {
+    return (
+      <main className="grid h-dvh place-content-center justify-items-start gap-3 bg-slate-950 p-5 text-slate-100">
+        {bootstrapFailure === 'unreachable' ? (
+          <ErrorState
+            message="Beltwork cannot be reached. Check your connection and try again."
+            onRetry={retryBootstrap}
+          />
+        ) : (
+          <>
+            <ErrorState
+              message="Your sign-in could not be read from this phone. Try again first: signing in again gives up a guest station that was never saved to an account."
+              onRetry={retryBootstrap}
+            />
+            <button
+              type="button"
+              className={stationSecondaryButtonClassName}
+              onClick={() => void forgetSession()}
+            >
+              Sign in again
+            </button>
+          </>
+        )}
+      </main>
+    )
+  }
+
+  const landing = isNativeApp() ? (
+    // The landing page presents the game to a visitor who has not got it yet.
+    <Navigate replace to="/login" />
+  ) : (
     <RouteErrorBoundary pageName="landing">
       <Suspense
         fallback={

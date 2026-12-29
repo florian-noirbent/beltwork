@@ -220,6 +220,7 @@ request. The rest of this file is the reference for every command.
 ## Project structure
 
 - `apps/web`: React app
+- `apps/mobile`: the Android and iOS apps, the web client in Capacitor ([README](apps/mobile/README.md))
 - `apps/api`: Fastify API, the worker process that runs deferred game events, and the bots process
 - `packages/bots`: how a bot player behaves
 - `packages/game-config`: schemas, typed catalog and loader for the game config
@@ -254,7 +255,7 @@ App env files:
 Outside production the API accepts its defaults: the development session secret, open metrics,
 and CORS for any origin. With `NODE_ENV=production` it refuses to start with the default (or a
 shorter than 32 characters) `SESSION_COOKIE_SECRET`, without a `METRICS_TOKEN` of at least 32
-characters, or without `WEB_APP_URL`, the only origin it then allows.
+characters, or without `WEB_APP_URL`, the only origin it then allows besides the phone apps.
 Behind a reverse proxy, set `TRUST_PROXY` to the proxy's address so the auth rate limit counts
 each client, not the proxy. The variables are listed in `apps/api/.env.example`.
 
@@ -607,7 +608,7 @@ local use:
 | Variable                                                                                                                              | Used by                         | Default                 | Purpose                                                                                                                                                                            |
 | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SESSION_COOKIE_SECRET`                                                                                                               | API, worker, migrate, bootstrap | public local-only value | Signs session cookies. The stack runs with `NODE_ENV=production`, so this must be at least 32 characters. Set it before exposing the stack.                                        |
-| `WEB_APP_URL`                                                                                                                         | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows. Set it to where the web app is opened.                                                                                                                |
+| `WEB_APP_URL`                                                                                                                         | API, worker, migrate, bootstrap | `http://localhost:5173` | The only origin CORS allows besides the phone apps. Set it to where the web app is opened.                                                                                         |
 | `METRICS_TOKEN`                                                                                                                       | API, worker, migrate, bootstrap | public local-only value | Bearer token of `GET /metrics` on the API and the workers. At least 32 characters. Set it before exposing the stack.                                                               |
 | `CHAT_MODERATION_ENABLED`                                                                                                             | API, worker, migrate, bootstrap | `true`                  | Whether Jev checks the messages players post to the world chat.                                                                                                                    |
 | `CHAT_MODERATION_API_KEY`                                                                                                             | API, worker, migrate, bootstrap | empty                   | API key of Runware, which serves Jev. While the check is on, no chat message can be posted without it.                                                                             |
