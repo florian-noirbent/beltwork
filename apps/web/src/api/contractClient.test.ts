@@ -198,6 +198,21 @@ describe('callRoute', () => {
       expect(errorLog).not.toHaveBeenCalled()
     })
 
+    it('reads the code of an error that gained a field, when the contract is a union', async () => {
+      const errorLog = captureContractErrorLog()
+      answerWith(unvalidatedJsonResponse(400, { error: 'invalid_batch_count', added_later: 1 }))
+
+      const error = await rejectionOf(() =>
+        callRoute(apiRoutes.production.startProduction, {
+          params: { buildingId: fixtureId(1) },
+          body: { blueprint_id: 'refine_metal_plates', mode: 'continuous' },
+        }),
+      )
+
+      expect(apiErrorCodeOf(error)).toBe('invalid_batch_count')
+      expect(errorLog).not.toHaveBeenCalled()
+    })
+
     it('throws ApiRequestError for the errors any request can get', async () => {
       // `logout` declares no 404, and `getStation` declares its own 404 (`station_not_found`):
       // both also accept the `not_found` that any request can get.

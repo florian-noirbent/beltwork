@@ -468,7 +468,7 @@ it:
   `google_identity_in_use` in `AccountPage`. A caller that needs the `details` of an error, such
   as the market page for `409 price_moved` and the refusals by a quantity cap, parses `body` again with
   the schema of that error.
-- A field the contract does not know is dropped before the parse (`parseFromApi`), here and in the
+- A field the contract does not know is dropped (`parseFromApi`), here and in the
   events of the live update stream. The page keeps the contracts it was built with, so a tab left
   open over a deployment keeps working when an answer gains a field. A field that is missing or has
   another type still fails.
@@ -672,7 +672,7 @@ Files:
   give `null` for a player created before the ledger (`404 wallet_not_found`).
 - `walletContext.ts`, `WalletProvider.tsx`, `useWallet.ts`: the balances of the shell. The
   provider loads them at once and again each time `snapshotRefreshRevision` of `useStation`
-  changes: after a station command and at the station's next
+  changes: after a station command and after any reload of the station, such as the one at its next
   change (`next_change_at`, section 8.2). The arrival of a trade trip at its hub is a term of
   `next_change_at`, and `GET /v1/wallet` settles the station first, so the header shows the
   released credits at the arrival without a full reload. `refresh()` loads them now; the market
