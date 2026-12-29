@@ -7,6 +7,7 @@ import {
   PRIVACY_PATH,
   WITHDRAWAL_PATH,
 } from '../../features/site/sitePaths'
+import { useSite } from '../../features/site/useSite'
 import { ConformityNotice } from './ConformityNotice'
 import { LEGAL_UPDATED_ON } from './legalDates'
 
@@ -15,6 +16,9 @@ const LINK_TERMS_URL = 'https://link.com/terms'
 const LINK_REFUNDS_URL = 'https://support.link.com/questions/sold-through-link-refunds'
 
 export function SalesTermsPage() {
+  const { site } = useSite()
+  const hasMediator = site !== null && site.publisher.mediator !== null
+
   return (
     <SitePage
       title="Terms of sale"
@@ -169,8 +173,14 @@ export function SalesTermsPage() {
       <SiteSection title="If we disagree">
         <p>
           <Link to={`${CONTACT_PATH}?topic=purchase`}>Write to us</Link> first, so that we can sort
-          it out. If we can't, consumers can ask our mediator for help, for free:{' '}
-          <PublisherValue field="mediator" />.
+          it out.
+          {hasMediator ? (
+            <>
+              {' '}
+              If we can't, consumers can ask our mediator for help, for free:{' '}
+              <PublisherValue field="mediator" />.
+            </>
+          ) : null}
         </p>
         <p>
           French law applies. If you live elsewhere, you also keep the protection that the law of

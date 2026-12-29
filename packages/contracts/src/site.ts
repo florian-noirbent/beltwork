@@ -19,7 +19,7 @@ export const sitePublisherSchema = z.strictObject({
   vat_number: publisherFieldSchema,
   /** The name, address and phone number of the company that hosts the server. */
   host: publisherFieldSchema,
-  /** The name, address and website of the consumer mediator. */
+  /** The name, address and website of the consumer mediator. Without it no page mentions one. */
   mediator: publisherFieldSchema,
 })
 
