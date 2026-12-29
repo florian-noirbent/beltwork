@@ -55,6 +55,7 @@ const places = indexShipPlaces({
 
 function ship(destination: MapShip['destination'], times: Partial<MapShip> = {}): MapShip {
   return {
+    id: 'ship',
     stationId: 'station',
     destination,
     launchedAtMs: 0,

@@ -175,6 +175,7 @@ const mapShipDestinationSchema = z.discriminatedUnion('kind', [
  * home at `home_at` if nothing recalls it. A rig between the two flights is at its asteroid.
  */
 export const mapShipSchema = z.strictObject({
+  id: entityIdSchema,
   station_id: entityIdSchema,
   destination: mapShipDestinationSchema,
   launched_at: isoDateTimeSchema,
@@ -185,7 +186,27 @@ export const mapShipSchema = z.strictObject({
 
 export type MapShip = z.infer<typeof mapShipSchema>
 
-export const mapShipsResponseSchema = z.strictObject({ ships: z.array(mapShipSchema) })
+/**
+ * Marks what a read of the ships has seen. A client only sends it back: the number of the oldest
+ * transaction still open at the read, and the time of the read in milliseconds.
+ */
+const mapShipsCursorSchema = z.string().regex(/^\d{1,19}-\d{1,15}$/)
+
+/** Without `since`, the response is full. */
+const mapShipsQuerySchema = z.object({
+  since: singleQueryValueSchema.pipe(mapShipsCursorSchema).optional(),
+})
+
+/**
+ * When `is_full`, `ships` holds every ship that is away and replaces what the client has. Otherwise
+ * it holds the ships that changed since the cursor of the request, each replacing the one with its
+ * `id`. One whose `home_at` is past is home, such as a rig recalled right after its launch.
+ */
+export const mapShipsResponseSchema = z.strictObject({
+  is_full: z.boolean(),
+  cursor: mapShipsCursorSchema,
+  ships: z.array(mapShipSchema),
+})
 
 export type MapShipsResponse = z.infer<typeof mapShipsResponseSchema>
 
@@ -241,9 +262,11 @@ export const mapRoutes = {
     method: 'GET',
     path: '/v1/map/ships',
     summary:
-      "List the other players' mining rigs and freighters that are away from their stations.",
+      "List the other players' mining rigs and freighters that are away, or those that changed since a cursor.",
+    query: mapShipsQuerySchema,
     responses: {
       200: mapShipsResponseSchema,
+      400: invalidPayloadErrorSchema,
       401: unauthorizedErrorSchema,
     },
   },

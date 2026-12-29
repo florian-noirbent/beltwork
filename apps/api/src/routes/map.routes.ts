@@ -25,9 +25,10 @@ export function registerMapRoutes(app: FastifyInstance, services: AppServices): 
   const handleMapShips: ContractRouteHandler<
     typeof routes.getMapShips,
     ResolvedAuthSession
-  > = async (_request, _reply, { auth }) =>
+  > = async (_request, _reply, { auth, query }) =>
     listShipsOfOtherPlayers(services, {
       playerId: auth.playerId,
+      since: query.since ?? null,
       at: services.clock.now().getTime(),
     })
 

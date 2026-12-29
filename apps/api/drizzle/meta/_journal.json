@@ -295,6 +295,13 @@
       "when": 1798544671214,
       "tag": "0041_movable_buildings",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798548569297,
+      "tag": "0042_map_ship_changes",
+      "breakpoints": true
     }
   ]
 }

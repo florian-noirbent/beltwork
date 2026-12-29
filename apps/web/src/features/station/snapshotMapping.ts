@@ -206,6 +206,7 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
 
 export function toMapShip(ship: MapShipResponse): MapShip {
   return {
+    id: ship.id,
     stationId: ship.station_id,
     destination: toShipDestination(ship.destination),
     launchedAtMs: Date.parse(ship.launched_at),

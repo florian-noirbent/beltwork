@@ -363,6 +363,10 @@ export const miningOperations = pgTable(
   (table) => [
     index('mining_operations_station_completed_idx').on(table.stationId, table.completedAt),
     index('mining_operations_asteroid_idx').on(table.asteroidId),
+    // For the rigs that came home early, in `GET /v1/map/ships`.
+    index('mining_operations_completed_idx')
+      .on(table.completedAt)
+      .where(sql`${table.completedAt} is not null`),
     index('mining_operations_active_asteroid_idx')
       .on(table.asteroidId)
       .where(sql`${table.completedAt} is null`),

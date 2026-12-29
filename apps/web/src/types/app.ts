@@ -300,6 +300,7 @@ export type MapSnapshot = {
  * is home at `homeAtMs` unless it is recalled.
  */
 export type MapShip = {
+  id: string
   stationId: string
   destination:
     | { kind: 'asteroid'; asteroidId: string }

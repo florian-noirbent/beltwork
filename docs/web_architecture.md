@@ -1054,7 +1054,8 @@ Core responsibilities:
   (`freighterLeg`, `freighterPosition`): out from the launch to the arrival, back from the arrival
   to the return. The clock of the rigs moves it while the feed reports a trip that is not completed
   (`hasActiveFreighterTrip`)
-- The other players' ships: `useMapShips` reads them every `MAP_SHIPS_POLL_MS` (20 seconds) while the
+- The other players' ships: `useMapShips` reads them when the map opens, and what changed since every
+  `MAP_SHIPS_POLL_MS` (20 seconds) while the
   page is visible, and loads the map again when one flies from a station or to an asteroid that the
   snapshot does not hold, if the player used the page in the last minute. `MapShipsCanvas` draws them (section 13.2)
 - The Aldrin Cycler (roadmap item `P7-11`): the week's cycler of the map snapshot, placed with

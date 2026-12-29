@@ -1151,6 +1151,15 @@ describe('route contracts', () => {
         200,
         await app.inject({ method: 'GET', url: routes.getMapShips.path, headers: { cookie } }),
       )
+      expectContractResponse(
+        routes.getMapShips,
+        400,
+        await app.inject({
+          method: 'GET',
+          url: `${routes.getMapShips.path}?since=yesterday`,
+          headers: { cookie },
+        }),
+      )
 
       const boxedMap = expectContractResponse(
         routes.getMap,

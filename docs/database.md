@@ -457,6 +457,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0039_purchase_delivery_request.sql`    | Adds `purchases.delivery_requested_at`, `null` for the purchases that exist                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `0040_daily_gift.sql`                   | Creates `daily_gifts` and adds the ledger kind `daily_gift` ([ADR-0016](adr/0016-store-and-vip.md)). Changes no row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `0041_movable_buildings.sql`            | Replaces the unique index `station_buildings_station_slot_unique_idx` with the constraint `station_buildings_station_slot_unique`, checked at the commit, so that two buildings can swap their slots. Changes no row, and the previous release works with it.                                                                                                                                                                                                                                                                                                                           |
+| `0042_map_ship_changes.sql`             | Adds the partial index `mining_operations_completed_idx` on `completed_at` of the completed operations, for the changes that `GET /v1/map/ships` sends. No row changes.                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -1071,7 +1072,8 @@ Key constraints:
 - Foreign keys: `station_id -> stations.id` (cascade), `asteroid_id -> asteroid.id` (no action)
 - Indexes: `(station_id, completed_at)`,
   `(asteroid_id)` where `completed_at is null` (`mining_operations_active_asteroid_idx`), by which
-  `GET /v1/map/ships` also finds the rigs that are away, and
+  `GET /v1/map/ships` also finds the rigs that are away, `(completed_at)` where it is not null
+  (`mining_operations_completed_idx`), by which that route finds the rigs that came home early, and
   `(asteroid_id)` over every row (`mining_operations_asteroid_idx`), for the deletion of an asteroid
   and the check of the foreign key
 - One rig mines an asteroid at a time, which the domain checks at the arrival
