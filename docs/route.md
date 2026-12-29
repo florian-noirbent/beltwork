@@ -498,6 +498,7 @@ section 6), and the journal gets a `station.inventory.discarded.v1` entry (`info
   "mining_rig_capacity": 1,
   "docks_mining_rate_units_per_min": 65.4,
   "mining_rig": { "cargo_units": 250, "move_speed_units_per_min": 300 },
+  "freighter_capacity": 0,
   "active_mining_operations": [
     {
       "id": "operation-uuid",
@@ -603,6 +604,9 @@ Notes:
 - `mining_rig_capacity` is the number of rigs the station's `mining_docks` level allows, `0`
   without mining docks or while they are under construction. A launch answers `409 no_available_mining_rig` when
   `active_mining_operations` already holds that many.
+- `freighter_capacity` is the number of freighters the station's `trade_dock` level allows, `0`
+  without a Trade Dock or while it is under construction. `GET /v1/hubs` gives the same number as
+  `max_active_freighters`.
 - `docks_mining_rate_units_per_min` is the units a rig launched now mines in one minute before the
   asteroid's yield multiplier: the rig's `mining_speed_units_per_min` times the docks'
   `mining_rate_multiplier` at their level, to the millionth (`65.4` at level 2). `null` without
@@ -981,7 +985,7 @@ Query parameters, all optional and each given at most once:
   `station.factory.first_cycle.finished.v1`, `station.factory.batch.finished.v1`,
   `station.factory.blocked.v1`,
   `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1`,
-  `station.constraint.supply.v1`, `shop.purchase.received.v1`, `station.vip.started.v1`,
+  `station.constraint.supply.v1`, `shop.purchase.received.v1`, `shop.gift.received.v1`, `station.vip.started.v1`,
   `station.vip.ended.v1` and `station.relocated.v1`. Any other value answers
   `400 invalid_payload`.
 - `cursor`: the `next_cursor` of a previous page. A cursor that cannot be decoded answers
@@ -1033,7 +1037,8 @@ long absence: its old place was no longer available.`
 
 The store writes `important` entries: `shop.purchase.received.v1` when the contents of a deal reach the
 station, `station.vip.started.v1` when VIP starts and `station.vip.ended.v1` when it ends. A renewal
-writes none.
+writes none. A daily gift writes an `info` entry `shop.gift.received.v1`, such as `Daily gift received:
+Water x14.`
 
 ### "While you were away" Summary
 
@@ -1155,13 +1160,13 @@ The response holds up to 50 `entries` of the player's wallet and transit account
 - `transaction_id`: the ledger transaction it belongs to, shared by every entry written for one
   cause (a starting grant, a trip commit);
 - `account`: `wallet` or `transit`;
-- `kind`: the entry kind, one of `starting_grant`, `shop_grant`, `hub_sale`, `contract_reward`, `hub_purchase`,
+- `kind`: the entry kind, one of `starting_grant`, `shop_grant`, `daily_gift`, `hub_sale`, `contract_reward`, `hub_purchase`,
   `commission`, `transit_release`;
 - `tag`: `faucet`, `sink` or `transfer`, the tag of the kind (ADR-0008, section 4);
 - `amount_credits`: the signed change of the account, positive when credits reached it, never zero;
 - `effective_at`: the effective time of the command or settle that wrote it.
 
-A new player gets a `starting_grant` when the config sets starting credits, and the buyer of a pack a `shop_grant`. A trade trip commit (section 1.9) writes `hub_sale`,
+A new player gets a `starting_grant` when the config sets starting credits, the buyer of a pack a `shop_grant`, and a daily gift of credits is a `daily_gift`. A trade trip commit (section 1.9) writes `hub_sale`,
 `commission` and `hub_purchase` entries, and the arrival of its trip a `transit_release`. The
 contract items of roadmap Phase 6 write `contract_reward`. The other side of each movement (the treasury, a hub or a contract account)
 is not shown.
@@ -1748,16 +1753,25 @@ are deleted after `CHAT_MESSAGE_RETENTION_DAYS` (default 30).
 ## 1.17 Store
 
 Contracts: `apiRoutes.shop` (`packages/contracts/src/shop.ts`). The store sells the deals and the VIP
-subscription of `gameconfig/shop.json` for real money, through Stripe.
+subscription of `gameconfig/shop.json` for real money, through Stripe, and gives the free daily gift.
 
-| Method | Path                              | Contract            | Purpose                                                           | Input schemas                                               | 200 body                     | Errors                                                                                                                                                        |
-| ------ | --------------------------------- | ------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/v1/shop`                        | `getShop`           | The deals the player can buy, and their VIP subscription.         | -                                                           | `shopResponseSchema`         | `401 unauthorized`                                                                                                                                            |
-| `POST` | `/v1/shop/deals/:dealId/show`     | `showDeal`          | Record that the player sees a deal, which starts its time limit.  | params `dealParamsSchema`                                   | `shopDealSchema`             | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available`, `429 rate_limited`                                                                       |
-| `POST` | `/v1/shop/deals/:dealId/checkout` | `createCheckout`    | Open a checkout for a deal, or return the open one.               | params `dealParamsSchema`, body `shopCheckoutRequestSchema` | `shopCheckoutResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required`, `429 rate_limited`, `503 payments_unavailable`                       |
-| `POST` | `/v1/shop/vip/checkout`           | `createVipCheckout` | Open a checkout for the VIP subscription, or return the open one. | body `shopCheckoutRequestSchema`                            | `shopCheckoutResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required \| vip_already_active`, `429 rate_limited`, `503 payments_unavailable` |
-| `POST` | `/v1/shop/vip/cancel`             | `cancelVip`         | Stop the renewal of the VIP subscription.                         | -                                                           | `shopVipSchema`              | `401 unauthorized`, `409 vip_not_active`, `429 rate_limited`, `503 payments_unavailable`                                                                      |
-| `POST` | `/v1/shop/webhook/stripe`         | `stripeWebhook`     | Receive the signed events of Stripe.                              | raw body, `Stripe-Signature` header                         | `{ "received": true }`       | `400 invalid_webhook_signature`, `429 rate_limited`, `503 payments_unavailable`                                                                               |
+| Method | Path                              | Contract            | Purpose                                                                   | Input schemas                                               | 200 body                     | Errors                                                                                                                                                        |
+| ------ | --------------------------------- | ------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/shop`                        | `getShop`           | The daily gift, the deals the player can buy, and their VIP subscription. | -                                                           | `shopResponseSchema`         | `401 unauthorized`                                                                                                                                            |
+| `POST` | `/v1/shop/gift/claim`             | `claimGift`         | Take the daily gift.                                                      | -                                                           | `dailyGiftSchema`            | `401 unauthorized`, `409 daily_gift_locked`, `429 rate_limited`                                                                                               |
+| `POST` | `/v1/shop/deals/:dealId/show`     | `showDeal`          | Record that the player sees a deal, which starts its time limit.          | params `dealParamsSchema`                                   | `shopDealSchema`             | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available`, `429 rate_limited`                                                                       |
+| `POST` | `/v1/shop/deals/:dealId/checkout` | `createCheckout`    | Open a checkout for a deal, or return the open one.                       | params `dealParamsSchema`, body `shopCheckoutRequestSchema` | `shopCheckoutResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required`, `429 rate_limited`, `503 payments_unavailable`                       |
+| `POST` | `/v1/shop/vip/checkout`           | `createVipCheckout` | Open a checkout for the VIP subscription, or return the open one.         | body `shopCheckoutRequestSchema`                            | `shopCheckoutResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `409 deal_not_available \| account_required \| vip_already_active`, `429 rate_limited`, `503 payments_unavailable` |
+| `POST` | `/v1/shop/vip/cancel`             | `cancelVip`         | Stop the renewal of the VIP subscription.                                 | -                                                           | `shopVipSchema`              | `401 unauthorized`, `409 vip_not_active`, `429 rate_limited`, `503 payments_unavailable`                                                                      |
+| `POST` | `/v1/shop/webhook/stripe`         | `stripeWebhook`     | Receive the signed events of Stripe.                                      | raw body, `Stripe-Signature` header                         | `{ "received": true }`       | `400 invalid_webhook_signature`, `429 rate_limited`, `503 payments_unavailable`                                                                               |
+
+`daily_gift` is `null` until the player has completed the objective that unlocks it
+(`unlock_objective_id` of `shop.json`, the first refinery). It does not depend on `SHOP_ENABLED`, and
+a guest gets it too. `received` is the gift the player took since the last reset, or `null` while one
+waits, `resets_at` is the next reset, the same for everyone, and `is_first` is `true` until the player
+has taken a gift for the first time. `POST /v1/shop/gift/claim` draws the gift and delivers it at once,
+goods also above the storage capacity. Repeating it before the reset answers the same gift and gives
+nothing more.
 
 `GET /v1/shop` never calls Stripe. Its `vip` has the name, description and price of the
 subscription, `status` and `paid_until`:

@@ -837,11 +837,12 @@ The world chat (`docs/route.md`, section 1.16), which `components/chat/WorldChat
 
 The store (`docs/route.md`), which the store page, the popups of the shell and the Store button show.
 
-- `api.ts`: `fetchShop`, `markDealShown`, `openCheckout` and `cancelVipRenewal`.
+- `api.ts`: `fetchShop`, `claimDailyGift`, `markDealShown`, `openCheckout` and `cancelVipRenewal`.
 - `ShopProvider.tsx` and `useShop.ts`: the store of the shell. It loads after the first station
   snapshot, because the settle of that snapshot writes the journal entry that unlocks a deal. It
   loads again when the player saves their account and at each journal banner of a finished
-  construction or of a purchase received; it has no poll of its own.
+  construction or of a purchase received; it has no poll of its own. Once the daily gift is
+  taken, a timer loads it again at the reset, or when the player comes back to the page after it.
 - `usePurchase.ts`: the purchase in progress. A guest is asked to save their account instead. Once
   Stripe says the payment is done, it reads the store, the wallet and the station every 2 s until
   the purchase shows, for two minutes at most. After that the journal entry of the purchase tells.
@@ -892,7 +893,8 @@ shell and the refresh revision.
 It exposes:
 
 - Station data: `inventory`, `buildings`, `buildableBuildings`, `playerStation`,
-  `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `miningRig`, `activeMiningOperations`,
+  `miningRigCapacity`, `docksMiningRateUnitsPerMin`, `miningRig`, `freighterCapacity`,
+  `activeMiningOperations`,
   `stationStatus` (the constraint figures of the snapshot, `null` before the first one)
 - Map data: `mapSnapshot`, `mapEntities` (`toMapElements`: stations, hubs, asteroids), selection
   refs. It resolves no selected element: the cycler moves and is not one of `mapEntities`, so the
@@ -1257,7 +1259,8 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
 
 ## 9.9 `StorePage`
 
-`/store` shows the VIP offer (`VipOffer`: price, benefits, state, renewal or end date, Subscribe, and
+`/store` shows the daily gift (`DailyGiftOffer`: open it, then what was in it and the time to the next
+one), also while nothing is sold. It shows the VIP offer (`VipOffer`: price, benefits, state, renewal or end date, Subscribe, and
 Cancel renewal with a confirmation) and one card per deal (`DealOffer`), or a message when there is
 none. A deal seen there for the first time is marked shown, like in the popup, which starts its time
 limit. Both are narrow vertical cards: a small image, what it gives as a list (`perks` of
@@ -1286,12 +1289,17 @@ one popup shows at a time, the "While you were away" dialog included.
 
 - `SaveAccountPopup` asks a guest to save their account, with the form in the popup, when their first
   metal plates job runs, and each time they try to buy. The browser remembers per player that it was
-  closed (`features/auth/saveAccountReminder.ts`). The first case does not depend on the store.
+  closed (`features/auth/playerFlag.ts`). The first case does not depend on the store.
+- `DailyGiftPopup` introduces the daily gift when the first refinery unlocks it, and opens the first one
+  in place. The browser remembers per player that it was closed.
 - `DealPopup` shows each new deal once, when the page is visible, and marks it shown.
 - `PaymentPopup` holds Stripe's embedded payment form (`StripeCheckout`), so the player never leaves
   the game, then the thank-you message until the purchase has arrived. Above the form,
   `DeliveryConsent` asks for the delivery right away with a box to tick (ADR-0016, section 8). Until
   the API has recorded it, the form shows dimmed and `inert`.
+
+The Store buttons (`StoreLink` in the menu, and the one of the phone header) glow while a daily gift
+waits (`bw-gift-glow` in `index.css`). The glow pulses, and stays still with reduced motion.
 
 Each button that opens a payment has `SaleConditions` beside it: when it is not refunded, and the terms
 of sale.
@@ -1754,7 +1762,7 @@ helpers find the main canvas first, and skip `aria-hidden` canvases) and paints 
 ## 13.3 Station Camera
 
 `pages/station/slotLayout.ts`, a module with no import, holds the scene's isometric grid
-(`stationPoint(x, y, z)`), the slot positions on it, the scene size and the first view
+(`stationPoint(x, y, z)`), the slot positions on it, the outline of the deck's floor, the scene size and the first view
 (`getFittingView`, which shows the whole station). The end-to-end tests
 (`e2e/support/stationScreen.ts`) click a slot with them.
 
@@ -1766,7 +1774,8 @@ or left out by editing one entry. The scene is drawn on three canvases:
 - `StationSpaceLayer` (`render/stationSpace.ts`), under the scene: a nebula, stars and asteroids
   that drift at three distances. It stays in place when the station is panned.
 - The scene (`drawStationScene(...)` in `render/stationScene.ts`), which redraws only when the state
-  or the view changes: the platform, the ring's elements, then the slots from back to front.
+  or the view changes: the platform, the ring's elements, the deck's floor again (it lies above
+  the ring, so it hides their feet), then the slots from back to front.
 - `StationFxLayer` (`render/stationFx.ts`), over it: the ships, the lamps and lit windows, a status
   lamp for each building (amber while it is constructed or upgraded, red while its factory is
   blocked, bright while it produces) and the ring of the hovered and selected pads.
@@ -1781,8 +1790,10 @@ right one at the times of the trips (`useStationTrips`). A service shuttle, whic
 in the game, calls once a minute at a berth no trip needs.
 
 While a rig is home it waits for an assignment, so it blinks yellow at its berth, twice a second
-(steady under `prefers-reduced-motion`). `WaitingRigNote.tsx` lies over it and says how many rigs wait,
-under a mouse, with the keyboard focus or on a tap, with a link to the map.
+(steady under `prefers-reduced-motion`). While the Trade Dock has a freighter free to leave, the one at
+the right berth glows purple, swelling and fading over four seconds so that it distracts less.
+`WaitingShipNote.tsx` lies over each and says how many ships wait, under a mouse, with the keyboard
+focus or on a tap, with a link to the map or the market.
 
 A building's base is measured on its image (`features/station/buildingBases.json`: its ends, and how
 much to flatten the image, because the generated art is up to a few degrees off the grid), so every

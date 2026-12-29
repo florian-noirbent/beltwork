@@ -106,6 +106,6 @@ export function showcaseTraffic({ buildings }: ShowcaseStage): StationTraffic {
     miningOperations: [],
     miningRigCapacity: 1,
     trips: [],
-    hasTradeDock: buildings.some((building) => building.type === 'trade_dock'),
+    freighterCapacity: buildings.some((building) => building.type === 'trade_dock') ? 1 : 0,
   }
 }

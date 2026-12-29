@@ -1,13 +1,10 @@
-import { receiveGoods } from '@beltwork/domain'
 import { and, eq, inArray } from 'drizzle-orm'
-import { recordStationNetWorth } from '../application/leaderboard/station-net-worth.js'
 import type { CheckoutState, PaymentEvent } from '../application/ports/payments.js'
-import { settleStation } from '../application/settle-station.js'
 import type { Tx } from '../db/client.js'
 import { purchases } from '../db/schema.js'
 import type { AppServices } from '../types/api.js'
-import { settleStationDeps } from './station-settlement.js'
 import { sendPurchaseConfirmation } from './purchase-confirmation.service.js'
+import { grantToStation } from './station-grant.service.js'
 import { refreshRefundedVip, refreshVipSubscription } from './vip-subscription.service.js'
 
 type Purchase = typeof purchases.$inferSelect
@@ -109,66 +106,18 @@ async function grantPurchase(
   purchase: Purchase,
   paidAt: Date,
 ): Promise<void> {
-  const deps = settleStationDeps(services)
-  const settled = await settleStation(deps, tx, {
+  await grantToStation(services, tx, {
     stationId,
-    effectiveAt: paidAt.getTime(),
-    trigger: 'command',
-    command: (state) =>
-      receiveGoods(
-        state,
-        purchase.resources.map((line) => [line.resource_key, line.amount] as const),
-      ),
-  })
-  if (settled === null) {
-    throw new Error(`the station ${stationId} of a purchase is gone`)
-  }
-  const { state } = settled
-  await deps.journal.append(tx, state, [
-    {
+    at: paidAt,
+    credits: purchase.credits,
+    resources: purchase.resources,
+    ledgerKind: 'shop_grant',
+    journal: {
       eventType: 'shop.purchase.received.v1',
       importance: 'important',
       description: `${purchase.productName} received. Thank you for supporting the game.`,
-      occurredAt: state.lastSimulatedAt,
-      metadata: {
-        deal_id: purchase.productId,
-        credits: purchase.credits,
-        resources: purchase.resources,
-      },
+      metadata: { deal_id: purchase.productId },
     },
-  ])
-
-  if (purchase.credits > 0) {
-    await payCredits(services, tx, state.playerId, purchase.credits, paidAt)
-    await recordStationNetWorth(deps, tx, {
-      ...state,
-      walletCredits: state.walletCredits + purchase.credits,
-    })
-  }
-}
-
-async function payCredits(
-  services: Pick<AppServices, 'ledger'>,
-  tx: Tx,
-  playerId: string,
-  credits: number,
-  effectiveAt: Date,
-): Promise<void> {
-  const treasuryId = await services.ledger.findTreasuryAccountId(tx)
-  const accounts = await services.ledger.findPlayerAccounts(tx, playerId)
-  if (treasuryId === null || accounts === null) {
-    throw new Error('the treasury or the wallet of a purchase does not exist')
-  }
-  await services.ledger.post(tx, {
-    effectiveAt,
-    movements: [
-      {
-        kind: 'shop_grant',
-        fromAccountId: treasuryId,
-        toAccountId: accounts.wallet.id,
-        amount: credits,
-      },
-    ],
   })
 }
 

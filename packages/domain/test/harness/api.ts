@@ -15,7 +15,6 @@ import {
   constructionCost,
   constructionDurationMs,
   distanceUnits,
-  evaluateStat,
   factoryLevelGate,
   findBuiltStationBuilding,
   hubBuysCommodity,
@@ -23,6 +22,7 @@ import {
   lastDeliveryInstant,
   miningRateMultiplierForLevel,
   miningRateUnitsPerMin,
+  maxActiveFreighters,
   miningRigCapacityForLevel,
   priceRange,
   saleCommissionRate,
@@ -229,6 +229,7 @@ function stationSnapshot(world: EconomyWorld, botId: string): StationSnapshotRes
   const { efficiency } = status
   const { docks } = rules.scenario
   const builtDocks = findBuiltStationBuilding(state, docks.buildingType)
+  const tradeDockLevel = stationTradeDockLevel(state, rules.tradeDock)
   const tiers = rules.config.buildings.station_tiers
   const tier = stationTier(state.buildings, tiers)
   const field = world.field(botId)
@@ -299,6 +300,8 @@ function stationSnapshot(world: EconomyWorld, botId: string): StationSnapshotRes
           move_speed_units_per_min: docks.rig.moveSpeedUnitsPerMin,
         }
       : null,
+    freighter_capacity:
+      tradeDockLevel === 0 ? 0 : maxActiveFreighters(rules.tradeDock, tradeDockLevel),
     construction_queue: { capacity: 0, jobs: [] },
     mining_queue: { capacity: 0, trips: [] },
     active_mining_operations: state.miningOperations
@@ -469,7 +472,7 @@ function hubs(world: EconomyWorld, botId: string, at: number): HubsResponse {
             level,
             commission_rate: saleCommissionRate(rules.tradeDock, level),
             cargo_units: rules.tradeDock.freighter.cargoUnits,
-            max_active_freighters: evaluateStat(rules.tradeDock.freighterSlots, level),
+            max_active_freighters: maxActiveFreighters(rules.tradeDock, level),
           },
   }
 }

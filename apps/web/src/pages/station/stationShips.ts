@@ -29,7 +29,8 @@ export type StationTraffic = {
   /** Rigs of the station's mining docks, away or not. */
   miningRigCapacity: number
   trips: ReadonlyArray<Pick<MarketTrip, 'launchedAtMs' | 'returnAtMs'>>
-  hasTradeDock: boolean
+  /** Freighters of the station's Trade Dock, away or not. */
+  freighterCapacity: number
 }
 
 export const ARRIVAL_MS = 7000
@@ -126,6 +127,14 @@ export function waitingRigCount({
   return Math.max(0, miningRigCapacity - miningOperations.length)
 }
 
+/** The freighters that are home. By the clock, so a freighter is free as soon as it docks. */
+export function freeFreighterCount(
+  { trips, freighterCapacity }: Pick<StationTraffic, 'trips' | 'freighterCapacity'>,
+  nowMs: number,
+): number {
+  return Math.max(0, freighterCapacity - trips.filter((trip) => trip.returnAtMs > nowMs).length)
+}
+
 /** At most one ship for each berth. */
 export function berthVisits(traffic: StationTraffic, nowMs: number): BerthVisit[] {
   const rigTimes: BerthTimes = { departures: [], arrivals: [] }
@@ -142,8 +151,7 @@ export function berthVisits(traffic: StationTraffic, nowMs: number): BerthVisit[
   }
 
   const isRigHome = waitingRigCount(traffic) > 0
-  const isFreighterHome =
-    traffic.hasTradeDock && !traffic.trips.some((trip) => trip.returnAtMs > nowMs)
+  const isFreighterHome = freeFreighterCount(traffic, nowMs) > 0
 
   const visits: BerthVisit[] = []
   const rig = tripMovement(rigTimes, isRigHome, nowMs)

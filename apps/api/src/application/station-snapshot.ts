@@ -14,6 +14,7 @@ import {
   factoryLevelGate,
   launchedCraft,
   isVip,
+  maxActiveFreighters,
   miningDocksCapacity,
   miningRateUnitsPerMin,
   plannedBuildingLevels,
@@ -22,6 +23,7 @@ import {
   stationBuildingStatus,
   stationStatus,
   stationTier,
+  stationTradeDockLevel,
   unmetPrerequisites,
   waitingTripLimit,
   type BuildingConstruction,
@@ -33,6 +35,7 @@ import {
   type StationRules,
   type StationState,
   type StationStatus,
+  type TradeDockRules,
 } from '@beltwork/domain'
 
 export type BuildableBuildingDefinition = BuildingConstruction & {
@@ -46,6 +49,7 @@ export type StationSnapshotContext = {
   /** Every type of the catalog, enabled or not. */
   buildingDefinitions: ReadonlyMap<string, BuildingConstruction>
   miningDockRig: MiningDocksRules
+  tradeDock: TradeDockRules
   /**
    * Rows read after the settle saved them, with the asteroid position and the player's scan, which
    * the aggregate does not hold.
@@ -264,6 +268,7 @@ export function toStationSnapshot(
   context: StationSnapshotContext,
 ): StationSnapshotResponse {
   const miningDocks = miningDocksCapacity(state, context.miningDockRig)
+  const tradeDockLevel = stationTradeDockLevel(state, context.tradeDock)
   const vip = isVip(state, state.lastSimulatedAt)
   const buildSpeed = stationBuildSpeed(state, state.lastSimulatedAt, context.stationRules.vip)
   // An order that joins the queue starts from the levels that the jobs before it leave.
@@ -305,6 +310,8 @@ export function toStationSnapshot(
           ).moveSpeedUnitsPerMin,
         }
       : null,
+    freighter_capacity:
+      tradeDockLevel === 0 ? 0 : maxActiveFreighters(context.tradeDock, tradeDockLevel),
     active_mining_operations: [...context.activeMiningOperations],
     buildable_buildings: context.buildableBuildings
       .filter((building) => !takenTypes.has(building.id))

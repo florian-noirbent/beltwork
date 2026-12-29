@@ -93,7 +93,7 @@ an optional service more, `bots` (the API image again), behind the Compose profi
 Authenticated routes are mounted under one shell (`StationLayout` + `StationProvider` + `WalletProvider` + journal notification provider + `ShopProvider`). The shell header shows the player's credits and credits in transit (`P7-05`), and its sidebar the objectives of the guided first session (`P8-01`, section 4.20). Inside the shell, `CatalogProvider` loads the game catalog (`GET /v1/catalog`) and renders the page only once it is ready, with a retry when the request fails:
 
 - `/station`: station canvas home
-- `/store`: VIP subscription and deals, paid in the game with Stripe's embedded form
+- `/store`: the free daily gift, and the VIP subscription and deals, paid in the game with Stripe's embedded form
 - `/journal`: player journal history
 - `/map`: map canvas
 - `/market`: hub market and trip builder (`?hub=<id>` opens one hub, `?sell=<resourceId>` opens a
@@ -463,6 +463,7 @@ each status code it sends. `docs/route.md` names the contract and schemas of eve
 - `mining_rig_capacity`
 - `docks_mining_rate_units_per_min`
 - `mining_rig`, the docks' rig (cargo and flight speed), `null` without built docks
+- `freighter_capacity`, the freighters the built Trade Dock can have out at once, `0` without one
 - `active_mining_operations[]`, each with the `mining_rate_units_per_min` and the one-way
   `travel_ms` its launch fixed
 - `construction_queue` and `mining_queue`, what waits and how much may wait
@@ -2708,6 +2709,10 @@ Stripe is called outside transactions only, through `askProvider` (`services/pay
   player and product, which a second request returns.
 - `services/shop.service.ts` holds the rules of the deals, `services/vip.service.ts` those of the
   subscription (checkout, cancel, what the store shows).
+- `services/daily-gift.service.ts` holds the free daily gift, drawn by `drawDailyGift` of
+  `@beltwork/domain`. It works while the store is off.
+- `services/station-grant.service.ts` delivers goods and credits to a station, for a purchase and a
+  daily gift.
 - `services/purchase.service.ts` applies the webhook events. A paid deal gives its contents once.
 - `services/purchase-confirmation.service.ts` emails the buyer what they bought and agreed to, after
   the transaction. It is sent once, and not again when the mail server fails (`email_failed`).
@@ -2731,7 +2736,7 @@ after that.
 `invoice.payment_failed`. Events are applied, and a subscription can be cancelled, while
 `SHOP_ENABLED` is `false`, as long as the Stripe secrets stay set.
 
-**Tests.** `routes/shop.routes.test.ts` and `routes/vip.routes.test.ts` the flows on Postgres with
+**Tests.** `routes/shop.routes.test.ts`, `routes/daily-gift.routes.test.ts` and `routes/vip.routes.test.ts` the flows on Postgres with
 `test/fakePayments.ts`; `infra/stripe-payments.test.ts` the requests to Stripe and the reading of its
 answers.
 

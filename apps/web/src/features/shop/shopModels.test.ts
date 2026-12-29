@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildShopDeal, buildShopResponse, buildShopVip } from '../../test/fixtures/shopResponses'
+import {
+  buildDailyGift,
+  buildShopDeal,
+  buildShopResponse,
+  buildShopVip,
+} from '../../test/fixtures/shopResponses'
 import { formatPrice, isDelivered, isSameProduct, isStoreShown } from './shopModels'
 
 const deal = { kind: 'deal', deal: buildShopDeal() } as const
@@ -13,11 +18,14 @@ describe('formatPrice', () => {
 })
 
 describe('isStoreShown', () => {
-  it('shows an open store, and a closed one to a player who has a subscription', () => {
+  it('shows an open store, and a closed one to a player who has a subscription or a daily gift', () => {
     expect(isStoreShown(null)).toBe(false)
     expect(isStoreShown(buildShopResponse({ enabled: false, vip: null }))).toBe(false)
     expect(isStoreShown(buildShopResponse({ enabled: true, vip: null }))).toBe(true)
     expect(isStoreShown(buildShopResponse({ enabled: false }))).toBe(true)
+    expect(
+      isStoreShown(buildShopResponse({ enabled: false, vip: null, daily_gift: buildDailyGift() })),
+    ).toBe(true)
   })
 })
 

@@ -22,6 +22,12 @@ describe('shopConfigSchema', () => {
     ).toEqual(['must hold credits or resources'])
   })
 
+  it('refuses a daily gift whose value range is upside down', () => {
+    expect(messagesAfter((shop) => setAt(shop, ['daily_gift', 'max_value_credits'], 999))).toEqual([
+      'must be at least min_value_credits',
+    ])
+  })
+
   it.each(['build_speed_multiplier', 'ship_speed_multiplier'])(
     'refuses a %s that slows a VIP station down',
     (key) => {

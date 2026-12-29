@@ -114,6 +114,20 @@ consumer authorities of the EU hold, without binding force, that in-game currenc
 content, so that unused credits stay refundable for 14 days; the app stores and large games do not
 follow this.
 
+### 9. A free daily gift
+
+The owner added a free gift to the store on 2026-12-29: credits or a raw material worth 1,000 to 2,000
+credits, once a day, reset at the same instant for every player.
+
+- The first refinery unlocks it, like an objective unlocks a deal. A guest may take it: nothing was
+  paid that could be lost.
+- It does not depend on `SHOP_ENABLED`, so the store page also opens while nothing is sold, once the
+  gift is unlocked.
+- The API draws the gift when the player opens it, under the station lock, and keeps only the last
+  one (`daily_gifts`). A second call in the same period answers the same gift and gives nothing.
+- The day is computed from the clock at each call. No job runs at the reset (ADR-0001).
+- Its credits are a faucet of their own kind, `daily_gift`.
+
 ## Consequences
 
 - VIP gives an advantage in time. Its size shows in the leaderboards, and must be watched there.

@@ -306,6 +306,8 @@ const stationVisualTierSchema = z.strictObject({
  * - `mining_rig_capacity` is the rigs the docks can have out at once.
  * - `docks_mining_rate_units_per_min` is the rate of a rig launched now, before the asteroid's
  *   yield multiplier. `null` without built docks, like `mining_rig`.
+ * - `freighter_capacity` is the freighters the Trade Dock can have out at once, 0 without a built
+ *   one.
  * - `construction_queue` and `mining_queue` hold what waits. `capacity` is how much may wait at
  *   once: 0 without VIP, where what already waits still starts.
  * - `next_change_at` is the instant at which the station next changes without a command, so a
@@ -322,6 +324,7 @@ export const stationSnapshotResponseSchema = z.strictObject({
   mining_rig_capacity: countSchema,
   docks_mining_rate_units_per_min: z.number().positive().nullable(),
   mining_rig: stationMiningRigSchema.nullable(),
+  freighter_capacity: countSchema,
   active_mining_operations: z.array(activeMiningOperationSchema),
   construction_queue: z.strictObject({
     capacity: countSchema,

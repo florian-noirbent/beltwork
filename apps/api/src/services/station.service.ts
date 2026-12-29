@@ -289,6 +289,7 @@ export async function readStationSnapshot(
     buildableBuildings: buildableBuildings(services),
     buildingDefinitions: services.catalog.buildingsById,
     miningDockRig: services.miningDockRig,
+    tradeDock: services.tradeDock,
     activeMiningOperations: await readActiveMiningOperations(tx, station),
     nextChangeAt: settled.nextChangeAt,
     stationRules: services.stationRules,

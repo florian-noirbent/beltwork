@@ -119,6 +119,7 @@ const context: StationSnapshotContext = {
   buildableBuildings,
   buildingDefinitions: new Map(buildableBuildings.map((building) => [building.id, building])),
   miningDockRig: testGameConfig.miningDockRig,
+  tradeDock: testGameConfig.tradeDock,
   activeMiningOperations: [operation],
   stationRules,
   // The finish of the refinery's upgrade.
@@ -197,6 +198,7 @@ describe('toStationSnapshot', () => {
         cargo_units: testRigCargoUnits(3),
         move_speed_units_per_min: testGameConfig.miningDockRig.moveSpeedUnitsPerMin,
       },
+      freighter_capacity: 0,
       active_mining_operations: [operation],
       buildable_buildings: [
         {
@@ -404,6 +406,7 @@ describe('toStationSnapshot', () => {
       'mining_rig_capacity',
       'docks_mining_rate_units_per_min',
       'mining_rig',
+      'freighter_capacity',
       'active_mining_operations',
       'buildable_buildings',
       'construction_queue',
@@ -441,6 +444,15 @@ describe('toStationSnapshot', () => {
     expect(snapshot.mining_rig_capacity).toBe(0)
     expect(snapshot.docks_mining_rate_units_per_min).toBeNull()
     expect(snapshot.mining_rig).toBeNull()
+  })
+
+  it('counts the freighters the built Trade Dock can have out', () => {
+    const capacityOf = (level: number) =>
+      toStationSnapshot({ ...station, buildings: [built('trade_dock', 1, level)] }, context)
+        .freighter_capacity
+
+    // Level 0 is under construction.
+    expect([0, 1, 2, 3].map(capacityOf)).toEqual([0, 1, 1, 2])
   })
 
   it('shows docks under construction as constructing at level 0, with no rig capacity', () => {

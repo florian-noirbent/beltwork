@@ -6,7 +6,7 @@ import { CatalogIcon } from '../catalog/CatalogIcon'
 import { UiIcon } from '../icons/UiIcon'
 import { perkClassName, perkListClassName } from './perkStyles'
 
-export function DealContents({ deal }: { deal: ShopDeal }) {
+export function DealContents({ deal }: { deal: Pick<ShopDeal, 'name' | 'credits' | 'resources'> }) {
   const { resources } = useCatalog()
 
   return (
