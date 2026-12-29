@@ -80,6 +80,17 @@ describe('LiveUpdatesProvider', () => {
     ])
   })
 
+  it('hands on an event with a field that a later version of the API added, without the field', () => {
+    const sources = stubEventSource()
+    const onEvent = vi.fn()
+    renderProvider(onEvent)
+    act(() => sources.latest().open())
+
+    act(() => sources.latest().emit('chat', { ...CHAT_EVENT, added_later: 1 }))
+
+    expect(onEvent.mock.calls).toEqual([['chat', CHAT_EVENT]])
+  })
+
   it('drops an event whose data does not match its contract', () => {
     const sources = stubEventSource()
     const onEvent = vi.fn()

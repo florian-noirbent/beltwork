@@ -365,9 +365,16 @@ const cancelStationBuildingRequestSchema = z.object({
   action: z.literal('cancel'),
 })
 
+/** Whatever holds the slot, a building or a waiting construction, takes the building's old one. */
+const moveStationBuildingRequestSchema = z.object({
+  action: z.literal('move'),
+  slot_index: z.int().min(1).max(STATION_SLOT_COUNT),
+})
+
 const updateStationBuildingRequestSchema = z.discriminatedUnion('action', [
   upgradeStationBuildingRequestSchema,
   cancelStationBuildingRequestSchema,
+  moveStationBuildingRequestSchema,
 ])
 
 const waitingBuildParamsSchema = z.object({
@@ -425,7 +432,7 @@ export const stationRoutes = {
     method: 'PATCH',
     path: '/v1/station/buildings/:buildingId',
     summary:
-      'Upgrade a building to its next level, which waits its turn for a VIP while a job runs, or cancel its running construction or upgrade with a full refund.',
+      'Upgrade a building to its next level, which waits its turn for a VIP while a job runs, cancel its running construction or upgrade with a full refund, or move it to another slot, where it swaps places with what stands there.',
     params: stationBuildingParamsSchema,
     body: updateStationBuildingRequestSchema,
     idempotent: true,

@@ -1,5 +1,6 @@
 import { STREAM_EVENT_NAMES, streamEventSchemas, type StreamEventName } from '@beltwork/contracts'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { parseFromApi } from '../../api/parseFromApi'
 import {
   LiveUpdatesContext,
   type LiveUpdateListener,
@@ -66,7 +67,7 @@ export function LiveUpdatesProvider({ children }: LiveUpdatesProviderProps) {
       } catch {
         data = undefined
       }
-      const parsed = streamEventSchemas[name].safeParse(data)
+      const parsed = parseFromApi(streamEventSchemas[name], data)
       if (!parsed.success) {
         console.error(`live update ${name} does not match its contract`, rawData)
         return

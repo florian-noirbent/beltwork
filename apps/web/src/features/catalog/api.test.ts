@@ -32,7 +32,7 @@ describe('catalog api', () => {
     vi.spyOn(window, 'fetch').mockResolvedValue(
       unvalidatedJsonResponse(200, {
         ...response,
-        blueprints: response.blueprints.map((blueprint) => ({ ...blueprint, mode: 'batch' })),
+        blueprints: response.blueprints.map((blueprint) => ({ ...blueprint, outputs: undefined })),
       }),
     )
 

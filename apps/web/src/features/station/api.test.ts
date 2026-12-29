@@ -25,6 +25,7 @@ import {
   cancelWaitingTrip,
   createStationBuilding,
   discardGoods,
+  moveStationBuilding,
   fetchMapSnapshot,
   fetchStationSnapshot,
   recallMiningOperation,
@@ -343,6 +344,7 @@ describe('station api', () => {
     await createStationBuilding('life_support', 3, true)
     await upgradeStationBuilding(fixtureId(201), false)
     await cancelStationConstruction(fixtureId(201))
+    await moveStationBuilding(fixtureId(201), 7)
     await cancelWaitingBuild(fixtureId(501))
     await discardGoods('metals', 40)
     await startMiningOperation(fixtureId(401), true)
@@ -376,6 +378,11 @@ describe('station api', () => {
         'PATCH',
         `http://localhost:3000/v1/station/buildings/${fixtureId(201)}`,
         '{"action":"cancel"}',
+      ],
+      [
+        'PATCH',
+        `http://localhost:3000/v1/station/buildings/${fixtureId(201)}`,
+        '{"action":"move","slot_index":7}',
       ],
       [
         'DELETE',

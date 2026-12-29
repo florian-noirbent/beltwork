@@ -402,7 +402,8 @@ What this feature owns:
 
 - API-to-frontend model mapping (`snake_case` -> `camelCase`)
 - Station build, upgrade and cancel calls (`cancelStationConstruction(buildingId)` sends
-  `PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`), and the discard call
+  `PATCH /v1/station/buildings/:buildingId` with `{ "action": "cancel" }`), the move call
+  (`moveStationBuilding(buildingId, slotIndex)`), and the discard call
   (`discardGoods(resourceKey, amount)` sends `POST /v1/station/inventory/discard`)
 - Mining start and recall calls (`POST /v1/mining/operations`,
   `PATCH /v1/mining/operations/:operationId`)
@@ -468,6 +469,10 @@ it:
   `google_identity_in_use` in `AccountPage`. A caller that needs the `details` of an error, such
   as the market page for `409 price_moved` and the refusals by a quantity cap, parses `body` again with
   the schema of that error.
+- A field the contract does not know is dropped (`parseFromApi`), here and in the
+  events of the live update stream. The page keeps the contracts it was built with, so a tab left
+  open over a deployment keeps working when an answer gains a field. A field that is missing or has
+  another type still fails.
 - A `5xx` that no contract declares (a proxy or gateway error): `ApiRequestError` with no code
   and a `null` body.
 - Anything else, a body that fails its schema, a body that is not JSON or another undeclared
@@ -668,7 +673,7 @@ Files:
   give `null` for a player created before the ledger (`404 wallet_not_found`).
 - `walletContext.ts`, `WalletProvider.tsx`, `useWallet.ts`: the balances of the shell. The
   provider loads them at once and again each time `snapshotRefreshRevision` of `useStation`
-  changes: after a station command and at the station's next
+  changes: after a station command and after any reload of the station, such as the one at its next
   change (`next_change_at`, section 8.2). The arrival of a trade trip at its hub is a term of
   `next_change_at`, and `GET /v1/wallet` settles the station first, so the header shows the
   released credits at the arrival without a full reload. `refresh()` loads them now; the market
@@ -774,7 +779,7 @@ The data of the guided first session (roadmap item `P8-01`), which the shell sho
   last step has opened them.
 - `useStationGuide.ts`: loads the lists once the first station snapshot is in or has failed
   (`playerStation` or `inventoryError` of the station state), and again whenever
-  `snapshotRefreshRevision` changes (section 8.2): after a station action or a due-event refresh.
+  `snapshotRefreshRevision` changes (section 8.2): after a station action or any reload of the station.
   Each of these settles the station, which writes the journal entry that
   completes an objective, and the route itself settles nothing, so the first load waits for the
   first snapshot instead of racing it and the list follows the station without a poll of its own. A failed load keeps the last list, and a response that arrives after a newer request
@@ -900,10 +905,12 @@ It exposes:
   `isStationActionPending`
 - Actions: `refreshMapSnapshot`, `refreshStationSnapshot`,
   `buildBuildingInSlot`, `upgradeBuildingById`, `cancelConstructionById` (cancel a running
-  construction or upgrade), `discardInventoryGoods`, `startProductionInBuilding`,
+  construction or upgrade), `moveBuildingToSlot`, `discardInventoryGoods`, `startProductionInBuilding`,
   `stopProductionInBuilding`, `deployMiningRigToAsteroid` (start a mining operation),
   `recallMiningOperationById`, selection setters
-- Refresh signal: `snapshotRefreshRevision` for shell-level observers
+- Refresh signal: `snapshotRefreshRevision` for shell-level observers. It rises after every reload
+  of the station (`refreshStationSnapshot`) and every station action, whether or not the map then
+  loads
 
 Important behavior:
 
@@ -1124,6 +1131,12 @@ Core responsibilities:
   (`CanvasElementList`, section 10.1), out of sight until the keyboard focus is in it, names every
   slot as a button, the buildings first and then the empty slots, each by slot
   (`stationSlotListItems` of `pages/station/stationSlotList.ts`)
+- Swap mode (`useBuildingSwap`, `SwapModeOverlay`): while the button in the corner is on, a yellow
+  border surrounds the scene, every pad is outlined, and no panel opens. A building is dragged to its
+  new slot, or picked and placed by two taps or two choices in the "Station slots" list, which is the
+  keyboard's way. It stands there at once (`withPendingMove`), and goes back if the API refuses.
+  Dragging from anywhere else still pans. Escape puts a picked building back, then leaves the mode.
+  A link to a building (`building`) still opens its panel, and the mode waits until it is closed
 - Build, upgrade, cancel and mining recall action dispatch (the mining docks panel counts the
   docked rigs and lists the active operations)
 - Right-side contextual panel rendering via station renderer registry, inside the shared
@@ -1807,6 +1820,8 @@ building image; a test fails when one is not measured.
 
 - `clampCameraOffset(..., imageSize)`, which clamps the view to the bounds of the scene
 - `findStationSlotAt(...)`, the hit-test: the pad's diamond, or the body of the building in front
+- `findDropSlotAt(...)`, the hit-test of a dragged building: the pad first, since its base follows the
+  pointer
 
 ## 13.4 Visual Design System
 

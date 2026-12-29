@@ -326,7 +326,9 @@ describe('ContractRouteHandler types', () => {
       expectTypeOf(params).toEqualTypeOf<{ buildingId: string }>()
       expectTypeOf(query).toEqualTypeOf<undefined>()
       expectTypeOf(body).toEqualTypeOf<
-        { action: 'upgrade'; queue: boolean } | { action: 'cancel' }
+        | { action: 'upgrade'; queue: boolean }
+        | { action: 'cancel' }
+        | { action: 'move'; slot_index: number }
       >()
       expectTypeOf(auth).toEqualTypeOf<undefined>()
       expectTypeOf(idempotency).toEqualTypeOf<IdempotentRequest<StationSnapshotResponse> | null>()

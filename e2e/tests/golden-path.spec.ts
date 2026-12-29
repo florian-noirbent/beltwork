@@ -11,10 +11,12 @@ import {
   holds,
   hubBuying,
   isBuilt,
+  largestSurplus,
   nameOf,
   nearestAsteroidInScanRange,
   totalOf,
   unitsHeld,
+  type ResourceLines,
 } from '../support/snapshots'
 import { StationScreen } from '../support/stationScreen'
 
@@ -94,6 +96,20 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
     )
   }
 
+  /**
+   * The composition of the asteroids is random: one rich in ice fills the storage with water, and
+   * over its capacity no rig launches and no factory runs.
+   */
+  async function makeRoom(needed: ResourceLines): Promise<void> {
+    let current = await api.station()
+    while (current.status.storage.over_capacity) {
+      const { resourceId, units } = largestSurplus(current, needed)
+      await stationScreen.open()
+      await stationScreen.discard(nameOf(catalog, resourceId), Math.ceil(units / 2))
+      current = await api.station()
+    }
+  }
+
   await test.step('scan the nearest asteroid and send a rig from the map', sendRig)
 
   await test.step('build life support and the radiators while the rig flies', async () => {
@@ -128,6 +144,7 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
       if (trip > MAX_RIG_TRIPS) {
         throw new Error(`the station still lacks ${JSON.stringify(needed)}`)
       }
+      await makeRoom(needed)
       await mineOnce()
     }
   })
@@ -164,6 +181,7 @@ test('a new player mines, refines, sells at a hub and sees the credits', async (
   const platesName = nameOf(catalog, plates.resource_id)
 
   await test.step('refine one batch of metal plates', async () => {
+    await makeRoom(cycleInputs(catalog, METAL_PLATES_BLUEPRINT))
     await stationScreen.open()
     await stationScreen.selectSlot(slots[REFINERY], `${nameOf(catalog, REFINERY)} (L1)`)
     const scene = stationScreen.scene
