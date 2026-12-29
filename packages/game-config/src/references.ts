@@ -29,6 +29,7 @@ import {
   startupResourcesExist,
 } from './rules/new-station.js'
 import {
+  contractStepsEndAtContractGate,
   objectiveGoalsReachable,
   objectiveReferencesExist,
   objectivesFollowPrerequisites,
@@ -91,6 +92,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   contractBudgetsFillTargetBand,
   contractGateIsTradeDockLevel,
   freighterOutrunsCycler,
+  contractStepsEndAtContractGate,
   objectiveReferencesExist,
   objectiveGoalsReachable,
   objectivesFollowPrerequisites,

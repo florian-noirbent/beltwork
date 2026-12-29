@@ -296,7 +296,7 @@ of the board opens `/map?station=<id>` (`mapStationPath` of `features/station/ma
   Escape closes it like its Close button, and the focus then returns where it was
 - The popups of the store and of the account (section 10), which take turns with that dialog
 - The station status bar (`StationStatusBar`, section 10)
-- The guided first session in the sidebar (`FirstSessionObjectives`, sections 7.10 and 10)
+- The guided first session in the sidebar (`StationGuide`, sections 7.10 and 10)
 - The world chat under the page (`WorldChat`, sections 7.12 and 10)
 - Disconnect behavior and route return to `/login`
 
@@ -763,20 +763,22 @@ Files:
 ## 7.10 Objectives Feature (`features/objectives`)
 
 The data of the guided first session (roadmap item `P8-01`), which the shell shows
-(`FirstSessionObjectives`, section 10).
+(`StationGuide`, section 10).
 
 - `api.ts`: `fetchObjectives()` calls `GET /v1/objectives` through `callRoute` (section 7.4) and
   returns the parsed body.
 - `objectivesModel.ts`: `summarizeObjectives` counts the objectives that are done and picks the
   next one, the first of the list that is not done. An objective done out of order counts, and
-  the list blocks nothing. `isObjectiveDone` reads `completed_at`.
-- `useObjectives.ts`: loads the list once the first station snapshot is in or has failed
+  the list blocks nothing. `isObjectiveDone` reads `completed_at`. `currentGuide` picks the list to
+  show: the first session until it is done, then the steps to the contracts, then `null` once the
+  last step has opened them.
+- `useStationGuide.ts`: loads the lists once the first station snapshot is in or has failed
   (`playerStation` or `inventoryError` of the station state), and again whenever
   `snapshotRefreshRevision` changes (section 8.2): after a station action or a due-event refresh.
   Each of these settles the station, which writes the journal entry that
   completes an objective, and the route itself settles nothing, so the first load waits for the
   first snapshot instead of racing it and the list follows the station without a poll of its own. A failed load keeps the last list, and a response that arrives after a newer request
-  or after the shell unmounted is dropped. It returns `null` until the first load succeeds.
+  or after the shell unmounted is dropped. It returns `null` until the first load succeeds and once contracts are open.
 - `useRunsObjectiveBlueprint.ts`: whether a factory has a job of a blueprint that an objective asks
   to produce (`blueprint_id` of the objective), which is when a guest is asked to save their account.
 
@@ -1268,7 +1270,7 @@ limit. Both are narrow vertical cards: a small image, what it gives as a list (`
 - The header above every authenticated page, the station and map canvases included (section 10.1):
   the Menu button (below `lg`), the player's credits (`WalletBalance`) and the station status bar.
   They share one row from 35rem up; below it the status bar takes a second row
-- The guided first session (`FirstSessionObjectives`) in the sidebar, which scrolls above the
+- The guided first session (`StationGuide`) in the sidebar, which scrolls above the
   commander card when it is taller than the window
 
 `components/popup/` holds the popups. `Popup.tsx` is a modal dialog (`useDialogFocus`) drawn at the end
@@ -1316,13 +1318,14 @@ empty, no-wallet and error states, the last with a retry (`ledgerFormat.ts` besi
 amounts and times). The shell renders the panel outside its header, whose blur would hold a
 `fixed` element inside it.
 
-`components/station/FirstSessionObjectives.tsx` (roadmap item `P8-01`) shows the summary of
-`useObjectives` (section 7.10) once it is loaded: "First session: N of M done", then every
+`components/station/StationGuide.tsx` (roadmap item `P8-01`) shows the list of
+`useStationGuide` (section 7.10) once it is loaded: "First session: N of M done", then every
 objective in the order of the config, the done ones struck through, and the hint of the next one
 under its title (`aria-current="step"`). The hints say how to do each objective with what the
-client shows: the page, the panel and the button. Once every objective is done it says so. The
-list is a `details` element, open at first, that the player can fold away; it blocks nothing.
-Contracts are late game (decision D30), so no objective names one. `FirstSessionObjectivesView`
+client shows: the page, the panel and the button. Once every objective is done,
+"Unlock contracts" takes its place in the same form, open even if the first was folded, and goes away
+when contracts open. The list is a `details` element, open at first, that the player can fold away; it blocks nothing.
+Contracts are late game (decision D30), so no objective names one. `StationGuideView`
 renders a given summary, for tests.
 
 `components/station/StationStatusBar.tsx` (roadmap item `P4-06`) shows the `stationStatus` of

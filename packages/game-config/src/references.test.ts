@@ -32,6 +32,7 @@ import {
   hubDistanceLeavesRoom,
   hubPositionsInsideWorld,
   MAX_HUB_EXCLUSION_SHARE,
+  contractStepsEndAtContractGate,
   objectiveGoalsReachable,
   objectiveReferencesExist,
   objectivesFollowPrerequisites,
@@ -1500,6 +1501,8 @@ describe(objectivesFollowPrerequisites.name, () => {
     ).toEqual([
       'objectives.json at objectives[3].goal: needs "refinery" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
       'objectives.json at objectives[5].goal: needs "trade_dock" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+      'objectives.json at contract_steps[1].goal: needs "refinery" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+      'objectives.json at contract_steps[6].goal: needs "trade_dock" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
     ])
   })
 
@@ -1600,6 +1603,37 @@ describe(objectivesStayBelowContractGate.name, () => {
     ).toEqual([
       'objectives.json at objectives[8].goal.level: level 3 is at least the contract gate, min_trade_dock_level 3 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
     ])
+  })
+})
+
+describe(contractStepsEndAtContractGate.name, () => {
+  const issue = (gate: number) =>
+    `objectives.json at contract_steps[7].goal: the last contract step must be the upgrade of the Trade Dock to level ${String(gate)}, min_trade_dock_level of contracts.json, which opens the contracts`
+
+  it('follows the gate of contracts.json', () => {
+    expect(
+      issuesAfter(contractStepsEndAtContractGate, (config) =>
+        setAt(config, ['contracts', 'min_trade_dock_level'], 6),
+      ),
+    ).toEqual([issue(6)])
+  })
+
+  it('reports a last step that upgrades another building', () => {
+    expect(
+      issuesAfter(contractStepsEndAtContractGate, (config) =>
+        setAt(config, ['objectives', 'contract_steps', 7, 'goal', 'building_id'], 'refinery'),
+      ),
+    ).toEqual([issue(5)])
+  })
+
+  it('reports a last step that any building or another goal completes', () => {
+    for (const goal of [{ kind: 'building_upgraded', level: 5 }, { kind: 'hub_sale' }]) {
+      expect(
+        issuesAfter(contractStepsEndAtContractGate, (config) =>
+          setAt(config, ['objectives', 'contract_steps', 7, 'goal'], goal),
+        ),
+      ).toEqual([issue(5)])
+    }
   })
 })
 

@@ -1,4 +1,5 @@
 import type { ObjectivesResponse } from '@beltwork/contracts'
+import type { ObjectiveDefinition } from '@beltwork/game-config'
 import { describe, expect, it } from 'vitest'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { createTestClock, TEST_CLOCK_START } from '../test/testClock.js'
@@ -39,15 +40,18 @@ describe('objective routes', () => {
         return response.json<ObjectivesResponse>()
       }
 
-      const configured = testGameCatalog.config.objectives.objectives
-      expect(await readObjectives()).toEqual({
-        objectives: configured.map((objective) => ({
-          id: objective.id,
-          title: objective.title,
-          hint: objective.hint,
-          blueprint_id: objective.id === 'refine_plates' ? 'refine_metal_plates' : null,
+      const configured = testGameCatalog.config.objectives
+      const untouched = (list: readonly ObjectiveDefinition[]) =>
+        list.map(({ id, title, hint, goal }) => ({
+          id,
+          title,
+          hint,
+          blueprint_id: goal.kind === 'blueprint_produced' ? goal.blueprint_id : null,
           completed_at: null,
-        })),
+        }))
+      expect(await readObjectives()).toEqual({
+        objectives: untouched(configured.objectives),
+        contract_steps: untouched(configured.contract_steps),
       })
 
       // The test server's station starts bare with the starting kit, which pays for life support.

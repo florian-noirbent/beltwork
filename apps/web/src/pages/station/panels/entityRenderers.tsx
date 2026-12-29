@@ -28,7 +28,6 @@ const buildingSlotRenderer: StationEntityRenderer<BuildingSlotRendererData> = {
   getTooltip: (data) => (
     <>
       <p className="m-0 font-semibold text-sky-100">{data.buildingName}</p>
-      <p className="m-0">Slot #{data.slotIndex}</p>
       <p className="m-0">
         {data.status === 'constructing' ? 'Under construction' : `Level ${data.level}`}
       </p>

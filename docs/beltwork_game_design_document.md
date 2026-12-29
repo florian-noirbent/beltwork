@@ -365,7 +365,7 @@ Stations feel unique over time.
 
 ### 9.2 The First Session
 
-A new player is guided by a short list of objectives in the station's sidebar, not by a tutorial that blocks the game: send a mining rig, build life support and the radiators that the refinery requires, build the refinery and refine metal plates, upgrade a building, build a Trade Dock, sell goods at a hub, and upgrade the station further. Each objective says how to do it with what the screen shows, and it is done as soon as the station's journal records it, in any order. The list leads to station upgrades, with a sale at a hub as the way to turn a surplus into credits. Contracts are late game, so no objective names one (decision D30). The list is `gameconfig/objectives.json` (roadmap item `P8-01`).
+A new player is guided by a short list of objectives in the station's sidebar, not by a tutorial that blocks the game: send a mining rig, build life support and the radiators that the refinery requires, build the refinery and refine metal plates, upgrade a building, build a Trade Dock, sell goods at a hub, and upgrade the station further. Each objective says how to do it with what the screen shows, and it is done as soon as the station's journal records it, in any order. The list leads to station upgrades, with a sale at a hub as the way to turn a surplus into credits. Contracts are late game, so no objective names one (decision D30). Once every objective is done, a second list, "Unlock contracts", takes its place: the steps from there to the Trade Dock level that opens the contracts. It goes away when they open. Both lists are in `gameconfig/objectives.json` (roadmap item `P8-01`).
 
 ---
 

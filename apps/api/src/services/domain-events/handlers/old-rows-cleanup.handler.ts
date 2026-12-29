@@ -40,6 +40,7 @@ export const oldRowsCleanupEventHandler: DomainEventHandlerDefinition<
   parsePayload: (payloadJson) =>
     oldRowsCleanupPayloadSchema.safeParse(payloadJson).success ? {} : null,
   async handle({ tx, services, eventId, effectiveAt }) {
+    const { objectives, contract_steps: contractSteps } = services.catalog.config.objectives
     const dueAt = effectiveAt.getTime()
     const daysBefore = (days: number) => new Date(dueAt - days * MS_PER_DAY)
 
@@ -55,7 +56,7 @@ export const oldRowsCleanupEventHandler: DomainEventHandlerDefinition<
     )
     const journalEntries = await deleteOldJournalEntries(tx, {
       before: daysBefore(services.env.JOURNAL_RETENTION_DAYS),
-      keepFirstOf: services.catalog.config.objectives.objectives.map(({ goal }) =>
+      keepFirstOf: [...objectives, ...contractSteps].map(({ goal }) =>
         journalEntryMatchOfGoal(goal),
       ),
       limit: OLD_ROWS_CLEANUP_BATCH_SIZE,

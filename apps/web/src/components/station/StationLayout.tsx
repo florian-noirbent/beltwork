@@ -22,7 +22,7 @@ import { SidePanel } from '../SidePanel'
 import { WalletLedger } from '../wallet/WalletLedger'
 import { StoreLink } from '../shop/StoreLink'
 import { SiteLinks } from '../site/SiteLinks'
-import { FirstSessionObjectives } from './FirstSessionObjectives'
+import { StationGuide } from './StationGuide'
 import { StationStatusBar } from './StationStatusBar'
 import { WalletBalance } from './WalletBalance'
 
@@ -166,7 +166,7 @@ export function StationLayout({
               ))}
           </nav>
 
-          <FirstSessionObjectives />
+          <StationGuide />
         </div>
 
         {/* On a phone in landscape the card takes one line, to leave the height to the menu. */}

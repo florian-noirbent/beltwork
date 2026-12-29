@@ -54,5 +54,55 @@
       "hint": "Bring any building to level 3. Higher levels mine more, refine faster and store more.",
       "goal": { "kind": "building_upgraded", "level": 3 }
     }
+  ],
+  "contract_steps": [
+    {
+      "id": "upgrade_life_support",
+      "title": "Life Support to level 2",
+      "hint": "Select Life Support on the Station and press Upgrade to level 2. No factory can grow above its level.",
+      "goal": { "kind": "building_upgraded", "building_id": "life_support", "level": 2 }
+    },
+    {
+      "id": "upgrade_refinery",
+      "title": "Refinery to level 2",
+      "hint": "Select the Refinery and press Upgrade to level 2. It then fills coolant cells, and the Assembler requires it.",
+      "goal": { "kind": "building_upgraded", "building_id": "refinery", "level": 2 }
+    },
+    {
+      "id": "build_assembler",
+      "title": "Build an Assembler",
+      "hint": "Select an empty slot and build an Assembler. It turns the goods of the Refinery into advanced components.",
+      "goal": { "kind": "building_built", "building_id": "assembler" }
+    },
+    {
+      "id": "upgrade_assembler",
+      "title": "Assembler to level 2",
+      "hint": "Select the Assembler and press Upgrade to level 2. It can then make station parts.",
+      "goal": { "kind": "building_upgraded", "building_id": "assembler", "level": 2 }
+    },
+    {
+      "id": "refine_coolant_cells",
+      "title": "Fill coolant cells",
+      "hint": "Select the Refinery, choose Coolant Cell Filling and press Start production. Station parts take coolant cells, metal plates and wire spools, so refine all three.",
+      "goal": { "kind": "blueprint_produced", "blueprint_id": "refine_coolant_cells" }
+    },
+    {
+      "id": "assemble_station_parts",
+      "title": "Assemble station parts",
+      "hint": "Select the Assembler, choose Station Part Assembly and press Start production. Keep the parts: the last upgrade of the Trade Dock costs some.",
+      "goal": { "kind": "blueprint_produced", "blueprint_id": "assemble_station_parts" }
+    },
+    {
+      "id": "grow_trade_dock",
+      "title": "Trade Dock to level 4",
+      "hint": "Select the Trade Dock and upgrade it level by level. Up to level 4 it costs only raw resources, so you can start while your factories work.",
+      "goal": { "kind": "building_upgraded", "building_id": "trade_dock", "level": 4 }
+    },
+    {
+      "id": "open_contracts",
+      "title": "Trade Dock to level 5",
+      "hint": "This upgrade also costs station parts. When it is finished, Contracts appears in the menu: every week Mars and the Moon pay for the advanced components you deliver.",
+      "goal": { "kind": "building_upgraded", "building_id": "trade_dock", "level": 5 }
+    }
   ]
 }

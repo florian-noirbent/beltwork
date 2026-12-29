@@ -14,6 +14,7 @@ export function getObjectivesForPlayer(
     {
       journal: new DrizzleObjectiveJournal(services.db),
       objectives: services.catalog.config.objectives.objectives,
+      contractSteps: services.catalog.config.objectives.contract_steps,
     },
     playerId,
   )

@@ -145,6 +145,8 @@ documents that match the code matter as much as features.
   refinery, refine metal plates, upgrade a building, build a Trade Dock, sell at a hub and upgrade
   further. `GET /v1/objectives` marks an objective done from the first entry of the player's
   journal that its goal names, so the list blocks nothing. No objective names a contract (D30).
+  Once they are all done, the list "Unlock contracts" (`contract_steps` of the same file) takes
+  their place until the Trade Dock reaches the level that opens the contracts.
 - **Web resilience and accessibility.** Every page of the web client renders inside its own
   error boundary and shows its requests with shared loading, error and empty states. The keyboard
   reaches everything: a list over each canvas opens the map and station panels, which are dialogs

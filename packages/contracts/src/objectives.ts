@@ -22,6 +22,8 @@ export type Objective = z.infer<typeof objectiveSchema>
  */
 export const objectivesResponseSchema = z.strictObject({
   objectives: z.array(objectiveSchema),
+  /** What opens the contracts, for a player who has done the objectives. The last one opens them. */
+  contract_steps: z.array(objectiveSchema),
 })
 
 export type ObjectivesResponse = z.infer<typeof objectivesResponseSchema>
@@ -30,7 +32,8 @@ export const objectiveRoutes = {
   listObjectives: {
     method: 'GET',
     path: '/v1/objectives',
-    summary: "List the objectives of the guided first session with the current player's progress.",
+    summary:
+      "List the objectives of the guided first session and the steps to the contracts with the current player's progress.",
     responses: {
       200: objectivesResponseSchema,
       401: unauthorizedErrorSchema,

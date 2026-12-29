@@ -5341,7 +5341,7 @@ this a finished portfolio piece.
   entry for its first cycle, and the goal kind `blueprint_produced` counts any job.) The read model
   is `GET /v1/objectives` (`DrizzleObjectiveJournal`, one statement with one subquery per
   objective), which gives each objective the instant of its first matching entry, in any order. The
-  web component is the sidebar list of the shell (`FirstSessionObjectives`), which reloads after
+  web component is the sidebar list of the shell (`StationGuide`, first named `FirstSessionObjectives`), which reloads after
   every refresh of the station snapshots and can be folded away. Beyond the acceptance, the schema
   refuses a title or a hint that names a contract, a delivery or the cycler and has no goal kind
   for them, and four reference rules check the config: the buildings and blueprints exist, every
