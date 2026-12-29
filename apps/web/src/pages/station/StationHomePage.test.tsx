@@ -432,6 +432,15 @@ describe('StationHomePage keyboard access and accessibility', () => {
     expect(slotButton).toHaveFocus()
   })
 
+  it('keeps the slot list out of sight without the focus, and shows no slot count or zoom', () => {
+    renderWithState(buildBaseState())
+
+    expect(screen.getByText(/^Station slots/).closest('.sr-only')).toHaveClass(
+      'focus-within:not-sr-only',
+    )
+    expect(screen.queryByText(/^(Slots|Zoom):/)).not.toBeInTheDocument()
+  })
+
   it('opens the panel of an empty slot from the list of a station with no building', async () => {
     renderWithState(buildBaseState())
     await waitFor(() => expect(screen.getByLabelText(/station page canvas/i)).toBeInTheDocument())
@@ -513,13 +522,13 @@ describe('StationHomePage camera', () => {
     stubCanvasViewport({ width: 800, height: 600 })
     renderWithState(buildBaseState())
 
-    expect(screen.getByText('Zoom: 52%')).toBeInTheDocument()
+    expect(getStationCanvas()).toHaveAttribute('data-zoom-percent', '52')
   })
 
   it('fits the first view to the canvas again when it is resized before any pan or zoom', () => {
     const viewport = stubCanvasViewport({ width: 800, height: 600 })
     renderWithState(buildBaseState())
-    expect(screen.getByText('Zoom: 52%')).toBeInTheDocument()
+    expect(getStationCanvas()).toHaveAttribute('data-zoom-percent', '52')
 
     // The shell's credits and status bar load after the canvas is first measured.
     act(() => {
@@ -527,7 +536,7 @@ describe('StationHomePage camera', () => {
     })
 
     const view = getFittingView({ width: 1600, height: 600 }, stationImageSize)
-    expect(screen.getByText(`Zoom: ${(view.scale * 100).toFixed(0)}%`)).toBeInTheDocument()
+    expect(getStationCanvas()).toHaveAttribute('data-zoom-percent', (view.scale * 100).toFixed(0))
   })
 
   it('keeps the zoom after a pan and clamps the offset again when the canvas is resized', async () => {
@@ -543,7 +552,7 @@ describe('StationHomePage camera', () => {
       viewport.resize({ width: 1600, height: 600 })
     })
 
-    expect(screen.getByText('Zoom: 52%')).toBeInTheDocument()
+    expect(getStationCanvas()).toHaveAttribute('data-zoom-percent', '52')
     const { clientX, clientY } = firstSlotPoint()
     fireEvent.pointerUp(getStationCanvas(), { clientX: clientX + 400, clientY })
     expect(await screen.findByRole('dialog', { name: 'Empty slot #1' })).toBeInTheDocument()
@@ -565,7 +574,7 @@ describe('StationHomePage camera', () => {
 
     fireEvent.wheel(getStationCanvas(), { deltaY: -100, clientX: 400, clientY: 300 })
 
-    expect(screen.getByText('Zoom: 57%')).toBeInTheDocument()
+    expect(getStationCanvas()).toHaveAttribute('data-zoom-percent', '57')
   })
 
   it('pans by the pointer movement while dragging, within the image', () => {

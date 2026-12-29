@@ -320,23 +320,20 @@ export function StationHomePage() {
     <section aria-label="Station page canvas" className={canvasPageClassName}>
       <div ref={containerRef} className={canvasViewportClassName}>
         <div className={canvasOverlayClassName}>
-          <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
-            Slots: {stationEntities.length}
-          </span>
-          <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
-            Zoom: {(scale * 100).toFixed(0)}%
-          </span>
           {selectedLabel ? (
             <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
               Selected: {selectedLabel}
             </span>
           ) : null}
-          <CanvasElementList
-            title="Station slots"
-            items={listItems}
-            selectedKey={selectedSlotIndex === null ? null : String(selectedSlotIndex)}
-            onSelect={(key) => setSelectedSlotIndex(Number(key))}
-          />
+          {/* The keyboard's way to the slots: out of sight until the focus is in it. */}
+          <div className="sr-only focus-within:not-sr-only">
+            <CanvasElementList
+              title="Station slots"
+              items={listItems}
+              selectedKey={selectedSlotIndex === null ? null : String(selectedSlotIndex)}
+              onSelect={(key) => setSelectedSlotIndex(Number(key))}
+            />
+          </div>
           {inventoryError ? (
             <span
               role="alert"
@@ -369,6 +366,8 @@ export function StationHomePage() {
         {canvasSize ? (
           <canvas
             ref={canvasRef}
+            // The tests wait for the view to fit before they click a slot.
+            data-zoom-percent={(scale * 100).toFixed(0)}
             className={`block h-full w-full touch-none ${hoveredSlotIndex !== null ? 'cursor-pointer' : isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
