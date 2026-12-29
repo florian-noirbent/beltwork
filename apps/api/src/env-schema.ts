@@ -91,7 +91,7 @@ const emailSettingSchema = z.preprocess(emptyAsUnset, z.email().optional())
 /** Emails are sent once all of them are set. */
 const REQUIRED_EMAIL_SETTINGS = ['SMTP_HOST', 'MAIL_FROM', 'CONTACT_EMAIL'] as const
 
-/** What the law makes a seller show, besides a way to be written to. A VAT number is not for all. */
+/** What the store needs of its seller, besides a way to be written to. */
 const REQUIRED_SELLER_SETTINGS = [
   'LEGAL_NAME',
   'LEGAL_ADDRESS',
@@ -99,7 +99,6 @@ const REQUIRED_SELLER_SETTINGS = [
   'LEGAL_EMAIL',
   'LEGAL_REGISTRATION',
   'LEGAL_HOST',
-  'LEGAL_MEDIATOR',
 ] as const
 
 /** A database timeout in milliseconds. `0` turns it off, as in PostgreSQL. */
@@ -247,7 +246,7 @@ const envSchema = z
     LEGAL_VAT_NUMBER: textSettingSchema,
     /** The name, address and phone number of the company that hosts the server. */
     LEGAL_HOST: textSettingSchema,
-    /** The name, address and website of the consumer mediator. */
+    /** The name, address and website of the consumer mediator. Without it no page mentions one. */
     LEGAL_MEDIATOR: textSettingSchema,
     /** See `trustProxySchema`. */
     TRUST_PROXY: trustProxySchema,

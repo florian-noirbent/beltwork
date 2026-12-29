@@ -259,7 +259,6 @@ describe('parseEnv', () => {
       LEGAL_EMAIL: 'legal@example.com',
       LEGAL_REGISTRATION: '000 000 000',
       LEGAL_HOST: 'Example Hosting',
-      LEGAL_MEDIATOR: 'Example Mediation',
     }
 
     it('is off by default, and needs the Stripe secrets when on', () => {
@@ -286,7 +285,7 @@ describe('parseEnv', () => {
       }
       const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } = open
       const unnamed = { ...validProduction, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET }
-      expect(refusal({ ...unnamed, SHOP_ENABLED: 'true' }).match(/^- /gm)).toHaveLength(10)
+      expect(refusal({ ...unnamed, SHOP_ENABLED: 'true' }).match(/^- /gm)).toHaveLength(9)
       expect(parseEnv({ ...unnamed, SHOP_ENABLED: 'false' }).SHOP_ENABLED).toBe(false)
     })
   })
