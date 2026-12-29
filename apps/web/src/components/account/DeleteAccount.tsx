@@ -55,7 +55,7 @@ async function askAppleCode(): Promise<string | 'refused' | undefined> {
     return undefined
   }
   try {
-    return (await askAppleCredential())?.authorizationCode ?? 'refused'
+    return (await askAppleCredential())?.authorizationCode || 'refused'
   } catch {
     return 'refused'
   }

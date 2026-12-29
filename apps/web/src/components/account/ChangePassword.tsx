@@ -1,5 +1,6 @@
 import { type SubmitEvent, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { isEmailUnknown } from '../../features/auth/signInText'
 import { useAuthSession } from '../../features/auth/useAuthSession'
 import { FORGOT_PASSWORD_PATH } from '../../features/site/sitePaths'
 import { Popup } from '../popup/Popup'
@@ -58,8 +59,7 @@ function ChangePasswordPopup({ onClose, onSaved }: ChangePasswordPopupProps) {
   const [hadPassword] = useState(profile.hasPassword)
   const [currentPassword, setCurrentPassword] = useState('')
   const newPassword = useNewPassword()
-  // An Apple account may give no email.
-  const [needsEmail] = useState(profile.email === '')
+  const [needsEmail] = useState(!profile.hasPassword && isEmailUnknown(profile.email))
   const [email, setEmail] = useState(profile.email)
   const emailId = useId()
 
@@ -123,7 +123,7 @@ function ChangePasswordPopup({ onClose, onSaved }: ChangePasswordPopupProps) {
           </>
         ) : (
           <p className="m-0 text-sm text-slate-200">
-            With a password you can also sign in with {needsEmail ? 'your email' : email}, on any
+            With a password you can also sign in with {needsEmail ? 'this email' : email}, on any
             device.
           </p>
         )}

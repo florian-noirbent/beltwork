@@ -13,6 +13,7 @@ import { CommanderPortrait } from '../components/station/CommanderPortrait'
 import { UiIcon } from '../components/icons/UiIcon'
 import { SiteLinks } from '../components/site/SiteLinks'
 import { LinkApple } from '../features/auth/appleSignIn'
+import { signInText } from '../features/auth/signInText'
 import { useAuthSession } from '../features/auth/useAuthSession'
 import { isNativeApp } from '../native/nativeApp'
 import {
@@ -46,7 +47,13 @@ export function AccountPage() {
   const [draft, setDraft] = useState<SettingsDraft>({})
   const [currentPassword, setCurrentPassword] = useState('')
   const [isSaved, setIsSaved] = useState(false)
-  const [accountText, setAccountText] = useState<string | null>(null)
+  const [accountChange, setAccountChange] = useState<'saved' | 'apple' | 'google' | null>(null)
+
+  const accountTexts = {
+    saved: `Your account is saved. ${signInText(profile)}`,
+    apple: 'Your Apple account is linked.',
+    google: 'Your Google account is linked.',
+  }
 
   const { displayName, email, portrait: chosenPortrait } = { ...profile, ...draft }
   const isNewEmail = email.trim() !== profile.email
@@ -91,16 +98,16 @@ export function AccountPage() {
             You play as a guest, and only this browser knows your station. With an account you keep
             all your progress on any device.
           </p>
-          <SaveAccountForm
-            onSaved={() =>
-              setAccountText('Your account is saved. You can now sign in on any device.')
-            }
-          />
+          <SaveAccountForm onSaved={() => setAccountChange('saved')} />
         </section>
       ) : null}
       <section aria-label="Account settings page" className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>Account settings</h2>
-        <FormMessage message={accountText === null ? null : { kind: 'saved', text: accountText }} />
+        <FormMessage
+          message={
+            accountChange === null ? null : { kind: 'saved', text: accountTexts[accountChange] }
+          }
+        />
         <form onSubmit={(event) => void handleSave(event)} className="grid gap-2">
           <fieldset className="m-0 grid gap-2 border-0 p-0">
             <legend className={`${stationLabelClassName} mb-2`}>Commander portrait</legend>
@@ -195,7 +202,7 @@ export function AccountPage() {
           ) : (
             <LinkApple
               heading={<p className={stationLabelClassName}>Sign in with Apple (not linked)</p>}
-              onLinked={() => setAccountText('Your Apple account is linked.')}
+              onLinked={() => setAccountChange('apple')}
             />
           )}
           {profile.googleLinked ? (
@@ -205,7 +212,7 @@ export function AccountPage() {
           ) : (
             <LinkGoogle
               heading={<p className={stationLabelClassName}>Google Sign-In (not linked)</p>}
-              onLinked={() => setAccountText('Your Google account is linked.')}
+              onLinked={() => setAccountChange('google')}
             />
           )}
         </section>

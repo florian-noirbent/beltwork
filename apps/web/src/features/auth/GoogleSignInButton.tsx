@@ -15,7 +15,8 @@ type GoogleCredentialResponse = {
 
 type GoogleSignInButtonProps = {
   mode: 'login' | 'link'
-  onSuccess: (idToken: string) => void
+  /** The phone's button waits for it. */
+  onSuccess: (idToken: string) => void | Promise<void>
   onError: (message: string) => void
 }
 
@@ -159,7 +160,7 @@ function WebGoogleSignInButton({ mode, onSuccess, onError }: GoogleSignInButtonP
               return
             }
 
-            onSuccess(response.credential)
+            void onSuccess(response.credential)
           },
         })
         accountsId.renderButton(containerRef.current, {

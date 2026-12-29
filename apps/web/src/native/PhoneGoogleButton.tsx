@@ -4,7 +4,7 @@ import { canSignInWithGoogle } from './phoneSignIn'
 
 type PhoneGoogleButtonProps = {
   mode: 'login' | 'link'
-  onSuccess: (idToken: string) => void
+  onSuccess: (idToken: string) => void | Promise<void>
   onError: (message: string) => void
 }
 

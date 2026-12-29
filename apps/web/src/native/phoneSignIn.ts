@@ -41,6 +41,9 @@ export async function askAppleCredential(): Promise<AppleCredential | null> {
     const { idToken, authorizationCode } = await AppleSignIn.signIn({
       scopes: [SignInScope.Email],
     })
+    if (idToken === '') {
+      throw new Error('Apple gave no token')
+    }
     return { idToken, authorizationCode }
   })
 }

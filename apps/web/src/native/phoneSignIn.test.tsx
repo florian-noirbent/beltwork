@@ -138,6 +138,25 @@ describe('the account in the iPhone app', () => {
     expect(onSaved).toHaveBeenCalledOnce()
   })
 
+  it('saves a guest with a Google account on Android', async () => {
+    phone.platform = 'android'
+    phone.google.mockRejectedValueOnce(CANCELED).mockResolvedValueOnce({ idToken: 'google-token' })
+    const { session, onSaved } = await renderWith('save')
+    await press('Continue with Google')
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await press('Continue with Google')
+    expect(session.linkCurrentAccountWithGoogle).toHaveBeenCalledExactlyOnceWith('google-token')
+    expect(onSaved).toHaveBeenCalledOnce()
+  })
+
+  it('shows only the email form before both are set up', async () => {
+    vi.stubEnv('VITE_APP_GOOGLE_CLIENT_ID', '')
+    vi.stubEnv('VITE_APP_APPLE_SIGN_IN', 'false')
+    await renderWith('save')
+    expect(screen.queryByText(/Google|Apple/)).not.toBeInTheDocument()
+  })
+
   it('sends a new code of Apple with the deletion', async () => {
     phone.apple.mockResolvedValue({ idToken: 'apple-token', authorizationCode: 'code' })
     const { session } = await renderWith('delete', { appleLinked: true })

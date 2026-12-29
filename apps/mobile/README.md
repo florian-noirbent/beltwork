@@ -45,7 +45,8 @@ an email and a password only.
   debug key, the upload key and the one of Play App Signing), and one of type iOS with the same bundle
   id. The file takes the website's client id and the one of iOS; the Android ones only have to exist.
 - **Apple.** On iPhones and iPads only, and required there beside Google. It needs the settings of
-  [docs/deployment.md](../../docs/deployment.md), "Sign in with Apple", on the server too.
+  [docs/deployment.md](../../docs/deployment.md), "Sign in with Apple", on the server too. Before the first
+  release, put Apple's own logo file in `PhoneSignInButton.tsx`, which Apple requires.
 
 ## Icons and splash screen
 

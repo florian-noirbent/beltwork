@@ -26,7 +26,7 @@ export function LinkGoogle({ heading, onLinked }: LinkGoogleProps) {
   useEffect(() => {
     linkRef.current = link
   })
-  const handleCredential = useCallback((idToken: string) => void linkRef.current(idToken), [])
+  const handleCredential = useCallback((idToken: string) => linkRef.current(idToken), [])
   const handleButtonError = useCallback(
     (reason: string) => {
       if (reason === 'missing_google_client_id') {
