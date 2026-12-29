@@ -1850,7 +1850,7 @@ Key constraints:
 | `player_id`     | `uuid`                | Signed-in player.                                                                                                                                           |
 | `session_token` | `text`                | Random token (32 bytes, base64url) that the signed session cookie carries.                                                                                  |
 | `created_at`    | `timestamptz`         | Creation timestamp.                                                                                                                                         |
-| `expires_at`    | `timestamptz`         | Creation time plus 30 days. An expired session is not accepted.                                                                                             |
+| `expires_at`    | `timestamptz`         | 30 days after the last visit. An expired session is not accepted.                                                                                           |
 | `revoked_at`    | `timestamptz \| null` | Revocation time: logout, a later sign-in in the same browser, or a change of credentials (`docs/route.md`, section 1.2). A revoked session is not accepted. |
 
 ### `password_reset_tokens`

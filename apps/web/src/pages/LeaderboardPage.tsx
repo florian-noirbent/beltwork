@@ -159,6 +159,7 @@ export function LeaderboardPage() {
 
   return (
     <section aria-label="Leaderboard page" className="grid min-h-0 gap-4 overflow-y-auto">
+      {state.status === 'ready' && state.board.own ? <OwnBreakdown own={state.board.own} /> : null}
       <div className={`${stationCardClassName} grid gap-3 p-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className={stationSectionTitleClassName}>Leaderboard</h1>
@@ -171,11 +172,6 @@ export function LeaderboardPage() {
             Refresh
           </button>
         </div>
-        <p className="text-sm text-slate-300">
-          Commanders ranked by net worth: credits, plus goods and buildings at their base value. Hub
-          prices do not count. Each station counts as it stood at its last update, so recent factory
-          output can take a while to show.
-        </p>
         {state.status === 'loading' ? <LoadingState>Loading the board...</LoadingState> : null}
         {state.status === 'error' ? (
           <ErrorState message="The leaderboard could not be loaded." onRetry={reload} />
@@ -190,7 +186,6 @@ export function LeaderboardPage() {
           </>
         ) : null}
       </div>
-      {state.status === 'ready' && state.board.own ? <OwnBreakdown own={state.board.own} /> : null}
     </section>
   )
 }

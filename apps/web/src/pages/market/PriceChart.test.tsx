@@ -15,7 +15,13 @@ const SUMMARY = 'from 100.00 cr to 90.00 cr, lowest 90.00 cr, highest 100.00 cr'
 function chartElement(spotPriceCredits: number) {
   return (
     <CatalogTestProvider>
-      <PriceChart hubId="ares_depot" resourceId="water" spotPriceCredits={spotPriceCredits} />
+      <PriceChart
+        hubId="ares_depot"
+        resourceId="water"
+        spotPriceCredits={spotPriceCredits}
+        stockUnits={900}
+        targetStockUnits={1_000}
+      />
     </CatalogTestProvider>
   )
 }

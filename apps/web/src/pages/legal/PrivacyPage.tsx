@@ -126,11 +126,11 @@ export function PrivacyPage() {
 
       <SiteSection title="Cookies" id="cookies">
         <p>
-          We set one cookie. It keeps you signed in, for up to 30 days, and the game cannot work
-          without it. Your browser also remembers small settings, such as your price tolerance in
-          the market. Google's sign-in button and Stripe's payment form may set cookies of their own
-          to work and to stop fraud. Nothing follows you to other sites for ads, so there is no
-          cookie banner.
+          We set one cookie. It keeps you signed in, for up to 30 days after your last visit, and
+          the game cannot work without it. Your browser also remembers small settings, such as your
+          price tolerance in the market. Google's sign-in button and Stripe's payment form may set
+          cookies of their own to work and to stop fraud. Nothing follows you to other sites for
+          ads, so there is no cookie banner.
         </p>
       </SiteSection>
 

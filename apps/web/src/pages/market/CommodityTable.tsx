@@ -1,7 +1,7 @@
 import { useCatalog } from '../../features/catalog/useCatalog'
 import type { MarketTradeLine } from '../../features/market/api'
 import type { MarketCommodity } from '../../features/market/marketModels'
-import { formatPriceChange, formatUnitPrice, formatUnits } from './marketFormat'
+import { formatPriceChange, formatUnitPrice } from './marketFormat'
 import { notBoughtMark, notSoldMark } from './marketPresentation'
 import { EmptyState } from '../../components/feedback/StateMessages'
 
@@ -22,8 +22,8 @@ const headerCellClassName =
 const cellClassName = 'px-1.5 py-1 align-middle sm:px-2'
 
 /**
- * A price is the button that adds a sale or a purchase at it. The stock and the change of the day
- * are left out on a narrow window, so that the prices never scroll out of view.
+ * A price is the button that adds a sale or a purchase at it. The change of the day is left out
+ * on a narrow window, so that the prices never scroll out of view.
  *
  * A click anywhere else on a row selects the commodity for the chart. The name is a button, so that
  * the keyboard and screen readers can do it too: its click bubbles to the row.
@@ -51,7 +51,6 @@ export function CommodityTable({
             <th className={headerCellClassName}>Sell at</th>
             <th className={headerCellClassName}>Buy at</th>
             <th className={`${headerCellClassName} max-sm:hidden`}>24h</th>
-            <th className={`${headerCellClassName} max-md:hidden`}>Stock / target</th>
           </tr>
         </thead>
         <tbody>
@@ -105,9 +104,6 @@ export function CommodityTable({
                   className={`${cellClassName} max-sm:hidden ${change > 0 ? 'text-emerald-300' : change < 0 ? 'text-rose-300' : 'text-slate-300'}`}
                 >
                   {formatPriceChange(change)}
-                </td>
-                <td className={`${cellClassName} text-slate-300 max-md:hidden`}>
-                  {formatUnits(commodity.stockUnits)} / {formatUnits(commodity.targetStockUnits)}
                 </td>
               </tr>
             )

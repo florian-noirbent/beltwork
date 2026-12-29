@@ -232,7 +232,7 @@ describe.runIf(runDbTests)('the VIP subscription', () => {
 
     expect(await readVipUntil(buyer)).toBe(paidUntil.getTime())
     expect(await readVip(buyer)).toMatchObject({
-      status: 'active',
+      status: 'payment_failed',
       paid_until: paidUntil.toISOString(),
     })
     expect(await readVipJournal(buyer)).toEqual(['station.vip.started.v1', 'station.vip.ended.v1'])

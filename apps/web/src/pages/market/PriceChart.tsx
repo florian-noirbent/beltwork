@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { fetchPriceHistory } from '../../features/market/api'
 import { ErrorState, LoadingState } from '../../components/feedback/StateMessages'
-import { formatRate, formatUnitPrice } from './marketFormat'
+import { formatRate, formatUnitPrice, formatUnits } from './marketFormat'
 import type { PriceChartView } from './priceChartView'
 import {
   bucketLengthMs,
@@ -24,6 +24,8 @@ type PriceChartProps = {
   resourceId: string
   /** A new spot price loads the history again: a price moves only at a trade. */
   spotPriceCredits: number
+  stockUnits: number
+  targetStockUnits: number
 }
 
 const MODE_LABELS: ReadonlyArray<readonly [PriceChartMode, string]> = [
@@ -37,7 +39,13 @@ type LoadedHistory = { key: string; history: HubPriceHistoryResponse }
  * The chart is an image whose accessible name says the same in words (`chartSummary`). A history
  * that loads again after a trade keeps the old one on screen, and the player's zoom.
  */
-export function PriceChart({ hubId, resourceId, spotPriceCredits }: PriceChartProps) {
+export function PriceChart({
+  hubId,
+  resourceId,
+  spotPriceCredits,
+  stockUnits,
+  targetStockUnits,
+}: PriceChartProps) {
   const { resources } = useCatalog()
   const [range, setRange] = useState<HubPriceHistoryRange>('24h')
   const [mode, setMode] = useState<PriceChartMode>('line')
@@ -120,7 +128,15 @@ export function PriceChart({ hubId, resourceId, spotPriceCredits }: PriceChartPr
 
   return (
     <section aria-label={`Price chart of ${name}`} className="grid gap-2">
-      <h3 className="text-sm text-sky-100">Spot price of {name}</h3>
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h3 className="text-sm text-sky-100">Spot price of {name}</h3>
+        <p className="m-0 text-xs text-slate-400">
+          Stock / target{' '}
+          <span className="text-sm text-slate-200 tabular-nums">
+            {formatUnits(stockUnits)} / {formatUnits(targetStockUnits)}
+          </span>
+        </p>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="m-0 flex flex-wrap items-baseline gap-2">
           <span className="text-2xl text-slate-50 tabular-nums">

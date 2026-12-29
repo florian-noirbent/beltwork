@@ -30,7 +30,7 @@ async function startPlayer() {
     email,
     clock,
     verifyGoogleIdToken: () =>
-      Promise.resolve({ sub: 'google-1', email: EMAIL, name: 'Pilot', emailVerified: true }),
+      Promise.resolve({ sub: 'google-1', email: EMAIL, emailVerified: true }),
   })
   const logger = createTestLogger()
   services.logger = logger
@@ -42,7 +42,11 @@ async function startPlayer() {
       headers: cookie === undefined ? {} : { cookie },
     })
   const saveCredentials = async (cookie: string, password: string) => {
-    const saved = await post('/v1/settings/account', { email: EMAIL, password }, cookie)
+    const saved = await post(
+      '/v1/settings/account',
+      { email: EMAIL, password, current_password: OLD_PASSWORD },
+      cookie,
+    )
     expect(saved.statusCode, saved.body).toBe(200)
     return getSessionCookiePair(saved.headers['set-cookie'])
   }
@@ -236,7 +240,10 @@ describe.runIf(runDbTests)('password reset', () => {
     expect((await player.reset(await player.requestToken())).statusCode).toBe(200)
 
     expect(await player.canSignIn(NEW_PASSWORD)).toBe(true)
-    expect((await google()).json<AuthenticatedSessionResponse>().profile).toEqual(profile)
+    expect((await google()).json<AuthenticatedSessionResponse>().profile).toEqual({
+      ...profile,
+      has_password: true,
+    })
     const [row] = await db.select().from(players).where(eq(players.id, profile.id))
     expect(row.authType).toBe('google')
   })

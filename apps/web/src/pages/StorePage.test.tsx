@@ -91,6 +91,26 @@ describe('StorePage', () => {
     expect(screen.queryByRole('button', { name: 'Cancel renewal' })).not.toBeInTheDocument()
   })
 
+  it('explains a failed payment, and offers to subscribe again or to cancel', async () => {
+    stubShopApi({ vip: buildShopVip({ status: 'payment_failed', paid_until: PAID_UNTIL }) })
+    const { unmount } = renderPage()
+
+    expect(await screen.findByText(/last payment did not go through/)).toBeInTheDocument()
+    expect(screen.queryByText(/Renews on/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Subscribe' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel renewal' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('You will not be charged again.')
+    unmount()
+
+    stubShopApi({
+      enabled: false,
+      vip: buildShopVip({ status: 'payment_failed', paid_until: PAID_UNTIL }),
+    })
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Cancel renewal' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Subscribe' })).not.toBeInTheDocument()
+  })
+
   it('offers a retry when the store cannot be loaded', async () => {
     vi.spyOn(window, 'fetch').mockImplementation(async () =>
       requestErrorResponse(500, { error: 'internal_error' }),

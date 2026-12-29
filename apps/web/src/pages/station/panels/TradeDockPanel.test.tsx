@@ -1,5 +1,5 @@
 import { apiRoutes } from '@beltwork/contracts'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { fixtureId, requestErrorResponse, routeResponse } from '../../../test/fixtures/apiResponses'
@@ -44,7 +44,7 @@ function renderPanel(data: BuildingPanelData = tradeDock) {
 }
 
 describe('TradeDockPanel', () => {
-  it('shows the freighters away, the cargo, the commission and the trips, a delivery trip included, from the API', async () => {
+  it('shows the freighters away, a delivery trip included, the cargo and the commission from the API', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.parse('2026-12-16T12:02:00.000Z'))
     stubMarketApi({
@@ -95,24 +95,16 @@ describe('TradeDockPanel', () => {
     expect(figures).toHaveTextContent('Away2 of 3')
     expect(figures).toHaveTextContent('Cargo per leg750 units')
     expect(figures).toHaveTextContent('Commission on sales4.5%')
-
-    const trips = screen.getByRole('region', { name: 'Trips' })
-    expect(
-      within(trips).getByRole('listitem', { name: 'Trip to Ares Freight Depot' }),
-    ).toHaveTextContent('Outbound, arrives in 3m 00s')
-    expect(
-      within(trips).getByRole('listitem', { name: 'Trip to Tranquility Relay' }),
-    ).toHaveTextContent('Home')
-    const delivery = within(trips).getByRole('listitem', { name: 'Trip to Aldrin Cycler' })
-    expect(delivery).toHaveTextContent('Outbound, arrives in 1h 58m')
-    expect(delivery).toHaveTextContent('Delivered 10 Water Ice for 30,000 cr')
+    expect(screen.queryByRole('region', { name: 'Trips' })).not.toBeInTheDocument()
   })
 
-  it('links to the market', async () => {
+  it('links to the market right under the title, before the freighters have loaded', async () => {
     stubMarketApi()
     renderPanel()
 
-    fireEvent.click(await screen.findByRole('link', { name: 'Open the market' }))
+    const link = screen.getByRole('link', { name: 'Open the market' })
+    expect(screen.getByRole('heading', { name: 'Trade Dock' }).nextElementSibling).toBe(link)
+    fireEvent.click(link)
 
     expect(await screen.findByText('Market page')).toBeInTheDocument()
   })
