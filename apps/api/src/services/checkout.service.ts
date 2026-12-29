@@ -1,5 +1,5 @@
-import type { ShopCheckoutResponse } from '@beltwork/contracts'
-import { and, eq, isNull } from 'drizzle-orm'
+import type { ShopCheckoutResponse, ShopStore } from '@beltwork/contracts'
+import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { CheckoutOrder } from '../application/ports/payments.js'
 import type { Tx } from '../db/client.js'
 import { players, purchases } from '../db/schema.js'
@@ -16,9 +16,9 @@ const CHECKOUT_DURATION_MS = 35 * 60 * 1000
 /** A checkout that the provider has not answered by then never will be. */
 const CHECKOUT_CREATION_TIMEOUT_MS = 60 * 1000
 
-export type CheckoutRequest = {
+export type PurchaseRequest = {
+  readonly store: ShopStore
   readonly playerId: string
-  readonly billing: CheckoutOrder['billing']
   readonly product: Pick<
     Purchase,
     'productId' | 'productName' | 'credits' | 'resources' | 'amountCents' | 'currency'
@@ -28,6 +28,8 @@ export type CheckoutRequest = {
   /** Runs under the station lock, and throws when the player may not buy the product now. */
   readonly assertSellable: (tx: Tx) => Promise<void>
 }
+
+export type CheckoutRequest = Omit<PurchaseRequest, 'store'> & Pick<CheckoutOrder, 'billing'>
 
 /** A guest who loses the browser's session would lose what they paid for. */
 export async function needsAccount(
@@ -49,8 +51,10 @@ export async function openCheckout(
   services: AppServices,
   request: CheckoutRequest,
 ): Promise<ShopCheckoutResponse> {
-  await closeStaleCheckout(services, request.playerId, request.product.productId)
-  const { purchase, isNew } = await openPurchase(services, request)
+  const { playerId, product } = request
+  await closeOtherOrders(services, playerId, product.productId, 'web')
+  await closeStaleCheckout(services, playerId, product.productId)
+  const { purchase, isNew } = await openPurchase(services, { ...request, store: 'web' })
   if (purchase.checkoutClientSecret !== null) {
     return { client_secret: purchase.checkoutClientSecret }
   }
@@ -70,6 +74,60 @@ export async function openCheckout(
   }
 }
 
+/**
+ * Opens the purchase that an app then makes in its store, and answers its id. The store shows its own
+ * payment form, which the game cannot close. So an order that is paid after another one took its place
+ * still counts.
+ */
+export async function openStoreOrder(
+  services: AppServices,
+  request: PurchaseRequest,
+): Promise<string> {
+  const { playerId, product, store } = request
+  await closeOtherOrders(services, playerId, product.productId, store)
+  const { purchase } = await openPurchase(services, request)
+  if (purchase.expiresAt > services.clock.now()) {
+    return purchase.id
+  }
+  // Its price and contents may be those of an older config.
+  await failCheckout(services, purchase.id)
+  return (await openPurchase(services, request)).purchase.id
+}
+
+/**
+ * A player has one unfinished purchase per product over all stores, so the last store they turn to
+ * takes over. Stripe's form is closed there, and tells when it was already paid.
+ */
+export async function closeOtherOrders(
+  services: AppServices,
+  playerId: string,
+  productId: string,
+  store: ShopStore,
+): Promise<void> {
+  const [other] = await services.db
+    .select()
+    .from(purchases)
+    .where(and(isOpenPurchase(playerId, productId), ne(purchases.store, store)))
+  if (other === undefined) {
+    return
+  }
+  if (other.checkoutSessionId !== null) {
+    await closeCheckout(services, other.checkoutSessionId)
+  } else if (other.store === 'web' && !isCreationOver(services, other)) {
+    // Its form is opening this instant.
+    throw new ApiError('payments_unavailable')
+  } else {
+    await failCheckout(services, other.id)
+  }
+}
+
+function isCreationOver(
+  services: Pick<AppServices, 'clock'>,
+  { createdAt }: Pick<Purchase, 'createdAt'>,
+): boolean {
+  return createdAt.getTime() + CHECKOUT_CREATION_TIMEOUT_MS <= services.clock.now().getTime()
+}
+
 function isOpenPurchase(playerId: string, productId: string) {
   return and(
     eq(purchases.playerId, playerId),
@@ -87,7 +145,6 @@ async function closeStaleCheckout(
   playerId: string,
   productId: string,
 ): Promise<void> {
-  const now = services.clock.now().getTime()
   const [purchase] = await services.db
     .select()
     .from(purchases)
@@ -97,12 +154,12 @@ async function closeStaleCheckout(
   }
   const { checkoutSessionId } = purchase
   if (checkoutSessionId === null) {
-    if (purchase.createdAt.getTime() + CHECKOUT_CREATION_TIMEOUT_MS <= now) {
+    if (isCreationOver(services, purchase)) {
       await failCheckout(services, purchase.id)
     }
     return
   }
-  if (purchase.expiresAt.getTime() > now) {
+  if (purchase.expiresAt > services.clock.now()) {
     return
   }
   await applyCheckoutState(
@@ -114,9 +171,9 @@ async function closeStaleCheckout(
 /** The unfinished purchase of the product, or a new one. */
 async function openPurchase(
   services: AppServices,
-  request: CheckoutRequest,
+  request: PurchaseRequest,
 ): Promise<{ purchase: Purchase; isNew: boolean }> {
-  const { playerId, product, immediateDelivery, assertSellable } = request
+  const { store, playerId, product, immediateDelivery, assertSellable } = request
   return services.stationTransactions.run(async (tx) => {
     const stationId = await services.stationRepository.findStationIdOfPlayer(tx, playerId)
     if (stationId === null || !(await services.stationTransactions.lockStation(tx, stationId))) {
@@ -128,6 +185,10 @@ async function openPurchase(
       .select()
       .from(purchases)
       .where(isOpenPurchase(playerId, product.productId))
+    if (open !== undefined && open.store !== store) {
+      // Another store took over since `closeOtherOrders`.
+      throw new ApiError('payments_unavailable')
+    }
     if (open !== undefined) {
       if (immediateDelivery) {
         await tx
@@ -142,6 +203,7 @@ async function openPurchase(
       .insert(purchases)
       .values({
         ...product,
+        store,
         playerId,
         deliveryRequestedAt: immediateDelivery ? now : null,
         createdAt: now,

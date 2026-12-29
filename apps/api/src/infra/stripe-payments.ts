@@ -34,6 +34,7 @@ type StripePaymentsOptions = {
  * Stripe asks for the email address itself.
  */
 export class StripePayments implements PaymentProvider {
+  readonly canStopCharges = true
   private readonly stripe: Stripe
 
   constructor(private readonly options: StripePaymentsOptions) {

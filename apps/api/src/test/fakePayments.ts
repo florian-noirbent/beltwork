@@ -12,6 +12,7 @@ export const FAKE_SIGNATURE = 'signed'
 
 /** Payments in memory. An event is its own JSON, signed with `FAKE_SIGNATURE`. */
 export class FakePayments implements PaymentProvider {
+  readonly canStopCharges = true
   readonly orders: CheckoutOrder[] = []
   /** What `readCheckout` answers. A checkout that is not listed is open. */
   readonly checkouts = new Map<string, CheckoutState>()

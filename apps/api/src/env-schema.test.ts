@@ -287,6 +287,51 @@ describe('parseEnv', () => {
       expect(refusal({ ...unnamed, SHOP_ENABLED: 'true' }).match(/^- /gm)).toHaveLength(8)
       expect(parseEnv({ ...unnamed, SHOP_ENABLED: 'false' }).SHOP_ENABLED).toBe(false)
     })
+
+    const privateKey = '-----BEGIN PRIVATE KEY-----\\nMIIB\\nAAAA\\n-----END PRIVATE KEY-----\\n'
+    const phoneStores = [
+      {
+        APPLE_STORE_ENABLED: 'true',
+        APPLE_BUNDLE_ID: 'com.example.game',
+        APPLE_APP_ID: '1',
+        APPLE_ISSUER_ID: 'issuer',
+        APPLE_KEY_ID: 'key',
+        APPLE_PRIVATE_KEY: privateKey,
+      },
+      {
+        GOOGLE_PLAY_ENABLED: 'true',
+        GOOGLE_PLAY_PACKAGE_NAME: 'com.example.game',
+        GOOGLE_PLAY_SERVICE_ACCOUNT: 'api@example.com',
+        GOOGLE_PLAY_PRIVATE_KEY: privateKey,
+        GOOGLE_PLAY_PUSH_ACCOUNT: 'push@example.com',
+        GOOGLE_PLAY_PUSH_AUDIENCE: 'game',
+      },
+    ]
+
+    it.each(phoneStores)('opens a phone store with all of its settings only', (store) => {
+      expect(parseEnv({})).toMatchObject({ APPLE_STORE_ENABLED: false, GOOGLE_PLAY_ENABLED: false })
+      const [flag, ...settings] = Object.keys(store)
+      expect(parseEnv(store)).toMatchObject({ [flag]: true })
+      for (const name of settings) {
+        expect(refusal({ ...store, [flag]: 'false', [name]: '' })).toMatch(`- ${name}: must be set`)
+      }
+      expect(refusal({ ...validProduction, ...store }).match(/^- /gm)).toHaveLength(8)
+      expect(parseEnv({ ...validProduction, ...seller, ...store })).toMatchObject({ [flag]: true })
+    })
+
+    it('reads a private key from one line', () => {
+      expect(parseEnv(phoneStores[0]).APPLE_PRIVATE_KEY).toBe(
+        '-----BEGIN PRIVATE KEY-----\nMIIB\nAAAA\n-----END PRIVATE KEY-----',
+      )
+      expect(refusal({ ...phoneStores[0], APPLE_PRIVATE_KEY: 'MIIB' })).toMatch(/PKCS #8/)
+    })
+
+    it('delivers purchases with test money outside production, unless told otherwise', () => {
+      expect(parseEnv({}).STORE_TEST_PURCHASES).toBe(true)
+      expect(parseEnv(validProduction).STORE_TEST_PURCHASES).toBe(false)
+      const reviewed = { ...validProduction, STORE_TEST_PURCHASES: 'true' }
+      expect(parseEnv(reviewed).STORE_TEST_PURCHASES).toBe(true)
+    })
   })
 
   describe('journal retention', () => {

@@ -458,6 +458,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0040_daily_gift.sql`                   | Creates `daily_gifts` and adds the ledger kind `daily_gift` ([ADR-0016](adr/0016-store-and-vip.md)). Changes no row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `0041_movable_buildings.sql`            | Replaces the unique index `station_buildings_station_slot_unique_idx` with the constraint `station_buildings_station_slot_unique`, checked at the commit, so that two buildings can swap their slots. Changes no row, and the previous release works with it.                                                                                                                                                                                                                                                                                                                           |
 | `0042_map_ship_changes.sql`             | Adds the partial index `mining_operations_completed_idx` on `completed_at` of the completed operations, for the changes that `GET /v1/map/ships` sends. No row changes.                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `0043_app_stores.sql`                   | Creates `shop_store`, and adds `purchases.store`, `store_transaction_id` and `is_test`, and `vip_subscriptions.store` ([ADR-0019](adr/0019-app-store-purchases.md)). Existing rows are of the `web`.                                                                                                                                                                                                                                                                                                                                                                                    |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -777,10 +778,16 @@ The scope of a domain event, which decides the lock its processor takes (section
 - `refunded`: fully refunded; what a deal gave stays
 - `expired`, `failed`: nothing was charged, and nothing will be
 
+### `shop_store`
+
+- `web`: Stripe's form in the browser
+- `apple`: the App Store, in the iPhone app
+- `google`: Google Play, in the Android app
+
 ### `vip_subscription_status`
 
 - `active`: it renews at the end of the paid period
-- `past_due`: a renewal was not paid, and Stripe still tries
+- `past_due`: a renewal was not paid, and Stripe or the store still tries
 - `cancelled`: it will not renew, and may still run
 - `ended`: nothing will be charged any more
 
@@ -2140,33 +2147,37 @@ Key constraints:
 - Primary key: `id`
 - Foreign key: `player_id -> players.id`, `ON DELETE SET NULL`
 - Unique `checkout_session_id`
-- Unique `(player_id, product_id)` while `status` is `open` or `processing`
+- Unique `(store, store_transaction_id)`, so that no transaction of a store is delivered twice
+- Unique `(player_id, product_id)` while `status` is `open` or `processing`, over all stores
 - Indexes on `(player_id, product_id)` and on `payment_id`
 - Checks: `amount_cents` above 0, `credits` 0 or more, `paid_at` set exactly when `status` is `paid`
   or `refunded`
 
-| Column                   | Type              | Description                                                        |
-| ------------------------ | ----------------- | ------------------------------------------------------------------ |
-| `id`                     | `uuid`            | Purchase id. Stripe keeps it in the metadata of the subscription.  |
-| `player_id`              | `uuid`            | The buyer, or `null` once the player is deleted.                   |
-| `product_id`             | `text`            | Id of the deal or of `vip` in `gameconfig/shop.json`.              |
-| `product_name`           | `text`            | Its name at checkout.                                              |
-| `credits`                | `bigint`          | Credits it gives, fixed at checkout. `0` for VIP.                  |
-| `resources`              | `jsonb`           | Resources it gives, fixed at checkout. Empty for VIP.              |
-| `amount_cents`           | `integer`         | Price at checkout, taxes included.                                 |
-| `currency`               | `text`            | ISO 4217 code in lower case.                                       |
-| `status`                 | `purchase_status` | Section `purchase_status`.                                         |
-| `checkout_session_id`    | `text`            | Stripe's checkout, `null` until Stripe has answered.               |
-| `checkout_client_secret` | `text`            | Opens the payment form in the player's browser.                    |
-| `payment_id`             | `text`            | Stripe's payment, which a refund names. `null` for a subscription. |
-| `delivery_requested_at`  | `timestamptz`     | When the buyer asked for delivery at once, or `null` (ADR-0016).   |
-| `created_at`             | `timestamptz`     | When the checkout was asked for.                                   |
-| `expires_at`             | `timestamptz`     | When Stripe closes the unpaid checkout.                            |
-| `paid_at`                | `timestamptz`     | When the contents were given.                                      |
+| Column                   | Type              | Description                                                                                            |
+| ------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `id`                     | `uuid`            | Purchase id. Stripe and the phone stores keep it with the payment.                                     |
+| `player_id`              | `uuid`            | The buyer, or `null` once the player is deleted.                                                       |
+| `product_id`             | `text`            | Id of the deal or of `vip` in `gameconfig/shop.json`.                                                  |
+| `product_name`           | `text`            | Its name at checkout.                                                                                  |
+| `credits`                | `bigint`          | Credits it gives, fixed at checkout. `0` for VIP.                                                      |
+| `resources`              | `jsonb`           | Resources it gives, fixed at checkout. Empty for VIP.                                                  |
+| `amount_cents`           | `integer`         | Price on the web at checkout, taxes included. The stores charge their local price.                     |
+| `currency`               | `text`            | ISO 4217 code in lower case.                                                                           |
+| `status`                 | `purchase_status` | Section `purchase_status`.                                                                             |
+| `checkout_session_id`    | `text`            | Stripe's checkout, `null` until Stripe has answered.                                                   |
+| `checkout_client_secret` | `text`            | Opens the payment form in the player's browser.                                                        |
+| `store`                  | `shop_store`      | Where it is bought.                                                                                    |
+| `store_transaction_id`   | `text`            | The store's transaction or purchase token of a deal. `null` on the web, for VIP and until it is known. |
+| `is_test`                | `boolean`         | Whether it was paid with a store's test money.                                                         |
+| `payment_id`             | `text`            | Stripe's payment, which a refund names. `null` for a subscription.                                     |
+| `delivery_requested_at`  | `timestamptz`     | When the buyer asked for delivery at once, or `null` (ADR-0016).                                       |
+| `created_at`             | `timestamptz`     | When the checkout was asked for.                                                                       |
+| `expires_at`             | `timestamptz`     | When Stripe closes the unpaid checkout.                                                                |
+| `paid_at`                | `timestamptz`     | When the contents were given.                                                                          |
 
 ### `vip_subscriptions`
 
-Purpose: the VIP subscriptions, as Stripe last reported them. A player may have several over time.
+Purpose: the VIP subscriptions, as Stripe or the phone store last reported them. A player may have several over time.
 
 Key constraints:
 
@@ -2175,24 +2186,26 @@ Key constraints:
 - Unique `purchase_id` and unique `subscription_id`
 - Indexes on `(player_id, created_at)` and on `payment_id`
 
-| Column            | Type                      | Description                                                             |
-| ----------------- | ------------------------- | ----------------------------------------------------------------------- |
-| `id`              | `uuid`                    | Row id.                                                                 |
-| `player_id`       | `uuid`                    | The subscriber, or `null` once the player is deleted.                   |
-| `purchase_id`     | `uuid`                    | The checkout that opened it.                                            |
-| `subscription_id` | `text`                    | Stripe's subscription.                                                  |
-| `customer_id`     | `text`                    | Stripe's customer.                                                      |
-| `payment_id`      | `text`                    | Payment of the last paid period, which a refund names.                  |
-| `status`          | `vip_subscription_status` | Section `vip_subscription_status`.                                      |
-| `paid_until`      | `timestamptz`             | End of the last paid period. `null` when it was refunded or never paid. |
-| `revision`        | `integer`                 | Rises with every write.                                                 |
-| `created_at`      | `timestamptz`             | When the subscription was first stored.                                 |
-| `updated_at`      | `timestamptz`             | When it was last stored.                                                |
+| Column            | Type                      | Description                                                                     |
+| ----------------- | ------------------------- | ------------------------------------------------------------------------------- |
+| `id`              | `uuid`                    | Row id.                                                                         |
+| `player_id`       | `uuid`                    | The subscriber, or `null` once the player is deleted.                           |
+| `purchase_id`     | `uuid`                    | The checkout that opened it.                                                    |
+| `subscription_id` | `text`                    | Stripe's subscription, Apple's original transaction or Google's purchase token. |
+| `store`           | `shop_store`              | Where it was bought.                                                            |
+| `customer_id`     | `text`                    | Stripe's customer, `null` for a phone store.                                    |
+| `payment_id`      | `text`                    | Payment of the last paid period, which a refund names.                          |
+| `status`          | `vip_subscription_status` | Section `vip_subscription_status`.                                              |
+| `paid_until`      | `timestamptz`             | End of the last paid period. `null` when it was refunded or never paid.         |
+| `revision`        | `integer`                 | Rises with every write.                                                         |
+| `created_at`      | `timestamptz`             | When the subscription was first stored.                                         |
+| `updated_at`      | `timestamptz`             | When it was last stored.                                                        |
 
 Current runtime behavior:
 
 - `refreshVipSubscription` (`apps/api/src/services/vip-subscription.service.ts`) reads the subscription
-  from Stripe outside any transaction, then stores it and `stations.vip_until` in one transaction
-  under the station lock. The write applies only if `revision` is still the one read before Stripe
+  from Stripe or its store outside any transaction, then stores it and `stations.vip_until` in one transaction
+  under the station lock. The write applies only if `revision` is still the one read before it
   was asked; otherwise it asks again.
-- A subscription whose player is deleted ends at Stripe at its next event, so it charges nobody.
+- A subscription whose player is deleted ends at Stripe or Google at its next event, so it charges
+  nobody. Apple's cannot be ended by the API (ADR-0019, section 7).

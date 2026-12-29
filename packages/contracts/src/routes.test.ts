@@ -321,6 +321,11 @@ describe('apiRoutes', () => {
       'shop.createCheckout',
       'shop.createVipCheckout',
       'shop.cancelVip',
+      'shop.createStoreOrder',
+      'shop.createVipStoreOrder',
+      'shop.submitStorePurchase',
+      'shop.appleWebhook',
+      'shop.googleWebhook',
       'shop.stripeWebhook',
       'chat.postMessage',
     ])

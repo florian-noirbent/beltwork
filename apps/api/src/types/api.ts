@@ -8,6 +8,8 @@ import type { ChatModerator } from '../application/ports/chat-moderator.js'
 import type { EmailSender } from '../application/ports/email.js'
 import type { IdempotencyKeys } from '../application/ports/idempotency-keys.js'
 import type { Ledger, LedgerQueries } from '../application/ports/ledger.js'
+import type { AppStore } from '@beltwork/contracts'
+import type { AppStoreProvider } from '../application/ports/app-stores.js'
 import type { PaymentProvider } from '../application/ports/payments.js'
 import type { StationJournal } from '../application/ports/station-journal.js'
 import type { StationNetWorths } from '../application/ports/station-net-worths.js'
@@ -46,9 +48,14 @@ export type BuildServerOptions = ApiGameConfig & {
   chatModerator?: ChatModerator
   /** `createPaymentProvider` by default. */
   payments?: PaymentProvider | null
+  /** `createAppStores` by default. */
+  appStores?: AppStores
   /** `createEmailSender` by default. */
   email?: EmailSender | null
 }
+
+/** `null` for a store without its settings. */
+export type AppStores = Readonly<Record<AppStore, AppStoreProvider | null>>
 
 export type ResolvedAuthSession = {
   sessionId: string
@@ -82,6 +89,7 @@ export type AppServices = ApiGameConfig & {
   chatModerator: ChatModerator
   /** `null` without the provider's keys. */
   payments: PaymentProvider | null
+  appStores: AppStores
   /** `null` without the settings of an SMTP server. */
   email: EmailSender | null
   /**

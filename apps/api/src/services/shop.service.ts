@@ -1,11 +1,19 @@
-import type { ShopCheckoutResponse, ShopDeal, ShopResponse } from '@beltwork/contracts'
+import {
+  shopStoreSchema,
+  type AppStore,
+  type ShopCheckoutResponse,
+  type ShopDeal,
+  type ShopResponse,
+  type ShopStore,
+  type StoreOrderResponse,
+} from '@beltwork/contracts'
 import type { DeepReadonly, ShopDeal as DealDefinition } from '@beltwork/game-config'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Database, Tx } from '../db/client.js'
 import { purchases, shopOffers } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import type { AppServices } from '../types/api.js'
-import { needsAccount, openCheckout } from './checkout.service.js'
+import { needsAccount, openCheckout, openStoreOrder } from './checkout.service.js'
 import { readDailyGift } from './daily-gift.service.js'
 import { readReachedObjectiveIds } from './objectives.service.js'
 import { isShopOpen } from './payment-provider.js'
@@ -19,14 +27,15 @@ const BOUGHT_STATUSES = ['processing', 'paid', 'refunded'] as const
 export async function getShopForPlayer(
   services: AppServices,
   playerId: string,
+  store: ShopStore,
 ): Promise<ShopResponse> {
-  const enabled = isShopOpen(services)
+  const enabled = isShopOpen(services, store)
   return {
     enabled,
     account_required: await needsAccount(services, playerId),
     daily_gift: await readDailyGift(services, playerId),
     deals: enabled ? await listAvailableDeals(services, playerId) : [],
-    vip: await readShopVip(services, playerId),
+    vip: await readShopVip(services, playerId, store),
   }
 }
 
@@ -36,7 +45,12 @@ export async function showDealToPlayer(
   playerId: string,
   dealId: string,
 ): Promise<ShopDeal> {
-  const { definition, deal } = await requireAvailableDeal(services, playerId, dealId)
+  const { definition, deal } = await requireAvailableDeal(
+    services,
+    playerId,
+    dealId,
+    shopStoreSchema.options,
+  )
   if (deal.ends_at !== null) {
     return deal
   }
@@ -51,16 +65,42 @@ export async function createCheckoutForPlayer(
   dealId: string,
   immediateDelivery: boolean,
 ): Promise<ShopCheckoutResponse> {
-  const { definition, deal } = await requireAvailableDeal(services, playerId, dealId)
+  return openCheckout(services, {
+    ...(await prepareDealPurchase(services, playerId, dealId, 'web')),
+    billing: 'once',
+    immediateDelivery,
+  })
+}
+
+export async function createStoreOrderForPlayer(
+  services: AppServices,
+  playerId: string,
+  dealId: string,
+  store: AppStore,
+): Promise<StoreOrderResponse> {
+  const request = await prepareDealPurchase(services, playerId, dealId, store)
+  return {
+    order_token: await openStoreOrder(services, { ...request, store, immediateDelivery: false }),
+    store_product_id: request.storeProductId,
+  }
+}
+
+async function prepareDealPurchase(
+  services: AppServices,
+  playerId: string,
+  dealId: string,
+  store: ShopStore,
+) {
+  const { definition, deal } = await requireAvailableDeal(services, playerId, dealId, [store])
   if (await needsAccount(services, playerId)) {
     throw new ApiError('account_required')
   }
   if (deal.ends_at === null) {
     await startOffer(services, playerId, definition)
   }
-  return openCheckout(services, {
+  return {
     playerId,
-    billing: 'once',
+    storeProductId: deal.store_product_id,
     product: {
       productId: deal.id,
       productName: deal.name,
@@ -69,13 +109,12 @@ export async function createCheckoutForPlayer(
       credits: deal.credits,
       resources: deal.resources,
     },
-    immediateDelivery,
-    assertSellable: async (tx) => {
+    assertSellable: async (tx: Tx) => {
       if ((await readBoughtDealIds(tx, playerId)).has(deal.id)) {
         throw new ApiError('deal_not_available')
       }
     },
-  })
+  }
 }
 
 async function listAvailableDeals(
@@ -128,6 +167,7 @@ async function readBoughtDealIds(
 function toDeal(deal: Deal, endsAt: Date | null): ShopDeal {
   return {
     id: deal.id,
+    store_product_id: deal.store_product_id,
     name: deal.name,
     description: deal.description,
     price_cents: deal.price_cents,
@@ -142,9 +182,11 @@ async function requireAvailableDeal(
   services: AppServices,
   playerId: string,
   dealId: string,
+  /** One of them must be open. */
+  stores: readonly ShopStore[],
 ): Promise<{ definition: Deal; deal: ShopDeal }> {
   const definition = services.catalog.config.shop.deals.find(({ id }) => id === dealId)
-  if (!isShopOpen(services) || definition === undefined) {
+  if (!stores.some((store) => isShopOpen(services, store)) || definition === undefined) {
     throw new ApiError('deal_not_available')
   }
   const deal = (await listAvailableDeals(services, playerId)).find(({ id }) => id === dealId)
