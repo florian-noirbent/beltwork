@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { ARRIVAL_MS, berthVisits, DEPARTURE_MS, type StationTraffic } from './stationShips'
+import {
+  ARRIVAL_MS,
+  berthVisits,
+  DEPARTURE_MS,
+  freeFreighterCount,
+  type StationTraffic,
+} from './stationShips'
 
 /** An instant between two calls of the service shuttle, so only the trips show. */
 const QUIET_MS = 60_000 * 1000 + 40_000
@@ -21,6 +27,16 @@ function operation(status: 'flying_to_destination' | 'returning', startMs: numbe
     phaseFinishAt: new Date(endMs).toISOString(),
   }
 }
+
+describe('freeFreighterCount', () => {
+  it('counts a freighter from the instant of its return, and never less than none', () => {
+    const trip = { launchedAtMs: 0, returnAtMs: 1000 }
+
+    expect(freeFreighterCount({ freighterCapacity: 2, trips: [trip] }, 999)).toBe(1)
+    expect(freeFreighterCount({ freighterCapacity: 2, trips: [trip] }, 1000)).toBe(2)
+    expect(freeFreighterCount({ freighterCapacity: 0, trips: [trip] }, 999)).toBe(0)
+  })
+})
 
 describe('berthVisits', () => {
   it('leaves both berths empty at a station without ships', () => {

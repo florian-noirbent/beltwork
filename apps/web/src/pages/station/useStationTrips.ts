@@ -6,7 +6,7 @@ import { useStation } from '../../features/station/useStation'
 
 /**
  * For the ships the station shows. `null` without a built Trade Dock and until the first load, when
- * it is not known which freighters are home. A failed load keeps the last trips, because the ships
+ * it is not known which freighters are home. A failed reload keeps the last trips, because the ships
  * are decoration.
  */
 export function useStationTrips(): MarketTrip[] | null {

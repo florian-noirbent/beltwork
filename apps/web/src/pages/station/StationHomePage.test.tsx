@@ -737,7 +737,12 @@ describe('the note of the trade ship', () => {
   function renderWithTrips(freighterCapacity: number) {
     vi.spyOn(window, 'fetch').mockImplementation(async () =>
       routeResponse(apiRoutes.trade.listTrips, 200, {
-        trips: [buildTradeTrip({ phase: 'outbound' })],
+        trips: [
+          buildTradeTrip({
+            phase: 'outbound',
+            return_at: new Date(Date.now() + 3_600_000).toISOString(),
+          }),
+        ],
       }),
     )
     renderWithState(

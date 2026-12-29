@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { STATION_BUILDING_PARAM } from '../../features/station/stationLinks'
 import { useStation } from '../../features/station/useStation'
+import { useNowMs } from '../../hooks/useNowMs'
 import { useRedraw } from '../../hooks/useRedraw'
 import { CanvasElementList } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
@@ -27,7 +28,7 @@ import {
   canvasViewportClassName,
 } from '../../components/styles'
 import { StationFxLayer, StationSpaceLayer } from './StationLayers'
-import { waitingRigCount } from './stationShips'
+import { freeFreighterCount, waitingRigCount } from './stationShips'
 import { useStationPanelContext } from './panels/useStationPanelContext'
 import { findSlotOfBuildingType, useStationEntities } from './useStationEntities'
 import { useStationTrips } from './useStationTrips'
@@ -40,6 +41,7 @@ const MIN_SCALE_FACTOR = 0.8
 /** Against the scale at which the station covers the canvas. */
 const MAX_SCALE_FACTOR = 2.1
 const CONSTRUCTION_PROGRESS_TICK_MS = 250
+const FREIGHTER_RETURN_TICK_MS = 1000
 
 function clampToStationImage(
   offset: CameraOffset,
@@ -67,6 +69,11 @@ export function StationHomePage() {
     inventoryError,
   } = useStation()
   const trips = useStationTrips()
+  const freighterTraffic = {
+    trips: trips ?? [],
+    freighterCapacity: trips === null ? 0 : freighterCapacity,
+  }
+  const nowMs = useNowMs(activeTripCount(freighterTraffic.trips) > 0, FREIGHTER_RETURN_TICK_MS)
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
@@ -409,8 +416,7 @@ export function StationHomePage() {
             traffic={{
               miningOperations: activeMiningOperations,
               miningRigCapacity,
-              trips: trips ?? [],
-              freighterCapacity: trips === null ? 0 : freighterCapacity,
+              ...freighterTraffic,
             }}
           />
         ) : null}
@@ -427,7 +433,7 @@ export function StationHomePage() {
             />
             <WaitingShipNote
               ship="freighter"
-              count={trips === null ? 0 : Math.max(0, freighterCapacity - activeTripCount(trips))}
+              count={freeFreighterCount(freighterTraffic, nowMs)}
               camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
             />
           </>
