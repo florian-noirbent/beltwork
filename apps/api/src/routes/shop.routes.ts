@@ -4,6 +4,7 @@ import { InvalidPaymentEventError } from '../application/ports/payments.js'
 import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
 import { requireSession } from '../http/session.js'
+import { claimDailyGift } from '../services/daily-gift.service.js'
 import { applyPaymentEvent } from '../services/purchase.service.js'
 import {
   createCheckoutForPlayer,
@@ -24,6 +25,13 @@ export function registerShopRoutes(app: FastifyInstance, services: AppServices):
     { auth },
   ) => getShopForPlayer(services, auth.playerId)
   registerContractRoute(app, routes.getShop, handleShop, session)
+
+  const handleGift: ContractRouteHandler<typeof routes.claimGift, ResolvedAuthSession> = (
+    _request,
+    _reply,
+    { auth },
+  ) => claimDailyGift(services, auth.playerId)
+  registerContractRoute(app, routes.claimGift, handleGift, session)
 
   const handleShow: ContractRouteHandler<typeof routes.showDeal, ResolvedAuthSession> = (
     _request,

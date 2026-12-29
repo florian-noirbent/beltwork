@@ -154,6 +154,12 @@ export function HelpPage() {
       <SiteSection id="store" title="Store and payments">
         <h3>Do I have to pay?</h3>
         <p>No. No building, good or contract asks for a payment. The store saves you time.</p>
+        <h3>What is the daily gift?</h3>
+        <p>
+          Once you have built a refinery, the store has a free gift for you every day: some credits
+          or a raw material. A new one is ready for everyone at the same time. Gifts do not add up,
+          so open yours before the next one comes.
+        </p>
         <h3>I paid, but nothing arrived</h3>
         <p>
           It can take a few minutes. After that,{' '}

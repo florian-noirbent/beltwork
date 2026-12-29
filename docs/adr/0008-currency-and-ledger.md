@@ -159,6 +159,7 @@ The MVP has these kinds and no others:
 | ----------------- | ---------------- | ------- | -------- | ---------------------------------------------------------- |
 | `starting_grant`  | treasury         | wallet  | faucet   | the creation of a player (`P6-02`)                         |
 | `shop_grant`      | treasury         | wallet  | faucet   | the payment of a pack of the store (ADR-0016)              |
+| `daily_gift`      | treasury         | wallet  | faucet   | the claim of a daily gift that is credits (ADR-0016)       |
 | `hub_sale`        | hub              | transit | faucet   | the commit of a trip with a sale line (`P6-05`)            |
 | `contract_reward` | contract account | transit | faucet   | the commit of a delivery trip (`P6-18`)                    |
 | `hub_purchase`    | transit, wallet  | hub     | sink     | the commit of a trip with a purchase line (`P6-05`)        |

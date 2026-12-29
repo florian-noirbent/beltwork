@@ -1,9 +1,6 @@
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import {
-  rememberSaveAccountReminder,
-  wasSaveAccountReminderClosed,
-} from '../../features/auth/saveAccountReminder'
+import { playerFlag } from '../../features/auth/playerFlag'
 import { useAuthSession } from '../../features/auth/useAuthSession'
 import { useRunsObjectiveBlueprint } from '../../features/objectives/useRunsObjectiveBlueprint'
 import { useShop } from '../../features/shop/useShop'
@@ -12,6 +9,7 @@ import { Popup } from '../popup/Popup'
 import { stationButtonClassName, stationSecondaryButtonClassName } from '../styles'
 
 const ACCOUNT_PATH = '/account'
+const reminderClosed = playerFlag('save-account-reminder')
 
 /**
  * Asks a guest to save their account, and saves it without leaving the page: once when they start to
@@ -21,7 +19,7 @@ export function SaveAccountPopup() {
   const { profile } = useAuthSession()
   const { isAccountRequired, dismissAccountRequirement } = useShop()
   const { pathname } = useLocation()
-  const [wasClosed, setWasClosed] = useState(() => wasSaveAccountReminderClosed(profile.id))
+  const [wasClosed, setWasClosed] = useState(() => reminderClosed.isSet(profile.id))
   const [isSaved, setIsSaved] = useState(false)
   const canRemind = profile.authType === 'guest' && !wasClosed && pathname !== ACCOUNT_PATH
   const isReminderDue = useRunsObjectiveBlueprint(canRemind)
@@ -31,7 +29,7 @@ export function SaveAccountPopup() {
   }
 
   const close = () => {
-    rememberSaveAccountReminder(profile.id)
+    reminderClosed.set(profile.id)
     setWasClosed(true)
     setIsSaved(false)
     dismissAccountRequirement()

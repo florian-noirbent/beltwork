@@ -9,7 +9,7 @@ import {
 } from '../../features/journal/journalBannerPresentation'
 import { journalEventTypeLabel } from '../../features/journal/journalEventTypes'
 import { useJournalNotifications } from '../../features/journal/useJournalNotifications'
-import { isStoreShown, STORE_PATH } from '../../features/shop/shopModels'
+import { isGiftReady, isStoreShown, STORE_PATH } from '../../features/shop/shopModels'
 import { useShop } from '../../features/shop/useShop'
 import { useStation } from '../../features/station/useStation'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
@@ -66,6 +66,7 @@ export function StationLayout({
   const showsContracts = useContractsUnlocked()
   const { shop } = useShop()
   const showsStore = isStoreShown(shop)
+  const hasGift = isGiftReady(shop?.daily_gift)
   const closeSidebar = () => setIsSidebarOpen(false)
   // From `lg` up the menu is always shown, and the button that opens the drawer is hidden.
   const drawerFocusProps = useDialogFocus<HTMLElement>({
@@ -262,10 +263,11 @@ export function StationLayout({
         {showsStore ? (
           <Link
             to={STORE_PATH}
-            className={`${stationSecondaryButtonClassName} flex items-center gap-2 lg:hidden`}
+            className={`${stationSecondaryButtonClassName} flex items-center gap-2 lg:hidden ${hasGift ? 'bw-gift-glow' : ''}`}
           >
             <UiIcon name="store" className="size-4 text-amber-300" />
             Store
+            {hasGift ? <span className="sr-only">, free gift ready</span> : null}
           </Link>
         ) : null}
         <StationStatusBar status={stationStatus} onOpenStorage={() => onOpenPanel('storage')} />

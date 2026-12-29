@@ -1,9 +1,9 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '../test/axe'
 import { requestErrorResponse } from '../test/fixtures/apiResponses'
 import { renderInShop, stubShopApi } from '../test/fixtures/shopHarness'
-import { buildShopDeal, buildShopVip } from '../test/fixtures/shopResponses'
+import { buildDailyGift, buildShopDeal, buildShopVip } from '../test/fixtures/shopResponses'
 import { StorePage } from './StorePage'
 
 const PAID_UNTIL = '2027-01-28T12:00:00.000Z'
@@ -31,6 +31,54 @@ describe('StorePage', () => {
     expect(await screen.findByText(/^Ends in /)).toBeInTheDocument()
     expect(api.requests.filter((request) => request.endsWith('/show'))).toHaveLength(1)
     await expectNoAxeViolations(container)
+  })
+
+  it('opens the daily gift, also while nothing is sold', async () => {
+    stubShopApi({ enabled: false, vip: null, daily_gift: buildDailyGift({ is_first: false }) })
+    const { container } = renderPage()
+
+    const card = await screen.findByRole('region', { name: 'Daily gift' })
+    expect(card).toHaveTextContent('1,000 cr to 2,000 cr, or a raw material worth as much')
+    expect(screen.queryByRole('region', { name: 'Deals' })).not.toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: 'Open the gift' }))
+    expect(await within(card).findByText('14 Water Ice')).toBeInTheDocument()
+    expect(card).toHaveTextContent(/Next gift in/)
+    expect(within(card).queryByRole('button')).not.toBeInTheDocument()
+    await expectNoAxeViolations(container)
+  })
+
+  it('has the next daily gift at the reset, without a reload', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const received = { credits: 1_500, resources: [] }
+      const resetsAt = new Date(Date.now() + 3_600_000).toISOString()
+      const api = stubShopApi({
+        daily_gift: buildDailyGift({ is_first: false, resets_at: resetsAt, received }),
+      })
+      renderPage()
+      expect(await screen.findByText('1,500 cr')).toBeInTheDocument()
+
+      api.state.shop = { ...api.state.shop, daily_gift: buildDailyGift({ is_first: false }) }
+      await act(() => vi.advanceTimersByTimeAsync(3_601_000))
+      expect(await screen.findByRole('button', { name: 'Open the gift' })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the daily gift when it could not be opened', async () => {
+    const api = stubShopApi({ daily_gift: buildDailyGift() })
+    renderPage()
+    const button = await screen.findByRole('button', { name: 'Open the gift' })
+    vi.mocked(window.fetch).mockImplementationOnce(async () =>
+      requestErrorResponse(500, { error: 'internal_error' }),
+    )
+    fireEvent.click(button)
+    expect(await screen.findByText(/could not be opened/)).toBeInTheDocument()
+
+    fireEvent.click(button)
+    expect(await screen.findByText('14 Water Ice')).toBeInTheDocument()
+    expect(api.requests).toContain('POST /v1/shop/gift/claim')
   })
 
   it('tells a buyer the conditions beside each button', async () => {

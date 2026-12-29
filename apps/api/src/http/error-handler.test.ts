@@ -98,6 +98,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['chat_banned', 409],
   ['chat_check_unavailable', 503],
   ['deal_not_available', 409],
+  ['daily_gift_locked', 409],
   ['account_required', 409],
   ['vip_required', 409],
   ['vip_already_active', 409],

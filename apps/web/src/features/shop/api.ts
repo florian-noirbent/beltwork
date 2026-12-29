@@ -1,5 +1,6 @@
 import {
   apiRoutes,
+  type DailyGift,
   type ShopCheckoutRequest,
   type ShopCheckoutResponse,
   type ShopDeal,
@@ -11,6 +12,10 @@ import type { ShopProduct } from './shopModels'
 
 export function fetchShop(): Promise<ShopResponse> {
   return callRoute(apiRoutes.shop.getShop)
+}
+
+export function claimDailyGift(): Promise<DailyGift> {
+  return callRoute(apiRoutes.shop.claimGift)
 }
 
 /** Starts the time limit of the deal the first time. */

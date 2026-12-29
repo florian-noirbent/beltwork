@@ -8,6 +8,7 @@ import { ShopProvider } from '../../features/shop/ShopProvider'
 import { StationProvider } from '../../features/station/StationProvider'
 import { WalletProvider } from '../../features/wallet/WalletProvider'
 import { PopupQueueProvider } from '../popup/PopupQueueProvider'
+import { DailyGiftPopup } from '../shop/DailyGiftPopup'
 import { DealPopup } from '../shop/DealPopup'
 import { PaymentPopup } from '../shop/PaymentPopup'
 import { SaveAccountPopup } from '../shop/SaveAccountPopup'
@@ -47,6 +48,7 @@ export function AuthenticatedShell() {
                     <MarketCacheProvider>
                       <AwaySummaryDialog />
                       <SaveAccountPopup />
+                      <DailyGiftPopup />
                       <DealPopup />
                       <PaymentPopup />
                       <ShellStoragePanel

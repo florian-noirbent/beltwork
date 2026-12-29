@@ -6,11 +6,15 @@ import { useAuthSession } from '../auth/useAuthSession'
 import { useJournalNotifications } from '../journal/useJournalNotifications'
 import { useStation } from '../station/useStation'
 import { useWallet } from '../wallet/useWallet'
-import { cancelVipRenewal, fetchShop, markDealShown } from './api'
+import { cancelVipRenewal, claimDailyGift, fetchShop, markDealShown } from './api'
+import { isGiftReady } from './shopModels'
 import { ShopContext, type ShopContextValue } from './shopContext'
 import { usePurchase } from './usePurchase'
 
 const CONSTRUCTION_COMPLETED: JournalEventType = 'station.building.construction.completed.v1'
+/** A browser whose clock is ahead asks for the next gift too early, then again after this time. */
+const MIN_GIFT_REFRESH_MS = 30_000
+
 const PURCHASE_RECEIVED: JournalEventType = 'shop.purchase.received.v1'
 
 function newestEntryId(
@@ -24,7 +28,7 @@ function newestEntryId(
  * Holds the store of the shell. `GET /v1/shop` settles no station, so the first load waits for the
  * first station snapshot, whose settle writes the journal entry that unlocks a deal. It loads again
  * when the player saves their account and when the journal tells of a finished construction or of a
- * purchase, and never polls but for a purchase on its way.
+ * purchase, and never polls but for a purchase on its way. After a daily gift it loads again at the reset.
  */
 export function ShopProvider({ children }: { children: ReactNode }) {
   const { profile } = useAuthSession()
@@ -103,6 +107,24 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     [change, refresh],
   )
 
+  const claimGift = useCallback(async () => {
+    const gift = await claimDailyGift()
+    change((current) => ({ ...current, daily_gift: gift }))
+    refreshWallet()
+    refreshStationSnapshot().catch(() => undefined)
+  }, [change, refreshWallet, refreshStationSnapshot])
+
+  // Each load gives a new object, so a load before the reset starts the timer again.
+  const gift = shop?.daily_gift ?? null
+  useEffect(() => {
+    if (gift === null || isGiftReady(gift)) {
+      return
+    }
+    const delayMs = Math.max(Date.parse(gift.resets_at) - Date.now(), MIN_GIFT_REFRESH_MS)
+    const timer = setTimeout(refresh, delayMs)
+    return () => clearTimeout(timer)
+  }, [gift, refresh])
+
   const cancelVip = useCallback(async () => {
     const vip = await cancelVipRenewal()
     change((current) => ({ ...current, vip }))
@@ -111,8 +133,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const purchaseState = usePurchase(shop, refreshAll)
 
   const value = useMemo<ShopContextValue>(
-    () => ({ ...purchaseState, shop, hasFailed, refresh, showDeal, cancelVip }),
-    [purchaseState, shop, hasFailed, refresh, showDeal, cancelVip],
+    () => ({ ...purchaseState, shop, hasFailed, refresh, showDeal, claimGift, cancelVip }),
+    [purchaseState, shop, hasFailed, refresh, showDeal, claimGift, cancelVip],
   )
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>

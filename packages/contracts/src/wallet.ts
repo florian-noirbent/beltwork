@@ -13,6 +13,7 @@ export const WALLET_ACCOUNTS = ['wallet', 'transit'] as const
 export const LEDGER_ENTRY_KIND_VALUES = [
   'starting_grant',
   'shop_grant',
+  'daily_gift',
   'hub_sale',
   'contract_reward',
   'hub_purchase',

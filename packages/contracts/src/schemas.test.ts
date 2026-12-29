@@ -336,6 +336,7 @@ describe('journal event type registry', () => {
       'station.constraint.over_capacity.v1',
       'station.constraint.supply.v1',
       'shop.purchase.received.v1',
+      'shop.gift.received.v1',
       'station.vip.started.v1',
       'station.vip.ended.v1',
       'station.relocated.v1',

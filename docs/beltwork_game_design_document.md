@@ -393,7 +393,8 @@ The player should feel calm, clever, and curious about long-term outcomes. A typ
 - Not a real-time competitive MMO
 
 The game has a store for real money ([ADR-0016](adr/0016-store-and-vip.md)): one starter pack and a
-VIP subscription that saves time. It sells no premium currency and no power over other players.
+VIP subscription that saves time. It sells no premium currency and no power over other players. It also
+gives a small free gift every day, from the first refinery on.
 
 ---
 

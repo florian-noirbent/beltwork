@@ -1,7 +1,14 @@
-import { apiRoutes, shopResponseSchema, type ShopDeal, type ShopVip } from '@beltwork/contracts'
+import {
+  apiRoutes,
+  shopResponseSchema,
+  type DailyGift,
+  type ShopDeal,
+  type ShopVip,
+} from '@beltwork/contracts'
 import { fixtureBuilder } from './apiResponses'
 
 const dealSchema = shopResponseSchema.shape.deals.element
+const dailyGiftSchema = shopResponseSchema.shape.daily_gift.unwrap()
 const vipSchema = shopResponseSchema.shape.vip.unwrap()
 
 /** That the player has not seen yet. */
@@ -29,10 +36,23 @@ export const buildShopVip: (overrides?: Partial<ShopVip>) => ShopVip = fixtureBu
   paid_until: null,
 })
 
-/** An open store with the VIP offer and no deal, for a saved account. */
+/** The first one of the player, which they have not opened yet. */
+export const buildDailyGift: (overrides?: Partial<DailyGift>) => DailyGift = fixtureBuilder(
+  dailyGiftSchema,
+  {
+    min_value_credits: 1_000,
+    max_value_credits: 2_000,
+    resets_at: '2100-01-01T00:00:00.000Z',
+    is_first: true,
+    received: null,
+  },
+)
+
+/** An open store with the VIP offer and no deal, for a saved account without a refinery. */
 export const buildShopResponse = fixtureBuilder(apiRoutes.shop.getShop.responses[200], {
   enabled: true,
   account_required: false,
+  daily_gift: null,
   deals: [],
   vip: buildShopVip(),
 })

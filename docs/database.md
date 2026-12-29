@@ -74,6 +74,7 @@ flowchart LR
   end
   subgraph area7["Store"]
     shop_offers
+    daily_gifts
     purchases
     vip_subscriptions
   end
@@ -89,6 +90,7 @@ flowchart LR
   contract_contributions --> players
   contracts --> contract_weeks
   contracts --> hubs
+  daily_gifts --> players
   domain_events --> stations
   factory_jobs --> stations
   factory_jobs --> station_buildings
@@ -363,7 +365,11 @@ erDiagram
     uuid purchase_id UK, FK
     text subscription_id UK
   }
+  daily_gifts {
+    uuid player_id PK, FK
+  }
   players |o--o{ purchases : "player_id"
+  players ||--o| daily_gifts : "player_id"
   players ||--o{ shop_offers : "player_id"
   players |o--o{ vip_subscriptions : "player_id"
   purchases ||--o| vip_subscriptions : "purchase_id"
@@ -449,6 +455,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0037_shop_vip.sql`                     | Creates `vip_subscriptions`, adds `stations.waiting_builds` and `stations.waiting_trips`, and renames `purchases.deal_id` and `deal_name` to `product_id` and `product_name`                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `0038_password_reset_tokens.sql`        | Creates `password_reset_tokens`. Changes no row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `0039_purchase_delivery_request.sql`    | Adds `purchases.delivery_requested_at`, `null` for the purchases that exist                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `0040_daily_gift.sql`                   | Creates `daily_gifts` and adds the ledger kind `daily_gift` ([ADR-0016](adr/0016-store-and-vip.md)). Changes no row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -646,6 +653,7 @@ The kind of a ledger entry (ADR-0008, section 4), the values of `LEDGER_ENTRY_KI
 
 - `starting_grant` (faucet): treasury to wallet, when a player is created
 - `shop_grant` (faucet): treasury to wallet, when a pack of the store is paid ([ADR-0016](adr/0016-store-and-vip.md))
+- `daily_gift` (faucet): treasury to wallet, when a player opens a daily gift that is credits (ADR-0016)
 - `hub_sale` (faucet): hub to transit, at the commit of a sale (roadmap item `P6-05`)
 - `contract_reward` (faucet): the contract account of the issuer to transit, one per delivery line,
   at the commit of a delivery trip (`P6-18`)
@@ -2096,6 +2104,23 @@ Key constraints:
 | `deal_id`   | `text`        | Deal id of `gameconfig/shop.json`. |
 | `shown_at`  | `timestamptz` | When the player first saw it.      |
 | `ends_at`   | `timestamptz` | When it ends for this player.      |
+
+### `daily_gifts`
+
+Purpose: the last daily gift of each player. The gift of a new day replaces the row.
+
+Key constraints:
+
+- Primary key: `player_id`
+- Foreign key: `player_id -> players.id`
+- Check `daily_gifts_credits_non_negative_chk`: `credits` is not negative
+
+| Column       | Type          | Description                                                        |
+| ------------ | ------------- | ------------------------------------------------------------------ |
+| `player_id`  | `uuid`        | Player id.                                                         |
+| `claimed_at` | `timestamptz` | When the player opened it.                                         |
+| `credits`    | `integer`     | The credits in it, `0` for a raw material.                         |
+| `resources`  | `jsonb`       | The goods in it, as `{ resource_key, amount }`, empty for credits. |
 
 ### `purchases`
 
