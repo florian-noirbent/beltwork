@@ -32,12 +32,13 @@ export class StationScreen {
     if (slot === undefined) {
       throw new Error(`the station has no slot ${slotIndex}`)
     }
-    const box = await this.scene.locator('canvas:not([aria-hidden="true"])').boundingBox()
+    const canvas = this.scene.locator('canvas:not([aria-hidden="true"])')
+    const box = await canvas.boundingBox()
     if (box === null) {
       throw new Error('the station canvas is not displayed')
     }
     const view = getFittingView(box, stationImageSize)
-    await expect(this.scene.getByText(`Zoom: ${(view.scale * 100).toFixed(0)}%`)).toBeVisible()
+    await expect(canvas).toHaveAttribute('data-zoom-percent', (view.scale * 100).toFixed(0))
 
     await this.page.mouse.click(
       box.x + view.offset.x + slot.x * view.scale,
