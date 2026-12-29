@@ -46,7 +46,10 @@ export type SubscriptionState = {
   readonly purchaseId: string | null
   readonly customerId: string | null
   readonly status: SubscriptionStatus
-  /** The end of the last paid period. `null` when it was fully refunded or none was paid. */
+  /**
+   * The end of the last paid period, or of the subscription when that came first. `null` when the
+   * period was fully refunded or none was paid.
+   */
   readonly paidUntil: Date | null
   /** Of the last paid period. */
   readonly paymentId: string | null

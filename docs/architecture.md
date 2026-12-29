@@ -2715,7 +2715,9 @@ Stripe is called outside transactions only, through `askProvider` (`services/pay
 subscription changed: its state is read again from Stripe. The paid time is the end of the last paid
 invoice's period, not of the subscription's: Stripe moves the latter on before it charges the
 renewal. A failed renewal therefore gives no time, and VIP lasts `renewal_grace_hours` longer while a
-renewal is due. A full refund of the last period ends VIP at once.
+renewal is due. A full refund of the last period ends VIP and the subscription at once, so Stripe does
+not charge the next one. A partial refund ends nothing; a subscription cancelled at once gives no time
+after that.
 
 **Stripe endpoint.** `/v1/shop/webhook/stripe` must receive `checkout.session.completed`,
 `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,

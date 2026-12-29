@@ -283,16 +283,52 @@ describe.runIf(runDbTests)('the VIP subscription', () => {
     expect((await post(buyer, 'cancel')).statusCode).toBe(409)
   })
 
-  it('ends VIP at once when the period is refunded', async () => {
+  it('ends VIP and the subscription at once when the period is refunded', async () => {
     const { buyer } = await startVip()
     buyer.clock.advance(HOUR_MS)
     setSubscription(buyer, { paidUntil: null })
 
     await sendEvent(buyer, { kind: 'refund', paymentId: `pi_${SUBSCRIPTION}` })
 
+    expect(buyer.payments.subscriptions.get(SUBSCRIPTION)?.status).toBe('ended')
     expect(await readVipUntil(buyer)).toBeNull()
-    expect(await readVip(buyer)).toMatchObject({ status: 'active', paid_until: null })
+    expect(await readVip(buyer)).toMatchObject({ status: 'none', paid_until: null })
     expect(await readVipJournal(buyer)).toEqual(['station.vip.started.v1', 'station.vip.ended.v1'])
+    expect((await post(buyer, 'checkout')).statusCode).toBe(200)
+  })
+
+  it('ends a refunded subscription also when the refund is known before its payment', async () => {
+    const buyer = await startBuyer()
+    const { checkout } = await payCheckout(buyer)
+    setSubscription(buyer, { paidUntil: null })
+
+    await sendEvent(buyer, { kind: 'refund', paymentId: `pi_${SUBSCRIPTION}` })
+    await sendEvent(buyer, { kind: 'checkout', ...checkout })
+
+    expect(buyer.payments.subscriptions.get(SUBSCRIPTION)?.status).toBe('ended')
+    expect(await readVipUntil(buyer)).toBeNull()
+  })
+
+  it('keeps a subscription whose first payment is still due', async () => {
+    const buyer = await startBuyer()
+    await payCheckout(buyer)
+    setSubscription(buyer, { status: 'past_due', paidUntil: null, paymentId: null })
+
+    await sendSubscriptionEvent(buyer)
+
+    expect(buyer.payments.subscriptions.get(SUBSCRIPTION)?.status).toBe('past_due')
+  })
+
+  it('keeps the subscription when an earlier period is refunded', async () => {
+    const { buyer, paidUntil } = await startVip()
+    const renewedUntil = new Date(paidUntil.getTime() + PERIOD_MS)
+    setSubscription(buyer, { paidUntil: renewedUntil, paymentId: 'pi_renewal' })
+    await sendSubscriptionEvent(buyer)
+
+    await sendEvent(buyer, { kind: 'refund', paymentId: `pi_${SUBSCRIPTION}` })
+
+    expect(buyer.payments.subscriptions.get(SUBSCRIPTION)?.status).toBe('active')
+    expect(await readVipUntil(buyer)).toBe(renewedUntil.getTime() + GRACE_MS)
   })
 
   it('drops an answer of the provider that is older than the stored one', async () => {

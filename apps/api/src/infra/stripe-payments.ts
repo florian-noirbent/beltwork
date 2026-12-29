@@ -85,7 +85,8 @@ export class StripePayments implements PaymentProvider {
 
   /**
    * The period comes from the last paid invoice: that of the subscription itself moves on at the
-   * renewal, before the charge.
+   * renewal, before the charge. One that is cancelled at once, such as for a withdrawal with a refund
+   * of the days left, gives no time after that.
    */
   async readSubscription(subscriptionId: string): Promise<SubscriptionState> {
     const subscription = await this.stripe.subscriptions.retrieve(subscriptionId)
@@ -101,7 +102,10 @@ export class StripePayments implements PaymentProvider {
       purchaseId: subscription.metadata[PURCHASE_METADATA_KEY] ?? null,
       customerId: idOf(subscription.customer),
       status: subscriptionStatus(subscription),
-      paidUntil: invoice === undefined || payment?.isRefunded === true ? null : periodEnd(invoice),
+      paidUntil:
+        invoice === undefined || payment?.isRefunded === true
+          ? null
+          : earliest(periodEnd(invoice), subscription.ended_at),
       paymentId: payment?.id ?? null,
     }
   }
@@ -218,6 +222,10 @@ function subscriptionStatus(subscription: Stripe.Subscription): SubscriptionStat
 
 function periodEnd(invoice: Stripe.Invoice): Date {
   return new Date(Math.max(...invoice.lines.data.map((line) => line.period.end)) * 1000)
+}
+
+function earliest(periodEnd: Date, endedAt: number | null): Date {
+  return endedAt === null ? periodEnd : new Date(Math.min(periodEnd.getTime(), endedAt * 1000))
 }
 
 function checkoutStatus(session: Stripe.Checkout.Session): CheckoutStatus {
