@@ -5381,19 +5381,12 @@ this a finished portfolio piece.
   the player's units, reward and rank. Reading changes nothing. `POST /v1/journal/away-summary/seen`
   with the summary's `since` clears `away_since` only when it still holds that value, so a late
   request cannot clear a newer absence; it needs no idempotency key. The web shell's
-  `AwaySummaryDialog` (inside `CatalogProvider`) reads the summary when it mounts, marks it seen at
-  once (since 2026-12-29 when the player closes it, and an absence without any event shows too;
-  `docs/web_architecture.md`, section 6.6), which makes it shown once per return even across a reload, and shows a dialog with one
-  section per kind, in the catalog's names, unless the absence left no journal entry and no closed
-  contract. Continuous factory production writes no journal entry (ADR-0006), so "items produced"
-  counts the batches that finished and their cycles, not units. A tab that keeps
-  sending requests (a visible market or contracts page polls) keeps `last_seen_at` fresh and
-  records no absence. A tab left open that sends nothing for longer than the minimum (a hidden
-  tab, or a station with no change due) records one at its next request, and the dialog, which
-  reads only when the shell mounts, shows that summary at the next load of the page. Since `P8-10`
-  the market page sends no poll while its live update stream is open, and the stream's heartbeat
-  records no connection, so a visible market page with an open stream keeps `last_seen_at` fresh
-  only when an event makes it load. Tests: the fixed journal set of
+  `AwaySummaryDialog` (inside `CatalogProvider`) reads the summary when it mounts and shows a dialog with one
+  section per kind, in the catalog's names. Continuous factory production writes no journal entry
+  (ADR-0006), so "items produced" counts the batches that finished and their cycles, not units.
+  Changed on 2026-12-29: closing the dialog marks the summary seen, not loading it; an absence
+  without any event shows the dialog too, with what stands idle; and the requests of a tab left open
+  no longer count as the player's (`docs/architecture.md`, section 4.18). Tests: the fixed journal set of
   `routes/away-summary.routes.test.ts` (every kind, both edges of the period, another player's
   entries, a closed and an open contract, shown once, a second absence, a stale seen mark, and the
   settle on read), `infra/player-connections.test.ts` (when a return is recorded),

@@ -109,6 +109,23 @@ describe.runIf(runDbTests)('the connection of an authenticated request (D32)', (
     })
   })
 
+  it('is recorded by a command that carries the header of a page that nobody uses', async () => {
+    await clearTestDatabase()
+    const { app, clock, cookie, playerId } = await startPlayer()
+    await app.inject({ method: 'GET', url: '/v1/station', headers: { cookie } })
+    clock.set(NEXT_DAY)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/settings/account',
+      headers: { cookie, [PLAYER_IDLE_HEADER]: '1' },
+      payload: { display_name: 'Ore Hauler' },
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect((await connectionState(playerId)).lastSeenAt).toEqual(NEXT_DAY)
+  })
+
   it('is written once for two requests within the throttle', async () => {
     await clearTestDatabase()
     const { app, clock, cookie, playerId } = await startPlayer()

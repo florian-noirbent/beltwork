@@ -10,10 +10,14 @@ import { Popup } from '../popup/Popup'
 import { stationButtonClassName } from '../styles'
 import { awaySummarySections, idleItems, isAwaySummaryEmpty } from './awaySummaryModel'
 
+/** Before the second attempt of a failed read. */
+export const AWAY_SUMMARY_RETRY_MS = 5_000
+
 /**
  * The "While you were away" dialog of the shell, read when it mounts and when the player comes back
  * to the page. The player marks the summary seen by closing it, so one that a reload or another tab
- * took away shows again. After an absence without any event it lists what stands idle. A failed request shows nothing: the journal page still lists every entry.
+ * took away shows again. After an absence without any event it lists what stands idle. A read that
+ * fails is tried once more, since a computer that wakes up may not have its network yet.
  */
 export function AwaySummaryDialog() {
   const catalog = useCatalog()
@@ -24,7 +28,9 @@ export function AwaySummaryDialog() {
 
   useEffect(() => {
     let isMounted = true
-    const load = () => {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    const load = (canRetry: boolean) => {
+      clearTimeout(retryTimer)
       fetchAwaySummary().then(
         (loaded) => {
           if (!isMounted || loaded === null || loaded.since === closedSinceRef.current) {
@@ -32,15 +38,20 @@ export function AwaySummaryDialog() {
           }
           setSummary(loaded)
         },
-        () => undefined,
+        () => {
+          if (isMounted && canRetry) {
+            retryTimer = setTimeout(() => load(false), AWAY_SUMMARY_RETRY_MS)
+          }
+        },
       )
     }
     if (document.visibilityState !== 'hidden') {
-      load()
+      load(true)
     }
-    const stopListening = onPlayerReturn(load)
+    const stopListening = onPlayerReturn(() => load(true))
     return () => {
       isMounted = false
+      clearTimeout(retryTimer)
       stopListening()
     }
   }, [])
@@ -51,7 +62,10 @@ export function AwaySummaryDialog() {
 
   const close = () => {
     closedSinceRef.current = summary.since
-    markAwaySummarySeen(summary.since).catch(() => undefined)
+    markAwaySummarySeen(summary.since).catch(() => {
+      // It still waits, and the next absence extends it.
+      closedSinceRef.current = null
+    })
     setSummary(null)
   }
   const awayMs = Date.parse(summary.until) - Date.parse(summary.since)

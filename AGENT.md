@@ -61,10 +61,10 @@ documents that match the code matter as much as features.
   [ADR-0004](docs/adr/0004-quantities-and-data-policy.md)). A journal page lists the station's
   events, and banners announce the new ones: completions, and warnings such as a factory job
   that became blocked. After an absence of more than 30 minutes
-  (`AWAY_SUMMARY_MIN_ABSENCE_SECONDS`), the shell shows a "While you were away" dialog once, which
+  (`AWAY_SUMMARY_MIN_ABSENCE_SECONDS`), the shell shows a "While you were away" dialog until the player closes it, which
   adds up the journal of the absence (resources mined, buildings finished, batches, freighter
-  trips, warnings) and the results of the contracts the player delivered to that closed meanwhile
-  (`P8-02`).
+  trips, warnings) and the results of the contracts the player delivered to that closed meanwhile,
+  or says that nothing finished and names what stands idle (`P8-02`).
 - **Storage capacity.** The storage building's level gives the station a capacity, and every unit
   takes its volume ([ADR-0007](docs/adr/0007-station-constraints.md), section 8). While the
   inventory takes more room than the capacity, no rig can be launched (`409 storage_full`) and the
@@ -163,7 +163,7 @@ documents that match the code matter as much as features.
   week, and a world-scoped event (`contracts.week.open.v1`) opens the next one at its boundary: the
   cycler's path is drawn from `gameconfig/contracts.json`, and each contract is sized from the
   previous one of its template and the daily active players of the week before. Every
-  authenticated request records the player's connection (`players.last_seen_at` and one row per
+  authenticated request, but those of a page that nobody uses, records the player's connection (`players.last_seen_at` and one row per
   UTC day), which is what counts the daily active players. The station settle already applies a
   delivery trip to the cycler from its stored rows (`P6-17`): the reward moves to the wallet at the
   meeting and the freighter is free at its return. `GET /v1/contracts` shows a week's contracts

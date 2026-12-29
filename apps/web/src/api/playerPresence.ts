@@ -6,7 +6,8 @@
 /** How long the player counts as there after the last sign of them. */
 export const PLAYER_PRESENT_MS = 5 * 60_000
 
-const PLAYER_EVENTS = ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const
+/** A screen reader or voice control may send a `click` alone. */
+const PLAYER_EVENTS = ['pointermove', 'pointerdown', 'wheel', 'keydown', 'click'] as const
 
 /** Opening the page, or coming back to its tab, is a sign of the player like any input. */
 let lastSignAtMs = isPageVisible() ? Date.now() : Number.NEGATIVE_INFINITY

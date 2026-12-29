@@ -114,6 +114,17 @@ describe('apiFetch in a phone app', () => {
     expect(storage.get).toHaveBeenCalledOnce()
   })
 
+  it('says that nobody uses the page, next to the token', async () => {
+    storage.get.mockResolvedValue('stored')
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const apiFetch = await startApp()
+    await apiFetch('/v1/station')
+    visibility.mockRestore()
+
+    expect(sentAuthorization(0)).toBe('Bearer stored')
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get(PLAYER_IDLE_HEADER)).toBe('1')
+  })
+
   it('forgets the token when the session ends', async () => {
     storage.get.mockResolvedValue('stored')
     fetchMock.mockImplementationOnce(async () => answer(SESSION_ENDED))

@@ -9,7 +9,7 @@ import { buildEmptyAwaySummary } from '../../test/fixtures/awaySummary'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { PopupQueueProvider } from '../popup/PopupQueueProvider'
-import { AwaySummaryDialog } from './AwaySummaryDialog'
+import { AWAY_SUMMARY_RETRY_MS, AwaySummaryDialog } from './AwaySummaryDialog'
 
 /** The read answers `summary`, and the seen mark is recorded. */
 function stubAwaySummary(summary: AwaySummary | null | 'error') {
@@ -167,6 +167,35 @@ describe('AwaySummaryDialog', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Open the map' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await waitFor(() => expect(seen).toEqual([{ since: '2026-12-20T22:00:00.000Z' }]))
+  })
+
+  it('shows the summary at the next return when it could not be marked seen', async () => {
+    stubAwaySummary(buildEmptyAwaySummary())
+    const answer = vi.mocked(window.fetch).getMockImplementation()!
+    vi.mocked(window.fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/seen')) {
+        throw new TypeError('offline')
+      }
+      return answer(input, init)
+    })
+    renderDialog()
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    await act(async () => undefined)
+
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(await screen.findByRole('dialog', { name: 'While you were away' })).toBeInTheDocument()
+  })
+
+  it('reads the summary once more when the first read fails', async () => {
+    vi.useFakeTimers()
+    stubAwaySummary('error')
+    renderDialog()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    stubAwaySummary(buildEmptyAwaySummary())
+    await act(() => vi.advanceTimersByTimeAsync(AWAY_SUMMARY_RETRY_MS))
+    vi.useRealTimers()
+
+    expect(screen.getByRole('dialog', { name: 'While you were away' })).toBeInTheDocument()
   })
 
   it('shows nothing when the summary cannot be read', async () => {
