@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '../test/axe'
 import { requestErrorResponse } from '../test/fixtures/apiResponses'
 import { renderInShop, stubShopApi } from '../test/fixtures/shopHarness'
@@ -47,23 +47,63 @@ describe('StorePage', () => {
     await expectNoAxeViolations(container)
   })
 
-  it('has the next daily gift at the reset, without a reload', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      const received = { credits: 1_500, resources: [] }
-      const resetsAt = new Date(Date.now() + 3_600_000).toISOString()
+  describe('at the reset of the daily gift', () => {
+    const HOUR_MS = 3_600_000
+
+    async function renderTakenGift() {
       const api = stubShopApi({
-        daily_gift: buildDailyGift({ is_first: false, resets_at: resetsAt, received }),
+        daily_gift: buildDailyGift({
+          is_first: false,
+          resets_at: new Date(Date.now() + HOUR_MS).toISOString(),
+          received: { credits: 1_500, resources: [] },
+        }),
       })
       renderPage()
       expect(await screen.findByText('1,500 cr')).toBeInTheDocument()
-
       api.state.shop = { ...api.state.shop, daily_gift: buildDailyGift({ is_first: false }) }
-      await act(() => vi.advanceTimersByTimeAsync(3_601_000))
-      expect(await screen.findByRole('button', { name: 'Open the gift' })).toBeInTheDocument()
-    } finally {
-      vi.useRealTimers()
+      return api
     }
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    const openButton = () => screen.queryByRole('button', { name: 'Open the gift' })
+
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('has the next one without a reload', async () => {
+      await renderTakenGift()
+      await wait(HOUR_MS - 60_000)
+      expect(openButton()).not.toBeInTheDocument()
+      await wait(61_000)
+      expect(openButton()).toBeInTheDocument()
+    })
+
+    it('tries again when the store could not be loaded', async () => {
+      await renderTakenGift()
+      vi.mocked(window.fetch).mockImplementationOnce(async () =>
+        requestErrorResponse(500, { error: 'internal_error' }),
+      )
+      await wait(HOUR_MS + 1_000)
+      expect(screen.getByText('Your next gift is on its way.')).toBeInTheDocument()
+      await wait(10_000)
+      expect(openButton()).toBeInTheDocument()
+    })
+
+    it('looks for the next one when the player comes back to the page', async () => {
+      await renderTakenGift()
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      fireEvent(document, new Event('visibilitychange'))
+      await wait(5 * HOUR_MS)
+      expect(openButton()).not.toBeInTheDocument()
+
+      visibility.mockReturnValue('visible')
+      fireEvent(document, new Event('visibilitychange'))
+      await wait(10_000)
+      expect(openButton()).toBeInTheDocument()
+    })
   })
 
   it('keeps the daily gift when it could not be opened', async () => {

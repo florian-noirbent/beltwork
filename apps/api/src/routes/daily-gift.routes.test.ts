@@ -93,7 +93,7 @@ describe.runIf(runDbTests)('the daily gift', () => {
       player,
       '/v1/journal/events?event_type=shop.gift.received.v1',
     )
-    expect(events).toMatchObject([{ description: 'Daily gift received: 1000 credits.' }])
+    expect(events).toMatchObject([{ description: 'Daily gift received: 1,000 credits.' }])
     await expectLedgerConsistent()
   })
 
@@ -117,6 +117,11 @@ describe.runIf(runDbTests)('the daily gift', () => {
     const player = await startBuyer({ hasRefinery: true })
     const [first, second] = await Promise.all([claimGift(player), claimGift(player)])
     expect(first).toEqual(second)
+    const { events } = await get<JournalEventsResponse>(
+      player,
+      '/v1/journal/events?event_type=shop.gift.received.v1',
+    )
+    expect(events).toHaveLength(1)
   })
 
   it('has a new gift for everyone from the reset hour on, not a day after the last one', async () => {

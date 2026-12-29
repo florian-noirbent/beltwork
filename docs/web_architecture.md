@@ -838,7 +838,7 @@ The store (`docs/route.md`), which the store page, the popups of the shell and t
   snapshot, because the settle of that snapshot writes the journal entry that unlocks a deal. It
   loads again when the player saves their account and at each journal banner of a finished
   construction or of a purchase received; it has no poll of its own. Once the daily gift is
-  taken, a timer loads it again at the reset.
+  taken, a timer loads it again at the reset, or when the player comes back to the page after it.
 - `usePurchase.ts`: the purchase in progress. A guest is asked to save their account instead. Once
   Stripe says the payment is done, it reads the store, the wallet and the station every 2 s until
   the purchase shows, for two minutes at most. After that the journal entry of the purchase tells.

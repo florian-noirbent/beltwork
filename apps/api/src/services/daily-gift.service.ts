@@ -59,7 +59,7 @@ async function grantGift(
       : { credits: 0, resources: [{ resource_key: drawn.resourceId, amount: drawn.amount }] }
   const what =
     drawn.kind === 'credits'
-      ? `${drawn.amount} credits`
+      ? `${drawn.amount.toLocaleString('en-US')} credits`
       : `${resolveResourceDisplayName(catalog, drawn.resourceId)} x${drawn.amount}`
 
   const row: LastGift = { claimedAt: now, ...gift }

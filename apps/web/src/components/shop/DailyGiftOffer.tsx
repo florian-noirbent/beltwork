@@ -19,6 +19,7 @@ export function DailyGiftOffer({ gift }: { gift: DailyGift }) {
   const isReady = isGiftReady(gift)
   const nowMs = useNowMs(!isReady, COUNTDOWN_TICK_MS)
   const resetsAt = new Date(gift.resets_at)
+  const leftMs = resetsAt.getTime() - nowMs
 
   const open = () => {
     setStatus('sending')
@@ -56,9 +57,11 @@ export function DailyGiftOffer({ gift }: { gift: DailyGift }) {
               Open the gift
             </button>
           </>
+        ) : leftMs <= 0 ? (
+          <p className="m-0 text-xs text-slate-300">Your next gift is on its way.</p>
         ) : (
           <p className="m-0 text-xs text-slate-300">
-            Next gift in {formatDuration((resetsAt.getTime() - nowMs) / 1_000)}, at{' '}
+            Next gift in {formatDuration(leftMs / 1_000)}, at{' '}
             <time dateTime={gift.resets_at}>
               {resetsAt.toLocaleTimeString(undefined, { timeStyle: 'short' })}
             </time>
