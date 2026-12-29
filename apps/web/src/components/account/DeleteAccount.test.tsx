@@ -47,7 +47,7 @@ describe('DeleteAccount', () => {
 
     confirm()
     expect(await screen.findByText('The landing page')).toBeInTheDocument()
-    expect(session.deleteAccount).toHaveBeenCalledExactlyOnceWith(undefined)
+    expect(session.deleteAccount).toHaveBeenCalledExactlyOnceWith({})
   })
 
   it('keeps the account when the player changes their mind', () => {
@@ -74,7 +74,9 @@ describe('DeleteAccount', () => {
     session.deleteAccount.mockResolvedValueOnce(undefined)
     fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'right' } })
     confirm()
-    await waitFor(() => expect(session.deleteAccount).toHaveBeenLastCalledWith('right'))
+    await waitFor(() =>
+      expect(session.deleteAccount).toHaveBeenLastCalledWith({ password: 'right' }),
+    )
     expect(await screen.findByText('The landing page')).toBeInTheDocument()
   })
 

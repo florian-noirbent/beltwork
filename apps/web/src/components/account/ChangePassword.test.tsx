@@ -91,4 +91,23 @@ describe('ChangePassword', () => {
       password: 'new password',
     })
   })
+
+  it.each(['', 'x7@privaterelay.appleid.com'])(
+    'lets a player of Apple choose the email: "%s"',
+    async (email) => {
+      const session = buildAuthSession({ authType: 'apple', email })
+      renderButton(session)
+      click('Set a password')
+      type('Email', 'ada@example.com')
+      type('New password', 'new password')
+      type('Confirm new password', 'new password')
+      click('Save new password')
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Your password is set.')
+      expect(session.updateAccount).toHaveBeenCalledExactlyOnceWith({
+        email: 'ada@example.com',
+        password: 'new password',
+      })
+    },
+  )
 })

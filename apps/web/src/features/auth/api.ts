@@ -2,6 +2,7 @@ import {
   apiRoutes,
   type AccountSettingsRequest,
   type AuthenticatedSessionResponse,
+  type DeleteAccountRequest,
   type SessionBootstrapResponse,
 } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
@@ -50,8 +51,8 @@ export async function resetPassword(
   return callRoute(apiRoutes.auth.resetPassword, { body: { token, password } })
 }
 
-export async function deleteAccount(password?: string): Promise<void> {
-  await callRoute(apiRoutes.auth.deleteAccount, { body: { password } })
+export async function deleteAccount(proof: DeleteAccountRequest): Promise<void> {
+  await callRoute(apiRoutes.auth.deleteAccount, { body: proof })
 }
 
 /** Signing out locally does not depend on the answer, so an error status is ignored. */
@@ -71,4 +72,12 @@ export async function signInWithGoogle(idToken: string): Promise<AuthenticatedSe
 
 export async function linkGoogleAccount(idToken: string): Promise<AuthenticatedSessionResponse> {
   return callRoute(apiRoutes.auth.googleLink, { body: { id_token: idToken } })
+}
+
+export async function signInWithApple(idToken: string): Promise<AuthenticatedSessionResponse> {
+  return callRoute(apiRoutes.auth.appleSignIn, { body: { id_token: idToken } })
+}
+
+export async function linkAppleAccount(idToken: string): Promise<AuthenticatedSessionResponse> {
+  return callRoute(apiRoutes.auth.appleLink, { body: { id_token: idToken } })
 }

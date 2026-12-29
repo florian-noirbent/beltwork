@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiErrorCodeOf } from '../../api/errors'
 import { requestErrorMessage } from '../../api/requestErrorMessage'
 import { useAuthSession } from '../../features/auth/useAuthSession'
+import { isNativeApp } from '../../native/nativeApp'
 import { ShopContext } from '../../features/shop/shopContext'
 import { STORE_SUBSCRIPTIONS_URLS } from '../../features/shop/shopModels'
 import { Popup } from '../popup/Popup'
@@ -43,6 +44,25 @@ export function DeleteAccount() {
   )
 }
 
+const APPLE_NOT_CONFIRMED =
+  'Apple did not confirm, so nothing was deleted. Delete again to go on without it.'
+
+/** `undefined` where the phone cannot ask Apple. */
+async function askAppleCode(): Promise<string | 'refused' | undefined> {
+  if (!isNativeApp()) {
+    return undefined
+  }
+  const { askAppleCredential, canSignInWithApple } = await import('../../native/phoneSignIn')
+  if (!canSignInWithApple()) {
+    return undefined
+  }
+  try {
+    return (await askAppleCredential())?.authorizationCode || 'refused'
+  } catch {
+    return 'refused'
+  }
+}
+
 /** Apple lets nobody but the buyer end a subscription (ADR-0019). */
 function AppleSubscriptionWarning() {
   const vip = useContext(ShopContext)?.shop?.vip
@@ -71,11 +91,15 @@ function DeleteAccountPopup({ onClose }: { onClose: () => void }) {
   const [password, setPassword] = useState('')
   const [isDeleting, setIsDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** After Apple did not confirm once, the account can go without it. */
+  const [skipsApple, setSkipsApple] = useState(false)
 
   function errorMessageOf(deleteError: unknown): string {
     switch (apiErrorCodeOf(deleteError)) {
       case 'invalid_credentials':
         return 'This password is not right.'
+      case 'invalid_apple_token':
+        return APPLE_NOT_CONFIRMED
       case 'payments_unavailable':
         return 'Your VIP subscription could not be ended, so nothing was deleted. Try again later.'
       case 'unauthorized':
@@ -96,9 +120,26 @@ function DeleteAccountPopup({ onClose }: { onClose: () => void }) {
     setIsDeleting(true)
     setError(null)
     try {
-      await deleteAccount(profile.hasPassword ? password : undefined)
+      let code: string | undefined
+      if (profile.appleLinked && !skipsApple) {
+        const answer = await askAppleCode()
+        if (answer === 'refused') {
+          setSkipsApple(true)
+          setError(APPLE_NOT_CONFIRMED)
+          setIsDeleting(false)
+          return
+        }
+        code = answer
+      }
+      await deleteAccount({
+        ...(profile.hasPassword ? { password } : {}),
+        ...(code === undefined ? {} : { apple_authorization_code: code }),
+      })
       navigate('/', { replace: true })
     } catch (deleteError) {
+      if (apiErrorCodeOf(deleteError) === 'invalid_apple_token') {
+        setSkipsApple(true)
+      }
       setError(errorMessageOf(deleteError))
       setIsDeleting(false)
     }
@@ -126,6 +167,13 @@ function DeleteAccountPopup({ onClose }: { onClose: () => void }) {
               className={stationFieldClassName}
             />
           </div>
+        ) : null}
+        {profile.appleLinked ? (
+          <p className="m-0 text-sm text-slate-300">
+            To also end the access of Beltwork to your Apple account, confirm with Apple in the
+            iPhone app, or remove Beltwork in the settings of your Apple account, under Sign in with
+            Apple.
+          </p>
         ) : null}
         {error === null ? null : (
           <p role="alert" className="m-0 text-sm text-rose-200">

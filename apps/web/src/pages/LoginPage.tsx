@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { apiErrorCodeOf } from '../api/errors'
 import { requestErrorMessage } from '../api/requestErrorMessage'
 import { StartConditions } from '../components/site/StartConditions'
+import { AppleSignIn } from '../features/auth/appleSignIn'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
 import {
   stationButtonClassName as buttonClassName,
@@ -19,9 +20,10 @@ type LoginPageProps = {
   onSignIn: (event: SubmitEvent<HTMLFormElement>) => Promise<void>
   onStartNow: () => Promise<void>
   onGoogleSignIn: (idToken: string) => Promise<void>
+  onAppleSignIn: (idToken: string) => Promise<void>
 }
 
-export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPageProps) {
+export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn }: LoginPageProps) {
   const [googleError, setGoogleError] = useState<string | null>(null)
   const [signInError, setSignInError] = useState<string | null>(null)
   const [isSigningIn, setIsSigningIn] = useState(false)
@@ -164,6 +166,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn }: LoginPagePro
             {isSigningIn ? 'Signing in...' : 'Sign in'}
           </button>
 
+          <AppleSignIn onSignIn={onAppleSignIn} />
           <div className="mt-1 flex justify-center">
             <GoogleSignInButton
               mode="login"

@@ -701,9 +701,16 @@ describe('simulateStation properties', () => {
         expect(launched.length + dropped.length + state.waitingTrips.length).toBe(
           station.waitingTrips.length,
         )
-        expect(state.waitingTrips).toEqual(
-          station.waitingTrips.slice(station.waitingTrips.length - state.waitingTrips.length),
-        )
+        // The rest keep their order. Only a trip to an asteroid with an own rig lets a later one pass.
+        const waiting = new Set(state.waitingTrips.map(({ id }) => id))
+        expect(state.waitingTrips).toEqual(station.waitingTrips.filter(({ id }) => waiting.has(id)))
+        const lastGone = station.waitingTrips.map(({ id }) => waiting.has(id)).lastIndexOf(false)
+        const passed = station.waitingTrips
+          .slice(0, lastGone + 1)
+          .filter(({ id }) => waiting.has(id))
+        for (const { asteroidId } of passed) {
+          expect(launched.map((operation) => operation.asteroidId)).toContain(asteroidId)
+        }
         const unitsOf = (asteroids: StationState['asteroids']) =>
           [...asteroids.values()].reduce((sum, row) => sum + (row?.remainingUnits ?? 0), 0)
         expect(unitsOf(state.asteroids)).toBe(

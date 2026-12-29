@@ -140,7 +140,7 @@ export function HelpPage() {
         <p>
           Only in this browser. It is lost when you log out or clear your cookies, and 30 days after
           your last visit. Press your commander's card in the station menu and add an email and a
-          password, or link Google, to keep it.
+          password, or link Google, or Apple in the iPhone app, to keep it.
         </p>
         <h3>I forgot my password</h3>
         <p>

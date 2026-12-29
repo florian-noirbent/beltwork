@@ -110,7 +110,7 @@ jobs:
       # The API tests need PostgreSQL and run in their own job, and the e2e workspace runs in the
       # end-to-end job. Add every new workspace here.
       - run: >-
-          npm test --workspace @beltwork/web --workspace @beltwork/contracts
+          npm test --workspace @beltwork/web --workspace @beltwork/mobile --workspace @beltwork/contracts
           --workspace @beltwork/game-config --workspace @beltwork/domain --workspace @beltwork/bots
 
   api-test:

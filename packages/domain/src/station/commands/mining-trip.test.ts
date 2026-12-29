@@ -299,9 +299,35 @@ describe('the mining queue', () => {
     const leaves = AT + VIP_TRAVEL_MS + MINING_MS
     const before = simulateStation(twoRigs, AT, leaves - 1, rules).state
     expect(before.waitingTrips).toHaveLength(1)
+    expect(waitingTripAsteroidIds(before, leaves - 1, rules)).toEqual([])
+    expect(waitingTripAsteroidIds(before, leaves, rules)).toEqual(['big'])
     const { state } = simulateStation(before, leaves - 1, leaves, rules)
     expect(state.waitingTrips).toEqual([])
     expect(state.miningOperations[1]).toMatchObject({ id: 'trip-1', startedAt: leaves })
+  })
+
+  it('locks the asteroid for a free rig from the arrival of the other one, which may turn back', () => {
+    const arrival = AT + VIP_TRAVEL_MS
+    const rival = {
+      ...launched.miningOperations[0]!,
+      id: 'rival',
+      phase: 'mining' as const,
+      phaseStartedAt: arrival - 1,
+      phaseFinishAt: arrival + 1,
+    }
+    const station = {
+      ...launched,
+      buildings: launched.buildings.map((building) =>
+        building.buildingType === 'mining_docks' ? { ...building, level: 3 } : building,
+      ),
+      waitingTrips: [{ id: 'trip-1', asteroidId: 'big' }],
+      asteroids: new Map([['big', { ...launched.asteroids.get('big')!, visits: [rival] }]]),
+    }
+    expect(waitingTripAsteroidIds(station, arrival - 1, rules)).toEqual([])
+    expect(waitingTripAsteroidIds(station, arrival, rules)).toEqual(['big'])
+    const { state } = simulateStation(station, AT, arrival, rules)
+    expect(state.waitingTrips).toEqual([])
+    expect(state.miningOperations[1]).toMatchObject({ id: 'trip-1', startedAt: arrival })
   })
 
   it('refuses to simulate a launch at an asteroid that the settle did not lock', () => {

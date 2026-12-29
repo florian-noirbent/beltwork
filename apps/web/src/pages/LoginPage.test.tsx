@@ -12,7 +12,12 @@ function renderPage({
 }: { onSignIn?: () => Promise<void>; onStartNow?: () => Promise<void> } = {}) {
   return render(
     <MemoryRouter>
-      <LoginPage onSignIn={onSignIn} onStartNow={onStartNow} onGoogleSignIn={vi.fn()} />
+      <LoginPage
+        onSignIn={onSignIn}
+        onStartNow={onStartNow}
+        onGoogleSignIn={vi.fn()}
+        onAppleSignIn={vi.fn()}
+      />
     </MemoryRouter>,
   )
 }

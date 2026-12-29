@@ -388,6 +388,9 @@ export type Profile = {
   hasPassword: boolean
   googleLinked: boolean
   googleLinkedEmail: string
+  appleLinked: boolean
+  /** Empty when Apple gives none. */
+  appleLinkedEmail: string
   /** Commander portrait, from 1 to `COMMANDER_PORTRAIT_COUNT`. */
   portrait: number
 }

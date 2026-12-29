@@ -1,9 +1,15 @@
-import { type SubmitEvent, useState } from 'react'
+import { type SubmitEvent, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { isEmailUnknown } from '../../features/auth/signInText'
 import { useAuthSession } from '../../features/auth/useAuthSession'
 import { FORGOT_PASSWORD_PATH } from '../../features/site/sitePaths'
 import { Popup } from '../popup/Popup'
-import { stationButtonClassName, stationSecondaryButtonClassName } from '../styles'
+import {
+  stationButtonClassName,
+  stationFieldClassName,
+  stationLabelClassName,
+  stationSecondaryButtonClassName,
+} from '../styles'
 import { FormMessage } from './FormMessage'
 import { NewPasswordFields } from './NewPasswordFields'
 import { PasswordField } from './PasswordField'
@@ -11,7 +17,7 @@ import { PASSWORDS_DIFFER } from './passwordMessages'
 import { useAccountRequest } from './useAccountRequest'
 import { useNewPassword } from './useNewPassword'
 
-/** Changes the password in a popup, or sets the first one of a player who only uses Google. */
+/** Changes the password in a popup, or sets the first one of a player who only uses Google or Apple. */
 export function ChangePassword() {
   const { profile } = useAuthSession()
   const [isOpen, setIsOpen] = useState(false)
@@ -53,6 +59,9 @@ function ChangePasswordPopup({ onClose, onSaved }: ChangePasswordPopupProps) {
   const [hadPassword] = useState(profile.hasPassword)
   const [currentPassword, setCurrentPassword] = useState('')
   const newPassword = useNewPassword()
+  const [needsEmail] = useState(!profile.hasPassword && isEmailUnknown(profile.email))
+  const [email, setEmail] = useState(profile.email)
+  const emailId = useId()
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -63,7 +72,7 @@ function ChangePasswordPopup({ onClose, onSaved }: ChangePasswordPopupProps) {
     // The API takes the email and the password only together.
     const isSaved = await run(() =>
       updateAccount({
-        email: profile.email,
+        email,
         password: newPassword.password,
         ...(hadPassword ? { current_password: currentPassword } : {}),
       }),
@@ -78,8 +87,25 @@ function ChangePasswordPopup({ onClose, onSaved }: ChangePasswordPopupProps) {
   return (
     <Popup title={hadPassword ? 'Change your password' : 'Set a password'} onClose={onClose}>
       <form onSubmit={(event) => void handleSubmit(event)} className="grid gap-3">
-        {/* Tells a password manager which account the new password is for. */}
-        <input type="email" autoComplete="username" readOnly hidden value={profile.email} />
+        {needsEmail ? (
+          <div className="grid gap-1.5">
+            <label htmlFor={emailId} className={stationLabelClassName}>
+              Email
+            </label>
+            <input
+              id={emailId}
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className={stationFieldClassName}
+            />
+          </div>
+        ) : (
+          // Tells a password manager which account the new password is for.
+          <input type="email" autoComplete="username" readOnly hidden value={email} />
+        )}
         {hadPassword ? (
           <>
             <PasswordField
@@ -97,7 +123,8 @@ function ChangePasswordPopup({ onClose, onSaved }: ChangePasswordPopupProps) {
           </>
         ) : (
           <p className="m-0 text-sm text-slate-200">
-            With a password you can also sign in with {profile.email}, without Google.
+            With a password you can also sign in with {needsEmail ? 'this email' : email}, on any
+            device.
           </p>
         )}
         <NewPasswordFields label="New password" value={newPassword} />

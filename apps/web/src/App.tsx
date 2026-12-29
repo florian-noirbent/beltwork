@@ -173,6 +173,7 @@ function AppRoutes() {
     startNowAsGuest,
     signIn,
     signInWithGoogleToken,
+    signInWithAppleToken,
   } = useAuthSession()
 
   const shellPage = SHELL_PAGES.find((page) => location.pathname.startsWith(shellPathPrefix(page)))
@@ -230,6 +231,11 @@ function AppRoutes() {
     if (didSignIn) {
       navigate('/station')
     }
+  }
+
+  async function handleAppleSignIn(idToken: string) {
+    await signInWithAppleToken(idToken)
+    navigate('/station')
   }
 
   if (isBootstrapping) {
@@ -334,6 +340,7 @@ function AppRoutes() {
                   onSignIn={handleSignIn}
                   onStartNow={handleStartNowAsGuest}
                   onGoogleSignIn={handleGoogleSignIn}
+                  onAppleSignIn={handleAppleSignIn}
                 />
               </RouteErrorBoundary>
             )

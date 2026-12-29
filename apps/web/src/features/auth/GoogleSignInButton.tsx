@@ -1,4 +1,13 @@
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
+import { isNativeApp } from '../../native/nativeApp'
+
+const PhoneGoogleButton = isNativeApp()
+  ? lazy(() =>
+      import('../../native/PhoneGoogleButton').then((module) => ({
+        default: module.PhoneGoogleButton,
+      })),
+    )
+  : null
 
 type GoogleCredentialResponse = {
   credential?: string
@@ -6,7 +15,8 @@ type GoogleCredentialResponse = {
 
 type GoogleSignInButtonProps = {
   mode: 'login' | 'link'
-  onSuccess: (idToken: string) => void
+  /** The phone's button waits for it. */
+  onSuccess: (idToken: string) => void | Promise<void>
   onError: (message: string) => void
 }
 
@@ -100,7 +110,18 @@ function ensureGoogleIdentityReady(): Promise<void> {
   return googleIdentityReadyPromise
 }
 
-export function GoogleSignInButton({ mode, onSuccess, onError }: GoogleSignInButtonProps) {
+/** `onError` gets `missing_google_client_id` in a build without Google sign-in. */
+export function GoogleSignInButton(props: GoogleSignInButtonProps) {
+  return PhoneGoogleButton === null ? (
+    <WebGoogleSignInButton {...props} />
+  ) : (
+    <Suspense fallback={null}>
+      <PhoneGoogleButton {...props} />
+    </Suspense>
+  )
+}
+
+function WebGoogleSignInButton({ mode, onSuccess, onError }: GoogleSignInButtonProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
 
@@ -139,7 +160,7 @@ export function GoogleSignInButton({ mode, onSuccess, onError }: GoogleSignInBut
               return
             }
 
-            onSuccess(response.credential)
+            void onSuccess(response.credential)
           },
         })
         accountsId.renderButton(containerRef.current, {

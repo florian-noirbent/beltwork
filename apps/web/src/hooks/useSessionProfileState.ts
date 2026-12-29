@@ -1,13 +1,15 @@
-import type { AccountSettingsRequest, AuthProfile } from '@beltwork/contracts'
+import type { AccountSettingsRequest, AuthProfile, DeleteAccountRequest } from '@beltwork/contracts'
 import { type SubmitEvent, useCallback, useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
   bootstrapSession,
   deleteAccount as deleteAccountApi,
+  linkAppleAccount,
   linkGoogleAccount,
   logoutSession,
   resetPassword as resetPasswordApi,
   saveAccountSettings,
+  signInWithApple,
   signInWithEmailPassword,
   signInWithGoogle,
   startNowAsGuest as startNowAsGuestApi,
@@ -25,6 +27,8 @@ function getDefaultGuestProfile(): Profile {
     hasPassword: false,
     googleLinked: false,
     googleLinkedEmail: '',
+    appleLinked: false,
+    appleLinkedEmail: '',
     portrait: 1,
   }
 }
@@ -38,6 +42,8 @@ function toProfile(authProfile: AuthProfile): Profile {
     hasPassword: authProfile.has_password,
     googleLinked: authProfile.google_linked,
     googleLinkedEmail: authProfile.google_linked_email,
+    appleLinked: authProfile.apple_linked,
+    appleLinkedEmail: authProfile.apple_linked_email,
     portrait: authProfile.portrait,
   }
 }
@@ -146,6 +152,11 @@ export function useSessionProfileState() {
     return true
   }
 
+  async function signInWithAppleToken(idToken: string): Promise<void> {
+    const response = await signInWithApple(idToken)
+    showSignedIn(response.profile)
+  }
+
   async function updateAccount(settings: AccountSettingsRequest): Promise<void> {
     const response = await saveAccountSettings(settings)
     setProfile(toProfile(response.profile))
@@ -172,8 +183,8 @@ export function useSessionProfileState() {
     showSignedIn(response.profile)
   }
 
-  async function deleteAccount(password?: string): Promise<void> {
-    await deleteAccountApi(password)
+  async function deleteAccount(proof: DeleteAccountRequest): Promise<void> {
+    await deleteAccountApi(proof)
     // The shell leaves for the login page as soon as it renders without a session. That must be over
     // when this resolves, or it would undo the caller's own navigation.
     flushSync(showSignedOut)
@@ -183,6 +194,11 @@ export function useSessionProfileState() {
     const response = await linkGoogleAccount(idToken)
     setProfile(toProfile(response.profile))
     return true
+  }
+
+  async function linkCurrentAccountWithApple(idToken: string): Promise<void> {
+    const response = await linkAppleAccount(idToken)
+    setProfile(toProfile(response.profile))
   }
 
   return {
@@ -195,9 +211,11 @@ export function useSessionProfileState() {
     startNowAsGuest,
     signIn,
     signInWithGoogleToken,
+    signInWithAppleToken,
     updateAccount,
     disconnect,
     linkCurrentAccountWithGoogle,
+    linkCurrentAccountWithApple,
     resetPassword,
     deleteAccount,
   }
