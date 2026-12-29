@@ -362,16 +362,30 @@ The mail server sends the contact form, the withdrawal form and the password res
 game runs, and these answer `503 email_unavailable`. The publisher's details are on the legal pages,
 which everyone can read. They are settings because the repository is public: never write them in it.
 
-**Before the store opens**, set all of the table but the VAT number, the port, the user and the
-password (most mail servers need the last two). With `SHOP_ENABLED=true` and one missing, the deploy
-workflow stops, and the API does not start.
+[Resend](https://resend.com) sends the emails. The deploy workflow holds its host, port and user and
+the address the emails come from, `noreply@beltwork.nofl.uk`. To set it up:
 
-| Actions secrets                                                  | Actions variables                                                                                                                                         |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SMTP_PASSWORD`, `CONTACT_EMAIL`, `LEGAL_ADDRESS`, `LEGAL_PHONE` | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `MAIL_FROM`, `LEGAL_NAME`, `LEGAL_EMAIL`, `LEGAL_REGISTRATION`, `LEGAL_VAT_NUMBER`, `LEGAL_HOST`, `LEGAL_MEDIATOR` |
+1. Add `beltwork.nofl.uk` at <https://resend.com/domains>. "Sign in to Cloudflare" adds its DNS
+   records: an `MX` and a `TXT` on `send.beltwork`, and a `TXT` on `resend._domainkey.beltwork`. Wait
+   until the domain is verified.
+2. Create an API key that may only send, and store it as the Actions secret `RESEND`.
+3. Store the address that receives the visitors' messages as the Actions secret `CONTACT_EMAIL`.
 
-The deploy workflow writes them into `.env` under the same names. By hand, write them there, a value
-with spaces between single quotes.
+With one of the two secrets missing, the workflow warns and passes no email setting. With both, it
+first sends an email to Resend's test address `delivered@resend.dev`, and stops before it changes
+anything when Resend refuses the key or the domain. Another mail server is a change of the `SMTP_*`
+and `MAIL_FROM` values and of that check in `.github/workflows/deploy.yml`.
+
+**Before the store opens**, set all of the table but the VAT number. With `SHOP_ENABLED=true` and one
+missing, the deploy workflow stops, and the API does not start.
+
+| Actions secrets                                           | Actions variables                                                                                     |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `RESEND`, `CONTACT_EMAIL`, `LEGAL_ADDRESS`, `LEGAL_PHONE` | `LEGAL_NAME`, `LEGAL_EMAIL`, `LEGAL_REGISTRATION`, `LEGAL_VAT_NUMBER`, `LEGAL_HOST`, `LEGAL_MEDIATOR` |
+
+The deploy workflow writes them into `.env` under the same names, but `RESEND` as `SMTP_PASSWORD`. By
+hand, write them there with the other `SMTP_*` values and `MAIL_FROM` of the workflow, a value with
+spaces between single quotes.
 
 - **Characters.** A value is one line without `'`, `"`, `\`, `$` or a backtick: the workflow refuses
   them. Write an apostrophe as `’`, and choose a password without these characters.
