@@ -537,6 +537,15 @@ describe('levelScalingSchema', () => {
     ).toBe(false)
   })
 
+  it.each([
+    ['no growth', { per_level_add: 1, per_level_add_growth: 0 }],
+    ['a negative growth', { per_level_add: 1, per_level_add_growth: -1 }],
+    ['a fall that turns into a rise', { per_level_add: -3, per_level_add_growth: 2 }],
+    ['another form', { per_level_multiplier: 2, per_level_add_growth: 1 }],
+  ])('rejects a growing addition with %s', (_label, growth) => {
+    expect(levelScalingSchema.safeParse({ stat: 'a', base: 10, ...growth }).success).toBe(false)
+  })
+
   it('accepts a stepped stat that starts at zero', () => {
     expect(
       levelScalingSchema.safeParse({

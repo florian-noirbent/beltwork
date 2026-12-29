@@ -167,12 +167,18 @@ const multiplicativeLevelScalingSchema = z.strictObject({
   per_level_multiplier: positiveNumberSchema,
 })
 
-const additiveLevelScalingSchema = z.strictObject({
-  ...levelScalingBaseShape,
-  per_level_add: z.number(),
-  /** What each level adds more than the level below it added. */
-  per_level_add_growth: positiveNumberSchema.optional(),
-})
+const additiveLevelScalingSchema = z
+  .strictObject({
+    ...levelScalingBaseShape,
+    per_level_add: z.number(),
+    /** What each level adds more than the level below it added. */
+    per_level_add_growth: positiveNumberSchema.optional(),
+  })
+  // The stat would fall first and rise later, and the rules count on one direction.
+  .refine((scaling) => scaling.per_level_add_growth === undefined || scaling.per_level_add >= 0, {
+    path: ['per_level_add'],
+    message: 'must be zero or more with per_level_add_growth',
+  })
 
 /** For discrete things, such as rig or queue slots. */
 export const steppedLevelScalingSchema = z.strictObject({

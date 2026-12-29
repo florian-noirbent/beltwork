@@ -281,7 +281,7 @@ processing what it sells.
     most, and `move_speed_units_per_min`, above zero; exactly one building has it, roadmap
     `P6-07`);
   - `level_scaling[]`: one stat per entry, `stat`, `base`, optional `semantics`, and one growth
-    form: `per_level_multiplier`, `per_level_add` (optionally with `per_level_add_growth`, above
+    form: `per_level_multiplier`, `per_level_add` (zero or more when with `per_level_add_growth`, above
     zero: what each level adds more than the level below it added), or `per_level_add_every_n_levels` with
     `add_value`. The stepped form counts discrete things, so its `base` is a whole number of zero
     or more and its `add_value` a whole number of one or more. Used by: mining rig slots (the

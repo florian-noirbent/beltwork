@@ -758,7 +758,7 @@ describe(tradeDockScalesItsStats.name, () => {
     ['a positive addition', { stat: 'commission_rate', base: 0.05, per_level_add: 0.001 }],
     [
       'a growing addition',
-      { stat: 'commission_rate', base: 0.05, per_level_add: -0.001, per_level_add_growth: 0.001 },
+      { stat: 'commission_rate', base: 0.05, per_level_add: 0, per_level_add_growth: 0.001 },
     ],
     [
       'the stepped form',
