@@ -32,7 +32,10 @@ async function fetchWithToken(url: string, init: RequestInit): Promise<Response>
   if (token !== null) {
     headers.set('authorization', `Bearer ${token}`)
   }
-  headers.set(APP_BUILD_HEADER, await readAppBuild())
+  const build = await readAppBuild()
+  if (build !== null) {
+    headers.set(APP_BUILD_HEADER, build)
+  }
   const response = await fetch(url, { ...init, headers, credentials: 'omit' })
   const nextToken = response.headers.get(SESSION_TOKEN_HEADER)
   if (nextToken !== null) {
