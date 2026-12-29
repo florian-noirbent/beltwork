@@ -65,11 +65,11 @@ describe('constraint panels', () => {
         },
       )
 
-      expect(figuresOf('Power')).toEqual([
-        'Generation: 120 kW',
-        'Demand: 35 kW',
-        'Power factor: 100%',
-      ])
+      expect(screen.getByRole('meter', { name: 'Power' })).toHaveAttribute(
+        'aria-valuetext',
+        '35 kW of 120 kW',
+      )
+      expect(screen.queryByText(/power factor/i)).not.toBeInTheDocument()
       expect(screen.getByRole('list', { name: 'Burned resources' })).toHaveTextContent(
         /Water Ice: burns 288 per hour, lasts 20m 5\ds/,
       )
@@ -86,11 +86,11 @@ describe('constraint panels', () => {
         ],
       })
 
-      expect(figuresOf('Power')).toEqual([
-        'Generation: 80 kW',
-        'Demand: 188.6 kW',
-        'Power factor: 42.4%',
-      ])
+      expect(screen.getByRole('meter', { name: 'Power' })).toHaveAttribute(
+        'aria-valuetext',
+        '188.6 kW of 80 kW',
+      )
+      expect(screen.getByText('Power factor: 42.4%')).toBeInTheDocument()
       expect(screen.getByRole('list', { name: 'Burned resources' })).toHaveTextContent(
         'Water Ice: burns 288 per hour, dry',
       )
@@ -128,12 +128,11 @@ describe('constraint panels', () => {
         },
       )
 
-      expect(figuresOf('Heat')).toEqual([
-        'Factory speed: Factories at 80.7% speed: too hot',
-        'Heat produced: 4.46 hps',
-        'Dissipation: 3.6 hps',
-        'Heat factor: 80.7%',
-      ])
+      expect(screen.getByRole('meter', { name: 'Heat' })).toHaveAttribute(
+        'aria-valuetext',
+        '4.46 hps of 3.6 hps',
+      )
+      expect(screen.getByText('Factories at 80.7% speed: too hot')).toBeInTheDocument()
       expect(screen.getByRole('list', { name: 'Effect of the next level' })).toHaveTextContent(
         'Heat dissipation: 3.6 hps -> 4.25 hps',
       )
@@ -195,11 +194,11 @@ describe('constraint panels', () => {
         'Storage',
       )
 
-      expect(figuresOf('Storage')).toEqual([
-        'Used: 15 m³',
-        'Capacity: 60 m³',
-        'State: Within capacity',
-      ])
+      expect(screen.getByRole('meter', { name: 'Storage' })).toHaveAttribute(
+        'aria-valuetext',
+        '15 m³ of 60 m³',
+      )
+      expect(screen.queryByText(/over capacity/i)).not.toBeInTheDocument()
       expect(screen.getByRole('list', { name: 'Effect of the next level' })).toHaveTextContent(
         'Storage capacity: 60 m³ -> 100 m³',
       )
@@ -210,11 +209,13 @@ describe('constraint panels', () => {
         storage: { used_cm3: 64_200_000, capacity_cm3: 60_000_000, over_capacity: true },
       })
 
-      expect(figuresOf('Storage')).toEqual([
-        'Used: 64.2 m³',
-        'Capacity: 60 m³',
-        'State: Over capacity: factories wait and no rig launches',
-      ])
+      expect(screen.getByRole('meter', { name: 'Storage' })).toHaveAttribute(
+        'aria-valuetext',
+        '64.2 m³ of 60 m³',
+      )
+      expect(
+        screen.getByText('Over capacity: factories wait and no rig launches'),
+      ).toBeInTheDocument()
     })
   })
 })

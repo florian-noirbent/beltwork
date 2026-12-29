@@ -1153,8 +1153,7 @@ Market screen responsibilities (`pages/MarketPage.tsx` and `pages/market/`):
   (`tripProgress`). "Past trips" and "Settings" open a `SidePanel` each on the left, in the body of
   the document so that they stand over the header and the chat bar. The settings hold the price
   tolerance (section 7.6). The page loads again when a freighter is home
-- `TripRows` (`TripList.tsx`) draws the trips of the board, of the past trips and of the Trade Dock
-  panel, newest first. A sale is shown at what it pays once the commission is taken. A delivery trip
+- `TripRows` draws the trips of the board and of the past trips, newest first. A sale is shown at what it pays once the commission is taken. A delivery trip
   to the Aldrin Cycler is listed too, because it takes a freighter
 - `HubList`: the hubs side by side, with their operator (`hubOperatorName` of
   `marketPresentation.ts`, which the hub panel of the map uses too) and the time of one leg of a
@@ -1210,10 +1209,8 @@ Leaderboard screen responsibilities (`pages/LeaderboardPage.tsx`):
   top, it follows the top after a gap. So does the row of the `station` of the URL, which is
   highlighted and scrolled to. A row is a link to the station on the map, unless the map hides it.
   Players with the same net worth show the same rank
-- "Your net worth": the player's rank and the four parts of their net worth (credits, inventory,
+- "Your net worth", above the ranking: the player's rank and the four parts of their net worth (credits, inventory,
   goods on freighters, buildings), shown when the player is on the board
-- A note that values are base values, not hub prices, and that a station counts as it stood at its
-  last update, so recent factory output can take a while to show (ADR-0012, section 4)
 
 ## 9.8 `ContractsPage`
 
@@ -1328,8 +1325,8 @@ dry or the station is over capacity, the state in which the asteroid panel's lau
 storage gauge red while the station is over capacity. The factories' speed, with the reason they are
 slowed, is a tooltip of the heat gauge under a mouse and with the keyboard focus; a dot marks the
 gauge while the factories are slowed. Each gauge opens the building it is about, from any page. Power
-and heat are links to the fusion reactor and the radiators on the station page, whose panel starts
-with the factories' speed. Storage is a button that opens the storage panel over the current page
+and heat are links to the fusion reactor and the radiators on the station page, whose panel shows
+the gauge again with the factories' speed. Storage is a button that opens the storage panel over the current page
 (`ShellStoragePanel`, section 9.4). It renders nothing before the first snapshot. It sits outside `CatalogProvider`, so it names no resource.
 `components/station/stationStatusModel.ts` holds its pure helpers, which the building panels share:
 the unit formats (whole watts as kW, thousandths of a heat unit per second as hps, cubic centimetres
@@ -1527,7 +1524,9 @@ graph LR
 `toStationRendererData.ts` derives the renderer data for each slot kind. A `building_slot` entity
 carries the `presentation` of its building type (name and icon path, from the catalog), so the
 canvas draws the catalog icon and `BuildingPanelShell` titles every building panel with the
-catalog name (`BuildingPanelData.buildingName`); panels do not hard-code their title.
+catalog name (`BuildingPanelData.buildingName`); panels do not hard-code their title. The way to another page
+("Go to Map" on the mining docks and the scanner, "Open the market" on the Trade Dock) comes right
+under the title.
 
 ### Construction panels
 
@@ -1588,12 +1587,12 @@ first.`), a busy construction queue (a building that is constructing or upgradin
 ### Constraint panels
 
 The fusion reactor, radiators, life support and storage panels (roadmap item `P4-06`) show the
-balance their building acts on, from the `stationStatus` of the panel context, with the pure
-`pages/station/panels/status/stationPanelFigures.ts` and the shared `PanelFigureList`: generation,
-demand and the power factor for the reactor; heat produced, dissipation and the heat factor for
-the radiators; the highest factory level, whether life support is dry and the factories' speed
-for life support; use, capacity and whether the station is over capacity for storage, above its
-inventory. The reactor and life support panels add `BurnedResourceList`: each resource the
+balance their building acts on, from the `stationStatus` of the panel context. The reactor, the
+radiators and the storage show the power, heat or storage gauge of the status bar (`PanelGauge`,
+around the `StatusGauge` of section 10): with the power factor when it is below 100%, the factories'
+speed, or a line that the station is over capacity. Life support lists its figures
+(`stationPanelFigures.ts`, `PanelFigureList`): the highest factory level, whether it is dry and the
+factories' speed. The reactor and life support panels add `BurnedResourceList`: each resource the
 station burns, its rate per hour, and whether it is dry or how long it lasts at that rate, a
 countdown that advances every second (`useNowMs`); a resource that is not dry and has no `dryAt`
 `lasts longer than the game can count`. The effect of the next level shows in the panel's
@@ -1604,10 +1603,8 @@ construction section, which the section above describes.
 The Trade Dock panel (`TradeDockPanel`, roadmap item `P7-05`) reads `useMarketFeed` (section 7.6),
 so it loads when the panel opens. It shows the figures the API gives for the
 station's Trade Dock (`trade_dock` of `GET /v1/hubs`): the freighters away against
-`max_active_freighters`, the `cargo_units` of one leg and the commission rate on sales; then the
-station's trips with their countdowns, with the `TripList` of the market page (delivery trips to
-the Aldrin Cycler included, since each one takes a freighter and counts among those away), and a
-link to the market. A Trade Dock under construction (`trade_dock` is `null`) does not trade yet, which the
+`max_active_freighters` (delivery trips to the Aldrin Cycler included), the `cargo_units` of one leg
+and the commission rate on sales. The trips themselves are on the market page, which it links to. A Trade Dock under construction (`trade_dock` is `null`) does not trade yet, which the
 panel says. It has loading and error states with a retry.
 
 The storage panel gives each resource of the inventory a "Sell" link to `marketSellPath` when the

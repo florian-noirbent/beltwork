@@ -160,13 +160,3 @@ export function formatConstructionDuration(totalSeconds: number): string {
   }
   return `${rest}s`
 }
-
-const buildingStatusLabels: Record<BuildingRow['status'], string> = {
-  constructing: 'Under construction',
-  idle: 'Idle',
-  upgrading: 'Upgrading',
-}
-
-export function buildingStatusLabel(status: BuildingRow['status']): string {
-  return buildingStatusLabels[status]
-}

@@ -7,8 +7,7 @@ import { hasBuiltTradeDock } from '../../../features/station/tradeDock'
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
 import { DiscardGoodsForm } from './DiscardGoodsForm'
-import { PanelFigureList } from './status/PanelFigureList'
-import { storageFigures } from './status/stationPanelFigures'
+import { PanelGauge } from './status/PanelGauge'
 import { EmptyState } from '../../../components/feedback/StateMessages'
 
 const resourceAmountFormat = new Intl.NumberFormat('en-US')
@@ -37,7 +36,15 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
 
   return (
     <BuildingPanelShell data={data} context={context}>
-      {status ? <PanelFigureList title="Storage" figures={storageFigures(status)} /> : null}
+      {status ? (
+        <PanelGauge
+          status={status}
+          name="Storage"
+          note={
+            status.storage.overCapacity ? 'Over capacity: factories wait and no rig launches' : null
+          }
+        />
+      ) : null}
       <div className="grid gap-2 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-100">
         <p className="m-0 text-slate-200">Inventory</p>
 
