@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createCanvasContextDouble } from '../../../test/fixtures/canvasContext'
 import { getBuildingBase } from '../../../features/station/buildingBases'
 import type { StationSlotEntity } from '../panels/types'
-import { stationSlotLayout } from '../slotLayout'
+import { deckFloorOutline, stationSlotLayout } from '../slotLayout'
 import { PLATFORM_PATH, stationDecorations } from '../stationArt'
 import { drawStationScene, findStationSlotAt, type StationSceneFrame } from './stationScene'
 
@@ -77,11 +77,16 @@ describe('stationScene composition', () => {
       ),
     )
     // Only the floor is drawn again, not the ring the decorations stand on.
+    expect(spies.lineTo.mock.calls).toEqual(deckFloorOutline.map(({ x, y }) => [x, y]))
     const [clipOrder] = spies.clip.mock.invocationCallOrder
     const drawOrder = spies.drawImage.mock.invocationCallOrder
     expect(spies.clip).toHaveBeenCalledTimes(1)
     expect(clipOrder).toBeGreaterThan(drawOrder[decorationPaths.length])
     expect(clipOrder).toBeLessThan(drawOrder[decorationPaths.length + 1])
+    // The clip ends before the buildings, which rise above the floor.
+    const [restoreOrder] = spies.restore.mock.invocationCallOrder
+    expect(restoreOrder).toBeGreaterThan(drawOrder[decorationPaths.length + 1])
+    expect(restoreOrder).toBeLessThan(drawOrder[decorationPaths.length + 2])
   })
 
   it('stands the base of a building on the middle of its pad, whatever its size', () => {

@@ -1748,7 +1748,7 @@ helpers find the main canvas first, and skip `aria-hidden` canvases) and paints 
 ## 13.3 Station Camera
 
 `pages/station/slotLayout.ts`, a module with no import, holds the scene's isometric grid
-(`stationPoint(x, y, z)`), the slot positions on it, the scene size and the first view
+(`stationPoint(x, y, z)`), the slot positions on it, the outline of the deck's floor, the scene size and the first view
 (`getFittingView`, which shows the whole station). The end-to-end tests
 (`e2e/support/stationScreen.ts`) click a slot with them.
 
@@ -1760,7 +1760,8 @@ or left out by editing one entry. The scene is drawn on three canvases:
 - `StationSpaceLayer` (`render/stationSpace.ts`), under the scene: a nebula, stars and asteroids
   that drift at three distances. It stays in place when the station is panned.
 - The scene (`drawStationScene(...)` in `render/stationScene.ts`), which redraws only when the state
-  or the view changes: the platform, the ring's elements, then the slots from back to front.
+  or the view changes: the platform, the ring's elements, the deck's floor again (it lies above
+  the ring, so it hides their feet), then the slots from back to front.
 - `StationFxLayer` (`render/stationFx.ts`), over it: the ships, the lamps and lit windows, a status
   lamp for each building (amber while it is constructed or upgraded, red while its factory is
   blocked, bright while it produces) and the ring of the hovered and selected pads.

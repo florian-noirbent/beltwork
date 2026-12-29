@@ -1,7 +1,7 @@
 import type { BuildingRow } from '../../../types/app'
 import { loadImage } from '../../render/loadImage'
 import type { StationSlotEntity } from '../panels/types'
-import { STATION_UNIT_PX, stationPoint } from '../slotLayout'
+import { RING_HEIGHT, STATION_UNIT_PX, stationPoint } from '../slotLayout'
 import { shipSprites, stationDecorations } from '../stationArt'
 import type { BerthSide, BerthVisit } from '../stationShips'
 import { spriteRect } from './spriteRect'
@@ -165,7 +165,7 @@ function drawDecorationLamps(
     if (!image.complete || image.naturalWidth <= 0) {
       return
     }
-    const ground = stationPoint(decoration.position.x, decoration.position.y, -0.6)
+    const ground = stationPoint(decoration.position.x, decoration.position.y, RING_HEIGHT)
     const rect = spriteRect(decoration, ground, image, camera)
     const point = { x: rect.x + lamp.x * rect.width, y: rect.y + lamp.y * rect.height }
     const power = isLit(timeMs, lamp.periodMs, lamp.duty, index * 0.37) ? 1 : 0.1

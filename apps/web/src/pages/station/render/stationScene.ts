@@ -4,6 +4,7 @@ import { constructionJobProgress } from '../panels/construction/constructionOrde
 import { loadImage } from '../../render/loadImage'
 import {
   deckFloorOutline,
+  RING_HEIGHT,
   stationImageSize,
   stationPoint,
   type StationImageSize,
@@ -13,8 +14,6 @@ import { spriteRect } from './spriteRect'
 
 /** Width of the base of a full-size building against the width of its pad. */
 const BUILDING_PAD_SHARE = 0.95
-/** In grid units: the outer ring lies below the deck. */
-const RING_HEIGHT = -0.6
 /** Share of a building's width that is solid at any height, for the pointer. */
 const BUILDING_BODY_SHARE = 0.7
 /** How far below the top of its image a building's body starts, for the pointer. */
