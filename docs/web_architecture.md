@@ -1894,6 +1894,19 @@ draws one path per colour for each part: a dashed route line, dimmer and thinner
 own ships, and a small dim dot with a short trail. Only the part of the line in view is drawn, also when
 the ship is out of view. A rig at its asteroid is a dot beside the icon, with no route line.
 
+Over the main canvas, `MapFxLayer` draws the player's rigs at work (`render/miningWork.ts`: beam, sparks
+and chips) and what happens once (`render/mapMoments.ts`): the ring of a scan, a launch with the light
+that runs ahead on the route, an arrival, the ring that closes around the selection, and an emptied
+asteroid that breaks. `useMapMoments` compares each snapshot with the one before (`mapChanges.ts`), so
+the first snapshot of a visit shows nothing, nor does what happened during an absence. Freighters
+arrive by the clock (`tripArrivals`). Other players' business shows nothing. When a rig comes home the
+map loads again, because an emptied asteroid leaves it then. The hook also tells `HudFeedback` that the
+goods come from the station on the map (`features/effects/gainOrigin.ts`).
+
+A selected element that the panel would cover, or that lies outside the canvas, glides into the free part
+(`revealOffset` of `mapCamera.ts`, `useViewGlide`). The player's own pan or zoom stops the glide. On a
+phone the panel covers the canvas, so the view stays.
+
 ## 13.3 Station Camera
 
 `pages/station/slotLayout.ts`, a module with no import, holds the scene's isometric grid

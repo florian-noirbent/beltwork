@@ -50,7 +50,7 @@ export function useStationCommands(onSnapshot: (snapshot: StationSnapshot) => vo
         run(startProduction(buildingId, order)),
       stopProductionInBuilding: (buildingId: string) => run(stopProduction(buildingId)),
       deployMiningRigToAsteroid: (asteroidId: string, queue: boolean) =>
-        run(startMiningOperation(asteroidId, queue)),
+        run(startMiningOperation(asteroidId, queue), queue ? undefined : 'rig.launched'),
       cancelWaitingTripById: (tripId: string) => run(cancelWaitingTrip(tripId)),
       recallMiningOperationById: (operationId: string) => run(recallMiningOperation(operationId)),
     }

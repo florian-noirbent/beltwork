@@ -6,7 +6,7 @@ import { recentActionPoint } from '../../features/effects/actionFeedback'
 import { showGainOrigins, type GainOrigin } from '../../features/effects/gainOrigin'
 import { announceMoment } from '../../features/effects/gameMoments'
 import { prefersReducedMotion } from '../../features/effects/motionPreference'
-import type { MarketTrip } from '../../features/market/marketModels'
+import { hasFreighterReturned, type MarketTrip } from '../../features/market/marketModels'
 import { useStation } from '../../features/station/useStation'
 import type { BuildingRow } from '../../types/app'
 import { TOUCHDOWN_MS, type BuildingMotion } from './render/buildingMotion'
@@ -15,9 +15,6 @@ import { waitingShipPlace } from './render/stationFx'
 import type { StationCameraState } from './render/stationScene'
 import { stationSlotLayout } from './slotLayout'
 import { stationChanges, type StationChanges, type StationView } from './stationChanges'
-
-/** A freighter that came home longer ago did not bring what is gained now. */
-const FREIGHTER_MEMORY_MS = 30_000
 
 /** More kinds at once would be a cloud. */
 const MAX_COST_KINDS = 3
@@ -151,11 +148,7 @@ export function useSceneMoments({ containerRef, camera, motion, trips }: SceneMo
     if (hasRigReturned && good !== 'credits') {
       return { at: berthPoint('rig'), moment: 'rig.returned' }
     }
-    const nowMs = Date.now()
-    const isFreighterBack = trips.some(
-      ({ returnAtMs }) => returnAtMs <= nowMs && nowMs - returnAtMs < FREIGHTER_MEMORY_MS,
-    )
-    return isFreighterBack
+    return hasFreighterReturned(trips, Date.now())
       ? {
           at: berthPoint('freighter'),
           moment: good === 'credits' ? 'credits.gained' : 'goods.gained',

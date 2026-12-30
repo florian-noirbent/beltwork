@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+} from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { MarketTrip } from '../features/market/marketModels'
 import { useMarketFeed } from '../features/market/useMarketFeed'
@@ -26,11 +34,18 @@ import {
 } from './map/render/mapCanvas'
 import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS, drawCyclerPath } from './map/render/cyclerPath'
 import { drawFreighterTripOverlays, hasActiveFreighterTrip } from './map/render/freighterTrips'
-import { clampMapCameraOffset, initialMapView, zoomMapViewAt } from './map/render/mapCamera'
+import {
+  clampMapCameraOffset,
+  initialMapView,
+  revealOffset,
+  zoomMapViewAt,
+} from './map/render/mapCamera'
 import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
 import { sharedImages } from './render/loadImage'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
 import { useCanvasWheel } from './render/useCanvasWheel'
+import { useViewGlide } from './render/useViewGlide'
+import { sidePanelWidth } from '../components/sidePanelWidth'
 import {
   canvasOverlayClassName,
   canvasPageClassName,
@@ -39,8 +54,10 @@ import {
 import { GuideSpot } from '../components/station/GuideSpot'
 import { useNextGoal } from '../features/objectives/useStationGuide'
 import { MapAmbientCanvas } from './map/MapAmbientCanvas'
+import { MapFxLayer } from './map/MapFxLayer'
 import { MapShipsCanvas } from './map/MapShipsCanvas'
 import { nearestFreeAsteroid } from './map/nearestFreeAsteroid'
+import { useMapMoments } from './map/useMapMoments'
 import { useMapShips } from './map/useMapShips'
 import {
   DRIFT_TICK_MS,
@@ -222,6 +239,48 @@ export function MapPage() {
     )
   }, [activeMiningOperations, asteroids, driftNowMs, mapSnapshot.worldBounds])
 
+  const moments = useMapMoments({
+    containerRef,
+    camera: { scale, offsetX: offset.x, offsetY: offset.y },
+    playerStation,
+    operations: activeMiningOperations,
+    targetByOperationId: rigTargets,
+    asteroids,
+    trips: market.snapshot?.trips ?? null,
+    hubById,
+    nowMs: craftNowMs,
+    selectedElement,
+    onRigReturned: () => {
+      // An emptied asteroid leaves the map. A failed load leaves it there until the next one.
+      refreshMapSnapshot().catch(() => {})
+    },
+  })
+
+  // The panel opens over the right side of the canvas, so the view makes room for what it is about.
+  const { glide, stopGlide } = useViewGlide(setView)
+  const revealSelection = useEffectEvent(() => {
+    const container = containerRef.current?.getBoundingClientRect()
+    if (selectedElement === null || !canvasSize || container === undefined) {
+      return
+    }
+    const point = withMapEntityRenderer(selectedElement, (renderer, data) =>
+      renderer.getCoordinates(data),
+    )
+    const panelLeft = window.innerWidth - sidePanelWidth(window.innerWidth) - container.left
+    const free = { width: Math.min(canvasSize.width, panelLeft), height: canvasSize.height }
+    const target = revealOffset({ scale, offset }, point, free)
+    if (target.x !== offset.x || target.y !== offset.y) {
+      glide({ scale, offset }, target)
+    }
+  })
+  const revealedKey =
+    canvasSize && selectedElement ? mapElementKey(mapElementRef(selectedElement)) : null
+  useEffect(() => {
+    if (revealedKey !== null) {
+      revealSelection()
+    }
+  }, [revealedKey])
+
   // Before the paint, like the layers over and under this canvas: they show the same camera.
   useLayoutEffect(() => {
     if (!canvasSize) {
@@ -341,6 +400,7 @@ export function MapPage() {
       offsetY: offset.y,
     }
     didDragRef.current = false
+    stopGlide()
     setIsDragging(true)
   }
 
@@ -394,6 +454,7 @@ export function MapPage() {
       return
     }
 
+    stopGlide()
     const pointer = toWorldCoordinates(event.clientX, event.clientY)
     // The world point under the pointer stays under it.
     const anchor = pointer ? { x: pointer.screenX, y: pointer.screenY } : offset
@@ -541,6 +602,18 @@ export function MapPage() {
             camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
             ships={ships}
             mapSnapshot={mapSnapshot}
+          />
+        ) : null}
+
+        {canvasSize ? (
+          <MapFxLayer
+            width={canvasSize.width}
+            height={canvasSize.height}
+            camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
+            playerStation={playerStation}
+            operations={activeMiningOperations}
+            targetByOperationId={rigTargets}
+            moments={moments}
           />
         ) : null}
 
