@@ -1398,6 +1398,9 @@ the open one, so the two lie exactly over each other.
 - The guided first session (`StationGuide`) in the sidebar, which scrolls above the
   commander card when it is taller than the window
 
+`TierScene` is the `BigMoment` of a station that reached its next tier, on whatever page. The browser
+remembers the last tier it showed (`features/station/seenTier.ts`).
+
 `components/popup/` holds the popups. `Popup.tsx` is a modal dialog (`useDialogFocus`) drawn at the end
 of the page, because the blur of a card would hold a `fixed` element inside it. `usePopupTurn` queues it, so
 one popup shows at a time, the "While you were away" dialog included.
@@ -1906,6 +1909,17 @@ or left out by editing one entry. The scene is drawn on three canvases:
 - The scene (`drawStationScene(...)` in `render/stationScene.ts`), which redraws only when the state
   or the view changes: the platform, the ring's elements, the deck's floor again (it lies above
   the ring, so it hides their feet), then the slots from back to front.
+- What changed since the last snapshot shows on the scene for a moment (`useSceneMoments`, over the
+  pure `stationChanges`): the cost of an order flies from the storage gauge to its pad, a finished
+  building drops in or hops with its level over it. The first snapshot of a visit shows nothing.
+  `render/buildingMotion.ts` moves the buildings of the scene, which then redraws until all of them
+  stand still, and `render/sceneMoments.ts` draws the rest on the layer of the effects.
+  `render/buildingWork.ts` draws the welding at a building in progress and the warm air over a running
+  factory.
+- The scene tells `HudFeedback` where a gain came from, such as a factory or a berth
+  (`features/effects/gainOrigin.ts`), so the goods fly from there to their gauge.
+- `SceneAlertGlow`: the edge of the scene glows once when the power falls short, the storage is over
+  capacity or life support runs dry.
 - `StationFxLayer` (`render/stationFx.ts`), over it: the ships, the lamps and lit windows, a status
   lamp for each building (amber while it is constructed or upgraded, red while its factory is
   blocked, bright while it produces) and the ring of the hovered and selected pads.

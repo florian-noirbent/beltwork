@@ -21,6 +21,7 @@ function createCanvasContextSpies() {
     setLineDash: vi.fn<CanvasRenderingContext2D['setLineDash']>(),
     stroke: vi.fn<() => void>(),
     strokeRect: vi.fn<CanvasRenderingContext2D['strokeRect']>(),
+    strokeText: vi.fn<CanvasRenderingContext2D['strokeText']>(),
   }
 }
 

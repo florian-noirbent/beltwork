@@ -10,6 +10,7 @@ import {
   type StationImageSize,
 } from '../slotLayout'
 import { PLATFORM_PATH, stationDecorations } from '../stationArt'
+import type { BuildingMotion } from './buildingMotion'
 import { spriteRect } from './spriteRect'
 
 /** Width of the base of a full-size building against the width of its pad. */
@@ -20,8 +21,6 @@ const BUILDING_BODY_SHARE = 0.7
 const BUILDING_BODY_TOP_SHARE = 0.15
 /** Against the width of a pad. */
 const BAR_PAD_SHARE = 0.55
-/** How far a building under the pointer rises, in scene pixels. */
-const HOVER_LIFT_PX = 6
 
 const SWAP_STYLE = {
   outlineColor: 'rgba(253, 224, 71, 0.55)',
@@ -96,6 +95,8 @@ export type StationSceneFrame = {
   hoveredSlotIndex: number | null
   /** `null` outside the swap mode. */
   swap: StationSwapMarks | null
+  /** `null` when every building stands still. */
+  motion: BuildingMotion | null
   nowMs: number
 }
 
@@ -281,10 +282,10 @@ function drawBuilding(
     frame.hoveredSlotIndex === slot.slotIndex || frame.swap?.heldSlotIndex === slot.slotIndex
   const isUnderConstruction = building.status === 'constructing'
   const sceneRect = buildingRect(entity)
+  const offset = frame.motion?.offsetOf(entity) ?? { x: 0, y: 0, alpha: 1 }
   const rect: Rect = {
-    x: sceneRect.x * camera.scale + camera.offsetX,
-    // A building under the pointer rises a little off its pad.
-    y: (sceneRect.y - (isHovered ? HOVER_LIFT_PX : 0)) * camera.scale + camera.offsetY,
+    x: (sceneRect.x + offset.x) * camera.scale + camera.offsetX,
+    y: (sceneRect.y + offset.y) * camera.scale + camera.offsetY,
     width: sceneRect.width * camera.scale,
     height: sceneRect.height * camera.scale,
   }
@@ -313,6 +314,7 @@ function drawBuilding(
   }
 
   context.save()
+  context.globalAlpha = offset.alpha
   if (isSelected || isHovered) {
     context.filter = isSelected
       ? 'brightness(1.22) saturate(1.16)'
