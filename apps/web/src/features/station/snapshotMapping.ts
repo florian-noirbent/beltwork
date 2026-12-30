@@ -5,6 +5,7 @@ import type {
   MapShip as MapShipResponse,
   MapSnapshotResponse,
   StationFactoryJob,
+  StationPlace,
   StationSnapshotResponse,
   StationStatus,
 } from '@beltwork/contracts'
@@ -14,15 +15,32 @@ import type {
   MapAsteroidCourse,
   MapShip,
   MapSnapshot,
+  MapStationPlace,
   StationSnapshot,
   StationStatusRow,
 } from '../../types/app'
 
+export function toStationPlace({
+  id,
+  x,
+  y,
+  course,
+}: { id: string } & StationPlace): MapStationPlace {
+  return {
+    id,
+    x,
+    y,
+    course: course && {
+      to: { x: course.to_x, y: course.to_y },
+      speedUnitsPerHour: course.speed_units_per_hour,
+      startedAt: course.started_at === null ? null : Date.parse(course.started_at),
+    },
+  }
+}
+
 export function toStationSnapshot(payload: StationSnapshotResponse): StationSnapshot {
   return {
-    id: payload.id,
-    x: payload.x,
-    y: payload.y,
+    ...toStationPlace(payload),
     inventory: payload.inventory.map((item) => ({
       resourceKey: item.resource_key,
       amount: item.amount,
@@ -60,6 +78,22 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
             moveSpeedUnitsPerMin: payload.mining_rig.move_speed_units_per_min,
           },
     freighterCapacity: payload.freighter_capacity,
+    drift:
+      payload.drift === null
+        ? null
+        : {
+            speedUnitsPerHour: payload.drift.speed_units_per_hour,
+            reachUnits: payload.drift.reach_units,
+            consumes: payload.drift.consumes.map((line) => ({
+              resourceKey: line.resource_key,
+              rateMillionthsPerMs: line.rate_millionths_per_ms,
+            })),
+            parking: {
+              minBorderDistance: payload.drift.min_border_distance,
+              minHubDistance: payload.drift.min_hub_distance,
+              minStationDistance: payload.drift.min_station_distance,
+            },
+          },
     activeMiningOperations: payload.active_mining_operations.map((operation) => ({
       id: operation.id,
       asteroidId: operation.asteroid_id,
@@ -167,10 +201,8 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
       maxY: payload.world_bounds.max_y,
     },
     stations: payload.stations.map((station) => ({
-      id: station.id,
+      ...toStationPlace(station),
       name: station.name,
-      x: station.x,
-      y: station.y,
       tier: station.tier,
     })),
     hubs: payload.hubs.map((hub) => ({

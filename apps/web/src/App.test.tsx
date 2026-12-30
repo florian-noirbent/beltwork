@@ -206,6 +206,7 @@ describe('Login page', () => {
         is_full: true,
         cursor: '1-0',
         ships: [],
+        stations: [],
       })
     }
 

@@ -4,6 +4,13 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '../../../test/axe'
 import { fixtureId, requestErrorResponse, routeResponse } from '../../../test/fixtures/apiResponses'
+import { StationContext, type StationContextValue } from '../../../features/station/stationContext'
+import {
+  buildPlayerStation,
+  buildStationContextValue,
+  buildStationDrift,
+} from '../../../test/fixtures/stationContext'
+import type { MapStation } from '../../../types/app'
 import { StationPanel } from './StationPanel'
 
 const stationId = fixtureId(1)
@@ -20,10 +27,22 @@ function answer(overrides: Partial<StationProfileResponse> = {}): Response {
   })
 }
 
-function renderPanel() {
+function renderPanel(change: Partial<MapStation> = {}, context: Partial<StationContextValue> = {}) {
+  const station: MapStation = {
+    id: stationId,
+    name: 'Pilot Ada',
+    x: 140,
+    y: -25,
+    course: null,
+    arrivesAtMs: null,
+    tier: 1,
+    ...change,
+  }
   return render(
     <MemoryRouter>
-      <StationPanel station={{ id: stationId, name: 'Pilot Ada', x: 140, y: -25, tier: 1 }} />
+      <StationContext.Provider value={buildStationContextValue(context)}>
+        <StationPanel station={station} />
+      </StationContext.Provider>
     </MemoryRouter>,
   )
 }
@@ -71,5 +90,21 @@ describe('StationPanel', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
     expect(await screen.findByText('Online')).toBeInTheDocument()
+  })
+
+  it('tells where a drifting station goes, and only the owner how to steer', () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(answer())
+    const course = { to: { x: 440, y: -25 }, speedUnitsPerHour: 4, startedAt: 0 }
+    const { unmount } = renderPanel({ course, arrivesAtMs: Date.now() + 2 * 3_600_000 })
+    expect(screen.getByText(/^Course to X: 440 \| Y: -25\. Parks in 2h/)).toBeInTheDocument()
+    expect(screen.queryByText(/^Drag your station/)).not.toBeInTheDocument()
+    unmount()
+
+    renderPanel(
+      { course: { ...course, startedAt: null } },
+      { playerStation: buildPlayerStation({ id: stationId }), drift: buildStationDrift() },
+    )
+    expect(screen.getByText(/Waits for supplies to drift on\.$/)).toBeInTheDocument()
+    expect(screen.getByText(/^Drag your station/)).toBeInTheDocument()
   })
 })

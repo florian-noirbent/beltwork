@@ -1,4 +1,8 @@
-import type { JournalEventsResponse, StationSnapshotResponse } from '@beltwork/contracts'
+import type {
+  HubsResponse,
+  JournalEventsResponse,
+  StationSnapshotResponse,
+} from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { describe, expect, it } from 'vitest'
@@ -6,7 +10,13 @@ import { db } from '../db/client.js'
 import { players, stations } from '../db/schema.js'
 import { clearTestDatabaseWithIssuingHubs } from '../test/contractFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
-import { placeBuilding, readTestStationId, setStationInventory } from '../test/stationFixtures.js'
+import { insertMiningAsteroid, recordScan } from '../test/miningFixtures.js'
+import {
+  buildLaunchSupport,
+  placeBuilding,
+  readTestStationId,
+  setStationInventory,
+} from '../test/stationFixtures.js'
 import { createTestClock, TEST_CLOCK_START } from '../test/testClock.js'
 import { buildTestServer } from '../test/testServer.js'
 
@@ -108,6 +118,38 @@ describe.runIf(runDbTests)('PUT /v1/station/course', () => {
     expect((await setCourse(app, cookie, { x: 2_080, y: 8_000 })).json()).toMatchObject({
       course: { started_at: clock.now().toISOString() },
     })
+  })
+
+  it('starts a rig and measures a trip from where the station has drifted to', async () => {
+    const { app, clock, cookie } = await startServer()
+    await buildLaunchSupport(app, cookie)
+    await placeBuilding(app, cookie, 'mining_docks', 4, 1)
+    const stationId = await readTestStationId(app, cookie)
+    await setStationInventory(stationId, { water: 800 })
+    await setCourse(app, cookie, { x: 2_200, y: 8_000 })
+    clock.advance(25 * HOUR_MS)
+    expect(await readStation(app, cookie)).toMatchObject({ course: { to_x: 2_200 } })
+
+    const asteroidId = await insertMiningAsteroid(2_400, 8_000)
+    await recordScan(stationId, asteroidId)
+    const launch = await app.inject({
+      method: 'POST',
+      url: '/v1/mining/operations',
+      headers: { cookie },
+      payload: { asteroid_id: asteroidId },
+    })
+    expect(launch.statusCode).toBe(200)
+    // 100 units of the way are done, and 300 are left at 300 units a minute.
+    expect(launch.json<StationSnapshotResponse>().active_mining_operations[0]?.travel_ms).toBe(
+      60_000,
+    )
+
+    const response = await app.inject({ method: 'GET', url: '/v1/hubs', headers: { cookie } })
+    const [hub] = response.json<HubsResponse>().hubs
+    expect(hub?.distance_units).toBeCloseTo(
+      Math.hypot((hub?.x ?? 0) - 2_100, (hub?.y ?? 0) - 8_000),
+      6,
+    )
   })
 
   it('keeps the parking spots of two stations apart, also for two courses at once', async () => {

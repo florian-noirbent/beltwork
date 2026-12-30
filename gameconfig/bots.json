@@ -29,7 +29,10 @@
     "scans_per_act": 8,
     "scan_refresh_minutes": 240,
     "choice_slack_permille": 150,
-    "low_efficiency_permille": 700
+    "low_efficiency_permille": 700,
+    "course_permille": 40,
+    "course_min_units": 60,
+    "course_hub_distance_units": 1500
   },
   "characters": {
     "personality_max_chars": 500,
@@ -159,6 +162,10 @@
           "level": 3
         },
         {
+          "building": "station_thrusters",
+          "level": 1
+        },
+        {
           "building": "storage",
           "level": 3
         },
@@ -249,6 +256,10 @@
         {
           "building": "mining_docks",
           "level": 3
+        },
+        {
+          "building": "station_thrusters",
+          "level": 1
         }
       ],
       "produce": [
@@ -523,6 +534,10 @@
         {
           "building": "mining_docks",
           "level": 3
+        },
+        {
+          "building": "station_thrusters",
+          "level": 1
         }
       ],
       "produce": [

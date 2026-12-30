@@ -39,7 +39,7 @@ describe('shipProgress', () => {
 
 const places = indexShipPlaces({
   worldBounds: { minX: 0, maxX: 10_000, minY: 0, maxY: 10_000 },
-  stations: [{ id: 'station', name: 'Ada', x: 1_000, y: 1_000, tier: 1 }],
+  stations: [{ id: 'station', x: 1_000, y: 1_000 }],
   hubs: [{ id: 'hub', name: 'Hub', operator: 'mars', x: 1_000, y: 2_000 }],
   asteroids: [
     {

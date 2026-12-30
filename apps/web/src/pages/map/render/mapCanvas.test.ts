@@ -7,7 +7,8 @@ import {
   drawBackgroundAndWorldBorder,
   drawEntity,
   drawMiningOperationOverlays,
-  findNearestEntityHit,
+  findEntityHits,
+  pickHit,
 } from './mapCanvas'
 
 describe('mapCanvas hit testing', () => {
@@ -24,19 +25,40 @@ describe('mapCanvas hit testing', () => {
           drift: { x: 0, y: 0 },
         },
       },
-      { type: 'station', data: { id: 's-1', name: 'Base', x: 12, y: 10, tier: 1 } },
+      {
+        type: 'station',
+        data: { id: 's-1', name: 'Base', x: 12, y: 10, course: null, arrivesAtMs: null, tier: 1 },
+      },
     ]
 
-    const hit = findNearestEntityHit(11.6, 10, entities, 1, withMapEntityRenderer)
+    const hits = findEntityHits(11.6, 10, entities, 1, withMapEntityRenderer)
 
-    expect(hit).toEqual({ type: 'station', id: 's-1' })
+    expect(hits).toEqual([
+      { type: 'station', id: 's-1' },
+      { type: 'asteroid', id: 'a-1' },
+    ])
+    expect(pickHit(hits, null, null)).toEqual({ type: 'station', id: 's-1' })
+  })
+
+  it("takes the player's station on top of others, then the next one with each tap", () => {
+    const refs = ['near', 'own', 'far'].map((id) => ({ type: 'station' as const, id }))
+    const pickAfter = (selected: string | null) =>
+      pickHit(refs, selected === null ? null : { type: 'station', id: selected }, 'own')?.id
+    expect([null, 'own', 'near', 'far', 'elsewhere'].map(pickAfter)).toEqual([
+      'own',
+      'near',
+      'far',
+      'own',
+      'own',
+    ])
+    expect(pickHit([], null, 'own')).toBeNull()
   })
 })
 
 describe('mapCanvas entity drawing', () => {
   const station: MapElement = {
     type: 'station',
-    data: { id: 's-1', name: 'Base', x: 10, y: 20, tier: 1 },
+    data: { id: 's-1', name: 'Base', x: 10, y: 20, course: null, arrivesAtMs: null, tier: 1 },
   }
 
   /** And records the selection style lookups it serves. */

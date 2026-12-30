@@ -933,7 +933,8 @@ as the player's journal holds an entry that its goal names, whatever the order. 
 
 The steps are what that level takes: it costs station parts, which the assembler makes from level 2
 out of coolant cells, metal plates and wire spools. The assembler requires a refinery at level 2, and
-life support bounds the level of both. The Trade Dock at level 5 requires storage at level 3. Station parts bought at a hub open the contracts too, and the
+life support bounds the level of both. The Trade Dock at level 4 requires the Station Thrusters. They cost rig kits and
+station parts, and require the mining docks at level 3, which cost rig kits and require the scanner at level 2. The Trade Dock at level 5 requires storage at level 3. Station parts bought at a hub open the contracts too, and the
 list then ends with a step undone.
 
 Intent of the values: the list follows the first session of the first-hour scenario
@@ -978,6 +979,9 @@ range, `max_calls_per_day` for all bots in one UTC day, the number of `journal_e
 
 `play` holds the numbers of the fixed rules that carry out a strategy, and `default_strategies` the
 strategy that a new bot of each archetype starts with. The model changes it from session to session.
+Three of the numbers are about drifting: `course_permille` (40), the chance that a look at a parked station with
+thrusters sets a course, `course_min_units` (60), the shortest one, and `course_hub_distance_units` (1,500), the distance
+from which the nearest hub may be the way to go.
 
 `characters` is what the model writes the personality and the backstory of a new bot from: the `lore`
 (the setting of the design document, for the prompt), and groups of `traits`, of which each bot draws
@@ -1856,22 +1860,23 @@ The owner also asked that upgrades require levels of other buildings, which unti
 factories did, through life support. The values of `upgrade_prereqs` in `buildings.json` are a first
 proposal:
 
-| Building         | From level | Requires           | Why                                         |
-| ---------------- | ---------- | ------------------ | ------------------------------------------- |
-| `fusion_reactor` | 3          | `radiators` 2      | A larger reactor makes more heat.           |
-| `fusion_reactor` | 6          | `radiators` 4      |                                             |
-| `life_support`   | 3          | `fusion_reactor` 2 | The factories that it allows draw power.    |
-| `life_support`   | 6          | `fusion_reactor` 4 |                                             |
-| `scanner_survey` | 3          | `fusion_reactor` 2 | A longer range takes power.                 |
-| `scanner_survey` | 5          | `fusion_reactor` 3 |                                             |
-| `refinery`       | 4          | `storage` 3        | Faster cycles need room for their goods.    |
-| `assembler`      | 3          | `storage` 3        |                                             |
-| `assembler`      | 5          | `refinery` 4       | It works on what the refinery makes.        |
-| `mining_docks`   | 3          | `scanner_survey` 2 | A second rig needs more asteroids in range. |
-| `mining_docks`   | 5          | `storage` 4        | More rigs bring home larger loads.          |
-| `mining_docks`   | 7          | `scanner_survey` 4 |                                             |
-| `trade_dock`     | 3          | `storage` 2        | More freighters need goods in store.        |
-| `trade_dock`     | 5          | `storage` 3        |                                             |
+| Building         | From level | Requires              | Why                                         |
+| ---------------- | ---------- | --------------------- | ------------------------------------------- |
+| `fusion_reactor` | 3          | `radiators` 2         | A larger reactor makes more heat.           |
+| `fusion_reactor` | 6          | `radiators` 4         |                                             |
+| `life_support`   | 3          | `fusion_reactor` 2    | The factories that it allows draw power.    |
+| `life_support`   | 6          | `fusion_reactor` 4    |                                             |
+| `scanner_survey` | 3          | `fusion_reactor` 2    | A longer range takes power.                 |
+| `scanner_survey` | 5          | `fusion_reactor` 3    |                                             |
+| `refinery`       | 4          | `storage` 3           | Faster cycles need room for their goods.    |
+| `assembler`      | 3          | `storage` 3           |                                             |
+| `assembler`      | 5          | `refinery` 4          | It works on what the refinery makes.        |
+| `mining_docks`   | 3          | `scanner_survey` 2    | A second rig needs more asteroids in range. |
+| `mining_docks`   | 5          | `storage` 4           | More rigs bring home larger loads.          |
+| `mining_docks`   | 7          | `scanner_survey` 4    |                                             |
+| `trade_dock`     | 3          | `storage` 2           | More freighters need goods in store.        |
+| `trade_dock`     | 4          | `station_thrusters` 1 | Contracts lie behind the thrusters.         |
+| `trade_dock`     | 5          | `storage` 3           |                                             |
 
 Storage and the radiators require nothing, so a station that is full or too hot can always help
 itself. No upgrade to level 2 requires anything, so the first session is unchanged. A building
@@ -1914,6 +1919,9 @@ npm run assets:generate -- --dry-run
 ```
 
 Default provider: `comfyui`.
+
+The four images of `bld_station_thrusters` are drawn by a script, not generated: they stand in until an art run
+makes them (`npm run assets:generate -- --only bld_station_thrusters`). Run `npm run assets:measure` after it.
 
 An icon whose PNG is missing does not break the web client: the station canvas draws a plain tile
 in its place, and an `<img>` of the build list falls back to the family's fallback icon

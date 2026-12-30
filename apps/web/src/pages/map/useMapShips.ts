@@ -7,7 +7,7 @@ import type { MapShip, MapSnapshot } from '../../types/app'
 /** How long a ship that leaves while the map is open may take to show. */
 export const MAP_SHIPS_POLL_MS = 20_000
 
-const NO_SHIPS: readonly MapShip[] = []
+const NOTHING: Pick<MapShipsState, 'ships' | 'stationPlaces'> = { ships: [], stationPlaces: [] }
 
 /** The stations and asteroids of the ships that the map snapshot does not hold. */
 function idsNotOnMap(
@@ -22,7 +22,7 @@ function idsNotOnMap(
 }
 
 /**
- * The other players' ships while the map is open. A ship may leave from a station or for an asteroid
+ * The other players' ships and the places of their stations while the map is open. A ship may leave from a station or for an asteroid
  * that is newer than the map snapshot. The map then loads again, once for each such id, while the
  * player is there.
  */
@@ -34,16 +34,17 @@ export function useMapShips({
   mapSnapshot: MapSnapshot
   isMapLoading: boolean
   refreshMapSnapshot: () => Promise<void>
-}): readonly MapShip[] {
+}): Pick<MapShipsState, 'ships' | 'stationPlaces'> {
   // Each state holds every ship as of its own cursor, so a failed load, a late answer or two at once
   // lose no change: the next load asks for what followed the state it starts from.
   const lastStateRef = useRef<MapShipsState | null>(null)
   const load = useCallback(async () => {
     const state = await fetchMapShips(lastStateRef.current)
     lastStateRef.current = state
-    return state.ships
+    return state
   }, [])
-  const ships = usePollingFeed(load, MAP_SHIPS_POLL_MS).snapshot ?? NO_SHIPS
+  const state = usePollingFeed(load, MAP_SHIPS_POLL_MS).snapshot ?? NOTHING
+  const { ships } = state
   const lookedForRef = useRef(new Set<string>())
 
   useEffect(() => {
@@ -62,5 +63,5 @@ export function useMapShips({
     })
   }, [isMapLoading, mapSnapshot, refreshMapSnapshot, ships])
 
-  return ships
+  return state
 }

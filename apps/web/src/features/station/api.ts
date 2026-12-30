@@ -2,12 +2,14 @@ import { apiRoutes, type StationProfileResponse } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
 import type {
   MapArea,
+  MapCoordinates,
   MapShip,
   MapSnapshot,
+  MapStationPlace,
   ProductionOrder,
   StationSnapshot,
 } from '../../types/app'
-import { toMapShip, toMapSnapshot, toStationSnapshot } from './snapshotMapping'
+import { toMapShip, toMapSnapshot, toStationPlace, toStationSnapshot } from './snapshotMapping'
 
 /** Station, production, mining and map calls, mapped to the view models of `types/app.ts`. */
 
@@ -133,6 +135,15 @@ export async function recallMiningOperation(operationId: string): Promise<Statio
   )
 }
 
+/** Sends the station to a place on the map, or parks it with the place where it is. */
+export async function setStationCourse(target: MapCoordinates): Promise<StationSnapshot> {
+  return toStationSnapshot(
+    await callRoute(apiRoutes.station.setCourse, {
+      body: { x: Math.round(target.x), y: Math.round(target.y) },
+    }),
+  )
+}
+
 export async function fetchMapSnapshot(area?: MapArea): Promise<MapSnapshot> {
   return toMapSnapshot(
     await callRoute(apiRoutes.map.getMap, {
@@ -142,11 +153,16 @@ export async function fetchMapSnapshot(area?: MapArea): Promise<MapSnapshot> {
 }
 
 /** The other players' ships at a read of the API. `cursor` asks it for what changed since. */
-export type MapShipsState = { cursor: string; ships: MapShip[] }
+/** `stationPlaces` holds every other station as of the cursor. */
+export type MapShipsState = {
+  cursor: string
+  ships: MapShip[]
+  stationPlaces: MapStationPlace[]
+}
 
 /**
- * The other players' ships that are away. With the state of an earlier read, the API sends only what
- * changed since, or every ship again when that read is too old.
+ * The other players' ships that are away, and where their stations are. With the state of an earlier read, the API sends only what
+ * changed since, or everything again when that read is too old.
  */
 export async function fetchMapShips(
   previous: MapShipsState | null,
@@ -155,14 +171,18 @@ export async function fetchMapShips(
   const answer = await callRoute(apiRoutes.map.getMapShips, {
     query: { since: previous?.cursor },
   })
-  const shipById = new Map(
-    (answer.is_full || previous === null ? [] : previous.ships).map((ship) => [ship.id, ship]),
-  )
-  answer.ships.map(toMapShip).forEach((ship) => shipById.set(ship.id, ship))
+  const base = answer.is_full ? null : previous
   return {
     cursor: answer.cursor,
-    ships: [...shipById.values()].filter((ship) => ship.homeAtMs > nowMs),
+    ships: replaceById(base?.ships ?? [], answer.ships.map(toMapShip)).filter(
+      (ship) => ship.homeAtMs > nowMs,
+    ),
+    stationPlaces: replaceById(base?.stationPlaces ?? [], answer.stations.map(toStationPlace)),
   }
+}
+
+function replaceById<Row extends { id: string }>(rows: Row[], changed: Row[]): Row[] {
+  return [...new Map([...rows, ...changed].map((row) => [row.id, row])).values()]
 }
 
 /** `min_x,min_y,max_x,max_y` */

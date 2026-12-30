@@ -12,7 +12,13 @@ const session = buildAuthSession()
 const NAMES = ['', 'Outpost', 'Settlement', 'Colony']
 
 function scene(tier: number) {
-  const playerStation = { id: 'station-1', x: 0, y: 0, tier: { tier, name: NAMES[tier] } }
+  const playerStation = {
+    id: 'station-1',
+    x: 0,
+    y: 0,
+    course: null,
+    tier: { tier, name: NAMES[tier] },
+  }
   return (
     <AuthSessionContext.Provider value={session}>
       <StationContext.Provider value={buildStationContextValue({ playerStation })}>

@@ -712,7 +712,7 @@ Read model (`services/map.service.ts`):
   read and the `commit` of the cycler's transaction), whatever the number of rows. The map does not
   settle the station, so the scan area uses the scanner level of the last settle.
 - `listShipsOfOtherPlayers` (`services/map-ships.service.ts`) is behind `GET /v1/map/ships`: one query for the cursor, one
-  for the rigs and one for the freighters of the other players, whatever their number
+  each for the rigs, the freighters and the stations of the other players, whatever their number
   (`docs/route.md` section 1.4). Its `requireSessionOfPoll` records no connection of the player.
 - `getStationProfile` (`services/station-profile.service.ts`) is behind
   `GET /v1/stations/:id/profile`: one query (`readStationOwner` of `infra/station-owners.ts`) for

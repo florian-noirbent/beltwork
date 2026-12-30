@@ -107,6 +107,12 @@ const playSchema = z.strictObject({
   scan_refresh_minutes: z.int().positive(),
   choice_slack_permille: permilleSchema,
   low_efficiency_permille: permilleSchema,
+  /** The chance that a look at a parked station with thrusters sets a course (ADR-0020). */
+  course_permille: permilleSchema,
+  /** The shortest course worth setting. */
+  course_min_units: z.int().positive(),
+  /** A hub that is farther away may be the way to go. */
+  course_hub_distance_units: z.int().positive(),
 })
 
 export type BotPlayConfig = z.infer<typeof playSchema>

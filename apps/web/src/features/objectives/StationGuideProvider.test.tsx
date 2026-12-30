@@ -30,7 +30,13 @@ function shell(revision: number, path = '/station') {
       <AuthSessionContext.Provider value={session}>
         <StationContext.Provider
           value={buildStationContextValue({
-            playerStation: { id: 'st-1', x: 0, y: 0, tier: { tier: 1, name: 'Outpost' } },
+            playerStation: {
+              id: 'st-1',
+              x: 0,
+              y: 0,
+              course: null,
+              tier: { tier: 1, name: 'Outpost' },
+            },
             snapshotRefreshRevision: revision,
           })}
         >

@@ -1,6 +1,6 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { cyclerPosition } from '@beltwork/domain'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { StationContext, type StationContextValue } from '../features/station/stationContext'
@@ -8,7 +8,11 @@ import type { MapShipsState } from '../features/station/api'
 import { expectNoAxeViolations } from '../test/axe'
 import { captureCanvasDrawing, type CanvasContextSpies } from '../test/fixtures/canvasContext'
 import { stubCanvasViewport } from '../test/fixtures/canvasViewport'
-import { buildStationContextValue } from '../test/fixtures/stationContext'
+import {
+  buildPlayerStation,
+  buildStationContextValue,
+  buildStationDrift,
+} from '../test/fixtures/stationContext'
 import type { MapCycler, MapShip, MapSnapshot } from '../types/app'
 import { MapPage } from './MapPage'
 import { inRangeRingRadius } from './map/render/scanArea'
@@ -43,7 +47,7 @@ vi.mock('../features/station/api', () => ({
 function buildBaseState() {
   const mapSnapshot: MapSnapshot = {
     worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
-    stations: [{ id: 'station-1', name: 'Commander Base', x: 140, y: -25, tier: 1 }],
+    stations: [{ id: 'station-1', name: 'Commander Base', x: 140, y: -25, course: null, tier: 1 }],
     // The hub of the market fixtures (`buildHubsResponse`), at the same place.
     hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1500, y: 0 }],
     asteroids: [
@@ -67,7 +71,13 @@ function buildBaseState() {
   }
   return buildStationContextValue({
     mapSnapshot,
-    playerStation: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
+    playerStation: {
+      id: 'station-1',
+      x: 140,
+      y: -25,
+      course: null,
+      tier: { tier: 1, name: 'Outpost' },
+    },
   })
 }
 
@@ -89,7 +99,7 @@ function renderWithState(state: StationContextValue, path?: string) {
 
 // The map page polls the market feed for the hub panel and the freighters.
 beforeEach(() => {
-  fetchMapShipsMock.mockReset().mockResolvedValue({ cursor: '1-0', ships: [] })
+  fetchMapShipsMock.mockReset().mockResolvedValue({ cursor: '1-0', ships: [], stationPlaces: [] })
   stubMarketApi()
 })
 
@@ -301,7 +311,13 @@ describe('MapPage camera', () => {
 
     const withPlayer = {
       ...state,
-      playerStation: { id: 'station-1', x: 140, y: -25, tier: { tier: 1, name: 'Outpost' } },
+      playerStation: {
+        id: 'station-1',
+        x: 140,
+        y: -25,
+        course: null,
+        tier: { tier: 1, name: 'Outpost' },
+      },
     }
     view.rerender(pageWithState(withPlayer))
     clickMapAt(172, 7)
@@ -313,12 +329,18 @@ describe('MapPage camera', () => {
     // A later player position does not move the camera again.
     const movedPlayer = {
       ...withPlayer,
-      playerStation: { id: 'station-1', x: 5000, y: 5000, tier: { tier: 1, name: 'Outpost' } },
+      playerStation: {
+        id: 'station-1',
+        x: 5000,
+        y: 5000,
+        course: null,
+        tier: { tier: 1, name: 'Outpost' },
+      },
     }
     view.rerender(pageWithState(movedPlayer))
     vi.mocked(state.setSelectedElementRef).mockClear()
-    clickMapAt(172, 7)
-    expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
+    clickMapAt(1532, 32)
+    expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'hub', id: 'ares_depot' })
   })
 
   it('clamps the view again when the world bounds change', () => {
@@ -349,6 +371,7 @@ describe('MapPage camera', () => {
       name: 'Far Base',
       x: 6000,
       y: 7000,
+      course: null,
       tier: 1,
     })
     renderWithState(state, '/map?station=station-2')
@@ -856,7 +879,7 @@ describe("MapPage other players' ships", () => {
   it('asks for what changed since the last state it got, also after a failed load', async () => {
     vi.useFakeTimers()
     stubCanvasViewport({ width: 800, height: 600 })
-    const first = { cursor: '1-0', ships: [ship('station-1', 'asteroid-1')] }
+    const first = { cursor: '1-0', ships: [ship('station-1', 'asteroid-1')], stationPlaces: [] }
     fetchMapShipsMock.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('offline'))
     renderWithState(buildBaseState())
     await act(() => vi.advanceTimersByTimeAsync(2 * MAP_SHIPS_POLL_MS))
@@ -867,8 +890,8 @@ describe("MapPage other players' ships", () => {
   it('goes on from any state when two answers cross', async () => {
     vi.useFakeTimers()
     stubCanvasViewport({ width: 800, height: 600 })
-    const late = { cursor: '1-0', ships: [] }
-    const answered = { cursor: '2-0', ships: [ship('station-1', 'asteroid-1')] }
+    const late = { cursor: '1-0', ships: [], stationPlaces: [] }
+    const answered = { cursor: '2-0', ships: [ship('station-1', 'asteroid-1')], stationPlaces: [] }
     fetchMapShipsMock
       .mockImplementationOnce(
         () => new Promise((resolve) => setTimeout(() => resolve(late), 1.5 * MAP_SHIPS_POLL_MS)),
@@ -884,7 +907,11 @@ describe("MapPage other players' ships", () => {
   it('loads the map again, once, for a ship whose station or asteroid it does not hold', async () => {
     vi.useFakeTimers()
     stubCanvasViewport({ width: 800, height: 600 })
-    fetchMapShipsMock.mockResolvedValue({ cursor: '1-0', ships: [ship('station-1', 'asteroid-1')] })
+    fetchMapShipsMock.mockResolvedValue({
+      cursor: '1-0',
+      ships: [ship('station-1', 'asteroid-1')],
+      stationPlaces: [],
+    })
     const state = buildBaseState()
     renderWithState(state)
     await act(() => vi.advanceTimersByTimeAsync(0))
@@ -893,6 +920,7 @@ describe("MapPage other players' ships", () => {
     fetchMapShipsMock.mockResolvedValue({
       cursor: '1-0',
       ships: [ship('station-new', 'asteroid-new')],
+      stationPlaces: [],
     })
     await act(() => vi.advanceTimersByTimeAsync(3 * MAP_SHIPS_POLL_MS))
     expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
@@ -907,6 +935,7 @@ describe("MapPage other players' ships", () => {
     fetchMapShipsMock.mockImplementation(async () => ({
       cursor: '1-0',
       ships: [ship('station-new', 'asteroid-1')],
+      stationPlaces: [],
     }))
     await act(() => vi.advanceTimersByTimeAsync(2 * MAP_SHIPS_POLL_MS))
     expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
@@ -921,7 +950,11 @@ describe("MapPage other players' ships", () => {
     vi.setSystemTime(5_000)
     stubCanvasViewport({ width: 800, height: 600 })
     const spies = captureCanvasDrawing()
-    fetchMapShipsMock.mockResolvedValue({ cursor: '1-0', ships: [ship('station-1', 'asteroid-1')] })
+    fetchMapShipsMock.mockResolvedValue({
+      cursor: '1-0',
+      ships: [ship('station-1', 'asteroid-1')],
+      stationPlaces: [],
+    })
     renderWithState(buildBaseState())
     await act(() => vi.advanceTimersByTimeAsync(0))
 
@@ -936,6 +969,7 @@ describe("MapPage other players' ships", () => {
     fetchMapShipsMock.mockImplementation(async () => ({
       cursor: '1-0',
       ships: [ship('station-new', 'asteroid-1')],
+      stationPlaces: [],
     }))
     const state = buildBaseState()
     vi.mocked(state.refreshMapSnapshot).mockRejectedValueOnce(new Error('offline'))
@@ -943,5 +977,228 @@ describe("MapPage other players' ships", () => {
     await act(() => vi.advanceTimersByTimeAsync(0))
     await act(() => vi.advanceTimersByTimeAsync(2 * MAP_SHIPS_POLL_MS))
     expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('MapPage station course', () => {
+  /** The station at (2 000, 2 000) is drawn at the centre, (400, 300), at 100%. */
+  function renderDriftMap(change: Partial<StationContextValue> = {}) {
+    stubCanvasViewport({ width: 800, height: 600 })
+    const spies = captureCanvasDrawing()
+    const base = buildBaseState()
+    const state: StationContextValue = {
+      ...base,
+      mapSnapshot: {
+        ...base.mapSnapshot,
+        stations: [
+          { id: 'station-1', name: 'Commander Base', x: 2_000, y: 2_000, course: null, tier: 1 },
+          { id: 'station-2', name: 'Neighbour', x: 2_200, y: 2_000, course: null, tier: 1 },
+        ],
+        asteroids: [],
+        scanArea: { x: 2_000, y: 2_000, rangeUnits: 250 },
+      },
+      playerStation: buildPlayerStation(),
+      drift: buildStationDrift(),
+      inventory: [{ resourceKey: 'water', amount: 50 }],
+      ...change,
+    }
+    renderWithState(state)
+    const canvas = document.querySelector('canvas')!
+    canvas.setPointerCapture = vi.fn()
+    const at = (clientX: number, clientY: number, pointerId = 1) => ({
+      clientX,
+      clientY,
+      pointerId,
+      isPrimary: pointerId === 1,
+    })
+    return { canvas, spies, state, at }
+  }
+
+  it('sets the course to the place where the station is dropped, and shows it before', async () => {
+    const { canvas, state, at } = renderDriftMap()
+    fireEvent.pointerDown(canvas, at(400, 300))
+    fireEvent.pointerMove(canvas, at(400, 400))
+
+    const label = screen.getByRole('status')
+    expect(label).toHaveTextContent('100 units in 1d 03h')
+    expect(label).toHaveTextContent('Water Ice: 100 needed, 50 stored')
+    expect(label).toHaveTextContent('Stations in range: 1 → 1')
+    await waitFor(() => expect(label).toHaveTextContent('To Ares Freight Depot:'))
+
+    fireEvent.pointerUp(canvas, at(400, 400))
+    expect(state.setCourse).toHaveBeenCalledExactlyOnceWith({ x: 2_000, y: 2_100 })
+    expect(state.setSelectedElementRef).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
+  })
+
+  it('cancels the drag on Escape and with a second finger', () => {
+    const { canvas, state, at } = renderDriftMap()
+    fireEvent.pointerDown(canvas, at(400, 300))
+    fireEvent.pointerMove(canvas, at(400, 400))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    fireEvent.pointerMove(canvas, at(400, 420))
+    fireEvent.pointerUp(canvas, at(400, 420))
+
+    fireEvent.pointerDown(canvas, at(400, 300))
+    fireEvent.pointerMove(canvas, at(400, 400))
+    fireEvent.pointerDown(canvas, at(100, 100, 2))
+    fireEvent.pointerUp(canvas, at(100, 100, 2))
+    fireEvent.pointerUp(canvas, at(400, 400))
+
+    expect(state.setCourse).not.toHaveBeenCalled()
+    expect(state.setSelectedElementRef).not.toHaveBeenCalled()
+    expect(state.clearSelectedElement).not.toHaveBeenCalled()
+  })
+
+  it('parks a drifting station that is dropped on itself, and does nothing to a parked one', () => {
+    const parked = renderDriftMap()
+    fireEvent.pointerDown(parked.canvas, parked.at(400, 300))
+    fireEvent.pointerMove(parked.canvas, parked.at(400, 400))
+    fireEvent.pointerMove(parked.canvas, parked.at(402, 300))
+    fireEvent.pointerUp(parked.canvas, parked.at(402, 300))
+    expect(parked.state.setCourse).not.toHaveBeenCalled()
+    cleanup()
+
+    const waiting = { to: { x: 2_300, y: 2_000 }, speedUnitsPerHour: 4, startedAt: null }
+    const { canvas, state, spies, at } = renderDriftMap({
+      playerStation: buildPlayerStation({ course: waiting }),
+    })
+    expect(spies.fillText).toHaveBeenCalledWith(
+      'Waits for supplies to drift on',
+      700,
+      expect.any(Number),
+    )
+    fireEvent.pointerDown(canvas, at(400, 300))
+    fireEvent.pointerMove(canvas, at(400, 400))
+    fireEvent.pointerMove(canvas, at(402, 300))
+    expect(screen.getByRole('status')).toHaveTextContent('Drop here to park')
+    fireEvent.pointerUp(canvas, at(402, 300))
+    expect(state.setCourse).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ x: 2_000, y: 2_000 }),
+    )
+  })
+
+  it('ignores a second finger on the station while the first one moves the map', () => {
+    const { canvas, state, at } = renderDriftMap()
+    fireEvent.pointerDown(canvas, at(100, 100))
+    fireEvent.pointerDown(canvas, at(400, 300, 2))
+    fireEvent.pointerMove(canvas, at(140, 160))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    fireEvent.pointerUp(canvas, at(140, 160))
+    fireEvent.pointerUp(canvas, at(400, 300, 2))
+    expect(state.setCourse).not.toHaveBeenCalled()
+  })
+
+  it('takes a tap that slips on the station for a tap, which leaves its course alone', () => {
+    const course = { to: { x: 2_300, y: 2_000 }, speedUnitsPerHour: 4, startedAt: null }
+    const { canvas, state, at } = renderDriftMap({ playerStation: buildPlayerStation({ course }) })
+    fireEvent.pointerDown(canvas, at(400, 300))
+    fireEvent.pointerMove(canvas, at(406, 302))
+    fireEvent.pointerUp(canvas, at(406, 302))
+    expect(state.setCourse).not.toHaveBeenCalled()
+    expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
+  })
+
+  it('takes a finger beside the station for one on it, as long as it stays there', () => {
+    const { canvas, state, at } = renderDriftMap()
+    const finger = (x: number) => ({ ...at(x, 300), pointerType: 'touch' })
+    fireEvent.pointerDown(canvas, finger(375))
+    fireEvent.pointerMove(canvas, finger(425))
+    fireEvent.pointerUp(canvas, finger(425))
+    expect(state.setCourse).not.toHaveBeenCalled()
+  })
+
+  it('moves the map after a press on the station whose end never came, and with another button', () => {
+    const { canvas, state, at } = renderDriftMap()
+    fireEvent.pointerDown(canvas, { ...at(400, 300), button: 2 })
+    fireEvent.pointerMove(canvas, at(400, 400))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    fireEvent.pointerDown(canvas, at(400, 400))
+    fireEvent.pointerDown(canvas, at(100, 100))
+    fireEvent.pointerMove(canvas, at(200, 200))
+    fireEvent.pointerUp(canvas, at(200, 200))
+    expect(state.setCourse).not.toHaveBeenCalled()
+  })
+
+  it('shows what is under the pointer again after Escape', () => {
+    const { canvas, at } = renderDriftMap()
+    fireEvent.pointerDown(canvas, at(400, 300))
+    fireEvent.pointerMove(canvas, at(400, 400))
+    expect(canvas).toHaveClass('cursor-grabbing')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.pointerUp(canvas, at(400, 400))
+    expect(canvas).toHaveClass('cursor-grab')
+    fireEvent.pointerMove(canvas, at(600, 300))
+    expect(canvas).toHaveClass('cursor-pointer')
+  })
+
+  it('selects the next station at the same place with another tap, also after the panel closed', () => {
+    const base = buildBaseState().mapSnapshot
+    const { canvas, state, at } = renderDriftMap({
+      mapSnapshot: {
+        ...base,
+        stations: [
+          { id: 'station-1', name: 'Commander Base', x: 2_000, y: 2_000, course: null, tier: 1 },
+          { id: 'station-2', name: 'Neighbour', x: 2_002, y: 2_000, course: null, tier: 1 },
+        ],
+        asteroids: [],
+      },
+    })
+    const tap = (x: number) => {
+      fireEvent.pointerDown(canvas, at(x, 300))
+      fireEvent.pointerUp(canvas, at(x, 300))
+      return vi.mocked(state.setSelectedElementRef).mock.lastCall?.[0]
+    }
+    const taps = [tap(402), tap(402), tap(402)]
+    expect(taps).toEqual(
+      ['station-1', 'station-2', 'station-1'].map((id) => ({ type: 'station', id })),
+    )
+  })
+
+  it('moves the map when the drag starts elsewhere, or without thrusters', () => {
+    const { canvas, state, at } = renderDriftMap({ drift: null })
+    fireEvent.pointerDown(canvas, at(400, 300))
+    fireEvent.pointerMove(canvas, at(400, 400))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    fireEvent.pointerUp(canvas, at(400, 400))
+    expect(state.setCourse).not.toHaveBeenCalled()
+  })
+
+  it('says so when the course is refused', async () => {
+    const { canvas, at } = renderDriftMap({
+      setCourse: vi.fn(() => Promise.reject(new Error('refused'))),
+    })
+    fireEvent.pointerDown(canvas, at(400, 300))
+    fireEvent.pointerMove(canvas, at(400, 400))
+    fireEvent.pointerUp(canvas, at(400, 400))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The course could not be set. Try again.',
+    )
+  })
+
+  it('draws the stations where their courses are now, as the last read of the ships tells', async () => {
+    fetchMapShipsMock.mockResolvedValue({
+      cursor: '1-0',
+      ships: [],
+      stationPlaces: [
+        {
+          id: 'station-2',
+          x: 2_200,
+          y: 2_000,
+          course: {
+            to: { x: 2_200, y: 2_300 },
+            speedUnitsPerHour: 100,
+            startedAt: Date.now() - 3_600_000,
+          },
+        },
+      ],
+    })
+    const { canvas, state, at } = renderDriftMap()
+    await waitFor(() => {
+      fireEvent.pointerUp(canvas, at(600, 400))
+      expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-2' })
+    })
   })
 })

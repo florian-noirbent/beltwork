@@ -16,6 +16,7 @@ import {
   wantedLevels,
   type BuildStep,
 } from '../game/build.js'
+import { nextCourse } from '../game/course.js'
 import { nextDelivery } from '../game/delivery.js'
 import { discardsFor } from '../game/discard.js'
 import { balanceFor } from '../game/demand.js'
@@ -48,6 +49,7 @@ import {
   readMap,
   ReadRefusedError,
   storageShare,
+  withStation,
   type GameView,
 } from '../game/view.js'
 import type { GameApi, Random01, SessionTimer } from '../ports.js'
@@ -110,6 +112,7 @@ export async function act(context: PlayContext): Promise<void> {
     view = await mine(context, view)
     view = await deliver(context, view)
     view = await trade(context, view)
+    view = await steer(context, view)
     await makeRoom(context, view)
   } catch (error) {
     await recordReadFailure(actions, error)
@@ -197,7 +200,7 @@ async function build(context: PlayContext, view: GameView): Promise<GameView> {
       lacks.delete(lack)
     }
   }
-  return { ...view, station }
+  return withStation(view, station)
 }
 
 function demandOf(context: PlayContext, view: GameView, step: BuildStep | null): Units {
@@ -229,7 +232,7 @@ async function produce(context: PlayContext, view: GameView): Promise<GameView> 
       if (stopped === null) {
         continue
       }
-      current = { ...current, station: stopped }
+      current = withStation(current, stopped)
     }
     const station = await actions.command(
       {
@@ -246,7 +249,7 @@ async function produce(context: PlayContext, view: GameView): Promise<GameView> 
       { forgettable: !stopsJob },
     )
     if (station !== null) {
-      current = { ...current, station }
+      current = withStation(current, station)
     }
   }
   return current
@@ -319,14 +322,11 @@ async function mine(context: PlayContext, view: GameView): Promise<GameView> {
       current = withoutAsteroid(current, choice)
       continue
     }
-    current = withScan(
-      { ...current, station },
-      {
-        asteroid_id: asteroid.id,
-        remaining_units: Math.max(0, asteroid.scanned_remaining_units - trip.haulUnits),
-        scanned_at: asteroid.scanned_at,
-      },
-    )
+    current = withScan(withStation(current, station), {
+      asteroid_id: asteroid.id,
+      remaining_units: Math.max(0, asteroid.scanned_remaining_units - trip.haulUnits),
+      scanned_at: asteroid.scanned_at,
+    })
   }
   return current
 }
@@ -413,6 +413,19 @@ async function trade(context: PlayContext, view: GameView): Promise<GameView> {
     current = await readAfterTrip(api, current)
   }
   return current
+}
+
+async function steer(context: PlayContext, view: GameView): Promise<GameView> {
+  const { api, rules, profile, actions, random } = context
+  const plan = nextCourse(view, rules, profile, random)
+  if (plan === null) {
+    return view
+  }
+  const { target, reason } = plan
+  const station = await actions.command({ kind: 'set_course', reason, detail: { ...target } }, () =>
+    api.request(stationRoutes.setCourse, { body: target }),
+  )
+  return station === null ? view : withStation(view, station)
 }
 
 /**

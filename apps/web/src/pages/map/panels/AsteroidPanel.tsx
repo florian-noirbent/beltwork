@@ -22,6 +22,7 @@ import {
 import { useCatalog } from '../../../features/catalog/useCatalog'
 import { scanAsteroid } from '../../../features/station/api'
 import { CountedAmount } from '../../../components/effects/CountedAmount'
+import { placeStation } from '../../../features/station/stationDrift'
 import { useStation } from '../../../features/station/useStation'
 import type { MapAsteroid, MapPanelContext } from '../../../types/app'
 import { formatCoordinates } from './panelUtils'
@@ -187,16 +188,16 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
     docksMiningRateUnitsPerMin,
     asteroid.yieldMultiplier,
   )
+  const nowMs = useNowMs(true, DRIFT_TICK_MS)
   const trip = previewTripToAsteroid({
     miningRig,
     docksMiningRateUnitsPerMin,
-    station: playerStation,
+    station: playerStation && placeStation(playerStation, nowMs),
     asteroid,
   })
   const hasOwnRig = asteroidOperations.some(({ status }) => status !== 'returning')
   const ownTrip = waitingTrips.length > 0 ? 'waiting' : hasOwnRig ? 'rig' : null
   const launchBlocked = launchBlock(miningRig !== null, rigChoice, isScanned, ownTrip, trip)
-  const nowMs = useNowMs(true, DRIFT_TICK_MS)
   const occupiedUntilMs =
     asteroidOperations.every(({ status }) => status !== 'mining') &&
     asteroid.occupiedUntilMs !== undefined &&

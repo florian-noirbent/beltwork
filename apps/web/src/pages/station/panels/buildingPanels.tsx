@@ -6,6 +6,7 @@ import { LifeSupportPanel } from './LifeSupportPanel'
 import { MiningDocksPanel } from './MiningDocksPanel'
 import { RadiatorsPanel } from './RadiatorsPanel'
 import { ScannerSurveyPanel } from './ScannerSurveyPanel'
+import { StationThrustersPanel } from './StationThrustersPanel'
 import { StoragePanel } from './StoragePanel'
 import { TradeDockPanel } from './TradeDockPanel'
 import type { BuildingPanelProps } from './types'
@@ -22,6 +23,7 @@ const buildingPanelByType: Partial<Record<string, BuildingPanelComponent>> = {
   refinery: FactoryPanel,
   assembler: FactoryPanel,
   storage: StoragePanel,
+  station_thrusters: StationThrustersPanel,
   [TRADE_DOCK_BUILDING_TYPE]: TradeDockPanel,
 }
 

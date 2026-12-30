@@ -48,26 +48,27 @@ const ARROW_PX_PER_UNIT_PER_HOUR = 0.9
 const ARROW_MAX_LENGTH_PX = 90
 const ARROW_HEAD_PX = 9
 
-/** Points where the asteroid heads, longer the faster it drifts, with its speed at the tip. */
+/** Points where an asteroid or a station heads, longer the faster it drifts, with its speed at the tip. */
 export function drawDriftArrow(
   context: CanvasRenderingContext2D,
   camera: CameraState,
-  asteroid: Pick<MapAsteroid, 'x' | 'y' | 'drift'>,
+  { x, y, drift }: Pick<MapAsteroid, 'x' | 'y' | 'drift'>,
+  iconSize = asteroidIconSize(camera.scale),
 ): void {
-  const speed = Math.hypot(asteroid.drift.x, asteroid.drift.y)
+  const speed = Math.hypot(drift.x, drift.y)
   if (speed === 0) {
     return
   }
-  const direction = { x: asteroid.drift.x / speed, y: asteroid.drift.y / speed }
+  const direction = { x: drift.x / speed, y: drift.y / speed }
   const length = Math.min(
     ARROW_MAX_LENGTH_PX,
     ARROW_MIN_LENGTH_PX + speed * ARROW_PX_PER_UNIT_PER_HOUR,
   )
   const centre = {
-    x: asteroid.x * camera.scale + camera.offsetX,
-    y: asteroid.y * camera.scale + camera.offsetY,
+    x: x * camera.scale + camera.offsetX,
+    y: y * camera.scale + camera.offsetY,
   }
-  const arrowStart = asteroidIconSize(camera.scale) / 2 + ARROW_GAP_PX
+  const arrowStart = iconSize / 2 + ARROW_GAP_PX
   const along = (distance: number, side = 0) => ({
     x: centre.x + direction.x * distance - direction.y * side,
     y: centre.y + direction.y * distance + direction.x * side,

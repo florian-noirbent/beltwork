@@ -89,8 +89,32 @@
     {
       "id": "assemble_station_parts",
       "title": "Assemble station parts",
-      "hint": "Select the Assembler, choose Station Part Assembly and press Start production. Keep the parts: the last upgrade of the Trade Dock costs some.",
+      "hint": "Select the Assembler, choose Station Part Assembly and press Start production. Keep the parts: the Station Thrusters and the last upgrade of the Trade Dock cost some.",
       "goal": { "kind": "blueprint_produced", "blueprint_id": "assemble_station_parts" }
+    },
+    {
+      "id": "assemble_rig_kits",
+      "title": "Assemble rig kits",
+      "hint": "Select the Assembler, choose Rig Kit Assembly and press Start production. They take metal plates, wire spools and polymer parts, and the next two steps cost some.",
+      "goal": { "kind": "blueprint_produced", "blueprint_id": "assemble_rig_kits" }
+    },
+    {
+      "id": "upgrade_scanner",
+      "title": "Scanner to level 2",
+      "hint": "Select the Scanner and Survey and press Upgrade to level 2. It reaches more asteroids, and the Mining Docks require it for level 3.",
+      "goal": { "kind": "building_upgraded", "building_id": "scanner_survey", "level": 2 }
+    },
+    {
+      "id": "upgrade_mining_docks",
+      "title": "Mining Docks to level 3",
+      "hint": "Select the Mining Docks and upgrade them level by level. Level 3 costs rig kits and sends one more rig out.",
+      "goal": { "kind": "building_upgraded", "building_id": "mining_docks", "level": 3 }
+    },
+    {
+      "id": "build_station_thrusters",
+      "title": "Build the Station Thrusters",
+      "hint": "Select an empty slot and build the Station Thrusters. The Trade Dock requires them for level 4. They also move your station: drag it to a new place on the Map.",
+      "goal": { "kind": "building_built", "building_id": "station_thrusters" }
     },
     {
       "id": "upgrade_storage",
@@ -101,7 +125,7 @@
     {
       "id": "grow_trade_dock",
       "title": "Trade Dock to level 4",
-      "hint": "Select the Trade Dock and upgrade it level by level. Up to level 4 it costs only raw resources, so you can start while your factories work.",
+      "hint": "Select the Trade Dock and upgrade it level by level. Level 4 requires the Station Thrusters. Up to there it costs only raw resources, so you can start while your factories work.",
       "goal": { "kind": "building_upgraded", "building_id": "trade_dock", "level": 4 }
     },
     {

@@ -11,7 +11,7 @@ import type {
   StationFactoryJobStatus,
   StationFactorySlowdownReason,
 } from '@beltwork/contracts'
-import type { CyclerPath } from '@beltwork/domain'
+import type { CyclerPath, ParkingDistances, StationCourse } from '@beltwork/domain'
 import type { MarketFeed } from '../features/market/useMarketFeed'
 
 /**
@@ -216,9 +216,17 @@ export type MapStation = {
   name: string
   x: number
   y: number
+  course: StationCourse | null
+  /** When it parks. `null` while it is parked, or waits for supplies. */
+  arrivesAtMs: number | null
   /** Cosmetic (`station_tiers` of `gameconfig/buildings.json`). */
   tier: number
 }
+
+/** As the API gives it: `x` and `y` are where its course started. */
+export type MapStationCourse = Omit<MapStation, 'arrivesAtMs'>
+
+export type MapStationPlace = Pick<MapStationCourse, 'id' | 'x' | 'y' | 'course'>
 
 /** Its stocks and prices come from the market feed, not from the map. */
 export type MapHub = {
@@ -285,7 +293,7 @@ export type PlacedMapCycler = MapCycler & MapCoordinates
 
 export type MapSnapshot = {
   worldBounds: MapWorldBounds
-  stations: MapStation[]
+  stations: MapStationCourse[]
   /** In the order of `gameconfig/hubs.json`. */
   hubs: MapHub[]
   asteroids: MapAsteroidCourse[]
@@ -312,10 +320,22 @@ export type MapShip = {
   returnMs: number
 }
 
+/** Of a course that is set now. */
+export type StationDrift = {
+  speedUnitsPerHour: number
+  /** The longest course. */
+  reachUnits: number
+  /** Burned on the way. */
+  consumes: { resourceKey: string; rateMillionthsPerMs: number }[]
+  parking: ParkingDistances
+}
+
 export type StationSnapshot = {
   id: string
+  /** Where its course started: see `placeStation` for where it is. */
   x: number
   y: number
+  course: StationCourse | null
   inventory: InventoryRow[]
   buildings: BuildingRow[]
   buildableBuildings: BuildableBuildingRow[]
@@ -329,6 +349,8 @@ export type StationSnapshot = {
   miningRig: MiningRigRow | null
   /** 0 without a built Trade Dock. */
   freighterCapacity: number
+  /** `null` without built Station Thrusters. */
+  drift: StationDrift | null
   activeMiningOperations: ActiveMiningOperationRow[]
   /** `capacity` is how many jobs may wait at once: 0 without VIP. */
   constructionQueue: { capacity: number; jobs: WaitingBuildRow[] }

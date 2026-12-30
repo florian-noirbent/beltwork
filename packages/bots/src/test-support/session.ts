@@ -181,6 +181,15 @@ export class FakeGame implements GameApi {
             entry.id === params.buildingId ? { ...entry, factory_job: null } : entry,
           ),
         })
+      case 'PUT /v1/station/course':
+        return change({
+          course: {
+            to_x: Number(body.x),
+            to_y: Number(body.y),
+            speed_units_per_hour: 4,
+            started_at: hoursLater(0),
+          },
+        })
       case 'POST /v1/mining/operations':
         return change({
           active_mining_operations: [

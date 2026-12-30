@@ -297,36 +297,46 @@ function clampUnitInterval(value: number): number {
   return Math.max(0, Math.min(1, value))
 }
 
-export function findNearestEntityHit(
+/** Every element under a place, the nearest first. */
+export function findEntityHits(
   worldX: number,
   worldY: number,
-  entities: MapElement[],
+  entities: readonly MapElement[],
   scale: number,
   withRenderer: WithMapEntityRenderer,
+): MapElementRef[] {
+  return entities
+    .flatMap((element) => {
+      const { coordinates, hitRadius } = withRenderer(element, (renderer, data) => ({
+        coordinates: renderer.getCoordinates(data),
+        hitRadius: renderer.getHitRadius(data, scale),
+      }))
+      const distance = Math.hypot(coordinates.x - worldX, coordinates.y - worldY)
+      return distance <= hitRadius
+        ? [{ ref: { type: element.type, id: element.data.id }, distance }]
+        : []
+    })
+    .sort((a, b) => a.distance - b.distance)
+    .map(({ ref }) => ref)
+}
+
+/**
+ * What a tap selects. Stations may lie over each other: the player's own is on top, and a tap
+ * takes the one after `previous`, which the tap before took at the same place.
+ */
+export function pickHit(
+  hits: readonly MapElementRef[],
+  previous: MapElementRef | null,
+  playerStationId: string | null,
 ): MapElementRef | null {
-  const candidates: Array<{ item: MapElementRef; distanceSquared: number }> = []
-
-  for (const element of entities) {
-    const { coordinates, hitRadius } = withRenderer(element, (renderer, data) => ({
-      coordinates: renderer.getCoordinates(data),
-      hitRadius: renderer.getHitRadius(data, scale),
-    }))
-    const dx = coordinates.x - worldX
-    const dy = coordinates.y - worldY
-    const distanceSquared = dx * dx + dy * dy
-
-    if (distanceSquared <= hitRadius * hitRadius) {
-      candidates.push({
-        item: { type: element.type, id: element.data.id },
-        distanceSquared,
-      })
-    }
+  const [nearest] = hits
+  if (nearest?.type !== 'station') {
+    return nearest ?? null
   }
-
-  if (candidates.length === 0) {
-    return null
-  }
-
-  candidates.sort((a, b) => a.distanceSquared - b.distanceSquared)
-  return candidates[0].item
+  const stations = hits
+    .filter(({ type }) => type === 'station')
+    .sort((a, b) => Number(b.id === playerStationId) - Number(a.id === playerStationId))
+  const previousIndex =
+    previous?.type === 'station' ? stations.findIndex(({ id }) => id === previous.id) : -1
+  return stations[(previousIndex + 1) % stations.length] ?? nearest
 }

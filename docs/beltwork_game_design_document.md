@@ -19,7 +19,7 @@ Every item of the roadmap is merged (2026-12-16). The MVP is defined in section 
 | 2.4 Multiplayer without pressure | Built: two trading hubs, one run by Mars and one by the Moon, and the weekly shared contracts.                                                                                                                                               |
 | 4 Core game loop                 | Built, every step: scan, mine, refine, assemble, then reinvest, sell at a hub or deliver to the Aldrin Cycler.                                                                                                                               |
 | 5 Resources                      | Built, except rig heat, rig wear and advanced rigs, which wait (roadmap section 15).                                                                                                                                                         |
-| 6 Station                        | Built: the nine buildings of section 6.2, production, and the four limits of section 6.4. Crew mood is not in the MVP.                                                                                                                       |
+| 6 Station                        | Built: the ten buildings of section 6.2, production, and the four limits of section 6.4. Crew mood is not in the MVP.                                                                                                                        |
 | 7.1 to 7.5 Market and economy    | Built: hubs with stock-driven prices, freighter trips priced at commit, the ledger with its faucets and sinks, and the weekly contracts with the Aldrin Cycler and their leaderboards. There are no goods that only hubs sell (section 7.3). |
 | 7.6 Long-term purpose            | Not in the MVP.                                                                                                                                                                                                                              |
 | 8 Multiplayer design             | Built: no PvP, the contract leaderboards, the net worth leaderboard and the world chat.                                                                                                                                                      |
@@ -145,6 +145,13 @@ After that the belt only makes sure that there is one, and adds it when there is
 corners of the map (`station_spawn_rules.min_border_distance`), so little of its scan range is lost
 outside.
 
+A station with Station Thrusters can move ([ADR-0020](adr/0020-station-drift.md)). The player drags it to
+a place on the map, and it drifts there at a few units an hour, over days: closer to a hub, to the path of the
+cycler or to a richer part of the belt. It burns water and makes heat on the way, and waits where the
+water runs out until more comes in. A course ends at a free place away from the border, the hubs and the
+other stations, at most 7 days away, so an absent player's station never ends in a corner or in a pile.
+Unlike an asteroid, a station never leaves the map.
+
 A station whose player has not connected for 30 days leaves the map and frees its place
 (`inactive_stations.hide_after_days`). When the player comes back, the station does too, at the closest
 free place to its old one, and the player is told if it moved. Nothing else is lost.
@@ -183,6 +190,7 @@ Constructing a building and upgrading it cost resources and time, and both grow 
 
 - Mining Docks - send mining operation - Level up: Increase the max mining rig, the cargo of each rig and mining efficiency; a level that adds a rig slot also costs rig kits, the assembler's first product - consume power while a rig is out, and more for each active rig. Whether a launch needs the power to carry the docks and its rig is a config rule, `launch_power_check` (decision D34, decided by the owner on 2026-12-15), and the balancing pass (`P7-12`) decided that it does
 
+- Station Thrusters - drift the whole station slowly to another place on the map, for water and heat - level up: faster
 - Trade Dock - sends freighters to the trading hubs and to the Aldrin Cycler - level up: more freighters, lower commission (down to a floor), and from a set level deliveries to planetary contracts (section 7.4)
 
   > **D22, built by `P6-07`.** A station needs a Trade Dock to trade, and the dock provides the freighters and sets the commission ([ADR-0009](adr/0009-hub-markets.md), section 7). `buildings.json` gives its freighter (cargo and speed), and at each level the number of freighters that can fly at once and the commission rate on sales, which never rises with the level. The commission of a sale is never below `min_commission_rate` of `hubs.json` (section 7.3). Like every building, it costs resources and time, never credits. It is not part of the starting station, and its first level is cheap enough to build in the first session, after the refinery. The owner confirmed the choice on 2026-12-16.

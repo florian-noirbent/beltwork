@@ -71,6 +71,13 @@ then makes `active_hps`, scaled to its level. It always draws its idle power onl
 A station that is hidden after a month without a connection keeps no spot. When its player comes
 back, the station is settled, parks in the free place closest to where it is then, and its course ends.
 
+### 6. A course is set by dragging the station
+
+On the map the player drags their own station and drops it. The course starts then, with no panel and no
+confirmation, since a new course costs nothing. The owner asked for this. While the player drags, the map shows the end, the time
+and the water, calculated by the same `courseEnd`. The places of the other stations may be 20 seconds
+old, so the API may choose another end: the map then shows the one that the API gives.
+
 ## Consequences
 
 - Whatever reads the position of a station must say at which instant. `stations.x` and `y` alone are
@@ -82,6 +89,10 @@ back, the station is settled, parks in the free place closest to where it is the
   settled state. The station's own reads and commands settle first and are exact.
 - A new station that is created at the same time as a course is set may choose a spot too close to its end.
   This was already possible for two new stations.
+
+- A course can only be set with a pointer. The keyboard has no way to do it yet.
+- A Trade Dock that was above level 3 before the thrusters came keeps its level and its contracts, but its next
+  upgrade needs the thrusters.
 
 ## Alternatives considered
 

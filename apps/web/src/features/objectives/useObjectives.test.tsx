@@ -14,7 +14,7 @@ vi.mock('./api', () => ({ fetchObjectives: vi.fn() }))
 const fetchObjectivesMock = vi.mocked(fetchObjectives)
 
 const LOADED_STATION: Partial<StationContextValue> = {
-  playerStation: { id: 'st-1', x: 0, y: 0, tier: { tier: 1, name: 'Outpost' } },
+  playerStation: { id: 'st-1', x: 0, y: 0, course: null, tier: { tier: 1, name: 'Outpost' } },
 }
 
 /**

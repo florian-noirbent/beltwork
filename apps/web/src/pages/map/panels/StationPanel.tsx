@@ -6,12 +6,14 @@ import { SidePanelTitle } from '../../../components/SidePanel'
 import { CommanderPortrait } from '../../../components/station/CommanderPortrait'
 import { leaderboardStationPath } from '../../../features/leaderboard/leaderboardLinks'
 import { fetchStationProfile } from '../../../features/station/api'
+import { useStation } from '../../../features/station/useStation'
 import { formatTimeAgo } from '../../../features/station/lastSeen'
 import { formatCredits } from '../../../features/wallet/creditsFormat'
 import { useNowMs } from '../../../hooks/useNowMs'
 import { usePollingFeed } from '../../../hooks/usePollingFeed'
 import type { MapStation } from '../../../types/app'
 import { stationButtonClassName } from '../../../components/styles'
+import { courseText } from '../courseText'
 import { formatCoordinates } from './panelUtils'
 
 type StationPanelProps = {
@@ -23,8 +25,29 @@ export function StationPanel({ station }: StationPanelProps) {
     <div className="grid gap-3 text-sm text-slate-200">
       <SidePanelTitle>{station.name}</SidePanelTitle>
       <StationOwner key={station.id} stationId={station.id} />
-      <p className="m-0 text-slate-400">{formatCoordinates(station.x, station.y)}</p>
+      <StationPosition station={station} />
     </div>
+  )
+}
+
+function StationPosition({ station }: StationPanelProps) {
+  const { playerStation, drift } = useStation()
+  const nowMs = useNowMs(station.course !== null, 10_000)
+  const course = courseText(station, nowMs)
+  return (
+    <>
+      <p className="m-0 text-slate-400">{formatCoordinates(station.x, station.y)}</p>
+      {station.course === null ? null : (
+        <p className="m-0 text-slate-400">
+          Course to {formatCoordinates(station.course.to.x, station.course.to.y)}. {course}.
+        </p>
+      )}
+      {drift !== null && station.id === playerStation?.id ? (
+        <p className="m-0 text-slate-400">
+          Drag your station on the map to where it should drift. Drop it on itself to park it.
+        </p>
+      ) : null}
+    </>
   )
 }
 

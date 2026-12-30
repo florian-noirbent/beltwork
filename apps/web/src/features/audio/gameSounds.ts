@@ -47,5 +47,6 @@ export const MOMENT_SOUNDS: Record<GameMoment, GameSound> = {
   'rig.returned': { file: 'dock', volume: 0.5 },
   'scan.done': { file: 'scan', volume: 0.6 },
   'freighter.sent': { file: 'freighter', volume: 0.45 },
+  'course.set': { file: 'freighter', volume: 0.45 },
   'contract.paid': { file: 'credits', volume: 0.45 },
 }

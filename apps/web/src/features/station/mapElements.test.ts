@@ -5,7 +5,13 @@ import {
   FIXTURE_WEDNESDAY_NOON,
   FIXTURE_WEEK,
 } from '../../test/fixtures/contractResponses'
-import type { MapAsteroid, MapAsteroidCourse, MapCycler, MapSnapshot } from '../../types/app'
+import type {
+  MapAsteroid,
+  MapAsteroidCourse,
+  MapCycler,
+  MapSnapshot,
+  MapStation,
+} from '../../types/app'
 import {
   findMapElement,
   placeCycler,
@@ -21,10 +27,21 @@ const cycler: MapCycler = {
   path: FIXTURE_CYCLER_PATH,
 }
 
-const snapshot: Pick<MapSnapshot, 'stations' | 'hubs' | 'cycler'> & {
+const snapshot: Pick<MapSnapshot, 'hubs' | 'cycler'> & {
+  stations: MapStation[]
   asteroids: (MapAsteroid & MapAsteroidCourse)[]
 } = {
-  stations: [{ id: 'station-1', name: 'Commander Base', x: 140, y: -25, tier: 1 }],
+  stations: [
+    {
+      id: 'station-1',
+      name: 'Commander Base',
+      x: 140,
+      y: -25,
+      course: null,
+      arrivesAtMs: null,
+      tier: 1,
+    },
+  ],
   hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1500, y: 0 }],
   asteroids: [
     {

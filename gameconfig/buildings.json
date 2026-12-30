@@ -637,6 +637,10 @@
           "buildings_required": ["storage:2"]
         },
         {
+          "from_level": 4,
+          "buildings_required": ["station_thrusters:1"]
+        },
+        {
           "from_level": 5,
           "buildings_required": ["storage:3"]
         }
@@ -723,7 +727,7 @@
         "conductors": 120,
         "carbon_materials": 80
       },
-      "base_build_time_sec": 900,
+      "base_build_time_sec": 300,
       "upgrade_curve": {
         "cost_multiplier_per_level": 1.4,
         "time_multiplier_per_level": 1.7
@@ -768,7 +772,7 @@
         }
       ],
       "icon_visual_description": "a thruster building with two rocket engine nozzles pointing outwards, a round water tank and short fuel pipes, with navy-blue hull panels and orange trim",
-      "enabled": false
+      "enabled": true
     }
   ],
   "station_tiers": [
