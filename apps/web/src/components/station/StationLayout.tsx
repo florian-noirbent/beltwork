@@ -14,7 +14,6 @@ import { useShop } from '../../features/shop/useShop'
 import { useStation } from '../../features/station/useStation'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { stationSecondaryButtonClassName } from '../styles'
-import { getStationIconPath } from '../../features/station/iconPaths'
 import { CommanderPortrait } from './CommanderPortrait'
 import { UiIcon, type UiIconName } from '../icons/UiIcon'
 import { WorldChat } from '../chat/WorldChat'
@@ -61,7 +60,7 @@ export function StationLayout({
 }: StationLayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const { profile } = useAuthSession()
-  const { playerStation, stationStatus } = useStation()
+  const { stationStatus } = useStation()
   const { notifications, dismissNotification } = useJournalNotifications()
   const showsContracts = useContractsUnlocked()
   const { shop } = useShop()
@@ -113,28 +112,8 @@ export function StationLayout({
             </button>
           </div>
 
-          <section
-            aria-label="Station status"
-            className="mt-5 grid grid-cols-[auto_1fr] items-center gap-3 rounded-2xl border border-slate-300/10 bg-slate-900/50 p-3"
-          >
-            <img
-              src={getStationIconPath(playerStation?.tier.tier ?? 1, playerStation?.id ?? '')}
-              alt=""
-              className="size-12 rounded-xl bg-slate-950/80 object-contain p-1 ring-1 ring-sky-300/20"
-            />
-            <div className="min-w-0">
-              <h1 className="m-0 text-[11px] font-medium tracking-[0.2em] text-sky-200/80 uppercase">
-                Station
-              </h1>
-              <p
-                className="m-0 truncate font-display text-[15px] text-slate-50"
-                title="Your station grows a tier as its buildings gain levels"
-              >
-                <span className="sr-only">Tier: </span>
-                {playerStation?.tier.name ?? 'Outpost'}
-              </p>
-            </div>
-          </section>
+          {/* The heading of the pages that have none of their own. */}
+          <h1 className="sr-only">Station</h1>
 
           <nav aria-label="Station navigation" className="mt-5 grid gap-0.5">
             {navItems
