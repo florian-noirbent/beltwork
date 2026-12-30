@@ -65,7 +65,7 @@ export function startVibrations(): () => void {
       return
     }
     last = { atMs, strength: vibration.strength }
-    // A device that cannot vibrate, such as a tablet, may refuse.
+    // It fails in a browser that shows the page of the apps.
     vibration.play().catch(() => undefined)
   })
 }

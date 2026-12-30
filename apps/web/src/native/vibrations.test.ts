@@ -39,7 +39,9 @@ it('vibrates by the strength of the moment, and not for what repeats by itself',
   announceMoment('build.finished')
   nowMs += 1_000
   announceMoment('tier.reached')
-  expect(played()).toEqual(['LIGHT', 'MEDIUM', 'SUCCESS'])
+  nowMs += 1_000
+  announceMoment('action.refused')
+  expect(played()).toEqual(['LIGHT', 'MEDIUM', 'SUCCESS', 'ERROR'])
 })
 
 it('plays one vibration for moments of the same instant, unless a stronger one follows', () => {
@@ -63,7 +65,7 @@ it('stays still when it is switched off, while the app is hidden and after it st
   expect(played()).toEqual([])
 })
 
-it('takes a device that cannot vibrate', async () => {
+it('leaves out a vibration that fails', async () => {
   haptics.impact.mockRejectedValueOnce(new Error('unavailable'))
   announceMoment('goal.reached')
   await Promise.resolve()
