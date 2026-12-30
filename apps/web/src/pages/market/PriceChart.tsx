@@ -6,6 +6,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { fetchPriceHistory } from '../../features/market/api'
+import { ChangedValue } from '../../components/effects/ChangedValue'
 import { ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 import { formatRate, formatUnitPrice, formatUnits } from './marketFormat'
 import type { PriceChartView } from './priceChartView'
@@ -140,7 +141,10 @@ export function PriceChart({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="m-0 flex flex-wrap items-baseline gap-2">
           <span className="text-2xl text-slate-50 tabular-nums">
-            {formatUnitPrice(spotPriceCredits)}
+            {/* Another commodity is no change of the price. */}
+            <ChangedValue key={`${hubId}:${resourceId}`} value={spotPriceCredits}>
+              {formatUnitPrice(spotPriceCredits)}
+            </ChangedValue>
           </span>
           {changeRate === null ? null : (
             <span

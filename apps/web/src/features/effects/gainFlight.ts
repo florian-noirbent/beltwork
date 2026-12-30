@@ -14,6 +14,10 @@ export function gainColor(target: EffectTarget): string {
   return target === 'credits' ? effectColors.brass : effectColors.signal
 }
 
+/** A gauge answers at most this often, since many gains can land one after the other. */
+const LANDING_GAP_MS = 350
+const lastLandingAtMs = new Map<EffectTarget, number>()
+
 /** Lets a gain fly to its gauge in the top bar, which answers when it lands. */
 export function flyToGauge(target: EffectTarget, { from, ...flight }: GainFlight): void {
   const gauge = findEffectTarget(target)
@@ -26,6 +30,11 @@ export function flyToGauge(target: EffectTarget, { from, ...flight }: GainFlight
     from,
     to,
     onArrive: () => {
+      const nowMs = performance.now()
+      if (nowMs - (lastLandingAtMs.get(target) ?? -LANDING_GAP_MS) < LANDING_GAP_MS) {
+        return
+      }
+      lastLandingAtMs.set(target, nowMs)
       bump(gauge)
       playSparks(to, { color: gainColor(target), count: 10, reach: 34 })
     },

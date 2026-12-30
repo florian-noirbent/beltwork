@@ -3,6 +3,7 @@ import {
   hasActiveJournalFilters,
 } from '../features/journal/journalFilters'
 import { type JournalEventsStatus, useJournalEvents } from '../features/journal/useJournalEvents'
+import { useSeenJournal } from '../features/journal/useSeenJournal'
 import {
   JournalEventList,
   JournalPaginationPanel,
@@ -110,6 +111,7 @@ export function JournalPage() {
     loadMoreError,
     loadMore,
   } = useJournalEvents()
+  const isNew = useSeenJournal(events)
   const activeFilters = hasActiveJournalFilters(filters)
 
   return (
@@ -145,7 +147,7 @@ export function JournalPage() {
         ) : null}
         {status === 'ready' ? (
           <>
-            <JournalEventList events={events} />
+            <JournalEventList events={events} isNew={isNew} />
             <JournalPaginationPanel
               hasMore={hasMore}
               isLoadingMore={isLoadingMore}

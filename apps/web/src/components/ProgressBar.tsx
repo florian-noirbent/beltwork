@@ -7,6 +7,8 @@ type ProgressBarProps = {
   colorClassName: string
   /** The accessible name. Without it the bar is decorative. */
   label?: string
+  /** From 0 to 1: the player's own part of the progress, in brass at its start. */
+  ownProgress?: number
   /** A light runs along the bar: its work goes on now. */
   isRunning?: boolean
 }
@@ -15,6 +17,7 @@ export function ProgressBar({
   progress,
   colorClassName,
   label,
+  ownProgress = 0,
   isRunning = false,
 }: ProgressBarProps) {
   const percent = Math.round(Math.max(0, Math.min(1, progress)) * 100)
@@ -26,7 +29,7 @@ export function ProgressBar({
 
   return (
     <div
-      className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/80 shadow-[inset_0_1px_2px_rgb(0_0_0/0.5)]"
+      className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-800/80 shadow-[inset_0_1px_2px_rgb(0_0_0/0.5)]"
       {...(label
         ? {
             role: 'progressbar',
@@ -41,6 +44,12 @@ export function ProgressBar({
         className={`h-full rounded-full transition-[width] duration-500 ease-out-soft ${colorClassName} ${shown.hasFilled ? 'bw-bar-full' : isRunning && percent < 100 ? 'bw-bar-running' : ''}`}
         style={{ width: `${percent}%` }}
       />
+      {ownProgress > 0 ? (
+        <div
+          className="absolute inset-y-0 left-0 min-w-1 rounded-full bg-amber-300 transition-[width] duration-500 ease-out-soft"
+          style={{ width: `${Math.min(progress, ownProgress, 1) * 100}%` }}
+        />
+      ) : null}
     </div>
   )
 }

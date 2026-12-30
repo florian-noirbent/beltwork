@@ -6,9 +6,17 @@ import { formatCredits } from '../../features/wallet/creditsFormat'
 import { formatUnits } from '../../pages/market/marketFormat'
 import { waitingRigCount } from '../../pages/station/stationShips'
 
+export type AwaySummaryLine = {
+  readonly text: string
+  /** What the line brought to the station: `credits`, or the keys of goods. */
+  readonly gains: readonly string[]
+  /** The amount at the start of the text. */
+  readonly amount: number | null
+}
+
 type AwaySummarySection = {
   readonly title: string
-  readonly lines: readonly string[]
+  readonly lines: readonly AwaySummaryLine[]
 }
 
 type IdleItem = {
@@ -22,27 +30,42 @@ export function isAwaySummaryEmpty(summary: AwaySummary): boolean {
   return summary.entry_count === 0 && summary.contracts.length === 0
 }
 
+function line(text: string, gains: readonly string[] = []): AwaySummaryLine {
+  return { text, gains, amount: null }
+}
+
 /** Leaves out the sections with nothing in them. */
 export function awaySummarySections(summary: AwaySummary, catalog: Catalog): AwaySummarySection[] {
   const amounts = (lines: readonly ResourceAmount[]) =>
-    lines.map((line) => `${formatUnits(line.amount)} ${catalog.resources.name(line.resource_key)}`)
+    lines.map(
+      ({ amount, resource_key: key }) => `${formatUnits(amount)} ${catalog.resources.name(key)}`,
+    )
   const { hub_trips: hubTrips, deliveries, warnings } = summary
 
   const sections: AwaySummarySection[] = [
-    { title: 'Mining', lines: amounts(summary.resources_mined) },
+    {
+      title: 'Mining',
+      lines: amounts(summary.resources_mined).map((text, index) => {
+        const { amount, resource_key: key } = summary.resources_mined[index]
+        return { text, gains: [key], amount }
+      }),
+    },
     {
       title: 'Construction',
       lines: summary.buildings_completed.map(({ building_type: type, level }) =>
-        level === 1
-          ? `${catalog.buildings.name(type)} built.`
-          : `${catalog.buildings.name(type)} upgraded to level ${level}.`,
+        line(
+          level === 1
+            ? `${catalog.buildings.name(type)} built.`
+            : `${catalog.buildings.name(type)} upgraded to level ${level}.`,
+        ),
       ),
     },
     {
       title: 'Production',
-      lines: summary.factory_batches.map(
-        ({ blueprint_id: blueprintId, batches, cycles }) =>
+      lines: summary.factory_batches.map(({ blueprint_id: blueprintId, batches, cycles }) =>
+        line(
           `${catalog.blueprints.name(blueprintId)}: ${plural(batches, 'batch', 'batches')} finished, ${plural(cycles, 'cycle', 'cycles')}.`,
+        ),
       ),
     },
     {
@@ -50,11 +73,19 @@ export function awaySummarySections(summary: AwaySummary, catalog: Catalog): Awa
       lines: [
         ...(hubTrips.arrivals > 0
           ? [
-              `${plural(hubTrips.arrivals, 'freighter', 'freighters')} reached a hub: ${formatCredits(hubTrips.proceeds_credits)} of sales.`,
+              line(
+                `${plural(hubTrips.arrivals, 'freighter', 'freighters')} reached a hub: ${formatCredits(hubTrips.proceeds_credits)} of sales.`,
+                hubTrips.proceeds_credits > 0 ? ['credits'] : [],
+              ),
             ]
           : []),
         ...(hubTrips.goods_received.length > 0
-          ? [`Goods received: ${amounts(hubTrips.goods_received).join(', ')}.`]
+          ? [
+              line(
+                `Goods received: ${amounts(hubTrips.goods_received).join(', ')}.`,
+                hubTrips.goods_received.map(({ resource_key: key }) => key),
+              ),
+            ]
           : []),
       ],
     },
@@ -63,17 +94,20 @@ export function awaySummarySections(summary: AwaySummary, catalog: Catalog): Awa
       lines: [
         ...(deliveries.meetings > 0
           ? [
-              `${plural(deliveries.meetings, 'freighter', 'freighters')} met the Aldrin Cycler: ${formatCredits(deliveries.reward_credits)} of contract rewards.`,
+              line(
+                `${plural(deliveries.meetings, 'freighter', 'freighters')} met the Aldrin Cycler: ${formatCredits(deliveries.reward_credits)} of contract rewards.`,
+                deliveries.reward_credits > 0 ? ['credits'] : [],
+              ),
             ]
           : []),
         ...(deliveries.goods_delivered.length > 0
-          ? [`Goods delivered: ${amounts(deliveries.goods_delivered).join(', ')}.`]
+          ? [line(`Goods delivered: ${amounts(deliveries.goods_delivered).join(', ')}.`)]
           : []),
       ],
     },
     {
       title: 'Contracts closed',
-      lines: summary.contracts.map((contract) => contractLine(contract, catalog)),
+      lines: summary.contracts.map((contract) => line(contractLine(contract, catalog))),
     },
     {
       title: 'Warnings',
@@ -81,9 +115,9 @@ export function awaySummarySections(summary: AwaySummary, catalog: Catalog): Awa
         warnings.count === 0
           ? []
           : [
-              ...warnings.latest.map((warning) => warning.description),
+              ...warnings.latest.map(({ description }) => line(description)),
               ...(warnings.count > warnings.latest.length
-                ? [`And ${formatUnits(warnings.count - warnings.latest.length)} more.`]
+                ? [line(`And ${formatUnits(warnings.count - warnings.latest.length)} more.`)]
                 : []),
             ],
     },
