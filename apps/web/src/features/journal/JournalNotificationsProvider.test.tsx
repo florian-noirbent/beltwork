@@ -6,6 +6,7 @@ import { stubEventSource } from '../../test/fixtures/eventSource'
 import { LiveUpdatesProvider } from '../liveUpdates/LiveUpdatesProvider'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { JournalNotificationsProvider } from './JournalNotificationsProvider'
+import { RewardCards } from '../../components/effects/RewardCards'
 import { useJournalNotifications } from './useJournalNotifications'
 
 function buildStationState(overrides: Partial<StationContextValue> = {}) {
@@ -248,5 +249,38 @@ describe('JournalNotificationsProvider', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/storage upgraded to level 2!/i)).not.toBeInTheDocument()
     expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the pay of contracts as one reward, and not as banners', async () => {
+    const paid = (index: number, description: string) => ({
+      id: fixtureId(index),
+      event_type: 'station.contract.reward.received.v1',
+      importance: 'important' as const,
+      description,
+      occurred_at: '2026-03-12T17:30:05.000Z',
+    })
+    vi.spyOn(window, 'fetch')
+      .mockResolvedValueOnce(journalEventsPageResponse({ events: [], next_cursor: null }))
+      .mockResolvedValueOnce(
+        journalEventsPageResponse({
+          events: [paid(2, 'Paid 900 cr'), paid(1, 'Paid 400 cr')],
+          next_cursor: null,
+        }),
+      )
+    const page = (snapshotRefreshRevision: number) => (
+      <StationContext.Provider value={buildStationState({ snapshotRefreshRevision })}>
+        <JournalNotificationsProvider>
+          <NotificationHarness />
+        </JournalNotificationsProvider>
+        <RewardCards />
+      </StationContext.Provider>
+    )
+    const { rerender } = render(page(0))
+    await waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1))
+    rerender(page(1))
+
+    expect(await screen.findByText('Paid 900 cr')).toBeInTheDocument()
+    expect(screen.getByText('And 1 more in the journal.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /dismiss/ })).not.toBeInTheDocument()
   })
 })

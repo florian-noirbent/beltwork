@@ -1,11 +1,16 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { fetchJournalEvents } from './api'
+import type { JournalEventType } from '@beltwork/contracts'
+import { showRewardCard } from '../effects/rewardCards'
 import { announceMoment } from '../effects/gameMoments'
 import { defaultJournalFilters } from './journalFilters'
 import { JournalNotificationsContext } from './journalNotificationsContext'
 import { useLiveUpdateEvent } from '../liveUpdates/useLiveUpdates'
 import { useStation } from '../station/useStation'
 import type { JournalBannerNotification, JournalEventRow } from '../../types/app'
+
+/** It shows as a reward and not as a banner. */
+const CONTRACT_REWARD_EVENT: JournalEventType = 'station.contract.reward.received.v1'
 
 const COMPLETION_BANNER_VISIBLE_MS = 8_000
 
@@ -53,6 +58,7 @@ export function JournalNotificationsProvider({ children }: JournalNotificationsP
     }
 
     const pendingNotifications: JournalBannerNotification[] = []
+    const rewards: JournalEventRow[] = []
     const nowMs = Date.now()
 
     for (const event of events) {
@@ -61,12 +67,25 @@ export function JournalNotificationsProvider({ children }: JournalNotificationsP
       }
 
       shownNotificationIdsRef.current.add(event.id)
+      if (event.eventType === CONTRACT_REWARD_EVENT) {
+        rewards.push(event)
+        continue
+      }
       pendingNotifications.push({
         ...event,
         expiresAt: nowMs + COMPLETION_BANNER_VISIBLE_MS,
       })
     }
 
+    if (rewards.length > 0) {
+      showRewardCard({
+        title: 'Contract paid',
+        text: rewards[0].description,
+        detail: rewards.length > 1 ? `And ${rewards.length - 1} more in the journal.` : null,
+        progress: null,
+        moment: 'contract.paid',
+      })
+    }
     if (pendingNotifications.length === 0) {
       return
     }

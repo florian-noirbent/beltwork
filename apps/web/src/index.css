@@ -132,6 +132,8 @@
   --animate-nav-new: nav-new 700ms var(--ease-spring) backwards;
   --animate-edge-glow: edge-glow 1800ms ease-out both;
   --animate-item-in: item-in 420ms var(--ease-spring) backwards;
+  --animate-stamp: stamp 420ms 350ms var(--ease-spring) backwards;
+  --animate-entry-new: entry-new 1600ms var(--ease-out-soft) backwards;
   --animate-price-in: price-in 520ms var(--ease-spring) backwards;
   --animate-light-up: light-up 600ms var(--ease-out-soft) backwards;
   --animate-pod-rattle: pod-rattle 420ms ease-in-out infinite;
@@ -240,6 +242,25 @@
     }
     25% {
       opacity: 1;
+    }
+  }
+  @keyframes stamp {
+    from {
+      opacity: 0;
+      scale: 2.4;
+    }
+  }
+  /* A row that the player has not seen comes from the side, lit for a moment. */
+  @keyframes entry-new {
+    0% {
+      opacity: 0;
+      background-color: rgb(91 224 230 / 0.22);
+      transform: translateX(-28px);
+    }
+    25% {
+      opacity: 1;
+      background-color: rgb(91 224 230 / 0.22);
+      transform: none;
     }
   }
   @keyframes item-in {
