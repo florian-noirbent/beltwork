@@ -169,7 +169,7 @@ describe('drawShips', () => {
     expect(spies.fill).toHaveBeenCalledTimes(1)
   })
 
-  it('draws the route that crosses the view of a ship out of view', () => {
+  it('draws only the part in view of a route, with its dashes where the whole route has them', () => {
     const { context, spies } = createCanvasContextDouble()
     const crossing = { from: { x: -500, y: 300 }, to: { x: 6_000, y: 300 } }
     drawShips(context, camera, view, [
@@ -183,22 +183,66 @@ describe('drawShips', () => {
       },
     ])
     expect(spies.arc).not.toHaveBeenCalled()
-    expect(spies.lineTo.mock.calls).toEqual([[6_000, 300]])
+    // 492 px from the station: 41 dashes and gaps of 12 px.
+    const [[startX, startY]] = spies.moveTo.mock.calls as [[number, number]]
+    expect(startX).toBeCloseTo(-8)
+    expect(startY).toBe(300)
+    const [[endX, endY]] = spies.lineTo.mock.calls as [[number, number]]
+    expect(endX).toBeCloseTo(800)
+    expect(endY).toBe(300)
   })
 
-  it('skips the ships and the routes out of view', () => {
+  it.each([
+    ['left of', { x: -900, y: 100 }, { x: -100, y: 200 }],
+    ['right of', { x: 4_000, y: 200 }, { x: 6_000, y: 200 }],
+    ['above', { x: 100, y: -900 }, { x: 100, y: -100 }],
+    ['below', { x: 100, y: 700 }, { x: 200, y: 900 }],
+    ['of no length outside', { x: 900, y: 100 }, { x: 900, y: 100 }],
+    ['past a corner of', { x: -500, y: 100 }, { x: 100, y: -500 }],
+  ])('skips a ship and its route %s the view', (_side, from, to) => {
     const { context, spies } = createCanvasContextDouble()
     drawShips(context, camera, view, [
       {
         kind: 'rig',
-        x: 5_000,
-        y: 200,
+        ...from,
         heading: { x: 1, y: 0 },
         isAtDestination: false,
-        route: { from: { x: 4_000, y: 200 }, to: { x: 6_000, y: 200 } },
+        route: { from, to },
       },
     ])
     expect(spies.arc).not.toHaveBeenCalled()
     expect(spies.stroke).not.toHaveBeenCalled()
+  })
+
+  it('draws no route to a destination at the station itself', () => {
+    const { context, spies } = createCanvasContextDouble()
+    const point = { x: 100, y: 200 }
+    drawShips(context, camera, view, [
+      {
+        kind: 'delivery',
+        ...point,
+        heading: { x: 0, y: 0 },
+        isAtDestination: false,
+        route: { from: point, to: point },
+      },
+    ])
+    // The trail alone.
+    expect(spies.stroke).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['rig', 'rgb(110, 168, 255)'],
+    ['freighter', 'rgb(196, 181, 253)'],
+    ['delivery', 'rgb(245, 158, 11)'],
+  ] as const)('draws the route of a %s in its colour, dim and thin', (kind, color) => {
+    const { context, spies } = createCanvasContextDouble()
+    const strokes: unknown[] = []
+    spies.stroke.mockImplementation(() => {
+      strokes.push([context.strokeStyle, context.globalAlpha, context.lineWidth])
+    })
+    drawShips(context, camera, view, [
+      { kind, x: 100, y: 200, heading: { x: 1, y: 0 }, isAtDestination: false, route },
+    ])
+    expect(strokes[0]).toEqual([color, 0.2, 1])
   })
 })

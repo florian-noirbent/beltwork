@@ -132,7 +132,8 @@ const SHIP_COLORS: Record<ShipKind, string> = {
 /** As the routes of the player's own ships, dimmed by `ROUTE_ALPHA`. */
 const ROUTE_COLORS: Record<ShipKind, string> = { ...SHIP_COLORS, rig: 'rgb(110, 168, 255)' }
 const ROUTE_ALPHA = 0.2
-const ROUTE_DASH_PX = [6, 6]
+/** The length of a dash, and of the gap after it. */
+const ROUTE_DASH_PX = 6
 const SHIP_ALPHA = 0.55
 const TRAIL_ALPHA = 0.28
 const SHIP_RADIUS_PX = 2
@@ -140,14 +141,41 @@ const TRAIL_LENGTH_PX = 12
 /** Between the icon of a mined asteroid and the rig, which would be hidden under the icon. */
 const PARKED_GAP_PX = 4
 
-/** Whether the box around the line touches the view. */
-function mayCrossView(from: MapCoordinates, to: MapCoordinates, view: CanvasSize): boolean {
-  return (
-    Math.max(from.x, to.x) >= 0 &&
-    Math.min(from.x, to.x) <= view.width &&
-    Math.max(from.y, to.y) >= 0 &&
-    Math.min(from.y, to.y) <= view.height
-  )
+/**
+ * The part of a line that is in the view, or null: a browser takes long to dash a line that goes far
+ * out of view. The start stays on the pattern of the whole line, so the dashes hold still when the
+ * camera moves.
+ */
+function clipToView(
+  from: MapCoordinates,
+  to: MapCoordinates,
+  view: CanvasSize,
+): { from: MapCoordinates; to: MapCoordinates } | null {
+  const way = { x: to.x - from.x, y: to.y - from.y }
+  let start = 0
+  let end = 1
+  for (const [position, step, size] of [
+    [from.x, way.x, view.width],
+    [from.y, way.y, view.height],
+  ] as const) {
+    if (step === 0) {
+      if (position < 0 || position > size) {
+        return null
+      }
+      continue
+    }
+    const atEdges = [-position / step, (size - position) / step]
+    start = Math.max(start, Math.min(...atEdges))
+    end = Math.min(end, Math.max(...atEdges))
+  }
+  const length = Math.hypot(way.x, way.y)
+  if (start >= end || length === 0) {
+    return null
+  }
+  const pattern = (2 * ROUTE_DASH_PX) / length
+  start = Math.floor(start / pattern) * pattern
+  const pointAt = (share: number) => ({ x: from.x + way.x * share, y: from.y + way.y * share })
+  return { from: pointAt(start), to: pointAt(end) }
 }
 
 /** Like the routes of the player's own ships, none for a rig at its asteroid. */
@@ -164,12 +192,11 @@ function drawRoutes(
   context.save()
   context.globalAlpha = ROUTE_ALPHA
   context.lineWidth = 1
-  context.setLineDash(ROUTE_DASH_PX)
+  context.setLineDash([ROUTE_DASH_PX, ROUTE_DASH_PX])
   for (const kind of Object.keys(ROUTE_COLORS) as ShipKind[]) {
     const lines = ships
       .filter((ship) => ship.kind === kind && !ship.isAtDestination)
-      .map(({ route }) => ({ from: toScreen(route.from), to: toScreen(route.to) }))
-      .filter(({ from, to }) => mayCrossView(from, to, view))
+      .flatMap(({ route }) => clipToView(toScreen(route.from), toScreen(route.to), view) ?? [])
     if (lines.length === 0) {
       continue
     }
