@@ -569,7 +569,8 @@ state in the database.
     level 1 of the buildings that scale it, `asteroids.json`), and the creation of a station
     triggers a top-up, which gives that station at least `min_asteroids_at_creation` of them, never
     fewer than `min_asteroids`. Those asteroids count towards the target, and the guarantee can leave the
-    belt above it. A station whose range has no room left is logged and stays short. It is on
+    belt above it. A station whose range has no room left is logged and stays short. The larger number applies once:
+    later top-ups, and the return of a hidden station, only give `min_asteroids`. It is on
     since the owner's answer to question Q2 on 2026-12-22, with five asteroids at the creation and
     one afterwards since the owner's decision of 2026-12-30.
 
