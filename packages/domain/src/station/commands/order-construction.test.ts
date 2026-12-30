@@ -282,7 +282,6 @@ describe('upgrade prerequisites', () => {
       ok: true,
       state: queuedBefore,
     })
-    expect(cancelRunningConstruction(queuedBefore, AT, 'b-storage', gated).ok).toBe(true)
   })
   it('never let a blocked job skip a level when the one below it is cancelled', () => {
     const busy = {
@@ -292,6 +291,24 @@ describe('upgrade prerequisites', () => {
     const lower = accepted(orderUpgrade(busy, AT, order, rules))
     const queued = accepted(orderUpgrade(lower, AT, { ...order, jobId: 'job-higher' }, rules))
     expect(refusalCode(cancelWaitingConstruction(queued, order.jobId, gated))).toBe(
+      'needed_by_queue',
+    )
+  })
+  it('still protect what a blocked job has from the queue', () => {
+    const levelTwo = {
+      ...rules,
+      construction: new Map(gated.construction).set('refinery', {
+        ...refinery,
+        upgrade_prereqs: [{ from_level: 2, buildings_required: ['storage:2', 'radiators:9'] }],
+      }),
+    }
+    // Without the running upgrade, storage stays at level 1.
+    const busy = { ...vip, buildings: [...vip.buildings, ...others] }
+    const queued = accepted(orderUpgrade(busy, AT, order, rules))
+    expect(refusalCode(cancelRunningConstruction(queued, AT, 'b-storage', levelTwo))).toBe(
+      'needed_by_queue',
+    )
+    expect(refusalCode(cancelRunningConstruction(queued, AT, 'b-storage', gated))).toBe(
       'needed_by_queue',
     )
   })

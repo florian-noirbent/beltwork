@@ -34,13 +34,13 @@ export function plannedBuildingLevels(
   return new Map(plannedBuildings(state).map(({ buildingType, level }) => [buildingType, level]))
 }
 
-/** The first reason why a job may not come after every job of the queue, whose length it ignores. */
-export function queuedJobBlocker(
+/** Every reason why a job may not come after every job of the queue, whose length it ignores. */
+export function queuedJobBlockers(
   state: Pick<StationState, 'buildings' | 'waitingBuilds'>,
   job: Omit<WaitingBuild, 'id'>,
   definition: BuildingConstruction,
   rules: Pick<StationRules, 'factoryBuildings' | 'lifeSupport'>,
-): ConstructionBlocker | undefined {
+): ConstructionBlocker[] {
   const levels = plannedBuildingLevels(state)
   // As for an immediate order, the life support gate caps upgrades only.
   const gate = job.level === 1 ? undefined : factoryLevelGate(job.buildingType, levels, rules)
@@ -48,13 +48,13 @@ export function queuedJobBlocker(
     levels,
     statuses: [],
     ...(gate === undefined ? {} : { factoryLevelGate: gate }),
-  })[0]
+  })
 }
 
 /**
  * Whether `next`, the station of `before` without one job, takes from a waiting job something it
- * needs: the level below its own, or what its level requires. A job that was already blocked, by a
- * config change after it was queued, does not count: it starts in its turn all the same.
+ * needs: the level below its own, or what its level requires. What a config change after the order
+ * already keeps from a job does not count: the job starts in its turn all the same.
  */
 export function isNeededByQueue(
   before: StationState,
@@ -67,7 +67,7 @@ export function isNeededByQueue(
 
 /**
  * Why waiting jobs could not be ordered in their place in the queue, one key per job and reason. A
- * job that is blocked must still not skip a level, so the two reasons are apart.
+ * blocker's key holds the level reached so far, so a cancel that lowers it gives a new key.
  */
 function waitingJobProblems(state: StationState, rules: StationRules): Set<string> {
   const problems = new Set<string>()
@@ -78,8 +78,8 @@ function waitingJobProblems(state: StationState, rules: StationRules): Set<strin
     if (definition !== undefined && levelBefore !== job.level - 1) {
       problems.add(`${job.id}:level`)
     }
-    if (definition !== undefined && queuedJobBlocker(before, job, definition, rules)) {
-      problems.add(`${job.id}:blocked`)
+    for (const blocker of definition ? queuedJobBlockers(before, job, definition, rules) : []) {
+      problems.add(`${job.id}:${JSON.stringify(blocker)}`)
     }
     before = { ...before, waitingBuilds: [...before.waitingBuilds, job] }
   }

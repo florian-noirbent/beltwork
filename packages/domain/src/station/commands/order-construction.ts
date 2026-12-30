@@ -5,7 +5,7 @@ import { DomainError } from '../../errors.js'
 import {
   isNeededByQueue,
   plannedBuildings,
-  queuedJobBlocker,
+  queuedJobBlockers,
   startNextConstruction,
 } from '../construction-queue.js'
 import type { StationRules } from '../rules.js'
@@ -42,7 +42,7 @@ function queueJob(
   definition: BuildingConstruction,
   rules: StationRules,
 ): OrderResult<QueueRefusal> {
-  const blocker = queuedJobBlocker(state, job, definition, rules)
+  const [blocker] = queuedJobBlockers(state, job, definition, rules)
   if (blocker !== undefined) {
     return { ok: false, refusal: blocker }
   }
