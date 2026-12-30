@@ -1,3 +1,4 @@
+import { stationSecondaryButtonClassName } from '../../../components/styles'
 import { Link } from 'react-router-dom'
 import { activeTripCount } from '../../../features/market/tripEstimate'
 import { useMarketFeed } from '../../../features/market/useMarketFeed'
@@ -10,10 +11,7 @@ import { ErrorState, LoadingState } from '../../../components/feedback/StateMess
 export function TradeDockPanel({ data, context }: BuildingPanelProps) {
   return (
     <BuildingPanelShell data={data} context={context}>
-      <Link
-        to="/market"
-        className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-center text-sm text-slate-100 transition hover:bg-slate-700/80"
-      >
+      <Link to="/market" className={`${stationSecondaryButtonClassName} text-center`}>
         Open the market
       </Link>
       <TradeDockFigures />

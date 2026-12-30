@@ -1,3 +1,4 @@
+import { stationSecondaryButtonClassName } from '../../../components/styles'
 import { SidePanelTitle } from '../../../components/SidePanel'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../../features/catalog/useCatalog'
@@ -12,8 +13,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../../components/feedba
 
 const boxClassName =
   'rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200'
-const linkClassName =
-  'justify-self-start rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80'
+const linkClassName = `${stationSecondaryButtonClassName} justify-self-start`
 
 /** A trip needs a built Trade Dock. */
 const TRADE_DOCK_REQUIRED_MESSAGE =

@@ -1,3 +1,4 @@
+import { stationSmallButtonClassName } from '../styles'
 import { LIVE_PROGRESS_TICK_MS, useNowMs } from '../../hooks/useNowMs'
 import type { ActiveMiningOperationRow } from '../../types/app'
 import { ProgressBar } from '../ProgressBar'
@@ -50,7 +51,7 @@ export function MiningOperationCard({
 
       {operation.status === 'flying_to_destination' || operation.status === 'returning' ? (
         <>
-          <ProgressBar progress={progress} colorClassName="bg-sky-400" />
+          <ProgressBar progress={progress} colorClassName="bg-sky-400" isRunning />
           <p className="m-0 text-xs text-slate-300">
             Estimated remaining units: {operation.estimatedAsteroidRemainingUnits ?? 'n/a'}
           </p>
@@ -59,7 +60,7 @@ export function MiningOperationCard({
 
       {operation.status === 'mining' ? (
         <>
-          <ProgressBar progress={progress} colorClassName="bg-blue-500" />
+          <ProgressBar progress={progress} colorClassName="bg-blue-500" isRunning />
           <p className="m-0 text-xs text-slate-300">
             Units left after launch: {operation.asteroidRemainingUnitsAtLaunch ?? 'n/a'}
           </p>
@@ -69,7 +70,7 @@ export function MiningOperationCard({
       <button
         type="button"
         disabled={isActionPending || !canRecall}
-        className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-1 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+        className={stationSmallButtonClassName}
         onClick={() => {
           onRecall(operation.id)
         }}

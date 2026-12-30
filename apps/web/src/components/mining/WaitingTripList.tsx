@@ -1,3 +1,4 @@
+import { stationSmallButtonClassName } from '../styles'
 import type { WaitingTripRow } from '../../types/app'
 
 type WaitingTripListProps = {
@@ -43,7 +44,7 @@ export function WaitingTripList({
               type="button"
               aria-label={`Cancel waiting trip ${trip.position}`}
               disabled={isActionPending}
-              className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-1 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+              className={stationSmallButtonClassName}
               onClick={() => {
                 onCancel(trip.id)
               }}

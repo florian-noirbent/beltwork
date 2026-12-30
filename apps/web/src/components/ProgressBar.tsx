@@ -5,9 +5,16 @@ type ProgressBarProps = {
   colorClassName: string
   /** The accessible name. Without it the bar is decorative. */
   label?: string
+  /** A light runs along the bar: its work goes on now. */
+  isRunning?: boolean
 }
 
-export function ProgressBar({ progress, colorClassName, label }: ProgressBarProps) {
+export function ProgressBar({
+  progress,
+  colorClassName,
+  label,
+  isRunning = false,
+}: ProgressBarProps) {
   const percent = Math.round(Math.max(0, Math.min(1, progress)) * 100)
 
   return (
@@ -24,7 +31,7 @@ export function ProgressBar({ progress, colorClassName, label }: ProgressBarProp
         : {})}
     >
       <div
-        className={`h-full rounded-full transition-[width] duration-500 ease-out-soft ${colorClassName}`}
+        className={`h-full rounded-full transition-[width] duration-500 ease-out-soft ${colorClassName} ${percent === 100 ? 'bw-bar-full' : isRunning ? 'bw-bar-running' : ''}`}
         style={{ width: `${percent}%` }}
       />
     </div>

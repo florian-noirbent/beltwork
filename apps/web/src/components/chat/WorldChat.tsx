@@ -88,8 +88,15 @@ export function WorldChat() {
         aria-controls={isOpen ? CHAT_PANEL_ID : undefined}
         aria-label={unreadCount > 0 ? `World chat, ${unreadLabel} unread` : 'World chat'}
         onClick={() => (isOpen ? close() : setIsOpen(true))}
-        className="flex w-full cursor-pointer items-center gap-3 border-t border-slate-300/20 bg-slate-950/90 px-3 py-2 text-left text-sm text-slate-200 backdrop-blur-md transition hover:border-sky-300/40 lg:px-5"
+        className="relative flex w-full cursor-pointer items-center gap-3 border-t border-slate-300/20 bg-slate-950/90 px-3 py-2 text-left text-sm text-slate-200 backdrop-blur-md transition hover:border-sky-300/40 lg:px-5"
       >
+        {unreadCount > 0 ? (
+          <span
+            key={latest?.id}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 animate-attention"
+          />
+        ) : null}
         <span className="shrink-0 text-sky-100">World chat</span>
         {unreadCount > 0 ? (
           <span className="shrink-0 rounded-full bg-sky-700 px-2 py-0.5 text-xs font-semibold text-sky-50">

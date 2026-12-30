@@ -53,7 +53,7 @@ export function CommodityTable({
             <th className={`${headerCellClassName} max-sm:hidden`}>24h</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="bw-stagger">
           {commodities.map((commodity) => {
             const name = resources.name(commodity.resourceId)
             const change = commodity.spotPriceChange24hCredits

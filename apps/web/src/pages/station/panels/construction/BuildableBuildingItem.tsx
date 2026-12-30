@@ -34,7 +34,7 @@ export function BuildableBuildingItem({
   return (
     <li
       aria-label={building.name}
-      className="relative py-1.5 text-sm not-first:before:absolute not-first:before:top-0 not-first:before:left-1/2 not-first:before:h-px not-first:before:w-16 not-first:before:-translate-x-1/2 not-first:before:bg-slate-300/25"
+      className="bw-press-card relative py-1.5 text-sm not-first:before:absolute not-first:before:top-0 not-first:before:left-1/2 not-first:before:h-px not-first:before:w-16 not-first:before:-translate-x-1/2 not-first:before:bg-slate-300/25"
     >
       <button
         type="button"

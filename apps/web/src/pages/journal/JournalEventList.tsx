@@ -80,7 +80,7 @@ function JournalEventItem({ event }: { event: JournalEventRow }) {
   )
 }
 
-const journalListClassName = `${journalPanelClassName} m-0 list-none divide-y divide-slate-300/10 p-0`
+const journalListClassName = `bw-stagger ${journalPanelClassName} m-0 list-none divide-y divide-slate-300/10 p-0`
 
 export function JournalEventList({ events }: { events: JournalEventRow[] }) {
   return (
