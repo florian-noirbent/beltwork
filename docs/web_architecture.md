@@ -1056,8 +1056,8 @@ Core responsibilities:
   position is known, clamped to API `world_bounds`
 - Pointer and wheel interactions (pan/zoom/select/hover)
 - Keyboard selection (roadmap item `P8-03`): the "Map elements" list over the canvas
-  (`CanvasElementList`, section 10.1) names every element as a button, grouped as stations,
-  trading hubs, the Aldrin Cycler and asteroids, each asteroid with its position since unscanned
+  (`CanvasElementList`, section 10.1), out of sight until the keyboard focus is in it, names every
+  element as a button, grouped as stations, trading hubs, the Aldrin Cycler and asteroids, each asteroid with its position since unscanned
   ones share a name (`mapElementListItems` of `pages/map/mapElementList.ts`). A button selects its
   element as a click on the canvas does
 - Canvas rendering using renderer registry + canvas utility functions
@@ -1493,7 +1493,7 @@ the click and not on the pointer down, since the click would then land on the ba
 
 **Keyboard path into a canvas** (`components/CanvasElementList.tsx`). A canvas is not reachable by
 the keyboard, so each canvas page adds a folded list (a native `details` element) over it, in the
-row of chips at its top left. On the station page it is out of sight until it has the focus. It
+row of chips at its top left, out of sight until it has the focus. It
 names every element as a button, grouped by kind, and a button selects its element as a click would,
 which opens the details panel and moves the focus into it. The selected item carries `aria-current`.
 Below the `lg` breakpoint the row of chips starts under

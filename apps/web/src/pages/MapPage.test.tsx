@@ -153,7 +153,10 @@ describe('MapPage keyboard access and accessibility', () => {
     const state = buildBaseState()
     const { container } = renderWithState(state)
 
-    fireEvent.click(screen.getByText('Map elements (3)'))
+    const summary = screen.getByText('Map elements (3)')
+    // Out of sight until the focus is in it.
+    expect(summary.closest('.sr-only')).toHaveClass('focus-within:not-sr-only')
+    fireEvent.click(summary)
     expect(
       within(screen.getByRole('list', { name: 'Stations' })).getByRole('button', {
         name: 'Commander Base',
@@ -271,7 +274,7 @@ describe('MapPage camera', () => {
 
     renderWithState(state)
 
-    expect(screen.getByText('Zoom: 100%')).toBeInTheDocument()
+    expect(getMapCanvas()).toHaveAttribute('data-zoom-percent', '100')
     clickMapAt(172, 7)
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
   })
@@ -398,7 +401,7 @@ describe('MapPage camera', () => {
 
     fireEvent.wheel(getMapCanvas(), { deltaY: -100, clientX: 400, clientY: 300 })
 
-    expect(screen.getByText('Zoom: 110%')).toBeInTheDocument()
+    expect(getMapCanvas()).toHaveAttribute('data-zoom-percent', '110')
   })
 
   it('pans by the pointer movement while dragging, without selecting', () => {

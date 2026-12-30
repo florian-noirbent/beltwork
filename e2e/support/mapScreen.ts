@@ -50,9 +50,9 @@ export class MapScreen {
     const canvas = this.scene.locator('canvas:not([aria-hidden="true"])')
     await expect(canvas).toBeVisible()
     // The first view needs the station snapshot, which fills the status bar, and the elements the
-    // map snapshot, which fills the entity count.
+    // map snapshot, which fills the keyboard list (out of sight).
     await expect(this.page.getByRole('region', { name: 'Station constraints' })).toBeVisible()
-    await expect(this.scene.getByText(/^Entities: [1-9]/)).toBeVisible()
+    await expect(this.scene.locator('summary')).toHaveText(/^Map elements \([1-9]\d*\)$/)
     await expectShellAboveCanvas(this.page, canvas)
     const box = await canvas.boundingBox()
     if (box === null) {
@@ -96,7 +96,7 @@ export class MapScreen {
       }
       await this.page.mouse.wheel(0, WHEEL_ZOOM_OUT_DELTA_Y)
       view = clamped(zoomMapViewAt(view, centre, WHEEL_ZOOM_OUT_DELTA_Y))
-      await expect(this.scene.getByText(`Zoom: ${(view.scale * 100).toFixed(0)}%`)).toBeVisible()
+      await expect(canvas).toHaveAttribute('data-zoom-percent', (view.scale * 100).toFixed(0))
     }
 
     const target = onCanvas(view)
