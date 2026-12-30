@@ -219,8 +219,8 @@ processing what it sells.
   building at its maximum has 90, so the tiers come at about a seventh, a third and three fifths of
   the way. The tier is cosmetic, no rule reads it and there is still no station level (decision D5):
   the API sends it as `tier` of the station snapshot and of each station of the map
-  (`stationTier` of `@beltwork/domain`), and the client shows the tier's name in the station menu
-  and one of the tier's images (`station_t<tier>_v<n>` of `game_assets.json`) on the map.
+  (`stationTier` of `@beltwork/domain`), and the client shows one of the tier's images
+  (`station_t<tier>_v<n>` of `game_assets.json`) on the map. The tier's name is not shown.
 - `buildings[]`:
   - identity: `id`, `name`, `icon`, `icon_visual_description`, `icon_level_visuals` (optional:
     looks of the icon at higher levels, each a `from_level` of at least 2 and at most `max_level`,
