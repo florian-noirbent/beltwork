@@ -13,6 +13,7 @@ import {
   upgradeStationBuilding,
 } from '../features/station/api'
 import { trackAction } from '../features/effects/actionFeedback'
+import type { GameMoment } from '../features/effects/gameMoments'
 import type { ProductionOrder, StationSnapshot } from '../types/app'
 
 /**
@@ -25,10 +26,10 @@ export function useStationCommands(onSnapshot: (snapshot: StationSnapshot) => vo
   const [isStationActionPending, setIsStationActionPending] = useState(false)
 
   const commands = useMemo(() => {
-    async function run(command: Promise<StationSnapshot>) {
+    async function run(command: Promise<StationSnapshot>, moment?: GameMoment) {
       setIsStationActionPending(true)
       try {
-        onSnapshot(await trackAction(command))
+        onSnapshot(await trackAction(command, moment))
       } finally {
         setIsStationActionPending(false)
       }
@@ -36,9 +37,9 @@ export function useStationCommands(onSnapshot: (snapshot: StationSnapshot) => vo
 
     return {
       buildBuildingInSlot: (slotIndex: number, buildingType: string, queue: boolean) =>
-        run(createStationBuilding(buildingType, slotIndex, queue)),
+        run(createStationBuilding(buildingType, slotIndex, queue), 'build.ordered'),
       upgradeBuildingById: (buildingId: string, queue: boolean) =>
-        run(upgradeStationBuilding(buildingId, queue)),
+        run(upgradeStationBuilding(buildingId, queue), 'build.ordered'),
       cancelConstructionById: (buildingId: string) => run(cancelStationConstruction(buildingId)),
       moveBuildingToSlot: (buildingId: string, slotIndex: number) =>
         run(moveStationBuilding(buildingId, slotIndex)),

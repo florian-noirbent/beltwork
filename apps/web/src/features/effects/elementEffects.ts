@@ -28,6 +28,16 @@ export function shake(element: Element): void {
   }
 }
 
+/** Something heavy landed there. */
+export function jolt(element: Element, delayMs = 0): void {
+  if (canAnimate(element)) {
+    element.animate(
+      { translate: ['0', '0 4px', '0 -2px', '0 1px', '0'] },
+      { delay: delayMs, duration: 280, easing: 'ease-out' },
+    )
+  }
+}
+
 /** Something arrived there. */
 export function bump(element: Element): void {
   if (canAnimate(element)) {

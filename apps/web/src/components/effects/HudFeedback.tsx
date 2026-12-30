@@ -7,6 +7,7 @@ import {
 } from '../../features/effects/elementEffects'
 import { playFloatingText } from '../../features/effects/effectsStage'
 import { flyToGauge, gainColor, takeExpectedGain } from '../../features/effects/gainFlight'
+import { findGainOrigin, type GainOrigin } from '../../features/effects/gainOrigin'
 import { announceMoment } from '../../features/effects/gameMoments'
 import { goodsGained } from '../../features/effects/goodsGained'
 import { useCatalog } from '../../features/catalog/useCatalog'
@@ -24,14 +25,20 @@ const amountFormat = new Intl.NumberFormat('en-US')
 
 function flyTo(
   target: EffectTarget,
-  gain: { amount: number; imagePath: string | null; count: number; index: number },
+  gain: {
+    amount: number
+    imagePath: string | null
+    count: number
+    index: number
+    origin: GainOrigin | null
+  },
 ) {
   const element = findEffectTarget(target)
   if (element === null) {
     return
   }
   const to = centerOf(element)
-  const from = recentActionPoint() ?? { x: to.x, y: to.y + DEFAULT_DROP_PX }
+  const from = recentActionPoint() ?? gain.origin?.at ?? { x: to.x, y: to.y + DEFAULT_DROP_PX }
   const start = { x: from.x + gain.index * 34, y: from.y }
   const delayMs = gain.index * 160
   playFloatingText(
@@ -72,6 +79,7 @@ export function HudFeedback() {
       imagePath: null,
       count: 6,
       index: 0,
+      origin: findGainOrigin('credits'),
     })
   }, [credits])
 
@@ -87,13 +95,15 @@ export function HudFeedback() {
     if (gains.length === 0) {
       return
     }
-    announceMoment('goods.gained')
+    const origins = gains.map(({ resourceKey }) => findGainOrigin(resourceKey))
+    new Set(origins.map((origin) => origin?.moment ?? 'goods.gained')).forEach(announceMoment)
     gains.forEach(({ resourceKey, amount }, index) =>
       flyTo('storage', {
         amount,
         imagePath: resources.iconPath(resourceKey),
         count: 3,
         index,
+        origin: origins[index],
       }),
     )
   }, [hasStation, inventory, resources])

@@ -24,6 +24,7 @@ import { AwaySummaryDialog } from './AwaySummaryDialog'
 import { ShellStoragePanel } from '../../pages/station/panels/ShellStoragePanel'
 import { GuideRing } from './GuideRing'
 import { MilestoneScenes } from './MilestoneScenes'
+import { TierScene } from './TierScene'
 import { PageTransition } from './PageTransition'
 import { StationLayout, type ShellPanelName } from './StationLayout'
 
@@ -80,6 +81,7 @@ export function AuthenticatedShell() {
                           <RewardCards />
                           <AwaySummaryDialog />
                           <MilestoneScenes />
+                          <TierScene />
                           <SaveAccountPopup />
                           <DailyGiftPopup />
                           <DealPopup />

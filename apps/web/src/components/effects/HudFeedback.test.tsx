@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { expectGains } from '../../features/effects/gainFlight'
+import { showGainOrigins } from '../../features/effects/gainOrigin'
 import { onMoment, type GameMoment } from '../../features/effects/gameMoments'
 import { StationContext, type StationContextValue } from '../../features/station/stationContext'
 import { WalletContext } from '../../features/wallet/walletContext'
@@ -70,5 +71,14 @@ describe('HudFeedback', () => {
 
     rerender(hud(credits(13_000), 120))
     expect(moments).toEqual(['credits.gained', 'goods.gained'])
+  })
+
+  it('names the moment that the page gives for a gain', () => {
+    const { rerender } = render(hud(credits(5_000), 40))
+    const end = showGainOrigins(() => ({ at: { x: 0, y: 0 }, moment: 'factory.cycle' }))
+    rerender(hud(credits(5_000), 50))
+    end()
+    rerender(hud(credits(5_000), 60))
+    expect(moments).toEqual(['factory.cycle', 'goods.gained'])
   })
 })
