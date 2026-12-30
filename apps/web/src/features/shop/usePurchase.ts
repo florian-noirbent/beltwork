@@ -2,6 +2,7 @@ import type { ShopResponse } from '@beltwork/contracts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { isNativeApp } from '../../native/nativeApp'
 import { buyInApp, type AppPurchaseOutcome } from './appPurchases'
+import { markPurchasePaid, rememberPurchase } from './rememberedPurchase'
 import { isDelivered, type ShopProduct } from './shopModels'
 import { openStripeForm, type StripeForm } from './stripe'
 
@@ -46,7 +47,11 @@ export type PurchaseState = {
 }
 
 /** The purchase in progress. `refreshAll` loads the store and what a purchase changes. */
-export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): PurchaseState {
+export function usePurchase(
+  playerId: string,
+  shop: ShopResponse | null,
+  refreshAll: () => void,
+): PurchaseState {
   const [purchase, setPurchase] = useState<Purchase | null>(null)
   const [isAccountRequired, setIsAccountRequired] = useState(false)
   const needsAccount = shop?.account_required ?? false
@@ -85,10 +90,11 @@ export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): 
       } else {
         // Here and not in an effect of the popup, so that one press starts one payment.
         const payment = startPayment(product)
+        rememberPurchase(playerId, product)
         setPurchase({ product, attempt: 0, payment, isPaid: false, isPopupOpen: true })
       }
     },
-    [needsAccount, requireAccount],
+    [playerId, needsAccount, requireAccount],
   )
 
   const product = purchase?.product
@@ -102,10 +108,10 @@ export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): 
 
   const dismissAccountRequirement = useCallback(() => setIsAccountRequired(false), [])
 
-  const markPaid = useCallback(
-    () => setPurchase((current) => current && { ...current, isPaid: true }),
-    [],
-  )
+  const markPaid = useCallback(() => {
+    markPurchasePaid(playerId)
+    setPurchase((current) => current && { ...current, isPaid: true })
+  }, [playerId])
 
   const closePurchase = useCallback(
     () => setPurchase((current) => (current?.isPaid ? { ...current, isPopupOpen: false } : null)),

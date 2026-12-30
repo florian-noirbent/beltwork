@@ -3,7 +3,7 @@ import { Link, NavLink } from 'react-router-dom'
 import { useAuthSession } from '../../features/auth/useAuthSession'
 import { CONTRACTS_PATH } from '../../features/contracts/contractLinks'
 import { useContractsUnlocked } from '../../features/contracts/useContractsUnlocked'
-import { isGiftReady, isStoreShown, STORE_PATH } from '../../features/shop/shopModels'
+import { hasVip, isGiftReady, isStoreShown, STORE_PATH } from '../../features/shop/shopModels'
 import { useShop } from '../../features/shop/useShop'
 import { useStation } from '../../features/station/useStation'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
@@ -61,6 +61,7 @@ export function StationLayout({
   const showsNewContracts = areContractsNew && scene === null
   const newEntryClassName = isSidebarOpen ? 'animate-nav-new ' : 'lg:animate-nav-new '
   const hasGift = isGiftReady(shop?.daily_gift)
+  const isVip = hasVip(shop)
   const closeSidebar = () => setIsSidebarOpen(false)
   // From `lg` up the menu is always shown, and the button that opens the drawer is hidden.
   const drawerFocusProps = useDialogFocus<HTMLElement>({
@@ -148,8 +149,8 @@ export function StationLayout({
           <Link
             to="/account"
             onClick={closeSidebar}
-            aria-label={`Commander profile: ${profile.displayName}`}
-            className="group flex items-center gap-3 rounded-2xl border border-slate-300/10 bg-slate-900/50 p-2.5 transition [@media(max-height:30rem)]:p-1.5 duration-200 ease-out hover:border-sky-300/25 hover:bg-slate-800/60"
+            aria-label={`Commander profile: ${profile.displayName}${isVip ? ', VIP' : ''}`}
+            className={`group flex items-center gap-3 rounded-2xl border bg-slate-900/50 p-2.5 transition [@media(max-height:30rem)]:p-1.5 duration-200 ease-out hover:bg-slate-800/60 ${isVip ? 'border-amber-300/70 shadow-[0_0_16px_rgb(242_182_94/0.25)] hover:border-amber-200' : 'border-slate-300/10 hover:border-sky-300/25'}`}
           >
             <CommanderPortrait
               portrait={profile.portrait}
@@ -157,7 +158,7 @@ export function StationLayout({
             />
             <span className="grid min-w-0">
               <span className="text-[11px] font-medium tracking-[0.2em] text-sky-200/80 uppercase [@media(max-height:30rem)]:hidden">
-                Commander
+                {isVip ? 'VIP commander' : 'Commander'}
               </span>
               <span className="truncate font-display text-[15px] text-slate-50">
                 {profile.displayName}

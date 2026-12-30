@@ -11,7 +11,8 @@ import { useWallet } from '../wallet/useWallet'
 import { isNativeApp } from '../../native/nativeApp'
 import { cancelVipRenewal, claimDailyGift, fetchShop, markDealShown } from './api'
 import { followAppPurchases, restoreAppPurchases } from './appPurchases'
-import { isGiftReady } from './shopModels'
+import { takeDeliveredPurchase } from './rememberedPurchase'
+import { isGiftReady, type ShopProduct } from './shopModels'
 import { ShopContext, type ShopContextValue } from './shopContext'
 import { usePurchase } from './usePurchase'
 import { useStorePrices } from './useStorePrices'
@@ -21,6 +22,7 @@ const CONSTRUCTION_COMPLETED: JournalEventType = 'station.building.construction.
 const MIN_GIFT_REFRESH_MS = 10_000
 
 const PURCHASE_RECEIVED: JournalEventType = 'shop.purchase.received.v1'
+const VIP_STARTED: JournalEventType = 'station.vip.started.v1'
 
 function newestEntryId(
   notifications: readonly JournalBannerNotification[],
@@ -33,7 +35,7 @@ function newestEntryId(
  * Holds the store of the shell. `GET /v1/shop` settles no station, so the first load waits for the
  * first station snapshot, whose settle writes the journal entry that unlocks a deal. It loads again
  * when the player saves their account and when the journal tells of a finished construction or of a
- * purchase, and never polls but for a purchase on its way. After a daily gift it loads again at the reset.
+ * purchase or a VIP that started, and never polls but for a purchase on its way. After a daily gift it loads again at the reset.
  */
 export function ShopProvider({ children }: { children: ReactNode }) {
   const { profile } = useAuthSession()
@@ -42,6 +44,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const { notifications } = useJournalNotifications()
   const [shop, setShop] = useState<ShopResponse | null>(null)
   const [hasFailed, setHasFailed] = useState(false)
+  const [deliveredProduct, setDeliveredProduct] = useState<ShopProduct | null>(null)
+  const hasReceivedPurchaseRef = useRef(false)
   /** Counts the loads, so that an answer older than the last change is dropped. */
   const loadSequenceRef = useRef(0)
 
@@ -52,6 +56,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         if (sequence === loadSequenceRef.current) {
           setShop(next)
           setHasFailed(false)
+          const product = takeDeliveredPurchase(profile.id, next, hasReceivedPurchaseRef.current)
+          if (product !== null) {
+            setDeliveredProduct(product)
+          }
         }
       },
       () => {
@@ -60,7 +68,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         }
       },
     )
-  }, [])
+  }, [profile.id])
 
   const refreshAll = useCallback(() => {
     refresh()
@@ -97,9 +105,17 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const purchaseEntryId = newestEntryId(notifications, PURCHASE_RECEIVED)
   useEffect(() => {
     if (purchaseEntryId !== null) {
+      hasReceivedPurchaseRef.current = true
       refreshAll()
     }
   }, [purchaseEntryId, refreshAll])
+
+  const vipEntryId = newestEntryId(notifications, VIP_STARTED)
+  useEffect(() => {
+    if (vipEntryId !== null) {
+      refresh()
+    }
+  }, [vipEntryId, refresh])
 
   const change = useCallback((update: (shop: ShopResponse) => ShopResponse) => {
     loadSequenceRef.current += 1
@@ -156,7 +172,9 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     change((current) => ({ ...current, vip }))
   }, [change])
 
-  const purchaseState = usePurchase(shop, refreshAll)
+  const closeDelivery = useCallback(() => setDeliveredProduct(null), [])
+
+  const purchaseState = usePurchase(profile.id, shop, refreshAll)
   const storePrices = useStorePrices(shop)
 
   const value = useMemo<ShopContextValue>(
@@ -170,6 +188,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       cancelVip,
       storePrices,
       restorePurchases,
+      deliveredProduct,
+      closeDelivery,
     }),
     [
       purchaseState,
@@ -181,6 +201,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       cancelVip,
       storePrices,
       restorePurchases,
+      deliveredProduct,
+      closeDelivery,
     ],
   )
 

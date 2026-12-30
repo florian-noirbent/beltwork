@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiErrorCodeOf } from '../../api/errors'
+import { useHoldGains } from '../../features/effects/gainFlight'
 import type { AppPurchaseOutcome } from '../../features/shop/appPurchases'
 import { productName, type ShopProduct } from '../../features/shop/shopModels'
 import { requestDelivery, type StripeForm } from '../../features/shop/stripe'
 import { useShop } from '../../features/shop/useShop'
 import { ErrorState, LoadingState } from '../feedback/StateMessages'
+import { UiIcon } from '../icons/UiIcon'
 import { Popup } from '../popup/Popup'
 import { stationButtonClassName, stationSecondaryButtonClassName } from '../styles'
 import { DealContents } from './DealContents'
 import { DeliveryConsent } from './DeliveryConsent'
 
-/** The payment of a product inside the game, then the thanks. */
+/** The payment of a product inside the game, then the wait for its delivery. */
 export function PaymentPopup() {
   const { purchase, retryPayment, closePurchase } = useShop()
   if (purchase === null || !purchase.isPopupOpen) {
@@ -19,10 +21,14 @@ export function PaymentPopup() {
   const { product, attempt, payment, isPaid, isDelivered } = purchase
   const name = productName(product)
 
+  if (isDelivered) {
+    // `PurchaseCelebration` takes over.
+    return null
+  }
   if (isPaid) {
     return (
-      <Popup title="Thank you!" onClose={closePurchase}>
-        <PurchaseThanks product={product} isDelivered={isDelivered} />
+      <Popup title="Payment received" onClose={closePurchase}>
+        <PurchaseOnItsWay product={product} />
         <footer className="flex justify-end">
           <button type="button" onClick={closePurchase} className={stationButtonClassName}>
             Back to the game
@@ -66,17 +72,20 @@ export function PaymentPopup() {
   )
 }
 
-function PurchaseThanks({ product, isDelivered }: { product: ShopProduct; isDelivered: boolean }) {
-  const name = productName(product)
+function PurchaseOnItsWay({ product }: { product: ShopProduct }) {
+  // What was bought flies to the top bar from the celebration.
+  useHoldGains(true)
   return (
     <>
-      <p role="status" className="m-0 text-sm text-slate-200">
-        {isDelivered
-          ? product.kind === 'vip'
-            ? `${name} is active. Thank you for supporting the game.`
-            : `${name} is in your station. Thank you for supporting the game.`
-          : `Your payment went through. ${name} arrives in a moment, and you can go on playing.`}
-      </p>
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 animate-breathe place-items-center rounded-full border border-emerald-300/50 bg-emerald-400/10 text-emerald-200">
+          <UiIcon name="check" className="size-5" />
+        </span>
+        <p role="status" className="m-0 text-sm text-slate-200">
+          Your payment went through. {productName(product)} arrives in a moment, and you can go on
+          playing.
+        </p>
+      </div>
       {product.kind === 'deal' ? <DealContents deal={product.deal} /> : null}
     </>
   )
@@ -175,7 +184,7 @@ type PaymentFormProps = {
   onRetry: () => void
 }
 
-/** Stripe's form, locked until the API has recorded the buyer's consent. */
+/** Stripe's form, which slides open once the API has recorded the buyer's consent. */
 function PaymentForm({ product, form, onRetry }: PaymentFormProps) {
   const { markPaid } = useShop()
   const [opened, setOpened] = useState<StripeForm | null>(null)
@@ -240,20 +249,23 @@ function PaymentForm({ product, form, onRetry }: PaymentFormProps) {
         isGiven={consent !== 'missing'}
         onChange={(isGiven) => setConsent(isGiven ? 'saving' : 'missing')}
       />
-      {opened === null ? (
+      {opened === null || consent === 'saving' ? (
         <LoadingState showsText>Opening the payment form...</LoadingState>
-      ) : (
+      ) : null}
+      {opened === null ? null : (
         // `inert` also keeps the mouse and the keyboard out of Stripe's frame.
         <div
           inert={isLocked}
-          className={`overflow-hidden rounded-xl bg-white transition-opacity ${isLocked ? 'opacity-40' : ''}`}
+          className={`grid transition-[grid-template-rows,opacity] duration-500 ease-out-soft ${isLocked ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]'}`}
         >
-          <opened.Checkout
-            key={opened.clientSecret}
-            stripe={opened.stripe}
-            clientSecret={opened.clientSecret}
-            onPaid={markPaid}
-          />
+          <div className="min-h-0 overflow-hidden rounded-xl bg-white">
+            <opened.Checkout
+              key={opened.clientSecret}
+              stripe={opened.stripe}
+              clientSecret={opened.clientSecret}
+              onPaid={markPaid}
+            />
+          </div>
         </div>
       )}
     </>

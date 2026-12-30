@@ -13,6 +13,8 @@ type BigMomentProps = {
   title: string
   /** The picture in the middle of the light. */
   picture: ReactNode
+  /** For a picture of 18 by 10 rem in place of a square one. */
+  isPictureWide?: boolean
   /** Announced when it shows, which may be after a popup. */
   moment: GameMoment
   onClose: () => void
@@ -31,7 +33,15 @@ function leave(ghost: HTMLElement): Animation {
   return ghost.animate({ opacity: [1, 0] }, { duration: 260, easing: 'ease-in', fill: 'forwards' })
 }
 
-function Scene({ eyebrow, title, picture, moment, onClose, children }: BigMomentProps) {
+function Scene({
+  eyebrow,
+  title,
+  picture,
+  isPictureWide = false,
+  moment,
+  onClose,
+  children,
+}: BigMomentProps) {
   const titleId = useId()
   const rootRef = useLeaveGhost<HTMLDivElement>({ zIndex: 60, leave })
   const dialogFocusProps = useDialogFocus<HTMLElement>({ isOpen: true, onClose })
@@ -64,7 +74,10 @@ function Scene({ eyebrow, title, picture, moment, onClose, children }: BigMoment
         {...dialogFocusProps}
         className="my-auto grid w-full max-w-md justify-items-center gap-4 text-center outline-none"
       >
-        <div ref={pictureRef} className="relative grid size-28 place-items-center">
+        <div
+          ref={pictureRef}
+          className={`relative grid place-items-center ${isPictureWide ? 'h-40 w-72' : 'size-28'}`}
+        >
           <div aria-hidden="true" className="bw-rays" />
           <div className="relative animate-popup-in">{picture}</div>
         </div>

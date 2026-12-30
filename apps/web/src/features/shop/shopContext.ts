@@ -1,5 +1,6 @@
 import type { ShopResponse } from '@beltwork/contracts'
 import { createContext } from 'react'
+import type { ShopProduct } from './shopModels'
 import type { PurchaseState } from './usePurchase'
 import type { StorePrices } from './useStorePrices'
 
@@ -16,6 +17,9 @@ export type ShopContextValue = PurchaseState & {
   showDeal: (dealId: string) => void
   /** Opens the daily gift. Rejects when it could not be opened. */
   claimGift: () => Promise<void>
+  /** What was bought and has just reached the player, until its celebration is closed. */
+  deliveredProduct: ShopProduct | null
+  closeDelivery: () => void
   /** Rejects when the renewal could not be stopped. */
   cancelVip: () => Promise<void>
 }

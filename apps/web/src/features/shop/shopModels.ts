@@ -25,7 +25,7 @@ export function isSameProduct(a: ShopProduct, b: ShopProduct): boolean {
 /** Whether the store shows that a paid product has reached the player. */
 export function isDelivered(product: ShopProduct, shop: ShopResponse): boolean {
   return product.kind === 'vip'
-    ? shop.vip !== null && shop.vip.status !== 'none'
+    ? shop.vip?.status === 'active'
     : !shop.deals.some((deal) => deal.id === product.deal.id)
 }
 
@@ -46,6 +46,19 @@ const STORE_IMAGE_ROOT = '/assets/store'
 export function dealImagePath(deal: ShopDeal): string {
   return `${STORE_IMAGE_ROOT}/${deal.id}.webp`
 }
+
+export function productImagePath(product: ShopProduct): string {
+  return product.kind === 'vip' ? VIP_IMAGE_PATH : dealImagePath(product.deal)
+}
+
+/** Paid for, also when it will not renew. */
+export function hasVip(shop: ShopResponse | null): boolean {
+  const status = shop?.vip?.status
+  return status === 'active' || status === 'cancelled'
+}
+
+/** The same pod as in the open picture. */
+export const CLOSED_GIFT_IMAGE_PATH = `${STORE_IMAGE_ROOT}/daily_gift_closed.webp`
 
 export const DAILY_GIFT_IMAGE_PATH = `${STORE_IMAGE_ROOT}/daily_gift.webp`
 

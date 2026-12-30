@@ -12,6 +12,9 @@ function renderPage() {
   return renderInShop(<StorePage />, { path: '/store' })
 }
 
+/** The amount counts up when the pod opens. */
+const AMOUNT_COUNTED = { timeout: 3_000 }
+
 describe('StorePage', () => {
   it('shows the VIP offer and the deals, and starts the time limit of a new deal', async () => {
     const api = stubShopApi({ deals: [buildShopDeal()] })
@@ -41,7 +44,9 @@ describe('StorePage', () => {
     expect(card).toHaveTextContent('1,000 cr to 2,000 cr, or a raw material worth as much')
     expect(screen.queryByRole('region', { name: 'Deals' })).not.toBeInTheDocument()
     fireEvent.click(within(card).getByRole('button', { name: 'Open the gift' }))
-    expect(await within(card).findByText('14 Water Ice')).toBeInTheDocument()
+    expect(
+      await within(card).findByText('14 Water Ice', undefined, AMOUNT_COUNTED),
+    ).toBeInTheDocument()
     expect(card).toHaveTextContent(/Next gift in/)
     expect(within(card).queryByRole('button')).not.toBeInTheDocument()
     await expectNoAxeViolations(container)
@@ -117,7 +122,7 @@ describe('StorePage', () => {
     expect(await screen.findByText(/could not be opened/)).toBeInTheDocument()
 
     fireEvent.click(button)
-    expect(await screen.findByText('14 Water Ice')).toBeInTheDocument()
+    expect(await screen.findByText('14 Water Ice', undefined, AMOUNT_COUNTED)).toBeInTheDocument()
     expect(api.requests).toContain('POST /v1/shop/gift/claim')
   })
 

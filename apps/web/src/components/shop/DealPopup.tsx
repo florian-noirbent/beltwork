@@ -58,7 +58,7 @@ function SeenDeal({ deal, onSeen, onClose }: SeenDealProps) {
 
   return (
     <>
-      <DealOffer deal={deal} onBuy={onClose} />
+      <DealOffer deal={deal} onBuy={onClose} isRevealed />
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300/10 pt-3">
         <p className="m-0 text-xs text-slate-300">You find it in the Store until it ends.</p>
         <button type="button" onClick={onClose} className={stationSecondaryButtonClassName}>
