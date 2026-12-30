@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { prefersReducedMotion } from '../../features/effects/motionPreference'
 
 /** Where the layer looks. */
 export type LayerCamera = { scale: number; offsetX: number; offsetY: number }
@@ -8,7 +9,7 @@ export type LayerView = LayerCamera & { width: number; height: number }
 
 /**
  * Calls `draw` at most `maxFps` times a second while the page is visible. Under
- * `prefers-reduced-motion` its clock stays at 0, so nothing moves on its own, and the loop slows down.
+ * reduced motion (`prefersReducedMotion`) its clock stays at 0, so nothing moves on its own, and the loop slows down.
  *
  * With a `view`, it also draws at once when the view changes, whatever the cap, so the layer does
  * not trail the scene that it lies over. The scene must draw in a layout effect too.
@@ -32,18 +33,16 @@ export function useAnimationLoop(
     if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
       return
     }
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-    const minFrameMs = 1000 / (reduceMotion ? 8 : maxFps)
     const startedAt = performance.now()
     let lastFrameAt = -Infinity
     let frame = 0
     const drawAt = (now: number) => {
       lastFrameAt = now
-      drawRef.current(reduceMotion ? 0 : now - startedAt)
+      drawRef.current(prefersReducedMotion() ? 0 : now - startedAt)
     }
     const tick = (now: number) => {
       frame = window.requestAnimationFrame(tick)
-      if (document.hidden || now - lastFrameAt < minFrameMs) {
+      if (document.hidden || now - lastFrameAt < 1000 / (prefersReducedMotion() ? 8 : maxFps)) {
         return
       }
       drawAt(now)

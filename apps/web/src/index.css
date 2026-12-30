@@ -122,6 +122,13 @@
   --animate-value-flash-up: value-flash-up 900ms var(--ease-out-soft);
   --animate-value-flash-down: value-flash-down 900ms var(--ease-out-soft);
   --animate-breathe: breathe 2.8s ease-in-out infinite;
+  --animate-popup-in: popup-in 300ms var(--ease-spring) backwards;
+  --animate-notice-in: notice-in 260ms var(--ease-out-soft) backwards;
+  --animate-page-down: page-down 240ms var(--ease-out-soft) backwards;
+  --animate-page-up: page-up 240ms var(--ease-out-soft) backwards;
+  --animate-gauge-change: gauge-change 1100ms var(--ease-out-soft) both;
+  --animate-gauge-alert: gauge-alert 700ms var(--ease-out-soft);
+  --animate-attention: attention 900ms var(--ease-out-soft);
 
   @keyframes rise-in {
     from {
@@ -159,6 +166,84 @@
     to {
       opacity: 1;
       transform: none;
+    }
+  }
+  @keyframes popup-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 14px, 0) scale(0.92);
+    }
+  }
+  @keyframes notice-in {
+    from {
+      opacity: 0;
+      transform: translate3d(-10px, 0, 0);
+    }
+  }
+  /*
+   * A page moves with `top` and not with a transform: a transform would hold the fixed side panel of
+   * the page inside it for as long as it runs.
+   */
+  @keyframes page-down {
+    from {
+      opacity: 0;
+      top: 18px;
+    }
+  }
+  @keyframes page-up {
+    from {
+      opacity: 0;
+      top: -18px;
+    }
+  }
+  /* The part of a gauge that was gained or lost. */
+  @keyframes gauge-change {
+    0% {
+      opacity: 1;
+    }
+    40% {
+      opacity: 0.9;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes gauge-alert {
+    30% {
+      transform: scale(1.06);
+      filter: brightness(1.5);
+    }
+  }
+  @keyframes attention {
+    20% {
+      background-color: rgb(46 197 205 / 0.4);
+    }
+  }
+  @keyframes light-sweep {
+    from {
+      transform: translateX(-110%);
+    }
+    to {
+      transform: translateX(110%);
+    }
+  }
+  @keyframes action-done {
+    from {
+      box-shadow:
+        0 0 0 1px rgb(90 214 160 / 0.9),
+        0 0 18px rgb(90 214 160 / 0.6);
+    }
+  }
+  @keyframes action-refused {
+    from {
+      box-shadow:
+        0 0 0 1px rgb(242 119 122 / 1),
+        0 0 18px rgb(242 119 122 / 0.6);
+    }
+  }
+  @keyframes bar-full {
+    from {
+      filter: brightness(2.2);
     }
   }
   @keyframes value-flash-up {
@@ -244,6 +329,12 @@
     background: rgb(91 224 230 / 0.3);
   }
 
+  /* Every control sinks a little under the finger. */
+  button:not(:disabled):active,
+  summary:active {
+    scale: 0.97;
+  }
+
   * {
     scrollbar-width: thin;
     scrollbar-color: rgb(127 140 162 / 0.35) transparent;
@@ -298,6 +389,138 @@
     animation: gift-glow 2s ease-in-out infinite;
   }
 
+  /*
+   * A card whose button lies under its content (`BuildableBuildingItem`) sinks as a whole.
+   */
+  .bw-press-card {
+    transition: scale 150ms var(--ease-out-soft);
+  }
+  .bw-press-card:has(> button:active:not(:disabled)) {
+    scale: 0.985;
+  }
+  .bw-press-card > button:active {
+    scale: 1;
+  }
+
+  /*
+   * A light that runs over a surface: a main button under the pointer, and any control that waits for
+   * the server (`trackAction` sets `data-action`).
+   */
+  .bw-sheen,
+  [data-action='pending'] {
+    overflow: hidden;
+  }
+  .bw-sheen:not(.absolute, .fixed),
+  [data-action='pending']:not(.absolute, .fixed) {
+    position: relative;
+  }
+  .bw-sheen:hover:not(:disabled)::after,
+  [data-action='pending']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      100deg,
+      transparent 30%,
+      rgb(255 255 255 / 0.28) 50%,
+      transparent 70%
+    );
+    animation: light-sweep 650ms ease-out both;
+  }
+  [data-action='pending']::after {
+    animation: light-sweep 900ms linear infinite;
+  }
+  [data-action='done'] {
+    animation: action-done 700ms ease-out;
+  }
+  [data-action='refused'] {
+    animation: action-refused 700ms ease-out;
+  }
+  /*
+   * A colour that fades is no motion, so it stays with reduced motion. An important rule in a layer
+   * wins over the ones outside, at the end of this file.
+   */
+  [data-action='done'],
+  [data-action='refused'] {
+    animation-duration: 700ms !important;
+  }
+
+  /* The fill of a bar whose work goes on now. */
+  .bw-bar-running {
+    position: relative;
+    overflow: hidden;
+  }
+  .bw-bar-running::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+    animation: light-sweep 2.2s ease-in-out infinite;
+  }
+  .bw-bar-full {
+    animation: bar-full 700ms ease-out;
+  }
+
+  /* The rows of a list come one after the other. After the tenth they come together. */
+  .bw-stagger > * {
+    animation: rise-in 280ms var(--ease-out-soft) backwards;
+    animation-delay: 280ms;
+  }
+  .bw-stagger > :nth-child(1) {
+    animation-delay: 0ms;
+  }
+  .bw-stagger > :nth-child(2) {
+    animation-delay: 28ms;
+  }
+  .bw-stagger > :nth-child(3) {
+    animation-delay: 56ms;
+  }
+  .bw-stagger > :nth-child(4) {
+    animation-delay: 84ms;
+  }
+  .bw-stagger > :nth-child(5) {
+    animation-delay: 112ms;
+  }
+  .bw-stagger > :nth-child(6) {
+    animation-delay: 140ms;
+  }
+  .bw-stagger > :nth-child(7) {
+    animation-delay: 168ms;
+  }
+  .bw-stagger > :nth-child(8) {
+    animation-delay: 196ms;
+  }
+  .bw-stagger > :nth-child(9) {
+    animation-delay: 224ms;
+  }
+  .bw-stagger > :nth-child(10) {
+    animation-delay: 252ms;
+  }
+
+  /* The shape of the content while it loads. */
+  .bw-skeleton {
+    position: relative;
+    overflow: hidden;
+    border-radius: 0.375rem;
+    background: rgb(127 140 162 / 0.14);
+  }
+  .bw-skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgb(200 220 245 / 0.14), transparent);
+    animation: light-sweep 1.4s ease-in-out infinite;
+  }
+
+  /* The copy of an element that leaves the page (`prepareGhost`) moves only as told. */
+  [data-ghost],
+  [data-ghost] * {
+    animation: none !important;
+    transition: none !important;
+  }
+
   /* A number that changed: `animate-value-flash-up` or `-down` replays on each new key. */
   .bw-figure {
     font-variant-numeric: tabular-nums;
@@ -305,17 +528,27 @@
 }
 
 /*
- * Motion stays out of the way of players who ask for less. Transitions and keyframes collapse
- * to an instant, and the canvases read the same media query to stop their ambient animation.
+ * Motion stays out of the way of players who ask for less, in their system or with the "Visual
+ * effects" switch of the account page. Transitions and keyframes collapse to an instant, and the
+ * scripts read the same two preferences (`prefersReducedMotion`).
  */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
+    animation-delay: 0ms !important;
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
+}
+:root[data-effects='reduced'] *,
+:root[data-effects='reduced'] *::before,
+:root[data-effects='reduced'] *::after {
+  animation-delay: 0ms !important;
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
 }
 
 body {

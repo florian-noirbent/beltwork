@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { BlockedPlayers } from '../components/account/BlockedPlayers'
 import { ChangePassword } from '../components/account/ChangePassword'
 import { DeleteAccount } from '../components/account/DeleteAccount'
+import { EffectsSettings } from '../components/account/EffectsSettings'
 import { FormMessage } from '../components/account/FormMessage'
 import { LinkGoogle } from '../components/account/LinkGoogle'
 import { PasswordField } from '../components/account/PasswordField'
@@ -222,6 +223,7 @@ export function AccountPage() {
           <NotificationSettings />
         </Suspense>
       )}
+      <EffectsSettings />
       <BlockedPlayers />
       <section aria-label="Session" className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>Session</h2>
