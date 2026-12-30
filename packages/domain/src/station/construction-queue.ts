@@ -52,10 +52,22 @@ export function queuedJobBlocker(
 }
 
 /**
- * Whether every waiting job may still start in its turn: its building has reached the level below,
- * and nothing blocks it. A job is cancelled only when this stays true without it.
+ * Whether `next`, the station of `before` without one job, takes from a waiting job something it
+ * needs: the level below its own, or what its level requires. A job that was already blocked, by a
+ * config change after it was queued, does not count: it starts in its turn all the same.
  */
-export function isConstructionQueueSound(state: StationState, rules: StationRules): boolean {
+export function isNeededByQueue(
+  before: StationState,
+  next: StationState,
+  rules: StationRules,
+): boolean {
+  const blockedBefore = blockedJobIds(before, rules)
+  return [...blockedJobIds(next, rules)].some((id) => !blockedBefore.has(id))
+}
+
+/** The waiting jobs that could not be ordered in their place in the queue. */
+function blockedJobIds(state: StationState, rules: StationRules): Set<string> {
+  const blocked = new Set<string>()
   let before: Pick<StationState, 'buildings' | 'waitingBuilds'> = { ...state, waitingBuilds: [] }
   for (const job of state.waitingBuilds) {
     const definition = rules.construction.get(job.buildingType)
@@ -64,11 +76,11 @@ export function isConstructionQueueSound(state: StationState, rules: StationRule
       definition !== undefined &&
       (levelBefore !== job.level - 1 || queuedJobBlocker(before, job, definition, rules))
     ) {
-      return false
+      blocked.add(job.id)
     }
     before = { ...before, waitingBuilds: [...before.waitingBuilds, job] }
   }
-  return true
+  return blocked
 }
 
 /**

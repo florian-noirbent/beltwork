@@ -140,6 +140,16 @@ describe(startupBuildingPrerequisitesMet.name, () => {
     ])
   })
 
+  it('reports what the level of a startup building requires', () => {
+    expect(
+      issuesAfter(startupBuildingPrerequisitesMet, (config) =>
+        setAt(config, ['newStation', 'startup_buildings', 3, 'level'], 3),
+      ),
+    ).toEqual([
+      'new-station.json at startup_buildings[3].building_id: mining_docks requires scanner_survey:2, which the startup buildings do not meet',
+    ])
+  })
+
   it('reports a prerequisite whose startup building has too low a level', () => {
     expect(
       issuesAfter(startupBuildingPrerequisitesMet, (config) =>

@@ -3,7 +3,7 @@ import { constructionCost, type ResourceQuantities } from '../../construction/le
 import type { WaitingBuild } from '../../construction/waiting-build.js'
 import { DomainError } from '../../errors.js'
 import {
-  isConstructionQueueSound,
+  isNeededByQueue,
   plannedBuildings,
   queuedJobBlocker,
   startNextConstruction,
@@ -158,9 +158,9 @@ export function cancelRunningConstruction(
   if (!cancelled.ok) {
     return cancelled
   }
-  return isConstructionQueueSound(cancelled.state, rules)
-    ? { ok: true, state: startNextConstruction(cancelled.state, at, rules) }
-    : { ok: false, refusal: { code: 'needed_by_queue' } }
+  return isNeededByQueue(state, cancelled.state, rules)
+    ? { ok: false, refusal: { code: 'needed_by_queue' } }
+    : { ok: true, state: startNextConstruction(cancelled.state, at, rules) }
 }
 
 /** Takes a job out of the queue and gives its full cost back, unless a later one needs its level. */
@@ -177,7 +177,7 @@ export function cancelWaitingConstruction(
     ...state,
     waitingBuilds: state.waitingBuilds.filter((waiting) => waiting !== job),
   }
-  if (!isConstructionQueueSound(without, rules)) {
+  if (isNeededByQueue(state, without, rules)) {
     return { ok: false, refusal: { code: 'needed_by_queue' } }
   }
   const refund = constructionCost(definitionOf(job.buildingType, rules), job.level)

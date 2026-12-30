@@ -1870,7 +1870,8 @@ proposal:
 
 Storage and the radiators require nothing, so a station that is full or too hot can always help
 itself. No upgrade to level 2 requires anything, so the first session is unchanged. A building
-that is above its requirement when the rule arrives keeps its level: only its next upgrade waits.
+that is above its requirement when the rule arrives keeps its level: only its next upgrade waits. An upgrade that
+already waits in a queue still starts.
 
 ## Notes
 

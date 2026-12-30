@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { DeepReadonly } from '../catalog.js'
 import {
   iconFamilyShape,
   iconFieldsShape,
@@ -389,7 +390,10 @@ export type LevelScaling = z.infer<typeof levelScalingSchema>
 export type BuildingDefinition = z.infer<typeof buildingDefinitionSchema>
 
 /** The unlock prerequisites and the upgrade prerequisites that a level has. */
-export function requirementsOfLevel(building: BuildingDefinition, level: number): string[] {
+export function requirementsOfLevel(
+  building: DeepReadonly<Pick<BuildingDefinition, 'unlock_prereqs' | 'upgrade_prereqs'>>,
+  level: number,
+): string[] {
   return [
     ...building.unlock_prereqs.buildings_required,
     ...(building.upgrade_prereqs ?? [])
