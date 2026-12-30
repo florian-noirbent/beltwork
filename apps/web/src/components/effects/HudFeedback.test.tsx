@@ -1,5 +1,6 @@
-import { render } from '@testing-library/react'
+import { render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { useHoldGains } from '../../features/effects/gainFlight'
 import { onMoment, type GameMoment } from '../../features/effects/gameMoments'
 import { StationContext, type StationContextValue } from '../../features/station/stationContext'
 import { WalletContext } from '../../features/wallet/walletContext'
@@ -59,5 +60,17 @@ describe('HudFeedback', () => {
 
     rerender(hud(credits(100), 10))
     expect(moments).toHaveLength(2)
+  })
+
+  it('leaves out a gain that the page shows itself, also afterwards', () => {
+    const { rerender } = render(hud(credits(5_000), 40))
+    const hold = renderHook(() => useHoldGains(true))
+    rerender(hud(credits(9_000), 80))
+    hold.unmount()
+    rerender(hud(credits(9_000), 80))
+    expect(moments).toEqual([])
+
+    rerender(hud(credits(9_100), 80))
+    expect(moments).toEqual(['credits.gained'])
   })
 })
