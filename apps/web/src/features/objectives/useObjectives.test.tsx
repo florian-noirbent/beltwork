@@ -6,7 +6,8 @@ import { StationContext, type StationContextValue } from '../station/stationCont
 import { buildObjectivesResponse } from '../../test/fixtures/objectiveResponses'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { fetchObjectives } from './api'
-import { useStationGuide } from './useStationGuide'
+import { currentGuide } from './objectivesModel'
+import { useObjectives } from './useObjectives'
 
 vi.mock('./api', () => ({ fetchObjectives: vi.fn() }))
 
@@ -33,7 +34,13 @@ function renderAtRevision(
       {children}
     </StationContext.Provider>
   )
-  const rendered = renderHook(() => useStationGuide(), { wrapper })
+  const rendered = renderHook(
+    () => {
+      const response = useObjectives(vi.fn())
+      return response && currentGuide(response)
+    },
+    { wrapper },
+  )
   return {
     ...rendered,
     moveTo(next: number) {
@@ -47,7 +54,7 @@ function renderAtRevision(
   }
 }
 
-describe('useStationGuide', () => {
+describe('useObjectives', () => {
   beforeEach(() => {
     fetchObjectivesMock.mockReset()
   })

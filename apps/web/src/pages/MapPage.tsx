@@ -36,8 +36,11 @@ import {
   canvasPageClassName,
   canvasViewportClassName,
 } from '../components/styles'
+import { GuideSpot } from '../components/station/GuideSpot'
+import { useNextGoal } from '../features/objectives/useStationGuide'
 import { MapAmbientCanvas } from './map/MapAmbientCanvas'
 import { MapShipsCanvas } from './map/MapShipsCanvas'
+import { nearestFreeAsteroid } from './map/nearestFreeAsteroid'
 import { useMapShips } from './map/useMapShips'
 import {
   DRIFT_TICK_MS,
@@ -49,6 +52,8 @@ import type { AmbientFocus } from './map/render/ambient'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
+/** Around an asteroid at any zoom. */
+const GUIDE_SPOT_PX = 56
 const NO_TRIPS: readonly MarketTrip[] = []
 
 function clampToWorld(
@@ -425,6 +430,13 @@ export function MapPage() {
     })
   }
 
+  // The first goal is a rig at an asteroid, and the nearest one is reached soonest.
+  const goal = useNextGoal()
+  const guidedAsteroid =
+    goal?.goal_kind === 'rig_reaches_asteroid' && selectedElement?.type !== 'asteroid'
+      ? nearestFreeAsteroid(asteroids, playerStation)
+      : null
+
   const selectedLabel = selectedElement
     ? withMapEntityRenderer(selectedElement, (renderer, data) => renderer.getLabel(data))
     : null
@@ -529,6 +541,15 @@ export function MapPage() {
             camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
             ships={ships}
             mapSnapshot={mapSnapshot}
+          />
+        ) : null}
+
+        {canvasSize && guidedAsteroid ? (
+          <GuideSpot
+            x={guidedAsteroid.x * scale + offset.x}
+            y={guidedAsteroid.y * scale + offset.y}
+            width={GUIDE_SPOT_PX}
+            height={GUIDE_SPOT_PX}
           />
         ) : null}
 

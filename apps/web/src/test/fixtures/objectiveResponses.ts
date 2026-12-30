@@ -5,6 +5,8 @@ function buildObjective(overrides: Partial<Objective> = {}): Objective {
     id: 'send_rig',
     title: 'Send a mining rig',
     hint: 'Open the Map and deploy a mining rig.',
+    goal_kind: 'rig_reaches_asteroid',
+    building_id: null,
     blueprint_id: null,
     completed_at: null,
     ...overrides,
@@ -22,11 +24,14 @@ export function buildObjectivesResponse(doneIds: readonly string[] = []): Object
       buildObjective({ id: 'send_rig', title: 'Send a mining rig' }),
       buildObjective({
         id: 'build_radiators',
+        goal_kind: 'building_built',
+        building_id: 'radiators',
         title: 'Build Radiators',
         hint: 'Select an empty slot and build Radiators.',
       }),
       buildObjective({
         id: 'first_sale',
+        goal_kind: 'hub_sale',
         title: 'Sell goods at a hub',
         hint: 'Open the Market and sell.',
       }),
@@ -34,11 +39,15 @@ export function buildObjectivesResponse(doneIds: readonly string[] = []): Object
     contract_steps: [
       buildObjective({
         id: 'build_assembler',
+        goal_kind: 'building_built',
+        building_id: 'assembler',
         title: 'Build an Assembler',
         hint: 'Select an empty slot and build an Assembler.',
       }),
       buildObjective({
         id: 'open_contracts',
+        goal_kind: 'building_upgraded',
+        building_id: 'trade_dock',
         title: 'Upgrade the Trade Dock to level 5',
         hint: 'Select the Trade Dock and upgrade it.',
       }),

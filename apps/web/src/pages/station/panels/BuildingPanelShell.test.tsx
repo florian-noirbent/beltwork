@@ -28,6 +28,7 @@ function renderShell(
         showGoToMap={showGoToMap}
         data={{
           buildingId: row.id,
+          buildingType: 'refinery',
           buildingName,
           slotIndex: row.slotIndex,
           level: row.level,

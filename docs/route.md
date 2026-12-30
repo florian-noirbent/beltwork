@@ -1716,7 +1716,9 @@ Contracts: `apiRoutes.objective` (`packages/contracts/src/objectives.ts`).
 
 The response holds `objectives`: every objective of `gameconfig/objectives.json`, in the order of
 the file (roadmap item `P8-01`), each with its `id`, `title` and `hint` from the config,
-`blueprint_id`, the blueprint that the goal asks to produce (`null` for another kind of goal), and
+`goal_kind`, the kind of its goal, `building_id`, the building to build or to upgrade (`null` for
+another kind of goal and for an upgrade of any building), `blueprint_id`, the blueprint that the
+goal asks to produce (`null` for another kind of goal), and
 `completed_at`, the instant of the earliest entry of the caller's journal that completes it, or
 `null` while there is none. `contract_steps` holds the `contract_steps` of the same file in the same
 form: what opens the contracts, of which the last one opens them. The goal of each objective names the journal event types and the

@@ -8,6 +8,10 @@ const objectiveSchema = z.strictObject({
   title: z.string(),
   /** How to do it in the web client. */
   hint: z.string(),
+  /** The `kind` of its goal in `gameconfig/objectives.json`. A client ignores one it does not know. */
+  goal_kind: z.string(),
+  /** The building to build or to upgrade, or `null` for another goal or for any building. */
+  building_id: z.string().nullable(),
   /** The blueprint to produce, or `null` for another kind of goal. */
   blueprint_id: z.string().nullable(),
   /** The earliest journal entry that the goal names, or `null`. */

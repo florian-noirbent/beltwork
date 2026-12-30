@@ -40,6 +40,7 @@ export function BuildableBuildingItem({
         type="button"
         aria-label={joinsQueue ? `Add ${building.name} to the queue` : `Build ${building.name}`}
         aria-describedby={detailsId}
+        data-guide={`build:${building.id}`}
         disabled={isDisabled}
         className="absolute inset-x-0 inset-y-1 cursor-pointer rounded-lg transition hover:bg-sky-400/10 active:bg-sky-400/20 disabled:cursor-not-allowed disabled:bg-transparent"
         onClick={() => {

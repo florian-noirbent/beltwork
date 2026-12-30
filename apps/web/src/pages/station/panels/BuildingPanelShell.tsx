@@ -7,7 +7,7 @@ import { BuildingConstructionSection } from './construction/BuildingConstruction
 type BuildingPanelShellProps = {
   /** For panels that have no content of their own yet. */
   placeholder?: string
-  data: Omit<BuildingPanelData, 'buildingType' | 'factoryJob'>
+  data: Omit<BuildingPanelData, 'factoryJob'>
   context: StationPanelContext
   showGoToMap?: boolean
   children?: ReactNode

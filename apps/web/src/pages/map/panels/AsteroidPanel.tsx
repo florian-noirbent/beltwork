@@ -265,6 +265,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
+            data-guide="scan"
             disabled={scanBlocked !== null}
             className={`${stationSecondaryButtonClassName} text-center`}
             onClick={() => {
@@ -275,6 +276,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
           </button>
           <button
             type="button"
+            data-guide="deploy"
             disabled={isStationActionPending || launchBlocked !== null}
             className={`${stationSecondaryButtonClassName} text-center`}
             onClick={() => {
