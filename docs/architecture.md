@@ -205,7 +205,8 @@ renderers and right-side panel:
 - The canvas draws each active mining operation as an overlay between the station and its
   asteroid, positioned for the current time.
 - The canvas draws the other players' rigs and freighters too (`GET /v1/map/ships`, read again every 20
-  seconds while the map is open), smaller and dimmer than the player's own and with no route line.
+  seconds while the map is open), with the same dashed route lines as the player's own but
+  smaller and dimmer.
 - The hub panel shows the hub's operator, its commodities with bid and ask estimates, its
   distance and the round trip of a freighter, from `GET /v1/hubs`, and links to the trip builder
   of the hub (`/market?hub=<id>`); without a built Trade Dock it says that a trip needs one. The

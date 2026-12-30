@@ -73,8 +73,22 @@ describe('placeShips', () => {
       ship({ kind: 'meeting_point', point: { x: 0, y: 1_000 } }),
     ]
     expect(placeShips(ships, places, HOUR_MS)).toEqual([
-      { kind: 'freighter', x: 1_000, y: 1_500, heading: { x: 0, y: 1 }, isAtDestination: false },
-      { kind: 'delivery', x: 500, y: 1_000, heading: { x: -1, y: 0 }, isAtDestination: false },
+      {
+        kind: 'freighter',
+        x: 1_000,
+        y: 1_500,
+        heading: { x: 0, y: 1 },
+        isAtDestination: false,
+        route: { from: { x: 1_000, y: 1_000 }, to: { x: 1_000, y: 2_000 } },
+      },
+      {
+        kind: 'delivery',
+        x: 500,
+        y: 1_000,
+        heading: { x: -1, y: 0 },
+        isAtDestination: false,
+        route: { from: { x: 1_000, y: 1_000 }, to: { x: 0, y: 1_000 } },
+      },
     ])
     const [returning] = placeShips(ships, places, 3 * HOUR_MS)
     expect(returning).toMatchObject({ y: 1_500 })
@@ -84,7 +98,14 @@ describe('placeShips', () => {
   it('follows the drift of the asteroid', () => {
     const rig = ship({ kind: 'asteroid', asteroidId: 'asteroid' }, { homeAtMs: 9 * HOUR_MS })
     expect(placeShips([rig], places, 3 * HOUR_MS)).toEqual([
-      { kind: 'rig', x: 2_300, y: 1_000, heading: { x: 1, y: 0 }, isAtDestination: true },
+      {
+        kind: 'rig',
+        x: 2_300,
+        y: 1_000,
+        heading: { x: 1, y: 0 },
+        isAtDestination: true,
+        route: { from: { x: 1_000, y: 1_000 }, to: { x: 2_300, y: 1_000 } },
+      },
     ])
   })
 
@@ -101,21 +122,30 @@ describe('placeShips', () => {
 describe('drawShips', () => {
   const camera = { scale: 1, offsetX: 0, offsetY: 0 }
   const view = { width: 800, height: 600 }
+  const route = { from: { x: 50, y: 200 }, to: { x: 300, y: 200 } }
 
-  it('draws a smaller dot than for the own ships, a short trail and no route', () => {
+  it('draws a smaller dot than for the own ships, a short trail and a dashed route', () => {
     const { context, spies } = createCanvasContextDouble()
     drawShips(context, camera, view, [
-      { kind: 'freighter', x: 100, y: 200, heading: { x: 1, y: 0 }, isAtDestination: false },
+      { kind: 'freighter', x: 100, y: 200, heading: { x: 1, y: 0 }, isAtDestination: false, route },
     ])
     expect(spies.arc.mock.calls).toEqual([[100, 200, 2, 0, Math.PI * 2]])
-    expect(spies.lineTo.mock.calls).toEqual([[100, 200]])
-    expect(spies.moveTo).toHaveBeenCalledWith(88, 200)
+    // The route first, under the trail.
+    expect(spies.moveTo.mock.calls.slice(0, 2)).toEqual([
+      [50, 200],
+      [88, 200],
+    ])
+    expect(spies.lineTo.mock.calls).toEqual([
+      [300, 200],
+      [100, 200],
+    ])
+    expect(spies.setLineDash.mock.calls).toEqual([[[6, 6]]])
   })
 
-  it('parks a rig at its asteroid beside the icon, with no trail', () => {
+  it('parks a rig at its asteroid beside the icon, with no trail and no route', () => {
     const { context, spies } = createCanvasContextDouble()
     drawShips(context, camera, view, [
-      { kind: 'rig', x: 100, y: 200, heading: { x: 1, y: 0 }, isAtDestination: true },
+      { kind: 'rig', x: 100, y: 200, heading: { x: 1, y: 0 }, isAtDestination: true, route },
     ])
     expect(spies.arc.mock.calls).toEqual([
       [100 - asteroidIconSize(1) / 2 - 4, 200, 2, 0, Math.PI * 2],
@@ -123,7 +153,7 @@ describe('drawShips', () => {
     expect(spies.lineTo).not.toHaveBeenCalled()
   })
 
-  it('strokes and fills once per kind, whatever the number of ships', () => {
+  it('strokes the routes, strokes the trails and fills the dots once per kind, whatever the number of ships', () => {
     const { context, spies } = createCanvasContextDouble()
     const ships = Array.from({ length: 300 }, (_, index) => ({
       kind: 'rig' as const,
@@ -131,18 +161,88 @@ describe('drawShips', () => {
       y: index,
       heading: { x: 1, y: 0 },
       isAtDestination: false,
+      route,
     }))
     drawShips(context, camera, view, ships)
     expect(spies.arc).toHaveBeenCalledTimes(300)
-    expect(spies.stroke).toHaveBeenCalledTimes(1)
+    expect(spies.stroke).toHaveBeenCalledTimes(2)
     expect(spies.fill).toHaveBeenCalledTimes(1)
   })
 
-  it('skips the ships out of view', () => {
+  it('draws only the part in view of a route, with its dashes where the whole route has them', () => {
     const { context, spies } = createCanvasContextDouble()
+    const crossing = { from: { x: -500, y: 300 }, to: { x: 6_000, y: 300 } }
     drawShips(context, camera, view, [
-      { kind: 'rig', x: 5_000, y: 200, heading: { x: 1, y: 0 }, isAtDestination: false },
+      {
+        kind: 'rig',
+        x: 5_000,
+        y: 300,
+        heading: { x: 1, y: 0 },
+        isAtDestination: false,
+        route: crossing,
+      },
     ])
     expect(spies.arc).not.toHaveBeenCalled()
+    // 492 px from the station: 41 dashes and gaps of 12 px.
+    const [[startX, startY]] = spies.moveTo.mock.calls as [[number, number]]
+    expect(startX).toBeCloseTo(-8)
+    expect(startY).toBe(300)
+    const [[endX, endY]] = spies.lineTo.mock.calls as [[number, number]]
+    expect(endX).toBeCloseTo(800)
+    expect(endY).toBe(300)
+  })
+
+  it.each([
+    ['left of', { x: -900, y: 100 }, { x: -100, y: 200 }],
+    ['right of', { x: 4_000, y: 200 }, { x: 6_000, y: 200 }],
+    ['above', { x: 100, y: -900 }, { x: 100, y: -100 }],
+    ['below', { x: 100, y: 700 }, { x: 200, y: 900 }],
+    ['of no length outside', { x: 900, y: 100 }, { x: 900, y: 100 }],
+    ['past a corner of', { x: -500, y: 100 }, { x: 100, y: -500 }],
+  ])('skips a ship and its route %s the view', (_side, from, to) => {
+    const { context, spies } = createCanvasContextDouble()
+    drawShips(context, camera, view, [
+      {
+        kind: 'rig',
+        ...from,
+        heading: { x: 1, y: 0 },
+        isAtDestination: false,
+        route: { from, to },
+      },
+    ])
+    expect(spies.arc).not.toHaveBeenCalled()
+    expect(spies.stroke).not.toHaveBeenCalled()
+  })
+
+  it('draws no route to a destination at the station itself', () => {
+    const { context, spies } = createCanvasContextDouble()
+    const point = { x: 100, y: 200 }
+    drawShips(context, camera, view, [
+      {
+        kind: 'delivery',
+        ...point,
+        heading: { x: 0, y: 0 },
+        isAtDestination: false,
+        route: { from: point, to: point },
+      },
+    ])
+    // The trail alone.
+    expect(spies.stroke).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['rig', 'rgb(110, 168, 255)'],
+    ['freighter', 'rgb(196, 181, 253)'],
+    ['delivery', 'rgb(245, 158, 11)'],
+  ] as const)('draws the route of a %s in its colour, dim and thin', (kind, color) => {
+    const { context, spies } = createCanvasContextDouble()
+    const strokes: unknown[] = []
+    spies.stroke.mockImplementation(() => {
+      strokes.push([context.strokeStyle, context.globalAlpha, context.lineWidth])
+    })
+    drawShips(context, camera, view, [
+      { kind, x: 100, y: 200, heading: { x: 1, y: 0 }, isAtDestination: false, route },
+    ])
+    expect(strokes[0]).toEqual([color, 0.2, 1])
   })
 })
