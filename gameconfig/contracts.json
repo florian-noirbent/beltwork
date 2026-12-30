@@ -4,7 +4,7 @@
   "target_fill_permille": 700,
   "max_step_permille": 1250,
   "min_daily_active_players": 1,
-  "min_trade_dock_level": 5,
+  "min_trade_dock_level": 4,
   "cycler": {
     "seed": "aldrin-cycler-1",
     "edge_margin_permille": 100
