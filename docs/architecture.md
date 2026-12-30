@@ -2414,8 +2414,9 @@ bootstrap, at a deployment, still reads its rows. Nothing is lost: the first set
 simulates the whole absence at once, with the same result as if the wakes had gone on. When the player comes back, `resolveAuth` calls `returnHiddenStation`
 (`services/station-placement.ts`) before it records the connection. In one transaction, under the
 station lock and then the `asteroidBeltTopUp` advisory lock, it checks again that the station is
-hidden, moves it to the valid position closest to its old one (`findNearestPointWithFallback` of
-`@beltwork/domain`, with the rules of a new station, so a valid old position is kept), writes a
+hidden, moves it to the valid position closest to where it was, or to where its course had
+taken it (`findNearestPointWithFallback` of
+`@beltwork/domain`, with the rules of a new station, so a valid old position is kept), ends its course, writes a
 `station.relocated.v1` journal entry when it moved, asks for a belt top-up while the station scan
 guarantee is on, schedules the wake event again, due at once, and records the connection, which makes the station active. The request then goes
 on with the station in place.

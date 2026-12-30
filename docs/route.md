@@ -791,7 +791,7 @@ not have four values, when a value is not a 32-bit signed integer (the range of 
 columns), when a minimum is above its maximum, or when the parameter is given more than once.
 `stations` leaves out the stations of players who have not connected for 30 days
 (`inactive_stations.hide_after_days` of `gameconfig/map.json`). The request of a player who comes
-back puts their own station on the map again, at the valid position closest to its old one, before
+back puts their own station on the map again, at the valid position closest to where it was or had drifted to, before
 the route does its work. The box filters every station alike: the reader's own station is in
 `stations` only when it lies inside the box. Its position is always in `GET /v1/station`.
 

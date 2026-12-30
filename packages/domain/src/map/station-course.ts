@@ -41,7 +41,10 @@ export function stationPositionAt(station: DriftingStation, at: number): Point {
   if (at >= arrivalAt) {
     return course.to
   }
-  const share = Math.max(0, at - course.startedAt) / (arrivalAt - course.startedAt)
+  if (at <= course.startedAt) {
+    return position
+  }
+  const share = (at - course.startedAt) / (arrivalAt - course.startedAt)
   return {
     x: position.x + (course.to.x - position.x) * share,
     y: position.y + (course.to.y - position.y) * share,

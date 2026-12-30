@@ -32,6 +32,12 @@ describe('stationPositionAt', () => {
     expect(stationPositionAt(drifting, T0 - HOUR)).toEqual({ x: 100, y: 200 })
   })
 
+  it('is the start of a course without length before it begins', () => {
+    const position = { x: 3, y: 4 }
+    const course = { to: position, speedUnitsPerHour: 4, startedAt: 1_000 }
+    expect(stationPositionAt({ position, course }, 999)).toEqual(position)
+  })
+
   it('does not change while the station is parked or waits', () => {
     expect(stationPositionAt(parked, T0 + 9 * HOUR)).toEqual({ x: 100, y: 200 })
     expect(stationPositionAt(waiting, T0 + 9 * HOUR)).toEqual({ x: 100, y: 200 })

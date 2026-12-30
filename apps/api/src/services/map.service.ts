@@ -16,7 +16,7 @@ import {
   type ScanArea,
 } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
-import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
+import { and, between, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { contractWeekRulesFromCatalog } from '../application/contract/contract-rules.js'
 import { currentContractWeek } from '../application/contract/current-contract-week.js'
 import type { StoredContractWeek } from '../application/ports/contract-repository.js'
@@ -61,6 +61,19 @@ export type MapReadServices = Pick<AppServices, 'db' | 'catalog' | 'scannerRules
 
 type MapReader<Part> = (services: MapReadServices, scope: MapReadScope) => Promise<Part>
 
+/** Leaves out the parked stations outside the area. Where a drifting one is, only its row tells. */
+function mayBeInArea(area: MapBoundingBox | null) {
+  return area === null
+    ? undefined
+    : or(
+        isNotNull(stations.courseToX),
+        and(
+          between(stations.x, area.min_x, area.max_x),
+          between(stations.y, area.min_y, area.max_y),
+        ),
+      )
+}
+
 /**
  * A station whose player has not connected for a month is left out (`isActiveStation`). A building
  * under construction is at level 0 and adds nothing to the visual tier.
@@ -75,7 +88,7 @@ const readMapStations: MapReader<MapStation[]> = async ({ db, catalog }, { area,
     })
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
-    .where(isActiveStation(new Date(at), mapRules(catalog)))
+    .where(and(isActiveStation(new Date(at), mapRules(catalog)), mayBeInArea(area)))
   const tiers = catalog.config.buildings.station_tiers
   return rows
     .filter((row) => isInArea(storedStationPositionAt(row, at), area))
