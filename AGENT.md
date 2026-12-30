@@ -218,6 +218,9 @@ documents that match the code matter as much as features.
   it in a route or show it to a player. Players get no notice that bots exist. A bot speaks as the
   character that the model wrote for it, and never claims to be a human or denies being a bot.
 
+- **Music and sound.** The shell loops an ambient track and plays a sound for the game's moments, such
+  as a rig that comes home. The account page mutes the music and the sound effects separately, on this
+  device. Every file is CC0 (`apps/web/src/features/audio/files/README.md`).
 - **Phone apps.** `apps/mobile` puts the web client in an Android and an iOS app with Capacitor
   ([ADR-0018](docs/adr/0018-phone-apps.md)). An app signs in with a bearer token instead of the cookie,
   and sells through the store of the phone only. When the player leaves it, it tells the phone when to report rigs, freighters
@@ -364,6 +367,8 @@ Significant design decisions are recorded as ADRs, see [`docs/adr/README.md`](do
 - Exception: the documentation screenshots of `docs/images/` are plain Git files (a line of
   `.gitattributes` turns the LFS filter off for them), so that GitHub renders them in `README.md`
   whatever the state of the LFS server.
+- The same goes for the store art, the icons of the phone apps, and the music and sounds of
+  `apps/web/src/features/audio/files/`, so that a build needs no LFS for them.
 - Tracked extensions: `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.gif`, `*.psd`, `*.aseprite`,
   `*.wav`, `*.mp3`, `*.ogg`, `*.flac`, `*.mp4`, `*.webm`, `*.glb`, `*.gltf`, `*.fbx`, `*.obj`,
   `*.blend`, `*.ttf`, `*.otf`, `*.zip`, `*.7z`.

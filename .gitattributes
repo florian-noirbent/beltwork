@@ -33,3 +33,6 @@ apps/web/public/assets/store/*.webp -filter -diff -merge -text
 
 # The icons of the apps are plain Git blobs, so that their builds need no LFS bandwidth.
 apps/mobile/**/*.png -filter -diff -merge -text
+
+# The music and the sounds are plain Git blobs too: a build without LFS would ship its pointers.
+apps/web/src/features/audio/files/*.mp3 -filter -diff -merge -text

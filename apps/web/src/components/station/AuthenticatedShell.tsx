@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { CatalogProvider } from '../../features/catalog/CatalogProvider'
 import { WorldChatProvider } from '../../features/chat/WorldChatProvider'
+import { useGameAudio } from '../../features/audio/useGameAudio'
 import { JournalNotificationsProvider } from '../../features/journal/JournalNotificationsProvider'
 import { LiveUpdatesProvider } from '../../features/liveUpdates/LiveUpdatesProvider'
 import { MarketCacheProvider } from '../../features/market/MarketCacheProvider'
@@ -35,6 +36,7 @@ const StationNotifications = isNativeApp()
  * It is a chunk of its own, so the login page does not download it.
  */
 export function AuthenticatedShell() {
+  useGameAudio()
   const { pathname, key: locationKey } = useLocation()
   // Tied to the location, so any navigation closes it, such as a link of the menu or of the panel.
   const [shellPanel, setShellPanel] = useState<{
