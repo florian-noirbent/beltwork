@@ -1,9 +1,10 @@
 import type { ShopResponse } from '@beltwork/contracts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { isNativeApp } from '../../native/nativeApp'
+import { expectGains } from '../effects/gainFlight'
 import { buyInApp, type AppPurchaseOutcome } from './appPurchases'
 import { markPurchasePaid, rememberPurchase } from './rememberedPurchase'
-import { isDelivered, type ShopProduct } from './shopModels'
+import { isDelivered, isSameProduct, type ShopProduct } from './shopModels'
 import { openStripeForm, type StripeForm } from './stripe'
 
 /** The payment event reaches the API within seconds. */
@@ -44,6 +45,8 @@ export type PurchaseState = {
   dismissAccountRequirement: () => void
   markPaid: () => void
   closePurchase: () => void
+  /** The product has arrived and was celebrated. */
+  endPurchase: (delivered: ShopProduct) => void
 }
 
 /** The purchase in progress. `refreshAll` loads the store and what a purchase changes. */
@@ -109,9 +112,23 @@ export function usePurchase(
   const dismissAccountRequirement = useCallback(() => setIsAccountRequired(false), [])
 
   const markPaid = useCallback(() => {
-    markPurchasePaid(playerId)
+    if (product === undefined) {
+      return
+    }
+    markPurchasePaid(playerId, product)
+    if (product.kind === 'deal') {
+      expectGains(product.deal, DELIVERY_CHECK_MS * MAX_DELIVERY_CHECKS)
+    }
     setPurchase((current) => current && { ...current, isPaid: true })
-  }, [playerId])
+  }, [playerId, product])
+
+  const endPurchase = useCallback(
+    (delivered: ShopProduct) =>
+      setPurchase((current) =>
+        current?.isPaid && isSameProduct(current.product, delivered) ? null : current,
+      ),
+    [],
+  )
 
   const closePurchase = useCallback(
     () => setPurchase((current) => (current?.isPaid ? { ...current, isPopupOpen: false } : null)),
@@ -128,6 +145,7 @@ export function usePurchase(
       dismissAccountRequirement,
       markPaid,
       closePurchase,
+      endPurchase,
     }),
     [
       purchase,
@@ -139,6 +157,7 @@ export function usePurchase(
       dismissAccountRequirement,
       markPaid,
       closePurchase,
+      endPurchase,
     ],
   )
 }

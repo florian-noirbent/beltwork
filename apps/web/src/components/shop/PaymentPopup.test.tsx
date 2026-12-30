@@ -185,12 +185,53 @@ describe('PaymentPopup', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     api.state.shop = { ...api.state.shop, deals: [] }
+    api.state.receivedPurchases = ['Starter pack']
     announce('shop.purchase.received.v1')
     await settle()
     expect(screen.getByRole('dialog', { name: 'Starter pack received' })).toBeInTheDocument()
 
     unmount()
     renderStore().announce('shop.purchase.received.v1')
+    await settle()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('keeps a paid purchase while the player starts another', async () => {
+    const api = stubShopApi({ deals })
+    const { announce } = renderStore()
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Buy' }))
+    consent()
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Pay with secret' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the game' }))
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Subscribe' }))
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    api.state.shop = { ...api.state.shop, deals: [] }
+    announce('shop.purchase.received.v1')
+    await settle()
+    expect(screen.getByRole('dialog', { name: 'Starter pack received' })).toBeInTheDocument()
+  })
+
+  it('says nothing more of a VIP whose renewal is cancelled after it started', async () => {
+    const api = stubShopApi()
+    renderStore()
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Subscribe' }))
+    consent()
+    await settle()
+    const active = buildShopVip({ status: 'active', paid_until: DEAL_ENDS_AT })
+    api.state.shop = { ...api.state.shop, vip: active }
+    fireEvent.click(screen.getByRole('button', { name: 'Pay with secret' }))
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the game' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel renewal' }))
+    const popup = screen.getByRole('dialog')
+    fireEvent.click(within(popup).getByRole('button', { name: 'Cancel renewal' }))
     await settle()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -204,7 +245,8 @@ describe('PaymentPopup', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     api.state.shop = { ...api.state.shop, deals: [] }
-    announce('station.building.construction.completed.v1')
+    api.state.receivedPurchases = ['Another pack']
+    announce('shop.purchase.received.v1')
     await settle()
     expect(screen.getByText(/No deal right now/)).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

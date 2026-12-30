@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { bump, centerOf, findEffectTarget, type EffectTarget } from './elementEffects'
 import { effectColors, playFlight, playSparks, type StagePoint } from './effectsStage'
 import { announceMoment } from './gameMoments'
@@ -67,21 +66,29 @@ export function flyContents(
   }
 }
 
-let holdCount = 0
+type ExpectedGain = { goods: Map<string, number>; untilMs: number }
 
-/** While the page shows a gain in its own way, `HudFeedback` leaves it alone. */
-export function areGainsHeld(): boolean {
-  return holdCount > 0
+const CREDITS = 'credits'
+let expectedGains: ExpectedGain[] = []
+
+/**
+ * Announces a gain that a component shows in its own way (`flyContents`), so that `HudFeedback` leaves
+ * it out when the wallet or the storage tells of it, whichever comes first.
+ */
+export function expectGains({ credits, resources }: Contents, forMs: number): void {
+  const goods = new Map(resources.map(({ resource_key, amount }) => [resource_key, amount]))
+  goods.set(CREDITS, credits)
+  expectedGains = [...expectedGains, { goods, untilMs: performance.now() + forMs }]
 }
 
-export function useHoldGains(isHeld: boolean): void {
-  useEffect(() => {
-    if (!isHeld) {
-      return
-    }
-    holdCount += 1
-    return () => {
-      holdCount -= 1
-    }
-  }, [isHeld])
+/** What is left of a gain without the expected part, which is then used up. */
+export function takeExpectedGain(good: 'credits' | (string & {}), amount: number): number {
+  expectedGains = expectedGains.filter(({ untilMs }) => performance.now() < untilMs)
+  let rest = amount
+  for (const { goods } of expectedGains) {
+    const taken = Math.min(rest, goods.get(good) ?? 0)
+    goods.set(good, (goods.get(good) ?? 0) - taken)
+    rest -= taken
+  }
+  return rest
 }

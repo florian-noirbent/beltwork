@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
-import { flyContents, useHoldGains } from '../../features/effects/gainFlight'
+import { flyContents } from '../../features/effects/gainFlight'
 import { productImagePath, productName, type ShopProduct } from '../../features/shop/shopModels'
 import { useShop } from '../../features/shop/useShop'
 import { useIsPageVisible } from '../../hooks/useIsPageVisible'
@@ -30,15 +30,20 @@ export function PurchaseCelebration() {
     }
     setShownProduct(deliveredProduct)
   }
-  return <Celebration product={deliveredProduct} onClose={closeDelivery} />
+  return (
+    <Celebration
+      key={productName(deliveredProduct)}
+      product={deliveredProduct}
+      onClose={closeDelivery}
+    />
+  )
 }
 
 function Celebration({ product, onClose }: { product: ShopProduct; onClose: () => void }) {
   const { resources } = useCatalog()
   const contentsRef = useRef<HTMLUListElement>(null)
-  // What was bought flies to the top bar when the scene closes.
-  useHoldGains(true)
 
+  // What was bought flies to the top bar when the scene closes.
   const close = () => {
     if (product.kind === 'deal' && contentsRef.current !== null) {
       flyContents(contentsRef.current, product.deal, resources.iconPath)

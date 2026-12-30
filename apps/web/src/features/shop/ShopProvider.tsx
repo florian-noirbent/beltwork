@@ -4,6 +4,7 @@ import { apiErrorCodeOf } from '../../api/errors'
 import { useIsPageVisible } from '../../hooks/useIsPageVisible'
 import type { JournalBannerNotification } from '../../types/app'
 import { trackAction } from '../effects/actionFeedback'
+import { expectGains } from '../effects/gainFlight'
 import { useAuthSession } from '../auth/useAuthSession'
 import { useJournalNotifications } from '../journal/useJournalNotifications'
 import { useStation } from '../station/useStation'
@@ -11,7 +12,7 @@ import { useWallet } from '../wallet/useWallet'
 import { isNativeApp } from '../../native/nativeApp'
 import { cancelVipRenewal, claimDailyGift, fetchShop, markDealShown } from './api'
 import { followAppPurchases, restoreAppPurchases } from './appPurchases'
-import { takeDeliveredPurchase } from './rememberedPurchase'
+import { takeDeliveredPurchases } from './rememberedPurchase'
 import { isGiftReady, type ShopProduct } from './shopModels'
 import { ShopContext, type ShopContextValue } from './shopContext'
 import { usePurchase } from './usePurchase'
@@ -20,6 +21,9 @@ import { useStorePrices } from './useStorePrices'
 const CONSTRUCTION_COMPLETED: JournalEventType = 'station.building.construction.completed.v1'
 /** For a browser whose clock is ahead, and between two tries when a load fails. */
 const MIN_GIFT_REFRESH_MS = 10_000
+
+/** The wallet and the station are loaded again right after what arrived is known. */
+const GAIN_LOAD_MS = 15_000
 
 const PURCHASE_RECEIVED: JournalEventType = 'shop.purchase.received.v1'
 const VIP_STARTED: JournalEventType = 'station.vip.started.v1'
@@ -39,27 +43,35 @@ function newestEntryId(
  */
 export function ShopProvider({ children }: { children: ReactNode }) {
   const { profile } = useAuthSession()
+  const playerId = profile.id
   const { playerStation, inventoryError, refreshStationSnapshot } = useStation()
   const { refresh: refreshWallet } = useWallet()
   const { notifications } = useJournalNotifications()
   const [shop, setShop] = useState<ShopResponse | null>(null)
   const [hasFailed, setHasFailed] = useState(false)
-  const [deliveredProduct, setDeliveredProduct] = useState<ShopProduct | null>(null)
-  const hasReceivedPurchaseRef = useRef(false)
+  /** They are celebrated one after the other. */
+  const [deliveredProducts, setDeliveredProducts] = useState<readonly ShopProduct[]>([])
   /** Counts the loads, so that an answer older than the last change is dropped. */
   const loadSequenceRef = useRef(0)
 
-  const refresh = useCallback(() => {
+  /** Resolves once the store and what arrived from it are known, or the load failed. */
+  const loadShop = useCallback((): Promise<void> => {
     const sequence = ++loadSequenceRef.current
-    fetchShop().then(
-      (next) => {
-        if (sequence === loadSequenceRef.current) {
-          setShop(next)
-          setHasFailed(false)
-          const product = takeDeliveredPurchase(profile.id, next, hasReceivedPurchaseRef.current)
-          if (product !== null) {
-            setDeliveredProduct(product)
+    return fetchShop().then(
+      async (next) => {
+        if (sequence !== loadSequenceRef.current) {
+          return
+        }
+        setShop(next)
+        setHasFailed(false)
+        const products = await takeDeliveredPurchases(playerId, next)
+        for (const product of products) {
+          if (product.kind === 'deal') {
+            expectGains(product.deal, GAIN_LOAD_MS)
           }
+        }
+        if (products.length > 0) {
+          setDeliveredProducts((waiting) => [...waiting, ...products])
         }
       },
       () => {
@@ -68,13 +80,17 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         }
       },
     )
-  }, [profile.id])
+  }, [playerId])
 
+  const refresh = useCallback(() => void loadShop(), [loadShop])
+
+  // The store first: what a purchase brought then flies from its celebration, and not on its own.
   const refreshAll = useCallback(() => {
-    refresh()
-    refreshWallet()
-    refreshStationSnapshot().catch(() => undefined)
-  }, [refresh, refreshWallet, refreshStationSnapshot])
+    void loadShop().then(() => {
+      refreshWallet()
+      refreshStationSnapshot().catch(() => undefined)
+    })
+  }, [loadShop, refreshWallet, refreshStationSnapshot])
 
   const hasFirstSnapshotEnded = playerStation !== null || inventoryError !== null
   useEffect(() => {
@@ -105,7 +121,6 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const purchaseEntryId = newestEntryId(notifications, PURCHASE_RECEIVED)
   useEffect(() => {
     if (purchaseEntryId !== null) {
-      hasReceivedPurchaseRef.current = true
       refreshAll()
     }
   }, [purchaseEntryId, refreshAll])
@@ -142,6 +157,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   const claimGift = useCallback(async () => {
     const gift = await trackAction(claimDailyGift())
+    if (gift.received !== null) {
+      // The opened pod shows it.
+      expectGains(gift.received, GAIN_LOAD_MS)
+    }
     change((current) => ({ ...current, daily_gift: gift }))
     refreshWallet()
     refreshStationSnapshot().catch(() => undefined)
@@ -172,9 +191,15 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     change((current) => ({ ...current, vip }))
   }, [change])
 
-  const closeDelivery = useCallback(() => setDeliveredProduct(null), [])
-
-  const purchaseState = usePurchase(profile.id, shop, refreshAll)
+  const purchaseState = usePurchase(playerId, shop, refreshAll)
+  const { endPurchase } = purchaseState
+  const deliveredProduct = deliveredProducts[0] ?? null
+  const closeDelivery = useCallback(() => {
+    if (deliveredProduct !== null) {
+      endPurchase(deliveredProduct)
+      setDeliveredProducts((waiting) => waiting.filter((product) => product !== deliveredProduct))
+    }
+  }, [deliveredProduct, endPurchase])
   const storePrices = useStorePrices(shop)
 
   const value = useMemo<ShopContextValue>(

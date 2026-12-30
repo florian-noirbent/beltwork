@@ -885,11 +885,12 @@ The store (`docs/route.md`), which the store page, the popups of the shell and t
 - `usePurchase.ts`: the purchase in progress. A guest is asked to save their account instead. Once
   Stripe says the payment is done, it reads the store, the wallet and the station every 2 s until
   the purchase shows, for two minutes at most. After that the journal entry of the purchase tells.
-- `rememberedPurchase.ts`: the product the player is about to pay for, kept in the browser
-  (`beltwork.purchase.<playerId>`), because a bought deal leaves the store with its contents. Each
-  load of the store asks it whether that product has arrived. The provider then gives it once as
-  `deliveredProduct`, however long ago its payment form was closed. A deal counts only when it was
-  paid in this browser or when the journal told of a purchase, since a deal also leaves the store when its time ends.
+- `rememberedPurchase.ts`: the products the player is about to pay for, kept in the browser
+  (`beltwork.purchases.<playerId>`), because a bought deal leaves the store with its contents. Each load
+  of the store asks it which of them have arrived, however long ago the payment form was closed. The
+  provider gives them one at a time as `deliveredProduct`. A deal also leaves the store when its time
+  ends, so one that was not paid on this page counts only when the journal has its purchase, which it
+  finds by the name of the deal.
 - `stripe.ts`: opens a checkout and loads Stripe.js, only when the player presses Buy or Subscribe.
   Without `VITE_STRIPE_PUBLISHABLE_KEY` the payment popup says that the form could not be opened.
 - `appPurchases.ts`: the purchases of a phone app (ADR-0019), over `native/appStore.ts`, which alone
@@ -936,8 +937,9 @@ waits for an open popup and goes after a few seconds. A press goes through it. `
 (`components/effects/`) is a full-screen dialog that takes its turn with the popups.
 
 `gainFlight.ts` lets credits and goods fly to the top bar. `HudFeedback` does it for every gain of the
-wallet and the storage. A component that shows a gain itself, such as the opened gift, holds
-`HudFeedback` back (`useHoldGains`) and lets the gain fly when it is ready (`flyContents`).
+wallet and the storage. What a component shows itself, such as the opened gift, is announced with
+`expectGains`, so that `HudFeedback` leaves it out, and flies with `flyContents` when it is ready.
+`CountedAmount` (`components/effects/`, over the hook `useCountUp`) counts such an amount up.
 
 The element that flying credits and goods land on carries `data-effect-target` (`credits` or `storage`).
 
@@ -1407,6 +1409,7 @@ one popup shows at a time, the "While you were away" dialog included.
   closed (`features/auth/playerFlag.ts`). The first case does not depend on the store.
 - `PurchaseCelebration` is the `BigMoment` of a purchase that arrived: what was in the deal, which flies to
   the top bar when it closes, or the perks of the VIP.
+- With a paid VIP the commander card has a gold frame, until its last paid day (`hasVip`).
 - `DailyGiftPopup` introduces the daily gift when the first refinery unlocks it, and opens the first one
   in place. The browser remembers per player that it was closed.
 - `DealPopup` shows each new deal once, when the page is visible, and marks it shown.

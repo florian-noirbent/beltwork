@@ -515,7 +515,7 @@
   }
 
   /*
-   * The Store button while a daily gift waits. It jumps once when the gift becomes ready, then only
+   * The Store button while a daily gift waits. It jumps once when it starts to wait and when the page opens, then only
    * the opacity of the glow moves, which costs no repaint. With reduced motion the glow stays and does not pulse.
    */
   .bw-gift-glow {

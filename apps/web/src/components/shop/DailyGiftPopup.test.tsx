@@ -36,7 +36,7 @@ describe('DailyGiftPopup', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open the gift' }))
     expect(await screen.findByText('You received:')).toBeInTheDocument()
-    await waitFor(() => expect(popup).toHaveTextContent('14 Water Ice'), { timeout: 3_000 })
+    expect(popup).toHaveTextContent('14 Water Ice')
     expect(popup).toHaveTextContent('Next gift in')
     expect(storeLink).not.toHaveClass('bw-gift-glow')
     expect(wallet.refresh).toHaveBeenCalled()

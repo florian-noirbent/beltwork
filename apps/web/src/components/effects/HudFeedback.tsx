@@ -6,7 +6,7 @@ import {
   type EffectTarget,
 } from '../../features/effects/elementEffects'
 import { playFloatingText } from '../../features/effects/effectsStage'
-import { areGainsHeld, flyToGauge, gainColor } from '../../features/effects/gainFlight'
+import { flyToGauge, gainColor, takeExpectedGain } from '../../features/effects/gainFlight'
 import { announceMoment } from '../../features/effects/gameMoments'
 import { goodsGained } from '../../features/effects/goodsGained'
 import { useCatalog } from '../../features/catalog/useCatalog'
@@ -59,12 +59,16 @@ export function HudFeedback() {
   useEffect(() => {
     const previous = previousCreditsRef.current
     previousCreditsRef.current = credits
-    if (credits === null || previous === null || credits <= previous || areGainsHeld()) {
+    if (credits === null || previous === null || credits <= previous) {
+      return
+    }
+    const gain = takeExpectedGain('credits', credits - previous)
+    if (gain === 0) {
       return
     }
     announceMoment('credits.gained')
     flyTo('credits', {
-      amount: credits - previous,
+      amount: gain,
       imagePath: null,
       count: 6,
       index: 0,
@@ -76,10 +80,10 @@ export function HudFeedback() {
   useEffect(() => {
     const previous = previousInventoryRef.current
     previousInventoryRef.current = hasStation ? inventory : null
-    if (previous === null || !hasStation || areGainsHeld()) {
+    if (previous === null || !hasStation) {
       return
     }
-    const gains = goodsGained(previous, inventory)
+    const gains = goodsGained(previous, inventory, takeExpectedGain)
     if (gains.length === 0) {
       return
     }

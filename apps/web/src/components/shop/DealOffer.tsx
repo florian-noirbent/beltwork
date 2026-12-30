@@ -39,7 +39,7 @@ export function DealOffer({ deal, onBuy, isRevealed = false }: DealOfferProps) {
       <DealContents deal={deal} revealAfterMs={isRevealed ? CONTENTS_AFTER_MS : null} />
       <div className="mt-auto grid gap-2">
         <div
-          className={isRevealed ? 'origin-left animate-price-in' : undefined}
+          className={isRevealed ? 'w-fit origin-left animate-price-in' : undefined}
           style={
             isRevealed
               ? { animationDelay: `${perksRevealedAfterMs(CONTENTS_AFTER_MS, lineCount) + 80}ms` }

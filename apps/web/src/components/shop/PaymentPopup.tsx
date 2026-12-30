@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiErrorCodeOf } from '../../api/errors'
-import { useHoldGains } from '../../features/effects/gainFlight'
 import type { AppPurchaseOutcome } from '../../features/shop/appPurchases'
 import { productName, type ShopProduct } from '../../features/shop/shopModels'
 import { requestDelivery, type StripeForm } from '../../features/shop/stripe'
@@ -73,8 +72,6 @@ export function PaymentPopup() {
 }
 
 function PurchaseOnItsWay({ product }: { product: ShopProduct }) {
-  // What was bought flies to the top bar from the celebration.
-  useHoldGains(true)
   return (
     <>
       <div className="flex items-center gap-3">

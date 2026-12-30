@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { effectColors, playRing, playSparks } from '../../features/effects/effectsStage'
 import { centerOf } from '../../features/effects/elementEffects'
-import { flyContents, useHoldGains } from '../../features/effects/gainFlight'
+import { flyContents } from '../../features/effects/gainFlight'
 import { announceMoment } from '../../features/effects/gameMoments'
 import { prefersReducedMotion } from '../../features/effects/motionPreference'
 import { CLOSED_GIFT_IMAGE_PATH, isGiftReady } from '../../features/shop/shopModels'
@@ -38,7 +38,7 @@ export function DailyGiftOffer({ gift }: { gift: DailyGift }) {
   const leftMs = resetsAt.getTime() - nowMs
   // The gift can arrive a moment before its request is marked as done here.
   const isOpening = !isReady && (status === 'sending' || status === 'opened')
-  const { podRef, contentsRef } = useOpeningEffects(gift, status === 'sending', isOpening)
+  const { podRef, contentsRef } = useOpeningEffects(gift, isOpening)
 
   const open = () => {
     setStatus('sending')
@@ -118,13 +118,10 @@ export function DailyGiftOffer({ gift }: { gift: DailyGift }) {
 }
 
 /** The burst of the pod, then the flight of what was in it to the top bar. */
-function useOpeningEffects(gift: DailyGift, isSending: boolean, isOpening: boolean) {
+function useOpeningEffects(gift: DailyGift, isOpening: boolean) {
   const { resources } = useCatalog()
   const podRef = useRef<HTMLDivElement>(null)
   const contentsRef = useRef<HTMLUListElement>(null)
-  const [hasFlown, setHasFlown] = useState(false)
-  // Otherwise the gain would fly from the pressed button before the pod is open.
-  useHoldGains(isSending || (isOpening && !hasFlown))
 
   const burst = useEffectEvent(() => {
     announceMoment('gift.opened')
@@ -138,7 +135,6 @@ function useOpeningEffects(gift: DailyGift, isSending: boolean, isOpening: boole
     if (contentsRef.current !== null && gift.received !== null) {
       flyContents(contentsRef.current, gift.received, resources.iconPath)
     }
-    setHasFlown(true)
   })
 
   useEffect(() => {

@@ -10,13 +10,16 @@ type CountedAmountProps = {
 /** An amount that may count up. Assistive technology reads only the full amount. */
 export function CountedAmount({ amount, format, countsAfterMs }: CountedAmountProps) {
   const shown = useCountUp(amount, countsAfterMs === null ? null : { delayMs: countsAfterMs })
-  if (shown === amount) {
+  if (countsAfterMs === null) {
     return format(amount)
   }
   return (
-    <span className="bw-figure">
-      <span aria-hidden="true">{format(shown)}</span>
+    // The same elements once it has counted, so that a live region reads the amount once.
+    <>
+      <span aria-hidden="true" className="bw-figure">
+        {format(shown)}
+      </span>
       <span className="sr-only">{format(amount)}</span>
-    </span>
+    </>
   )
 }
