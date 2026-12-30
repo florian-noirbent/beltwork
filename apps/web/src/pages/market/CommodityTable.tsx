@@ -3,6 +3,7 @@ import type { MarketTradeLine } from '../../features/market/api'
 import type { MarketCommodity } from '../../features/market/marketModels'
 import { formatPriceChange, formatUnitPrice } from './marketFormat'
 import { notBoughtMark, notSoldMark } from './marketPresentation'
+import { ChangedValue } from '../../components/effects/ChangedValue'
 import { EmptyState } from '../../components/feedback/StateMessages'
 
 type TradeSide = MarketTradeLine['side']
@@ -66,7 +67,7 @@ export function CommodityTable({
                 {mark !== null || priceCredits === null ? (
                   <span className="text-xs text-amber-200">{mark}</span>
                 ) : onAddLine === null ? (
-                  formatUnitPrice(priceCredits)
+                  <ChangedValue value={priceCredits}>{formatUnitPrice(priceCredits)}</ChangedValue>
                 ) : (
                   <PriceButton
                     label={`${side === 'sale' ? 'Sell' : 'Buy'} ${name}`}
@@ -143,7 +144,7 @@ function PriceButton({ label, priceCredits, isLined, guideTarget, onAdd }: Price
         onAdd()
       }}
     >
-      {price}
+      <ChangedValue value={priceCredits}>{price}</ChangedValue>
     </button>
   )
 }

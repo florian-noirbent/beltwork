@@ -38,6 +38,7 @@ import {
   stationSmallButtonClassName,
 } from '../../components/styles'
 import { CargoBar } from './CargoBar'
+import { useFreighterDeparture } from './useFreighterDeparture'
 import { formatClockTime, formatRate, formatUnits } from './marketFormat'
 import { quantityLimitMessage, tradeErrorMessage } from './marketPresentation'
 import { TripLineEditor } from './TripLineEditor'
@@ -104,6 +105,7 @@ export function TripBuilder({
   onCommitted,
 }: TripBuilderProps) {
   const { resources } = useCatalog()
+  const depart = useFreighterDeparture()
   const { wallet } = useWallet()
   const balanceCredits = wallet?.balanceCredits ?? null
   const { step } = state
@@ -126,7 +128,9 @@ export function TripBuilder({
     try {
       const response = await trackAction(
         commitTrip(hub.id, commitLinesOf(pricedLines, tolerancePermille), idempotencyKey),
+        'freighter.sent',
       )
+      depart()
       dispatch({ type: 'committed', trip: toMarketTrip(response.trip) })
       onCommitted()
     } catch (error) {
