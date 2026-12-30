@@ -241,7 +241,7 @@ function AppRoutes() {
   if (isBootstrapping) {
     return (
       <main className="grid h-screen place-items-center bg-slate-950 p-5 text-slate-100">
-        <LoadingState>Starting Beltwork...</LoadingState>
+        <LoadingState showsText>Starting Beltwork...</LoadingState>
       </main>
     )
   }
@@ -300,7 +300,7 @@ function AppRoutes() {
       <Suspense
         fallback={
           <div className="grid h-screen place-items-center">
-            <LoadingState>Starting Beltwork...</LoadingState>
+            <LoadingState showsText>Starting Beltwork...</LoadingState>
           </div>
         }
       >
@@ -354,7 +354,7 @@ function AppRoutes() {
               <Suspense
                 fallback={
                   <div className="grid h-full place-items-center">
-                    <LoadingState>Starting Beltwork...</LoadingState>
+                    <LoadingState showsText>Starting Beltwork...</LoadingState>
                   </div>
                 }
               >

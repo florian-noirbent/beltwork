@@ -151,7 +151,7 @@ function AppPayment({ product, outcome, onRetry }: AppPaymentProps) {
     return <ErrorState message="The store could not start the payment." onRetry={onRetry} />
   }
   if (ended === null) {
-    return <LoadingState>Waiting for the store...</LoadingState>
+    return <LoadingState showsText>Waiting for the store...</LoadingState>
   }
   const name = productName(product)
   const messages = {
@@ -241,7 +241,7 @@ function PaymentForm({ product, form, onRetry }: PaymentFormProps) {
         onChange={(isGiven) => setConsent(isGiven ? 'saving' : 'missing')}
       />
       {opened === null ? (
-        <LoadingState>Opening the payment form...</LoadingState>
+        <LoadingState showsText>Opening the payment form...</LoadingState>
       ) : (
         // `inert` also keeps the mouse and the keyboard out of Stripe's frame.
         <div

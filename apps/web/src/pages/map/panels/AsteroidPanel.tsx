@@ -1,3 +1,5 @@
+import { trackAction } from '../../../features/effects/actionFeedback'
+import { stationSecondaryButtonClassName } from '../../../components/styles'
 import { SidePanelTitle } from '../../../components/SidePanel'
 import { useState } from 'react'
 import type { ApiErrorCode } from '@beltwork/contracts'
@@ -205,7 +207,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
 
   async function handleScanAsteroid() {
     try {
-      await scanAsteroid(asteroid.id)
+      await trackAction(scanAsteroid(asteroid.id))
       try {
         await refreshMapSnapshot()
       } catch {
@@ -264,7 +266,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
           <button
             type="button"
             disabled={scanBlocked !== null}
-            className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-center text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+            className={`${stationSecondaryButtonClassName} text-center`}
             onClick={() => {
               void handleScanAsteroid()
             }}
@@ -274,7 +276,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
           <button
             type="button"
             disabled={isStationActionPending || launchBlocked !== null}
-            className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-center text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+            className={`${stationSecondaryButtonClassName} text-center`}
             onClick={() => {
               void handleDeployMiningRig()
             }}
@@ -295,7 +297,11 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
             {ownRigTurnsBack ? ' Your rig arrives before that, so it will turn back empty.' : null}
           </p>
         )}
-        {actionMessage ? <p className="text-xs text-amber-200">{actionMessage}</p> : null}
+        {actionMessage ? (
+          <p key={actionMessage} className="animate-notice-in text-xs text-amber-200">
+            {actionMessage}
+          </p>
+        ) : null}
       </div>
       <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
         <p className="font-semibold text-sky-100">{label}</p>

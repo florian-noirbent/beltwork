@@ -132,7 +132,7 @@ function Board({
   const isFocused = (entry: NetWorthLeaderboardEntry) =>
     focusStationId !== null && entry.station_id === focusStationId
   return (
-    <ol aria-label="Net worth ranking" className="grid gap-1">
+    <ol aria-label="Net worth ranking" className="bw-stagger grid gap-1">
       {board.entries.map((entry, index) => (
         <BoardRow key={`${entry.rank}-${index}`} entry={entry} isFocused={isFocused(entry)} />
       ))}

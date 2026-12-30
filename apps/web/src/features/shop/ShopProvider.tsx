@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { apiErrorCodeOf } from '../../api/errors'
 import { useIsPageVisible } from '../../hooks/useIsPageVisible'
 import type { JournalBannerNotification } from '../../types/app'
+import { trackAction } from '../effects/actionFeedback'
 import { useAuthSession } from '../auth/useAuthSession'
 import { useJournalNotifications } from '../journal/useJournalNotifications'
 import { useStation } from '../station/useStation'
@@ -124,7 +125,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   )
 
   const claimGift = useCallback(async () => {
-    const gift = await claimDailyGift()
+    const gift = await trackAction(claimDailyGift())
     change((current) => ({ ...current, daily_gift: gift }))
     refreshWallet()
     refreshStationSnapshot().catch(() => undefined)

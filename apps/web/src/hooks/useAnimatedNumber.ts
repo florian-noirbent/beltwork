@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { prefersReducedMotion } from '../features/effects/motionPreference'
 
 /**
  * A number that glides to each new value. The first value shows at once, and so does every value
- * under `prefers-reduced-motion`.
+ * with reduced motion.
  */
 export function useAnimatedNumber(
   target: number,
@@ -27,11 +28,7 @@ export function useAnimatedNumber(
       count: current.count + 1,
     }))
 
-    const reduceMotion =
-      typeof window === 'undefined' ||
-      typeof window.requestAnimationFrame !== 'function' ||
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (reduceMotion) {
+    if (typeof window.requestAnimationFrame !== 'function' || prefersReducedMotion()) {
       shownRef.current = target
       setValue(target)
       return

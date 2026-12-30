@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { UiIcon, type UiIconName } from '../icons/UiIcon'
 import type { GaugeTone, StationGauge } from './stationStatusModel'
 
@@ -16,6 +17,8 @@ const toneClassNames: Record<GaugeTone, { fill: string; text: string }> = {
   },
 }
 
+const toneRanks: Record<GaugeTone, number> = { ok: 0, warning: 1, alert: 2 }
+
 const gaugeIcons: Record<StationGauge['name'], UiIconName> = {
   Power: 'bolt',
   Heat: 'heat',
@@ -24,15 +27,38 @@ const gaugeIcons: Record<StationGauge['name'], UiIconName> = {
 
 /**
  * One gauge of the status bar, which the panel of its building shows too. The figures stand over the
- * bar. The name shows where the gauge is wide enough for both.
+ * bar. The name shows where the gauge is wide enough for both. The part that was gained or lost flashes,
+ * and the gauge pulses once when it turns amber or red.
  */
 export function StatusGauge({ gauge }: { gauge: StationGauge }) {
   const tone = toneClassNames[gauge.tone]
   const percent = Math.round(gauge.fill * 100)
+  const [shown, setShown] = useState({
+    percent,
+    tone: gauge.tone,
+    fromPercent: percent,
+    changeCount: 0,
+    alertCount: 0,
+  })
+  if (shown.percent !== percent || shown.tone !== gauge.tone) {
+    const isWorse = toneRanks[gauge.tone] > toneRanks[shown.tone]
+    setShown({
+      percent,
+      tone: gauge.tone,
+      fromPercent: shown.percent,
+      changeCount: shown.changeCount + (shown.percent === percent ? 0 : 1),
+      alertCount: shown.alertCount + (isWorse ? 1 : 0),
+    })
+  }
   return (
-    <div className="@container grid min-w-0 gap-1">
+    <div
+      key={shown.alertCount}
+      className={`@container grid min-w-0 gap-1 ${shown.alertCount > 0 ? 'animate-gauge-alert' : ''}`}
+    >
       <p className="m-0 flex items-center gap-1.5 whitespace-nowrap">
-        <UiIcon name={gaugeIcons[gauge.name]} className="size-3.5 shrink-0 text-slate-400" />
+        <span data-effect-target={gauge.name === 'Storage' ? 'storage' : undefined}>
+          <UiIcon name={gaugeIcons[gauge.name]} className="size-3.5 text-slate-400" />
+        </span>
         <span className="hidden font-medium text-slate-100 @min-[10rem]:inline">{gauge.name}</span>
         <span
           title={gauge.text}
@@ -48,12 +74,22 @@ export function StatusGauge({ gauge }: { gauge: StationGauge }) {
         aria-valuemax={100}
         aria-valuenow={percent}
         aria-valuetext={gauge.text}
-        className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/80 shadow-[inset_0_1px_2px_rgb(0_0_0/0.5)]"
+        className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-800/80 shadow-[inset_0_1px_2px_rgb(0_0_0/0.5)]"
       >
         <div
           className={`h-full rounded-full transition-[width] duration-700 ease-out-soft ${tone.fill}`}
           style={{ width: `${percent}%` }}
         />
+        {shown.changeCount > 0 ? (
+          <div
+            key={shown.changeCount}
+            className="absolute inset-y-0 animate-gauge-change bg-slate-50"
+            style={{
+              left: `${Math.min(shown.fromPercent, percent)}%`,
+              width: `${Math.abs(percent - shown.fromPercent)}%`,
+            }}
+          />
+        ) : null}
       </div>
     </div>
   )

@@ -87,7 +87,7 @@ function NextLevelCard({
   const isDisabled = context.isActionPending || !canOrder
 
   return (
-    <section aria-label="Next level" className="relative text-sm">
+    <section aria-label="Next level" className="bw-press-card relative text-sm">
       <button
         type="button"
         aria-label={title}

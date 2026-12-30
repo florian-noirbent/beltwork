@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
+import { useLeaveGhost } from '../hooks/useLeaveGhost'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { Backdrop } from './Backdrop'
 import { UiIcon } from './icons/UiIcon'
 
 type SidePanelProps = {
@@ -30,7 +32,8 @@ const sideClassNames = {
  * trips and the settings of the market: a modal dialog for the keyboard (`useDialogFocus`). The backdrop is hidden from assistive technology,
  * since the Close button does the same. Both cover the window and not only the canvas, so the panel
  * has the full height on a phone in landscape; the shell raises the page above its bars while it is
- * open (`StationLayout`). A closed panel stays in the page, off screen and invisible, so it can slide in.
+ * open (`StationLayout`). A closed panel stays in the page, off screen and invisible, so it can slide in. It loses its content at once, so a
+ * copy of it slides out.
  */
 export function SidePanel({ isOpen, label, onClose, side = 'right', children }: SidePanelProps) {
   const classNames = sideClassNames[side]
@@ -39,11 +42,9 @@ export function SidePanel({ isOpen, label, onClose, side = 'right', children }: 
   return (
     <>
       {isOpen ? (
-        <div
-          aria-hidden="true"
-          data-testid="side-panel-backdrop"
-          className={`fixed inset-0 z-20 animate-fade-in ${classNames.backdrop}`}
-          // Not on the pointer down: the click that follows it would land on what lies under.
+        <Backdrop
+          testId="side-panel-backdrop"
+          className={`z-20 ${classNames.backdrop}`}
           onClick={onClose}
         />
       ) : null}
@@ -66,11 +67,39 @@ export function SidePanel({ isOpen, label, onClose, side = 'right', children }: 
               <UiIcon name="close" className="size-3.5" />
               Close
             </button>
-            <div className="grid animate-panel-in gap-3">{children}</div>
+            <SidePanelContent side={side}>{children}</SidePanelContent>
           </>
         ) : null}
       </div>
     </>
+  )
+}
+
+function panelOf(content: HTMLElement): HTMLElement | null {
+  return content.closest<HTMLElement>('[data-side-panel]')
+}
+
+function leaveTo(translateX: string) {
+  return (ghost: HTMLElement): Animation =>
+    ghost.animate(
+      { opacity: [1, 0], translate: ['0', translateX] },
+      { duration: 220, easing: 'ease-in', fill: 'forwards' },
+    )
+}
+
+const leaveBySide = { left: leaveTo('-60px'), right: leaveTo('60px') } as const
+
+function SidePanelContent({ side, children }: { side: 'left' | 'right'; children: ReactNode }) {
+  // Under the menu, as the panel itself.
+  const ref = useLeaveGhost<HTMLDivElement>({
+    zIndex: 35,
+    leave: leaveBySide[side],
+    sourceOf: panelOf,
+  })
+  return (
+    <div ref={ref} className="grid animate-panel-in gap-3">
+      {children}
+    </div>
   )
 }
 

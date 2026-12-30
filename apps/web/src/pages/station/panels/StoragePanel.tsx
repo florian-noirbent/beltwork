@@ -1,3 +1,4 @@
+import { stationSmallButtonClassName } from '../../../components/styles'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../../features/catalog/useCatalog'
@@ -49,7 +50,7 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
         <p className="m-0 text-slate-200">Inventory</p>
 
         {context.inventory.length > 0 ? (
-          <ul className="m-0 grid list-none gap-2 p-0">
+          <ul className="bw-stagger m-0 grid list-none gap-2 p-0">
             {context.inventory.map((resource) => (
               <li key={resource.resourceKey} className="grid gap-2">
                 <div className="flex items-center justify-between gap-2">
@@ -75,7 +76,7 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
                       <Link
                         to={marketSellPath(resource.resourceKey)}
                         aria-label={`Sell ${resources.name(resource.resourceKey)}`}
-                        className="rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40"
+                        className={stationSmallButtonClassName}
                       >
                         Sell
                       </Link>
@@ -88,7 +89,7 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
                         type="button"
                         aria-label={`Discard ${resources.name(resource.resourceKey)}`}
                         aria-expanded={discardingKey === resource.resourceKey}
-                        className="rounded border border-slate-300/18 px-2 py-0.5 text-xs text-slate-100 transition hover:bg-slate-700/40"
+                        className={stationSmallButtonClassName}
                         onClick={() =>
                           setDiscardingKey((open) =>
                             open === resource.resourceKey ? null : resource.resourceKey,
