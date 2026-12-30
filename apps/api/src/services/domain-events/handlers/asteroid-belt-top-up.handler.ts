@@ -6,7 +6,7 @@ import type { AppServices } from '../../../types/api.js'
 import { topUpAsteroidBeltInTransaction } from '../../asteroid-belt.service.js'
 import type { DomainEventHandlerDefinition } from '../types.js'
 
-/** For a row that runs once, the asteroid or the station that triggered it is only logged. */
+/** The asteroid that was emptied and the station that returned are only logged. */
 const asteroidBeltTopUpPayloadSchema = z.discriminatedUnion('trigger', [
   z.object({ trigger: z.literal('schedule') }),
   z.object({ trigger: z.literal('depletion'), asteroid_id: z.guid() }),
@@ -31,7 +31,12 @@ export const asteroidBeltTopUpEventHandler: DomainEventHandlerDefinition<
     return parsed.success ? parsed.data : null
   },
   async handle({ tx, services, eventId, effectiveAt, payload }) {
-    const report = await topUpAsteroidBeltInTransaction(tx, services.catalog, effectiveAt)
+    const report = await topUpAsteroidBeltInTransaction(
+      tx,
+      services.catalog,
+      effectiveAt,
+      payload.trigger === 'station_created' ? payload.station_id : null,
+    )
 
     if (payload.trigger === 'schedule') {
       const nextDueAt = new Date(

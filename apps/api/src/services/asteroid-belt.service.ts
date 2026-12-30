@@ -68,12 +68,14 @@ export function asteroidBeltTopUpSeed(beltSeed: string, at: Date): string {
  * The advisory lock serializes concurrent top-ups, so two cannot both see the belt below target and
  * overfill it. It locks no station and no asteroid row (ADR-0003, section 5). Only the asteroids of
  * the map count (`isOnMap`): a depleted one keeps its place only while a rig is out for it. A hidden
- * station neither keeps asteroids away nor gets the guarantee.
+ * station neither keeps asteroids away nor gets the guarantee. `createdStationId` names the station
+ * whose creation asked for the top-up: it alone gets the larger guarantee of a new station.
  */
 export async function topUpAsteroidBeltInTransaction(
   tx: Tx,
   catalog: GameCatalog,
   at: Date,
+  createdStationId: string | null = null,
 ): Promise<AsteroidBeltReport> {
   const mapConfig = mapRules(catalog)
   const {
@@ -118,6 +120,7 @@ export async function topUpAsteroidBeltInTransaction(
     targetNonDepleted: target,
     driftSpeed: mapConfig.asteroidSpawnRules.driftSpeed,
     stationScanGuarantee,
+    createdStationId,
   })
 
   if (plan.asteroids.length > 0) {

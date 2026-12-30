@@ -1561,7 +1561,7 @@ describe(objectivesStayBelowContractGate.name, () => {
         setAt(config, goalAt(5), {
           kind: 'building_upgraded',
           building_id: 'trade_dock',
-          level: 4,
+          level: 3,
         }),
       ),
     ).toEqual([])
@@ -1573,11 +1573,11 @@ describe(objectivesStayBelowContractGate.name, () => {
         setAt(config, goalAt(5), {
           kind: 'building_upgraded',
           building_id: 'trade_dock',
-          level: 5,
+          level: 4,
         }),
       ),
     ).toEqual([
-      'objectives.json at objectives[5].goal.level: level 5 is at least the contract gate, min_trade_dock_level 5 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
+      'objectives.json at objectives[5].goal.level: level 4 is at least the contract gate, min_trade_dock_level 4 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
     ])
   })
 
@@ -1587,7 +1587,7 @@ describe(objectivesStayBelowContractGate.name, () => {
         setAt(config, [...goalAt(5), 'level'], 6),
       ),
     ).toEqual([
-      'objectives.json at objectives[5].goal.level: level 6 is at least the contract gate, min_trade_dock_level 5 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
+      'objectives.json at objectives[5].goal.level: level 6 is at least the contract gate, min_trade_dock_level 4 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
     ])
   })
 
@@ -1612,7 +1612,7 @@ describe(objectivesStayBelowContractGate.name, () => {
 
 describe(contractStepsEndAtContractGate.name, () => {
   const issue = (gate: number) =>
-    `objectives.json at contract_steps[7].goal: the last contract step must be the upgrade of the Trade Dock to level ${String(gate)}, min_trade_dock_level of contracts.json, which opens the contracts`
+    `objectives.json at contract_steps[6].goal: the last contract step must be the upgrade of the Trade Dock to level ${String(gate)}, min_trade_dock_level of contracts.json, which opens the contracts`
 
   it('follows the gate of contracts.json', () => {
     expect(
@@ -1625,18 +1625,18 @@ describe(contractStepsEndAtContractGate.name, () => {
   it('reports a last step that upgrades another building', () => {
     expect(
       issuesAfter(contractStepsEndAtContractGate, (config) =>
-        setAt(config, ['objectives', 'contract_steps', 7, 'goal', 'building_id'], 'refinery'),
+        setAt(config, ['objectives', 'contract_steps', 6, 'goal', 'building_id'], 'refinery'),
       ),
-    ).toEqual([issue(5)])
+    ).toEqual([issue(4)])
   })
 
   it('reports a last step that any building or another goal completes', () => {
-    for (const goal of [{ kind: 'building_upgraded', level: 5 }, { kind: 'hub_sale' }]) {
+    for (const goal of [{ kind: 'building_upgraded', level: 4 }, { kind: 'hub_sale' }]) {
       expect(
         issuesAfter(contractStepsEndAtContractGate, (config) =>
-          setAt(config, ['objectives', 'contract_steps', 7, 'goal'], goal),
+          setAt(config, ['objectives', 'contract_steps', 6, 'goal'], goal),
         ),
-      ).toEqual([issue(5)])
+      ).toEqual([issue(4)])
     }
   })
 })

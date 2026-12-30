@@ -1051,6 +1051,16 @@ describe('mapConfigSchema', () => {
     ])
   })
 
+  it('requires at least as many asteroids at the creation of a station as later', () => {
+    const file = realFile('map')
+    const guarantee = ['asteroid_spawn_rules', 'station_scan_guarantee']
+    setAt(file, [...guarantee, 'min_asteroids'], 3)
+    setAt(file, [...guarantee, 'min_asteroids_at_creation'], 2)
+    expect(issuesOf(mapConfigSchema, file)).toEqual([
+      'asteroid_spawn_rules.station_scan_guarantee.min_asteroids_at_creation: must be at least min_asteroids',
+    ])
+  })
+
   it('requires a drift speed range that is not negative or reversed', () => {
     const range = ['asteroid_spawn_rules', 'drift_speed_units_per_hour']
     const reversed = realFile('map')

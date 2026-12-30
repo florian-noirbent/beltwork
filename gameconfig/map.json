@@ -30,7 +30,8 @@
     },
     "station_scan_guarantee": {
       "enabled": true,
-      "min_asteroids": 5
+      "min_asteroids": 1,
+      "min_asteroids_at_creation": 5
     }
   }
 }

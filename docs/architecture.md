@@ -966,7 +966,7 @@ migrate`. `npm run db:migrate` runs it; `npm run db:generate` (drizzle-kit) stil
   map (`isOnMap`) without a lock, and inserts what `planAsteroidBeltTopUp` (`packages/domain/src/world/asteroid-generation.ts`)
   plans: first, while the station scan guarantee of `map.json` is on, asteroids within the level 1
   scan range of each station that has fewer than `min_asteroids` asteroids that are not depleted
-  there; then asteroids anywhere until the asteroids that are not depleted reach the target. Every
+  there (`min_asteroids_at_creation` for the station whose creation asked for the top-up); then asteroids anywhere until the asteroids that are not depleted reach the target. Every
   new asteroid keeps the spawn distances from the hubs, the stations and every asteroid of the map: a
   depleted one keeps its place only while a rig is out for it. The draws
   come from `seededRandom01("<asteroid_spawn_rules.seed>:<instant>")`, so the same instant on the

@@ -139,9 +139,9 @@ Asteroids drift slowly, each in its own random direction at its own speed
 the opposite side. The map shows the direction and the speed of a selected asteroid. So asteroids
 leave and enter a station's scan range over days. An asteroid already scanned can still be mined
 after it has left the range. A rig's flight time is fixed when it leaves.
-Every station keeps at least five asteroids with units left
-within reach of a first scanner: when there are fewer, the belt adds the missing ones (`station_scan_guarantee` of
-`gameconfig/map.json`, roadmap item `P5-04`). A new station also starts away from the borders and the
+A new station starts with at least five asteroids with units left within reach of a first scanner.
+After that the belt only makes sure that there is one, and adds it when there is none
+(`station_scan_guarantee` of `gameconfig/map.json`, roadmap item `P5-04`). A new station also starts away from the borders and the
 corners of the map (`station_spawn_rules.min_border_distance`), so little of its scan range is lost
 outside.
 
@@ -272,7 +272,7 @@ Every week Mars and the Moon ask for advanced materials, the most refined goods 
 
 - **Late game.** A station can deliver once its Trade Dock reaches a set level. New players focus on station upgrades first, and the game shows them no contracts until then.
 
-  > **D30, open in part.** That contracts are late game is decided. The gate at a Trade Dock level is a recommended default; the balancing pass (`P7-12`) set it to level 5, the first level of the Trade Dock that costs station parts ([ADR-0011](adr/0011-delivery-contracts.md)).
+  > **D30, open in part.** That contracts are late game is decided. The gate at a Trade Dock level is a recommended default; the balancing pass (`P7-12`) set it to level 5, the first level of the Trade Dock that costs station parts, and the owner lowered it to level 4 on 2026-12-30 ([ADR-0011](adr/0011-delivery-contracts.md)).
 
 - **Aldrin Cycler.** Contract deliveries go to the Aldrin Cycler, one vessel per week that crosses the map in a straight line from one side to the opposite side, on a new random path every week. There is one cycler per week, shared by the Mars and Moon contracts. Freighters fly to intercept it, so the stations near the path have the short trips that week, and the trip length changes as the cycler moves. A trip that cannot reach the cycler before it leaves the map is refused, and each station sees the last moment it can still deliver. A trip goes either to a hub or to the cycler, never both.
 

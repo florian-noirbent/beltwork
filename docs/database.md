@@ -1323,7 +1323,8 @@ Current runtime behavior:
   `due_at`. A mining launch that reserves the last units of an asteroid inserts a row that runs
   once, due at the launch's instant, with the payload `{ "trigger": "depletion", "asteroid_id" }`,
   and the creation of a station inserts one with `{ "trigger": "station_created", "station_id" }`
-  while the station scan guarantee of `map.json` is on. The return of a hidden station inserts one
+  while the station scan guarantee of `map.json` is on; the handler gives that station the larger
+  guarantee of a new one (`min_asteroids_at_creation`). The return of a hidden station inserts one
   with `{ "trigger": "station_returned", "station_id" }` under the same condition. They are inserted with
   `ON CONFLICT DO NOTHING` in the command's transaction, and the handler deletes them after the
   top-up. The new row waits for no lock, so the command's lock order is unchanged (ADR-0003,
