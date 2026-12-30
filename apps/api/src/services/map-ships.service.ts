@@ -3,13 +3,15 @@ import { miningOperationHomeAt, type MiningPhase } from '@beltwork/domain'
 import { and, eq, gte, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import type { PgTable } from 'drizzle-orm/pg-core'
 import { miningOperations, players, stations, tradeTrips } from '../db/schema.js'
+import { toStationPlace } from '../application/station-place.js'
 import { isActiveStation } from '../infra/station-activity.js'
+import { driftingStationFromRow, stationPlaceColumns } from '../infra/station-position.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 
 /**
- * The read model behind `GET /v1/map/ships`: one query for the cursor, one for the rigs and one for
- * the freighters, whatever the number of ships. It settles no station, so it works from the stored times and not
+ * The read model behind `GET /v1/map/ships`: one query for the cursor, one each for the rigs, the
+ * freighters and the stations, whatever their number. It settles no station, so it works from the stored times and not
  * from the stored phase, which is late until a station is next settled.
  *
  * It must never tell a bot from a player, nor say what a ship carries.
@@ -224,22 +226,46 @@ async function readFreighters(
   })
 }
 
+/** A settle writes the row of its station, so this also holds stations that stayed where they were. */
+async function readStations(
+  { db, catalog }: MapShipsServices,
+  { playerId, at }: MapShipsScope,
+  since: ShipsCursor | null,
+): Promise<MapShipsResponse['stations']> {
+  const rows = await db
+    .select({ id: stations.id, ...stationPlaceColumns })
+    .from(stations)
+    .innerJoin(players, eq(players.id, stations.playerId))
+    .where(
+      and(
+        since === null ? undefined : isWrittenSince(stations, since),
+        ne(stations.playerId, playerId),
+        isActiveStation(new Date(at), mapRules(catalog)),
+      ),
+    )
+  return rows.map((row) => ({ id: row.id, ...toStationPlace(driftingStationFromRow(row)) }))
+}
+
 /** Takes no lock and writes nothing. */
 export async function listShipsOfOtherPlayers(
   services: MapShipsServices,
   scope: MapShipsScope & { readonly since: string | null },
 ): Promise<MapShipsResponse> {
-  // Before the ships, so that a change between the two reads is sent twice and never missed.
+  // Before the rest, so that a change between the two reads is sent twice and never missed.
   const cursor = await readCursor(services, scope.at)
   const requested = scope.since === null ? null : parseCursor(scope.since)
   const since = requested !== null && isUsable(requested, cursor) ? requested : null
 
-  const ships = (
-    await Promise.all([readRigs(services, scope, since), readFreighters(services, scope, since)])
-  ).flat()
+  const [rigs, freighters, stationPlaces] = await Promise.all([
+    readRigs(services, scope, since),
+    readFreighters(services, scope, since),
+    readStations(services, scope, since),
+  ])
+  const ships = [...rigs, ...freighters]
   return {
     is_full: since === null,
     cursor: `${cursor.openTransaction}-${cursor.at}`,
     ships: since === null ? ships.filter((ship) => Date.parse(ship.home_at) > scope.at) : ships,
+    stations: stationPlaces,
   }
 }

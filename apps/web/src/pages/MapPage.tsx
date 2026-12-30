@@ -8,7 +8,7 @@ import {
   type PointerEvent,
 } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import type { MarketTrip } from '../features/market/marketModels'
+import type { MarketHub, MarketTrip } from '../features/market/marketModels'
 import { useMarketFeed } from '../features/market/useMarketFeed'
 import {
   findMapElement,
@@ -17,19 +17,21 @@ import {
   withPlacedCycler,
 } from '../features/station/mapElements'
 import { MAP_STATION_PARAM } from '../features/station/mapLinks'
+import { placeStation } from '../features/station/stationDrift'
 import { useStation } from '../features/station/useStation'
 import { LIVE_PROGRESS_TICK_MS, useNowMs } from '../hooks/useNowMs'
 import { useRedraw } from '../hooks/useRedraw'
-import type { MapElement, MapElementRef, MapWorldBounds } from '../types/app'
+import type { MapCoordinates, MapElement, MapElementRef, MapWorldBounds } from '../types/app'
 import { CanvasElementList } from '../components/CanvasElementList'
 import { mapElementKey, mapElementListItems, mapElementRef } from './map/mapElementList'
 import { AbstractPanel } from './map/panels/AbstractPanel'
-import { withMapEntityRenderer } from './map/panels/entityRenderers'
+import { entityRenderers, withMapEntityRenderer } from './map/panels/entityRenderers'
 import {
   drawBackgroundAndWorldBorder,
   drawEntity,
   drawMiningOperationOverlays,
-  findNearestEntityHit,
+  findEntityHits,
+  pickHit,
   type CameraState,
 } from './map/render/mapCanvas'
 import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS, drawCyclerPath } from './map/render/cyclerPath'
@@ -57,6 +59,11 @@ import { MapAmbientCanvas } from './map/MapAmbientCanvas'
 import { MapFxLayer } from './map/MapFxLayer'
 import { MapShipsCanvas } from './map/MapShipsCanvas'
 import { nearestFreeAsteroid } from './map/nearestFreeAsteroid'
+import { CoursePreviewLabel } from './map/CoursePreviewLabel'
+import { previewCourse } from './map/coursePreview'
+import { drawStationCourse, stationVelocity } from './map/render/stationCourse'
+import { useCourseDrag } from './map/useCourseDrag'
+import { courseText } from './map/courseText'
 import { useMapMoments } from './map/useMapMoments'
 import { useMapShips } from './map/useMapShips'
 import {
@@ -72,6 +79,10 @@ const DRAG_THRESHOLD_TOUCH_PX = 12
 /** Around an asteroid at any zoom. */
 const GUIDE_SPOT_PX = 56
 const NO_TRIPS: readonly MarketTrip[] = []
+const NO_HUBS: readonly MarketHub[] = []
+/** A finger needs more than the icon to take hold of the station. */
+const STATION_TOUCH_RADIUS_PX = 26
+const stationRenderer = entityRenderers.station
 
 function clampToWorld(
   offset: CameraOffset,
@@ -95,7 +106,10 @@ export function MapPage() {
     activeMiningOperations,
     mapError,
     isMapLoading,
-    playerStation,
+    playerStation: ownStation,
+    drift,
+    inventory,
+    setCourse,
     selectedElementRef,
     setSelectedElementRef,
     clearSelectedElement,
@@ -105,7 +119,7 @@ export function MapPage() {
   const market = useMarketFeed()
   const trips = market.snapshot?.trips ?? NO_TRIPS
 
-  const ships = useMapShips({ mapSnapshot, isMapLoading, refreshMapSnapshot })
+  const { ships, stationPlaces } = useMapShips({ mapSnapshot, isMapLoading, refreshMapSnapshot })
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
@@ -135,6 +149,45 @@ export function MapPage() {
     }
   }, [foundStationId, setSelectedElementRef])
 
+  // The asteroids and the stations move on a clock of their own, with no request.
+  const driftNowMs = useNowMs(true, DRIFT_TICK_MS)
+  const playerStation = useMemo(
+    () => ownStation && placeStation(ownStation, driftNowMs),
+    [ownStation, driftNowMs],
+  )
+  // The other courses come with the ships, so an open map follows them.
+  const otherStations = useMemo(() => {
+    const placeById = new Map(stationPlaces.map((place) => [place.id, place]))
+    return mapSnapshot.stations
+      .filter(({ id }) => id !== ownStation?.id)
+      .map((station) => placeStation({ ...station, ...placeById.get(station.id) }, driftNowMs))
+  }, [driftNowMs, mapSnapshot.stations, ownStation?.id, stationPlaces])
+  // The player's own is drawn last, so it lies on top.
+  const placedMap = useMemo(() => {
+    const own = mapSnapshot.stations.find(({ id }) => id === playerStation?.id)
+    const { scanArea } = mapSnapshot
+    return {
+      ...mapSnapshot,
+      stations:
+        own === undefined || playerStation === null
+          ? otherStations
+          : [
+              ...otherStations,
+              {
+                ...own,
+                x: playerStation.x,
+                y: playerStation.y,
+                course: playerStation.course,
+                arrivesAtMs: playerStation.arrivesAtMs,
+              },
+            ],
+      scanArea:
+        scanArea === null || playerStation === null
+          ? scanArea
+          : { ...scanArea, x: playerStation.x, y: playerStation.y },
+    }
+  }, [mapSnapshot, otherStations, playerStation])
+
   // Centre on the linked station, else on the player station, framing its scan area, once the
   // canvas size, the player position and the map snapshot are known.
   const {
@@ -149,7 +202,7 @@ export function MapPage() {
       playerStation && !isMapLoading && (!isLinkMissing || hasLookedForLink)
         ? initialMapView(
             size,
-            linkedStation ?? playerStation,
+            linkedStation === null ? playerStation : placeStation(linkedStation, driftNowMs),
             mapSnapshot.scanArea?.rangeUnits ?? null,
           )
         : null,
@@ -162,24 +215,74 @@ export function MapPage() {
 
   // The cycler moves on a timer of its own, computed from its week's path with no request.
   const cyclerNowMs = useNowMs(mapSnapshot.cycler !== null, CYCLER_TICK_MS)
-  // So do the asteroids.
-  const driftNowMs = useNowMs(mapSnapshot.asteroids.length > 0, DRIFT_TICK_MS)
-  const asteroids = useMemo(
-    () => driftAsteroids(mapSnapshot, driftNowMs),
-    [mapSnapshot, driftNowMs],
-  )
+  const asteroids = useMemo(() => driftAsteroids(placedMap, driftNowMs), [placedMap, driftNowMs])
   const placedCycler = useMemo(
     () => (mapSnapshot.cycler === null ? null : placeCycler(mapSnapshot.cycler, cyclerNowMs)),
     [mapSnapshot.cycler, cyclerNowMs],
   )
   const elements = useMemo(
-    () => withPlacedCycler(toMapElements({ ...mapSnapshot, asteroids }), placedCycler),
-    [asteroids, mapSnapshot, placedCycler],
+    () => withPlacedCycler(toMapElements({ ...placedMap, asteroids }), placedCycler),
+    [asteroids, placedMap, placedCycler],
   )
   const selectedElement = useMemo<MapElement | null>(
     () => findMapElement(elements, selectedElementRef),
     [elements, selectedElementRef],
   )
+  const playerElement = useMemo(
+    () => placedMap.stations.find(({ id }) => id === playerStation?.id) ?? null,
+    [placedMap.stations, playerStation?.id],
+  )
+  const stationIconSize = playerElement && stationRenderer.getIconSize(playerElement, scale)
+
+  /** Dropped, until the API has answered. */
+  const [dropped, setDropped] = useState<MapCoordinates | null>(null)
+  const [isCourseRefused, setIsCourseRefused] = useState(false)
+  const courseDrag = useCourseDrag((at) => {
+    if (playerStation === null || (at === null && playerStation.course === null)) {
+      return
+    }
+    setDropped(at)
+    setCourse(at ?? playerStation)
+      .catch(() => setIsCourseRefused(true))
+      .finally(() => setDropped(null))
+  })
+  const courseTarget = courseDrag.target?.at ?? dropped
+  const preview = useMemo(
+    () =>
+      courseTarget === null || playerStation === null || drift === null
+        ? null
+        : previewCourse({
+            from: playerStation,
+            target: courseTarget,
+            drift,
+            inventory,
+            map: placedMap,
+            others: otherStations,
+            marketHubs: market.snapshot?.hubs ?? NO_HUBS,
+          }),
+    [
+      courseTarget,
+      drift,
+      inventory,
+      market.snapshot?.hubs,
+      otherStations,
+      placedMap,
+      playerStation,
+    ],
+  )
+  const shownCourse = useMemo(() => {
+    if (playerStation === null) {
+      return null
+    }
+    if (preview !== null) {
+      return { from: playerStation, to: preview.to, label: '', isWaiting: false }
+    }
+    const { course, arrivesAtMs } = playerStation
+    const text = courseText(playerStation, driftNowMs)
+    return course === null || text === null
+      ? null
+      : { from: playerStation, to: course.to, label: text, isWaiting: arrivesAtMs === null }
+  }, [driftNowMs, playerStation, preview])
   const listItems = useMemo(() => mapElementListItems(elements), [elements])
   const hoveredElement = useMemo<MapElement | null>(
     () => findMapElement(elements, hoveredElementRef),
@@ -314,10 +417,14 @@ export function MapPage() {
       camera,
       mapSnapshot.worldBounds,
     )
-    drawScanArea(context, camera, mapSnapshot.scanArea)
+    drawScanArea(context, camera, placedMap.scanArea)
     drawScanRangeMarkers(context, camera, asteroids)
     if (placedCycler !== null) {
       drawCyclerPath(context, camera, placedCycler)
+    }
+
+    if (shownCourse !== null && stationIconSize !== null) {
+      drawStationCourse(context, camera, { ...shownCourse, iconSize: stationIconSize })
     }
 
     for (const entity of elements) {
@@ -335,6 +442,17 @@ export function MapPage() {
 
     if (selectedElement?.type === 'asteroid') {
       drawDriftArrow(context, camera, selectedElement.data)
+    }
+    const heading = selectedElement?.type === 'station' ? selectedElement.data : null
+    for (const station of new Set([heading, playerElement])) {
+      if (station !== null && preview === null) {
+        drawDriftArrow(
+          context,
+          camera,
+          { x: station.x, y: station.y, drift: stationVelocity(station) },
+          stationRenderer.getIconSize(station, scale),
+        )
+      }
     }
 
     drawMiningOperationOverlays(context, camera, {
@@ -361,9 +479,13 @@ export function MapPage() {
     imageVersion,
     asteroids,
     selectedElement,
-    mapSnapshot.scanArea,
     mapSnapshot.worldBounds,
     offset,
+    placedMap.scanArea,
+    playerElement,
+    preview,
+    shownCourse,
+    stationIconSize,
     placedCycler,
     playerStation,
     scale,
@@ -388,11 +510,23 @@ export function MapPage() {
     }
   }
 
-  function findNearestHit(worldX: number, worldY: number): MapElementRef | null {
-    return findNearestEntityHit(worldX, worldY, elements, scale, withMapEntityRenderer)
+  function findHits(worldX: number, worldY: number): MapElementRef[] {
+    return findEntityHits(worldX, worldY, elements, scale, withMapEntityRenderer)
+  }
+
+  function isOnPlayerStation(world: MapCoordinates, minimumPx = 0): boolean {
+    return (
+      playerElement !== null &&
+      Math.hypot(world.x - playerElement.x, world.y - playerElement.y) <=
+        Math.max(stationRenderer.getHitRadius(playerElement, scale), minimumPx / scale)
+    )
   }
 
   function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    if (courseDrag.claimsPress(event.pointerId, event.isPrimary)) {
+      setIsDragging(false)
+      return
+    }
     dragThresholdRef.current =
       event.pointerType === 'touch' ? DRAG_THRESHOLD_TOUCH_PX : DRAG_THRESHOLD_MOUSE_PX
     dragStartRef.current = {
@@ -404,13 +538,27 @@ export function MapPage() {
     didDragRef.current = false
     stopGlide()
     setIsDragging(true)
+    const world = toWorldCoordinates(event.clientX, event.clientY)
+    const fingerPx = event.pointerType === 'touch' ? STATION_TOUCH_RADIUS_PX : 0
+    if (drift !== null && dropped === null && world && isOnPlayerStation(world, fingerPx)) {
+      courseDrag.hold(event.pointerId)
+      // So a drop outside the canvas still ends the drag.
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }
   }
 
   function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    if (courseDrag.isCancelled()) {
+      return
+    }
     const world = toWorldCoordinates(event.clientX, event.clientY)
     if (world) {
       setHoverPosition({ x: world.screenX, y: world.screenY })
-      setHoveredElementRef(findNearestHit(world.x, world.y))
+      setHoveredElementRef(
+        courseDrag.target === null
+          ? pickHit(findHits(world.x, world.y), null, playerElement?.id ?? null)
+          : null,
+      )
     }
 
     if (!isDragging || !canvasSize) {
@@ -423,6 +571,14 @@ export function MapPage() {
       didDragRef.current = true
     }
 
+    if (courseDrag.isHolding()) {
+      if (didDragRef.current && world) {
+        setIsCourseRefused(false)
+        courseDrag.moveTo(isOnPlayerStation(world) ? null : { x: world.x, y: world.y })
+      }
+      return
+    }
+
     setView({
       scale,
       offset: {
@@ -433,16 +589,20 @@ export function MapPage() {
   }
 
   function handlePointerUp(event: PointerEvent<HTMLCanvasElement>) {
+    if (courseDrag.isCancelled()) {
+      return
+    }
     const world = toWorldCoordinates(event.clientX, event.clientY)
     const didDrag = didDragRef.current
     setIsDragging(false)
     didDragRef.current = false
+    courseDrag.drop()
 
     if (!world || didDrag) {
       return
     }
 
-    const hit = findNearestHit(world.x, world.y)
+    const hit = pickHit(findHits(world.x, world.y), selectedElementRef, playerElement?.id ?? null)
     if (!hit) {
       clearSelectedElement()
       return
@@ -469,7 +629,7 @@ export function MapPage() {
     canvasSize && hoverPosition
       ? {
           left: Math.min(Math.max(10, hoverPosition.x + 12), Math.max(10, canvasSize.width - 230)),
-          top: Math.min(Math.max(10, hoverPosition.y + 12), Math.max(10, canvasSize.height - 72)),
+          top: Math.min(Math.max(10, hoverPosition.y + 12), Math.max(10, canvasSize.height - 96)),
         }
       : undefined
 
@@ -524,6 +684,14 @@ export function MapPage() {
               Map unavailable.
             </span>
           ) : null}
+          {isCourseRefused ? (
+            <span
+              role="alert"
+              className="animate-notice-in rounded-md bg-rose-900/70 px-2 py-1 text-xs text-rose-100"
+            >
+              The course could not be set.
+            </span>
+          ) : null}
           {selectedLabel ? (
             <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
               Selected: {selectedLabel}
@@ -547,7 +715,15 @@ export function MapPage() {
           </div>
         </div>
 
-        {hoveredElement && hoverPosition && !selectedElementRef ? (
+        {courseDrag.target ? (
+          <CoursePreviewLabel
+            preview={preview}
+            isDrifting={playerStation?.course != null}
+            style={tooltipStyle}
+          />
+        ) : null}
+
+        {hoveredElement && hoverPosition && !selectedElementRef && courseDrag.target === null ? (
           <div
             className="bw-glass pointer-events-none absolute z-20 animate-fade-in rounded-xl px-3 py-2 text-xs text-slate-100"
             style={tooltipStyle}
@@ -572,6 +748,7 @@ export function MapPage() {
               setHoverPosition(null)
             }}
             onPointerCancel={() => {
+              courseDrag.cancel()
               setIsDragging(false)
               didDragRef.current = false
             }}
@@ -603,7 +780,7 @@ export function MapPage() {
             height={canvasSize.height}
             camera={{ scale, offsetX: offset.x, offsetY: offset.y }}
             ships={ships}
-            mapSnapshot={mapSnapshot}
+            mapSnapshot={placedMap}
           />
         ) : null}
 

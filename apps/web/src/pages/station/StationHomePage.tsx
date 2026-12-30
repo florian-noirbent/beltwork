@@ -37,6 +37,7 @@ import { SceneAlertGlow } from '../../components/station/SceneAlertGlow'
 import { prefersReducedMotion } from '../../features/effects/motionPreference'
 import { createBuildingMotion } from './render/buildingMotion'
 import { useSceneMoments } from './useSceneMoments'
+import { StationCourseNote } from './StationCourseNote'
 import { StationFxLayer, StationSpaceLayer } from './StationLayers'
 import { freeFreighterCount, waitingRigCount } from './stationShips'
 import { SwapModeOverlay } from './SwapModeOverlay'
@@ -470,6 +471,7 @@ export function StationHomePage() {
     <section aria-label="Station page canvas" className={canvasPageClassName}>
       <div ref={containerRef} className={canvasViewportClassName}>
         <div className={`${canvasOverlayClassName} max-w-[calc(100%-5rem)]`}>
+          <StationCourseNote />
           {selectedLabel ? (
             <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
               Selected: {selectedLabel}

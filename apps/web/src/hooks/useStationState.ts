@@ -15,6 +15,7 @@ const NO_STATION: Pick<
   | 'docksMiningRateUnitsPerMin'
   | 'miningRig'
   | 'freighterCapacity'
+  | 'drift'
   | 'activeMiningOperations'
   | 'constructionQueue'
   | 'miningQueue'
@@ -26,6 +27,7 @@ const NO_STATION: Pick<
   docksMiningRateUnitsPerMin: null,
   miningRig: null,
   freighterCapacity: 0,
+  drift: null,
   activeMiningOperations: [],
   constructionQueue: { capacity: 0, jobs: [] },
   miningQueue: { capacity: 0, trips: [] },
@@ -90,11 +92,12 @@ export function useStationState() {
     docksMiningRateUnitsPerMin,
     miningRig,
     freighterCapacity,
+    drift,
     activeMiningOperations,
     constructionQueue,
     miningQueue,
   } = station ?? NO_STATION
-  const playerStation: Pick<StationSnapshot, 'id' | 'x' | 'y' | 'tier'> | null = station
+  const playerStation: Pick<StationSnapshot, 'id' | 'x' | 'y' | 'course' | 'tier'> | null = station
 
   return {
     inventory,
@@ -104,6 +107,7 @@ export function useStationState() {
     docksMiningRateUnitsPerMin,
     miningRig,
     freighterCapacity,
+    drift,
     activeMiningOperations,
     constructionQueue,
     miningQueue,

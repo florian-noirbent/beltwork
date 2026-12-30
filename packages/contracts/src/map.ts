@@ -197,15 +197,20 @@ const mapShipsQuerySchema = z.object({
   since: singleQueryValueSchema.pipe(mapShipsCursorSchema).optional(),
 })
 
+/** Where another player's station is or drifts to. The client's map has its name. */
+const mapStationMoveSchema = z.strictObject({ id: entityIdSchema, ...stationPlaceShape })
+
 /**
- * When `is_full`, `ships` holds every ship that is away and replaces what the client has. Otherwise
- * it holds the ships that changed since the cursor of the request, each replacing the one with its
- * `id`. One whose `home_at` is past is home, such as a rig recalled right after its launch.
+ * When `is_full`, `ships` holds every ship that is away and `stations` every other station, and they
+ * replace what the client has. Otherwise they hold those that changed since the cursor of the
+ * request, each replacing the one with its `id`. A ship whose `home_at` is past is home, such as a
+ * rig recalled right after its launch. A station may be listed though its place is the same.
  */
 export const mapShipsResponseSchema = z.strictObject({
   is_full: z.boolean(),
   cursor: mapShipsCursorSchema,
   ships: z.array(mapShipSchema),
+  stations: z.array(mapStationMoveSchema),
 })
 
 export type MapShipsResponse = z.infer<typeof mapShipsResponseSchema>
@@ -262,7 +267,7 @@ export const mapRoutes = {
     method: 'GET',
     path: '/v1/map/ships',
     summary:
-      "List the other players' mining rigs and freighters that are away, or those that changed since a cursor.",
+      "List the other players' mining rigs and freighters that are away and where their stations are, or what changed since a cursor.",
     query: mapShipsQuerySchema,
     responses: {
       200: mapShipsResponseSchema,

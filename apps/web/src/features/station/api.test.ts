@@ -44,6 +44,20 @@ describe('station api', () => {
         apiRoutes.station.getStation,
         200,
         buildStationSnapshotResponse({
+          course: {
+            to_x: 440,
+            to_y: -25,
+            speed_units_per_hour: 4,
+            started_at: new Date(1_800_000_000_000).toISOString(),
+          },
+          drift: {
+            speed_units_per_hour: 6,
+            reach_units: 1_008,
+            consumes: [{ resource_key: 'water', rate_millionths_per_ms: 2 }],
+            min_border_distance: 1_000,
+            min_hub_distance: 500,
+            min_station_distance: 120,
+          },
           inventory: [buildInventoryItem({ resource_key: 'metals', amount: 12 })],
           buildings: [
             buildStationBuilding({
@@ -121,6 +135,7 @@ describe('station api', () => {
       id: fixtureId(101),
       x: 140,
       y: -25,
+      course: { to: { x: 440, y: -25 }, speedUnitsPerHour: 4, startedAt: 1_800_000_000_000 },
       inventory: [{ resourceKey: 'metals', amount: 12 }],
       buildings: [
         {
@@ -185,6 +200,12 @@ describe('station api', () => {
       docksMiningRateUnitsPerMin: 65.4,
       miningRig: { cargoUnits: 500, moveSpeedUnitsPerMin: 250 },
       freighterCapacity: 2,
+      drift: {
+        speedUnitsPerHour: 6,
+        reachUnits: 1_008,
+        consumes: [{ resourceKey: 'water', rateMillionthsPerMs: 2 }],
+        parking: { minBorderDistance: 1_000, minHubDistance: 500, minStationDistance: 120 },
+      },
       constructionQueue: {
         capacity: 2,
         jobs: [
@@ -272,7 +293,9 @@ describe('station api', () => {
 
     await expect(fetchMapSnapshot()).resolves.toEqual({
       worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
-      stations: [{ id: fixtureId(101), name: 'Calm Prospector 0421', x: 140, y: -25, tier: 1 }],
+      stations: [
+        { id: fixtureId(101), name: 'Calm Prospector 0421', x: 140, y: -25, course: null, tier: 1 },
+      ],
       hubs: [
         { id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1500, y: 0 },
         { id: 'tranquility_relay', name: 'Tranquility Relay', operator: 'moon', x: 1600, y: 8200 },
@@ -458,11 +481,18 @@ describe('fetchMapShips', () => {
     return_ms: 10_000,
   })
 
-  function answer(isFull: boolean, cursor: string, ships: ReturnType<typeof shipResponse>[]) {
+  const place = (id: number, x: number) => ({ id: fixtureId(id), x, y: 0, course: null })
+
+  function answer(
+    isFull: boolean,
+    cursor: string,
+    ships: ReturnType<typeof shipResponse>[],
+    stations: ReturnType<typeof place>[] = [],
+  ) {
     return vi
       .spyOn(window, 'fetch')
       .mockResolvedValueOnce(
-        routeResponse(apiRoutes.map.getMapShips, 200, { is_full: isFull, cursor, ships }),
+        routeResponse(apiRoutes.map.getMapShips, 200, { is_full: isFull, cursor, ships, stations }),
       )
   }
   const homeTimes = (ships: { id: string; homeAtMs: number }[]) =>
@@ -490,6 +520,17 @@ describe('fetchMapShips', () => {
     expect(homeTimes(merged.ships)).toEqual([
       [fixtureId(2), 130_000],
       [fixtureId(4), 400_000],
+    ])
+  })
+
+  it('keeps where every station is, as of the last answer about it', async () => {
+    answer(true, '7-1000', [], [place(1, 100), place(2, 200)])
+    const loaded = await fetchMapShips(null, 1_000)
+    answer(false, '9-2000', [], [place(2, 250)])
+
+    expect((await fetchMapShips(loaded, 2_000)).stationPlaces).toEqual([
+      place(1, 100),
+      place(2, 250),
     ])
   })
 

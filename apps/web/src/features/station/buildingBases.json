@@ -203,6 +203,30 @@
     "bottom": 0.966,
     "flatten": 0.98
   },
+  "bld_station_thrusters": {
+    "left": 0.079,
+    "right": 0.921,
+    "bottom": 0.926,
+    "flatten": 1
+  },
+  "bld_station_thrusters_lv3": {
+    "left": 0.061,
+    "right": 0.939,
+    "bottom": 0.942,
+    "flatten": 1
+  },
+  "bld_station_thrusters_lv5": {
+    "left": 0.041,
+    "right": 0.959,
+    "bottom": 0.954,
+    "flatten": 1
+  },
+  "bld_station_thrusters_lv7": {
+    "left": 0.029,
+    "right": 0.971,
+    "bottom": 0.966,
+    "flatten": 1
+  },
   "bld_storage": {
     "left": 0.05,
     "right": 0.951,

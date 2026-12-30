@@ -1,5 +1,5 @@
 import { mapShipsResponseSchema, type MapShipsResponse } from '@beltwork/contracts'
-import { eq } from 'drizzle-orm'
+import { eq, ne } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { db, pool } from '../db/client.js'
 import { miningOperations, players, stations, tradeTrips } from '../db/schema.js'
@@ -72,7 +72,7 @@ async function startReader() {
       async () => {
         const next = await read(since)
         since = next.cursor
-        expect(next).toMatchObject({ is_full: false, ships: [] })
+        expect(next).toMatchObject({ is_full: false, ships: [], stations: [] })
         return next.cursor
       },
       { timeout: 4_000, interval: 20 },
@@ -234,6 +234,33 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships since a curs
     expect(second.ships.map((ship) => ship.destination.kind)).toEqual(['asteroid', 'hub'])
     expect(second.ships[0]?.id).toBe(rig)
     await readUntilQuiet(second.cursor)
+  })
+
+  it('sends where every other station is, then the courses that changed', async () => {
+    const { ownStationId, other, read, readUntilQuiet } = await startReader()
+    const still = await seedMiningStation(3_000, 3_000)
+    const first = await read()
+    expect(first.stations).toHaveLength(2)
+    expect(first.stations).toContainEqual({ id: other.stationId, x: 1_000, y: 1_000, course: null })
+    const quiet = await readUntilQuiet(first.cursor)
+
+    const course = {
+      courseToX: 1_400,
+      courseToY: 1_000,
+      courseSpeed: 4,
+      courseStartedAt: TEST_CLOCK_START,
+    }
+    await db.update(stations).set(course).where(ne(stations.id, still.stationId))
+    const { stations: changed } = await read(quiet)
+    expect(changed.map(({ id }) => id)).not.toContain(ownStationId)
+    expect(changed).toEqual([
+      {
+        id: other.stationId,
+        x: 1_000,
+        y: 1_000,
+        course: { to_x: 1_400, to_y: 1_000, speed_units_per_hour: 4, started_at: iso(START) },
+      },
+    ])
   })
 
   it('sends the new home time of a recalled rig, also when it is home already', async () => {

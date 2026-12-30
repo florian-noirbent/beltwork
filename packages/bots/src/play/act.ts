@@ -16,6 +16,7 @@ import {
   wantedLevels,
   type BuildStep,
 } from '../game/build.js'
+import { nextCourse } from '../game/course.js'
 import { nextDelivery } from '../game/delivery.js'
 import { discardsFor } from '../game/discard.js'
 import { balanceFor } from '../game/demand.js'
@@ -110,6 +111,7 @@ export async function act(context: PlayContext): Promise<void> {
     view = await mine(context, view)
     view = await deliver(context, view)
     view = await trade(context, view)
+    view = await steer(context, view)
     await makeRoom(context, view)
   } catch (error) {
     await recordReadFailure(actions, error)
@@ -413,6 +415,19 @@ async function trade(context: PlayContext, view: GameView): Promise<GameView> {
     current = await readAfterTrip(api, current)
   }
   return current
+}
+
+async function steer(context: PlayContext, view: GameView): Promise<GameView> {
+  const { api, rules, profile, actions, random } = context
+  const plan = nextCourse(view, rules, profile, random)
+  if (plan === null) {
+    return view
+  }
+  const { target, reason } = plan
+  const station = await actions.command({ kind: 'set_course', reason, detail: { ...target } }, () =>
+    api.request(stationRoutes.setCourse, { body: target }),
+  )
+  return station === null ? view : { ...view, station }
 }
 
 /**

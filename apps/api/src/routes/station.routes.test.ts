@@ -101,6 +101,7 @@ describe('station routes', () => {
         'mining_docks',
         'radiators',
         'trade_dock',
+        'station_thrusters',
       ])
     },
   )

@@ -5,15 +5,16 @@ import type {
   MapElement,
   MapElementRef,
   MapSnapshot,
+  MapStation,
   PlacedMapCycler,
 } from '../../types/app'
 
 /**
  * In drawing order, so an asteroid is drawn above a station or hub at the same place. The map page
- * passes the asteroids at its clock (`driftAsteroids`), and adds the placed cycler last.
+ * passes the stations and the asteroids at its clock (`placeStation`, `driftAsteroids`), and adds the placed cycler last.
  */
 export function toMapElements(
-  snapshot: Pick<MapSnapshot, 'stations' | 'hubs'> & { asteroids: MapAsteroid[] },
+  snapshot: Pick<MapSnapshot, 'hubs'> & { stations: MapStation[]; asteroids: MapAsteroid[] },
 ): MapElement[] {
   return [
     ...snapshot.stations.map((data): MapElement => ({ type: 'station', data })),

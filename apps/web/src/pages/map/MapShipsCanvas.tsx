@@ -1,8 +1,8 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAnimationLoop } from '../../components/canvas/useAnimationLoop'
-import type { MapShip, MapSnapshot } from '../../types/app'
+import type { MapShip } from '../../types/app'
 import type { CameraState } from './render/mapCanvas'
-import { drawShips, indexShipPlaces, placeShips } from './render/otherShips'
+import { drawShips, indexShipPlaces, placeShips, type ShipMap } from './render/otherShips'
 
 /** A ship crosses a few pixels a second at the usual zoom. */
 const SHIPS_MAX_FPS = 10
@@ -12,7 +12,7 @@ type MapShipsCanvasProps = {
   height: number
   camera: CameraState
   ships: readonly MapShip[]
-  mapSnapshot: MapSnapshot
+  mapSnapshot: ShipMap
 }
 
 /**

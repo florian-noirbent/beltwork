@@ -29,6 +29,7 @@ const SCAN = 'POST /v1/asteroids/:id/scan'
 const TRIP = 'POST /v1/trade/trips'
 const UPGRADE = 'PATCH /v1/station/buildings/:buildingId'
 const BUILD = 'POST /v1/station/buildings'
+const COURSE = 'PUT /v1/station/course'
 const DISCARD = 'POST /v1/station/inventory/discard'
 const PRODUCE = 'PUT /v1/station/buildings/:buildingId/production'
 const STOP = 'DELETE /v1/station/buildings/:buildingId/production'
@@ -352,5 +353,25 @@ describe('act', () => {
       ['read', 'refused', 'unauthorized'],
       ['read', 'error', 'request_failed'],
     ])
+  })
+
+  it('sets a course now and then, and leaves the station alone on the next look', async () => {
+    const { game, context, records } = setUp(
+      { rigs: 0, inventory: { water: 5_000 } },
+      { random: 0 },
+    )
+    const drift = {
+      speed_units_per_hour: 4,
+      reach_units: 672,
+      consumes: [{ resource_key: 'water', rate_millionths_per_ms: 1 }],
+      min_border_distance: 1_000,
+      min_hub_distance: 500,
+      min_station_distance: 120,
+    }
+    game.view = { ...game.view, station: { ...game.view.station, drift } }
+    await act(context)
+    await act(context)
+    expect(game.commands.filter(({ route }) => route === COURSE)).toHaveLength(1)
+    expect(records()).toContainEqual(['set_course', 'ok', null])
   })
 })

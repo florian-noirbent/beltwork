@@ -102,7 +102,13 @@ type ShopHarnessOptions = {
 export function renderInShop(ui: ReactNode, options: ShopHarnessOptions = {}) {
   const wallet = buildWalletContextValue()
   const station: StationContextValue = buildStationContextValue({
-    playerStation: { id: 'station-1', x: 0, y: 0, tier: { tier: 1, name: 'Outpost' } },
+    playerStation: {
+      id: 'station-1',
+      x: 0,
+      y: 0,
+      course: null,
+      tier: { tier: 1, name: 'Outpost' },
+    },
     buildings: options.buildings ?? [],
   })
   const tree = (session: ReturnType<typeof buildAuthSession>, journalTypes: JournalEventType[]) => (

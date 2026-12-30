@@ -5,6 +5,7 @@ import {
   cancelWaitingTrip,
   createStationBuilding,
   discardGoods,
+  setStationCourse,
   moveStationBuilding,
   recallMiningOperation,
   startMiningOperation,
@@ -13,8 +14,8 @@ import {
   upgradeStationBuilding,
 } from '../features/station/api'
 import { trackAction } from '../features/effects/actionFeedback'
-import type { GameMoment } from '../features/effects/gameMoments'
-import type { ProductionOrder, StationSnapshot } from '../types/app'
+import { announceMoment, type GameMoment } from '../features/effects/gameMoments'
+import type { MapCoordinates, ProductionOrder, StationSnapshot } from '../types/app'
 
 /**
  * The commands of the station. Each one hands the snapshot it answers to `onSnapshot`; a failure
@@ -35,7 +36,22 @@ export function useStationCommands(onSnapshot: (snapshot: StationSnapshot) => vo
       }
     }
 
+    /** Dropping the station is no press, so nothing shows where the pointer pressed last. */
+    async function setCourse(target: MapCoordinates) {
+      setIsStationActionPending(true)
+      try {
+        onSnapshot(await setStationCourse(target))
+        announceMoment('course.set')
+      } catch (error) {
+        announceMoment('action.refused')
+        throw error
+      } finally {
+        setIsStationActionPending(false)
+      }
+    }
+
     return {
+      setCourse,
       buildBuildingInSlot: (slotIndex: number, buildingType: string, queue: boolean) =>
         run(createStationBuilding(buildingType, slotIndex, queue), 'build.ordered'),
       upgradeBuildingById: (buildingId: string, queue: boolean) =>

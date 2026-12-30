@@ -25,8 +25,9 @@ function everyBuilding(levels: {
   common: number
   scanner: number
   storage: number
+  thrusters: number
 }): readonly ShowcaseBuilding[] {
-  const { common, scanner, storage } = levels
+  const { common, scanner, storage, thrusters } = levels
   return [
     { type: 'fusion_reactor', name: 'Fusion Reactor', level: common, slotIndex: 1 },
     { type: 'storage', name: 'Storage', level: storage, slotIndex: 2 },
@@ -37,6 +38,7 @@ function everyBuilding(levels: {
     { type: 'trade_dock', name: 'Trade Dock', level: common, slotIndex: 7 },
     { type: 'radiators', name: 'Radiators', level: common, slotIndex: 8 },
     { type: 'assembler', name: 'Assembler', level: common, slotIndex: 9 },
+    { type: 'station_thrusters', name: 'Station Thrusters', level: thrusters, slotIndex: 10 },
   ]
 }
 
@@ -55,14 +57,14 @@ export const showcaseStages: readonly ShowcaseStage[] = [
   {
     id: 'growing',
     label: 'Growing',
-    description: 'All nine buildings stand, and their first upgrades are done.',
-    buildings: everyBuilding({ common: 5, scanner: 5, storage: 5 }),
+    description: 'All ten buildings stand, and their first upgrades are done.',
+    buildings: everyBuilding({ common: 5, scanner: 5, storage: 5, thrusters: 5 }),
   },
   {
     id: 'complete',
     label: 'Fully built',
     description: 'Every building has reached its last look.',
-    buildings: everyBuilding({ common: 10, scanner: 8, storage: 12 }),
+    buildings: everyBuilding({ common: 10, scanner: 8, storage: 12, thrusters: 8 }),
   },
 ]
 

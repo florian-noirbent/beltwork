@@ -19,7 +19,15 @@ describe('mapElementListItems', () => {
       },
       {
         type: 'station',
-        data: { id: 'station-1', name: 'Commander Base', x: 140, y: -25, tier: 1 },
+        data: {
+          id: 'station-1',
+          name: 'Commander Base',
+          x: 140,
+          y: -25,
+          course: null,
+          arrivesAtMs: null,
+          tier: 1,
+        },
       },
     ]
 

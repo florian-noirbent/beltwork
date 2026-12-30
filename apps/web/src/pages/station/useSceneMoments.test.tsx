@@ -20,7 +20,7 @@ vi.mock('../../features/effects/effectsStage', async (load) => ({
 }))
 vi.mock('../../features/effects/actionFeedback', () => ({ recentActionPoint: vi.fn() }))
 
-const playerStation = { id: 's', x: 0, y: 0, tier: { tier: 1, name: 'Outpost' } }
+const playerStation = { id: 's', x: 0, y: 0, course: null, tier: { tier: 1, name: 'Outpost' } }
 const idle: BuildingRow = {
   ...buildBuildingRow({ level: 2, status: 'idle', factory_job: null }),
   nextLevel: {

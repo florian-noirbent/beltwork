@@ -23,6 +23,7 @@ export type GameMoment =
   | 'rig.returned'
   | 'scan.done'
   | 'freighter.sent'
+  | 'course.set'
   | 'contract.paid'
 
 type MomentListener = (moment: GameMoment) => void

@@ -27,12 +27,12 @@ type ShipPlaces = Pick<MapSnapshot, 'worldBounds'> & {
   asteroidById: ReadonlyMap<string, MapAsteroidCourse>
 }
 
-export function indexShipPlaces({
-  stations,
-  hubs,
-  asteroids,
-  worldBounds,
-}: Pick<MapSnapshot, 'stations' | 'hubs' | 'asteroids' | 'worldBounds'>): ShipPlaces {
+/** With the stations where they are now. */
+export type ShipMap = Pick<MapSnapshot, 'hubs' | 'asteroids' | 'worldBounds'> & {
+  stations: readonly (MapCoordinates & { id: string })[]
+}
+
+export function indexShipPlaces({ stations, hubs, asteroids, worldBounds }: ShipMap): ShipPlaces {
   return {
     worldBounds,
     stationById: new Map(stations.map((station) => [station.id, station])),
