@@ -33,6 +33,10 @@ import {
   canvasPageClassName,
   canvasViewportClassName,
 } from '../../components/styles'
+import { SceneAlertGlow } from '../../components/station/SceneAlertGlow'
+import { prefersReducedMotion } from '../../features/effects/motionPreference'
+import { createBuildingMotion } from './render/buildingMotion'
+import { useSceneMoments } from './useSceneMoments'
 import { StationFxLayer, StationSpaceLayer } from './StationLayers'
 import { freeFreighterCount, waitingRigCount } from './stationShips'
 import { SwapModeOverlay } from './SwapModeOverlay'
@@ -223,6 +227,18 @@ export function StationHomePage() {
     }
   }, [hasRunningConstructionJob])
 
+  const [motion] = useState(() => createBuildingMotion(prefersReducedMotion))
+  const moments = useSceneMoments({
+    containerRef,
+    camera: { scale, offsetX: offset.x, offsetY: offset.y },
+    motion,
+    trips: freighterTraffic.trips,
+  })
+  const { heldEntity } = swap
+  useLayoutEffect(() => {
+    motion.place(stationEntities, { entity: heldEntity, at: heldAt })
+  }, [motion, stationEntities, heldEntity, heldAt])
+
   // Before the paint, like the layers over and under this canvas: they show the same camera.
   useLayoutEffect(() => {
     if (!canvasSize) {
@@ -247,30 +263,36 @@ export function StationHomePage() {
 
     const targetSlotIndex =
       heldAt === null ? hoveredSlotIndex : findDropSlotAt(heldAt.x, heldAt.y, stationEntities)
-    drawStationScene(
-      context,
-      {
-        width: canvasSize.width,
-        height: canvasSize.height,
-        camera: { scale, offsetX: offset.x, offsetY: offset.y },
-        entities: stationEntities,
-        selectedSlotIndex,
-        hoveredSlotIndex: heldAt === null ? hoveredSlotIndex : null,
-        swap: isSwapOn
-          ? {
-              heldSlotIndex,
-              heldAt,
-              targetSlotIndex: heldSlotIndex === null ? null : targetSlotIndex,
-            }
-          : null,
-        nowMs: Date.now(),
-      },
-      {
-        cache: sharedImages,
-        onImageReady: redraw,
-      },
-    )
+    const raisedSlotIndex = heldSlotIndex ?? hoveredSlotIndex
+    let animationFrame = 0
+    const draw = () => {
+      motion.advance(raisedSlotIndex, performance.now())
+      drawStationScene(context, { ...frame, nowMs: Date.now() }, images)
+      if (motion.isMoving()) {
+        animationFrame = requestAnimationFrame(draw)
+      }
+    }
+    const images = { cache: sharedImages, onImageReady: redraw }
+    const frame = {
+      width: canvasSize.width,
+      height: canvasSize.height,
+      camera: { scale, offsetX: offset.x, offsetY: offset.y },
+      entities: stationEntities,
+      selectedSlotIndex,
+      hoveredSlotIndex: heldAt === null ? hoveredSlotIndex : null,
+      swap: isSwapOn
+        ? {
+            heldSlotIndex,
+            heldAt,
+            targetSlotIndex: heldSlotIndex === null ? null : targetSlotIndex,
+          }
+        : null,
+      motion,
+    }
+    draw()
+    return () => cancelAnimationFrame(animationFrame)
   }, [
+    motion,
     canvasSize,
     heldAt,
     heldSlotIndex,
@@ -535,6 +557,8 @@ export function StationHomePage() {
                 heldAt === null
                   ? stationEntities
                   : stationEntities.filter((entity) => entity !== swap.heldEntity),
+              moments,
+              motion,
               hoveredSlotIndex: isSwapOn ? null : hoveredSlotIndex,
               selectedSlotIndex,
             }}
@@ -573,6 +597,7 @@ export function StationHomePage() {
           </>
         ) : null}
 
+        {stationStatus === null ? null : <SceneAlertGlow status={stationStatus} />}
         {stationStatus !== null ? (
           <SwapModeOverlay
             isOn={isSwapOn}

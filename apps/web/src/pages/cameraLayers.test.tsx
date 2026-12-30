@@ -16,6 +16,7 @@ const layers: Array<[string, (offsetX: number) => ReactElement]> = [
         frame={{
           camera: { scale: 1, offsetX, offsetY: 0 },
           entities: [],
+          moments: [],
           hoveredSlotIndex: null,
           selectedSlotIndex: null,
         }}

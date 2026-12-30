@@ -1,9 +1,12 @@
 import type { BuildingRow } from '../../../types/app'
 import { loadImage } from '../../render/loadImage'
 import type { StationSlotEntity } from '../panels/types'
-import { RING_HEIGHT, STATION_UNIT_PX, stationPoint } from '../slotLayout'
+import { ISO_RATIO, RING_HEIGHT, STATION_UNIT_PX, stationPoint } from '../slotLayout'
 import { shipSprites, stationDecorations } from '../stationArt'
 import type { BerthSide, BerthVisit } from '../stationShips'
+import type { BuildingMotion } from './buildingMotion'
+import { drawBuildingWork } from './buildingWork'
+import { drawSceneMoment, type SceneMoment } from './sceneMoments'
 import { spriteRect } from './spriteRect'
 import type { StationCameraState } from './stationScene'
 
@@ -21,6 +24,9 @@ export type StationFxFrame = {
   hoveredSlotIndex: number | null
   selectedSlotIndex: number | null
   visits: readonly BerthVisit[]
+  moments: Iterable<SceneMoment>
+  /** Lamps and sparks go with a building that moves. */
+  motion?: BuildingMotion
   /** Since the layer started; frozen at 0 when motion is reduced. */
   timeMs: number
 }
@@ -92,12 +98,17 @@ export function drawStationFxFrame(
   for (const entity of frame.entities) {
     drawPadRing(context, entity, frame)
     if (entity.kind === 'building_slot') {
+      const moved = frame.motion?.offsetOf(entity) ?? { x: 0, y: 0 }
+      context.save()
+      context.translate(moved.x * camera.scale, moved.y * camera.scale)
+      drawBuildingWork(context, entity, camera, timeMs)
       const { color, power } = buildingLamp(entity.building, timeMs, entity.slot.slotIndex)
       const front = toCanvas({
         x: entity.slot.x,
         y: entity.slot.y + entity.slot.height * 0.46,
       })
       drawLamp(context, front, unit, color, power)
+      context.restore()
     }
   }
 
@@ -114,6 +125,9 @@ export function drawStationFxFrame(
   }
   for (const visit of frame.visits) {
     drawShip(context, visit, camera, images, waitingCall(visit, timeMs))
+  }
+  for (const moment of frame.moments) {
+    drawSceneMoment(context, moment, camera, performance.now(), timeMs === 0)
   }
 }
 
@@ -233,6 +247,48 @@ function drawPadRing(
   context.restore()
 }
 
+const TRAIL_STEPS = 9
+
+/** How close to its berth a ship stirs up dust, in grid units. */
+const DUST_DISTANCE = 1.4
+
+/** The engines blow dust over the pad while the ship comes down or takes off. */
+function drawLandingDust(
+  context: CanvasRenderingContext2D,
+  { state, distance, berth, opacity }: BerthVisit,
+  camera: StationCameraState,
+) {
+  const closeness = 1 - Math.abs(distance) / DUST_DISTANCE
+  if (state === 'docked' || closeness <= 0) {
+    return
+  }
+  const { x, y, z } = BERTHS[berth]
+  const ground = stationPoint(x, y, z)
+  const unit = STATION_UNIT_PX * camera.scale
+  // Strongest half way down, and gone at the touch.
+  const power = Math.sin(closeness * Math.PI) * opacity
+  context.save()
+  context.fillStyle = '#b9c4d6'
+  context.globalAlpha = 0.3 * power
+  for (let index = 0; index < 10; index += 1) {
+    const angle = (index / 10) * Math.PI * 2
+    const reach = unit * (0.7 + 0.9 * closeness)
+    const size = unit * (0.22 + 0.1 * (index % 3))
+    context.beginPath()
+    context.ellipse(
+      ground.x * camera.scale + camera.offsetX + Math.cos(angle) * reach,
+      ground.y * camera.scale + camera.offsetY + Math.sin(angle) * reach * ISO_RATIO,
+      size,
+      size * 0.6,
+      0,
+      0,
+      Math.PI * 2,
+    )
+    context.fill()
+  }
+  context.restore()
+}
+
 function drawShip(
   context: CanvasRenderingContext2D,
   visit: BerthVisit,
@@ -260,6 +316,7 @@ function drawShip(
   const rect = spriteRect(sprite, ground, image, camera)
   const centerX = ground.x * camera.scale + camera.offsetX
 
+  drawLandingDust(context, visit, camera)
   context.save()
   context.globalAlpha = visit.opacity
   if (isMirrored) {
@@ -273,6 +330,14 @@ function drawShip(
       y: rect.y + rect.height * (isFreighter ? 0.82 : 0.2),
     }
     const size = STATION_UNIT_PX * camera.scale
+    // The line it flies along, seen from the engines.
+    const back = { x: -size, y: -directionY * size * ISO_RATIO }
+    for (let step = 1; step <= TRAIL_STEPS; step += 1) {
+      const far = step * 0.42 * (0.4 + visit.thrust)
+      const point = { x: engine.x + back.x * far, y: engine.y + back.y * far }
+      const fade = 1 - step / (TRAIL_STEPS + 1)
+      drawGlow(context, point, size * 0.5 * fade, '#5bd6ff', visit.thrust * 0.5 * fade)
+    }
     drawGlow(context, engine, size * (0.6 + visit.thrust), '#5bd6ff', 0.25 + visit.thrust * 0.7)
     drawGlow(context, engine, size * (0.25 + visit.thrust * 0.3), '#ffffff', visit.thrust * 0.8)
   }

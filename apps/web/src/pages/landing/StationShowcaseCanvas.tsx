@@ -52,6 +52,7 @@ export function StationShowcaseCanvas({
         selectedSlotIndex: null,
         hoveredSlotIndex: null,
         swap: null,
+        motion: null,
         nowMs: Date.now(),
       },
       {
@@ -69,7 +70,7 @@ export function StationShowcaseCanvas({
         <StationFxLayer
           width={width}
           height={height}
-          frame={{ camera, entities, hoveredSlotIndex: null, selectedSlotIndex: null }}
+          frame={{ camera, entities, moments: [], hoveredSlotIndex: null, selectedSlotIndex: null }}
           traffic={traffic}
         />
       ) : null}

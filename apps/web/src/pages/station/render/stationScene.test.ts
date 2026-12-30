@@ -52,6 +52,7 @@ function buildFrame(overrides: Partial<StationSceneFrame> = {}): StationSceneFra
     selectedSlotIndex: null,
     hoveredSlotIndex: null,
     swap: null,
+    motion: null,
     nowMs: Date.now(),
     ...overrides,
   }
@@ -179,8 +180,7 @@ describe('stationScene swap mode', () => {
     }).spies.drawImage.mock.calls[0]
 
     expect(dragged[1]).toBeCloseTo(Number(still[1]) + 200)
-    // It is lifted by the 6 pixels of a building under the pointer.
-    expect(dragged[2]).toBeCloseTo(Number(still[2]) + 100 - 6)
+    expect(dragged[2]).toBeCloseTo(Number(still[2]) + 100)
   })
 
   it('drops on the pad under the pointer, also where a building in front hides it', () => {
