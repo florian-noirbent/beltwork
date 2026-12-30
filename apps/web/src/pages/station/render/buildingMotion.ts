@@ -84,6 +84,9 @@ export function createBuildingMotion(isStill: () => boolean): BuildingMotion {
     }
   }
 
+  const isLifting = () =>
+    [...lifts].some(([slotIndex, lift]) => lift !== (slotIndex === raisedIndex ? 1 : 0))
+
   return {
     start: (buildingId, kind) => begin(buildingId, { kind, startedAtMs: performance.now() }),
 
@@ -105,8 +108,8 @@ export function createBuildingMotion(isStill: () => boolean): BuildingMotion {
     },
 
     advance: (raisedSlotIndex, atMs) => {
-      // The clock stands still between two motions.
-      const elapsedMs = Math.min(50, atMs - nowMs)
+      // Between two lifts no time counts, so that each starts from rest.
+      const elapsedMs = isLifting() ? Math.min(50, atMs - nowMs) : 0
       const step = isStill() ? 1 : 1 - Math.exp(-elapsedMs / LIFT_EASE_MS)
       nowMs = atMs
       raisedIndex = raisedSlotIndex
@@ -137,8 +140,6 @@ export function createBuildingMotion(isStill: () => boolean): BuildingMotion {
       return { ...offset, y: offset.y - lift }
     },
 
-    isMoving: () =>
-      motions.size > 0 ||
-      [...lifts].some(([slotIndex, lift]) => lift !== (slotIndex === raisedIndex ? 1 : 0)),
+    isMoving: () => motions.size > 0 || isLifting(),
   }
 }

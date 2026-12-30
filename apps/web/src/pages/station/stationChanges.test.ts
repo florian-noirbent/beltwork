@@ -27,6 +27,15 @@ describe('stationChanges', () => {
     })
   })
 
+  it('leaves out what finished while the computer was asleep', () => {
+    const upgradeFinishAt = '2026-01-01T10:00:00.000Z'
+    const before = view([{ ...idle, status: 'upgrading', upgradeFinishAt }])
+    const after = view([{ ...idle, level: 3 }])
+    const at = (time: string) => stationChanges(before, after, Date.parse(time)).finished
+    expect(at('2026-01-01T10:00:05.000Z')).toHaveLength(1)
+    expect(at('2026-01-01T12:00:00.000Z')).toEqual([])
+  })
+
   it('takes a cancelled construction for no change to show', () => {
     const building = { ...idle, level: 0, status: 'constructing' as const }
     expect(stationChanges(view([]), view([building])).ordered).toEqual([building])

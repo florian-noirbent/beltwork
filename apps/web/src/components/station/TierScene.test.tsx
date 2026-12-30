@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AuthSessionContext } from '../../features/auth/authSessionContext'
 import { StationContext } from '../../features/station/stationContext'
+import { saveSeenTier } from '../../features/station/seenTier'
 import { buildAuthSession } from '../../test/fixtures/authSession'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { PopupQueueProvider } from '../popup/PopupQueueProvider'
@@ -38,5 +39,12 @@ describe('TierScene', () => {
 
     render(scene(3))
     expect(screen.getByRole('dialog', { name: 'Colony' })).toBeInTheDocument()
+  })
+
+  it('does not repeat what another tab has shown', () => {
+    const { rerender } = render(scene(1))
+    saveSeenTier(session.profile.id, 2)
+    rerender(scene(2))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

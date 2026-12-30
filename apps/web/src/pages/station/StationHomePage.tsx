@@ -558,6 +558,7 @@ export function StationHomePage() {
                   ? stationEntities
                   : stationEntities.filter((entity) => entity !== swap.heldEntity),
               moments,
+              motion,
               hoveredSlotIndex: isSwapOn ? null : hoveredSlotIndex,
               selectedSlotIndex,
             }}

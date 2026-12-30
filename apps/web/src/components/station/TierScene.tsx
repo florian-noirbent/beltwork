@@ -37,6 +37,12 @@ export function TierScene() {
     if (!isPageVisible) {
       return null
     }
+    const seenElsewhere = readSeenTier(profile.id)
+    if (seenElsewhere !== null && seenElsewhere >= tier.tier) {
+      // In another tab.
+      setSeenTier(seenElsewhere)
+      return null
+    }
     setIsOpen(true)
   }
 

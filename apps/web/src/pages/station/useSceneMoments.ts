@@ -2,13 +2,13 @@ import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, use
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { findEffectTarget, centerOf, jolt } from '../../features/effects/elementEffects'
 import { playFlight, type StagePoint } from '../../features/effects/effectsStage'
+import { recentActionPoint } from '../../features/effects/actionFeedback'
 import { showGainOrigins, type GainOrigin } from '../../features/effects/gainOrigin'
 import { announceMoment } from '../../features/effects/gameMoments'
-import { goodsGained } from '../../features/effects/goodsGained'
 import { prefersReducedMotion } from '../../features/effects/motionPreference'
 import type { MarketTrip } from '../../features/market/marketModels'
 import { useStation } from '../../features/station/useStation'
-import type { BuildingRow, InventoryRow } from '../../types/app'
+import type { BuildingRow } from '../../types/app'
 import { TOUCHDOWN_MS, type BuildingMotion } from './render/buildingMotion'
 import { isSceneMomentOver, type SceneMoment } from './render/sceneMoments'
 import { waitingShipPlace } from './render/stationFx'
@@ -18,6 +18,9 @@ import { stationChanges, type StationChanges, type StationView } from './station
 
 /** A freighter that came home longer ago did not bring what is gained now. */
 const FREIGHTER_MEMORY_MS = 30_000
+
+/** More kinds at once would be a cloud. */
+const MAX_COST_KINDS = 3
 
 const NO_CHANGES: StationChanges = {
   ordered: [],
@@ -43,8 +46,9 @@ const slotOf = ({ slotIndex }: BuildingRow) =>
 export function useSceneMoments({ containerRef, camera, motion, trips }: SceneMomentsOptions) {
   const { buildings, inventory, activeMiningOperations, playerStation } = useStation()
   const catalog = useCatalog()
+  const [shownLevels] = useState(() => new Map<string, number>())
   const [moments] = useState<Set<SceneMoment>>(() => new Set())
-  const previousRef = useRef<(StationView & { inventory: readonly InventoryRow[] }) | null>(null)
+  const previousRef = useRef<StationView | null>(null)
   const changesRef = useRef(NO_CHANGES)
 
   /** From the scene to the window. */
@@ -56,17 +60,19 @@ export function useSceneMoments({ containerRef, camera, motion, trips }: SceneMo
     }
   }
 
-  function showOrder(building: BuildingRow, spent: readonly InventoryRow[]) {
+  function showOrder(building: BuildingRow) {
     const slot = slotOf(building)
     if (slot === undefined) {
       return
     }
     moments.add({ kind: 'ordered', slot, label: '', startedAtMs: performance.now() })
     const storage = findEffectTarget('storage')
-    if (storage === null) {
+    // A waiting job was paid when the player ordered it, long before it starts on its own.
+    if (storage === null || recentActionPoint() === null) {
       return
     }
-    spent.forEach(({ resourceKey }, index) =>
+    const cost = building.nextLevel?.cost ?? []
+    cost.slice(0, MAX_COST_KINDS).forEach(({ resourceKey }, index) =>
       playFlight({
         from: centerOf(storage),
         to: toWindow(slot),
@@ -88,13 +94,16 @@ export function useSceneMoments({ containerRef, camera, motion, trips }: SceneMo
     const label = isNew ? catalog.buildings.name(building.type) : `Level ${building.level}`
     moments.add({ kind: 'finished', slot, label, startedAtMs: performance.now() + delayMs })
     if (containerRef.current !== null) {
-      jolt(containerRef.current, delayMs)
+      // Not the container: that would move the panel inside it, which is fixed to the window.
+      containerRef.current
+        .querySelectorAll(':scope > canvas')
+        .forEach((canvas) => jolt(canvas, delayMs))
     }
   }
 
   const isLoaded = playerStation !== null
   const showChanges = useEffectEvent(() => {
-    const next = { buildings, miningOperations: activeMiningOperations, inventory }
+    const next = { buildings, miningOperations: activeMiningOperations }
     const previous = previousRef.current
     previousRef.current = isLoaded ? next : null
     const now = performance.now()
@@ -105,11 +114,14 @@ export function useSceneMoments({ containerRef, camera, motion, trips }: SceneMo
     })
     changesRef.current = previous && isLoaded ? stationChanges(previous, next) : NO_CHANGES
     const { ordered, finished } = changesRef.current
-    const spent = ordered.length > 0 && previous ? goodsGained(inventory, previous.inventory) : []
-    // What was spent on several orders at once has no single place to fly to.
-    ordered.forEach((building, index) => showOrder(building, index === 0 ? spent : []))
-    finished.forEach(showFinished)
-    if (finished.length > 0) {
+    ordered.forEach(showOrder)
+    // An answer that was overtaken can bring back an older snapshot for a moment.
+    const news = finished.filter(({ id, level }) => level > (shownLevels.get(id) ?? 0))
+    news.forEach((building) => {
+      shownLevels.set(building.id, building.level)
+      showFinished(building)
+    })
+    if (news.length > 0) {
       announceMoment('build.finished')
     }
   })

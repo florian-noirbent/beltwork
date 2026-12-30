@@ -923,11 +923,13 @@ navigation or a click goes on at once, and the effect plays beside it.
 - `actionFeedback.ts`: `trackAction(request)` shows a request on the control the player pressed for
   it, with a sheen while it runs, then a tick, or a shake and a coral flash when it is refused. It
   remembers the last press instead of a wire from each button to each request. Gains fly from the
-  button of an action that ended a moment ago, and else from under their gauge.
+  button of an action that ended a moment ago, else from where a page says they were made
+  (`gainOrigin.ts`), and else from under their gauge.
 - `effectsStage.ts`: the drawings of a moment (`playSparks`, `playTick`, `playRing`, `playConfetti`, `playFloatingText`,
   `playFlight`). `EffectsLayer` draws them on one canvas that takes no pointer, and its loop runs
   only while something plays.
-- `elementEffects.ts`: short animations of an element with the Web Animations API, and
+- `elementEffects.ts`: short animations of an element with the Web Animations API (`shake`, `bump`,
+  `jolt`; never on a parent of something `fixed`, which would move with it), and
   `prepareGhost`, a copy of an element that plays its exit after React removed it. The copy is
   `inert` and hidden from assistive technology. `useLeaveGhost` (`hooks/`) gives a component such
   an exit.
@@ -1238,7 +1240,7 @@ Core responsibilities:
 - Swap mode (`useBuildingSwap`, `SwapModeOverlay`): while the button in the corner is on, a yellow
   border surrounds the scene, every pad is outlined, and no panel opens. A building is dragged to its
   new slot, or picked and placed by two taps or two choices in the "Station slots" list, which is the
-  keyboard's way. It stands there at once (`withPendingMove`), and goes back if the API refuses.
+  keyboard's way. It glides there at once (`withPendingMove`), and glides back if the API refuses.
   Dragging from anywhere else still pans. Escape puts a picked building back, then leaves the mode.
   A link to a building (`building`) still opens its panel, and the mode waits until it is closed
 - Build, upgrade, cancel and mining recall action dispatch (the mining docks panel counts the
@@ -1909,9 +1911,22 @@ or left out by editing one entry. The scene is drawn on three canvases:
 - The scene (`drawStationScene(...)` in `render/stationScene.ts`), which redraws only when the state
   or the view changes: the platform, the ring's elements, the deck's floor again (it lies above
   the ring, so it hides their feet), then the slots from back to front.
+- `StationFxLayer` (`render/stationFx.ts`), over it: the ships, the lamps and lit windows, a status
+  lamp for each building (amber while it is constructed or upgraded, red while its factory is
+  blocked, bright while it produces) and the ring of the hovered and selected pads. A flying ship has a trail, and it blows up dust at its berth.
+
+The two layers are `components/canvas/AnimatedLayer.tsx`: decorative, at most 30 frames a second,
+stopped while the tab is hidden, and still under `prefers-reduced-motion`, where only docked ships
+show. All three canvases use the screen's pixel density, up to 2. The frame rate holds while the camera
+is still: given a `view`, `useAnimationLoop` also draws in a layout effect when it changes, and the
+scene draws in one too, so the ships and lamps stay on the buildings during a pan or a zoom.
+
+On top of what the station is, the scene shows what happens to it:
+
 - What changed since the last snapshot shows on the scene for a moment (`useSceneMoments`, over the
   pure `stationChanges`): the cost of an order flies from the storage gauge to its pad, a finished
-  building drops in or hops with its level over it. The first snapshot of a visit shows nothing.
+  building drops in or hops with its level over it. The first snapshot of a visit shows nothing,
+  nor does what finished over a minute ago, while the computer slept.
   `render/buildingMotion.ts` moves the buildings of the scene, which then redraws until all of them
   stand still, and `render/sceneMoments.ts` draws the rest on the layer of the effects.
   `render/buildingWork.ts` draws the welding at a building in progress and the warm air over a running
@@ -1920,15 +1935,6 @@ or left out by editing one entry. The scene is drawn on three canvases:
   (`features/effects/gainOrigin.ts`), so the goods fly from there to their gauge.
 - `SceneAlertGlow`: the edge of the scene glows once when the power falls short, the storage is over
   capacity or life support runs dry.
-- `StationFxLayer` (`render/stationFx.ts`), over it: the ships, the lamps and lit windows, a status
-  lamp for each building (amber while it is constructed or upgraded, red while its factory is
-  blocked, bright while it produces) and the ring of the hovered and selected pads.
-
-The two layers are `components/canvas/AnimatedLayer.tsx`: decorative, at most 30 frames a second,
-stopped while the tab is hidden, and still under `prefers-reduced-motion`, where only docked ships
-show. All three canvases use the screen's pixel density, up to 2. The frame rate holds while the camera
-is still: given a `view`, `useAnimationLoop` also draws in a layout effect when it changes, and the
-scene draws in one too, so the ships and lamps stay on the buildings during a pan or a zoom.
 
 `stationShips.ts` decides which ship is at which berth: the mining rigs use the left one and leave
 and come home at the times of the active mining operations; the Trade Dock's freighters use the

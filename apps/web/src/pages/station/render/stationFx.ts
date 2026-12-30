@@ -4,6 +4,7 @@ import type { StationSlotEntity } from '../panels/types'
 import { ISO_RATIO, RING_HEIGHT, STATION_UNIT_PX, stationPoint } from '../slotLayout'
 import { shipSprites, stationDecorations } from '../stationArt'
 import type { BerthSide, BerthVisit } from '../stationShips'
+import type { BuildingMotion } from './buildingMotion'
 import { drawBuildingWork } from './buildingWork'
 import { drawSceneMoment, type SceneMoment } from './sceneMoments'
 import { spriteRect } from './spriteRect'
@@ -24,6 +25,8 @@ export type StationFxFrame = {
   selectedSlotIndex: number | null
   visits: readonly BerthVisit[]
   moments: Iterable<SceneMoment>
+  /** Lamps and sparks go with a building that moves. */
+  motion?: BuildingMotion
   /** Since the layer started; frozen at 0 when motion is reduced. */
   timeMs: number
 }
@@ -95,6 +98,9 @@ export function drawStationFxFrame(
   for (const entity of frame.entities) {
     drawPadRing(context, entity, frame)
     if (entity.kind === 'building_slot') {
+      const moved = frame.motion?.offsetOf(entity) ?? { x: 0, y: 0 }
+      context.save()
+      context.translate(moved.x * camera.scale, moved.y * camera.scale)
       drawBuildingWork(context, entity, camera, timeMs)
       const { color, power } = buildingLamp(entity.building, timeMs, entity.slot.slotIndex)
       const front = toCanvas({
@@ -102,6 +108,7 @@ export function drawStationFxFrame(
         y: entity.slot.y + entity.slot.height * 0.46,
       })
       drawLamp(context, front, unit, color, power)
+      context.restore()
     }
   }
 
