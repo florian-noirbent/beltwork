@@ -1,5 +1,5 @@
 import type { StationSnapshotResponse } from '@beltwork/contracts'
-import { setStationCourse, type Point } from '@beltwork/domain'
+import { driftAbility, setStationCourse, type Point } from '@beltwork/domain'
 import {
   settleStationOfPlayerIdempotently,
   type IdempotentRequest,
@@ -33,9 +33,13 @@ export async function setStationCourseForPlayer(
       playerId,
       effectiveAt: now.getTime(),
       trigger: 'command',
-      prepareCommand: async (tx, { id }) => {
+      prepareCommand: async (tx, settled) => {
+        // Before the lock, which every player shares.
+        if (driftAbility(settled, services.stationRules) === null) {
+          throw new StationCourseError('thrusters_required')
+        }
         await tx.execute(advisoryTransactionLock(AdvisoryLockKey.asteroidBeltTopUp))
-        const area = await readParkingArea(tx, mapRules(services.catalog), id, now)
+        const area = await readParkingArea(tx, mapRules(services.catalog), settled.id, now)
         return (state, at) => {
           const result = setStationCourse(state, at, target, area, services.stationRules)
           if (!result.ok) {

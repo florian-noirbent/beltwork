@@ -32,7 +32,8 @@ once, and may change at any time. A place at the station itself stops it.
 
 The end keeps the border distance of new stations (1,000 units), the hub distance (500 units) and the
 overlap distance (120 units) from the parking spot of every other active station. A station without a
-course is parked where it stands. The end lies at most 7 days of drifting away
+course is parked where it stands. One that waits for water keeps the place where it waits as well,
+since that may take weeks. The end lies at most 7 days of drifting away
 (`max_course_days`).
 
 A place that breaks a rule moves: first into the bounds, then within reach, then back along the line to

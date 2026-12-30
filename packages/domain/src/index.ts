@@ -15,6 +15,7 @@ export {
 } from './map/placement.js'
 export {
   stationArrivalAt,
+  stationKeptPlaces,
   stationParkingSpot,
   stationPositionAt,
   type DriftingStation,

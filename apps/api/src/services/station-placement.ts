@@ -1,6 +1,7 @@
 import {
   distanceUnits,
   findNearestPointWithFallback,
+  stationKeptPlaces,
   stationParkingSpot,
   stationPositionAt,
   stationSpawnBounds,
@@ -70,7 +71,7 @@ export async function readParkingArea(
   return parkingArea(parkingDistances(rules), {
     worldBounds: rules.worldBounds,
     hubs: rules.hubPoints,
-    otherSpots: others.map((row) => stationParkingSpot(driftingStationFromRow(row))),
+    otherSpots: others.flatMap((row) => stationKeptPlaces(driftingStationFromRow(row))),
   })
 }
 
@@ -112,8 +113,9 @@ export async function readStationPlacementRules(
  *
  * The player's connection is recorded in the same transaction (`recordPlayerConnection`), which is
  * what makes the station active: the move and the return commit together, or neither does and the
- * next request tries again. The transaction takes the station lock first, then the
- * `asteroidBeltTopUp` advisory lock, whose other holders take no station lock. Under both it
+ * next request tries again. The transaction takes the station lock first, and settles
+ * a station with a course. Then it takes the `asteroidBeltTopUp` advisory lock. The course command
+ * takes both in the same order, and the belt top-up takes no station lock. Under both locks it
  * checks again that the station is hidden, so of two requests at once the second changes nothing.
  *
  * Rigs and freighters store the times of their trips, so a trip that is somehow still under way

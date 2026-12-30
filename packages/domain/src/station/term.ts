@@ -45,7 +45,8 @@ export interface StationTerm {
   /**
    * No one outside the station sees the changes of a quiet term, so its instant wakes the station
    * only when a journal entry is written there (`nextWakeAt`). A quiet term must never move the
-   * instants of a term that is not quiet.
+   * instants of a term that is not quiet, except the arrival of a course (ADR-0020): others then see
+   * the station stop or move on a little late.
    */
   readonly quiet?: boolean
   /**

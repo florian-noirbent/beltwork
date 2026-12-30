@@ -143,11 +143,12 @@ const thrusterRulesSchema = z.strictObject({
   speed_stat: idSchema,
   /**
    * Burned per map unit on the way. The simulation burns a whole number of millionths of a unit
-   * per millisecond, so the real use is the closest such rate.
+   * per millisecond, so the real use is the closest such rate. One resource only: of two, a waiting
+   * station would go on burning the one that is left.
    */
   consumes_per_unit: resourceQuantityMapSchema.refine(
-    (rates) => Object.keys(rates).length > 0,
-    'must name at least one resource',
+    (rates) => Object.keys(rates).length === 1,
+    'must name one resource',
   ),
   /** The longest course, in days of drifting. */
   max_course_days: positiveNumberSchema,

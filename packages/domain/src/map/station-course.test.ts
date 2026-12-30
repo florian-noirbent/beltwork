@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   stationArrivalAt,
+  stationKeptPlaces,
   stationParkingSpot,
   stationPositionAt,
   type DriftingStation,
@@ -62,5 +63,17 @@ describe('stationParkingSpot', () => {
     expect(stationParkingSpot(parked)).toEqual({ x: 100, y: 200 })
     expect(stationParkingSpot(drifting)).toEqual({ x: 130, y: 240 })
     expect(stationParkingSpot(waiting)).toEqual({ x: 130, y: 240 })
+  })
+})
+
+describe('stationKeptPlaces', () => {
+  it('counts the place of a station that waits, not of one that moves', () => {
+    const position = { x: 0, y: 0 }
+    const to = { x: 10, y: 0 }
+    const kept = (startedAt: number | null) =>
+      stationKeptPlaces({ position, course: { to, speedUnitsPerHour: 4, startedAt } })
+    expect(stationKeptPlaces({ position, course: null })).toEqual([position])
+    expect(kept(1_000)).toEqual([to])
+    expect(kept(null)).toEqual([position, to])
   })
 })

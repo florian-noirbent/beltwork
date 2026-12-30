@@ -6,6 +6,7 @@ import {
   storageBuilding,
 } from '../test-support/factory-jobs.js'
 import { testStationRules as rules } from '../test-support/station-rules.js'
+import { EXAMPLE_TRIP_TRANSIT_CREDITS, tradeTrip } from '../test-support/trade-trips.js'
 import { quantityMap } from '../test-support/quantity-map.js'
 import { doJobsMoveDrift, driftConsumption, driftAbility } from './drift.js'
 import { stationHeatBalance } from './heat.js'
@@ -21,12 +22,14 @@ const HOUR_MS = 3_600_000
 /** 36 units an hour burn 10 millionths per millisecond: exactly 1 water per unit. */
 const SPEED = 36
 
+const COURSE = { to: { x: 172, y: 100 }, speedUnitsPerHour: SPEED, startedAt: AT }
+
 function station(water: number, change: Partial<StationState> = {}): StationState {
   return {
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 100, y: 100 },
-    course: { to: { x: 172, y: 100 }, speedUnitsPerHour: SPEED, startedAt: AT },
+    course: COURSE,
     miningOperations: [],
     lastSimulatedAt: AT,
     buildings: [stationBuilding('station_thrusters', 1, 2), storageBuilding(1)],
@@ -126,6 +129,57 @@ describe('a station on a course', () => {
       position: { x: 172, y: 100 },
     })
     expect(arrived.state.inventory.get('water')).toBe(6)
+  })
+})
+
+describe('a station whose stock changes on the way', () => {
+  it('stops at the cycle that takes the last water', () => {
+    const cycleEnd = AT + 100_000
+    const start = station(0, {
+      buildings: [
+        stationBuilding('station_thrusters', 1, 2),
+        factoryBuilding(
+          'refinery',
+          2,
+          2,
+          runningJob('refine_coolant_cells', {
+            startedAt: AT,
+            durationMs: 100_000,
+            outputPermille: 1_000,
+          }),
+        ),
+        storageBuilding(3),
+      ],
+      // The way to the cycle end burns 1, and the next cycle takes the other 14.
+      inventory: quantityMap([
+        ['water', 15],
+        ['metals', 100],
+      ]),
+    })
+
+    const { state } = simulateTo(start, AT + HOUR_MS)
+    expect(state.inventory.get('water') ?? 0).toBe(0)
+    expect(state).toMatchObject({ position: { x: 101, y: 100 }, course: { startedAt: null } })
+    expect(simulateTo(simulateTo(start, cycleEnd).state, AT + HOUR_MS).state).toEqual(state)
+  })
+
+  it('moves on by itself when a freighter comes home with water', () => {
+    const homeAt = AT + 3 * HOUR_MS
+    const trip = tradeTrip({
+      id: 'trip-1',
+      launchedAt: AT,
+      legMs: (homeAt - AT) / 2,
+    })
+    const { state } = simulateTo(
+      station(0, {
+        course: { ...COURSE, startedAt: null },
+        tradeTrips: [trip],
+        transitCredits: EXAMPLE_TRIP_TRANSIT_CREDITS,
+      }),
+      AT + 4 * HOUR_MS,
+    )
+    expect(state.course?.startedAt).toBe(homeAt)
+    expect(nextWakeAt(state, rules)).toBe(homeAt + 2 * HOUR_MS)
   })
 })
 

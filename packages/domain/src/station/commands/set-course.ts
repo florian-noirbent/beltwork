@@ -28,7 +28,7 @@ export interface ParkingDistances {
 interface ParkingMap {
   readonly worldBounds: WorldBounds
   readonly hubs: readonly Point[]
-  /** Where every other station stands or will park (`stationParkingSpot`). */
+  /** Of every other station (`stationKeptPlaces`). */
   readonly otherSpots: readonly Point[]
 }
 
@@ -56,10 +56,27 @@ function isFree(point: Point, { bounds, requiredRules, rules }: ParkingArea): bo
   )
 }
 
+/** The rule with only the points in the box around the line, as wide as the distance to keep. */
+function nearLine({ points, minDistance }: DistanceRule, a: Point, b: Point): DistanceRule {
+  // The places on the line are rounded.
+  const margin = minDistance + 1
+  return {
+    minDistance,
+    points: points.filter(
+      ({ x, y }) =>
+        x >= Math.min(a.x, b.x) - margin &&
+        x <= Math.max(a.x, b.x) + margin &&
+        y >= Math.min(a.y, b.y) - margin &&
+        y <= Math.max(a.y, b.y) + margin,
+    ),
+  }
+}
+
 /**
  * Where a course to `target` ends (ADR-0020): at the target when the station may park there, and
  * else at the first free place on the way back to `from`. The target first moves into the bounds and
- * then within reach. When the whole line is taken, it is the free place closest to `from`.
+ * then within reach. When the whole line is taken, it is the free place closest to `from`,
+ * which only then may be out of reach or, on a full map, too close to another station.
  */
 export function courseEnd(
   from: Point,
@@ -73,13 +90,19 @@ export function courseEnd(
     y: clamp(target.y, bounds.minY, bounds.maxY),
   }
   const distance = distanceUnits(from, inside)
+  // Only the points close to the line can take a place on it.
+  const onLine = {
+    bounds,
+    requiredRules: area.requiredRules.map((rule) => nearLine(rule, from, inside)),
+    rules: area.rules.map((rule) => nearLine(rule, from, inside)),
+  }
   for (let length = Math.min(distance, reachUnits); length >= 1; length -= 1) {
     const share = length / distance
     const end = {
       x: Math.round(from.x + (inside.x - from.x) * share),
       y: Math.round(from.y + (inside.y - from.y) * share),
     }
-    if (isFree(end, area)) {
+    if (isFree(end, onLine)) {
       return end
     }
   }

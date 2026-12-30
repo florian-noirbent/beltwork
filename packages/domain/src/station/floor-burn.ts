@@ -15,7 +15,7 @@ interface BurnedResource {
 /**
  * The continuous consumption of a `FactoryFloor` (ADR-0007, section 6): the counterpart of
  * `burnFor` and `nextConsumptionChangeAt` (`water.ts`) on a `FloorInventory`. The rates depend only
- * on the buildings, which no factory step changes.
+ * on the buildings and on the course, which no factory step changes.
  */
 export class FloorBurn {
   readonly burned: readonly BurnedResource[]
