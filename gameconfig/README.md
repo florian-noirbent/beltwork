@@ -56,7 +56,8 @@ Validation runs in two steps:
      and asteroid compositions name resources from `resources.json`;
    - startup buildings name buildings from `buildings.json`, at a level each can reach, and meet
      the prerequisites of each other at their levels;
-   - building prerequisites name another building, at a level it can reach, without cycles;
+   - building prerequisites, to unlock and to upgrade, name another building, at a level it can
+     reach, without cycles, and a station can bring every building to its `max_level`;
    - blueprints run in a building from `buildings.json`, at a level it can reach, and that
      building has the `global_rules.speed_scaling_stat` stat;
    - stat names in `asteroids.json` (`rig_slot_stat`, `mining_rate_stat`, `rig_cargo_stat`,
@@ -127,8 +128,8 @@ Validation runs in two steps:
      is not a startup building, which a station never constructs; an upgrade asks for a level its
      building can reach (any building: the highest `max_level`);
    - the objectives can be done in their order: what each goal needs (the prerequisites of a
-     building to build, a built building to upgrade, the factory of a blueprint at its unlock
-     level, the rig dock for a rig, the Trade Dock for a sale) is a startup building or the
+     building to build, a built building to upgrade and what its new level requires, the factory
+     of a blueprint at its unlock level, the rig dock for a rig, the Trade Dock for a sale) is a startup building or the
      building of an earlier objective;
    - no upgrade goal that the Trade Dock can complete (one that names it, or names no building)
      asks for `min_trade_dock_level` of `contracts.json` or more, so the first session never leads
@@ -229,7 +230,10 @@ processing what it sells.
     highest `from_level` at or below its level whose image exists, so every other level from 3
     shows a new stage), `description`, `enabled`;
   - construction: `max_level`, `unlock_prereqs` (`buildings_required` as
-    `"<building_id>:<level>"`; there is no station level, decision D5), `base_build_cost`
+    `"<building_id>:<level>"`; there is no station level, decision D5), `upgrade_prereqs[]`
+    (optional: each entry has a `from_level` of at least 2 and at most `max_level`, and the
+    `buildings_required` of that level and every level above it, on top of `unlock_prereqs`; when
+    two entries name one building the higher level counts), `base_build_cost`
     (resource id to whole units; never credits), `base_build_time_sec`, `upgrade_curve`
     (`cost_multiplier_per_level` and `time_multiplier_per_level`, each at least 1). Level `n`
     costs `base_build_cost * cost_multiplier_per_level ^ (n - 1)` per resource, rounded up to a
@@ -749,10 +753,9 @@ The controller values (ADR-0011, section 5), all whole numbers:
   from one week to the next. It falls by at most the reciprocal. Above 1000.
 - `min_daily_active_players` (1): the floor under the average number of daily active players, so
   an empty world still gets a contract. At least 1.
-- `min_trade_dock_level` (4): the Trade Dock level from which a station may deliver, so contracts
+- `min_trade_dock_level` (5): the Trade Dock level from which a station may deliver, so contracts
   stay late-game content (decision D30). A level the Trade Dock can reach. The balancing pass
-  (`P7-12`) raised it from 3 to 5, and the owner lowered it to 4 on 2026-12-30, see the intent of
-  the values below.
+  (`P7-12`) raised it from 3, see the intent of the values below.
 
 The cycler (ADR-0011, section 2):
 
@@ -826,12 +829,11 @@ harness and kept them, see "Final balance pass").
   those of one station part 6,400, between the lowest reward (3,600 and 4,500) and the seed. A
   contract whose reward has fallen to the floor pays less than its inputs, so players leave it,
   it is not filled, and its reward rises again.
-- **The gate** (`min_trade_dock_level`) is level 4, the last level of the Trade Dock that costs only
-  raw resources. The owner chose it on 2026-12-30. The balancing pass had set level 5, the first
-  level that costs station parts, so that a station spent its first advanced components on itself.
-  Now they can go to a contract. A station still needs the whole chain to the assembler to make
-  what the contracts ask for, or buys it at a hub. At level 3, the first value, the gate was two
-  short upgrades of a cheap building, within the first day of any player.
+- **The gate** (`min_trade_dock_level`) is level 5, the first level of the Trade Dock that costs
+  station parts, where it also gets its third freighter. A station that can deliver has built the
+  whole chain to the assembler and has spent its first advanced components on itself, which is
+  the order decision D30 asks for. At level 3 the gate was two short upgrades of a cheap building,
+  within the first day of any player.
 - **One budget per template.** Whether the budget should be one sum for all contracts of a week is
   an open question for the owner; the pass recommends keeping it per template (see
   "Recommendations for the owner").
@@ -924,11 +926,10 @@ as the player's journal holds an entry that its goal names, whatever the order. 
   the contracts. The last step must be the upgrade of the Trade Dock to `min_trade_dock_level` of
   `contracts.json` (rule `contract-steps-end-at-contract-gate`), so change the two together.
 
-Only the last step opens the contracts: up to that level the Trade Dock costs raw resources. The
-steps before it prepare what the contracts ask for: the assembler makes station parts from level 2
-out of coolant cells, metal plates and wire spools. It requires a refinery at level 2, and life
-support bounds the level of both. A player who upgrades the Trade Dock first opens the contracts
-early, and the list goes away with steps undone.
+The steps are what that level takes: it costs station parts, which the assembler makes from level 2
+out of coolant cells, metal plates and wire spools. The assembler requires a refinery at level 2, and
+life support bounds the level of both. The Trade Dock at level 5 requires storage at level 3. Station parts bought at a hub open the contracts too, and the
+list then ends with a step undone.
 
 Intent of the values: the list follows the first session of the first-hour scenario
 (`FIRST_SESSION_TARGETS`, see `new-station.json` above) and leads to station upgrades, with the
@@ -938,7 +939,7 @@ while it flies, which the starting kit pays for. The radiators come right after 
 before the refinery, which requires them (`P4-08`, `P7-12`), so no refinery runs at the efficiency
 floor. Metal Plating is the first blueprint of the refinery and the plates sell at Ares Freight Depot. The
 first upgrade is any building to level 2, and the last objective any building to level 3: the
-first three levels fit in a session (`P7-12`). Neither reaches the contract gate (level 4 of the
+first three levels fit in a session (`P7-12`). Neither reaches the contract gate (level 5 of the
 Trade Dock). The final balance pass (`P8-08`) left the list as it is.
 
 ### `bots.json`: bot players
@@ -1184,7 +1185,7 @@ it is in `packages/domain/test/harness/tuning.test.ts` and under "Final balance 
 | At its seed stock no hub sells a contract resource below the seed reward of its contract.                                                                                               | The lowest ask is 7,202.5 credits for a rig kit at the Tranquility Relay, against 7,200.                                                                                   |
 | The contracts of a week can pay, per daily active player, one to three times the reference value of what one rig of docks at level 6 mines in that week (`WEEKLY_BUDGET_IN_RIG_WEEKS`). | 5,000,000 credits against 42 loads of 118,550: 1.0 times. Before the pass, 12 times.                                                                                       |
 | A first contract asks, per daily active player, for 7 percent to a third of the week of one factory at level 1 (`SEED_DEMAND_SHARE_OF_FACTORY_WEEK`).                                   | 375 rig kits, 9.3 percent, and 255 station parts, 7.6 percent (430 and 555 after `P8-08`, 500 of each before it). Before the balancing pass, 1.5 times that week for each. |
-| Deliveries open at the last Trade Dock level that costs only raw resources (D30).                                                                                                       | The gate is level 4, and level 5 costs station parts. It was level 3 before the pass, then 5 until 2026-12-30.                                                             |
+| Deliveries open at a Trade Dock level that costs an advanced component (D30).                                                                                                           | The gate is level 5, the first level that costs station parts. Before the pass it was level 3.                                                                             |
 | One load of docks at level 6 keeps a refinery at level 1 working for 1.5 to 3 hours (`REFINERY_HOURS_PER_RIG_LOAD`).                                                                    | 1.8 hours: 35 cycles of plates, 4 of wire and 16 of polymer parts. Before the pass, 51 minutes.                                                                            |
 | Levels 1 to 3 of every building take at most 15 minutes each (`IN_SESSION_LEVEL`, `IN_SESSION_MINUTES`).                                                                                | At most 12.5 minutes, level 3 of the assembler.                                                                                                                            |
 | No level takes longer than 12 hours (`LONGEST_LEVEL_HOURS`).                                                                                                                            | 11.4 hours, level 12 of storage. The longest level 10 is the assembler's, 8.6 hours.                                                                                       |
@@ -1224,7 +1225,7 @@ changed value, old and new, is in the description of the pull request of `P7-12`
 - **Credits come from the hubs first and from the contracts later.** The hubs pay a bounded total
   (about 83 million credits from their seed stocks to full), mostly to the first sellers, and
   after that only what other players buy. The contracts are the income that renews, 5.0 million
-  credits per daily active player and week at most (8.1 million before 2026-12-24), open from Trade Dock level 4 (5 before 2026-12-30). They are sized
+  credits per daily active player and week at most (8.1 million before 2026-12-24), open from Trade Dock level 5. They are sized
   to what a station handles in a week, not to what an assembler could make if it never stopped.
 - **What was not changed.** The rules, the ten resources, the nine buildings, the five asteroid
   templates and their compositions, the map, the starting kit and grant, the rig and the
@@ -1472,7 +1473,7 @@ Each would change a decision of the owner or of the GDD, so the review changed n
   full. The five raw markets have room for 175,000 units between their seed and their maximum, and
   one station with five rigs mines 126,000 units in a casual week, so a few developed stations
   fill every raw market, their prices fall to about a fifth, and a full hub buys nothing. A player
-  who starts later can then sell nothing before the Trade Dock opens the contracts.
+  who starts later can then sell nothing before the Trade Dock at level 5 opens the contracts.
   This is the failure S4 records for shops that only buy, and S5, S6 and S13 describe the same:
   goods need a drain that recurs. In a comparable game a price recovers because demand adjusts after a sale (S14). The review recommends a slow return to `target_stock` (a half-life of some days), or the
   limited purchases per hour of S4. Either gives a market that renews without touching D8, since
@@ -1725,7 +1726,6 @@ Q3 are the questions of the review above, and the figures here add to them.
   station parts and about an hour and a half of building, so a higher gate adds little time. Making contracts
   later needs a steeper cost of the Trade Dock, which the pass did not judge without the owner's
   view of how many weeks "late game" means. **Answered on 2026-12-22: yes, about a week is kept.**
-  On 2026-12-30 the owner lowered the gate to level 4, see below.
 
 ## Owner decisions of 2026-12-22
 
@@ -1842,20 +1842,35 @@ can sell. In runs of 12 weeks of the harness, before with the bots of then and a
 With 14 players the rewards are 1.27 and 1.19 times the reference value. The contract budgets are
 unchanged.
 
-## Owner decision of 2026-12-30: contracts open at level 4
+## Owner decisions of 2026-12-30: upgrade prerequisites, and contracts at level 5
 
-`min_trade_dock_level` is 4 instead of 5. The Trade Dock at level 4 costs only raw resources, so a
-station no longer spends its first station parts on the gate. The economy harness played 12 weeks
-with three seeds of the cycler's path, before and after:
+Contracts opened at Trade Dock level 4 for a few hours. The owner restored level 5, the first level
+that costs station parts.
 
-| Figure (mean of the three seeds)           | 10 players: before | after | 14 players: before | after  |
-| ------------------------------------------ | ------------------ | ----- | ------------------ | ------ |
-| Mean reward of `station_parts`, credits    | 9,342              | 9,174 | 11,526             | 11,416 |
-| Mean reward of `rig_kits`, credits         | 7,321              | 7,494 | 9,093              | 8,950  |
-| Latecomer: days from joining to a delivery | 14.3               | 14.3  | 14.3               | 12.4   |
+The owner also asked that upgrades require levels of other buildings, which until then only the
+factories did, through life support. The values of `upgrade_prereqs` in `buildings.json` are a first
+proposal:
 
-The rewards stay where they were, so the budgets are unchanged. The latecomer delivers up to three
-days sooner, or no sooner: it still has to make the goods.
+| Building         | From level | Requires           | Why                                         |
+| ---------------- | ---------- | ------------------ | ------------------------------------------- |
+| `fusion_reactor` | 3          | `radiators` 2      | A larger reactor makes more heat.           |
+| `fusion_reactor` | 6          | `radiators` 4      |                                             |
+| `life_support`   | 3          | `fusion_reactor` 2 | The factories that it allows draw power.    |
+| `life_support`   | 6          | `fusion_reactor` 4 |                                             |
+| `scanner_survey` | 3          | `fusion_reactor` 2 | A longer range takes power.                 |
+| `scanner_survey` | 5          | `fusion_reactor` 3 |                                             |
+| `refinery`       | 4          | `storage` 3        | Faster cycles need room for their goods.    |
+| `assembler`      | 3          | `storage` 3        |                                             |
+| `assembler`      | 5          | `refinery` 4       | It works on what the refinery makes.        |
+| `mining_docks`   | 3          | `scanner_survey` 2 | A second rig needs more asteroids in range. |
+| `mining_docks`   | 5          | `storage` 4        | More rigs bring home larger loads.          |
+| `mining_docks`   | 7          | `scanner_survey` 4 |                                             |
+| `trade_dock`     | 3          | `storage` 2        | More freighters need goods in store.        |
+| `trade_dock`     | 5          | `storage` 3        |                                             |
+
+Storage and the radiators require nothing, so a station that is full or too hot can always help
+itself. No upgrade to level 2 requires anything, so the first session is unchanged. A building
+that is above its requirement when the rule arrives keeps its level: only its next upgrade waits.
 
 ## Notes
 

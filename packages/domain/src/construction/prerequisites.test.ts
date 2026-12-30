@@ -1,7 +1,12 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
-import { isPrerequisiteMet, parsePrerequisite, unmetPrerequisites } from './prerequisites.js'
+import {
+  isPrerequisiteMet,
+  parsePrerequisite,
+  unmetLevelPrerequisites,
+  unmetPrerequisites,
+} from './prerequisites.js'
 
 const BUILDING_IDS = ['life_support', 'refinery', 'scanner_survey', 'storage'] as const
 
@@ -91,5 +96,35 @@ describe('unmetPrerequisites', () => {
         },
       ),
     )
+  })
+})
+
+describe('unmetLevelPrerequisites', () => {
+  const docks = {
+    unlock_prereqs: { buildings_required: ['scanner:1'] },
+    upgrade_prereqs: [
+      { from_level: 3, buildings_required: ['scanner:2'] },
+      { from_level: 5, buildings_required: ['storage:4', 'scanner:3'] },
+    ],
+  }
+
+  it('asks below the first upgrade prerequisite only for the unlock ones', () => {
+    expect(unmetLevelPrerequisites(docks, 2, new Map([['scanner', 1]]))).toEqual([])
+    expect(unmetLevelPrerequisites(docks, 2, new Map())).toEqual([
+      { buildingId: 'scanner', level: 1 },
+    ])
+  })
+
+  it('asks from its level on for an upgrade prerequisite', () => {
+    const levels = new Map([['scanner', 1]])
+    expect(unmetLevelPrerequisites(docks, 3, levels)).toEqual([{ buildingId: 'scanner', level: 2 }])
+    expect(unmetLevelPrerequisites(docks, 4, levels)).toEqual([{ buildingId: 'scanner', level: 2 }])
+  })
+
+  it('names a building once, with the highest level it needs', () => {
+    expect(unmetLevelPrerequisites(docks, 5, new Map())).toEqual([
+      { buildingId: 'scanner', level: 3 },
+      { buildingId: 'storage', level: 4 },
+    ])
   })
 })

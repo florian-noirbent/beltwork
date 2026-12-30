@@ -38,6 +38,15 @@ const buildingUnlockPrereqsSchema = z.strictObject({
   buildings_required: z.array(buildingRequirementSchema),
 })
 
+/**
+ * What `from_level` and every level above it require, on top of `unlock_prereqs`. When two entries
+ * name one building, the higher level counts.
+ */
+const upgradePrereqSchema = z.strictObject({
+  from_level: z.number().int().min(2),
+  buildings_required: z.array(buildingRequirementSchema).min(1, 'must name at least one building'),
+})
+
 /** At least 1, so a level never costs less than the one below it. */
 const levelMultiplierSchema = z.number().min(1)
 
@@ -213,6 +222,7 @@ const buildingDefinitionSchema = z.strictObject({
   description: textSchema,
   max_level: positiveIntSchema,
   unlock_prereqs: buildingUnlockPrereqsSchema,
+  upgrade_prereqs: z.array(upgradePrereqSchema).optional(),
   /** Cost of level 1. */
   base_build_cost: resourceQuantityMapSchema,
   /** Duration of level 1. */
@@ -326,6 +336,15 @@ export const buildingsConfigSchema = z
         (index) => ['buildings', buildingIndex, 'level_scaling', index, 'stat'],
         'level_scaling stat',
       )
+      building.upgrade_prereqs?.forEach((prereq, prereqIndex) => {
+        if (prereq.from_level > building.max_level) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['buildings', buildingIndex, 'upgrade_prereqs', prereqIndex, 'from_level'],
+            message: `must be at most max_level ${String(building.max_level)}, or no level would require it`,
+          })
+        }
+      })
       building.level_extra_costs?.forEach((extraCost, extraIndex) => {
         if (extraCost.from_level > building.max_level) {
           ctx.addIssue({
@@ -368,3 +387,13 @@ export type StatIncreaseCost = z.infer<typeof statIncreaseCostSchema>
 export type SteppedLevelScaling = z.infer<typeof steppedLevelScalingSchema>
 export type LevelScaling = z.infer<typeof levelScalingSchema>
 export type BuildingDefinition = z.infer<typeof buildingDefinitionSchema>
+
+/** The unlock prerequisites and the upgrade prerequisites that a level has. */
+export function requirementsOfLevel(building: BuildingDefinition, level: number): string[] {
+  return [
+    ...building.unlock_prereqs.buildings_required,
+    ...(building.upgrade_prereqs ?? [])
+      .filter((prereq) => prereq.from_level <= level)
+      .flatMap((prereq) => prereq.buildings_required),
+  ]
+}

@@ -11,6 +11,7 @@ import {
   buildingHeatKeysMatchRole,
   buildingPowerKeysMatchRole,
   buildingPowerRoles,
+  buildingLevelsReachable,
   buildingPrerequisitesAcyclic,
   buildingCostsHoldNoCredits,
   buildingPrerequisitesExist,
@@ -254,6 +255,23 @@ describe(buildingPrerequisitesExist.name, () => {
   })
 })
 
+describe('upgrade prerequisites', () => {
+  it('are checked like the unlock ones', () => {
+    expect(
+      issuesAfter(buildingPrerequisitesExist, (config) =>
+        setAt(
+          config,
+          ['buildings', 'buildings', 1, 'upgrade_prereqs'],
+          [{ from_level: 3, buildings_required: ['storage:2', 'life_support:11'] }],
+        ),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[1].upgrade_prereqs[0].buildings_required[0]: a building cannot require itself',
+      'buildings.json at buildings[1].upgrade_prereqs[0].buildings_required[1]: requires life_support level 11, but its max_level is 10',
+    ])
+  })
+})
+
 describe(buildingPrerequisitesAcyclic.name, () => {
   it('reports every cycle between buildings', () => {
     // assembler needs refinery and life_support, and refinery needs life_support. Making
@@ -282,6 +300,32 @@ describe(buildingPrerequisitesAcyclic.name, () => {
           ['fusion_reactor:1', 'nowhere:1'],
         ),
       ),
+    ).toEqual([])
+  })
+})
+
+describe(buildingLevelsReachable.name, () => {
+  const upgradePrereqs = (index: number) => ['buildings', 'buildings', index, 'upgrade_prereqs']
+
+  it('reports two buildings whose upgrades wait for each other', () => {
+    expect(getAt(readRealConfig(), ['buildings', 'buildings', 1, 'id'])).toBe('storage')
+    expect(getAt(readRealConfig(), ['buildings', 'buildings', 7, 'id'])).toBe('radiators')
+    const issues = issuesAfter(buildingLevelsReachable, (config) => {
+      setAt(config, upgradePrereqs(1), [{ from_level: 9, buildings_required: ['radiators:9'] }])
+      setAt(config, upgradePrereqs(7), [{ from_level: 8, buildings_required: ['storage:9'] }])
+    })
+    expect(issues).toEqual([
+      'buildings.json at buildings[1]: no station can bring it to level 9: it requires radiators:9, which require it first',
+      'buildings.json at buildings[7]: no station can bring it to level 8: it requires storage:9, which require it first',
+    ])
+  })
+
+  it('accepts two buildings that require each other in turn', () => {
+    expect(
+      issuesAfter(buildingLevelsReachable, (config) => {
+        setAt(config, upgradePrereqs(1), [{ from_level: 9, buildings_required: ['radiators:7'] }])
+        setAt(config, upgradePrereqs(7), [{ from_level: 8, buildings_required: ['storage:9'] }])
+      }),
     ).toEqual([])
   })
 })
@@ -1506,7 +1550,7 @@ describe(objectivesFollowPrerequisites.name, () => {
       'objectives.json at objectives[3].goal: needs "refinery" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
       'objectives.json at objectives[5].goal: needs "trade_dock" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
       'objectives.json at contract_steps[1].goal: needs "refinery" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
-      'objectives.json at contract_steps[6].goal: needs "trade_dock" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
+      'objectives.json at contract_steps[7].goal: needs "trade_dock" at level 1, which neither a startup building of new-station.json nor an earlier objective provides',
     ])
   })
 
@@ -1543,6 +1587,16 @@ describe(objectivesFollowPrerequisites.name, () => {
     ])
   })
 
+  it('reports an upgrade whose level requires another building first', () => {
+    expect(
+      issuesAfter(objectivesFollowPrerequisites, (config) =>
+        setAt(config, ['objectives', 'contract_steps', 6, 'goal', 'level'], 2),
+      ),
+    ).toEqual([
+      'objectives.json at contract_steps[8].goal: needs "storage" at level 3, which neither a startup building of new-station.json nor an earlier objective provides',
+    ])
+  })
+
   it('reports a rig when no startup building docks one', () => {
     expect(
       issuesAfter(objectivesFollowPrerequisites, (config) =>
@@ -1561,7 +1615,7 @@ describe(objectivesStayBelowContractGate.name, () => {
         setAt(config, goalAt(5), {
           kind: 'building_upgraded',
           building_id: 'trade_dock',
-          level: 3,
+          level: 4,
         }),
       ),
     ).toEqual([])
@@ -1573,11 +1627,11 @@ describe(objectivesStayBelowContractGate.name, () => {
         setAt(config, goalAt(5), {
           kind: 'building_upgraded',
           building_id: 'trade_dock',
-          level: 4,
+          level: 5,
         }),
       ),
     ).toEqual([
-      'objectives.json at objectives[5].goal.level: level 4 is at least the contract gate, min_trade_dock_level 4 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
+      'objectives.json at objectives[5].goal.level: level 5 is at least the contract gate, min_trade_dock_level 5 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
     ])
   })
 
@@ -1587,7 +1641,7 @@ describe(objectivesStayBelowContractGate.name, () => {
         setAt(config, [...goalAt(5), 'level'], 6),
       ),
     ).toEqual([
-      'objectives.json at objectives[5].goal.level: level 6 is at least the contract gate, min_trade_dock_level 4 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
+      'objectives.json at objectives[5].goal.level: level 6 is at least the contract gate, min_trade_dock_level 5 of contracts.json, and the Trade Dock can complete this goal: the first session must not lead to a contract (decision D30)',
     ])
   })
 
@@ -1612,7 +1666,7 @@ describe(objectivesStayBelowContractGate.name, () => {
 
 describe(contractStepsEndAtContractGate.name, () => {
   const issue = (gate: number) =>
-    `objectives.json at contract_steps[6].goal: the last contract step must be the upgrade of the Trade Dock to level ${String(gate)}, min_trade_dock_level of contracts.json, which opens the contracts`
+    `objectives.json at contract_steps[8].goal: the last contract step must be the upgrade of the Trade Dock to level ${String(gate)}, min_trade_dock_level of contracts.json, which opens the contracts`
 
   it('follows the gate of contracts.json', () => {
     expect(
@@ -1625,18 +1679,18 @@ describe(contractStepsEndAtContractGate.name, () => {
   it('reports a last step that upgrades another building', () => {
     expect(
       issuesAfter(contractStepsEndAtContractGate, (config) =>
-        setAt(config, ['objectives', 'contract_steps', 6, 'goal', 'building_id'], 'refinery'),
+        setAt(config, ['objectives', 'contract_steps', 8, 'goal', 'building_id'], 'refinery'),
       ),
-    ).toEqual([issue(4)])
+    ).toEqual([issue(5)])
   })
 
   it('reports a last step that any building or another goal completes', () => {
-    for (const goal of [{ kind: 'building_upgraded', level: 4 }, { kind: 'hub_sale' }]) {
+    for (const goal of [{ kind: 'building_upgraded', level: 5 }, { kind: 'hub_sale' }]) {
       expect(
         issuesAfter(contractStepsEndAtContractGate, (config) =>
-          setAt(config, ['objectives', 'contract_steps', 6, 'goal'], goal),
+          setAt(config, ['objectives', 'contract_steps', 8, 'goal'], goal),
         ),
-      ).toEqual([issue(4)])
+      ).toEqual([issue(5)])
     }
   })
 })

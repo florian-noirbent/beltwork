@@ -104,7 +104,9 @@ upgrade command does for a factory) and `construction_queue_full`. A life suppor
 construction allows no factory level, and one being upgraded allows the level it has. A building under
 construction has level 0 and so meets no prerequisite. A building being upgraded keeps its level
 until the upgrade completes. Prerequisites are checked for every level and not only level 1;
-levels never go down, so a built building meets them again unless the config raised them.
+levels never go down, so a built building meets them again unless the config raised them. Since
+2026-12-30 a building may also have `upgrade_prereqs`: what a level and those above it require on top
+of that. `unmetLevelPrerequisites` joins the two for a level.
 
 ### 5. Amendment of 2026-12-28: jobs that wait
 

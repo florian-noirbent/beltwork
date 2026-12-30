@@ -1,4 +1,4 @@
-import type { BuildingRequirement } from '@beltwork/game-config'
+import type { BuildingDefinition, BuildingRequirement, DeepReadonly } from '@beltwork/game-config'
 import { DomainError } from '../errors.js'
 
 /**
@@ -39,4 +39,34 @@ export function unmetPrerequisites(
   return buildingsRequired
     .map(parsePrerequisite)
     .filter((requirement) => !isPrerequisiteMet(requirement, levels))
+}
+
+export type LevelPrerequisites = DeepReadonly<
+  Pick<BuildingDefinition, 'unlock_prereqs' | 'upgrade_prereqs'>
+>
+
+/**
+ * What a level of a building still requires: the unlock prerequisites, which count for every level,
+ * and the upgrade prerequisites from their `from_level` on. A building named more than once appears
+ * once, with its highest level.
+ */
+export function unmetLevelPrerequisites(
+  building: LevelPrerequisites,
+  level: number,
+  levels: BuildingLevels,
+): BuildingRequirement[] {
+  const required = [
+    ...building.unlock_prereqs.buildings_required,
+    ...(building.upgrade_prereqs ?? [])
+      .filter((prereq) => prereq.from_level <= level)
+      .flatMap((prereq) => prereq.buildings_required),
+  ]
+  const highest = new Map<string, BuildingRequirement>()
+  for (const requirement of unmetPrerequisites(required, levels)) {
+    const known = highest.get(requirement.buildingId)
+    if (known === undefined || known.level < requirement.level) {
+      highest.set(requirement.buildingId, requirement)
+    }
+  }
+  return [...highest.values()]
 }

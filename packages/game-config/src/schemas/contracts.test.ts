@@ -42,7 +42,7 @@ describe('contractsConfigSchema on the real file', () => {
       target_fill_permille: 700,
       max_step_permille: 1250,
       min_daily_active_players: 1,
-      min_trade_dock_level: 4,
+      min_trade_dock_level: 5,
       cycler: { edge_margin_permille: 100 },
     })
     expect(config.sink_faucet_target).toBeUndefined()

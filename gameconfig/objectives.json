@@ -89,14 +89,26 @@
     {
       "id": "assemble_station_parts",
       "title": "Assemble station parts",
-      "hint": "Select the Assembler, choose Station Part Assembly and press Start production. Keep the parts: the contracts of Mars ask for them.",
+      "hint": "Select the Assembler, choose Station Part Assembly and press Start production. Keep the parts: the last upgrade of the Trade Dock costs some.",
       "goal": { "kind": "blueprint_produced", "blueprint_id": "assemble_station_parts" }
     },
     {
-      "id": "open_contracts",
+      "id": "upgrade_storage",
+      "title": "Storage to level 3",
+      "hint": "Select Storage and upgrade it level by level. The Trade Dock requires it, and your factories get room for their goods.",
+      "goal": { "kind": "building_upgraded", "building_id": "storage", "level": 3 }
+    },
+    {
+      "id": "grow_trade_dock",
       "title": "Trade Dock to level 4",
-      "hint": "Select the Trade Dock and upgrade it level by level. It costs only raw resources. At level 4, Contracts appears in the menu: every week Mars and the Moon pay for the advanced components you deliver.",
+      "hint": "Select the Trade Dock and upgrade it level by level. Up to level 4 it costs only raw resources, so you can start while your factories work.",
       "goal": { "kind": "building_upgraded", "building_id": "trade_dock", "level": 4 }
+    },
+    {
+      "id": "open_contracts",
+      "title": "Trade Dock to level 5",
+      "hint": "This upgrade also costs station parts. When it is finished, Contracts appears in the menu: every week Mars and the Moon pay for the advanced components you deliver.",
+      "goal": { "kind": "building_upgraded", "building_id": "trade_dock", "level": 5 }
     }
   ]
 }

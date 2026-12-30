@@ -98,7 +98,7 @@ export const objectiveGoalsReachable: ReferenceRule = {
 export const objectivesFollowPrerequisites: ReferenceRule = {
   name: 'objectives-follow-prerequisites',
   description:
-    'A player can do the objectives of objectives.json, then its contract steps, in their order: what each goal needs (the prerequisites of a building to build, a built building to upgrade, the factory of a blueprint at its unlock level, the rig dock for a rig, the Trade Dock for a sale) is a startup building of new-station.json or the building of an earlier objective.',
+    'A player can do the objectives of objectives.json, then its contract steps, in their order: what each goal needs (the prerequisites of a building to build, a built building to upgrade with what the new level requires, the factory of a blueprint at its unlock level, the rig dock for a rig, the Trade Dock for a sale) is a startup building of new-station.json or the building of an earlier objective.',
   check(config) {
     const buildings = buildingsById(config)
     const blueprintsById = new Map(
@@ -125,7 +125,16 @@ export const objectivesFollowPrerequisites: ReferenceRule = {
           )
           break
         case 'building_upgraded':
-          needs = goal.building_id === undefined ? [] : [{ buildingId: goal.building_id, level: 1 }]
+          if (goal.building_id !== undefined) {
+            // Being built implies what the unlock prerequisites ask for.
+            const upgradePrereqs = buildings.get(goal.building_id)?.upgrade_prereqs ?? []
+            needs = [
+              { buildingId: goal.building_id, level: 1 },
+              ...upgradePrereqs
+                .filter((prereq) => prereq.from_level <= goal.level)
+                .flatMap((prereq) => prereq.buildings_required.map(parseBuildingRequirement)),
+            ]
+          }
           break
         case 'blueprint_produced': {
           const blueprint = blueprintsById.get(goal.blueprint_id)

@@ -33,6 +33,21 @@ describe('constructionBlockers', () => {
     ])
   })
 
+  it('reports an upgrade prerequisite only from its level on', () => {
+    const gated: ConstructionGate = {
+      ...refinery,
+      upgrade_prereqs: [{ from_level: 4, buildings_required: ['storage:3'] }],
+    }
+    expect(constructionBlockers(gated, 3, idleSite)).toEqual([])
+    expect(constructionBlockers(gated, 4, idleSite)).toEqual([
+      {
+        code: 'prerequisite_not_met',
+        requirement: { buildingId: 'storage', level: 3 },
+        currentLevel: 0,
+      },
+    ])
+  })
+
   it('reports a full queue (D4)', () => {
     const site = { levels: new Map([['life_support', 1]]), statuses: ['upgrading' as const] }
     expect(constructionBlockers(refinery, 1, site)).toEqual([

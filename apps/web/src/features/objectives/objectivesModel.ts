@@ -27,7 +27,7 @@ export type StationGuide = ObjectivesSummary & {
 /**
  * The list that guides the player now: the first session, then the steps to the contracts. `null`
  * once contracts are open. The last step opens them, so a step before it that the player never did,
- * such as making the first station parts, does not keep the list.
+ * such as making parts that a hub also sells, does not keep the list.
  */
 export function currentGuide(response: ObjectivesResponse): StationGuide | null {
   const firstSession = summarizeObjectives(response.objectives)

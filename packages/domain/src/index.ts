@@ -31,6 +31,7 @@ export {
 export { allowedFactoryLevel } from './construction/factory-gate.js'
 export {
   parsePrerequisite,
+  unmetLevelPrerequisites,
   unmetPrerequisites,
   type BuildingLevels,
 } from './construction/prerequisites.js'

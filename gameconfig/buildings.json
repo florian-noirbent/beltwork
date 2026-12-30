@@ -22,6 +22,16 @@
       "unlock_prereqs": {
         "buildings_required": []
       },
+      "upgrade_prereqs": [
+        {
+          "from_level": 3,
+          "buildings_required": ["radiators:2"]
+        },
+        {
+          "from_level": 6,
+          "buildings_required": ["radiators:4"]
+        }
+      ],
       "base_build_cost": {
         "metals": 80,
         "conductors": 30,
@@ -158,6 +168,16 @@
       "unlock_prereqs": {
         "buildings_required": []
       },
+      "upgrade_prereqs": [
+        {
+          "from_level": 3,
+          "buildings_required": ["fusion_reactor:2"]
+        },
+        {
+          "from_level": 6,
+          "buildings_required": ["fusion_reactor:4"]
+        }
+      ],
       "base_build_cost": {
         "metals": 35,
         "conductors": 20,
@@ -225,6 +245,16 @@
       "unlock_prereqs": {
         "buildings_required": []
       },
+      "upgrade_prereqs": [
+        {
+          "from_level": 3,
+          "buildings_required": ["fusion_reactor:2"]
+        },
+        {
+          "from_level": 5,
+          "buildings_required": ["fusion_reactor:3"]
+        }
+      ],
       "base_build_cost": {
         "metals": 30,
         "conductors": 35
@@ -283,6 +313,12 @@
       "unlock_prereqs": {
         "buildings_required": ["life_support:1", "radiators:1"]
       },
+      "upgrade_prereqs": [
+        {
+          "from_level": 4,
+          "buildings_required": ["storage:3"]
+        }
+      ],
       "base_build_cost": {
         "metals": 70,
         "conductors": 25,
@@ -352,6 +388,16 @@
       "unlock_prereqs": {
         "buildings_required": ["refinery:2", "life_support:2"]
       },
+      "upgrade_prereqs": [
+        {
+          "from_level": 3,
+          "buildings_required": ["storage:3"]
+        },
+        {
+          "from_level": 5,
+          "buildings_required": ["refinery:4"]
+        }
+      ],
       "base_build_cost": {
         "metals": 90,
         "conductors": 45,
@@ -416,6 +462,20 @@
       "unlock_prereqs": {
         "buildings_required": ["scanner_survey:1"]
       },
+      "upgrade_prereqs": [
+        {
+          "from_level": 3,
+          "buildings_required": ["scanner_survey:2"]
+        },
+        {
+          "from_level": 5,
+          "buildings_required": ["storage:4"]
+        },
+        {
+          "from_level": 7,
+          "buildings_required": ["scanner_survey:4"]
+        }
+      ],
       "base_build_cost": {
         "metals": 85,
         "conductors": 20,
@@ -571,6 +631,16 @@
       "unlock_prereqs": {
         "buildings_required": ["storage:1"]
       },
+      "upgrade_prereqs": [
+        {
+          "from_level": 3,
+          "buildings_required": ["storage:2"]
+        },
+        {
+          "from_level": 5,
+          "buildings_required": ["storage:3"]
+        }
+      ],
       "base_build_cost": {
         "metals": 70,
         "conductors": 10,

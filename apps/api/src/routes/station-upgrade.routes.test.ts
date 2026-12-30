@@ -286,8 +286,9 @@ describe('PATCH /v1/station/buildings/:buildingId', () => {
       const pilot = await startPilot()
       const lifeSupportId = await placeBuilding(pilot.app, pilot.cookie, 'life_support', 5, 2)
       const refineryId = await placeBuilding(pilot.app, pilot.cookie, 'refinery', 6, 2)
-      // The radiators that the refinery requires, so that only the gate refuses.
+      // What the refinery and life support require, so that only the gate refuses.
       await placeBuilding(pilot.app, pilot.cookie, 'radiators', 7)
+      await placeBuilding(pilot.app, pilot.cookie, 'fusion_reactor', 8, 2)
       // No water: life support is dry, and the gate still allows its level, 2.
       await setStationInventory(pilot.stationId, { ...PLENTY, water: 0 })
 

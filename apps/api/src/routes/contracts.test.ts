@@ -1471,7 +1471,7 @@ describe('route contracts', () => {
         )
       await placeBuilding(app, cookie, 'mining_docks', 1)
       await placeBuilding(app, cookie, 'storage', 2, 10)
-      await placeBuilding(app, cookie, 'fusion_reactor', 3)
+      await placeBuilding(app, cookie, 'fusion_reactor', 3, 2)
       const built = expectContractResponse(
         stationRoutes.createBuilding,
         200,

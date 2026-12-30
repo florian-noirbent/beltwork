@@ -1,6 +1,10 @@
 import type { GameConfig } from '../files.js'
 import type { GameConfigIssue } from '../issues.js'
-import { parseBuildingRequirement, type BuildingDefinition } from '../schemas/buildings.js'
+import {
+  parseBuildingRequirement,
+  requirementsOfLevel,
+  type BuildingDefinition,
+} from '../schemas/buildings.js'
 import {
   buildingIds,
   buildingIssue,
@@ -76,6 +80,24 @@ export const buildingCostsHoldNoCredits: ReferenceRule = {
   },
 }
 
+/** The unlock and upgrade prerequisites, each with its path inside the building. */
+function buildingRequirements(
+  building: BuildingDefinition,
+): { path: PropertyKey[]; requirement: string }[] {
+  return [
+    { path: ['unlock_prereqs'], ...building.unlock_prereqs },
+    ...(building.upgrade_prereqs ?? []).map((prereq, index) => ({
+      path: ['upgrade_prereqs', index],
+      ...prereq,
+    })),
+  ].flatMap(({ path, buildings_required: required }) =>
+    required.map((requirement, index) => ({
+      path: [...path, 'buildings_required', index],
+      requirement,
+    })),
+  )
+}
+
 export const buildingPrerequisitesExist: ReferenceRule = {
   name: 'building-prerequisites-exist',
   description:
@@ -84,8 +106,7 @@ export const buildingPrerequisitesExist: ReferenceRule = {
     const ids = buildingIds(config)
     const buildings = buildingsById(config)
     return config.buildings.buildings.flatMap((building, index) =>
-      building.unlock_prereqs.buildings_required.flatMap((requirement, requirementIndex) => {
-        const path = ['unlock_prereqs', 'buildings_required', requirementIndex]
+      buildingRequirements(building).flatMap(({ path, requirement }) => {
         const { buildingId, level } = parseBuildingRequirement(requirement)
         const required = buildings.get(buildingId)
         if (required === undefined) {
@@ -154,6 +175,57 @@ export const buildingPrerequisitesAcyclic: ReferenceRule = {
       visit(id, [])
     }
     return issues
+  },
+}
+
+export const buildingLevelsReachable: ReferenceRule = {
+  name: 'building-levels-reachable',
+  description:
+    'A station can bring every building to its max_level: no unlock or upgrade prerequisites wait for each other.',
+  check(config) {
+    const buildings = config.buildings.buildings
+    const known = buildingsById(config)
+    const levels = new Map(buildings.map(({ id }) => [id, 0]))
+    // What the other rules report counts as met here.
+    const isMet = (building: BuildingDefinition, requirement: string): boolean => {
+      const { buildingId, level } = parseBuildingRequirement(requirement)
+      const required = known.get(buildingId)
+      return (
+        required === undefined ||
+        buildingId === building.id ||
+        level > required.max_level ||
+        (levels.get(buildingId) ?? 0) >= level
+      )
+    }
+    const unmet = (building: BuildingDefinition): string[] =>
+      requirementsOfLevel(building, (levels.get(building.id) ?? 0) + 1).filter(
+        (requirement) => !isMet(building, requirement),
+      )
+
+    let hasRisen = true
+    while (hasRisen) {
+      hasRisen = false
+      for (const building of buildings) {
+        const level = levels.get(building.id) ?? 0
+        if (level < building.max_level && unmet(building).length === 0) {
+          levels.set(building.id, level + 1)
+          hasRisen = true
+        }
+      }
+    }
+
+    return buildings.flatMap((building, index) => {
+      const level = levels.get(building.id) ?? 0
+      return level >= building.max_level
+        ? []
+        : [
+            buildingIssue(
+              index,
+              [],
+              `no station can bring it to level ${String(level + 1)}: it requires ${unmet(building).join(', ')}, which require it first`,
+            ),
+          ]
+    })
   },
 }
 

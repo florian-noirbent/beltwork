@@ -66,6 +66,10 @@ export function gameDocumentation(catalog: GameCatalog): string {
           ...(building.unlock_prereqs.buildings_required.length > 0
             ? [`needs ${building.unlock_prereqs.buildings_required.join(', ')}`]
             : []),
+          ...(building.upgrade_prereqs ?? []).map(
+            (prereq) =>
+              `from level ${String(prereq.from_level)} needs ${prereq.buildings_required.join(', ')}`,
+          ),
         ].join('; ')}`
       }),
     '',
