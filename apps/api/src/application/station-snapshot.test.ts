@@ -30,6 +30,7 @@ const station: StationState = {
   id: 'station-1',
   playerId: 'player-1',
   position: { x: 7, y: -3 },
+  course: null,
   miningOperations: [],
   lastSimulatedAt: Date.parse('2026-03-11T18:00:00.000Z'),
   buildings: [
@@ -138,6 +139,7 @@ describe('toStationSnapshot', () => {
       id: 'station-1',
       x: 7,
       y: -3,
+      course: null,
       inventory: [
         { resource_key: 'Zinc', amount: 2 },
         { resource_key: 'metal_plates', amount: 0 },
@@ -401,6 +403,7 @@ describe('toStationSnapshot', () => {
       'id',
       'x',
       'y',
+      'course',
       'inventory',
       'buildings',
       'mining_rig_capacity',

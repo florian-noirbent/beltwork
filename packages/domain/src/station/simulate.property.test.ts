@@ -306,6 +306,7 @@ function stationOf(
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 0, y: 0 },
+    course: null,
     miningOperations,
     lastSimulatedAt: START,
     buildings,
@@ -1111,6 +1112,7 @@ describe('simulateStation properties', () => {
             id: 'station-1',
             playerId: 'player-1',
             position: { x: 0, y: 0 },
+            course: null,
             miningOperations: [],
             lastSimulatedAt: START,
             buildings: [

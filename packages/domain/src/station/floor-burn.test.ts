@@ -15,6 +15,7 @@ function station(water: number, metals: number, remainder: number): StationState
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 0, y: 0 },
+    course: null,
     lastSimulatedAt: Date.UTC(2027, 0, 1),
     buildings: [
       stationBuilding('fusion_reactor', 1),

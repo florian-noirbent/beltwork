@@ -173,8 +173,16 @@ export const stations = pgTable(
     playerId: uuid('player_id')
       .references(() => players.id, { onDelete: 'cascade' })
       .notNull(),
-    x: integer('x').notNull(),
-    y: integer('y').notNull(),
+    /** Where the station is parked, or where it was at `course_started_at`. */
+    x: doublePrecision('x').notNull(),
+    y: doublePrecision('y').notNull(),
+    /** Where the course of a drifting station ends. All of the course is null while it is parked. */
+    courseToX: doublePrecision('course_to_x'),
+    courseToY: doublePrecision('course_to_y'),
+    /** In map units per hour. */
+    courseSpeed: doublePrecision('course_speed'),
+    /** Null too while a station with a course waits for supplies. */
+    courseStartedAt: timestamp('course_started_at', { withTimezone: true }),
     /**
      * The end of the VIP time that the player has paid for. The payment events write it under the
      * station lock, and a settle only reads it.
@@ -205,7 +213,11 @@ export const stations = pgTable(
   },
   (table) => [
     uniqueIndex('stations_player_id_unique_idx').on(table.playerId),
-    index('stations_x_y_idx').on(table.x, table.y),
+    check(
+      'stations_course_complete_chk',
+      sql`num_nulls(${table.courseToX}, ${table.courseToY}, ${table.courseSpeed}) in (0, 3) and (${table.courseStartedAt} is null or ${table.courseToX} is not null)`,
+    ),
+    check('stations_course_speed_chk', sql`${table.courseSpeed} > 0`),
   ],
 )
 

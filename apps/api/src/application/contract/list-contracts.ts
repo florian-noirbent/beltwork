@@ -55,6 +55,7 @@ export async function listContracts<TTx>(
       tx,
       input.playerId,
       deps.config.tradeDock.buildingType,
+      input.now,
     )
     const contracts = await repository.listContracts(tx, week.id)
     const details = []

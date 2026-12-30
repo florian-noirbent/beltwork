@@ -14,6 +14,13 @@ export {
   type WorldBounds,
 } from './map/placement.js'
 export {
+  stationArrivalAt,
+  stationParkingSpot,
+  stationPositionAt,
+  type DriftingStation,
+  type StationCourse,
+} from './map/station-course.js'
+export {
   dailyGiftPeriod,
   drawDailyGift,
   type DailyGift,

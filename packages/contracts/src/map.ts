@@ -7,6 +7,7 @@ import {
   isoDateTimeSchema,
   requestUuidSchema,
   singleQueryValueSchema,
+  stationPlaceShape,
 } from './common.js'
 import { cyclerPathSchema } from './contract.js'
 import {
@@ -58,8 +59,7 @@ export const mapQuerySchema = z.object({
 /** `tier` is the visual tier of the station, which picks its image. */
 export const mapStationSchema = z.strictObject({
   id: entityIdSchema,
-  x: coordinateSchema,
-  y: coordinateSchema,
+  ...stationPlaceShape,
   name: z.string(),
   tier: z.int().positive(),
 })
@@ -124,10 +124,10 @@ const mapAsteroidSchema = z.discriminatedUnion('is_scanned', [
 
 export type MapAsteroid = z.infer<typeof mapAsteroidSchema>
 
-/** A disk around the station, edge included. */
+/** A disk around where the station is at the time of the read, edge included. */
 const mapScanAreaSchema = z.strictObject({
-  x: coordinateSchema,
-  y: coordinateSchema,
+  x: z.number(),
+  y: z.number(),
   range_units: z.number().positive(),
 })
 

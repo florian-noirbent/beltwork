@@ -11,6 +11,7 @@ import {
   type TradeTrip,
   type TradeTripLine,
 } from '../hub/trip.js'
+import type { StationCourse } from '../map/station-course.js'
 import {
   assertMiningOperation,
   isMiningOperationActive,
@@ -58,7 +59,10 @@ export type ConsumptionRemainders = ReadonlyMap<string, number>
 export interface StationState {
   readonly id: string
   readonly playerId: string
+  /** Where it is parked or its course starts: see `stationPositionAt` for where it is. */
   readonly position: Point
+  /** `null` while it is parked. */
+  readonly course: StationCourse | null
   /** The instant up to which the station is simulated. It never moves back. */
   readonly lastSimulatedAt: number
   /** In ascending slot order. */
@@ -225,6 +229,22 @@ function assertBuilding(building: StationBuildingState): void {
   }
 }
 
+function assertCourse({ position, course }: StationState): void {
+  const points = course === null ? [position] : [position, course.to]
+  if (points.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) {
+    throw invalidState('the position or the course of the station is not finite')
+  }
+  if (course === null) {
+    return
+  }
+  if (!Number.isFinite(course.speedUnitsPerHour) || course.speedUnitsPerHour <= 0) {
+    throw invalidState(`the course has a speed of ${course.speedUnitsPerHour}, not above 0`)
+  }
+  if (course.startedAt !== null) {
+    assertInstant(course.startedAt, 'start of the course')
+  }
+}
+
 function assertWaitingBuilds(state: StationState): void {
   if (state.waitingBuilds.length > 0 && !isConstructionRunning(state)) {
     throw invalidState('a construction waits although no job is running')
@@ -359,6 +379,7 @@ function assertTradeTrips(state: StationState): void {
  */
 export function assertStationState(state: StationState): void {
   assertInstant(state.lastSimulatedAt, 'lastSimulatedAt')
+  assertCourse(state)
 
   const ids = new Set<string>()
   const types = new Set<string>()

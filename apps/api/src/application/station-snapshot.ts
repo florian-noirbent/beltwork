@@ -1,3 +1,4 @@
+import { toStationPlace } from './station-place.js'
 import type {
   ActiveMiningOperation,
   BuildableBuilding,
@@ -281,8 +282,7 @@ export function toStationSnapshot(
 
   return {
     id: state.id,
-    x: state.position.x,
-    y: state.position.y,
+    ...toStationPlace(state),
     inventory: [...state.inventory]
       .sort(([a], [b]) => compareCodeUnits(a, b))
       .map(([resourceKey, amount]) => ({ resource_key: resourceKey, amount })),

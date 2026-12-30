@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm'
 import type { TradeTripQueries, TradingStation } from '../application/ports/trade-trips.js'
 import type { Tx } from '../db/client.js'
 import { stationBuildings, stations, tradeTripLines, tradeTrips } from '../db/schema.js'
+import { stationPlaceColumns, storedStationPositionAt } from './station-position.js'
 import {
   STORED_TRIP_COLUMNS,
   STORED_TRIP_LINE_COLUMNS,
@@ -20,12 +21,12 @@ export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
     tx: Tx,
     playerId: string,
     tradeDockType: string,
+    at: number,
   ): Promise<TradingStation | null> {
     const [row] = await tx
       .select({
         stationId: stations.id,
-        x: stations.x,
-        y: stations.y,
+        ...stationPlaceColumns,
         vipUntil: stations.vipUntil,
         tradeDockLevel: stationBuildings.level,
       })
@@ -44,7 +45,7 @@ export class DrizzleTradeTripQueries implements TradeTripQueries<Tx> {
     }
     return {
       stationId: row.stationId,
-      position: { x: row.x, y: row.y },
+      position: storedStationPositionAt(row, at),
       tradeDockLevel: row.tradeDockLevel ?? 0,
       vipUntil: row.vipUntil?.getTime() ?? null,
     }

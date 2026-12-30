@@ -461,6 +461,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0043_app_stores.sql`                   | Creates `shop_store`, and adds `purchases.store`, `store_transaction_id` and `is_test`, and `vip_subscriptions.store` ([ADR-0019](adr/0019-app-store-purchases.md)). Existing rows are of the `web`.                                                                                                                                                                                                                                                                                                                                                                                    |
 | `0044_chat_reports_and_blocks.sql`      | Creates `chat_blocks` and `chat_reports`, adds `chat_standings.suspended_at` and `suspended_until`, and drops the foreign key of `chat_messages.player_id`, which now stays when the player is deleted. Changes no row, and the previous release works with it.                                                                                                                                                                                                                                                                                                                         |
 | `0045_apple_sign_in.sql`                | Adds `apple` to `auth_type`. Changes no row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `0046_station_courses.sql`              | Adds the course columns of `stations`, makes `x` and `y` `double precision` and drops the coordinate index, which no query uses any more.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -863,23 +864,30 @@ Key constraints:
 - Primary key: `id`
 - Foreign key: `player_id -> players.id`
 - One station per player: unique `(player_id)`
-- Coordinate index: `(x, y)`
+- Checks: `stations_course_complete_chk` (the course columns are all set or all null, and only a
+  station with a course has a `course_started_at`), `stations_course_speed_chk`
 
-| Column              | Type          | Description                               |
-| ------------------- | ------------- | ----------------------------------------- |
-| `id`                | `uuid`        | Station id.                               |
-| `player_id`         | `uuid`        | Owner player id.                          |
-| `x`                 | `integer`     | World X coordinate.                       |
-| `y`                 | `integer`     | World Y coordinate.                       |
-| `waiting_builds`    | `jsonb`       | The constructions and upgrades that wait. |
-| `waiting_trips`     | `jsonb`       | The mining trips that wait for a rig.     |
-| `spawned_at`        | `timestamptz` | Spawn timestamp.                          |
-| `last_simulated_at` | `timestamptz` | Simulation cursor.                        |
-| `vip_until`         | `timestamptz` | End of the VIP time, or `null`.           |
-| `created_at`        | `timestamptz` | Creation timestamp.                       |
-| `updated_at`        | `timestamptz` | Last update timestamp.                    |
+| Column              | Type               | Description                                                           |
+| ------------------- | ------------------ | --------------------------------------------------------------------- |
+| `id`                | `uuid`             | Station id.                                                           |
+| `player_id`         | `uuid`             | Owner player id.                                                      |
+| `x`                 | `double precision` | Where it is parked, or was at `course_started_at`.                    |
+| `y`                 | `double precision` | The same for the Y coordinate.                                        |
+| `course_to_x`       | `double precision` | Where its course ends, or `null` while parked.                        |
+| `course_to_y`       | `double precision` | The same for the Y coordinate.                                        |
+| `course_speed`      | `double precision` | In map units per hour, or `null` while parked.                        |
+| `course_started_at` | `timestamptz`      | When it was at `x`, `y`; `null` while parked or waiting for supplies. |
+| `waiting_builds`    | `jsonb`            | The constructions and upgrades that wait.                             |
+| `waiting_trips`     | `jsonb`            | The mining trips that wait for a rig.                                 |
+| `spawned_at`        | `timestamptz`      | Spawn timestamp.                                                      |
+| `last_simulated_at` | `timestamptz`      | Simulation cursor.                                                    |
+| `vip_until`         | `timestamptz`      | End of the VIP time, or `null`.                                       |
+| `created_at`        | `timestamptz`      | Creation timestamp.                                                   |
+| `updated_at`        | `timestamptz`      | Last update timestamp.                                                |
 
-`x` and `y` change only when a hidden station returns. A station whose player's
+A station on a course drifts: its position at any time follows from the course columns
+(`stationPositionAt` in `@beltwork/domain`), and nothing stores it while it moves. `x` and `y` change
+only with the course, and when a hidden station returns. A station whose player's
 `players.last_seen_at` (or its own `spawned_at`, for a player who never connected) is
 `inactive_stations.hide_after_days` of `gameconfig/map.json` old is hidden from the map, which no
 column stores. When the player connects again, it moves to the valid position closest to its old one

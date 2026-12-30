@@ -160,6 +160,7 @@ export const buildStationSnapshotResponse = fixtureBuilder(stationSnapshotRespon
   id: fixtureId(101),
   x: 140,
   y: -25,
+  course: null,
   inventory: [],
   buildings: [],
   buildable_buildings: [],
@@ -179,6 +180,7 @@ export const buildMapStation = fixtureBuilder(mapStationSchema, {
   id: fixtureId(101),
   x: 140,
   y: -25,
+  course: null,
   name: 'Calm Prospector 0421',
   tier: 1,
 })

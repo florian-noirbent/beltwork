@@ -214,6 +214,7 @@ describe('stationTradeDockLevel', () => {
     id: 'station',
     playerId: 'player',
     position: { x: 0, y: 0 },
+    course: null,
     lastSimulatedAt: 0,
     buildings,
     inventory: new Map(),

@@ -90,6 +90,7 @@ const stationSnapshot: StationSnapshotResponse = {
   id: '0f5f1c1e-6a51-4f0a-9d7e-2b8f1a3c4d5e',
   x: 1234,
   y: 5678,
+  course: null,
   inventory: [{ resource_key: 'metals', amount: 100 }],
   buildings: [
     {
@@ -625,7 +626,7 @@ describe('response schemas', () => {
   it('tells scanned and unscanned asteroids apart', () => {
     const map: MapSnapshotResponse = {
       world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
-      stations: [{ id: stationSnapshot.id, x: 1, y: 2, name: 'Pilot', tier: 1 }],
+      stations: [{ id: stationSnapshot.id, x: 1, y: 2, course: null, name: 'Pilot', tier: 1 }],
       hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 8400, y: 1800 }],
       asteroids: [
         {

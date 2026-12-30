@@ -79,6 +79,7 @@ const ADA: StationState = {
   id: 'station-ada',
   playerId: 'player-ada',
   position: { x: 4_000, y: 5_000 },
+  course: null,
   lastSimulatedAt: AT,
   buildings: [building('storage', 1, 1), building('trade_dock', 2, 3)],
   inventory: quantityMap([
