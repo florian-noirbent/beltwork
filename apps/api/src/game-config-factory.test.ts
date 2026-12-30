@@ -87,6 +87,7 @@ describe('factory rules on the repository config', () => {
       id: 'station-1',
       playerId: 'player-1',
       position: { x: 0, y: 0 },
+      course: null,
       miningOperations: [],
       lastSimulatedAt: start,
       buildings: [

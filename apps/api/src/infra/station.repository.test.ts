@@ -114,6 +114,7 @@ const seededState: StationState = {
   id: STATION_ID,
   playerId: PLAYER_ID,
   position: { x: 120, y: -45 },
+  course: null,
   miningOperations: [],
   lastSimulatedAt: LAST_SIMULATED_AT,
   buildings: [
@@ -487,6 +488,32 @@ describe('DrizzleStationRepository', () => {
 
       expect(await loadStation(STATION_ID)).toEqual(next)
       expect(changedRows(before, await rowVersions())).toEqual([`station:${STATION_ID}`])
+    })
+
+    it('saves a course, a stop on the way and the parking, with exact positions', async () => {
+      await seedStations()
+      const drifting: StationState = {
+        ...seededState,
+        course: {
+          to: { x: 500, y: 700 },
+          speedUnitsPerHour: 4,
+          startedAt: seededState.lastSimulatedAt,
+        },
+      }
+      await saveChange(() => drifting)
+      expect(await loadStation(STATION_ID)).toEqual(drifting)
+
+      const waiting: StationState = {
+        ...drifting,
+        position: { x: 120 + 1 / 3, y: -45 + 2 / 7 },
+        course: { to: { x: 500, y: 700 }, speedUnitsPerHour: 4, startedAt: null },
+      }
+      await saveChange(() => waiting)
+      expect(await loadStation(STATION_ID)).toEqual(waiting)
+
+      const parked: StationState = { ...waiting, position: { x: 500, y: 700 }, course: null }
+      await saveChange(() => parked)
+      expect(await loadStation(STATION_ID)).toEqual(parked)
     })
 
     it('loads the consumption remainder of each row, leaving out a remainder of zero', async () => {
@@ -1249,7 +1276,11 @@ describe('DrizzleStationRepository', () => {
         (loaded) => ({ ...loaded, id: OTHER_STATION_ID }),
         /never change/,
       ],
-      ['a moved station', (loaded) => ({ ...loaded, position: { x: 0, y: 0 } }), /never change/],
+      [
+        'a parked station that moved',
+        (loaded) => ({ ...loaded, position: { x: 0, y: 0 } }),
+        /only a course moves it/,
+      ],
       [
         'a pending factory job, which never leaves an instant',
         (loaded) =>

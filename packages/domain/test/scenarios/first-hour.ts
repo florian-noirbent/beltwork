@@ -235,6 +235,7 @@ export function newScenarioStation(config: DeepReadonly<GameConfig>): StationSta
     id: 'scenario-station',
     playerId: 'scenario-player',
     position: { x: 0, y: 0 },
+    course: null,
     lastSimulatedAt: SCENARIO_START_MS,
     buildings: newStation.startup_buildings
       .map((startup) => ({

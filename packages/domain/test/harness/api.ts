@@ -278,6 +278,7 @@ function stationSnapshot(world: EconomyWorld, botId: string): StationSnapshotRes
     id: state.id,
     x: state.position.x,
     y: state.position.y,
+    course: null,
     inventory: [...state.inventory]
       .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
       .map(([resource_key, amount]) => ({ resource_key, amount })),

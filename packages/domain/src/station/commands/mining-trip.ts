@@ -1,3 +1,4 @@
+import { stationPositionAt } from '../../map/station-course.js'
 import { miningDocksCapacity } from '../../mining/docks.js'
 import {
   launchMiningOperation,
@@ -53,7 +54,7 @@ function launchInput(
     rigSlots: capacity?.rigSlots ?? 0,
     docksRateMultiplier: capacity?.rateMultiplier ?? 1,
     activeOperations: stationRigsAway(state),
-    stationPosition: state.position,
+    stationPosition: stationPositionAt(state, at),
     asteroid: asteroid && {
       ...asteroid,
       position: asteroid.positionAt(at),

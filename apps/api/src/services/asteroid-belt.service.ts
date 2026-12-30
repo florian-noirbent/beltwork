@@ -6,6 +6,7 @@ import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.j
 import { asteroid, domainEvents, players, stations } from '../db/schema.js'
 import { asteroidCourseColumns, asteroidPositionAt } from '../infra/asteroid-position.js'
 import { isOnMap } from '../infra/map-asteroids.js'
+import { stationPlaceColumns, storedStationPositionAt } from '../infra/station-position.js'
 import { isActiveStation } from '../infra/station-activity.js'
 import { mapRules, spawnDistances } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
@@ -101,7 +102,7 @@ export async function topUpAsteroidBeltInTransaction(
     .from(asteroid)
     .where(isOnMap(tx))
   const stationRows = await tx
-    .select({ id: stations.id, x: stations.x, y: stations.y })
+    .select({ id: stations.id, ...stationPlaceColumns })
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
     .where(isActiveStation(at, mapConfig))
@@ -112,7 +113,10 @@ export async function topUpAsteroidBeltInTransaction(
     worldBounds: mapConfig.worldBounds,
     distances: spawnDistances(mapConfig),
     hubs: mapConfig.hubPoints,
-    stations: stationRows.map((row) => ({ id: row.id, position: { x: row.x, y: row.y } })),
+    stations: stationRows.map((row) => ({
+      id: row.id,
+      position: storedStationPositionAt(row, at.getTime()),
+    })),
     asteroids: asteroidRows.map((row) => ({
       position: asteroidPositionAt(row, at.getTime(), mapConfig.worldBounds),
       isDepleted: row.isDepleted,

@@ -1,5 +1,10 @@
 import type { AsteroidScanResponse } from '@beltwork/contracts'
-import { scanRefusal, stationScanArea, type ScannerRules } from '@beltwork/domain'
+import {
+  scanRefusal,
+  stationPositionAt,
+  stationScanArea,
+  type ScannerRules,
+} from '@beltwork/domain'
 import { ApiError } from '../errors/api-error.js'
 import type { AsteroidScans, ScannableAsteroid } from './ports/asteroid-scans.js'
 import { settleStationOfPlayer, type SettleStationDeps } from './settle-station.js'
@@ -43,7 +48,10 @@ export async function scanAsteroid<TTx>(
             throw new AsteroidScanError('asteroid_not_found')
           }
           const refusal = scanRefusal(
-            stationScanArea(settled, deps.scannerRules),
+            stationScanArea(
+              { position: stationPositionAt(settled, at), buildings: settled.buildings },
+              deps.scannerRules,
+            ),
             target.positionAt(at),
           )
           if (refusal !== null) {

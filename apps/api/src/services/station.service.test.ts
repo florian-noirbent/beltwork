@@ -61,9 +61,14 @@ function createFakeDb(options: FakeDbOptions) {
         from(table: unknown) {
           if (table === stations && 'x' in selection && 'y' in selection) {
             // The stations are read with their players, to leave out the inactive ones.
-            return {
-              innerJoin: () => ({ where: () => Promise.resolve(options.stationPoints) }),
+            const parked = {
+              courseToX: null,
+              courseToY: null,
+              courseSpeed: null,
+              courseStartedAt: null,
             }
+            const rows = options.stationPoints.map((point) => ({ ...point, ...parked }))
+            return { innerJoin: () => ({ where: () => Promise.resolve(rows) }) }
           }
 
           if (table === asteroid) {
@@ -206,6 +211,7 @@ function createFakeNetWorthPorts() {
         id: stationId,
         playerId: 'player-of-' + stationId,
         position: { x: 0, y: 0 },
+        course: null,
         lastSimulatedAt: TEST_CLOCK_START.getTime(),
         buildings: [],
         inventory: new Map(),

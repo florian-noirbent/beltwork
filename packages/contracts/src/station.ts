@@ -1,10 +1,10 @@
 import { z } from 'zod'
 import {
-  coordinateSchema,
   countSchema,
   entityIdSchema,
   isoDateTimeSchema,
   requestUuidSchema,
+  stationPlaceShape,
 } from './common.js'
 import {
   apiErrorSchema,
@@ -316,8 +316,7 @@ const stationVisualTierSchema = z.strictObject({
  */
 export const stationSnapshotResponseSchema = z.strictObject({
   id: entityIdSchema,
-  x: coordinateSchema,
-  y: coordinateSchema,
+  ...stationPlaceShape,
   inventory: z.array(stationInventoryItemSchema),
   buildings: z.array(stationBuildingSchema),
   buildable_buildings: z.array(buildableBuildingSchema),

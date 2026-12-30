@@ -34,6 +34,7 @@ export async function quoteDelivery<TTx>(
       tx,
       input.playerId,
       deps.config.tradeDock.buildingType,
+      input.at,
     )
     if (found === null) {
       throw new ContractError('station_not_found')

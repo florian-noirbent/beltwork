@@ -7,6 +7,7 @@ import {
   type DeliveryTripQuote,
   type StationState,
   type TripLine,
+  stationPositionAt,
 } from '@beltwork/domain'
 import { ApiError } from '../../errors/api-error.js'
 import {
@@ -133,6 +134,10 @@ function prepareDeliveryCommit<TTx>(
       throw new ContractError('wallet_not_found')
     }
     const departAt = settled.lastSimulatedAt
+    const departing = {
+      position: stationPositionAt(settled, departAt),
+      vipUntil: settled.vipUntil,
+    }
     const target = await readDeliveryTarget(repository, tx, lines)
     const stationRefusal = deliveryTripStationRefusal(settled, target.cargo, rules)
     if (stationRefusal !== null) {
@@ -142,7 +147,7 @@ function prepareDeliveryCommit<TTx>(
       target,
       await repository.hasWeekAfter(tx, target.week.opensAt),
       lines,
-      settled,
+      departing,
       deps.config,
       departAt,
     )
@@ -161,7 +166,7 @@ function prepareDeliveryCommit<TTx>(
       locked,
       await repository.hasWeekAfter(tx, target.week.opensAt),
       lines,
-      settled,
+      departing,
       deps.config,
       departAt,
     )

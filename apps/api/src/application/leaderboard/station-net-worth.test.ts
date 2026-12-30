@@ -76,6 +76,7 @@ describe('recordStationNetWorth', () => {
       id: 'station-1',
       playerId: 'player-1',
       position: { x: 0, y: 0 },
+      course: null,
       lastSimulatedAt: 5_000,
       buildings: [],
       inventory: new Map([['metals', toQuantity(3)]]),

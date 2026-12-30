@@ -297,6 +297,7 @@ export function viewWith(options: ViewOptions = {}): GameView {
       id: 'station',
       x: 0,
       y: 0,
+      course: null,
       inventory: Object.entries(options.inventory ?? {}).map(([resource_key, amount]) => ({
         resource_key,
         amount,

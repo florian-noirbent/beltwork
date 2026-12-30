@@ -14,7 +14,13 @@ import {
   type StationSnapshotResponse,
   type WalletResponse,
 } from '@beltwork/contracts'
-import { driftAt, isConstructionQueueFull, isInScanArea, scanRangeUnits } from '@beltwork/domain'
+import {
+  driftAt,
+  isConstructionQueueFull,
+  isInScanArea,
+  scanRangeUnits,
+  stationPositionAt,
+} from '@beltwork/domain'
 import type { GameApi } from '../ports.js'
 import type { GameRules } from './rules.js'
 import { addUnits, unitsOf, type Units } from './units.js'
@@ -29,6 +35,7 @@ export type PlacedMap = Omit<MapSnapshotResponse, 'asteroids'> & {
 /** The answers of the API, read together. */
 export interface GameView {
   readonly at: number
+  /** `x` and `y` are where it was at `at`. */
   readonly station: StationSnapshotResponse
   readonly map: PlacedMap
   readonly hubs: HubsResponse
@@ -79,7 +86,10 @@ function bodyOf<Reply extends AnyReply>(what: string, reply: Reply): SuccessBody
 }
 
 export async function readGame(api: GameApi, rules: GameRules, at: number): Promise<GameView> {
-  const station = bodyOf('the station', await api.request(stationRoutes.getStation, {}))
+  const station = placeStation(
+    bodyOf('the station', await api.request(stationRoutes.getStation, {})),
+    at,
+  )
   return {
     at,
     station,
@@ -87,6 +97,22 @@ export async function readGame(api: GameApi, rules: GameRules, at: number): Prom
     ...(await readTrade(api)),
     contracts: await readContracts(api),
   }
+}
+
+function placeStation(station: StationSnapshotResponse, at: number): StationSnapshotResponse {
+  const { x, y, course } = station
+  const position = stationPositionAt(
+    {
+      position: { x, y },
+      course: course && {
+        to: { x: course.to_x, y: course.to_y },
+        speedUnitsPerHour: course.speed_units_per_hour,
+        startedAt: course.started_at === null ? null : Date.parse(course.started_at),
+      },
+    },
+    at,
+  )
+  return { ...station, ...position }
 }
 
 /** Only the stations and hubs that the station can scan. The asteroids always come whole. */
@@ -102,7 +128,12 @@ export async function readMap(
       rules.scanner,
     ) ?? 0,
   )
-  const bbox = [station.x - range, station.y - range, station.x + range, station.y + range]
+  const bbox = [
+    Math.floor(station.x - range),
+    Math.floor(station.y - range),
+    Math.ceil(station.x + range),
+    Math.ceil(station.y + range),
+  ]
   return placeAsteroids(
     bodyOf('the map', await api.request(mapRoutes.getMap, { query: { bbox: bbox.join(',') } })),
     at,

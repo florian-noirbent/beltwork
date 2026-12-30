@@ -7,6 +7,7 @@ import type { Point, TradeTrip } from '@beltwork/domain'
 
 export interface TradingStation {
   readonly stationId: string
+  /** At the instant of the read, also for a station that drifts. */
   readonly position: Point
   /** As stored: zero without one or while its construction runs. */
   readonly tradeDockLevel: number
@@ -14,10 +15,12 @@ export interface TradingStation {
 }
 
 export interface TradeTripQueries<TTx> {
+  /** `at` is in epoch milliseconds. */
   findTradingStation(
     tx: TTx,
     playerId: string,
     tradeDockType: string,
+    at: number,
   ): Promise<TradingStation | null>
 
   /**

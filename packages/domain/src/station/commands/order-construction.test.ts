@@ -43,6 +43,7 @@ const vip: StationState = {
   id: 'station-1',
   playerId: 'player-1',
   position: { x: 0, y: 0 },
+  course: null,
   lastSimulatedAt: AT,
   buildings: [building('storage', 1, 1, AT + MINUTE)],
   waitingBuilds: [],

@@ -15,6 +15,27 @@ export const isoDateTimeSchema = z.iso.datetime()
 /** The range of a PostgreSQL `integer`, so a larger value is refused before it reaches a query. */
 export const coordinateSchema = z.int32()
 
+/**
+ * A station on a course drifts: `x` and `y` are where it was at `started_at`, and it moves in a
+ * straight line to `to_x`, `to_y`, where it parks. `started_at` is `null` while it waits for
+ * supplies at `x`, `y`. A client computes where it is with `stationPositionAt` of
+ * `@beltwork/domain`. `course` is `null` while the station is parked.
+ */
+export const stationPlaceShape = {
+  x: z.number(),
+  y: z.number(),
+  course: z
+    .strictObject({
+      to_x: z.number(),
+      to_y: z.number(),
+      speed_units_per_hour: z.number().positive(),
+      started_at: isoDateTimeSchema.nullable(),
+    })
+    .nullable(),
+}
+
+export type StationPlace = z.infer<z.ZodObject<typeof stationPlaceShape>>
+
 /** A `304` has no body. */
 export const notModifiedResponseSchema = z.undefined()
 

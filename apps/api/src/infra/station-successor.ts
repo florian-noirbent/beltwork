@@ -20,15 +20,16 @@ export interface TripCreditMoves {
 /** Refuses a `next` that is not a later state of the station of `loaded`. */
 export function assertSuccessor(loaded: StationState, next: StationState): void {
   assertStationState(next)
-  if (
-    next.id !== loaded.id ||
-    next.playerId !== loaded.playerId ||
-    next.position.x !== loaded.position.x ||
-    next.position.y !== loaded.position.y
-  ) {
+  if (next.id !== loaded.id || next.playerId !== loaded.playerId) {
     throw new Error(
-      `cannot save station ${next.id} over station ${loaded.id}: the id, owner and position of a station never change`,
+      `cannot save station ${next.id} over station ${loaded.id}: the id and owner of a station never change`,
     )
+  }
+  if (
+    loaded.course === null &&
+    (next.position.x !== loaded.position.x || next.position.y !== loaded.position.y)
+  ) {
+    throw new Error(`cannot move station ${next.id}, which was parked: only a course moves it`)
   }
   if (next.lastSimulatedAt < loaded.lastSimulatedAt) {
     throw new Error(

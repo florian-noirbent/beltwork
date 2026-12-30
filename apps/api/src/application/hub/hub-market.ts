@@ -56,6 +56,7 @@ export async function readHubMarket<TTx>(
       tx,
       input.playerId,
       input.tradeDock.buildingType,
+      input.now.getTime(),
     )
     // The commodities first: rows are never deleted, so the windows read after them cover them all.
     const commodities = await deps.hubRepository.listCommodities(tx, null)

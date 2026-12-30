@@ -43,6 +43,7 @@ export async function quoteTrade<TTx>(
       tx,
       input.playerId,
       deps.config.tradeDock.buildingType,
+      input.at,
     )
     if (station === null) {
       return null

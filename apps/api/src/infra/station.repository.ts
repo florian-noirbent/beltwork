@@ -35,6 +35,11 @@ import {
   stationConditionsFromRows,
   stationConditionToColumns,
 } from './station-condition-rows.js'
+import {
+  driftingStationFromRow,
+  stationPlaceColumns,
+  stationPlaceToColumns,
+} from './station-position.js'
 import { stationQueueColumns, stationQueuesFromRow } from './station-queue-rows.js'
 import { assertSuccessor, creditMovesBetween } from './station-successor.js'
 import { loadActiveTrips, saveTrips } from './station-trade-trips.js'
@@ -91,8 +96,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
       .select({
         id: stations.id,
         playerId: stations.playerId,
-        x: stations.x,
-        y: stations.y,
+        ...stationPlaceColumns,
         lastSimulatedAt: stations.lastSimulatedAt,
         vipUntil: stations.vipUntil,
         waitingBuilds: stations.waitingBuilds,
@@ -124,7 +128,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     const state: StationState = {
       id: stationRow.id,
       playerId: stationRow.playerId,
-      position: { x: stationRow.x, y: stationRow.y },
+      ...driftingStationFromRow(stationRow),
       lastSimulatedAt: stationRow.lastSimulatedAt.getTime(),
       buildings,
       inventory: new Map(
@@ -268,11 +272,13 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     const creditMoves = creditMovesBetween(loaded, next)
     const writtenAt = new Date(next.lastSimulatedAt)
     const queues = stationQueueColumns(next)
+    const place = stationPlaceToColumns(next)
 
     if (
       next.lastSimulatedAt !== loaded.lastSimulatedAt ||
       next.vipUntil !== loaded.vipUntil ||
-      !isDeepStrictEqual(queues, stationQueueColumns(loaded))
+      !isDeepStrictEqual(queues, stationQueueColumns(loaded)) ||
+      !isDeepStrictEqual(place, stationPlaceToColumns(loaded))
     ) {
       await tx
         .update(stations)
@@ -281,6 +287,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
           vipUntil: next.vipUntil === null ? null : new Date(next.vipUntil),
           updatedAt: writtenAt,
           ...queues,
+          ...place,
         })
         .where(eq(stations.id, next.id))
     }

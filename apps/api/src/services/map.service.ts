@@ -16,12 +16,12 @@ import {
   type ScanArea,
 } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
-import { and, between, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
-import type { PgColumn } from 'drizzle-orm/pg-core'
+import { and, between, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { contractWeekRulesFromCatalog } from '../application/contract/contract-rules.js'
 import { currentContractWeek } from '../application/contract/current-contract-week.js'
 import type { StoredContractWeek } from '../application/ports/contract-repository.js'
 import { scanAsteroid } from '../application/scan-asteroid.js'
+import { toStationPlace } from '../application/station-place.js'
 import {
   asteroid,
   miningOperations,
@@ -34,6 +34,11 @@ import { DrizzleAsteroidScans } from '../infra/asteroid-scans.js'
 import { readAsteroidVisits } from '../infra/asteroid-visits.js'
 import { isOnMap } from '../infra/map-asteroids.js'
 import { isActiveStation } from '../infra/station-activity.js'
+import {
+  driftingStationFromRow,
+  stationPlaceColumns,
+  storedStationPositionAt,
+} from '../infra/station-position.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { contractPorts } from './contract.service.js'
@@ -56,15 +61,17 @@ export type MapReadServices = Pick<AppServices, 'db' | 'catalog' | 'scannerRules
 
 type MapReader<Part> = (services: MapReadServices, scope: MapReadScope) => Promise<Part>
 
-function inArea(position: { x: PgColumn; y: PgColumn }, area: MapBoundingBox | null) {
-  if (!area) {
-    return undefined
-  }
-
-  return and(
-    between(position.x, area.min_x, area.max_x),
-    between(position.y, area.min_y, area.max_y),
-  )
+/** Leaves out the parked stations outside the area. Where a drifting one is, only its row tells. */
+function mayBeInArea(area: MapBoundingBox | null) {
+  return area === null
+    ? undefined
+    : or(
+        isNotNull(stations.courseToX),
+        and(
+          between(stations.x, area.min_x, area.max_x),
+          between(stations.y, area.min_y, area.max_y),
+        ),
+      )
 }
 
 /**
@@ -75,19 +82,22 @@ const readMapStations: MapReader<MapStation[]> = async ({ db, catalog }, { area,
   const rows = await db
     .select({
       id: stations.id,
-      x: stations.x,
-      y: stations.y,
+      ...stationPlaceColumns,
       name: players.displayName,
       totalLevels: sql<number>`(select coalesce(sum(${stationBuildings.level}), 0)::int from ${stationBuildings} where ${stationBuildings.stationId} = ${stations.id})`,
     })
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
-    .where(and(isActiveStation(new Date(at), mapRules(catalog)), inArea(stations, area)))
+    .where(and(isActiveStation(new Date(at), mapRules(catalog)), mayBeInArea(area)))
   const tiers = catalog.config.buildings.station_tiers
-  return rows.map(({ totalLevels, ...station }) => ({
-    ...station,
-    tier: stationTier([{ level: Number(totalLevels) }], tiers),
-  }))
+  return rows
+    .filter((row) => isInArea(storedStationPositionAt(row, at), area))
+    .map((row) => ({
+      id: row.id,
+      ...toStationPlace(driftingStationFromRow(row)),
+      name: row.name,
+      tier: stationTier([{ level: Number(row.totalLevels) }], tiers),
+    }))
 }
 
 function isInArea(point: { x: number; y: number }, area: MapBoundingBox | null): boolean {
@@ -197,11 +207,13 @@ const readMapVisits: MapReader<ReadonlyMap<string, readonly AsteroidVisit[]>> = 
  * It does not settle the station, so a scanner upgrade that has finished since the last settle
  * shows at the next one.
  */
-const readMapScanArea: MapReader<ScanArea | null> = async ({ db, scannerRules }, { playerId }) => {
+const readMapScanArea: MapReader<ScanArea | null> = async (
+  { db, scannerRules },
+  { playerId, at },
+) => {
   const rows = await db
     .select({
-      x: stations.x,
-      y: stations.y,
+      ...stationPlaceColumns,
       buildingType: stationBuildings.buildingType,
       level: stationBuildings.level,
     })
@@ -222,7 +234,10 @@ const readMapScanArea: MapReader<ScanArea | null> = async ({ db, scannerRules },
   const buildings = rows.flatMap(({ buildingType, level }) =>
     buildingType === null || level === null ? [] : [{ buildingType, level }],
   )
-  return stationScanArea({ position: { x: station.x, y: station.y }, buildings }, scannerRules)
+  return stationScanArea(
+    { position: storedStationPositionAt(station, at), buildings },
+    scannerRules,
+  )
 }
 
 export function scanAsteroidForPlayer(

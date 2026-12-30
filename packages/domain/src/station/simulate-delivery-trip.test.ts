@@ -43,6 +43,7 @@ function station(
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 4000, y: 5000 },
+    course: null,
     lastSimulatedAt: START,
     buildings: [storageBuilding(6)],
     inventory: quantityMap(Object.entries(INVENTORY)),

@@ -195,6 +195,43 @@ describe.runIf(runDbTests)('inactive stations', () => {
     expect(await positionOf(cornered)).toEqual({ x: border, y: rules.worldBounds.maxY - border })
   })
 
+  it('come back parked where their course had taken them', async () => {
+    const { services } = await startServer()
+    const gone = await seedPlayer('Gone', HOME)
+    await db
+      .update(stations)
+      .set({ courseToX: HOME.x + 300, courseToY: HOME.y, courseSpeed: 4, courseStartedAt: START })
+      .where(eq(stations.id, gone.stationId))
+
+    await returnHiddenStation(services, connection(gone.playerId, HIDDEN_AT))
+
+    const [row] = await db.select().from(stations).where(eq(stations.id, gone.stationId))
+    expect(row).toMatchObject({
+      x: HOME.x + 300,
+      y: HOME.y,
+      courseToX: null,
+      courseToY: null,
+      courseSpeed: null,
+      courseStartedAt: null,
+    })
+    expect(await relocationsOf(gone)).toEqual([])
+  })
+
+  it('come back away from the place where a drifting station will park', async () => {
+    const { services } = await startServer()
+    const gone = await seedPlayer('Gone', HOME)
+    const drifting = await seedPlayer('Drifting', { x: HOME.x, y: HOME.y + 1_000 }, HIDDEN_AT)
+    await db
+      .update(stations)
+      .set({ courseToX: HOME.x, courseToY: HOME.y, courseSpeed: 1, courseStartedAt: HIDDEN_AT })
+      .where(eq(stations.id, drifting.stationId))
+
+    await returnHiddenStation(services, connection(gone.playerId, HIDDEN_AT))
+
+    const moved = await positionOf(gone)
+    expect(distanceUnits(HOME, moved ?? HOME)).toBe(rules.stationSpawnRules.avoidOverlapRadius)
+  })
+
   it('come back once for two requests at once, and never onto each other', async () => {
     const { services } = await startServer()
     const first = await seedPlayer('First', HOME)

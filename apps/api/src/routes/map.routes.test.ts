@@ -14,6 +14,7 @@ import {
 import { buildTestServer, buildTestServerWithServices } from '../test/testServer.js'
 import type {
   AuthenticatedSessionResponse,
+  HubsResponse,
   MapSnapshotResponse,
   StationSnapshotResponse,
 } from '@beltwork/contracts'
@@ -323,6 +324,49 @@ describe('map routes', () => {
       // Every hub lies inside the world bounds (a config rule), so none is in this box.
       expect(body.hubs).toEqual([])
       expect(body.world_bounds).toEqual({ min_x: 0, max_x: 10000, min_y: 0, max_y: 10000 })
+    },
+  )
+
+  it.runIf(process.env.RUN_DB_TESTS === '1')(
+    'gives the course of a drifting station and works from where it is now',
+    async () => {
+      await clearTestDatabaseWithIssuingHubs()
+      const clock = createTestClock(TEST_CLOCK_START)
+      const app = buildTestServer({ checkReadiness: async () => {}, clock })
+      const cookie = getSessionCookiePair(
+        (await app.inject({ method: 'POST', url: '/v1/session/start-now' })).headers['set-cookie'],
+      )
+      const get = async <Body>(url: string) =>
+        (await app.inject({ method: 'GET', url, headers: { cookie } })).json<Body>()
+      const station = await get<StationSnapshotResponse>('/v1/station')
+      expect(station.course).toBeNull()
+      await placeBuilding(app, cookie, 'scanner_survey', 9)
+      await db.update(stations).set({
+        x: 5_000,
+        y: 5_000,
+        courseToX: 5_400,
+        courseToY: 5_000,
+        courseSpeed: 4,
+        courseStartedAt: clock.now(),
+      })
+      const course = {
+        to_x: 5_400,
+        to_y: 5_000,
+        speed_units_per_hour: 4,
+        started_at: clock.now().toISOString(),
+      }
+      clock.advance(50 * 3_600_000)
+
+      const { hubs } = await get<HubsResponse>('/v1/hubs')
+      for (const hub of hubs) {
+        expect(hub.distance_units).toBeCloseTo(Math.hypot(hub.x - 5_200, hub.y - 5_000))
+      }
+      const map = await get<MapSnapshotResponse>('/v1/map?bbox=5190,4990,5210,5010')
+      expect(map.stations).toMatchObject([{ id: station.id, x: 5_000, y: 5_000, course }])
+      expect(map.scan_area).toMatchObject({ x: 5_200, y: 5_000 })
+      expect((await get<MapSnapshotResponse>('/v1/map?bbox=4990,4990,5010,5010')).stations).toEqual(
+        [],
+      )
     },
   )
 

@@ -1,6 +1,8 @@
 import {
   distanceUnits,
   findNearestPointWithFallback,
+  stationParkingSpot,
+  stationPositionAt,
   stationSpawnBounds,
   stationSpawnRules,
   type DistanceRule,
@@ -16,6 +18,13 @@ import { asteroidCourseColumns, asteroidPositionAt } from '../infra/asteroid-pos
 import { isOnMap } from '../infra/map-asteroids.js'
 import { recordPlayerConnection, type PlayerConnection } from '../infra/player-connections.js'
 import { isActiveStation } from '../infra/station-activity.js'
+import {
+  driftingStationFromRow,
+  stationPlaceColumns,
+  stationPlaceToColumns,
+  storedStationPositionAt,
+  type StationPlaceRow,
+} from '../infra/station-position.js'
 import { mapRules, spawnDistances, type MapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
@@ -35,22 +44,27 @@ export function stationArea(rules: MapRules): WorldBounds {
 /**
  * Reads what is on the map at an instant and gives the distances a station placed then must keep
  * (`stationSpawnRules`): from the hubs, the active stations and the asteroids of the map
- * (`isOnMap`). A hidden station keeps no place, so a returning station's own row does not count either.
+ * (`isOnMap`). A station on a course counts where it is and where it will park. A hidden station
+ * keeps no place, so a returning station's own row does not count either.
  */
 export async function readStationPlacementRules(
   db: Database | Tx,
   rules: MapRules,
   at: Date,
 ): Promise<{ requiredRules: DistanceRule[]; rules: DistanceRule[] }> {
-  const stationPoints = await db
-    .select({ x: stations.x, y: stations.y })
+  const stationRows = await db
+    .select(stationPlaceColumns)
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
     .where(isActiveStation(at, rules))
   const asteroidRows = await db.select(asteroidCourseColumns).from(asteroid).where(isOnMap(db))
   return stationSpawnRules(spawnDistances(rules), {
     hubs: rules.hubPoints,
-    stations: stationPoints,
+    stations: stationRows.flatMap((row) => {
+      const station = driftingStationFromRow(row)
+      const spot = stationParkingSpot(station)
+      return station.course === null ? [spot] : [stationPositionAt(station, at.getTime()), spot]
+    }),
     asteroids: asteroidRows.map((row) => asteroidPositionAt(row, at.getTime(), rules.worldBounds)),
   })
 }
@@ -99,17 +113,21 @@ export async function returnHiddenStation(
       return null
     }
 
-    const from: Point = { x: station.x, y: station.y }
+    const from = storedStationPositionAt(station, at.getTime())
     const { point: to, usedFallback } = findNearestPointWithFallback({
-      origin: from,
+      origin: { x: Math.round(from.x), y: Math.round(from.y) },
       bounds: stationArea(rules),
       ...(await readStationPlacementRules(tx, rules, at)),
     })
-    if (to.x !== from.x || to.y !== from.y) {
+    // It parks there: a course that it still had ends with its absence.
+    if (to.x !== station.x || to.y !== station.y || station.courseToX !== null) {
       await tx
         .update(stations)
-        .set({ x: to.x, y: to.y, updatedAt: at })
+        .set({ ...stationPlaceToColumns({ position: to, course: null }), updatedAt: at })
         .where(eq(stations.id, station.id))
+    }
+    // A distance below 1 is only the rounding to whole coordinates.
+    if (distanceUnits(from, to) >= 1) {
       await services.stationJournal.append(tx, { id: station.id, playerId }, [
         stationRelocatedJournalRecord(from, to, at),
       ])
@@ -145,9 +163,9 @@ async function findHiddenStation(
   playerId: string,
   at: Date,
   rules: MapRules,
-): Promise<{ id: string; x: number; y: number } | null> {
+): Promise<({ id: string } & StationPlaceRow) | null> {
   const [row] = await db
-    .select({ id: stations.id, x: stations.x, y: stations.y })
+    .select({ id: stations.id, ...stationPlaceColumns })
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
     .where(and(eq(stations.playerId, playerId), not(isActiveStation(at, rules))))

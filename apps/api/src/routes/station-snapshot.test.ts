@@ -13,7 +13,7 @@ import { buildTestServer } from '../test/testServer.js'
  * caps. `<station-id>` stands for the id of the station that the guest start creates.
  */
 const EXPECTED_BODY = [
-  '{"id":"<station-id>","x":1200,"y":-340,',
+  '{"id":"<station-id>","x":1200,"y":-340,"course":null,',
   '"inventory":[{"resource_key":"carbon_materials","amount":0},{"resource_key":"metal_plates","amount":12},',
   '{"resource_key":"metals","amount":9007199254740991},{"resource_key":"water","amount":40}],',
   '"buildings":[',

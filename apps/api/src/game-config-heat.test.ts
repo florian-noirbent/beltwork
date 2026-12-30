@@ -62,6 +62,7 @@ function station(buildings: readonly StationBuildingState[], water = 500, rigsAw
     id: 'station-1',
     playerId: 'player-1',
     position: { x: 0, y: 0 },
+    course: null,
     lastSimulatedAt: START,
     buildings,
     inventory: new Map([

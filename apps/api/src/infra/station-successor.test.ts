@@ -53,6 +53,7 @@ const loaded: StationState = {
   id: 'station-1',
   playerId: 'player-1',
   position: { x: 120, y: -45 },
+  course: null,
   lastSimulatedAt: AT,
   buildings: [],
   inventory: new Map(),
@@ -73,9 +74,18 @@ describe('assertSuccessor', () => {
     expect(() => assertSuccessor(loaded, loaded)).not.toThrow()
   })
 
+  it('accepts another position at the end of a course', () => {
+    const drifting = {
+      ...loaded,
+      course: { to: { x: 0, y: 0 }, speedUnitsPerHour: 4, startedAt: AT },
+    }
+    const parked = { ...loaded, position: { x: 0, y: 0 } }
+    expect(() => assertSuccessor(drifting, parked)).not.toThrow()
+  })
+
   it.each<[string, Partial<StationState>, RegExp]>([
-    ['another owner', { playerId: 'player-2' }, /id, owner and position of a station never change/],
-    ['another position', { position: { x: 0, y: 0 } }, /never change/],
+    ['another owner', { playerId: 'player-2' }, /id and owner of a station never change/],
+    ['another position while parked', { position: { x: 0, y: 0 } }, /only a course moves it/],
     ['an earlier instant', { lastSimulatedAt: AT - 1 }, /back in time/],
     ['a dropped operation', { miningOperations: [] }, /without its mining operation operation-1/],
     [

@@ -408,6 +408,7 @@ section 6), and the journal gets a `station.inventory.discarded.v1` entry (`info
   "id": "station-uuid",
   "x": 1234,
   "y": 5678,
+  "course": null,
   "inventory": [{ "resource_key": "metals", "amount": 100 }],
   "buildings": [
     {
@@ -790,9 +791,15 @@ not have four values, when a value is not a 32-bit signed integer (the range of 
 columns), when a minimum is above its maximum, or when the parameter is given more than once.
 `stations` leaves out the stations of players who have not connected for 30 days
 (`inactive_stations.hide_after_days` of `gameconfig/map.json`). The request of a player who comes
-back puts their own station on the map again, at the valid position closest to its old one, before
+back puts their own station on the map again, at the valid position closest to where it was or had drifted to, before
 the route does its work. The box filters every station alike: the reader's own station is in
 `stations` only when it lies inside the box. Its position is always in `GET /v1/station`.
+
+A station on a course drifts slowly in a straight line. Its `course` has the end (`to_x`, `to_y`), the
+speed in map units per hour and `started_at`, when the station was at `x`, `y`; `started_at` is
+`null` while it waits there for supplies, and `course` is `null` while it is parked. `GET /v1/station`
+gives the same four fields. A client works out the position with `stationPositionAt` of
+`@beltwork/domain`. The box and `scan_area` use the position at the time of the read.
 
 Each station carries its `tier`, the number of its visual tier as `GET /v1/station` gives it
 (section 1.3), which the map uses to pick the station's image. The read sums each station's built
@@ -920,7 +927,7 @@ asteroid template (left out when the template is no longer in the config).
     "min_y": 0,
     "max_y": 10000
   },
-  "stations": [{ "id": "station-uuid", "name": "Commander", "x": 1234, "y": 5678 }],
+  "stations": [{ "id": "station-uuid", "name": "Commander", "x": 1234, "y": 5678, "course": null }],
   "hubs": [
     { "id": "ares_depot", "name": "Ares Freight Depot", "operator": "mars", "x": 8400, "y": 1800 }
   ],

@@ -5,6 +5,7 @@ import {
   quoteTrip,
   saleCommissionRate,
   stationTradeDockLevel,
+  stationPositionAt,
   tradeTripLegMs,
   tradeTripStationRefusal,
   type StationState,
@@ -149,7 +150,7 @@ function prepareTripCommit<TTx>(
       return refuse(hubRefusalError(priced.refusal, lines))
     }
     const legMs = tradeTripLegMs(
-      settled.position,
+      stationPositionAt(settled, settled.lastSimulatedAt),
       hub,
       launchedCraft(rules.tradeDock.freighter, settled, settled.lastSimulatedAt, deps.config.vip),
     )
