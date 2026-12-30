@@ -91,8 +91,8 @@ describe('revealOffset', () => {
     })
   })
 
-  it('does not move sideways when the panel covers the screen', () => {
-    expect(revealOffset(view, { x: 200, y: 300 }, { width: 30, height: 700 })).toEqual({
+  it('does not move when the panel covers the screen', () => {
+    expect(revealOffset(view, { x: 200, y: 10 }, { width: 30, height: 700 })).toEqual({
       x: 0,
       y: 0,
     })

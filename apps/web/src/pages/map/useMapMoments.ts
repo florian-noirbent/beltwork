@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { showGainOrigins, type GainOrigin } from '../../features/effects/gainOrigin'
+import { onMoment } from '../../features/effects/gameMoments'
 import { hasFreighterReturned, type MarketTrip } from '../../features/market/marketModels'
 import type {
   ActiveMiningOperationRow,
@@ -22,6 +23,9 @@ const DELIVERY_TRIP_COLOR = '#f59e0b'
 /** A longer step of the clock is an absence, such as a hidden tab, which is not replayed. */
 const MAX_CLOCK_STEP_MS = 5_000
 
+/** The goods of a rig come with the snapshot that tells of its return. */
+const RIG_CARGO_MS = 500
+
 type MapMomentsOptions = {
   containerRef: RefObject<HTMLElement | null>
   camera: CameraState
@@ -35,8 +39,6 @@ type MapMomentsOptions = {
   /** The clock of the ships. */
   nowMs: number
   selectedElement: MapElement | null
-  /** A rig came home, and may have emptied its asteroid. */
-  onRigReturned: () => void
 }
 
 const tripColor = ({ destination }: MarketTrip) =>
@@ -57,12 +59,12 @@ export function useMapMoments({
   hubById,
   nowMs,
   selectedElement,
-  onRigReturned,
 }: MapMomentsOptions) {
   const [moments] = useState<Set<MapMoment>>(() => new Set())
   const previousRef = useRef<MapView | null>(null)
   const previousNowRef = useRef(nowMs)
-  const hasRigReturnedRef = useRef(false)
+  /** Of `performance.now()`. */
+  const rigReturnedAtRef = useRef(-Infinity)
   /** The asteroids that the player's rigs mined during this visit. */
   const [mined] = useState(() => new Set<string>())
 
@@ -82,7 +84,6 @@ export function useMapMoments({
     const next: MapView = { operations, asteroids, trips }
     const previous = previousRef.current
     previousRef.current = isLoaded ? next : null
-    hasRigReturnedRef.current = false
     if (previous === null || !isLoaded || playerStation === null) {
       return
     }
@@ -107,14 +108,10 @@ export function useMapMoments({
       }
     }
     if (changes.hasRigReturned) {
-      hasRigReturnedRef.current = true
+      rigReturnedAtRef.current = startedAtMs
       add({ kind: 'arrival', at: playerStation, color: RIG_COLOR, startedAtMs })
-      onRigReturned()
     }
     const size = asteroidIconSize(camera.scale)
-    for (const target of changes.scanned) {
-      add({ kind: 'scan', at: playerStation, target, radius: size / 2, startedAtMs })
-    }
     for (const asteroid of changes.gone) {
       if (mined.has(asteroid.id)) {
         const path = withMapEntityRenderer({ type: 'asteroid', data: asteroid }, (renderer, data) =>
@@ -152,6 +149,28 @@ export function useMapMoments({
     showTripArrivals()
   }, [nowMs])
 
+  // Told by the action, because launches and arrivals also renew the date of the last scan.
+  const showScan = useEffectEvent(() => {
+    if (playerStation !== null && selectedElement?.type === 'asteroid') {
+      add({
+        kind: 'scan',
+        at: playerStation,
+        target: selectedElement.data,
+        radius: asteroidIconSize(camera.scale) / 2,
+        startedAtMs: performance.now(),
+      })
+    }
+  })
+  useEffect(
+    () =>
+      onMoment((moment) => {
+        if (moment === 'scan.done') {
+          showScan()
+        }
+      }),
+    [],
+  )
+
   const showSelection = useEffectEvent(() => {
     if (selectedElement === null) {
       return
@@ -186,7 +205,8 @@ export function useMapMoments({
       return null
     }
     const at = { x: x + container.left, y: y + container.top }
-    if (hasRigReturnedRef.current && good !== 'credits') {
+    const isRigCargo = performance.now() - rigReturnedAtRef.current < RIG_CARGO_MS
+    if (isRigCargo && good !== 'credits') {
       return { at, moment: 'rig.returned' }
     }
     return hasFreighterReturned(trips ?? [], Date.now())

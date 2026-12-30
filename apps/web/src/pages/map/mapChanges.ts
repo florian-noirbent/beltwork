@@ -16,7 +16,6 @@ export type MapChanges = {
   arrivedRigs: ActiveMiningOperationRow[]
   hasRigReturned: boolean
   launchedTrips: MarketTrip[]
-  scanned: MapAsteroid[]
   /** They left the map. */
   gone: MapAsteroid[]
 }
@@ -31,7 +30,6 @@ function isNews(atMs: number, nowMs: number): boolean {
 export function mapChanges(previous: MapView, next: MapView, nowMs: number): MapChanges {
   const operationBefore = new Map(previous.operations.map((row) => [row.id, row]))
   const operationIds = new Set(next.operations.map(({ id }) => id))
-  const asteroidBefore = new Map(previous.asteroids.map((asteroid) => [asteroid.id, asteroid]))
   const asteroidIds = new Set(next.asteroids.map(({ id }) => id))
   const tripsBefore = previous.trips
   const tripIds = new Set(tripsBefore?.map(({ id }) => id))
@@ -61,10 +59,6 @@ export function mapChanges(previous: MapView, next: MapView, nowMs: number): Map
         : next.trips.filter(
             ({ id, launchedAtMs }) => !tripIds.has(id) && isNews(launchedAtMs, nowMs),
           ),
-    scanned: next.asteroids.filter(({ id, scannedAt }) => {
-      const before = asteroidBefore.get(id)
-      return before !== undefined && scannedAt !== undefined && scannedAt !== before.scannedAt
-    }),
     gone: previous.asteroids.filter(({ id }) => !asteroidIds.has(id)),
   }
 }

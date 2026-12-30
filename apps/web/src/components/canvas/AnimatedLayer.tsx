@@ -9,6 +9,8 @@ type AnimatedLayerProps = {
   draw: (context: CanvasRenderingContext2D, timeMs: number) => void
   /** Given, the layer follows it without delay. */
   camera?: LayerCamera
+  /** Given and false, the layer is empty and costs nothing. */
+  hasContent?: () => boolean
   className?: string
 }
 
@@ -16,9 +18,17 @@ type AnimatedLayerProps = {
  * A decorative canvas that animates on its own clock, over or under a canvas that redraws only when
  * its state changes.
  */
-export function AnimatedLayer({ width, height, draw, camera, className = '' }: AnimatedLayerProps) {
+export function AnimatedLayer({
+  width,
+  height,
+  draw,
+  camera,
+  hasContent,
+  className = '',
+}: AnimatedLayerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const contextRef = useRef<CanvasRenderingContext2D | null>(null)
+  const isClearRef = useRef(true)
   // The context is taken once, when the canvas mounts, not on every frame.
   useEffect(() => {
     contextRef.current = canvasRef.current?.getContext('2d') ?? null
@@ -32,6 +42,11 @@ export function AnimatedLayer({ width, height, draw, camera, className = '' }: A
       if (!canvas || !context || typeof context.createRadialGradient !== 'function') {
         return
       }
+      const isEmpty = hasContent?.() === false
+      if (isEmpty && isClearRef.current) {
+        return
+      }
+      isClearRef.current = isEmpty
       const ratio = canvasPixelRatio()
       const pixelWidth = Math.round(width * ratio)
       const pixelHeight = Math.round(height * ratio)

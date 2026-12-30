@@ -105,10 +105,11 @@ export function revealOffset(
   point: MapPoint,
   free: { width: number; height: number },
 ): MapPoint {
+  if (Math.min(free.width, free.height) < REVEAL_MARGIN_PX * 2) {
+    return offset
+  }
   const shift = (place: number, length: number) =>
-    length < REVEAL_MARGIN_PX * 2
-      ? 0
-      : Math.min(length - REVEAL_MARGIN_PX, Math.max(REVEAL_MARGIN_PX, place)) - place
+    Math.min(length - REVEAL_MARGIN_PX, Math.max(REVEAL_MARGIN_PX, place)) - place
   return {
     x: offset.x + shift(point.x * scale + offset.x, free.width),
     y: offset.y + shift(point.y * scale + offset.y, free.height),

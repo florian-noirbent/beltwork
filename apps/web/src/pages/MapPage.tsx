@@ -141,6 +141,7 @@ export function MapPage() {
     containerRef,
     canvasSize,
     view: { scale, offset },
+    isViewReady,
     setView,
   } = useCanvasCamera({
     scene: mapSnapshot.worldBounds,
@@ -250,10 +251,6 @@ export function MapPage() {
     hubById,
     nowMs: craftNowMs,
     selectedElement,
-    onRigReturned: () => {
-      // An emptied asteroid leaves the map. A failed load leaves it there until the next one.
-      refreshMapSnapshot().catch(() => {})
-    },
   })
 
   // The panel opens over the right side of the canvas, so the view makes room for what it is about.
@@ -268,13 +265,18 @@ export function MapPage() {
     )
     const panelLeft = window.innerWidth - sidePanelWidth(window.innerWidth) - container.left
     const free = { width: Math.min(canvasSize.width, panelLeft), height: canvasSize.height }
-    const target = revealOffset({ scale, offset }, point, free)
+    const target = clampToWorld(
+      revealOffset({ scale, offset }, point, free),
+      scale,
+      canvasSize,
+      mapSnapshot.worldBounds,
+    )
     if (target.x !== offset.x || target.y !== offset.y) {
       glide({ scale, offset }, target)
     }
   })
   const revealedKey =
-    canvasSize && selectedElement ? mapElementKey(mapElementRef(selectedElement)) : null
+    isViewReady && selectedElement ? mapElementKey(mapElementRef(selectedElement)) : null
   useEffect(() => {
     if (revealedKey !== null) {
       revealSelection()

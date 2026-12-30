@@ -73,13 +73,10 @@ describe('mapChanges', () => {
     expect(mapChanges({ ...empty, trips: null }, next, NOW).launchedTrips).toEqual([])
   })
 
-  it('sees each scan, and an asteroid that left the map', () => {
-    const view = (scannedAt?: string) => ({ ...empty, asteroids: [{ ...asteroid, scannedAt }] })
-    expect(mapChanges(view(), view('1'), NOW).scanned).toHaveLength(1)
-    expect(mapChanges(view('1'), view('2'), NOW).scanned).toHaveLength(1)
-    expect(mapChanges(view('2'), view('2'), NOW).scanned).toEqual([])
-    expect(mapChanges(empty, view('1'), NOW).scanned).toEqual([])
-    expect(mapChanges(view('2'), empty, NOW).gone.map(({ id }) => id)).toEqual(['a'])
+  it('sees an asteroid that left the map', () => {
+    const view = { ...empty, asteroids: [asteroid] }
+    expect(mapChanges(view, empty, NOW).gone).toEqual([asteroid])
+    expect(mapChanges(empty, view, NOW).gone).toEqual([])
   })
 })
 

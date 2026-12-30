@@ -518,29 +518,6 @@ describe('MapPage camera', () => {
     expect(vi.getTimerCount()).toBe(timersWithRig - 1)
   })
 
-  it('loads the map again when a rig comes home, once', () => {
-    stubCanvasViewport({ width: 800, height: 600 })
-    const now = new Date().toISOString()
-    const { activeMiningOperations } = toStationSnapshot(
-      buildStationSnapshotResponse({
-        active_mining_operations: [
-          buildActiveMiningOperation({
-            status: 'returning',
-            phase_started_at: now,
-            phase_finish_at: now,
-          }),
-        ],
-      }),
-    )
-    const state = buildBaseState()
-    const { rerender } = renderWithState({ ...state, activeMiningOperations })
-    expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
-    rerender(pageWithState({ ...state, activeMiningOperations: [] }))
-    expect(state.refreshMapSnapshot).toHaveBeenCalledOnce()
-    rerender(pageWithState({ ...state, activeMiningOperations: [] }))
-    expect(state.refreshMapSnapshot).toHaveBeenCalledOnce()
-  })
-
   it('draws the freighter of a trip to a hub on its route, like a rig', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     // A fifth of the way out of `buildTradeTrip`, which flies from 12:00 to 12:05.

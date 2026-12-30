@@ -1899,8 +1899,9 @@ and chips) and what happens once (`render/mapMoments.ts`): the ring of a scan, a
 that runs ahead on the route, an arrival, the ring that closes around the selection, and an emptied
 asteroid that breaks. `useMapMoments` compares each snapshot with the one before (`mapChanges.ts`), so
 the first snapshot of a visit shows nothing, nor does what happened during an absence. Freighters
-arrive by the clock (`tripArrivals`). Other players' business shows nothing. When a rig comes home the
-map loads again, because an emptied asteroid leaves it then. The hook also tells `HudFeedback` that the
+arrive by the clock (`tripArrivals`). Other players' business shows nothing. A scan is
+told by its action (`scan.done`), because launches and arrivals renew the date of the last scan too. The
+hook also tells `HudFeedback` that the
 goods come from the station on the map (`features/effects/gainOrigin.ts`).
 
 A selected element that the panel would cover, or that lies outside the canvas, glides into the free part

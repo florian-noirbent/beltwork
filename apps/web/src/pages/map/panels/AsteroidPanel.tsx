@@ -147,9 +147,14 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   const isScanned = asteroid.isScanned
   const label = isScanned ? (asteroid.name ?? 'Unknown Asteroid') : 'Unknown Asteroid'
   const [actionMessage, setActionMessage] = useState<string | null>(null)
-  /** The scan that a new one of this panel replaced, `undefined` before the first. */
-  const [replacedScan, setReplacedScan] = useState<string | undefined | null>(null)
-  const isNewScan = replacedScan !== null && asteroid.scannedAt !== replacedScan
+  /**
+   * The date of the player's scan in this panel, which plays its entrance. A launch or an arrival
+   * renews the date too, and plays nothing.
+   */
+  const [scan, setScan] = useState<{ replaces?: string; scannedAt?: string } | null>(null)
+  if (scan !== null && scan.scannedAt === undefined && asteroid.scannedAt !== scan.replaces) {
+    setScan({ ...scan, scannedAt: asteroid.scannedAt })
+  }
   const { resources } = useCatalog()
   const {
     activeMiningOperations,
@@ -216,7 +221,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   async function handleScanAsteroid() {
     try {
       await trackAction(scanAsteroid(asteroid.id), 'scan.done')
-      setReplacedScan(asteroid.scannedAt)
+      setScan({ replaces: asteroid.scannedAt })
       try {
         await refreshMapSnapshot()
       } catch {
@@ -319,10 +324,10 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
 
       {isScanned ? (
         <ResourcesLeft
-          key={asteroid.scannedAt}
+          key={scan?.scannedAt ?? 'before'}
           asteroid={asteroid}
           resourceName={resources.name}
-          isNewScan={isNewScan}
+          isNewScan={scan?.scannedAt !== undefined}
         />
       ) : null}
 
