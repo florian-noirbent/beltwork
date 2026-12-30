@@ -3,18 +3,20 @@ import { announceMoment } from '../../features/effects/gameMoments'
 import { centerOf } from '../../features/effects/elementEffects'
 import { effectColors, playRing, playSparks } from '../../features/effects/effectsStage'
 import {
+  clearRewardCards,
   dismissRewardCard,
   useNextRewardCard,
   type RewardCard,
 } from '../../features/effects/rewardCards'
 import { useLeaveGhost } from '../../hooks/useLeaveGhost'
+import { UiIcon } from '../icons/UiIcon'
 import { PopupQueueContext } from '../popup/popupQueueContext'
 import { DrawnTick } from './DrawnTick'
 import { ProgressRing } from './ProgressRing'
 
 const VISIBLE_MS = 4_500
 
-/** The rewards that do not stop the player, one at a time over the page. A tap closes one. */
+/** The rewards that do not stop the player, one at a time over the page. A press goes through them. */
 export function RewardCards() {
   const next = useNextRewardCard()
   const isPopupOpen = useContext(PopupQueueContext)?.current != null
@@ -23,6 +25,9 @@ export function RewardCards() {
   if (next !== null && next.id !== shownId && !isPopupOpen) {
     setShownId(next.id)
   }
+
+  // The next player to sign in did not earn them.
+  useEffect(() => clearRewardCards, [])
 
   return (
     <div
@@ -44,7 +49,7 @@ function leave(ghost: HTMLElement): Animation {
 }
 
 function Card({ card, onClose }: { card: RewardCard; onClose: () => void }) {
-  const ref = useLeaveGhost<HTMLButtonElement>({ zIndex: 50, leave })
+  const ref = useLeaveGhost<HTMLDivElement>({ zIndex: 50, leave })
   const badgeRef = useRef<HTMLSpanElement>(null)
   const { moment } = card
 
@@ -63,11 +68,9 @@ function Card({ card, onClose }: { card: RewardCard; onClose: () => void }) {
   }, [moment])
 
   return (
-    <button
+    <div
       ref={ref}
-      type="button"
-      onClick={onClose}
-      className="pointer-events-auto flex max-w-md animate-popup-in cursor-pointer items-center gap-4 rounded-2xl border border-emerald-300/40 bg-[linear-gradient(160deg,rgb(8_30_32/0.97),rgb(10_20_36/0.97))] py-3 pr-5 pl-4 text-left shadow-[0_24px_60px_rgb(0_0_0/0.55),0_0_40px_rgb(90_214_160/0.2)]"
+      className="flex max-w-md animate-popup-in items-center gap-4 rounded-2xl border border-emerald-300/40 bg-[linear-gradient(160deg,rgb(8_30_32/0.97),rgb(10_20_36/0.97))] py-3 pr-3 pl-4 shadow-[0_24px_60px_rgb(0_0_0/0.55),0_0_40px_rgb(90_214_160/0.2)]"
     >
       <span ref={badgeRef} className="relative grid size-12 shrink-0 place-items-center">
         {card.progress === null ? null : (
@@ -92,6 +95,14 @@ function Card({ card, onClose }: { card: RewardCard; onClose: () => void }) {
           <span className="text-xs text-slate-300">{card.detail}</span>
         )}
       </span>
-    </button>
+      <button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        className="pointer-events-auto -my-1 cursor-pointer self-start rounded-lg p-2 text-slate-300 transition hover:bg-slate-700/60 hover:text-slate-50"
+      >
+        <UiIcon name="close" className="size-4" />
+      </button>
+    </div>
   )
 }

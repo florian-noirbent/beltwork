@@ -56,8 +56,10 @@ export function StationLayout({
   const { shop } = useShop()
   const showsStore = isStoreShown(shop)
   const { guide, scene, areContractsNew } = useStationGuide()
-  // The entry joins the menu once the player is back from the scene that tells about it.
+  // Marked once the player is back from the scene that tells about it. On a phone the entry drops in
+  // when the menu opens.
   const showsNewContracts = areContractsNew && scene === null
+  const newEntryClassName = isSidebarOpen ? 'animate-nav-new ' : 'lg:animate-nav-new '
   const hasGift = isGiftReady(shop?.daily_gift)
   const closeSidebar = () => setIsSidebarOpen(false)
   // From `lg` up the menu is always shown, and the button that opens the drawer is hidden.
@@ -116,7 +118,7 @@ export function StationLayout({
                   onClick={closeSidebar}
                   data-guide={`nav:${item.to}`}
                   className={({ isActive }) =>
-                    `${showsNewContracts && item.to === CONTRACTS_PATH ? 'bw-nav-new ' : ''}group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition duration-200 ease-out ${isActive ? 'bg-sky-400/10 text-sky-50' : 'text-slate-300 hover:bg-slate-800/55 hover:text-slate-50'}`
+                    `${showsNewContracts && item.to === CONTRACTS_PATH ? newEntryClassName : ''}group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition duration-200 ease-out ${isActive ? 'bg-sky-400/10 text-sky-50' : 'text-slate-300 hover:bg-slate-800/55 hover:text-slate-50'}`
                   }
                 >
                   {({ isActive }) => (

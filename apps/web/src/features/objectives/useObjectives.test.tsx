@@ -36,7 +36,7 @@ function renderAtRevision(
   )
   const rendered = renderHook(
     () => {
-      const response = useObjectives()
+      const response = useObjectives(vi.fn())
       return response && currentGuide(response)
     },
     { wrapper },

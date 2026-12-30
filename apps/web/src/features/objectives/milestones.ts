@@ -21,32 +21,30 @@ export function doneObjectiveIds(response: ObjectivesResponse): string[] {
 }
 
 /**
- * One milestone for all the goals that were reached together. A step to the contracts that is done
+ * One milestone for all that was reached together, or `null`. A step to the contracts that is done
  * during the first session counts, but the player is not told: its list does not show yet.
  */
-export function reachedMilestones(
+export function reachedMilestone(
   seenIds: ReadonlySet<string>,
   response: ObjectivesResponse,
-): Milestone[] {
+): Milestone | null {
   const isNew = (objective: Objective) => isObjectiveDone(objective) && !seenIds.has(objective.id)
   const guide = currentGuide(response)
   const isSessionDone = response.objectives.every(isObjectiveDone)
   const newGoals = response.objectives.filter(isNew)
   const newSteps = response.contract_steps.filter(isNew)
 
-  const milestones: Milestone[] = []
-  if (newGoals.length > 0) {
-    milestones.push(
-      isSessionDone || guide === null
-        ? { kind: 'session', goals: response.objectives, nextGuide: guide }
-        : { kind: 'goals', goals: newGoals, guide },
-    )
-  }
   const lastStep = response.contract_steps.at(-1)
-  if (lastStep !== undefined && isNew(lastStep)) {
-    milestones.push({ kind: 'contracts' })
-  } else if (isSessionDone && newGoals.length === 0 && newSteps.length > 0 && guide !== null) {
-    milestones.push({ kind: 'goals', goals: newSteps, guide })
+  if (isSessionDone && lastStep !== undefined && isNew(lastStep)) {
+    // It says more than the end of the first session, if both came together.
+    return { kind: 'contracts' }
   }
-  return milestones
+  if (newGoals.length > 0) {
+    return isSessionDone || guide === null
+      ? { kind: 'session', goals: response.objectives, nextGuide: guide }
+      : { kind: 'goals', goals: newGoals, guide }
+  }
+  return isSessionDone && newSteps.length > 0 && guide !== null
+    ? { kind: 'goals', goals: newSteps, guide }
+    : null
 }

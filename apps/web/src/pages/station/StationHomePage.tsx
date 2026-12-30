@@ -11,6 +11,7 @@ import { StationPanel } from './panels/StationPanel'
 import { findRunningConstructionJob } from './panels/construction/constructionOrder'
 import { canvasPixelRatio } from '../../components/canvas/canvasPixelRatio'
 import { activeTripCount } from '../../features/market/tripEstimate'
+import { useStationTrips } from '../../features/market/useStationTrips'
 import {
   clampCameraOffset,
   drawStationScene,
@@ -38,7 +39,6 @@ import { SwapModeOverlay } from './SwapModeOverlay'
 import { useBuildingSwap, type PendingMove } from './useBuildingSwap'
 import { useStationPanelContext } from './panels/useStationPanelContext'
 import { findSlotOfBuildingType, useStationEntities } from './useStationEntities'
-import { useStationTrips } from './useStationTrips'
 import { WaitingShipNote } from './WaitingShipNote'
 import { GuideSpot } from '../../components/station/GuideSpot'
 import { useNextGoal } from '../../features/objectives/useStationGuide'

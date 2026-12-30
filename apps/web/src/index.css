@@ -129,6 +129,7 @@
   --animate-gauge-change: gauge-change 1100ms var(--ease-out-soft) both;
   --animate-gauge-alert: gauge-alert 700ms var(--ease-out-soft);
   --animate-reveal-down: reveal-down 520ms var(--ease-out-soft) backwards;
+  --animate-nav-new: nav-new 700ms var(--ease-spring) backwards;
   --animate-attention: attention 900ms var(--ease-out-soft);
 
   @keyframes rise-in {
@@ -270,8 +271,7 @@
   }
   @keyframes guide-ring {
     50% {
-      outline-color: rgb(91 224 230 / 0.35);
-      outline-offset: 6px;
+      outline-color: rgb(91 224 230 / 0.3);
     }
   }
   @keyframes nav-new {
@@ -590,6 +590,7 @@
   .bw-rays {
     position: absolute;
     inset: -14rem;
+    pointer-events: none;
     border-radius: 9999px;
     background: repeating-conic-gradient(rgb(242 214 150 / 0.2) 0deg 8deg, transparent 8deg 24deg);
     mask-image: radial-gradient(circle, black 12%, transparent 68%);
@@ -601,11 +602,6 @@
     outline: 2px solid rgb(91 224 230 / 0.75);
     outline-offset: 3px;
     animation: guide-ring 2.4s ease-in-out infinite;
-  }
-
-  /* An entry that joins the menu. */
-  .bw-nav-new {
-    animation: nav-new 700ms var(--ease-spring) backwards;
   }
 
   /* A number that changed: `animate-value-flash-up` or `-down` replays on each new key. */

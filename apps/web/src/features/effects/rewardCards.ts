@@ -34,6 +34,10 @@ export function dismissRewardCard(id: number): void {
   change(cards.filter((card) => card.id !== id))
 }
 
+export function clearRewardCards(): void {
+  change([])
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => {

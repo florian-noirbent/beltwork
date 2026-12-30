@@ -15,14 +15,16 @@ export function ProgressRing({ share, className }: ProgressRingProps) {
       className={`-rotate-90 ${className}`}
     >
       <circle cx="24" cy="24" r="21" className="stroke-slate-500/30" />
+      {/* A dash of no length would still draw its round end. */}
       <circle
         cx="24"
         cy="24"
         r="21"
+        opacity={share > 0 ? 1 : 0}
         stroke="currentColor"
         strokeLinecap="round"
         pathLength={1}
-        strokeDasharray={share <= 0 ? '0 2' : `${Math.min(1, share)} 2`}
+        strokeDasharray={`${Math.min(1, share)} 2`}
         className="transition-[stroke-dasharray] duration-700 ease-out-soft"
       />
     </svg>

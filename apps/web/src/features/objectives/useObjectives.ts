@@ -9,14 +9,14 @@ import { fetchObjectives } from './api'
  * an objective. A failed load keeps the last list. `onLoad` hears each answer that counts.
  */
 export function useObjectives(
-  onLoad?: (response: ObjectivesResponse) => void,
+  onLoad: (response: ObjectivesResponse) => void,
 ): ObjectivesResponse | null {
   const { snapshotRefreshRevision, playerStation, inventoryError } = useStation()
   const [response, setResponse] = useState<ObjectivesResponse | null>(null)
   const requestRef = useRef(0)
   const handleLoad = useEffectEvent((loaded: ObjectivesResponse) => {
     setResponse(loaded)
-    onLoad?.(loaded)
+    onLoad(loaded)
   })
   const hasFirstSnapshotEnded = playerStation !== null || inventoryError !== null
 

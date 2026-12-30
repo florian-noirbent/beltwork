@@ -1,11 +1,11 @@
 import type { ObjectivesResponse } from '@beltwork/contracts'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { playerFlag } from '../auth/playerFlag'
 import { useAuthSession } from '../auth/useAuthSession'
 import { CONTRACTS_PATH } from '../contracts/contractLinks'
 import { showRewardCard } from '../effects/rewardCards'
-import { doneObjectiveIds, reachedMilestones, type Milestone } from './milestones'
+import { doneObjectiveIds, reachedMilestone, type Milestone } from './milestones'
 import { currentGuide } from './objectivesModel'
 import { readSeenGoals, saveSeenGoals } from './seenGoals'
 import {
@@ -27,25 +27,41 @@ export function StationGuideProvider({ children }: { children: ReactNode }) {
     () => contractsOpened.isSet(profile.id) && !contractsVisited.isSet(profile.id),
   )
 
-  function handleLoad(response: ObjectivesResponse) {
+  /** A goal reached behind another tab waits until the player is back. */
+  function tellMilestones(response: ObjectivesResponse) {
+    if (document.visibilityState === 'hidden') {
+      return
+    }
     const seenIds = readSeenGoals(profile.id)
-    saveSeenGoals(profile.id, doneObjectiveIds(response))
+    saveSeenGoals(profile.id, [...(seenIds ?? []), ...doneObjectiveIds(response)])
     if (seenIds === null) {
       return
     }
-    for (const milestone of reachedMilestones(seenIds, response)) {
-      if (milestone.kind === 'goals') {
-        showRewardCard(goalCard(milestone))
-        continue
-      }
-      setScenes((current) => [...current, milestone])
-      if (milestone.kind === 'contracts') {
-        contractsOpened.set(profile.id)
-        setAreContractsNew(!contractsVisited.isSet(profile.id))
-      }
+    const milestone = reachedMilestone(seenIds, response)
+    if (milestone === null) {
+      return
+    }
+    if (milestone.kind === 'goals') {
+      showRewardCard(goalCard(milestone))
+      return
+    }
+    setScenes((current) => [...current, milestone])
+    if (milestone.kind === 'contracts') {
+      contractsOpened.set(profile.id)
+      setAreContractsNew(!contractsVisited.isSet(profile.id))
     }
   }
-  const response = useObjectives(handleLoad)
+  const response = useObjectives(tellMilestones)
+  const handleVisibilityChange = useEffectEvent(() => {
+    if (response !== null) {
+      tellMilestones(response)
+    }
+  })
+  useEffect(() => {
+    const listener = () => handleVisibilityChange()
+    document.addEventListener('visibilitychange', listener)
+    return () => document.removeEventListener('visibilitychange', listener)
+  }, [])
 
   const isOnContracts = pathname === CONTRACTS_PATH
   useEffect(() => {

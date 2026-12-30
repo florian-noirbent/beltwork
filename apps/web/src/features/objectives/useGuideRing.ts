@@ -1,7 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
+import { useIsPageVisible } from '../../hooks/useIsPageVisible'
+import { useCatalog } from '../catalog/useCatalog'
+import { useStationTrips } from '../market/useStationTrips'
 import { useStation } from '../station/useStation'
 import { guideTargets, isGoalUnderWay } from './guideTargets'
-import { useStationGuide } from './useStationGuide'
+import { useNextGoal } from './useStationGuide'
 
 const CHECK_MS = 300
 const RING_ATTRIBUTE = 'data-guided'
@@ -15,16 +18,17 @@ function isShown(element: Element): boolean {
  * target leads, such as on the page of the link.
  */
 export function findGuideElement(targets: readonly string[]): Element | null {
+  const controls = [...document.querySelectorAll('[data-guide]')]
   for (const target of targets) {
-    const elements = [...document.querySelectorAll(`[data-guide~="${CSS.escape(target)}"]`)]
+    const elements = controls.filter((control) =>
+      control.getAttribute('data-guide')?.split(' ').includes(target),
+    )
     if (
       elements.some((element) => element.matches('[aria-current="page"], [aria-pressed="true"]'))
     ) {
       return null
     }
-    const element = elements.find(
-      (candidate) => !candidate.matches(':disabled') && isShown(candidate),
-    )
+    const element = elements.find((control) => !control.matches(':disabled') && isShown(control))
     if (element !== undefined) {
       return element
     }
@@ -34,23 +38,24 @@ export function findGuideElement(targets: readonly string[]): Element | null {
 
 /**
  * Puts a soft ring on what the next goal asks the player to press. The targets come and go with the
- * pages and the panels, so it looks for them a few times a second.
+ * pages and the panels, so it looks for them a few times a second while the page is visible.
  */
 export function useGuideRing(): void {
-  const { guide } = useStationGuide()
+  const goal = useNextGoal()
   const { inventory, buildings, activeMiningOperations } = useStation()
-  const goal = guide?.next ?? null
-  const targets =
-    goal === null || isGoalUnderWay(goal, { buildings, activeMiningOperations })
-      ? []
-      : guideTargets(goal, inventory)
-  /** The goal whose last press was made: from there on it only takes time. */
-  const pressedGoalIdRef = useRef<string | null>(null)
-  const goalId = goal?.id ?? null
+  const { blueprints } = useCatalog()
+  const isPageVisible = useIsPageVisible()
+  const trips = useStationTrips(goal?.goal_kind === 'hub_sale') ?? []
+
+  let targets: readonly string[] = []
+  if (goal !== null && !isGoalUnderWay(goal, { buildings, activeMiningOperations, trips })) {
+    const blueprint = goal.blueprint_id === null ? undefined : blueprints.get(goal.blueprint_id)
+    targets = guideTargets(goal, { inventory, factoryType: blueprint?.buildingId ?? null })
+  }
   const targetNames = targets.join(' ')
 
   useEffect(() => {
-    if (targetNames === '') {
+    if (targetNames === '' || !isPageVisible) {
       return
     }
     const names = targetNames.split(' ')
@@ -62,26 +67,12 @@ export function useGuideRing(): void {
         ringed = next
       }
     }
-    const check = () => {
-      if (!document.hidden) {
-        moveRing(pressedGoalIdRef.current === goalId ? null : findGuideElement(names))
-      }
-    }
-    const handleClick = (event: MouseEvent) => {
-      const pressed = event.target instanceof Element ? event.target.closest('[data-guide]') : null
-      // The station tells when it works on the other goals.
-      if (names[0] === 'send-trip' && pressed?.matches('[data-guide~="send-trip"]')) {
-        pressedGoalIdRef.current = goalId
-      }
-      check()
-    }
+    const check = () => moveRing(findGuideElement(names))
     check()
     const timer = setInterval(check, CHECK_MS)
-    document.addEventListener('click', handleClick)
     return () => {
       clearInterval(timer)
-      document.removeEventListener('click', handleClick)
       moveRing(null)
     }
-  }, [goalId, targetNames])
+  }, [isPageVisible, targetNames])
 }

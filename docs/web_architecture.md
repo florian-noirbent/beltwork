@@ -800,9 +800,9 @@ The data of the guided first session (roadmap item `P8-01`), which the shell sho
   first snapshot instead of racing it and the list follows the station without a poll of its own. A failed load keeps the last list, and a response that arrives after a newer request
   or after the shell unmounted is dropped. It returns `null` until the first load succeeds.
 - `StationGuideProvider.tsx`, `useStationGuide.ts`: the list of the shell (`null` once contracts are
-  open), and what the player is told when a goal is reached. `reachedMilestones` (`milestones.ts`)
+  open), and what the player is told when a goal is reached. `reachedMilestone` (`milestones.ts`)
   compares each load with the goals this browser has already told (`seenGoals.ts`), so a goal
-  reached while the page was closed is told at the next visit, all in one, and none twice. A goal
+  reached while the page was closed or hidden is told at the next visit, all in one, and none twice. A goal
   gets a card (`RewardCards`), and the end of the first session and the contracts take the whole
   screen (`MilestoneScenes`, `BigMoment`). Until the player opens the contracts page, its entry in
   the menu says "New".
@@ -918,7 +918,7 @@ navigation or a click goes on at once, and the effect plays beside it.
   it, with a sheen while it runs, then a tick, or a shake and a coral flash when it is refused. It
   remembers the last press instead of a wire from each button to each request. Gains fly from the
   button of an action that ended a moment ago, and else from under their gauge.
-- `effectsStage.ts`: the drawings of a moment (`playSparks`, `playTick`, `playFloatingText`,
+- `effectsStage.ts`: the drawings of a moment (`playSparks`, `playTick`, `playRing`, `playConfetti`, `playFloatingText`,
   `playFlight`). `EffectsLayer` draws them on one canvas that takes no pointer, and its loop runs
   only while something plays.
 - `elementEffects.ts`: short animations of an element with the Web Animations API, and
@@ -927,7 +927,7 @@ navigation or a click goes on at once, and the effect plays beside it.
   an exit.
 
 Rewards come in two strengths. `showRewardCard` (`rewardCards.ts`) queues a card over the page, which
-waits for an open popup and goes after a few seconds or at a tap. `BigMoment`
+waits for an open popup and goes after a few seconds. A press goes through it. `BigMoment`
 (`components/effects/`) is a full-screen dialog that takes its turn with the popups.
 
 The element that flying credits and goods land on carries `data-effect-target` (`credits` or `storage`).

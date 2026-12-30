@@ -11,6 +11,7 @@ import { expectNoAxeViolations } from '../../test/axe'
 import { AuthSessionContext } from '../auth/authSessionContext'
 import { StationContext } from '../station/stationContext'
 import { fetchObjectives } from './api'
+import { forgetSeenGoalsInMemory } from './seenGoals'
 import { StationGuideProvider } from './StationGuideProvider'
 import { useStationGuide } from './useStationGuide'
 
@@ -55,6 +56,7 @@ const loaded = async (times: number) => {
 describe('StationGuideProvider', () => {
   beforeEach(() => {
     localStorage.clear()
+    forgetSeenGoalsInMemory()
     vi.mocked(fetchObjectives).mockReset()
   })
   afterEach(() => localStorage.clear())
@@ -67,7 +69,7 @@ describe('StationGuideProvider', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
-  it('shows a card for a goal reached, which a tap closes', async () => {
+  it('shows a card for a goal reached, which the player can close', async () => {
     answer([])
     const { rerender } = render(shell(0))
     await loaded(1)
@@ -75,12 +77,13 @@ describe('StationGuideProvider', () => {
     answer(['send_rig'])
     rerender(shell(1))
 
-    const card = await screen.findByRole('button', { name: /Goal reached/ })
+    expect(await screen.findByText('Goal reached')).toBeInTheDocument()
+    const card = screen.getByRole('status')
     expect(card).toHaveTextContent('1 of 3')
     expect(card).toHaveTextContent('Send a mining rig')
     expect(card).toHaveTextContent('Next: Build Radiators')
-    fireEvent.click(card)
-    expect(screen.queryByRole('button', { name: /Goal reached/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(card).toBeEmptyDOMElement()
   })
 
   it('tells of a goal reached while the page was closed, once', async () => {
@@ -91,12 +94,29 @@ describe('StationGuideProvider', () => {
 
     answer(['send_rig', 'build_radiators'])
     const second = render(shell(0))
-    fireEvent.click(await screen.findByRole('button', { name: /2 goals reached/ }))
+    expect(await screen.findByText('2 goals reached')).toBeInTheDocument()
     second.unmount()
 
     render(shell(0))
     await loaded(3)
-    expect(screen.queryByRole('button', { name: /goals reached/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('waits for a player who looks at another tab', async () => {
+    answer([])
+    const { rerender } = render(shell(0))
+    await loaded(1)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    fireEvent(document, new Event('visibilitychange'))
+
+    answer(['send_rig'])
+    rerender(shell(1))
+    await loaded(2)
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+
+    visibility.mockRestore()
+    fireEvent(document, new Event('visibilitychange'))
+    expect(await screen.findByText('Goal reached')).toBeInTheDocument()
   })
 
   it('ends the first session with the list that comes next', async () => {
