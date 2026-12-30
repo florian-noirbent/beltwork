@@ -80,10 +80,14 @@ const formatRanks = (count: number) => `${count} ${count === 1 ? 'rank' : 'ranks
 
 function OwnBreakdown({ own }: { own: OwnNetWorthEntry }) {
   const { rank } = own
-  const stationId = own.station_id ?? 'hidden'
-  const [lastRank] = useState(() => readLastRank(stationId))
+  const stationId = own.station_id
+  const [lastRank] = useState(() => (stationId === null ? null : readLastRank(stationId)))
   const ranksGained = lastRank === null ? 0 : lastRank - rank
-  useEffect(() => saveLastRank(stationId, rank), [stationId, rank])
+  useEffect(() => {
+    if (stationId !== null) {
+      saveLastRank(stationId, rank)
+    }
+  }, [stationId, rank])
   const parts: Array<[string, number]> = [
     ['Credits (wallet and in transit)', own.credits],
     ['Inventory', own.inventory_credits],
@@ -185,10 +189,15 @@ export function LeaderboardPage() {
   const [searchParams] = useSearchParams()
   const focusStationId = searchParams.get(LEADERBOARD_STATION_PARAM)
   const { state, reload } = useLeaderboard(focusStationId)
+  // Stays while the board loads again, so that a refresh is no new visit.
+  const [own, setOwn] = useState<OwnNetWorthEntry | null>(null)
+  if (state.status === 'ready' && state.board.own !== own) {
+    setOwn(state.board.own)
+  }
 
   return (
     <section aria-label="Leaderboard page" className="grid min-h-0 gap-4 overflow-y-auto">
-      {state.status === 'ready' && state.board.own ? <OwnBreakdown own={state.board.own} /> : null}
+      {own === null ? null : <OwnBreakdown key={own.station_id} own={own} />}
       <div className={`${stationCardClassName} grid gap-3 p-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className={stationSectionTitleClassName}>Leaderboard</h1>

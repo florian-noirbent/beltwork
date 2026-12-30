@@ -60,33 +60,45 @@ export function AwaySummaryDialog() {
   const catalog = useCatalog()
   const station = useStation()
   const [summary, setSummary] = useState<AwaySummary | null>(null)
-  /** The `since` of the last summary closed here, which a read still under way must not reopen. */
+  /** Shows all lines at once, after a tap on them. */
+  const [isRevealed, setIsRevealed] = useState(false)
+  /**
+   * Whether closing lets the gains fly. After an absence with the page open they flew already, when
+   * the wallet and the storage were read again (`HudFeedback`).
+   */
+  const [hasFreshGains, setHasFreshGains] = useState(true)
   const listRef = useRef<HTMLDivElement>(null)
+  /** The `since` of the last summary closed here, which a read still under way must not reopen. */
   const closedSinceRef = useRef<string | null>(null)
 
   useEffect(() => {
     let isMounted = true
     let retryTimer: ReturnType<typeof setTimeout> | undefined
-    const load = (canRetry: boolean) => {
+    const load = ({ canRetry, isReturn }: { canRetry: boolean; isReturn: boolean }) => {
       clearTimeout(retryTimer)
       fetchAwaySummary().then(
         (loaded) => {
           if (!isMounted || loaded === null || loaded.since === closedSinceRef.current) {
             return
           }
+          setHasFreshGains(!isReturn)
+          setIsRevealed(false)
           setSummary(loaded)
         },
         () => {
           if (isMounted && canRetry) {
-            retryTimer = setTimeout(() => load(false), AWAY_SUMMARY_RETRY_MS)
+            retryTimer = setTimeout(
+              () => load({ canRetry: false, isReturn }),
+              AWAY_SUMMARY_RETRY_MS,
+            )
           }
         },
       )
     }
     if (document.visibilityState !== 'hidden') {
-      load(true)
+      load({ canRetry: true, isReturn: false })
     }
-    const stopListening = onPlayerReturn(() => load(true))
+    const stopListening = onPlayerReturn(() => load({ canRetry: true, isReturn: true }))
     return () => {
       isMounted = false
       clearTimeout(retryTimer)
@@ -99,7 +111,7 @@ export function AwaySummaryDialog() {
   }
 
   const close = () => {
-    if (listRef.current !== null) {
+    if (hasFreshGains && listRef.current !== null) {
       flyAwayGains(listRef.current, catalog.resources.iconPath)
     }
     closedSinceRef.current = summary.since
@@ -142,12 +154,12 @@ export function AwaySummaryDialog() {
       ) : null}
 
       {sections.length === 0 ? null : (
-        <div ref={listRef} className="grid gap-3">
+        <div ref={listRef} className="grid gap-3" onPointerDown={() => setIsRevealed(true)}>
           {sections.map((section, index) => (
             <section
               key={section.title}
               aria-label={section.title}
-              className="grid animate-rise-in gap-1"
+              className={`grid gap-1 ${isRevealed ? '' : 'animate-rise-in'}`}
               style={{ animationDelay: `${revealAtMs(linesBefore(index))}ms` }}
             >
               <h3 className="text-sm font-semibold text-sky-100">{section.title}</h3>
@@ -158,7 +170,7 @@ export function AwaySummaryDialog() {
                     <li
                       key={lineIndex}
                       data-gains={line.gains.join(' ')}
-                      className="animate-rise-in"
+                      className={isRevealed ? '' : 'animate-rise-in'}
                       style={{ animationDelay: `${delayMs}ms` }}
                     >
                       {line.amount === null ? (
@@ -168,7 +180,7 @@ export function AwaySummaryDialog() {
                           <CountedAmount
                             amount={line.amount}
                             format={formatUnits}
-                            countsAfterMs={delayMs}
+                            countsAfterMs={isRevealed ? null : delayMs}
                           />
                           {line.text.slice(formatUnits(line.amount).length)}
                         </>

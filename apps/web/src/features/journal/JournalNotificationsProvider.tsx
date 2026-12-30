@@ -12,6 +12,9 @@ import type { JournalBannerNotification, JournalEventRow } from '../../types/app
 /** It shows as a reward and not as a banner. */
 const CONTRACT_REWARD_EVENT: JournalEventType = 'station.contract.reward.received.v1'
 
+/** An older reward is no news: the away summary tells of it, so it shows as a banner only. */
+const REWARD_NEWS_MS = 60_000
+
 const COMPLETION_BANNER_VISIBLE_MS = 8_000
 
 type JournalNotificationsProviderProps = {
@@ -67,7 +70,10 @@ export function JournalNotificationsProvider({ children }: JournalNotificationsP
       }
 
       shownNotificationIdsRef.current.add(event.id)
-      if (event.eventType === CONTRACT_REWARD_EVENT) {
+      if (
+        event.eventType === CONTRACT_REWARD_EVENT &&
+        nowMs - Date.parse(event.occurredAt) < REWARD_NEWS_MS
+      ) {
         rewards.push(event)
         continue
       }

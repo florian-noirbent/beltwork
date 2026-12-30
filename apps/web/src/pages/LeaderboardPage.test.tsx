@@ -204,6 +204,9 @@ describe('LeaderboardPage', () => {
     answer(2)
     const second = renderPage()
     expect(await screen.findByText('Up 3 ranks since your last visit')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }))
+    await screen.findByRole('list', { name: /net worth ranking/i })
+    expect(screen.getByText('Up 3 ranks since your last visit')).toBeInTheDocument()
     second.unmount()
 
     answer(3)

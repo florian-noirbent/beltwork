@@ -11,7 +11,7 @@ type CargoBarProps = {
 /** The hold of a freighter, as crates that pop in one after the other as the player fills it. */
 export function CargoBar({ label, units, capacity }: CargoBarProps) {
   const isOver = units > capacity
-  const share = Math.max(0, Math.min(1, units / capacity))
+  const share = units <= 0 ? 0 : Math.min(1, units / Math.max(capacity, 1))
   // The smallest load shows a crate, and only a full hold shows them all.
   const packed = share < 1 ? Math.min(CRATES - 1, Math.ceil(share * CRATES)) : CRATES
   return (
@@ -31,7 +31,7 @@ export function CargoBar({ label, units, capacity }: CargoBarProps) {
         {Array.from({ length: CRATES }, (_, index) => (
           <span
             key={index}
-            className={`relative h-2.5 flex-1 overflow-hidden rounded-[2px] bg-slate-800/80`}
+            className="relative h-2.5 flex-1 overflow-hidden rounded-[2px] bg-slate-800/80"
           >
             <span
               data-crate={index < packed ? 'packed' : 'empty'}

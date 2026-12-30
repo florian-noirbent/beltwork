@@ -928,7 +928,7 @@ navigation or a click goes on at once, and the effect plays beside it.
   button of an action that ended a moment ago, else from where a page says they were made
   (`gainOrigin.ts`), and else from under their gauge.
 - `effectsStage.ts`: the drawings of a moment (`playSparks`, `playTick`, `playRing`, `playConfetti`, `playFloatingText`,
-  `playFlight`). `EffectsLayer` draws them on one canvas that takes no pointer, and its loop runs
+  `playFlight`, `playDeparture`). `EffectsLayer` draws them on one canvas that takes no pointer, and its loop runs
   only while something plays.
 - `elementEffects.ts`: short animations of an element with the Web Animations API (`shake`, `bump`,
   `jolt`; never on a parent of something `fixed`, which would move with it), and
@@ -941,11 +941,14 @@ waits for an open popup and goes after a few seconds. A press goes through it. `
 (`components/effects/`) is a full-screen dialog that takes its turn with the popups.
 
 `ChangedValue` (`components/effects/`) flashes a number that changed, such as a price of the market.
-A freighter flies off the button that sent it (`playDeparture`, `useFreighterDeparture`). The pay of a
-contract is a reward card that `JournalNotificationsProvider` shows in place of the banner. The
+A freighter flies off the button that sent it (`playDeparture`, `useFreighterDeparture`). The hold of a
+freighter fills with crates (`CargoBar`). A contract shows the player's own part of the bar in brass and
+a "Filled" stamp, and new pay is a reward card that `JournalNotificationsProvider` shows in place of the
+banner (pay older than a minute stays a banner, since the away summary tells of it). The
 leaderboard counts the net worth up and names the ranks gained since the last visit in this browser
 (`features/leaderboard/lastVisit.ts`). The lines of the away summary come one after the other, and
-what they brought flies to the top bar when the player closes it.
+what they brought flies to the top bar when the player closes it. After an absence with the page open it
+does not, because `HudFeedback` showed those gains already. A tap on the lines shows them all at once.
 
 `gainFlight.ts` lets credits and goods fly to the top bar. `HudFeedback` does it for every gain of the
 wallet and the storage. What a component shows itself, such as the opened gift, is announced with

@@ -251,19 +251,23 @@ describe('JournalNotificationsProvider', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 
-  it('shows the pay of contracts as one reward, and not as banners', async () => {
-    const paid = (index: number, description: string) => ({
+  it('shows new pay of contracts as one reward, and pay of an absence as a banner', async () => {
+    const paid = (index: number, description: string, agoMs = 0) => ({
       id: fixtureId(index),
       event_type: 'station.contract.reward.received.v1',
       importance: 'important' as const,
       description,
-      occurred_at: '2026-03-12T17:30:05.000Z',
+      occurred_at: new Date(Date.now() - agoMs).toISOString(),
     })
     vi.spyOn(window, 'fetch')
       .mockResolvedValueOnce(journalEventsPageResponse({ events: [], next_cursor: null }))
       .mockResolvedValueOnce(
         journalEventsPageResponse({
-          events: [paid(2, 'Paid 900 cr'), paid(1, 'Paid 400 cr')],
+          events: [
+            paid(3, 'Paid 900 cr'),
+            paid(2, 'Paid 400 cr'),
+            paid(1, 'Paid 70 cr', 3_600_000),
+          ],
           next_cursor: null,
         }),
       )
@@ -281,6 +285,7 @@ describe('JournalNotificationsProvider', () => {
 
     expect(await screen.findByText('Paid 900 cr')).toBeInTheDocument()
     expect(screen.getByText('And 1 more in the journal.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /dismiss/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /dismiss/ })).toHaveLength(1)
+    expect(screen.getByText('Paid 70 cr')).toBeInTheDocument()
   })
 })

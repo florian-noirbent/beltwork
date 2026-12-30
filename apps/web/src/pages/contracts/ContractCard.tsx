@@ -55,7 +55,7 @@ export function ContractCard({ contract, week, nowMs, canDeliver, boardPath }: C
         // The text below the bar says it too.
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-9 right-3 -rotate-8 animate-stamp rounded-md border-2 border-emerald-300/70 bg-slate-950/70 px-2 py-0.5 font-display text-sm font-semibold tracking-[0.18em] text-emerald-200 uppercase"
+          className={`pointer-events-none absolute top-9 right-3 -rotate-8 rounded-md border-2 border-emerald-300/70 bg-slate-950/70 px-2 py-0.5 font-display text-sm font-semibold tracking-[0.18em] text-emerald-200 uppercase ${week.current ? 'animate-stamp' : ''}`}
         >
           Filled
         </span>

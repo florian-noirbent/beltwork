@@ -133,7 +133,8 @@
   --animate-edge-glow: edge-glow 1800ms ease-out both;
   --animate-item-in: item-in 420ms var(--ease-spring) backwards;
   --animate-stamp: stamp 420ms 350ms var(--ease-spring) backwards;
-  --animate-entry-new: entry-new 1600ms var(--ease-out-soft) backwards;
+  --animate-entry-new:
+    entry-in 400ms var(--ease-out-soft) backwards, entry-light 1600ms var(--ease-out-soft) backwards;
   --animate-price-in: price-in 520ms var(--ease-spring) backwards;
   --animate-light-up: light-up 600ms var(--ease-out-soft) backwards;
   --animate-pod-rattle: pod-rattle 420ms ease-in-out infinite;
@@ -251,16 +252,16 @@
     }
   }
   /* A row that the player has not seen comes from the side, lit for a moment. */
-  @keyframes entry-new {
-    0% {
+  @keyframes entry-in {
+    from {
       opacity: 0;
-      background-color: rgb(91 224 230 / 0.22);
       transform: translateX(-28px);
     }
+  }
+  @keyframes entry-light {
+    0%,
     25% {
-      opacity: 1;
       background-color: rgb(91 224 230 / 0.22);
-      transform: none;
     }
   }
   @keyframes item-in {
@@ -623,6 +624,18 @@
   .animate-edge-glow {
     animation-duration: 1800ms !important;
   }
+  .animate-value-flash-up,
+  .animate-value-flash-down {
+    animation-duration: 900ms !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-entry-new {
+      animation: entry-light 1600ms !important;
+    }
+  }
+  :root[data-effects='reduced'] .animate-entry-new {
+    animation: entry-light 1600ms !important;
+  }
 
   /* The fill of a bar whose work goes on now. */
   .bw-bar-running {
@@ -755,7 +768,7 @@
     animation: guide-ring 2.4s ease-in-out infinite;
   }
 
-  /* A number that changed: `animate-value-flash-up` or `-down` replays on each new key. */
+  /* A number whose digits keep their place while it changes. */
   .bw-figure {
     font-variant-numeric: tabular-nums;
   }
