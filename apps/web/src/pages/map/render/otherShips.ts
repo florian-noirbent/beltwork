@@ -6,8 +6,8 @@ import { asteroidIconSize } from './asteroidSize'
 import type { CameraState } from './mapCanvas'
 
 /**
- * The other players' rigs and freighters, smaller and dimmer than the player's own and with no route
- * line, so that the player's own stand out among hundreds.
+ * The other players' rigs and freighters on their routes, smaller and dimmer than the player's own, so
+ * that these stand out among hundreds.
  */
 
 type ShipKind = 'rig' | 'freighter' | 'delivery'
@@ -17,6 +17,8 @@ type PlacedShip = MapCoordinates & {
   /** The direction of flight, of length 1. A rig at its asteroid keeps the one it came in with. */
   heading: MapCoordinates
   isAtDestination: boolean
+  /** From the station to the destination, whichever way the ship flies. */
+  route: { from: MapCoordinates; to: MapCoordinates }
 }
 
 type ShipPlaces = Pick<MapSnapshot, 'worldBounds'> & {
@@ -115,6 +117,7 @@ export function placeShips(
             ? { x: 0, y: 0 }
             : { x: (way.x / length) * sign, y: (way.y / length) * sign },
         isAtDestination: progress.leg === 'at_destination',
+        route: { from: { x: station.x, y: station.y }, to: { x: destination.x, y: destination.y } },
       },
     ]
   })
@@ -126,6 +129,10 @@ const SHIP_COLORS: Record<ShipKind, string> = {
   freighter: 'rgb(196, 181, 253)',
   delivery: 'rgb(245, 158, 11)',
 }
+/** As the routes of the player's own ships, dimmed by `ROUTE_ALPHA`. */
+const ROUTE_COLORS: Record<ShipKind, string> = { ...SHIP_COLORS, rig: 'rgb(110, 168, 255)' }
+const ROUTE_ALPHA = 0.2
+const ROUTE_DASH_PX = [6, 6]
 const SHIP_ALPHA = 0.55
 const TRAIL_ALPHA = 0.28
 const SHIP_RADIUS_PX = 2
@@ -133,9 +140,53 @@ const TRAIL_LENGTH_PX = 12
 /** Between the icon of a mined asteroid and the rig, which would be hidden under the icon. */
 const PARKED_GAP_PX = 4
 
+/** Whether the box around the line touches the view. */
+function mayCrossView(from: MapCoordinates, to: MapCoordinates, view: CanvasSize): boolean {
+  return (
+    Math.max(from.x, to.x) >= 0 &&
+    Math.min(from.x, to.x) <= view.width &&
+    Math.max(from.y, to.y) >= 0 &&
+    Math.min(from.y, to.y) <= view.height
+  )
+}
+
+/** Like the routes of the player's own ships, none for a rig at its asteroid. */
+function drawRoutes(
+  context: CanvasRenderingContext2D,
+  camera: CameraState,
+  view: CanvasSize,
+  ships: readonly PlacedShip[],
+): void {
+  const toScreen = (point: MapCoordinates) => ({
+    x: point.x * camera.scale + camera.offsetX,
+    y: point.y * camera.scale + camera.offsetY,
+  })
+  context.save()
+  context.globalAlpha = ROUTE_ALPHA
+  context.lineWidth = 1
+  context.setLineDash(ROUTE_DASH_PX)
+  for (const kind of Object.keys(ROUTE_COLORS) as ShipKind[]) {
+    const lines = ships
+      .filter((ship) => ship.kind === kind && !ship.isAtDestination)
+      .map(({ route }) => ({ from: toScreen(route.from), to: toScreen(route.to) }))
+      .filter(({ from, to }) => mayCrossView(from, to, view))
+    if (lines.length === 0) {
+      continue
+    }
+    context.strokeStyle = ROUTE_COLORS[kind]
+    context.beginPath()
+    for (const { from, to } of lines) {
+      context.moveTo(from.x, from.y)
+      context.lineTo(to.x, to.y)
+    }
+    context.stroke()
+  }
+  context.restore()
+}
+
 /**
- * Each colour is one path for its trails and one for its dots, so the cost barely grows with the
- * number of ships.
+ * Each colour is one path for its routes, one for its trails and one for its dots, so the cost barely
+ * grows with the number of ships.
  */
 export function drawShips(
   context: CanvasRenderingContext2D,
@@ -143,6 +194,8 @@ export function drawShips(
   view: CanvasSize,
   ships: readonly PlacedShip[],
 ): void {
+  drawRoutes(context, camera, view, ships)
+
   const parkedPx = asteroidIconSize(camera.scale) / 2 + PARKED_GAP_PX
   const margin = parkedPx + TRAIL_LENGTH_PX
   const onScreen = ships

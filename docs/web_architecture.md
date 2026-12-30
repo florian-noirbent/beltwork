@@ -1805,8 +1805,9 @@ helpers find the main canvas first, and skip `aria-hidden` canvases) and paints 
 Between the two, `MapShipsCanvas` draws the other players' ships (`render/otherShips.ts`) at 10 frames
 a second, placed for the current time from their stored times. They have a canvas of their own so that
 hundreds of them move without a render of the page. `placeShips` gives the positions, and `drawShips`
-draws one path per colour: a small dim dot with a short trail and no route line. A rig at its asteroid
-is a dot beside the icon.
+draws one path per colour for each part: a dashed route line, dimmer and thinner than on the player's
+own ships, and a small dim dot with a short trail. The line also shows when only the ship is out of view.
+A rig at its asteroid is a dot beside the icon, with no route line.
 
 ## 13.3 Station Camera
 
