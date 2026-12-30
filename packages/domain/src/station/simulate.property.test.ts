@@ -886,7 +886,10 @@ describe('simulateStation properties', () => {
         const before = simulateStation(settled, from, wake - 1, rules)
         expect(before.journal).toEqual([])
         for (const term of STATION_TERMS.filter((candidate) => candidate.quiet !== true)) {
-          const at = term.nextChangeAt(settled, rules)
+          // A quiet change, such as the water running dry, may put off the arrival of a course
+          // (`StationTerm.quiet`), so only the arrival that is left at the wake counts.
+          const seen = term.name === 'station_drift' ? before.state : settled
+          const at = term.nextChangeAt(seen, rules)
           expect(at === null || at >= wake).toBe(true)
         }
         // At the wake, a term that is not quiet changes or the journal gets an entry, unless the
