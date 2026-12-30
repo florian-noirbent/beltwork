@@ -38,7 +38,8 @@ describe('mapRules', () => {
 
   it('has the guarantee on in map.json, with five asteroids', () => {
     expect(mapRules(testGameCatalog).asteroidSpawnRules.stationScanGuarantee).toMatchObject({
-      minAsteroids: 5,
+      minAsteroids: 1,
+      minAsteroidsAtCreation: 5,
     })
   })
 
@@ -52,7 +53,7 @@ describe('mapRules', () => {
 
     expect(
       mapRules(testCatalogWithStationScanGuarantee(2)).asteroidSpawnRules.stationScanGuarantee,
-    ).toEqual({ rangeUnits: levelOneRange, minAsteroids: 2 })
+    ).toEqual({ rangeUnits: levelOneRange, minAsteroids: 2, minAsteroidsAtCreation: 2 })
   })
 
   it('gives the domain spawn rules every distance of map.json', () => {

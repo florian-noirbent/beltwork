@@ -44,12 +44,19 @@ const inactiveStationsSchema = z.strictObject({
 
 /**
  * Every belt top-up first gives each station `min_asteroids` asteroids within the level 1 scan
- * range.
+ * range. The top-up that the creation of a station asks for gives that station
+ * `min_asteroids_at_creation`.
  */
-const stationScanGuaranteeSchema = z.strictObject({
-  enabled: z.boolean(),
-  min_asteroids: positiveIntSchema,
-})
+const stationScanGuaranteeSchema = z
+  .strictObject({
+    enabled: z.boolean(),
+    min_asteroids: positiveIntSchema,
+    min_asteroids_at_creation: positiveIntSchema,
+  })
+  .refine((guarantee) => guarantee.min_asteroids_at_creation >= guarantee.min_asteroids, {
+    path: ['min_asteroids_at_creation'],
+    message: 'must be at least min_asteroids',
+  })
 
 /** In map units per hour. Zero for both leaves the new asteroids where they appear. */
 const driftSpeedSchema = z

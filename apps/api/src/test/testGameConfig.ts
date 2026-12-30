@@ -69,7 +69,10 @@ export function testCatalogWithBuilding(
   }
 }
 
-export function testCatalogWithStationScanGuarantee(minAsteroids: number | null): GameCatalog {
+export function testCatalogWithStationScanGuarantee(
+  minAsteroids: number | null,
+  minAsteroidsAtCreation = minAsteroids,
+): GameCatalog {
   const map = testGameCatalog.config.map
   return {
     ...testGameCatalog,
@@ -82,6 +85,7 @@ export function testCatalogWithStationScanGuarantee(minAsteroids: number | null)
           station_scan_guarantee: {
             enabled: minAsteroids !== null,
             min_asteroids: minAsteroids ?? 1,
+            min_asteroids_at_creation: minAsteroidsAtCreation ?? 1,
           },
         },
       },

@@ -315,6 +315,34 @@ describe.runIf(runDbTests)('world.asteroid_belt.top_up.v1', () => {
       expect(await selectBeltEvents()).toEqual([])
     })
 
+    it('gives a station more at its creation than a later top-up does', async () => {
+      await clearTestDatabase()
+      await fillCornerBelt()
+      const station = await seedMiningStation(farPoint.x, farPoint.y)
+      const services = servicesWith(testCatalogWithStationScanGuarantee(1, 5))
+      const topUpFor = async (trigger: 'station_created' | 'station_returned') => {
+        await db.transaction((tx) =>
+          requestAsteroidBeltTopUp(tx, {
+            trigger,
+            stationId: station.stationId,
+            at: TEST_CLOCK_START,
+          }),
+        )
+        const [event] = await selectBeltEvents()
+        expect(await processDueDomainEventById(services, event?.id ?? '')).toBe('processed')
+      }
+
+      await topUpFor('station_created')
+      expect(await countNonDepleted()).toBe(target + 5)
+
+      await db
+        .update(asteroid)
+        .set({ isDepleted: true, remainingUnits: 0 })
+        .where(eq(asteroid.createdAt, TEST_CLOCK_START))
+      await topUpFor('station_returned')
+      expect(await countNonDepleted()).toBe(target + 1)
+    })
+
     it('places nothing for the station while the guarantee is off', async () => {
       await clearTestDatabase()
       await fillCornerBelt()
