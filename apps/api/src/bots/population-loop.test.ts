@@ -30,7 +30,7 @@ async function world(population: Parameters<typeof testBotsConfig>[0] = {}) {
       daily_replacement_permille: 0,
       ...population,
     }),
-    profiles: [testBotProfile({ skip_day_permille: 0 })],
+    profiles: [testBotProfile({ rest_days_per_week: 0 })],
   }
   let deps = testBotsDeps({ services, config })
   return {

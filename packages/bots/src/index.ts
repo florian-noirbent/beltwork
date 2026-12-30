@@ -4,3 +4,4 @@
  */
 export * from './ports.js'
 export * from './session.js'
+export { isRestDay } from './play/restDays.js'

@@ -116,7 +116,11 @@ export class BotOrchestrator {
       const profile = this.profileOf(profileId)
       if (profile !== undefined) {
         const playedToday = await countSessionsOfDay(services.db, playerId, now)
-        await saveNextSession(services.db, playerId, this.plan(profile, now, playedToday, 0))
+        await saveNextSession(
+          services.db,
+          playerId,
+          this.plan(playerId, profile, now, playedToday, 0),
+        )
       }
     }
   }
@@ -157,7 +161,7 @@ export class BotOrchestrator {
       bot,
       startedAt,
       plannedEndAt,
-      next: this.plan(profile, plannedEndAt, playedToday, breakMs),
+      next: this.plan(bot.playerId, profile, plannedEndAt, playedToday, breakMs),
     })
     if (id === null) {
       return
@@ -179,8 +183,15 @@ export class BotOrchestrator {
     services.logger.info({ count }, 'bot_sessions_deleted')
   }
 
-  private plan(profile: BotProfileConfig, after: Date, playedToday: number, minBreakMs: number) {
+  private plan(
+    playerId: string,
+    profile: BotProfileConfig,
+    after: Date,
+    playedToday: number,
+    minBreakMs: number,
+  ) {
     return planNextSession({
+      playerId,
       profile,
       after,
       playedToday,

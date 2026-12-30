@@ -74,7 +74,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('BotOrchestrator', () => {
       expect(input.profile.id).toBe('market_hauler')
       return Promise.resolve({
         state: {
-          character: { personality: 'mum\0bles', backstory: 'cranes' },
+          character: { personality: 'mum\0bles' },
           memory: 'new\0 plan',
           strategy: { build: ['a\0'] },
           lastChatMessageId: 9,
@@ -105,7 +105,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('BotOrchestrator', () => {
     expect(length).toBeLessThan(26 * MINUTE_MS)
     const bot = await readBot(playerId)
     expect(bot).toMatchObject({
-      character: { personality: 'mumbles', backstory: 'cranes' },
+      character: { personality: 'mumbles' },
       memory: 'new plan',
       strategy: { build: ['a'] },
       lastChatMessageId: 9,

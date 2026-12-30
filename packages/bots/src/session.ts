@@ -137,6 +137,7 @@ export async function runBotSession(input: BotSessionInput): Promise<BotSessionR
       memory: state.memory,
       lastChatMessageId: state.lastChatMessageId,
       look: () => look(context),
+      random,
     })
     await save({ memory: outcome.memory, lastChatMessageId: outcome.lastChatMessageId })
   }

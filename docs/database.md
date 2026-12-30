@@ -462,6 +462,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0044_chat_reports_and_blocks.sql`      | Creates `chat_blocks` and `chat_reports`, adds `chat_standings.suspended_at` and `suspended_until`, and drops the foreign key of `chat_messages.player_id`, which now stays when the player is deleted. Changes no row, and the previous release works with it.                                                                                                                                                                                                                                                                                                                         |
 | `0045_apple_sign_in.sql`                | Adds `apple` to `auth_type`. Changes no row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `0046_station_courses.sql`              | Adds the course columns of `stations`, makes `x` and `y` `double precision` and drops the coordinate index, which no query needs any more. The previous release works with it.                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `0047_bot_characters_rewrite.sql`       | Empties `bot_players.character`: the model writes a new one, without a backstory, at the start of each bot's next session. The previous release works with it.                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -2079,21 +2080,21 @@ Key constraints:
 - Foreign key: `player_id -> players.id` (`ON DELETE CASCADE`)
 - Index `bot_players_status_next_session_idx` on `(status, next_session_at)`, for the due sessions
 
-| Column                 | Type                  | Description                                                                                                            |
-| ---------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `player_id`            | `uuid`                | The player.                                                                                                            |
-| `profile_id`           | `text`                | Id of its profile in `gameconfig/bots.json`.                                                                           |
-| `status`               | `bot_status`          | `active` or `retired`.                                                                                                 |
-| `chats`                | `boolean`             | Whether it chats, drawn at its creation from its profile.                                                              |
-| `character`            | `jsonb \| null`       | Its personality and backstory, written by the model; `null` before that. Added by migration `0030_bot_characters.sql`. |
-| `memory`               | `text`                | The text that its strategy and chat calls share.                                                                       |
-| `strategy`             | `jsonb \| null`       | Its current strategy; `null` before the first one.                                                                     |
-| `last_chat_message_id` | `bigint \| null`      | The last chat message it has read.                                                                                     |
-| `next_session_at`      | `timestamptz \| null` | Start of its next session; `null` once retired.                                                                        |
-| `next_session_minutes` | `integer \| null`     | Length of its next session.                                                                                            |
-| `created_at`           | `timestamptz`         | Creation, by the clock of the bots process.                                                                            |
-| `retired_at`           | `timestamptz \| null` | Retirement.                                                                                                            |
-| `retired_reason`       | `text \| null`        | `real_players_joined` or `daily_replacement`.                                                                          |
+| Column                 | Type                  | Description                                                                                                     |
+| ---------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `player_id`            | `uuid`                | The player.                                                                                                     |
+| `profile_id`           | `text`                | Id of its profile in `gameconfig/bots.json`.                                                                    |
+| `status`               | `bot_status`          | `active` or `retired`.                                                                                          |
+| `chats`                | `boolean`             | Whether it chats, drawn at its creation from its profile.                                                       |
+| `character`            | `jsonb \| null`       | How it plays and types, written by the model; `null` before that. Added by migration `0030_bot_characters.sql`. |
+| `memory`               | `text`                | The text that its strategy and chat calls share.                                                                |
+| `strategy`             | `jsonb \| null`       | Its current strategy; `null` before the first one.                                                              |
+| `last_chat_message_id` | `bigint \| null`      | The last chat message it has read.                                                                              |
+| `next_session_at`      | `timestamptz \| null` | Start of its next session; `null` once retired.                                                                 |
+| `next_session_minutes` | `integer \| null`     | Length of its next session.                                                                                     |
+| `created_at`           | `timestamptz`         | Creation, by the clock of the bots process.                                                                     |
+| `retired_at`           | `timestamptz \| null` | Retirement.                                                                                                     |
+| `retired_reason`       | `text \| null`        | `real_players_joined` or `daily_replacement`.                                                                   |
 
 Current runtime behavior:
 

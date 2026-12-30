@@ -43,12 +43,12 @@ export async function createCharacter(input: {
 
 export function parseCharacter(
   text: string,
-  limits: { readonly personality_max_chars: number; readonly backstory_max_chars: number },
+  limits: { readonly personality_max_chars: number },
 ): BotCharacter | null {
   const value = readJsonObject(text)
-  const read = (part: unknown, maxChars: number) =>
-    typeof part === 'string' ? part.replace(/\s+/g, ' ').trim().slice(0, maxChars) : ''
-  const personality = read(value?.personality, limits.personality_max_chars)
-  const backstory = read(value?.backstory, limits.backstory_max_chars)
-  return personality === '' || backstory === '' ? null : { personality, backstory }
+  const personality =
+    typeof value?.personality === 'string'
+      ? value.personality.replace(/\s+/g, ' ').trim().slice(0, limits.personality_max_chars)
+      : ''
+  return personality === '' ? null : { personality }
 }

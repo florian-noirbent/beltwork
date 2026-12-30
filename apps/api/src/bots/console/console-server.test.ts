@@ -81,11 +81,11 @@ describeIfDb('bots console', () => {
   })
 
   it('shows the character, the memory and the sessions of a bot', async () => {
-    const character = { personality: 'You mumble.', backstory: 'You fixed cranes.' }
+    const character = { personality: 'You mumble.' }
     await db.update(botPlayers).set({ character, strategy: { focus: 'components' } })
     const text = await read(`/bots/${playerId}`)
     expect(text).toContain('You mumble.')
-    expect(text).toContain('You fixed cranes.')
+    expect(text).toContain('You mumble.')
     expect(text).toContain('Plan: refine metal')
     expect(text).toContain('components')
     expect(text).toContain(`/sessions/${sessionId}`)

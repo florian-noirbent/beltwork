@@ -1,3 +1,4 @@
+import { isRestDay } from '@beltwork/bots'
 import { describe, expect, it } from 'vitest'
 import { seededRandom, testBotProfile } from '../test/botFixtures.js'
 import { planNextSession } from './bot-schedule.js'
@@ -6,11 +7,13 @@ const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
 const MORNING = new Date('2026-12-14T00:30:00.000Z')
 
+const PLAYER_ID = '00000000-0000-4000-8000-000000000001'
+
 const profile = testBotProfile({
   sessions_per_day: { min: 1, max: 3 },
   session_minutes: { min: 20, max: 35 },
   active_hours_utc: [7, 12, 19, 20],
-  skip_day_permille: 0,
+  rest_days_per_week: 0,
 })
 
 /** Returns the starts. */
@@ -22,6 +25,7 @@ function playDays(days: number, change: Partial<typeof profile> = {}, minBreakMs
     const day = after.toISOString().slice(0, 10)
     const playedToday = starts.filter((start) => start.toISOString().startsWith(day)).length
     const next = planNextSession({
+      playerId: PLAYER_ID,
       profile: { ...profile, ...change },
       after,
       playedToday,
@@ -49,7 +53,14 @@ describe('planNextSession', () => {
   it('starts in the active hours, at irregular moments, for a length of the profile', () => {
     const random = seededRandom(1)
     const plans = Array.from({ length: 300 }, () =>
-      planNextSession({ profile, after: MORNING, playedToday: 0, minBreakMs: 0, random }),
+      planNextSession({
+        playerId: PLAYER_ID,
+        profile,
+        after: MORNING,
+        playedToday: 0,
+        minBreakMs: 0,
+        random,
+      }),
     )
     for (const { startsAt, minutes } of plans) {
       expect(profile.active_hours_utc).toContain(startsAt.getUTCHours())
@@ -80,16 +91,30 @@ describe('planNextSession', () => {
     }
   })
 
-  it('skips the share of the days that the profile skips', () => {
-    const played = sessionsPerDay(playDays(1000, { skip_day_permille: 250 })).length
+  it('plays on every day of a week but the rest days', () => {
+    const played = sessionsPerDay(playDays(70, { rest_days_per_week: 2 }))
 
-    expect(played).toBeGreaterThan(700)
-    expect(played).toBeLessThan(800)
+    expect(played).toHaveLength(50)
+  })
+
+  it('starts no session on a rest day, also when it plans again on that day', () => {
+    for (let day = 0; day < 14; day += 1) {
+      const { startsAt } = planNextSession({
+        playerId: PLAYER_ID,
+        profile: { ...profile, rest_days_per_week: 2 },
+        after: new Date(MORNING.getTime() + day * DAY_MS),
+        playedToday: 0,
+        minBreakMs: 0,
+        random: seededRandom(day),
+      })
+      expect(isRestDay(PLAYER_ID, startsAt.getTime(), 2)).toBe(false)
+    }
   })
 
   it('goes to the next day when the day is over or its sessions are played', () => {
     const plan = (after: string, playedToday: number) =>
       planNextSession({
+        playerId: PLAYER_ID,
         profile,
         after: new Date(after),
         playedToday,
@@ -100,17 +125,5 @@ describe('planNextSession', () => {
     expect(plan('2026-12-14T21:00:00.000Z', 0)).toMatch(/^2026-12-15/)
     expect(plan('2026-12-14T08:00:00.000Z', 3)).toMatch(/^2026-12-15/)
     expect(plan('2026-12-14T08:00:00.000Z', 9)).toMatch(/^2026-12-15/)
-  })
-
-  it('still plays a profile that skips every day, after a month', () => {
-    const { startsAt } = planNextSession({
-      profile: { ...profile, skip_day_permille: 1000 },
-      after: new Date('2026-12-14T23:00:00.000Z'),
-      playedToday: 0,
-      minBreakMs: 0,
-      random: seededRandom(5),
-    })
-
-    expect(startsAt.toISOString()).toMatch(/^2027-01-13/)
   })
 })

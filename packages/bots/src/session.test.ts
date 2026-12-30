@@ -24,7 +24,7 @@ import {
 const catalog = await loadGameCatalog()
 const SESSION_MS = 30 * 60_000
 
-const character = { personality: 'You mumble.', backstory: 'You fixed cranes.' }
+const character = { personality: 'You mumble.' }
 
 const strategyText = (memory = 'the plan') =>
   JSON.stringify({ ...strategyWith({ plan: 'mine metals', mine: ['metals'] }), memory })
@@ -180,8 +180,7 @@ describe('the character of a bot', () => {
     expect(recorder.calls.map(({ purpose }) => purpose)).toEqual(['character', 'strategy'])
     expect(saved[0]).toEqual({ ...nobody, character })
     expect(state.character).toEqual(character)
-    const { lore, traits } = catalog.config.bots.characters
-    expect(model.requests[0]?.system).toContain(lore)
+    const { traits } = catalog.config.bots.characters
     for (const { name } of traits) {
       expect(model.requests[0]?.prompt).toContain(`- ${name}: `)
     }
@@ -204,10 +203,9 @@ describe('the character of a bot', () => {
   })
 
   it('is no longer than the config allows', () => {
-    const limits = { personality_max_chars: 5, backstory_max_chars: 4 }
+    const limits = { personality_max_chars: 5 }
     expect(parseCharacter(JSON.stringify(character), limits)).toEqual({
       personality: 'You m',
-      backstory: 'You ',
     })
   })
 })
@@ -272,6 +270,7 @@ describe('the chat of a session', () => {
     ["No, I'm not a bot", 'claims_human'],
     ['Nope!', 'claims_human'],
     ['look at www.example.com', 'link'],
+    ['very '.repeat(30), 'too_long'],
     [null, 'silent'],
   ])('does not send %j', async (message, code) => {
     const { game, recorder, run } = setUp(scriptedModel(strategyText(), chatText(message)), {

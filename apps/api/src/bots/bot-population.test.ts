@@ -16,7 +16,7 @@ const config = {
     surplus_tolerance: 2,
     daily_replacement_permille: 30,
   }).population,
-  profiles: [testBotProfile({ skip_day_permille: 0 })],
+  profiles: [testBotProfile({ rest_days_per_week: 0 })],
 }
 
 function state(change: Partial<PopulationState>): PopulationState {
@@ -42,15 +42,15 @@ describe('targetBotCount', () => {
 
   it('makes up for the days that the profiles skip, by their weight', () => {
     const profiles = [
-      testBotProfile({ weight: 3, skip_day_permille: 0 }),
-      testBotProfile({ weight: 1, skip_day_permille: 400 }),
+      testBotProfile({ weight: 3, rest_days_per_week: 0 }),
+      testBotProfile({ weight: 1, rest_days_per_week: 3 }),
     ]
-    // The bots play on nine days out of ten.
-    expect(targetBotCount({ ...config, profiles }, 5)).toBe(50)
+    // The bots play on 25 days out of 28.
+    expect(targetBotCount({ ...config, profiles }, 25)).toBe(28)
     expect(targetBotCount({ ...config, profiles }, 0)).toBe(56)
     expect(
-      targetBotCount({ ...config, profiles: [testBotProfile({ skip_day_permille: 1000 })] }, 0),
-    ).toBe(50)
+      targetBotCount({ ...config, profiles: [testBotProfile({ rest_days_per_week: 2 })] }, 0),
+    ).toBe(70)
   })
 })
 

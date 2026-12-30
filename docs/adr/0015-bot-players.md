@@ -23,8 +23,8 @@ measures the economy and cannot play in the live world.
 
 Bots fill the gap between the real players of the last 24 hours and
 `population.min_daily_active_players` of `gameconfig/bots.json`. Each has a profile of that file,
-which sets when it plays, for how long and what it aims at. About twice a day it plays a session of
-about 30 minutes: a language model, when one is configured, reviews its strategy at the start and
+which sets when it plays, for how long and what it aims at. On five days a week it plays sessions of
+about 15 to 40 minutes, one or two a day for a casual miner and up to seven for a hauler: a language model, when one is configured, reviews its strategy at the start and
 may chat, and deterministic rules act on the strategy (`packages/bots`).
 
 A new bot starts with the default strategy of its play style, which is tuned to earn well. The model
@@ -75,8 +75,9 @@ database, so a restart repeats nothing (`bots/bot-population.ts`).
   whose `last_seen_at` lies in the last 24 hours. A rolling day is used because a count since
   midnight would call for 50 bots every night.
 - **The target** is the number of active bots of which enough play on an average day to fill the
-  gap: the gap divided by the share of days on which the profiles play, weighted. With a gap of 50
-  and a tenth of the days skipped, 56 bots are active. Counting the bots seen today instead would
+  gap: the gap divided by the share of days on which the profiles play, weighted. Every bot rests on
+  two days of each week, drawn per bot and week (`packages/bots/src/play/restDays.ts`), so a gap of 50
+  needs 70 active bots. Counting the bots seen today instead would
   create new ones every morning.
 - **Growth and retirement** happen in that one run: every missing bot is created and every surplus
   bot retires. A surplus of `surplus_tolerance` bots is left alone, so that a count that moves by
@@ -100,12 +101,17 @@ contracts, so a budget sized without them would leave less for the real players.
 
 The owner decided on 2026-12-22 that players get no notice that bots exist, and on 2026-12-23 that
 bots answer in character instead of saying that they are bots. So nothing in the game marks a bot.
+On 2026-12-30 the owner replaced the role play of the first version: bots write like players of a
+game, in short messages, with more questions and more reactions to others.
 
 - **Characters.** At the start of its first session, which is due as soon as the bot exists, the model
-  writes its personality and a short backstory from its play style, a few traits drawn at random and
-  the lore of the game (`characters` of `gameconfig/bots.json`). The bot keeps them for good and
-  speaks as that character in the chat.
-- **The limit.** Asked whether it is a bot, a bot stays in character and leaves the question open. It
+  writes how it plays and types, from its play style and a few traits drawn at random
+  (`characters` of `gameconfig/bots.json`). The bot keeps it for good. It has no backstory.
+- **What a bot writes.** Each look at the chat gets a task drawn in code (`packages/bots/src/chat/turn.ts`):
+  react to a fresh message, ask something, or tell something, about a topic drawn from `chat` of
+  `gameconfig/bots.json`. A model left alone writes the same kind of message about the same thing. A
+  player who waits for an answer comes first.
+- **The limit.** Asked whether it is a bot, a bot brushes it off and leaves the question open. It
   never claims to be a human and never denies being a bot or an AI: a story is part of the game, a
   false answer to a sincere question is not. The instructions of the chat model say so, and
   `packages/bots/src/chat/guard.ts` holds back a message that does it anyway.

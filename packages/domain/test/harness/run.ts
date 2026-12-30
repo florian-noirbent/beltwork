@@ -1,4 +1,4 @@
-import { runBotSession, type BotSessionInput, type BotState } from '@beltwork/bots'
+import { isRestDay, runBotSession, type BotSessionInput, type BotState } from '@beltwork/bots'
 import type { BotProfileConfig, GameCatalog } from '@beltwork/game-config'
 import {
   assertStationState,
@@ -374,7 +374,7 @@ export async function runEconomy(config: HarnessConfig, options: RunOptions): Pr
     const live = liveProfileOf(config, profile)
     const random = seededRandom01(`${seed}/${profile.id}/sessions`)
     const joinsAt = RUN_START_MS + profile.joinsAtWeek * WEEK_MS
-    for (const session of sessionTimes(live, joinsAt, endAt, random)) {
+    for (const session of sessionTimes(profile.id, live, joinsAt, endAt, random)) {
       schedule(session.startsAt, () => {
         if (busy.has(profile.id)) {
           return Promise.resolve()
@@ -444,6 +444,7 @@ function liveProfileOf(config: HarnessConfig, profile: BotProfile): BotProfileCo
  * this draw does not: a session that would start during another is left out.
  */
 function sessionTimes(
+  botId: string,
   live: BotProfileConfig,
   from: number,
   endAt: number,
@@ -454,7 +455,7 @@ function sessionTimes(
   const times: { startsAt: number; endsAt: number }[] = []
   for (let day = from; day < endAt; day += DAY_MS) {
     // A bot plays on the day it joins, so that its station exists from then on.
-    if (day > from && random() * 1000 < live.skip_day_permille) {
+    if (day > from && isRestDay(botId, day, live.rest_days_per_week)) {
       continue
     }
     const hours = [...live.active_hours_utc]

@@ -26,7 +26,7 @@ const bots = testBotsConfig()
 function scriptedModel(profile: BotProfileConfig): LanguageModel {
   const strategy = bots.default_strategies[profile.archetype]
   const answers = {
-    character: JSON.stringify({ personality: 'You mumble.', backstory: 'You fixed cranes.' }),
+    character: JSON.stringify({ personality: 'You mumble.' }),
     strategy: `\`\`\`json\n${JSON.stringify({ ...strategy, memory: 'keep going' })}\n\`\`\``,
     chat: JSON.stringify({ message: 'Anyone selling water?', memory_note: null }),
   }
