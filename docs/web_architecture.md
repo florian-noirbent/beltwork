@@ -1057,9 +1057,9 @@ Core responsibilities:
 - Pointer and wheel interactions (pan/zoom/select/hover)
 - Keyboard selection (roadmap item `P8-03`): the "Map elements" list over the canvas
   (`CanvasElementList`, section 10.1), out of sight until the keyboard focus is in it, names every
-  element as a button, grouped as stations, trading hubs, the Aldrin Cycler and asteroids, each asteroid with its position since unscanned
-  ones share a name (`mapElementListItems` of `pages/map/mapElementList.ts`). A button selects its
-  element as a click on the canvas does
+  element as a button, grouped as stations, trading hubs, the Aldrin Cycler and asteroids, each
+  asteroid with its position since unscanned ones share a name (`mapElementListItems` of
+  `pages/map/mapElementList.ts`). A button selects its element as a click on the canvas does
 - Canvas rendering using renderer registry + canvas utility functions
 - Scan range: the player's `scanArea` drawn as a disk around the station under the entities, and
   a ring around every asteroid that is `inScanRange` (`drawScanArea` and `drawScanRangeMarkers` of
@@ -1493,11 +1493,10 @@ the click and not on the pointer down, since the click would then land on the ba
 
 **Keyboard path into a canvas** (`components/CanvasElementList.tsx`). A canvas is not reachable by
 the keyboard, so each canvas page adds a folded list (a native `details` element) over it, in the
-row of chips at its top left, out of sight until it has the focus. It
-names every element as a button, grouped by kind, and a button selects its element as a click would,
-which opens the details panel and moves the focus into it. The selected item carries `aria-current`.
-Below the `lg` breakpoint the row of chips starts under
-the Menu button of the shell.
+row of chips at its top left, out of sight until it has the focus. It names every element as a
+button, grouped by kind, and a button selects its element as a click would, which opens the details
+panel and moves the focus into it. The selected item carries `aria-current`. Below the `lg`
+breakpoint the row of chips starts under the Menu button of the shell.
 
 **Contrast and focus.** Every text colour reaches WCAG AA (4.5:1) on `slate-800`, the lightest
 surface text sits on, and every text reaches it on the background set with it in the same class
