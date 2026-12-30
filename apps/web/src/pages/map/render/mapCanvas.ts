@@ -207,6 +207,9 @@ const RIG_COLORS: CraftColors = {
   craft: 'rgba(129, 231, 237, 0.95)',
 }
 
+const MAX_TRAIL_PX = 90
+const TRAIL_HALF_WIDTH_PX = 2.6
+
 /** All points are in screen pixels. */
 export function drawCraftOnRoute(
   context: CanvasRenderingContext2D,
@@ -225,27 +228,34 @@ export function drawCraftOnRoute(
   context.stroke()
   context.restore()
 
-  // A short fading trail behind the craft, then the craft as a glowing dot.
+  // A fading trail that tapers behind the craft, then the craft as a glowing dot.
   const towardEnd = Math.hypot(routeEnd.x - craft.x, routeEnd.y - craft.y)
   const towardStart = Math.hypot(routeStart.x - craft.x, routeStart.y - craft.y)
   const from = towardEnd >= towardStart ? routeStart : routeEnd
   const to = from === routeStart ? routeEnd : routeStart
   const length = Math.hypot(to.x - from.x, to.y - from.y)
   if (length > 0 && typeof context.createLinearGradient === 'function') {
-    const trail = Math.min(36, Math.hypot(craft.x - from.x, craft.y - from.y))
-    const tailX = craft.x - ((to.x - from.x) / length) * trail
-    const tailY = craft.y - ((to.y - from.y) / length) * trail
+    const trail = Math.min(MAX_TRAIL_PX, Math.hypot(craft.x - from.x, craft.y - from.y))
+    const direction = { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
+    const tailX = craft.x - direction.x * trail
+    const tailY = craft.y - direction.y * trail
     const gradient = context.createLinearGradient(tailX, tailY, craft.x, craft.y)
     gradient.addColorStop(0, 'rgba(0, 0, 0, 0)')
     gradient.addColorStop(1, colors.craft)
     context.save()
-    context.strokeStyle = gradient
-    context.lineWidth = 3
-    context.lineCap = 'round'
+    context.fillStyle = gradient
     context.beginPath()
     context.moveTo(tailX, tailY)
-    context.lineTo(craft.x, craft.y)
-    context.stroke()
+    context.lineTo(
+      craft.x - direction.y * TRAIL_HALF_WIDTH_PX,
+      craft.y + direction.x * TRAIL_HALF_WIDTH_PX,
+    )
+    context.lineTo(
+      craft.x + direction.y * TRAIL_HALF_WIDTH_PX,
+      craft.y - direction.x * TRAIL_HALF_WIDTH_PX,
+    )
+    context.closePath()
+    context.fill()
     context.restore()
   }
 

@@ -96,7 +96,9 @@ const asteroidRenderer: MapEntityRendererRegistry['asteroid'] = {
       <p>{data.inScanRange ? 'Within scan range' : 'Beyond scan range'}</p>
     </>
   ),
-  renderPanel: ({ data, context }) => <AsteroidPanel asteroid={data} context={context} />,
+  renderPanel: ({ data, context }) => (
+    <AsteroidPanel key={data.id} asteroid={data} context={context} />
+  ),
 }
 
 /** The map page places it at its own clock, so its coordinates are those of the instant drawn. */

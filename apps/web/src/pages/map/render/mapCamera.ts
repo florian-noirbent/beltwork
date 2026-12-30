@@ -92,6 +92,30 @@ export function initialMapView(
   }
 }
 
+/** Between a revealed element and the edges of the free part of the canvas. */
+const REVEAL_MARGIN_PX = 90
+
+/**
+ * The offset that brings `point` into the `free` part of the canvas, in canvas pixels, with the
+ * shortest way. It is the current offset when the point is in it, or when nothing much is free, such
+ * as under the panel on a phone. The result is not clamped.
+ */
+export function revealOffset(
+  { scale, offset }: MapView,
+  point: MapPoint,
+  free: { width: number; height: number },
+): MapPoint {
+  if (Math.min(free.width, free.height) < REVEAL_MARGIN_PX * 2) {
+    return offset
+  }
+  const shift = (place: number, length: number) =>
+    Math.min(length - REVEAL_MARGIN_PX, Math.max(REVEAL_MARGIN_PX, place)) - place
+  return {
+    x: offset.x + shift(point.x * scale + offset.x, free.width),
+    y: offset.y + shift(point.y * scale + offset.y, free.height),
+  }
+}
+
 /** The world point under the pointer stays under it. The result is not clamped. */
 export function zoomMapViewAt(view: MapView, pointer: MapPoint, deltaY: number): MapView {
   const factor = deltaY > 0 ? MAP_WHEEL_ZOOM_OUT_FACTOR : MAP_WHEEL_ZOOM_IN_FACTOR

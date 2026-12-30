@@ -21,12 +21,17 @@ import {
 } from '../../../components/mining/miningTrip'
 import { useCatalog } from '../../../features/catalog/useCatalog'
 import { scanAsteroid } from '../../../features/station/api'
+import { CountedAmount } from '../../../components/effects/CountedAmount'
 import { useStation } from '../../../features/station/useStation'
 import type { MapAsteroid, MapPanelContext } from '../../../types/app'
 import { formatCoordinates } from './panelUtils'
 import { EmptyState } from '../../../components/feedback/StateMessages'
 
 const unitsFormat = new Intl.NumberFormat('en-US')
+const formatUnits = (units: number) => unitsFormat.format(units)
+
+/** Between two lines of a new scan. */
+const SCAN_LINE_MS = 130
 
 /** Also the case of a station without a storage building (ADR-0007, section 8). */
 const STORAGE_FULL_MESSAGE =
@@ -142,6 +147,14 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   const isScanned = asteroid.isScanned
   const label = isScanned ? (asteroid.name ?? 'Unknown Asteroid') : 'Unknown Asteroid'
   const [actionMessage, setActionMessage] = useState<string | null>(null)
+  /**
+   * The date of the player's scan in this panel, which plays its entrance. A launch or an arrival
+   * renews the date too, and plays nothing.
+   */
+  const [scan, setScan] = useState<{ replaces?: string; scannedAt?: string } | null>(null)
+  if (scan !== null && scan.scannedAt === undefined && asteroid.scannedAt !== scan.replaces) {
+    setScan({ ...scan, scannedAt: asteroid.scannedAt })
+  }
   const { resources } = useCatalog()
   const {
     activeMiningOperations,
@@ -207,19 +220,17 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
 
   async function handleScanAsteroid() {
     try {
-      await trackAction(scanAsteroid(asteroid.id))
+      await trackAction(scanAsteroid(asteroid.id), 'scan.done')
+      setScan({ replaces: asteroid.scannedAt })
       try {
         await refreshMapSnapshot()
       } catch {
         // Keep the success message if the scan worked even if the refresh fails.
       }
-      setActionMessage(`Scan completed for target ${asteroid.id}.`)
+      setActionMessage('Scan completed.')
     } catch (error) {
       const code = apiErrorCodeOf(error)
-      setActionMessage(
-        (code === null ? undefined : SCAN_REFUSAL_MESSAGES[code]) ??
-          `Scan failed for target ${asteroid.id}.`,
-      )
+      setActionMessage((code === null ? undefined : SCAN_REFUSAL_MESSAGES[code]) ?? 'Scan failed.')
     }
   }
 
@@ -229,13 +240,13 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
       setActionMessage(
         rigChoice === 'queue'
           ? 'Trip added to the queue. It starts when a rig is home.'
-          : `Mining rig deployed toward target ${asteroid.id}.`,
+          : 'Mining rig deployed.',
       )
     } catch (error) {
       const code = apiErrorCodeOf(error)
       setActionMessage(
         (code === null ? undefined : LAUNCH_REFUSAL_MESSAGES[code]) ??
-          `Mining rig deployment failed for target ${asteroid.id}.`,
+          'Mining rig deployment failed.',
       )
     }
   }
@@ -252,9 +263,9 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   async function handleRecallOperation(operationId: string) {
     try {
       await recallMiningOperationById(operationId)
-      setActionMessage(`Mining operation ${operationId.slice(0, 8)} recalled.`)
+      setActionMessage('Mining rig recalled.')
     } catch {
-      setActionMessage(`Mining operation ${operationId.slice(0, 8)} recall failed.`)
+      setActionMessage('Mining rig recall failed.')
     }
   }
 
@@ -311,7 +322,14 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
         <p>Drift: {Math.round(Math.hypot(asteroid.drift.x, asteroid.drift.y))} units per hour</p>
       </div>
 
-      {isScanned ? <ResourcesLeft asteroid={asteroid} resourceName={resources.name} /> : null}
+      {isScanned ? (
+        <ResourcesLeft
+          key={scan?.scannedAt ?? 'before'}
+          asteroid={asteroid}
+          resourceName={resources.name}
+          isNewScan={scan?.scannedAt !== undefined}
+        />
+      ) : null}
 
       {isScanned ? (
         <div className="rounded-md border border-emerald-400/30 bg-emerald-950/25 p-3 text-sm text-emerald-100">
@@ -391,9 +409,12 @@ function formatTimestamp(value: string | undefined) {
 function ResourcesLeft({
   asteroid,
   resourceName,
+  isNewScan,
 }: {
   asteroid: MapAsteroid
   resourceName: (resourceId: string) => string
+  /** The player just made it: the amount counts up and the lines come one after the other. */
+  isNewScan: boolean
 }) {
   const { composition, scannedRemainingUnits } = asteroid
   const shares = Object.entries(composition ?? {}).sort((a, b) => b[1] - a[1])
@@ -410,7 +431,15 @@ function ResourcesLeft({
     >
       <p className="font-semibold text-sky-100">Resources left</p>
       <p className="bw-figure text-4xl leading-tight font-semibold text-sky-50">
-        {scannedRemainingUnits === undefined ? 'n/a' : unitsFormat.format(scannedRemainingUnits)}
+        {scannedRemainingUnits === undefined ? (
+          'n/a'
+        ) : (
+          <CountedAmount
+            amount={scannedRemainingUnits}
+            format={formatUnits}
+            countsAfterMs={isNewScan ? 0 : null}
+          />
+        )}
         <span className="ml-1.5 text-sm font-normal text-slate-300">units</span>
       </p>
       <p className="mb-2 text-xs text-slate-400">
@@ -420,8 +449,12 @@ function ResourcesLeft({
         <p className="text-slate-300">Unavailable</p>
       ) : (
         <ul className="grid gap-1">
-          {shares.map(([resourceKey, share]) => (
-            <li key={resourceKey} className="grid grid-cols-[1fr_auto_3rem] items-baseline gap-2">
+          {shares.map(([resourceKey, share], index) => (
+            <li
+              key={resourceKey}
+              className={`grid grid-cols-[1fr_auto_3rem] items-baseline gap-2 ${isNewScan ? 'animate-item-in' : ''}`}
+              style={isNewScan ? { animationDelay: `${(index + 1) * SCAN_LINE_MS}ms` } : undefined}
+            >
               <span>{resourceName(resourceKey)}</span>
               <span className="font-medium">
                 {scannedRemainingUnits === undefined

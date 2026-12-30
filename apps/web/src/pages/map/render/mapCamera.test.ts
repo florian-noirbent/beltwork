@@ -6,6 +6,7 @@ import {
   MAP_MAX_SCALE,
   MAP_MIN_SCALE,
   zoomMapViewAt,
+  revealOffset,
 } from './mapCamera'
 
 describe('initialMapView', () => {
@@ -71,5 +72,29 @@ describe('clampMapCameraOffset', () => {
     const worldBounds = { minX: 0, maxX: 100, minY: 0, maxY: 80 }
     const centered = clampMapCameraOffset(999, -999, 1, 500, 400, worldBounds)
     expect(centered).toEqual({ x: 200, y: 160 })
+  })
+})
+
+describe('revealOffset', () => {
+  const view = { scale: 1, offset: { x: 0, y: 0 } }
+  const free = { width: 900, height: 700 }
+
+  it('leaves the view alone while the point is in the free part', () => {
+    expect(revealOffset(view, { x: 400, y: 300 }, free)).toEqual({ x: 0, y: 0 })
+  })
+
+  it('moves a point from under the panel by the shortest way', () => {
+    expect(revealOffset(view, { x: 1000, y: 300 }, free)).toEqual({ x: -190, y: 0 })
+    expect(revealOffset({ scale: 2, offset: { x: 10, y: 0 } }, { x: 0, y: 0 }, free)).toEqual({
+      x: 90,
+      y: 90,
+    })
+  })
+
+  it('does not move when the panel covers the screen', () => {
+    expect(revealOffset(view, { x: 200, y: 10 }, { width: 30, height: 700 })).toEqual({
+      x: 0,
+      y: 0,
+    })
   })
 })

@@ -122,7 +122,7 @@ describe('MapPage details panel', () => {
     expect(resources.getByText('5%')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }))
-    expect(await screen.findByText('Scan completed for target asteroid-1.')).toBeInTheDocument()
+    expect(await screen.findByText('Scan completed.')).toBeInTheDocument()
   })
 
   it('renders unknown placeholders for unscanned asteroid', () => {
@@ -419,6 +419,31 @@ describe('MapPage camera', () => {
     expect(getDrawnCamera(spies)).toEqual({ offsetX: -68, offsetY: -18, scale: 1 })
     expect(state.setSelectedElementRef).not.toHaveBeenCalled()
     expect(state.clearSelectedElement).not.toHaveBeenCalled()
+  })
+
+  it('glides until the panel does not cover the selected asteroid', async () => {
+    stubCanvasViewport({ width: 1000, height: 600 })
+    const spies = captureCanvasDrawing()
+    const state = buildBaseState()
+    state.mapSnapshot.asteroids[0].x = 700
+    state.selectedElementRef = { type: 'asteroid', id: 'asteroid-1' }
+    renderWithState(state)
+
+    // The panel leaves the first 644 pixels of the window free.
+    await waitFor(() => expect(getDrawnCamera(spies).offsetX).toBeCloseTo(644 - 90 - 700))
+  })
+
+  it('stops the glide when the player zooms', async () => {
+    stubCanvasViewport({ width: 1000, height: 600 })
+    const spies = captureCanvasDrawing()
+    const state = buildBaseState()
+    state.mapSnapshot.asteroids[0].x = 700
+    state.selectedElementRef = { type: 'asteroid', id: 'asteroid-1' }
+    renderWithState(state)
+    fireEvent.wheel(getMapCanvas(), { deltaY: -100, clientX: 0, clientY: 0 })
+    const { offsetX } = getDrawnCamera(spies)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(getDrawnCamera(spies).offsetX).toBe(offsetX)
   })
 
   it('zooms around the pointer, keeping the world point under it in place', () => {
