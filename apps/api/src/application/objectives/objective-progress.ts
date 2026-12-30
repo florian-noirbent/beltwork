@@ -72,6 +72,8 @@ export async function readObjectiveProgress(
         id: objective.id,
         title: objective.title,
         hint: objective.hint,
+        goal_kind: objective.goal.kind,
+        building_id: 'building_id' in objective.goal ? (objective.goal.building_id ?? null) : null,
         blueprint_id:
           objective.goal.kind === 'blueprint_produced' ? objective.goal.blueprint_id : null,
         completed_at: at === null ? null : new Date(at).toISOString(),

@@ -46,6 +46,8 @@ describe('objective routes', () => {
           id,
           title,
           hint,
+          goal_kind: goal.kind,
+          building_id: 'building_id' in goal ? (goal.building_id ?? null) : null,
           blueprint_id: goal.kind === 'blueprint_produced' ? goal.blueprint_id : null,
           completed_at: null,
         }))
