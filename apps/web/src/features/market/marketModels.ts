@@ -84,6 +84,13 @@ export type MarketTrip = (
   lines: MarketTripLine[]
 }
 
+/** A freighter that came home longer ago did not bring what the player gains now. */
+const RETURNED_MS = 30_000
+
+export function hasFreighterReturned(trips: readonly MarketTrip[], nowMs: number): boolean {
+  return trips.some(({ returnAtMs }) => returnAtMs <= nowMs && nowMs - returnAtMs < RETURNED_MS)
+}
+
 export type MarketSnapshot = {
   hubs: MarketHub[]
   /** `null` without a built Trade Dock, which a trip needs. */

@@ -43,7 +43,7 @@ describe('AsteroidPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }))
 
-    expect(await screen.findByText('Scan completed for target ast-1.')).toBeInTheDocument()
+    expect(await screen.findByText('Scan completed.')).toBeInTheDocument()
     expect(scanAsteroidMock).toHaveBeenCalledWith('ast-1')
     expect(state.refreshMapSnapshot).toHaveBeenCalledTimes(1)
   })
@@ -96,7 +96,7 @@ describe('AsteroidPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }))
 
-    expect(await screen.findByText('Scan failed for target ast-2.')).toBeInTheDocument()
+    expect(await screen.findByText('Scan failed.')).toBeInTheDocument()
     expect(state.refreshMapSnapshot).not.toHaveBeenCalled()
   })
 
@@ -123,7 +123,7 @@ describe('AsteroidPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Deploy mining rig' }))
 
-    expect(await screen.findByText('Mining rig deployed toward target ast-3.')).toBeInTheDocument()
+    expect(await screen.findByText('Mining rig deployed.')).toBeInTheDocument()
     expect(state.deployMiningRigToAsteroid).toHaveBeenCalledWith('ast-3', false)
   })
 
@@ -265,9 +265,7 @@ describe('AsteroidPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Deploy mining rig' }))
 
-    expect(
-      await screen.findByText('Mining rig deployment failed for target ast-8.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Mining rig deployment failed.')).toBeInTheDocument()
   })
 
   it('renders mining rig activity only for the selected asteroid', () => {

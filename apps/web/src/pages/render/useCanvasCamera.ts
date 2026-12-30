@@ -119,6 +119,8 @@ export function useCanvasCamera<TScene>({
     containerRef,
     canvasSize,
     view: currentCamera.view,
+    /** The initial view could be computed. */
+    isViewReady: currentCamera.source !== 'none',
     setView,
   }
 }
