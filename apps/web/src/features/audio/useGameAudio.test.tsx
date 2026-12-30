@@ -184,6 +184,29 @@ describe('useGameAudio', () => {
     expect(effects()).not.toBeChecked()
     await press(screen.getByRole('button', { name: 'Build' }))
     expect(fetch).not.toHaveBeenCalled()
+
+    await press(music())
+    expect(isMusicPlaying()).toBe(true)
+  })
+
+  it('starts at once when a press opened the game', async () => {
+    vi.stubGlobal('navigator', { userActivation: { hasBeenActive: true } })
+    render(<Game />)
+    await settle()
+    expect(isMusicPlaying()).toBe(true)
+  })
+
+  it('still mutes in a browser that refuses to store the choice', async () => {
+    render(<Game />)
+    await press(screen.getByText('Some text'))
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    await press(music())
+    expect(music()).not.toBeChecked()
+    expect(isMusicPlaying()).toBe(false)
+    setItem.mockRestore()
+    await press(music())
   })
 
   it('is silent while the page is hidden, and goes on when it is back', async () => {
@@ -214,5 +237,15 @@ describe('useGameAudio', () => {
     act(() => announceMoment('scan.done'))
     await settle()
     expect(started).toEqual([])
+
+    vi.mocked(fetch).mockImplementation((url) =>
+      Promise.resolve({
+        ok: true,
+        arrayBuffer: () => Promise.resolve({ url }),
+      } as unknown as Response),
+    )
+    fireEvent(window, new Event('online'))
+    await settle()
+    expect(isMusicPlaying()).toBe(true)
   })
 })

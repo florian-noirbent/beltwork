@@ -892,8 +892,8 @@ The store (`docs/route.md`), which the store page, the popups of the shell and t
   (`features/effects/gameMoments.ts`) and a soft click for a press on a button or a link. A page never
   plays a sound itself: it announces a moment.
 - `gameSounds.ts`: which sound each moment has, and how loud.
-- `gameAudio.ts`: the player, on the Web Audio API. It starts at the player's first gesture, since a browser
-  plays nothing before, downloads a sound when it is first needed, loops the music, and is silent while
+- `gameAudio.ts`: the player, on the Web Audio API. It starts with the press that opened the game, or at
+  the first gesture after a reload, since a browser plays nothing before one, downloads a sound when it is first needed, loops the music, and is silent while
   the page is hidden.
 - `audioSettings.ts`: whether the music and the sound effects are on, each on its own, kept in the
   browser. The account page has a switch for each (`components/account/AudioSettings.tsx`).

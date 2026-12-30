@@ -49,6 +49,15 @@ export function startGameAudio(): GameAudio {
     }
   }
 
+  /** `null` in a browser that refuses the rate. */
+  function musicDecoder(): BaseAudioContext | null {
+    try {
+      return new OfflineAudioContext(2, 1, MUSIC_SAMPLE_RATE)
+    } catch {
+      return null
+    }
+  }
+
   function loadSound(file: SoundFile, decoder: BaseAudioContext) {
     let sound = sounds.get(file)
     if (sound === undefined) {
@@ -68,7 +77,7 @@ export function startGameAudio(): GameAudio {
       return
     }
     isMusicLoading = true
-    const buffer = await download(MUSIC_URL, new OfflineAudioContext(2, 1, MUSIC_SAMPLE_RATE))
+    const buffer = await download(MUSIC_URL, musicDecoder() ?? output)
     isMusicLoading = false
     // The player may have muted it, or left, during the download.
     if (buffer === null || isStopped || !isAudioOn('music')) {
@@ -121,19 +130,21 @@ export function startGameAudio(): GameAudio {
     }
   }
 
-  function onGesture() {
-    if (context === null) {
-      if (!isAudioOn('music') && !isAudioOn('effects')) {
-        return
-      }
+  /** Creates the context if anything is on, then updates it. */
+  function start() {
+    if (context === null && (isAudioOn('music') || isAudioOn('effects'))) {
       if ('audioSession' in navigator) {
         // On an iPhone: silent with the ringer off, and beside the player's own music.
         ;(navigator.audioSession as { type: string }).type = 'ambient'
       }
       context = new AudioContext()
-      update()
-    } else if (context.state !== 'running') {
-      update()
+    }
+    update()
+  }
+
+  function onGesture() {
+    if (context?.state !== 'running') {
+      start()
     }
   }
 
@@ -170,7 +181,9 @@ export function startGameAudio(): GameAudio {
 
   GESTURES.forEach((name) => document.addEventListener(name, onGesture, true))
   document.addEventListener('visibilitychange', update)
-  const unsubscribe = onAudioSettingsChange(update)
+  // The music whose download failed.
+  window.addEventListener('online', update)
+  const unsubscribe = onAudioSettingsChange(start)
   // The press that opened the game, such as the one on "Start now".
   if (navigator.userActivation?.hasBeenActive) {
     onGesture()
@@ -182,6 +195,7 @@ export function startGameAudio(): GameAudio {
       isStopped = true
       GESTURES.forEach((name) => document.removeEventListener(name, onGesture, true))
       document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('online', update)
       unsubscribe()
       void context?.close()
       context = null

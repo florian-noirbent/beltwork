@@ -9,24 +9,28 @@ export const AUDIO_STORAGE_KEYS: Record<AudioChannel, string> = {
   effects: 'beltwork.audio.effects',
 }
 
-/** The choices made since the page loaded, for a browser that blocks its storage. */
-const chosen = new Map<AudioChannel, boolean>()
+/** The choices that the browser refused to store. They last until the page is left. */
+const unstored = new Map<AudioChannel, boolean>()
 const listeners = new Set<() => void>()
 
 export function isAudioOn(channel: AudioChannel): boolean {
+  const choice = unstored.get(channel)
+  if (choice !== undefined) {
+    return choice
+  }
   try {
     return localStorage.getItem(AUDIO_STORAGE_KEYS[channel]) !== 'off'
   } catch {
-    return chosen.get(channel) ?? true
+    return true
   }
 }
 
 export function setAudioOn(channel: AudioChannel, isOn: boolean): void {
-  chosen.set(channel, isOn)
   try {
     localStorage.setItem(AUDIO_STORAGE_KEYS[channel], isOn ? 'on' : 'off')
+    unstored.delete(channel)
   } catch {
-    // The choice then lasts until the page is left.
+    unstored.set(channel, isOn)
   }
   listeners.forEach((listener) => listener())
 }
