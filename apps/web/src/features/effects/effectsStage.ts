@@ -83,6 +83,66 @@ export function playSparks(at: StagePoint, options: SparkOptions): void {
   })
 }
 
+type RingOptions = { color: string; reach: number; delayMs?: number }
+
+/** A ring of light that grows out of a point and fades. */
+export function playRing(at: StagePoint, { color, reach, delayMs }: RingOptions): void {
+  play({
+    delayMs,
+    durationMs: 700,
+    draw: (context, progress) => {
+      context.globalCompositeOperation = 'lighter'
+      context.globalAlpha = 0.8 * (1 - progress)
+      context.strokeStyle = color
+      context.lineWidth = 1 + 7 * (1 - progress)
+      context.beginPath()
+      context.arc(at.x, at.y, Math.max(1, reach * easeOut(progress)), 0, Math.PI * 2)
+      context.stroke()
+    },
+  })
+}
+
+const CONFETTI_COLORS = [...Object.values(effectColors), '#f5f7fb'] as const
+const CONFETTI_COUNT = 90
+/** In pixels per second, and per second again for the pull down. */
+const CONFETTI_SPEED = 620
+const CONFETTI_PULL = 760
+
+/** Paper that bursts out of a point, turns and falls. */
+export function playConfetti(at: StagePoint, delayMs = 0): void {
+  const durationMs = 2_200
+  const pieces = Array.from({ length: CONFETTI_COUNT }, (_, index) => ({
+    angle: -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.3,
+    speed: CONFETTI_SPEED * (0.35 + Math.random() * 0.65),
+    turn: (Math.random() - 0.5) * 14,
+    flutter: 5 + Math.random() * 8,
+    size: 5 + Math.random() * 5,
+    color: CONFETTI_COLORS[index % CONFETTI_COLORS.length] ?? effectColors.signal,
+  }))
+  play({
+    delayMs,
+    durationMs,
+    draw: (context, progress) => {
+      const seconds = (progress * durationMs) / 1000
+      // The air slows them down.
+      const flown = (1 - Math.exp(-2.2 * seconds)) / 2.2
+      context.globalAlpha = Math.min(1, (1 - progress) * 3)
+      for (const { angle, speed, turn, flutter, size, color } of pieces) {
+        context.save()
+        context.translate(
+          at.x + Math.cos(angle) * speed * flown,
+          at.y + Math.sin(angle) * speed * flown + (CONFETTI_PULL * seconds ** 2) / 5,
+        )
+        context.rotate(turn * seconds)
+        context.scale(1, Math.cos(flutter * seconds))
+        context.fillStyle = color
+        context.fillRect(-size / 2, -size / 4, size, size / 2)
+        context.restore()
+      }
+    },
+  })
+}
+
 /** A tick that draws itself and floats up. */
 export function playTick(at: StagePoint): void {
   play({
