@@ -1,3 +1,4 @@
+import { stationSmallButtonClassName } from '../../../../components/styles'
 import { useCatalog } from '../../../../features/catalog/useCatalog'
 import type { WaitingBuildRow } from '../../../../types/app'
 import type { StationPanelContext } from '../types'
@@ -49,7 +50,7 @@ function WaitingBuildItem({
         type="button"
         aria-label={`Cancel: ${name}`}
         disabled={context.isActionPending}
-        className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-1 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+        className={stationSmallButtonClassName}
         onClick={() => {
           void context.onCancelWaitingBuild(job.id)
         }}

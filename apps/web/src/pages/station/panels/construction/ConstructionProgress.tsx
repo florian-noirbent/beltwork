@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { stationWarningButtonClassName } from '../../../../components/styles'
 import { useNowMs } from '../../../../hooks/useNowMs'
 import type { BuildingRow } from '../../../../types/app'
 import { constructionJobProgress, formatConstructionDuration } from './constructionOrder'
@@ -7,9 +8,6 @@ const COUNTDOWN_TICK_MS = 250
 
 /** `kept` once the player chose to keep the job. */
 type CancelStep = 'idle' | 'asking' | 'kept'
-
-const cancelButtonClassName =
-  'rounded-md border border-amber-300/40 bg-slate-800/75 px-3 py-2 text-sm text-amber-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60'
 
 type ConstructionProgressProps = {
   building: Pick<BuildingRow, 'status' | 'upgradeStartedAt' | 'upgradeFinishAt'>
@@ -55,7 +53,7 @@ export function ConstructionProgress({
             className="h-2 overflow-hidden rounded-full bg-slate-800"
           >
             <div
-              className="h-full bg-amber-300"
+              className="bw-bar-running h-full bg-amber-300"
               style={{ width: `${jobProgress.progress * 100}%` }}
             />
           </div>
@@ -76,7 +74,7 @@ export function ConstructionProgress({
             <button
               type="button"
               autoFocus
-              className={cancelButtonClassName}
+              className={stationWarningButtonClassName}
               onClick={() => setCancelStep('kept')}
             >
               Keep {jobName}
@@ -84,7 +82,7 @@ export function ConstructionProgress({
             <button
               type="button"
               disabled={isCancelDisabled}
-              className={cancelButtonClassName}
+              className={stationWarningButtonClassName}
               onClick={() => {
                 setCancelStep('idle')
                 onCancel()
@@ -103,7 +101,7 @@ export function ConstructionProgress({
             type="button"
             autoFocus={cancelStep === 'kept'}
             disabled={isCancelDisabled}
-            className={cancelButtonClassName}
+            className={stationWarningButtonClassName}
             onClick={() => setCancelStep('asking')}
           >
             Cancel {jobName}

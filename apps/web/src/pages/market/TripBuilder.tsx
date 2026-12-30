@@ -1,3 +1,4 @@
+import { trackAction } from '../../features/effects/actionFeedback'
 import { type Dispatch, type FormEvent, useMemo } from 'react'
 import { tradeTripCommitCredits } from '@beltwork/domain'
 import { newIdempotencyKey } from '../../api/contractClient'
@@ -123,10 +124,8 @@ export function TripBuilder({
   async function send(pricedLines: readonly PricedLine[], idempotencyKey: string) {
     dispatch({ type: 'commitStarted', lines: pricedLines, idempotencyKey })
     try {
-      const response = await commitTrip(
-        hub.id,
-        commitLinesOf(pricedLines, tolerancePermille),
-        idempotencyKey,
+      const response = await trackAction(
+        commitTrip(hub.id, commitLinesOf(pricedLines, tolerancePermille), idempotencyKey),
       )
       dispatch({ type: 'committed', trip: toMarketTrip(response.trip) })
       onCommitted()
@@ -147,7 +146,7 @@ export function TripBuilder({
 
   const errorAlert =
     state.error === null ? null : (
-      <p role="alert" className="text-sm text-rose-200">
+      <p role="alert" className="animate-notice-in text-sm text-rose-200">
         {state.error}
       </p>
     )
@@ -221,7 +220,7 @@ export function TripBuilder({
       onSubmit={handleSubmit}
     >
       {state.sentTrip === null ? null : (
-        <p role="status" className="text-emerald-200">
+        <p role="status" className="animate-notice-in text-emerald-200">
           Freighter sent. It is back at {formatClockTime(state.sentTrip.returnAtMs)}.
         </p>
       )}

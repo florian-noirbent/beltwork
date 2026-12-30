@@ -16,7 +16,7 @@ export function HubList({ hubs, selectedHubId, onSelect }: HubListProps) {
       {hubs.length === 0 ? (
         <EmptyState>No hub is open for trade.</EmptyState>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2">
+        <ul className="bw-stagger grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2">
           {hubs.map((hub) => {
             const isSelected = hub.id === selectedHubId
             return (

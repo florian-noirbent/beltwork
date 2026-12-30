@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../features/effects/motionPreference'
 import {
   AreaSeries,
   CandlestickSeries,
@@ -62,7 +63,7 @@ export function createPriceChartView(
   /** The bucket under the pointer, or `null` when it leaves the chart. */
   onPoint: (bucket: PriceBucket | null) => void,
 ): PriceChartView {
-  const reducesMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  const reducesMotion = prefersReducedMotion()
   const crosshairLine = { color: LINE_COLOR, labelBackgroundColor: 'rgb(12, 74, 110)' }
   const chart = createChart(container, {
     autoSize: true,

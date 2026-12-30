@@ -451,7 +451,7 @@ export function StationHomePage() {
           {inventoryError ? (
             <span
               role="alert"
-              className="rounded-md bg-rose-900/70 px-2 py-1 text-xs text-rose-100"
+              className="animate-notice-in rounded-md bg-rose-900/70 px-2 py-1 text-xs text-rose-100"
             >
               Station unavailable.
             </span>
@@ -459,7 +459,7 @@ export function StationHomePage() {
           {actionError ? (
             <span
               role="alert"
-              className="rounded-md bg-rose-900/70 px-2 py-1 text-xs text-rose-100"
+              className="animate-notice-in rounded-md bg-rose-900/70 px-2 py-1 text-xs text-rose-100"
             >
               {actionError}
             </span>

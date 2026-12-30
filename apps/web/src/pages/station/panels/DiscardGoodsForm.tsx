@@ -1,3 +1,7 @@
+import {
+  stationSecondaryButtonClassName,
+  stationWarningButtonClassName,
+} from '../../../components/styles'
 import { useId, useState } from 'react'
 import { parseWholeNumberUpTo } from '../../../components/parseWholeNumber'
 
@@ -64,17 +68,13 @@ export function DiscardGoodsForm({
           : 'Discarded goods are gone for good, and nothing is paid for them.'}
       </p>
       <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          className="rounded-md border border-slate-300/35 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80"
-          onClick={onKeep}
-        >
+        <button type="button" className={stationSecondaryButtonClassName} onClick={onKeep}>
           Keep
         </button>
         <button
           type="submit"
           disabled={isActionPending || isInvalid}
-          className="rounded-md border border-amber-300/40 bg-slate-800/75 px-3 py-2 text-sm text-amber-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+          className={stationWarningButtonClassName}
         >
           {amount === null ? 'Discard' : `Discard ${formatAmount(amount)}`}
         </button>
