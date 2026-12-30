@@ -55,7 +55,7 @@ function LedgerBody({ ledger }: { ledger: ReturnType<typeof useWalletEntries> })
 
   return (
     <>
-      <ul aria-label="Ledger entries" className="grid gap-1 text-sm">
+      <ul aria-label="Ledger entries" className="bw-stagger grid gap-1 text-sm">
         {ledger.entries.map((entry) => (
           <li
             key={entry.id}

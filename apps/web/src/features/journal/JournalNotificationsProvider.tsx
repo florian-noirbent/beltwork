@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { fetchJournalEvents } from './api'
+import { announceMoment } from '../effects/gameMoments'
 import { defaultJournalFilters } from './journalFilters'
 import { JournalNotificationsContext } from './journalNotificationsContext'
 import { useLiveUpdateEvent } from '../liveUpdates/useLiveUpdates'
@@ -71,6 +72,11 @@ export function JournalNotificationsProvider({ children }: JournalNotificationsP
     }
 
     setNotifications((currentNotifications) => [...pendingNotifications, ...currentNotifications])
+    announceMoment(
+      pendingNotifications.some(({ importance }) => importance === 'warning')
+        ? 'warning.shown'
+        : 'banner.shown',
+    )
 
     for (const notification of pendingNotifications) {
       const timer = setTimeout(

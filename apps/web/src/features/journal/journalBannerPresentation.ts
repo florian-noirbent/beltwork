@@ -1,3 +1,4 @@
+import type { UiIconName } from '../../components/icons/UiIcon'
 import type { JournalImportance } from '@beltwork/contracts'
 
 export function journalBannerTheme(importance: JournalImportance): {
@@ -30,4 +31,22 @@ export function journalBannerTheme(importance: JournalImportance): {
 
 export function journalBannerTagline(importance: JournalImportance): string {
   return importance === 'warning' ? 'Needs attention' : 'Completion registered'
+}
+
+/** By the start of the event type. The first that matches counts. */
+const bannerIcons: ReadonlyArray<readonly [prefix: string, icon: UiIconName]> = [
+  ['station.building.', 'station'],
+  ['station.mining.', 'map'],
+  ['station.trade.', 'market'],
+  ['station.contract.', 'contracts'],
+  ['station.factory.', 'bolt'],
+  ['station.constraint.slowdown', 'heat'],
+  ['station.constraint.', 'storage'],
+  ['station.inventory.', 'storage'],
+  ['station.vip.', 'store'],
+  ['shop.', 'store'],
+]
+
+export function journalBannerIcon(eventType: string): UiIconName {
+  return bannerIcons.find(([prefix]) => eventType.startsWith(prefix))?.[1] ?? 'journal'
 }

@@ -39,7 +39,9 @@ export function WalletBalance({ onOpenLedger }: { onOpenLedger: () => void }) {
         className={`${balancesClassName} -mx-1.5 -my-0.5 cursor-pointer rounded-lg px-1.5 py-0.5 text-left transition hover:bg-slate-700/40`}
       >
         <span className="flex items-baseline gap-1.5">
-          <UiIcon name="credits" className="size-4 self-center text-amber-300" />
+          <span data-effect-target="credits" className="self-center">
+            <UiIcon name="credits" className="size-4 text-amber-300" />
+          </span>
           <span className="text-slate-400 max-lg:sr-only">Credits </span>
           <AnimatedCredits
             credits={wallet.balanceCredits}
