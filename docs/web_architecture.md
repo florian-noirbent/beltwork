@@ -230,6 +230,8 @@ This intentionally rejects old nested sections like dashboard/factories/building
 - Fetches `GET /v1/journal/events`
 - Renders completed player-facing events with filters and cursor pagination, both held by
   `useJournalEvents` (section 7.3)
+- Lights the entries that are newer than all that this browser showed before (`useSeenJournal`, by
+  player in `localStorage`)
 - Offers one type filter option per type of the journal event type registry, in its order, and
   labels each entry with its type's label (`features/journal/journalEventTypes.ts`)
 - Uses page-local loading, empty, and error states
@@ -926,7 +928,7 @@ navigation or a click goes on at once, and the effect plays beside it.
   button of an action that ended a moment ago, else from where a page says they were made
   (`gainOrigin.ts`), and else from under their gauge.
 - `effectsStage.ts`: the drawings of a moment (`playSparks`, `playTick`, `playRing`, `playConfetti`, `playFloatingText`,
-  `playFlight`). `EffectsLayer` draws them on one canvas that takes no pointer, and its loop runs
+  `playFlight`, `playDeparture`). `EffectsLayer` draws them on one canvas that takes no pointer, and its loop runs
   only while something plays.
 - `elementEffects.ts`: short animations of an element with the Web Animations API (`shake`, `bump`,
   `jolt`; never on a parent of something `fixed`, which would move with it), and
@@ -937,6 +939,16 @@ navigation or a click goes on at once, and the effect plays beside it.
 Rewards come in two strengths. `showRewardCard` (`rewardCards.ts`) queues a card over the page, which
 waits for an open popup and goes after a few seconds. A press goes through it. `BigMoment`
 (`components/effects/`) is a full-screen dialog that takes its turn with the popups.
+
+`ChangedValue` (`components/effects/`) flashes a number that changed, such as a price of the market.
+A freighter flies off the button that sent it (`playDeparture`, `useFreighterDeparture`). The hold of a
+freighter fills with crates (`CargoBar`). A contract shows the player's own part of the bar in brass and
+a "Filled" stamp, and new pay is a reward card that `JournalNotificationsProvider` shows in place of the
+banner (pay older than a minute stays a banner, since the away summary tells of it). The
+leaderboard counts the net worth up and names the ranks gained since the last visit in this browser
+(`features/leaderboard/lastVisit.ts`). The lines of the away summary come one after the other, and
+what they brought flies to the top bar when the player closes it. After an absence with the page open it
+does not, because `HudFeedback` showed those gains already. A tap on the lines shows them all at once.
 
 `gainFlight.ts` lets credits and goods fly to the top bar. `HudFeedback` does it for every gain of the
 wallet and the storage. What a component shows itself, such as the opened gift, is announced with

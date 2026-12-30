@@ -254,6 +254,42 @@ export function playFlight(options: FlightOptions): void {
   }
 }
 
+const DEPARTURE = { x: 300, y: -170 }
+
+/** A ship that takes off from a point to the upper right, and gets smaller with the distance. */
+export function playDeparture(from: StagePoint, imagePath: string): void {
+  const pointAt = (share: number) => {
+    const t = Math.max(0, share) ** 1.8
+    return { x: from.x + DEPARTURE.x * t, y: from.y + DEPARTURE.y * t }
+  }
+  play({
+    durationMs: 1_300,
+    draw: (context, progress) => {
+      const image = loadImage(imagePath, sharedImages)
+      if (!image.complete || image.naturalWidth <= 0) {
+        return
+      }
+      const fade = Math.min(1, progress * 6, (1 - progress) * 3)
+      const width = 64 * (1 - 0.6 * progress)
+      const height = (width * image.naturalHeight) / image.naturalWidth
+      const ship = pointAt(progress)
+      context.save()
+      context.globalCompositeOperation = 'lighter'
+      context.fillStyle = effectColors.signal
+      for (let step = 1; step <= 10; step += 1) {
+        const dot = pointAt(progress - step * 0.03)
+        context.globalAlpha = 0.35 * fade * (1 - step / 11)
+        context.beginPath()
+        context.arc(dot.x - width * 0.35, dot.y + height * 0.3, 5 * (1 - step / 12), 0, Math.PI * 2)
+        context.fill()
+      }
+      context.restore()
+      context.globalAlpha = fade
+      context.drawImage(image, ship.x - width / 2, ship.y - height / 2, width, height)
+    },
+  })
+}
+
 function drawIcon(
   context: CanvasRenderingContext2D,
   at: StagePoint,

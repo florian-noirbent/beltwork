@@ -3,7 +3,10 @@ import type {
   NetWorthLeaderboardResponse,
   OwnNetWorthEntry,
 } from '@beltwork/contracts'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { CountedAmount } from '../components/effects/CountedAmount'
+import { readLastRank, saveLastRank } from '../features/leaderboard/lastVisit'
 import { LEADERBOARD_STATION_PARAM } from '../features/leaderboard/leaderboardLinks'
 import { useLeaderboard } from '../features/leaderboard/useLeaderboard'
 import { mapStationPath } from '../features/station/mapLinks'
@@ -70,7 +73,21 @@ function BoardRow({ entry, isFocused }: { entry: NetWorthLeaderboardEntry; isFoc
   )
 }
 
+/** After the page has slid in. */
+const COUNT_DELAY_MS = 200
+
+const formatRanks = (count: number) => `${count} ${count === 1 ? 'rank' : 'ranks'}`
+
 function OwnBreakdown({ own }: { own: OwnNetWorthEntry }) {
+  const { rank } = own
+  const stationId = own.station_id
+  const [lastRank] = useState(() => (stationId === null ? null : readLastRank(stationId)))
+  const ranksGained = lastRank === null ? 0 : lastRank - rank
+  useEffect(() => {
+    if (stationId !== null) {
+      saveLastRank(stationId, rank)
+    }
+  }, [stationId, rank])
   const parts: Array<[string, number]> = [
     ['Credits (wallet and in transit)', own.credits],
     ['Inventory', own.inventory_credits],
@@ -80,8 +97,24 @@ function OwnBreakdown({ own }: { own: OwnNetWorthEntry }) {
   return (
     <section aria-label="Your net worth" className={`${stationCardClassName} grid gap-2 p-4`}>
       <h2 className={stationSectionTitleClassName}>Your net worth</h2>
-      <p className="text-slate-200">
-        Rank #{own.rank} with {formatCredits(own.net_worth_credits)}
+      <p className="flex flex-wrap items-baseline gap-x-2 text-slate-200">
+        <span>
+          Rank #{own.rank} with{' '}
+          <CountedAmount
+            amount={own.net_worth_credits}
+            format={formatCredits}
+            countsAfterMs={COUNT_DELAY_MS}
+          />
+        </span>
+        {ranksGained === 0 ? null : (
+          <span
+            className={`animate-item-in text-sm ${ranksGained > 0 ? 'font-medium text-emerald-300' : 'text-slate-400'}`}
+            style={{ animationDelay: `${COUNT_DELAY_MS + 600}ms` }}
+          >
+            {ranksGained > 0 ? 'Up' : 'Down'} {formatRanks(Math.abs(ranksGained))} since your last
+            visit
+          </span>
+        )}
       </p>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm text-slate-300">
         {parts.map(([label, credits]) => (
@@ -156,10 +189,15 @@ export function LeaderboardPage() {
   const [searchParams] = useSearchParams()
   const focusStationId = searchParams.get(LEADERBOARD_STATION_PARAM)
   const { state, reload } = useLeaderboard(focusStationId)
+  // Stays while the board loads again, so that a refresh is no new visit.
+  const [own, setOwn] = useState<OwnNetWorthEntry | null>(null)
+  if (state.status === 'ready' && state.board.own !== own) {
+    setOwn(state.board.own)
+  }
 
   return (
     <section aria-label="Leaderboard page" className="grid min-h-0 gap-4 overflow-y-auto">
-      {state.status === 'ready' && state.board.own ? <OwnBreakdown own={state.board.own} /> : null}
+      {own === null ? null : <OwnBreakdown key={own.station_id} own={own} />}
       <div className={`${stationCardClassName} grid gap-3 p-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className={stationSectionTitleClassName}>Leaderboard</h1>

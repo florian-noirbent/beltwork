@@ -28,6 +28,7 @@ import { useWallet } from '../../features/wallet/useWallet'
 import { useNowMs } from '../../hooks/useNowMs'
 import { stationButtonClassName, stationSmallButtonClassName } from '../../components/styles'
 import { CargoBar } from './CargoBar'
+import { useFreighterDeparture } from './useFreighterDeparture'
 import { formatClockTime, formatDayTime, formatDurationMs, formatUnits } from './marketFormat'
 import { CYCLER_NAME, tradeErrorMessage } from './marketPresentation'
 import { TripLineEditor } from './TripLineEditor'
@@ -62,6 +63,7 @@ export function DeliveryBuilder({
   onCommitted,
 }: DeliveryBuilderProps) {
   const { resources } = useCatalog()
+  const depart = useFreighterDeparture()
   const { step } = state
   const { wallet } = useWallet()
   const nowMs = useNowMs(step.kind === 'editing', CLOCK_TICK_MS)
@@ -101,7 +103,11 @@ export function DeliveryBuilder({
   async function send(idempotencyKey: string) {
     dispatch({ type: 'commitStarted', idempotencyKey })
     try {
-      const response = await trackAction(commitDeliveryTrip(lines, idempotencyKey))
+      const response = await trackAction(
+        commitDeliveryTrip(lines, idempotencyKey),
+        'freighter.sent',
+      )
+      depart()
       dispatch({ type: 'committed', trip: toMarketTrip(response.trip) })
       onCommitted()
     } catch (error) {

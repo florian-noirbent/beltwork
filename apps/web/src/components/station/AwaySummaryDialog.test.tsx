@@ -2,6 +2,7 @@ import { apiRoutes, type AwaySummary } from '@beltwork/contracts'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import { flyToGauge } from '../../features/effects/gainFlight'
 import { StationContext } from '../../features/station/stationContext'
 import { expectNoAxeViolations } from '../../test/axe'
 import { requestErrorResponse, routeResponse } from '../../test/fixtures/apiResponses'
@@ -10,6 +11,8 @@ import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { PopupQueueProvider } from '../popup/PopupQueueProvider'
 import { AWAY_SUMMARY_RETRY_MS, AwaySummaryDialog } from './AwaySummaryDialog'
+
+vi.mock('../../features/effects/gainFlight', { spy: true })
 
 /** The read answers `summary`, and the seen mark is recorded. */
 function stubAwaySummary(summary: AwaySummary | null | 'error') {
@@ -67,6 +70,7 @@ describe('AwaySummaryDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await waitFor(() => expect(seen).toEqual([{ since: '2026-12-20T22:00:00.000Z' }]))
+    expect(vi.mocked(flyToGauge).mock.calls.map(([gauge]) => gauge)).toEqual(['storage', 'credits'])
 
     // A read that started before the close still answers with the summary.
     document.dispatchEvent(new Event('visibilitychange'))
@@ -93,6 +97,11 @@ describe('AwaySummaryDialog', () => {
     visibility.mockReturnValue('visible')
     document.dispatchEvent(new Event('visibilitychange'))
     expect(await screen.findByRole('dialog', { name: 'While you were away' })).toBeInTheDocument()
+
+    // The top bar showed these gains when it was read again.
+    vi.mocked(flyToGauge).mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(flyToGauge).not.toHaveBeenCalled()
   })
 
   it('reads the summary again when the player uses a page that stayed on screen', async () => {

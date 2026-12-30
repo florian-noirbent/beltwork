@@ -42,7 +42,7 @@ export function ContractCard({ contract, week, nowMs, canDeliver, boardPath }: C
   return (
     <article
       aria-label={`Contract for ${resourceName}`}
-      className="grid gap-2 rounded-xl border border-slate-300/14 p-3"
+      className="relative grid gap-2 rounded-xl border border-slate-300/14 p-3"
     >
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-base text-slate-100">{resourceName}</h3>
@@ -51,6 +51,15 @@ export function ContractCard({ contract, week, nowMs, canDeliver, boardPath }: C
         </span>
       </header>
 
+      {state === 'filled' ? (
+        // The text below the bar says it too.
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-9 right-3 -rotate-8 rounded-md border-2 border-emerald-300/70 bg-slate-950/70 px-2 py-0.5 font-display text-sm font-semibold tracking-[0.18em] text-emerald-200 uppercase ${week.current ? 'animate-stamp' : ''}`}
+        >
+          Filled
+        </span>
+      ) : null}
       <div className="grid gap-1">
         <span className="text-xs text-slate-300">
           Delivered: {formatUnits(contract.committedUnits)} / {formatUnits(contract.demandUnits)}{' '}
@@ -60,11 +69,19 @@ export function ContractCard({ contract, week, nowMs, canDeliver, boardPath }: C
           progress={contract.committedUnits / contract.demandUnits}
           colorClassName={state === 'filled' ? 'bg-emerald-400' : 'bg-sky-400'}
           label={`Progress of ${resourceName}`}
+          ownProgress={(contract.contribution?.units ?? 0) / contract.demandUnits}
         />
         <span className="text-xs text-slate-300">{stateText(state, contract, week, nowMs)}</span>
       </div>
 
       <p className="text-sm text-slate-200">
+        {contract.contribution === null ? null : (
+          // The colour of the player's part of the bar.
+          <span
+            aria-hidden="true"
+            className="mr-1.5 inline-block size-2 rounded-full bg-amber-300"
+          />
+        )}
         {contract.contribution === null
           ? 'You have delivered nothing to this contract.'
           : `You delivered ${formatUnits(contract.contribution.units)} units (rank #${contract.contribution.rank}).`}

@@ -420,4 +420,30 @@ describe('JournalPage', () => {
     expect(importance).toHaveAccessibleName('Importance')
     expect(await screen.findByText('Showing latest entry')).toBeInTheDocument()
   })
+
+  it('lights the entries that are newer than the last visit in this browser', async () => {
+    localStorage.clear()
+    const event = (index: number, description: string, occurredAt: string) =>
+      buildJournalEvent({ id: fixtureId(index), description, occurred_at: occurredAt })
+    const old = event(1, 'Old entry', '2026-03-12T16:30:05.000Z')
+    const recent = event(2, 'New entry', '2026-03-12T17:30:05.000Z')
+    const fetchSpy = vi.spyOn(window, 'fetch')
+    fetchSpy.mockImplementation(async () =>
+      journalEventsPageResponse({ events: [old], next_cursor: null }),
+    )
+    const first = render(<JournalPage />)
+    expect((await screen.findByText('Old entry')).closest('article')).not.toHaveClass(
+      'animate-entry-new',
+    )
+    first.unmount()
+
+    fetchSpy.mockImplementation(async () =>
+      journalEventsPageResponse({ events: [recent, old], next_cursor: null }),
+    )
+    render(<JournalPage />)
+    expect((await screen.findByText('New entry')).closest('article')).toHaveClass(
+      'animate-entry-new',
+    )
+    expect(screen.getByText('Old entry').closest('article')).not.toHaveClass('animate-entry-new')
+  })
 })

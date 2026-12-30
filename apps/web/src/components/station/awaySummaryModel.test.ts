@@ -100,7 +100,17 @@ describe('awaySummarySections', () => {
       ],
     })
 
-    expect(awaySummarySections(summary, catalog)).toEqual([
+    const sections = awaySummarySections(summary, catalog)
+    expect(sections.flatMap(({ lines }) => lines.flatMap(({ gains }) => gains))).toEqual([
+      'metals',
+      'water',
+      'credits',
+      'water',
+      'credits',
+    ])
+    expect(
+      sections.map(({ title, lines }) => ({ title, lines: lines.map(({ text }) => text) })),
+    ).toEqual([
       { title: 'Mining', lines: ['1,200 Metals', '31 Water Ice'] },
       { title: 'Construction', lines: ['Refinery built.', 'Storage upgraded to level 3.'] },
       { title: 'Production', lines: ['Metal Plating: 1 batch finished, 6 cycles.'] },
@@ -132,7 +142,7 @@ describe('awaySummarySections', () => {
     })
 
     expect(awaySummarySections(summary, catalog)).toEqual([
-      { title: 'Mining', lines: ['2 retired_ore'] },
+      { title: 'Mining', lines: [{ text: '2 retired_ore', gains: ['retired_ore'], amount: 2 }] },
     ])
   })
 })

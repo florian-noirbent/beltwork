@@ -51,13 +51,13 @@ const journalRowClassName =
   'relative flex flex-wrap items-baseline gap-x-4 gap-y-0.5 py-2 pr-3 pl-4 sm:flex-nowrap sm:pr-4'
 const journalMarkerClassName = 'absolute inset-y-2 left-1.5 w-0.5 rounded-full'
 
-function JournalEventItem({ event }: { event: JournalEventRow }) {
+function JournalEventItem({ event, isNew }: { event: JournalEventRow; isNew: boolean }) {
   const theme = importanceThemeByValue[event.importance]
   const occurredAt = formatOccurredAtParts(event.occurredAt)
 
   return (
     <li>
-      <article className={journalRowClassName}>
+      <article className={`${journalRowClassName} ${isNew ? 'animate-entry-new' : ''}`}>
         <div aria-hidden="true" className={`${journalMarkerClassName} ${theme.marker}`} />
         <span
           className={`shrink-0 font-mono text-[11px] uppercase tracking-[0.12em] sm:w-36 ${theme.label}`}
@@ -82,11 +82,17 @@ function JournalEventItem({ event }: { event: JournalEventRow }) {
 
 const journalListClassName = `bw-stagger ${journalPanelClassName} m-0 list-none divide-y divide-slate-300/10 p-0`
 
-export function JournalEventList({ events }: { events: JournalEventRow[] }) {
+type JournalEventListProps = {
+  events: JournalEventRow[]
+  /** Whether the player sees the entry for the first time. */
+  isNew: (event: JournalEventRow) => boolean
+}
+
+export function JournalEventList({ events, isNew }: JournalEventListProps) {
   return (
     <ul className={journalListClassName} aria-label="Journal events list">
       {events.map((event) => (
-        <JournalEventItem key={event.id} event={event} />
+        <JournalEventItem key={event.id} event={event} isNew={isNew(event)} />
       ))}
     </ul>
   )

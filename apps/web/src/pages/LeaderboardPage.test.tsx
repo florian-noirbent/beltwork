@@ -78,7 +78,8 @@ describe('LeaderboardPage', () => {
     expect(screen.getByText(/3 commanders/i)).toBeInTheDocument()
 
     const breakdown = screen.getByRole('region', { name: /your net worth/i })
-    expect(within(breakdown).getByText(/rank #2 with 52,000 cr/i)).toBeInTheDocument()
+    expect(within(breakdown).getByText(/rank #2 with/i)).toHaveTextContent('52,000 cr')
+    expect(within(breakdown).queryByText(/since your last visit/)).not.toBeInTheDocument()
     expect(breakdown.compareDocumentPosition(ranking)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(within(breakdown).getByText('Goods on freighters').nextSibling).toHaveTextContent(
       '5,000 cr',
@@ -188,5 +189,28 @@ describe('LeaderboardPage', () => {
     expect(await screen.findByRole('list', { name: /net worth ranking/i })).toBeInTheDocument()
     expect(fetchSpy).toHaveBeenCalledTimes(2)
     expect(fetchSpy.mock.calls[0]?.[0]).toBe('http://localhost:3000/v1/leaderboard')
+  })
+
+  it('tells how many ranks the player gained since the last visit in this browser', async () => {
+    const answer = (rank: number) =>
+      vi
+        .spyOn(window, 'fetch')
+        .mockImplementation(async () => routeResponse(route, 200, board({ own: { ...own, rank } })))
+    answer(5)
+    const first = renderPage()
+    await screen.findByRole('region', { name: /your net worth/i })
+    first.unmount()
+
+    answer(2)
+    const second = renderPage()
+    expect(await screen.findByText('Up 3 ranks since your last visit')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }))
+    await screen.findByRole('list', { name: /net worth ranking/i })
+    expect(screen.getByText('Up 3 ranks since your last visit')).toBeInTheDocument()
+    second.unmount()
+
+    answer(3)
+    renderPage()
+    expect(await screen.findByText('Down 1 rank since your last visit')).toBeInTheDocument()
   })
 })

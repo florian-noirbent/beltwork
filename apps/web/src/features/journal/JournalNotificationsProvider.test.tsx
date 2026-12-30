@@ -6,6 +6,7 @@ import { stubEventSource } from '../../test/fixtures/eventSource'
 import { LiveUpdatesProvider } from '../liveUpdates/LiveUpdatesProvider'
 import { buildStationContextValue } from '../../test/fixtures/stationContext'
 import { JournalNotificationsProvider } from './JournalNotificationsProvider'
+import { RewardCards } from '../../components/effects/RewardCards'
 import { useJournalNotifications } from './useJournalNotifications'
 
 function buildStationState(overrides: Partial<StationContextValue> = {}) {
@@ -248,5 +249,43 @@ describe('JournalNotificationsProvider', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/storage upgraded to level 2!/i)).not.toBeInTheDocument()
     expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows new pay of contracts as one reward, and pay of an absence as a banner', async () => {
+    const paid = (index: number, description: string, agoMs = 0) => ({
+      id: fixtureId(index),
+      event_type: 'station.contract.reward.received.v1',
+      importance: 'important' as const,
+      description,
+      occurred_at: new Date(Date.now() - agoMs).toISOString(),
+    })
+    vi.spyOn(window, 'fetch')
+      .mockResolvedValueOnce(journalEventsPageResponse({ events: [], next_cursor: null }))
+      .mockResolvedValueOnce(
+        journalEventsPageResponse({
+          events: [
+            paid(3, 'Paid 900 cr'),
+            paid(2, 'Paid 400 cr'),
+            paid(1, 'Paid 70 cr', 3_600_000),
+          ],
+          next_cursor: null,
+        }),
+      )
+    const page = (snapshotRefreshRevision: number) => (
+      <StationContext.Provider value={buildStationState({ snapshotRefreshRevision })}>
+        <JournalNotificationsProvider>
+          <NotificationHarness />
+        </JournalNotificationsProvider>
+        <RewardCards />
+      </StationContext.Provider>
+    )
+    const { rerender } = render(page(0))
+    await waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1))
+    rerender(page(1))
+
+    expect(await screen.findByText('Paid 900 cr')).toBeInTheDocument()
+    expect(screen.getByText('And 1 more in the journal.')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /dismiss/ })).toHaveLength(1)
+    expect(screen.getByText('Paid 70 cr')).toBeInTheDocument()
   })
 })
