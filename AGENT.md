@@ -218,9 +218,9 @@ documents that match the code matter as much as features.
   it in a route or show it to a player. Players get no notice that bots exist. A bot speaks as the
   character that the model wrote for it, and never claims to be a human or denies being a bot.
 
-- **Music and sound.** The shell loops an ambient track and plays a sound for the game's moments, such
+- **Music and sound.** The shell loops a quiet ambience and plays a sound for the game's moments, such
   as a rig that comes home. The account page mutes the music and the sound effects separately, on this
-  device. Every file is CC0 (`apps/web/src/features/audio/files/README.md`).
+  device (sources of the files: `apps/web/src/features/audio/files/README.md`).
 - **Phone apps.** `apps/mobile` puts the web client in an Android and an iOS app with Capacitor
   ([ADR-0018](docs/adr/0018-phone-apps.md)). An app signs in with a bearer token instead of the cookie,
   and sells through the store of the phone only. When the player leaves it, it tells the phone when to report rigs, freighters

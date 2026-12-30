@@ -123,7 +123,7 @@ describe('useGameAudio', () => {
 
     await press(screen.getByText('Some text'))
     expect(started).toEqual(['music.mp3'])
-    expect(playing[0]).toMatchObject({ loop: true, loopStart: 0.25, loopEnd: 153.85 })
+    expect(playing[0]).toMatchObject({ loop: true, loopStart: 0.25, loopEnd: 180.25 })
   })
 
   it('plays the sound of a moment, and a click for a press on a button only', async () => {
