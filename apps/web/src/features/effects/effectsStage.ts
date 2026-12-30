@@ -39,7 +39,6 @@ export const effectColors = {
   signal: '#5be0e6',
   brass: '#f2b65e',
   mint: '#5ad6a0',
-  coral: '#f2777a',
 } as const
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3

@@ -1,6 +1,6 @@
 import { fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { recentPressPoint, rememberPresses, trackAction } from './actionFeedback'
+import { recentActionPoint, rememberPresses, trackAction } from './actionFeedback'
 import { openStage, type StageEffect } from './effectsStage'
 import { onMoment, type GameMoment } from './gameMoments'
 
@@ -66,14 +66,44 @@ describe('trackAction', () => {
 
   it('works for a request that no press started', async () => {
     await expect(trackAction(Promise.resolve(1))).resolves.toBe(1)
-    expect(recentPressPoint()).toBeNull()
+    expect(recentActionPoint()).toBeNull()
   })
 
-  it('forgets an old press', () => {
+  it('lets the gains of an action come from its button, for a moment', async () => {
     vi.useFakeTimers()
     fireEvent.click(button)
-    expect(recentPressPoint()).not.toBeNull()
+    expect(recentActionPoint()).toBeNull()
+
+    await trackAction(Promise.resolve())
+    expect(recentActionPoint()).not.toBeNull()
+
+    vi.advanceTimersByTime(2_500)
+    expect(recentActionPoint()).toBeNull()
+  })
+
+  it('does not take an old press for the one behind a request', async () => {
+    vi.useFakeTimers()
+    fireEvent.click(button)
     vi.advanceTimersByTime(6_000)
-    expect(recentPressPoint()).toBeNull()
+
+    await trackAction(Promise.resolve())
+
+    expect(button).not.toHaveAttribute('data-action')
+    expect(effects).toHaveLength(0)
+  })
+
+  it('passes the result on when what answers to the moment throws', async () => {
+    const reportError = vi.fn()
+    vi.stubGlobal('reportError', reportError)
+    const failure = new Error('no sound')
+    stop.push(
+      onMoment(() => {
+        throw failure
+      }),
+    )
+
+    await expect(trackAction(Promise.resolve('snapshot'))).resolves.toBe('snapshot')
+
+    expect(reportError).toHaveBeenCalledWith(failure)
   })
 })

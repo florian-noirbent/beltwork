@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { prefersReducedMotion } from '../../features/effects/motionPreference'
 
+/** With reduced motion the layers only follow changes of the game. */
+const REDUCED_FPS = 8
+
 /** Where the layer looks. */
 export type LayerCamera = { scale: number; offsetX: number; offsetY: number }
 
@@ -8,8 +11,8 @@ export type LayerCamera = { scale: number; offsetX: number; offsetY: number }
 export type LayerView = LayerCamera & { width: number; height: number }
 
 /**
- * Calls `draw` at most `maxFps` times a second while the page is visible. Under
- * reduced motion (`prefersReducedMotion`) its clock stays at 0, so nothing moves on its own, and the loop slows down.
+ * Calls `draw` at most `maxFps` times a second while the page is visible. With reduced motion
+ * (`prefersReducedMotion`) its clock stays at 0, so nothing moves on its own, and the loop slows down.
  *
  * With a `view`, it also draws at once when the view changes, whatever the cap, so the layer does
  * not trail the scene that it lies over. The scene must draw in a layout effect too.
@@ -42,7 +45,11 @@ export function useAnimationLoop(
     }
     const tick = (now: number) => {
       frame = window.requestAnimationFrame(tick)
-      if (document.hidden || now - lastFrameAt < 1000 / (prefersReducedMotion() ? 8 : maxFps)) {
+      const sinceLastMs = now - lastFrameAt
+      if (document.hidden || sinceLastMs < 1000 / maxFps) {
+        return
+      }
+      if (sinceLastMs < 1000 / REDUCED_FPS && prefersReducedMotion()) {
         return
       }
       drawAt(now)

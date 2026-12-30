@@ -16,8 +16,8 @@ function leave(ghost: HTMLElement): Animation {
  * technology, since the Close button does the same.
  */
 export function Backdrop({ className, onClick, testId }: BackdropProps) {
-  // Under every panel, as the backdrop itself.
-  const ref = useLeaveGhost<HTMLDivElement>({ zIndex: 19, leave })
+  // Over the top bar, and under every panel that leaves with it.
+  const ref = useLeaveGhost<HTMLDivElement>({ zIndex: 29, leave })
   return (
     <div
       ref={ref}

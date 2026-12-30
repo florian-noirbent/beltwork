@@ -59,6 +59,8 @@ export function prepareGhost(
   for (const element of [ghost, ...ghost.querySelectorAll('*')]) {
     element.removeAttribute('id')
     element.removeAttribute('role')
+    // A copied radio button would join the group of the real ones.
+    element.removeAttribute('name')
     element.removeAttribute('data-side-panel')
   }
   // A frame would load its page again.

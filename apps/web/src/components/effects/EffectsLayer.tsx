@@ -25,6 +25,8 @@ export function EffectsLayer() {
     let frame = 0
 
     const drawFrame = (nowMs: number) => {
+      // First, so that an effect that throws does not leave the loop marked as running.
+      frame = 0
       const ratio = canvasPixelRatio()
       const width = Math.round(window.innerWidth * ratio)
       const height = Math.round(window.innerHeight * ratio)
@@ -36,21 +38,22 @@ export function EffectsLayer() {
       context.clearRect(0, 0, width, height)
       context.setTransform(ratio, 0, 0, ratio, 0, 0)
 
-      const ended: PlayingEffect[] = []
+      const current = playing
+      const ended = current.filter(({ startsAtMs, durationMs }) => nowMs - startsAtMs >= durationMs)
+      playing = current.filter((effect) => !ended.includes(effect))
       for (const effect of playing) {
         const elapsedMs = nowMs - effect.startsAtMs
-        if (elapsedMs >= effect.durationMs) {
-          ended.push(effect)
-        } else if (elapsedMs >= 0) {
+        if (elapsedMs >= 0) {
           context.save()
           effect.draw(context, elapsedMs / effect.durationMs)
           context.restore()
         }
       }
-      playing = playing.filter((effect) => !ended.includes(effect))
       // One that ends may start another, which joins the list.
       ended.forEach((effect) => effect.onEnd?.())
-      frame = playing.length > 0 ? requestAnimationFrame(drawFrame) : 0
+      if (playing.length > 0 && frame === 0) {
+        frame = requestAnimationFrame(drawFrame)
+      }
     }
 
     const closeStage = openStage((effect) => {

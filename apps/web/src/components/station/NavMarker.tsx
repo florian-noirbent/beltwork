@@ -11,6 +11,8 @@ export function NavMarker() {
     if (!marker) {
       return
     }
+    // It appears in its place, and glides only from one entry to another.
+    marker.style.transitionProperty = marker.style.opacity === '1' ? '' : 'opacity'
     marker.style.opacity = current ? '1' : '0'
     if (current) {
       marker.style.translate = `0 ${current.offsetTop + 6}px`

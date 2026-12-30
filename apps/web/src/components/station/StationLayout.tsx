@@ -187,8 +187,9 @@ export function StationLayout({
         <StationStatusBar status={stationStatus} onOpenStorage={() => onOpenPanel('storage')} />
       </header>
 
-      {/* No height of its own. It sticks under the top bar when the window scrolls. */}
-      <div className="sticky top-12 z-50 h-0">
+      {/* No height of its own. It sticks under the top bar, one row or two high, when the window
+          scrolls. */}
+      <div className="sticky top-21 z-50 h-0 min-[35rem]:top-12">
         <JournalBanners />
       </div>
 

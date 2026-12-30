@@ -31,6 +31,15 @@ export function WorldChat() {
       ).length
   const unreadLabel = unreadCount > MAX_UNREAD_SHOWN ? `${MAX_UNREAD_SHOWN}+` : String(unreadCount)
 
+  // One flash at a time, however fast the messages come.
+  const [flash, setFlash] = useState({ unreadCount, isPlaying: false })
+  if (flash.unreadCount !== unreadCount) {
+    setFlash({
+      unreadCount,
+      isPlaying: unreadCount > 0 && (flash.isPlaying || unreadCount > flash.unreadCount),
+    })
+  }
+
   function close() {
     setReadId(latest?.id ?? 0)
     setJustBlocked(null)
@@ -90,10 +99,10 @@ export function WorldChat() {
         onClick={() => (isOpen ? close() : setIsOpen(true))}
         className="relative flex w-full cursor-pointer items-center gap-3 border-t border-slate-300/20 bg-slate-950/90 px-3 py-2 text-left text-sm text-slate-200 backdrop-blur-md transition hover:border-sky-300/40 lg:px-5"
       >
-        {unreadCount > 0 ? (
+        {flash.isPlaying ? (
           <span
-            key={latest?.id}
             aria-hidden="true"
+            onAnimationEnd={() => setFlash((current) => ({ ...current, isPlaying: false }))}
             className="pointer-events-none absolute inset-0 animate-attention"
           />
         ) : null}

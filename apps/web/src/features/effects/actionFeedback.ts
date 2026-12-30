@@ -5,6 +5,9 @@ import { announceMoment, type GameMoment } from './gameMoments'
 /** A press older than this did not cause what happens now. */
 const PRESS_MEMORY_MS = 5_000
 
+/** Gains show once the wallet or the station is loaded again after the action. */
+const GAIN_MEMORY_MS = 2_000
+
 /** As long as the animations of `data-action` in `index.css`. */
 const OUTCOME_MS = 700
 
@@ -17,6 +20,18 @@ type Press = {
 
 let lastPress: Press | null = null
 
+let lastAction: { at: StagePoint; untilMs: number } | null = null
+
+/** A press on a control counts for its centre. So does a click of the keyboard, which has no place. */
+function pressPoint(
+  event: MouseEvent,
+  control: Element | null,
+  target: Element | null,
+): StagePoint {
+  const pressed = control ?? (event.detail === 0 ? target : null)
+  return pressed === null ? { x: event.clientX, y: event.clientY } : centerOf(pressed)
+}
+
 /**
  * Remembers what the player pressed last, so that the answer of the server can show on it without a
  * wire between each button and each request. Returns the function that stops.
@@ -27,8 +42,7 @@ export function rememberPresses(): () => void {
     const control = target?.closest<HTMLElement>('button, a, [role="button"]') ?? null
     lastPress = {
       control,
-      // The keyboard clicks a control at no place of its own.
-      at: control === null ? { x: event.clientX, y: event.clientY } : centerOf(control),
+      at: pressPoint(event, control, target),
       pressedAtMs: performance.now(),
     }
   }
@@ -37,6 +51,7 @@ export function rememberPresses(): () => void {
   return () => {
     document.removeEventListener('click', handleClick, true)
     lastPress = null
+    lastAction = null
   }
 }
 
@@ -46,22 +61,27 @@ function recentPress(): Press | null {
     : null
 }
 
-/** Where the player pressed a moment ago: what they earn now comes from there. */
-export function recentPressPoint(): StagePoint | null {
-  return recentPress()?.at ?? null
+/**
+ * Where the player pressed for the action that runs or ended a moment ago: what the action earns comes
+ * from there. A press for something else, such as a link, does not count.
+ */
+export function recentActionPoint(): StagePoint | null {
+  return lastAction !== null && performance.now() < lastAction.untilMs ? lastAction.at : null
 }
+
+const outcomeTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
 
 function markControl(control: HTMLElement | null, state: 'pending' | 'done' | 'refused') {
   if (control === null) {
     return
   }
+  clearTimeout(outcomeTimers.get(control))
   control.setAttribute('data-action', state)
   if (state !== 'pending') {
-    setTimeout(() => {
-      if (control.getAttribute('data-action') === state) {
-        control.removeAttribute('data-action')
-      }
-    }, OUTCOME_MS)
+    outcomeTimers.set(
+      control,
+      setTimeout(() => control.removeAttribute('data-action'), OUTCOME_MS),
+    )
   }
 }
 
@@ -75,17 +95,17 @@ export async function trackAction<Result>(
 ): Promise<Result> {
   const press = recentPress()
   const control = press?.control ?? null
+  const action = press && { at: press.at, untilMs: Infinity }
+  lastAction = action
   markControl(control, 'pending')
+
+  let result: Result
   try {
-    const result = await request
-    markControl(control, 'done')
-    if (press !== null) {
-      playTick(press.at)
-      playSparks(press.at, { color: effectColors.mint })
-    }
-    announceMoment(moment)
-    return result
+    result = await request
   } catch (error) {
+    if (lastAction === action) {
+      lastAction = null
+    }
     markControl(control, 'refused')
     if (control !== null) {
       shake(control)
@@ -93,4 +113,13 @@ export async function trackAction<Result>(
     announceMoment('action.refused')
     throw error
   }
+
+  if (action !== null) {
+    action.untilMs = performance.now() + GAIN_MEMORY_MS
+    playTick(action.at)
+    playSparks(action.at, { color: effectColors.mint })
+  }
+  markControl(control, 'done')
+  announceMoment(moment)
+  return result
 }

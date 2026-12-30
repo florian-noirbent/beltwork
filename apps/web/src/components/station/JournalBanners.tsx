@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   journalBannerIcon,
@@ -9,21 +10,23 @@ import { useJournalNotifications } from '../../features/journal/useJournalNotifi
 import { useLeaveGhost } from '../../hooks/useLeaveGhost'
 import type { JournalBannerNotification } from '../../types/app'
 import { UiIcon } from '../icons/UiIcon'
+import { firstBanners, nextBanners } from './bannerQueue'
 
-/** More at once would cover the page. The others are counted. */
-const MAX_BANNERS = 2
-
-/** The newest entries of the journal, under the top bar, so that its credits and gauges show. */
+/** The new entries of the journal, under the top bar, so that its credits and gauges show. */
 export function JournalBanners() {
   const { notifications, dismissNotification } = useJournalNotifications()
-  const hiddenCount = Math.max(0, notifications.length - MAX_BANNERS)
+  const [banners, setBanners] = useState(() => nextBanners(firstBanners, notifications))
+  if (banners.notifications !== notifications) {
+    setBanners(nextBanners(banners, notifications))
+  }
+  const { shown, hiddenCount } = banners
 
   return (
     <div
       aria-live="polite"
       className="pointer-events-none absolute inset-x-3 top-2 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-5 sm:w-[26rem]"
     >
-      {notifications.slice(0, MAX_BANNERS).map((notification) => (
+      {shown.map((notification) => (
         <Banner
           key={notification.id}
           notification={notification}

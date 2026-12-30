@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 type ProgressBarProps = {
   /** From 0 to 1. A value outside that range is clamped. */
   progress: number
@@ -16,6 +18,11 @@ export function ProgressBar({
   isRunning = false,
 }: ProgressBarProps) {
   const percent = Math.round(Math.max(0, Math.min(1, progress)) * 100)
+  // A bar that is full from the start does not flash.
+  const [shown, setShown] = useState({ percent, hasFilled: false })
+  if (shown.percent !== percent) {
+    setShown({ percent, hasFilled: percent === 100 })
+  }
 
   return (
     <div
@@ -31,7 +38,7 @@ export function ProgressBar({
         : {})}
     >
       <div
-        className={`h-full rounded-full transition-[width] duration-500 ease-out-soft ${colorClassName} ${percent === 100 ? 'bw-bar-full' : isRunning ? 'bw-bar-running' : ''}`}
+        className={`h-full rounded-full transition-[width] duration-500 ease-out-soft ${colorClassName} ${shown.hasFilled ? 'bw-bar-full' : isRunning && percent < 100 ? 'bw-bar-running' : ''}`}
         style={{ width: `${percent}%` }}
       />
     </div>

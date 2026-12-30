@@ -283,8 +283,8 @@ of the board opens `/map?station=<id>` (`mapStationPath` of `features/station/ma
 - The player's credits and credits in transit (`WalletBalance`, section 10), a button that opens
   the wallet ledger (`WalletLedger`) in a `SidePanel`
 - Shell-wide completion banners for newly detected journal events (`JournalBanners`), under the top
-  bar. At most two show at a time, and a link says how many more the journal holds. The overlay is
-  a polite live region (`aria-live="polite"`), so a screen reader announces each new banner, and
+  bar. At most two show at a time, warnings first (`bannerQueue.ts`), and a link says how many more
+  the journal holds. The overlay is a polite live region (`aria-live="polite"`), so a screen reader announces each new banner, and
   each banner is a labelled group
 - The effects of the shell (section 7.15): `EffectsLayer`, the canvas over the page, and
   `HudFeedback`, which flies credits and goods to the top bar. `PageTransition` slides a new page in
@@ -901,10 +901,12 @@ navigation or a click goes on at once, and the effect plays beside it.
   The choice stays in the browser (`beltwork.visual-effects`) and sets `data-effects="reduced"` on
   the root element, which `index.css` treats like `prefers-reduced-motion`.
 - `gameMoments.ts`: what just happened, by name (`announceMoment`, `onMoment`). Moments are
-  announced whatever the motion preference, so sounds can answer to them too.
+  announced whatever the motion preference, so sounds can answer to them too. An error of a listener
+  never reaches the action.
 - `actionFeedback.ts`: `trackAction(request)` shows a request on the control the player pressed for
   it, with a sheen while it runs, then a tick, or a shake and a coral flash when it is refused. It
-  remembers the last press instead of a wire from each button to each request.
+  remembers the last press instead of a wire from each button to each request. Gains fly from the
+  button of an action that ended a moment ago, and else from under their gauge.
 - `effectsStage.ts`: the drawings of a moment (`playSparks`, `playTick`, `playFloatingText`,
   `playFlight`). `EffectsLayer` draws them on one canvas that takes no pointer, and its loop runs
   only while something plays.

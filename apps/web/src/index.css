@@ -329,10 +329,14 @@
     background: rgb(91 224 230 / 0.3);
   }
 
-  /* Every control sinks a little under the finger. */
+  /*
+   * Every control sinks a little under the finger. It keeps its size: a press on the edge of a button
+   * that shrinks ends beside it and clicks nothing.
+   */
   button:not(:disabled):active,
   summary:active {
-    scale: 0.97;
+    translate: 0 1px;
+    filter: brightness(0.85);
   }
 
   * {
@@ -389,17 +393,14 @@
     animation: gift-glow 2s ease-in-out infinite;
   }
 
-  /*
-   * A card whose button lies under its content (`BuildableBuildingItem`) sinks as a whole.
-   */
-  .bw-press-card {
-    transition: scale 150ms var(--ease-out-soft);
-  }
+  /* A card whose button lies under its content (`BuildableBuildingItem`) sinks as a whole. */
   .bw-press-card:has(> button:active:not(:disabled)) {
-    scale: 0.985;
+    translate: 0 1px;
+    filter: brightness(0.85);
   }
   .bw-press-card > button:active {
-    scale: 1;
+    translate: none;
+    filter: none;
   }
 
   /*
@@ -467,6 +468,10 @@
   .bw-stagger > * {
     animation: rise-in 280ms var(--ease-out-soft) backwards;
     animation-delay: 280ms;
+  }
+  /* A list that grows shows its new rows at once. */
+  .bw-stagger > :nth-child(n + 21) {
+    animation-delay: 0ms;
   }
   .bw-stagger > :nth-child(1) {
     animation-delay: 0ms;
@@ -541,6 +546,13 @@
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
+  /* The light would rest in the middle of the surface. */
+  [data-action='pending']::after,
+  .bw-sheen::after,
+  .bw-bar-running::after,
+  .bw-skeleton::after {
+    display: none;
+  }
 }
 :root[data-effects='reduced'] *,
 :root[data-effects='reduced'] *::before,
@@ -549,6 +561,10 @@
   animation-duration: 1ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 1ms !important;
+}
+:root[data-effects='reduced']
+  :is([data-action='pending'], .bw-sheen, .bw-bar-running, .bw-skeleton)::after {
+  display: none;
 }
 
 body {

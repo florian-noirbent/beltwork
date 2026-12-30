@@ -17,7 +17,11 @@ export function PageTransition({ page, children }: PageTransitionProps) {
     })
   }
   return (
-    <div key={page} className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${shown.animation}`}>
+    // `top-0`: a browser can't animate towards `top: auto`.
+    <div
+      key={page}
+      className={`relative top-0 flex min-h-0 min-w-0 flex-1 flex-col ${shown.animation}`}
+    >
       {children}
     </div>
   )

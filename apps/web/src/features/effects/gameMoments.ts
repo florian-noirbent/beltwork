@@ -30,7 +30,14 @@ type MomentListener = (moment: GameMoment) => void
 const listeners = new Set<MomentListener>()
 
 export function announceMoment(moment: GameMoment): void {
-  listeners.forEach((listener) => listener(moment))
+  listeners.forEach((listener) => {
+    try {
+      listener(moment)
+    } catch (error) {
+      // What answers to a moment must not break the action that caused it.
+      reportError(error)
+    }
+  })
 }
 
 /** Returns the function that stops listening. */

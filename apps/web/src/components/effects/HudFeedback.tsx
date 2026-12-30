@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { recentPressPoint } from '../../features/effects/actionFeedback'
+import { recentActionPoint } from '../../features/effects/actionFeedback'
 import {
   bump,
   centerOf,
@@ -13,13 +13,13 @@ import {
   playSparks,
 } from '../../features/effects/effectsStage'
 import { announceMoment } from '../../features/effects/gameMoments'
+import { goodsGained } from '../../features/effects/goodsGained'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { useStation } from '../../features/station/useStation'
 import { useWallet } from '../../features/wallet/useWallet'
 import type { InventoryRow } from '../../types/app'
-import { goodsGained } from './goodsGained'
 
-/** How far below its gauge a gain appears when the player pressed nothing for it. */
+/** How far below its gauge a gain appears when no action of the player caused it. */
 const DEFAULT_DROP_PX = 170
 
 /** Over the tick that plays on the pressed control. */
@@ -36,7 +36,7 @@ function flyTo(
     return
   }
   const to = centerOf(element)
-  const from = recentPressPoint() ?? { x: to.x, y: to.y + DEFAULT_DROP_PX }
+  const from = recentActionPoint() ?? { x: to.x, y: to.y + DEFAULT_DROP_PX }
   const start = { x: from.x + gain.index * 34, y: from.y }
   const delayMs = gain.index * 160
   playFloatingText(
