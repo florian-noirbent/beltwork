@@ -1,3 +1,4 @@
+import { trackAction } from '../../features/effects/actionFeedback'
 import { type Dispatch, type FormEvent, useMemo } from 'react'
 import { newIdempotencyKey } from '../../api/contractClient'
 import { useCatalog } from '../../features/catalog/useCatalog'
@@ -100,7 +101,7 @@ export function DeliveryBuilder({
   async function send(idempotencyKey: string) {
     dispatch({ type: 'commitStarted', idempotencyKey })
     try {
-      const response = await commitDeliveryTrip(lines, idempotencyKey)
+      const response = await trackAction(commitDeliveryTrip(lines, idempotencyKey))
       dispatch({ type: 'committed', trip: toMarketTrip(response.trip) })
       onCommitted()
     } catch (error) {

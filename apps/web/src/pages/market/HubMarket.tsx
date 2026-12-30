@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../features/effects/motionPreference'
 import { useMemo, useReducer, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import type { MarketHub, MarketTradeDock, MarketTrip } from '../../features/market/marketModels'
@@ -68,7 +69,7 @@ export function HubMarket({
   /** The chart is below the table, often off screen, so the page scrolls just enough to show it. */
   function selectChart(resourceId: string) {
     setChartChoice(resourceId)
-    const reducesMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    const reducesMotion = prefersReducedMotion()
     chartRef.current?.scrollIntoView?.({
       block: 'nearest',
       behavior: reducesMotion ? 'auto' : 'smooth',

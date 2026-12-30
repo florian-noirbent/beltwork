@@ -5,6 +5,7 @@ import { AudioSettings } from '../components/account/AudioSettings'
 import { BlockedPlayers } from '../components/account/BlockedPlayers'
 import { ChangePassword } from '../components/account/ChangePassword'
 import { DeleteAccount } from '../components/account/DeleteAccount'
+import { EffectsSettings } from '../components/account/EffectsSettings'
 import { FormMessage } from '../components/account/FormMessage'
 import { LinkGoogle } from '../components/account/LinkGoogle'
 import { PasswordField } from '../components/account/PasswordField'
@@ -218,12 +219,13 @@ export function AccountPage() {
           )}
         </section>
       )}
-      <AudioSettings />
       {NotificationSettings === null ? null : (
         <Suspense fallback={null}>
           <NotificationSettings />
         </Suspense>
       )}
+      <AudioSettings />
+      <EffectsSettings />
       <BlockedPlayers />
       <section aria-label="Session" className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>Session</h2>

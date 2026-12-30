@@ -18,7 +18,7 @@ export function ChatMessageItem({ message, now, isOpen, onToggle, onBlock }: Cha
   const actionsId = useId()
 
   return (
-    <li className="min-w-0 text-sm">
+    <li className="min-w-0 animate-notice-in text-sm">
       <div className="flex items-center gap-2">
         <span
           className={`min-w-0 truncate font-semibold ${message.is_own ? 'text-teal-200' : 'text-sky-200'}`}

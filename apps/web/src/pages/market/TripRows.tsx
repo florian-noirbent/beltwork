@@ -41,6 +41,7 @@ export function TripRows({ trips, hubs, className = 'grid gap-3' }: TripRowsProp
             </p>
             {trip.phase === 'completed' ? null : (
               <ProgressBar
+                isRunning
                 progress={tripProgress(trip, nowMs)}
                 colorClassName="bg-sky-400"
                 label={`Progress of the trip to ${destination}`}

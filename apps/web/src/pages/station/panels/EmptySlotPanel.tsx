@@ -26,7 +26,7 @@ export function EmptySlotPanel({ data, context }: StationPanelProps<EmptySlotPan
           This slot is reserved: the construction waits in the queue.
         </p>
         {context.actionError ? (
-          <p className="m-0 text-sm text-rose-300">{context.actionError}</p>
+          <p className="m-0 animate-notice-in text-sm text-rose-300">{context.actionError}</p>
         ) : null}
         <WaitingBuildList context={context} />
       </div>
@@ -38,7 +38,7 @@ export function EmptySlotPanel({ data, context }: StationPanelProps<EmptySlotPan
       <SidePanelTitle>Buildable buildings</SidePanelTitle>
 
       {context.actionError ? (
-        <p className="m-0 text-sm text-rose-300">{context.actionError}</p>
+        <p className="m-0 animate-notice-in text-sm text-rose-300">{context.actionError}</p>
       ) : null}
 
       {missingType === null ? null : (
@@ -60,7 +60,7 @@ export function EmptySlotPanel({ data, context }: StationPanelProps<EmptySlotPan
       <WaitingBuildList context={context} />
 
       {context.buildableBuildings.length > 0 ? (
-        <ul aria-label="Buildable buildings" className="-mx-2 my-0 grid list-none p-0">
+        <ul aria-label="Buildable buildings" className="bw-stagger -mx-2 my-0 grid list-none p-0">
           {sortBuildableBuildings(context.buildableBuildings, missingType).map((building) => (
             <BuildableBuildingItem
               key={building.id}

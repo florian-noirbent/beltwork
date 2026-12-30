@@ -10,6 +10,8 @@ import { ShopProvider } from '../../features/shop/ShopProvider'
 import { StationProvider } from '../../features/station/StationProvider'
 import { WalletProvider } from '../../features/wallet/WalletProvider'
 import { isNativeApp } from '../../native/nativeApp'
+import { EffectsLayer } from '../effects/EffectsLayer'
+import { HudFeedback } from '../effects/HudFeedback'
 import { PopupQueueProvider } from '../popup/PopupQueueProvider'
 import { DailyGiftPopup } from '../shop/DailyGiftPopup'
 import { DealPopup } from '../shop/DealPopup'
@@ -17,6 +19,7 @@ import { PaymentPopup } from '../shop/PaymentPopup'
 import { SaveAccountPopup } from '../shop/SaveAccountPopup'
 import { AwaySummaryDialog } from './AwaySummaryDialog'
 import { ShellStoragePanel } from '../../pages/station/panels/ShellStoragePanel'
+import { PageTransition } from './PageTransition'
 import { StationLayout, type ShellPanelName } from './StationLayout'
 
 /** Only in the phone apps. A browser never downloads its code. */
@@ -50,6 +53,7 @@ export function AuthenticatedShell() {
           <JournalNotificationsProvider>
             <ShopProvider>
               <WorldChatProvider>
+                <EffectsLayer />
                 <PopupQueueProvider>
                   <StationLayout
                     openPanel={openPanel}
@@ -65,6 +69,7 @@ export function AuthenticatedShell() {
                             <StationNotifications />
                           </Suspense>
                         )}
+                        <HudFeedback />
                         <AwaySummaryDialog />
                         <SaveAccountPopup />
                         <DailyGiftPopup />
@@ -76,14 +81,9 @@ export function AuthenticatedShell() {
                           isOpen={openPanel === 'storage'}
                           onClose={() => setShellPanel(null)}
                         />
-                        {/* Keyed by the page (the first segment of the path), so a new page fades in while
-                    moves inside one page, such as between station slots, keep it mounted. */}
-                        <div
-                          key={pathname.split('/')[1]}
-                          className="min-w-0 min-h-0 flex-1 flex flex-col animate-fade-in"
-                        >
+                        <PageTransition page={pathname.split('/')[1] ?? ''}>
                           <Outlet />
-                        </div>
+                        </PageTransition>
                       </MarketCacheProvider>
                     </CatalogProvider>
                   </StationLayout>

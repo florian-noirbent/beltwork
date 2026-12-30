@@ -12,6 +12,7 @@ import {
   stopProduction,
   upgradeStationBuilding,
 } from '../features/station/api'
+import { trackAction } from '../features/effects/actionFeedback'
 import type { ProductionOrder, StationSnapshot } from '../types/app'
 
 /**
@@ -27,7 +28,7 @@ export function useStationCommands(onSnapshot: (snapshot: StationSnapshot) => vo
     async function run(command: Promise<StationSnapshot>) {
       setIsStationActionPending(true)
       try {
-        onSnapshot(await command)
+        onSnapshot(await trackAction(command))
       } finally {
         setIsStationActionPending(false)
       }

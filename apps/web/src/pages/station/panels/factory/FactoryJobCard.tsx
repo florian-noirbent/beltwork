@@ -1,3 +1,4 @@
+import { stationSecondaryButtonClassName } from '../../../../components/styles'
 import type { StationFactoryJobStatus } from '@beltwork/contracts'
 import { ProgressBar } from '../../../../components/ProgressBar'
 import { useCatalog } from '../../../../features/catalog/useCatalog'
@@ -36,6 +37,7 @@ function RunningCycle({ job }: { job: FactoryJobRow }) {
         progress={cycleProgress(job, nowMs)}
         colorClassName="bg-teal-400"
         label="Cycle progress"
+        isRunning
       />
       <p className="m-0 text-xs text-slate-300">
         {durationSeconds === null ? null : `Cycle time: ${formatDuration(durationSeconds)}`}
@@ -83,7 +85,7 @@ export function FactoryJobCard({ job, isActionPending, onStop }: FactoryJobCardP
       <button
         type="button"
         disabled={isActionPending}
-        className="rounded-md border border-slate-300/20 bg-slate-800/75 px-3 py-2 text-sm text-slate-100 transition hover:bg-slate-700/80 disabled:cursor-not-allowed disabled:opacity-60"
+        className={stationSecondaryButtonClassName}
         onClick={onStop}
       >
         {job.status === 'completed' ? 'Clear job' : 'Stop production'}

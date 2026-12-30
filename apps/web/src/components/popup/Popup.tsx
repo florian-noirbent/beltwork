@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from 'react'
 import { createPortal } from 'react-dom'
+import { useLeaveGhost } from '../../hooks/useLeaveGhost'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { UiIcon } from '../icons/UiIcon'
 import { stationTitleClassName } from '../styles'
@@ -26,6 +27,14 @@ export function Popup(props: PopupProps) {
   return usePopupTurn() ? <PopupDialog {...props} /> : null
 }
 
+function leave(ghost: HTMLElement): Animation {
+  ghost.firstElementChild?.animate(
+    { scale: ['1', '0.94'], translate: ['0', '0 10px'] },
+    { duration: 170, easing: 'ease-in', fill: 'forwards' },
+  )
+  return ghost.animate({ opacity: [1, 0] }, { duration: 170, easing: 'ease-in', fill: 'forwards' })
+}
+
 function PopupDialog({
   title,
   onClose,
@@ -34,17 +43,21 @@ function PopupDialog({
   children,
 }: PopupProps) {
   const titleId = useId()
+  const rootRef = useLeaveGhost<HTMLDivElement>({ zIndex: 60, leave })
   const dialogFocusProps = useDialogFocus<HTMLElement>({ isOpen: true, onClose })
 
   // At the end of the page: the blur of a card would hold a fixed element inside it.
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-4">
+    <div
+      ref={rootRef}
+      className="fixed inset-0 z-[60] flex animate-fade-in items-center justify-center bg-slate-950/70 p-4"
+    >
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         {...dialogFocusProps}
-        className={`grid max-h-full w-full gap-3 overflow-y-auto rounded-2xl border border-slate-300/18 bg-slate-900/95 p-5 shadow-2xl outline-none ${widthClassName}`}
+        className={`grid max-h-full w-full animate-popup-in gap-3 overflow-y-auto rounded-2xl border border-slate-300/18 bg-slate-900/95 p-5 shadow-2xl outline-none ${widthClassName}`}
       >
         <header className="flex items-start justify-between gap-3">
           <h2 id={titleId} className={`m-0 ${stationTitleClassName}`}>

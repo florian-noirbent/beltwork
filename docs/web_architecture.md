@@ -48,7 +48,8 @@ App root:
   classes (`errors.ts`) and the base URL of the API (`apiUrl.ts`), shared by every feature
   (section 7.4)
 - `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet,
-  leaderboard, objectives, shop, site, audio and chat API, context and state, and the live update stream)
+  leaderboard, objectives, shop, site and chat API, context and state, the live update stream, and
+  the effects and sounds that answer to the player, sections 7.15 and 7.16)
 - `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
   clock (`useNowMs`), polling (`usePollingFeed`) and polling replaced by the live update stream
   (`useLiveFeed`)
@@ -281,9 +282,13 @@ of the board opens `/map?station=<id>` (`mapStationPath` of `features/station/ma
   links off screen
 - The player's credits and credits in transit (`WalletBalance`, section 10), a button that opens
   the wallet ledger (`WalletLedger`) in a `SidePanel`
-- Shell-wide completion banner overlay for newly detected journal events. The overlay is a polite
-  live region (`aria-live="polite"`), so a screen reader announces each new banner, and each
-  banner is a labelled group
+- Shell-wide completion banners for newly detected journal events (`JournalBanners`), under the top
+  bar. At most two show at a time, warnings first (`bannerQueue.ts`), and a link says how many more
+  the journal holds. The overlay is a polite live region (`aria-live="polite"`), so a screen reader announces each new banner, and
+  each banner is a labelled group
+- The effects of the shell (section 7.15): `EffectsLayer`, the canvas over the page, and
+  `HudFeedback`, which flies credits and goods to the top bar. `PageTransition` slides a new page in
+  from the side of its entry in the menu (`navItems.ts`), and `NavMarker` glides to that entry
 - The "While you were away" dialog (`components/station/AwaySummaryDialog.tsx`, roadmap item
   `P8-02`). It sits inside `CatalogProvider`, next to the page, and on mount and each
   time the player comes back to the page (`onPlayerReturn` of `src/api/playerPresence.ts`: the tab
@@ -886,15 +891,41 @@ The store (`docs/route.md`), which the store page, the popups of the shell and t
 
 `api/requestErrorMessage.ts` words the failures that every form shares, such as the rate limit.
 
-## 7.15 Audio Feature (`features/audio`)
+## 7.15 Effects Feature (`features/effects`)
+
+The answers of the game to what the player does. They never delay an action: a request, a
+navigation or a click goes on at once, and the effect plays beside it.
+
+- `motionPreference.ts`: `prefersReducedMotion()`, the one question every effect asks. It is true
+  when the system asks for reduced motion or the player chose it on the account page (section 9.2).
+  The choice stays in the browser (`beltwork.visual-effects`) and sets `data-effects="reduced"` on
+  the root element, which `index.css` treats like `prefers-reduced-motion`.
+- `gameMoments.ts`: what just happened, by name (`announceMoment`, `onMoment`). Moments are
+  announced whatever the motion preference, so sounds can answer to them too. An error of a listener
+  never reaches the action.
+- `actionFeedback.ts`: `trackAction(request)` shows a request on the control the player pressed for
+  it, with a sheen while it runs, then a tick, or a shake and a coral flash when it is refused. It
+  remembers the last press instead of a wire from each button to each request. Gains fly from the
+  button of an action that ended a moment ago, and else from under their gauge.
+- `effectsStage.ts`: the drawings of a moment (`playSparks`, `playTick`, `playFloatingText`,
+  `playFlight`). `EffectsLayer` draws them on one canvas that takes no pointer, and its loop runs
+  only while something plays.
+- `elementEffects.ts`: short animations of an element with the Web Animations API, and
+  `prepareGhost`, a copy of an element that plays its exit after React removed it. The copy is
+  `inert` and hidden from assistive technology. `useLeaveGhost` (`hooks/`) gives a component such
+  an exit.
+
+The element that flying credits and goods land on carries `data-effect-target` (`credits` or `storage`).
+
+## 7.16 Audio Feature (`features/audio`)
 
 - `useGameAudio.ts`: the shell calls it once. It plays the sound of every game moment
   (`features/effects/gameMoments.ts`) and a soft click for a press on a button or a link. A page never
   plays a sound itself: it announces a moment.
 - `gameSounds.ts`: which sound each moment has, and how loud.
 - `gameAudio.ts`: the player, on the Web Audio API. It starts with the press that opened the game, or at
-  the first gesture after a reload, since a browser plays nothing before one, downloads a sound when it is first needed, loops the music, and is silent while
-  the page is hidden.
+  the first gesture after a reload, since a browser plays nothing before one. It downloads a sound when it is first
+  needed, loops the music, and is silent while the page is hidden.
 - `audioSettings.ts`: whether the music and the sound effects are on, each on its own, kept in the
   browser. The account page has a switch for each (`components/account/AudioSettings.tsx`).
 - `files/`: the music and the sounds, with their sources and licences in `files/README.md`. They are plain Git
@@ -1054,7 +1085,9 @@ Account settings UI:
   "Save your account" popup of the shell holds the same form
 - `ChangePassword` opens a popup with the current password, the new one and its confirmation. It sets a
   first password for a player who only uses Google
-- `AudioSettings` turns the music and the sound effects on and off (section 7.15)
+- `AudioSettings` turns the music and the sound effects on and off (section 7.16)
+- "Visual effects" (`components/account/EffectsSettings.tsx`) reduces the effects in this browser
+  (section 7.15)
 - Deletes the account (`components/account/DeleteAccount.tsx`): what is lost, then a popup that asks
   for the password of a player who has one. Then `/` opens, signed out
 
@@ -1329,7 +1362,7 @@ limit. Both are narrow vertical cards: a small image, what it gives as a list (`
   it (section 6.6)
 - Shared nav and profile summary
 - Shared disconnect and real refresh controls
-- Shared completion banner overlay that remains visible while navigating authenticated pages
+- Shared completion banners that remain visible while navigating authenticated pages
 - The header above every authenticated page, the station and map canvases included (section 10.1):
   the Menu button (below `lg`), the player's credits (`WalletBalance`) and the station status bar.
   They share one row from 35rem up; below it the status bar takes a second row
@@ -1449,7 +1482,8 @@ Roadmap item `P8-03` gave every page the same resilience and accessibility parts
 **State messages** (`components/feedback/StateMessages.tsx`). Pages and panels show the state of a
 request with one of three components:
 
-- `LoadingState`: a request is on its way. A polite live region (`role="status"`).
+- `LoadingState`: a request is on its way. A shimmering skeleton with its text for screen readers
+  only (`showsText` shows it), in a polite live region (`role="status"`).
 - `ErrorState`: a request failed. An alert (`role="alert"`), with a Retry button when the caller
   passes `onRetry` (or another label with `retryLabel`).
 - `EmptyState`: the data arrived and holds nothing to list. Plain text, since nothing failed.
@@ -1886,9 +1920,9 @@ The palette, type and motion are tokens in the `@theme` block of `src/index.css`
 - Inter (UI, tabular figures) and Space Grotesk (headings, wordmark) are bundled from
   `@fontsource-variable`, so no font is loaded from another origin.
 - `.bw-glass` is the one card surface, `.bw-icon-tile` the one icon frame, and the animations
-  (`animate-rise-in`, `-fade-in`, `-panel-in`, `-banner-in`, `-value-flash-up|down`, `-breathe`)
-  share one easing. Everything that moves stops under `prefers-reduced-motion`, and the canvas
-  layers then hold still.
+  of `index.css` share one easing. `.bw-stagger` lets the items of a list appear one after the other,
+  and `.bw-skeleton` stands for content on its way. Everything that moves stops when
+  `prefersReducedMotion()` is true (section 7.15), and the canvas layers then hold still.
 - `components/canvas/AmbientBackdrop.tsx` draws a slow nebula with one WebGL fragment shader over
   the page background art, at a third of the screen's resolution and at most 24 frames a second,
   paused while the tab is hidden: at full strength on the login page and dimmed behind the shell.
