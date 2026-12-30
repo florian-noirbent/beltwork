@@ -12,6 +12,7 @@ import {
   moveStationBuildingForPlayer,
   upgradeStationBuildingForPlayer,
 } from '../services/station.service.js'
+import { setStationCourseForPlayer } from '../services/station-course.service.js'
 import type { AppServices, ResolvedAuthSession } from '../types/api.js'
 
 const routes = apiRoutes.station
@@ -83,10 +84,17 @@ export function registerStationRoutes(app: FastifyInstance, services: AppService
       idempotency,
     )
 
+  const handleSetCourse: ContractRouteHandler<typeof routes.setCourse, ResolvedAuthSession> = (
+    _request,
+    _reply,
+    { auth, body, idempotency },
+  ) => setStationCourseForPlayer(services, auth.playerId, { x: body.x, y: body.y }, idempotency)
+
   const session = requireSession(services)
   registerContractRoute(app, routes.getStation, handleStation, session)
   registerContractRoute(app, routes.createBuilding, handleCreateBuilding, session)
   registerContractRoute(app, routes.updateBuilding, handleUpdateBuilding, session)
   registerContractRoute(app, routes.cancelWaitingBuild, handleCancelWaitingBuild, session)
+  registerContractRoute(app, routes.setCourse, handleSetCourse, session)
   registerContractRoute(app, routes.discardGoods, handleDiscardGoods, session)
 }

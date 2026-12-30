@@ -299,6 +299,8 @@ function stationSnapshot(world: EconomyWorld, botId: string): StationSnapshotRes
           move_speed_units_per_min: docks.rig.moveSpeedUnitsPerMin,
         }
       : null,
+    // The harness has no command for a course.
+    drift: null,
     freighter_capacity:
       tradeDockLevel === 0 ? 0 : maxActiveFreighters(rules.tradeDock, tradeDockLevel),
     construction_queue: { capacity: 0, jobs: [] },

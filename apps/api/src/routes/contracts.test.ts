@@ -1017,8 +1017,25 @@ describe('route contracts', () => {
       ).toEqual({ error: 'insufficient_inventory' })
       expectContractResponse(routes.discardGoods, 422, await discard(water, 'build-key'))
 
+      const setCourse = (payload: Record<string, unknown>, idempotencyKey?: string) =>
+        app.inject({
+          method: 'PUT',
+          url: routes.setCourse.path,
+          headers: { cookie, ...idempotencyHeader(idempotencyKey) },
+          payload,
+        })
+      const target = { x: 5_000, y: 8_000 }
+      expect(expectContractResponse(routes.setCourse, 409, await setCourse(target))).toEqual({
+        error: 'thrusters_required',
+      })
+      await insertBuilding(built.id, 'station_thrusters', 10)
+      expectContractResponse(routes.setCourse, 200, await setCourse(target))
+      expectContractResponse(routes.setCourse, 400, await setCourse({ x: 1 }))
+      expectContractResponse(routes.setCourse, 422, await setCourse(target, 'build-key'))
+
       // A player whose station is gone.
       await db.delete(stations)
+      expectContractResponse(routes.setCourse, 404, await setCourse(target))
       expectContractResponse(routes.discardGoods, 404, await discard(water))
       expectContractResponse(
         routes.getStation,

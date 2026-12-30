@@ -43,6 +43,7 @@ import {
   launchBaselineCoversEssentialDemand,
 } from './rules/power.js'
 import { shopReferencesExist } from './rules/shop.js'
+import { stationThrustersDefined } from './rules/thrusters.js'
 import {
   freighterOutrunsCycler,
   tradeDockDefined,
@@ -82,6 +83,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   buildingCostsHoldNoCredits,
   tradeDockDefined,
   tradeDockScalesItsStats,
+  stationThrustersDefined,
   scanRangeGrows,
   stationScanGuaranteeFits,
   hubCommodityResourcesExist,

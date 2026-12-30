@@ -706,6 +706,69 @@
       ],
       "icon_visual_description": "a trade dock building with a freight docking ring holding a boxy cargo freighter in its clamps, stacked orange and navy cargo containers and a small control tower with a beacon, with navy-blue hull panels and amber-yellow trim",
       "enabled": true
+    },
+    {
+      "id": "station_thrusters",
+      "name": "Station Thrusters",
+      "icon": "bld_station_thrusters",
+      "description": "Drifts the whole station slowly to another place on the map. It burns water and makes heat on the way.",
+      "max_level": 8,
+      "unlock_prereqs": {
+        "buildings_required": ["mining_docks:3"]
+      },
+      "base_build_cost": {
+        "station_parts": 6,
+        "rig_kits": 6,
+        "metals": 200,
+        "conductors": 120,
+        "carbon_materials": 80
+      },
+      "base_build_time_sec": 900,
+      "upgrade_curve": {
+        "cost_multiplier_per_level": 1.4,
+        "time_multiplier_per_level": 1.7
+      },
+      "power_rules": {
+        "idle_kw": 0.5
+      },
+      "heat_rules": {
+        "idle_hps": 0.2,
+        "active_hps": 3,
+        "active_hps_scale_per_level": 1.1
+      },
+      "operational_rules": {
+        "thruster": {
+          "speed_stat": "drift_speed_units_per_hour",
+          "consumes_per_unit": {
+            "water": 1
+          },
+          "max_course_days": 7
+        }
+      },
+      "level_scaling": [
+        {
+          "stat": "drift_speed_units_per_hour",
+          "base": 4,
+          "per_level_add": 2,
+          "semantics": "map_units_the_station_drifts_in_an_hour"
+        }
+      ],
+      "icon_level_visuals": [
+        {
+          "from_level": 3,
+          "icon_visual_description": "an upgraded thruster building with three large rocket nozzles pointing outwards, a bigger round water tank and thick fuel pipes"
+        },
+        {
+          "from_level": 5,
+          "icon_visual_description": "a large thruster building with a ring of four rocket nozzles with glowing blue rims, two water tanks, cooling fins and a small control cabin"
+        },
+        {
+          "from_level": 7,
+          "icon_visual_description": "an advanced engine complex with a huge central rocket nozzle glowing blue, four smaller nozzles around it, tall water tanks, cooling fins and gold trim"
+        }
+      ],
+      "icon_visual_description": "a thruster building with two rocket engine nozzles pointing outwards, a round water tank and short fuel pipes, with navy-blue hull panels and orange trim",
+      "enabled": false
     }
   ],
   "station_tiers": [

@@ -207,16 +207,18 @@ describe('construction rules on the repository config', () => {
     }
   })
 
-  it('needs station parts from a middle level of every building, and never at level 1 (P3-09)', () => {
+  it('needs station parts from a middle level of every building, and at level 1 only for the thrusters (P3-09)', () => {
     for (const building of catalog.config.buildings.buildings) {
-      expect(constructionCost(building, 1), building.id).not.toHaveProperty('station_parts')
+      expect(Object.hasOwn(constructionCost(building, 1), 'station_parts'), building.id).toBe(
+        building.id === 'station_thrusters',
+      )
       expect(constructionCost(building, building.max_level), building.id).toHaveProperty(
         'station_parts',
       )
     }
   })
 
-  it('costs rig kits at the levels of the mining docks that add a rig slot, and only there (P5-07)', () => {
+  it('costs rig kits at the levels of the mining docks that add a rig slot, and to the thrusters only (P5-07)', () => {
     const docks = catalog.buildingsById.get('mining_docks')
     expect(docks).toBeDefined()
     if (docks === undefined) {
@@ -231,7 +233,7 @@ describe('construction rules on the repository config', () => {
       expect(raisesStat(docks, rigSlotStat, level), `level ${String(level)}`).toBe(true)
     }
     for (const building of catalog.config.buildings.buildings) {
-      if (building.id !== 'mining_docks') {
+      if (!['mining_docks', 'station_thrusters'].includes(building.id)) {
         for (let level = 1; level <= building.max_level; level += 1) {
           expect(constructionCost(building, level), building.id).not.toHaveProperty('rig_kits')
         }

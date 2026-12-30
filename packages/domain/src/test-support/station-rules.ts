@@ -151,6 +151,7 @@ export const testStationRules: StationRules = {
         },
       ],
       ['radiators', { idleKw: 3, role: { kind: 'passive' } }],
+      ['station_thrusters', { idleKw: 3, role: { kind: 'thruster' } }],
     ]),
     launchPowerCheck: true,
   },
@@ -170,6 +171,10 @@ export const testStationRules: StationRules = {
         { idleHps: 0.4, active: { source: 'building', activeHps: 1.9, scalePerLevel: 1.1 } },
       ],
       ['radiators', { idleHps: 0, active: null }],
+      [
+        'station_thrusters',
+        { idleHps: 0.2, active: { source: 'building', activeHps: 3, scalePerLevel: 1.1 } },
+      ],
     ]),
     dissipationScaling: new Map([
       ['radiators', { stat: 'heat_dissipation_hps', base: 3.6, per_level_multiplier: 1.18 }],
@@ -179,6 +184,12 @@ export const testStationRules: StationRules = {
     gateScaling: new Map([
       ['life_support', { stat: 'max_factory_level_gate', base: 1, per_level_add: 1 }],
     ]),
+  },
+  thrusters: {
+    buildingType: 'station_thrusters',
+    speedScaling: { stat: 'drift_speed_units_per_hour', base: 4, per_level_add: 2 },
+    consumesPerUnit: [{ resourceKey: 'water', amount: 1 }],
+    maxCourseMs: 7 * 86_400_000,
   },
   efficiencyFloorPermille: 250,
   mining: {
@@ -217,6 +228,7 @@ export const testStationRules: StationRules = {
     ['life_support', testConstruction([])],
     ['storage', testConstruction([])],
     ['radiators', testConstruction([])],
+    ['station_thrusters', testConstruction([])],
   ]),
   queue: { waitingBuilds: 2, waitingTripsPerRig: 1 },
 }

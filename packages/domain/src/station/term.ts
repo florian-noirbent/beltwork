@@ -9,14 +9,16 @@ import type { StationState } from './state.js'
  * 2. `arrivals`: everything that adds to the inventory is added.
  * 3. `launches`: waiting mining trips take the rigs that are free.
  * 4. `start_pass`: jobs that can start a cycle start it, in ascending slot order.
- * 5. `station_factor`: the factor fixes the duration of the cycles that started.
- * 6. `conditions`: the conditions that the journal watches are read.
+ * 5. `drift`: the station parks, stops without supplies or moves on, which changes its heat.
+ * 6. `station_factor`: the factor fixes the duration of the cycles that started.
+ * 7. `conditions`: the conditions that the journal watches are read.
  */
 export const STATION_INSTANT_STEPS = [
   'level_changes',
   'arrivals',
   'launches',
   'start_pass',
+  'drift',
   'station_factor',
   'conditions',
 ] as const
@@ -70,6 +72,8 @@ export interface StationTerm {
    * over the whole skipped span, so it must not depend on the skipped instants. The property tests compare the simulation with and without it.
    */
   skipAhead?(state: StationState, before: number, rules: StationRules): StationSimulation
+  /** Whether `skipAhead` may run now. Without it, always. */
+  canSkipAhead?(state: StationState, rules: StationRules): boolean
   /**
    * The terms whose continuous part `skipAhead` applies itself, because the skipped instants change
    * the quantities it burns.

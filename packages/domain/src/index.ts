@@ -155,6 +155,14 @@ export {
 export { BUILDING_LEVEL_EFFECT_KINDS, buildingLevelEffects } from './station/level-effects.js'
 export { factoryLevelGate } from './station/life-support.js'
 export { burnedResources, burnRates } from './station/water.js'
+export { driftAbility, type DriftAbility } from './station/drift.js'
+export {
+  courseEnd,
+  parkingArea,
+  setStationCourse,
+  type ParkingArea,
+  type ParkingDistances,
+} from './station/commands/set-course.js'
 export { stationStatus, type StationStatus } from './station/status.js'
 export type {
   FactoryBatchFinishedEntry,

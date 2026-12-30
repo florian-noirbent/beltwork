@@ -192,6 +192,7 @@ clears the cookie. With `apple_authorization_code`, a fresh one of Sign in with 
 
 Contracts: `apiRoutes.station` (`packages/contracts/src/station.ts`). Every route returns
 `401 unauthorized` without a session. Every `200` body is `stationSnapshotResponseSchema`. The three
+| `PUT` | `/v1/station/course` | `setCourse` | Send the station drifting towards a place on the map, or stop it. | body `setStationCourseRequestSchema` | `400 invalid_payload`, `404 station_not_found`, `409 thrusters_required`, `422 idempotency_key_reused`, `429 rate_limited` |
 commands, `createBuilding`, `updateBuilding` and `discardGoods`, are idempotent: they take an optional
 `Idempotency-Key` header and also return `422 idempotency_key_reused` (section 1.10).
 
@@ -367,6 +368,28 @@ costs nothing and changes nothing else: constructions, upgrades, factory jobs, t
 on. A building may move while it is constructed or upgraded. A move to its own slot changes nothing.
 A slot outside 1 to 10 answers `400 invalid_payload`.
 
+### Station Course Request
+
+`PUT /v1/station/course` with the body `setStationCourseRequestSchema`, the place where the player
+dropped the station, in whole map units:
+
+```json
+{
+  "x": 2400,
+  "y": 8000
+}
+```
+
+The station drifts there in a straight line, from where it is now and at the speed of its thrusters, in
+place of the course it had (ADR-0020). The course may end before the place, at the first spot where the
+station may park: `course` of the answer says where. The place where the station is stops it. Without
+the water that it needs, the station waits (`course.started_at` is `null`) and goes on by itself.
+Without built Station Thrusters the answer is `409 thrusters_required`.
+
+`drift` of the snapshot has what a client needs to show a course before it is set: the speed, the
+longest distance, what it burns and the distances that a parking spot keeps. It is `null` without
+built thrusters. `courseEnd` of `@beltwork/domain` gives the end.
+
 ### Discard Goods Request
 
 `POST /v1/station/inventory/discard` with the body `discardGoodsRequestSchema`, a resource and a
@@ -397,6 +420,7 @@ section 6), and the journal gets a `station.inventory.discarded.v1` entry (`info
 - `GET /v1/station`
 - `POST /v1/station/buildings`
 - `PATCH /v1/station/buildings/:buildingId`
+- `PUT /v1/station/course`
 - `POST /v1/station/inventory/discard`
 - `PUT /v1/station/buildings/:buildingId/production`
 - `DELETE /v1/station/buildings/:buildingId/production`
@@ -1486,7 +1510,7 @@ because each one takes a freighter of the Trade Dock.
 A command a client may need to send again, because it does not know whether the first request ran
 (the connection dropped, a proxy answered `504`), is marked `idempotent: true` in its contract.
 Today these are `POST /v1/station/buildings`, `PATCH /v1/station/buildings/:buildingId`,
-`POST /v1/station/inventory/discard`, `PUT` and `DELETE /v1/station/buildings/:buildingId/production`, `POST /v1/mining/operations`,
+`PUT /v1/station/course`, `POST /v1/station/inventory/discard`, `PUT` and `DELETE /v1/station/buildings/:buildingId/production`, `POST /v1/mining/operations`,
 `PATCH /v1/mining/operations/:operationId` and `POST /v1/trade/trips`. Each later command
 route is idempotent from its first version (roadmap, section 3.7).
 

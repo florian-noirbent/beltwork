@@ -40,7 +40,7 @@ export class FloorBurn {
     this.rules = rules
     this.inventory = inventory
     this.at = state.lastSimulatedAt
-    this.burned = [...burnRates(state.buildings, rules.consumption)].map(([resourceKey, rate]) => {
+    this.burned = [...burnRates(state, rules)].map(([resourceKey, rate]) => {
       const resource = inventory.indexOf(resourceKey)
       this.isBurned[resource] = true
       this.remainders[resource] = state.consumptionRemainders.get(resourceKey) ?? 0

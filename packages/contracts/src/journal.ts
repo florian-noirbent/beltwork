@@ -45,6 +45,7 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'shop.gift.received.v1': { label: 'Daily gift' },
   'station.vip.started.v1': { label: 'VIP start' },
   'station.vip.ended.v1': { label: 'VIP end' },
+  'station.drift.arrived.v1': { label: 'Drift' },
   'station.relocated.v1': { label: 'Relocation' },
 } as const satisfies Readonly<Record<string, JournalEventTypeDefinition>>
 

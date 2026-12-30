@@ -125,6 +125,7 @@ const context: StationSnapshotContext = {
   stationRules,
   // The finish of the refinery's upgrade.
   nextChangeAt: Date.parse('2026-03-11T18:00:30.000Z'),
+  parkingDistances: { minBorderDistance: 1_000, minHubDistance: 500, minStationDistance: 120 },
   stationTiers: testGameConfig.catalog.config.buildings.station_tiers,
 }
 
@@ -201,6 +202,7 @@ describe('toStationSnapshot', () => {
         move_speed_units_per_min: testGameConfig.miningDockRig.moveSpeedUnitsPerMin,
       },
       freighter_capacity: 0,
+      drift: null,
       active_mining_operations: [operation],
       buildable_buildings: [
         {
@@ -410,6 +412,7 @@ describe('toStationSnapshot', () => {
       'docks_mining_rate_units_per_min',
       'mining_rig',
       'freighter_capacity',
+      'drift',
       'active_mining_operations',
       'buildable_buildings',
       'construction_queue',

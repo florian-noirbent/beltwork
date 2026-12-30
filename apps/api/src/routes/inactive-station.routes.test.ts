@@ -24,6 +24,7 @@ import { clearTestDatabaseWithIssuingHubs } from '../test/contractFixtures.js'
 import { getSessionCookiePair } from '../test/sessionCookie.js'
 import { createTestClock } from '../test/testClock.js'
 import { testCatalogWithStationScanGuarantee, testGameCatalog } from '../test/testGameConfig.js'
+import { setStationInventory } from '../test/stationFixtures.js'
 import { buildTestServerWithServices } from '../test/testServer.js'
 import { encodeSignedSessionCookieValue } from '../utils/cookies.js'
 
@@ -215,6 +216,22 @@ describe.runIf(runDbTests)('inactive stations', () => {
       courseStartedAt: null,
     })
     expect(await relocationsOf(gone)).toEqual([])
+  })
+
+  it('come back where the water of their course ran out', async () => {
+    const { services } = await startServer()
+    const gone = await seedPlayer('Gone', HOME)
+    await setStationInventory(gone.stationId, { water: 36 })
+    await db
+      .update(stations)
+      .set({ courseToX: HOME.x + 300, courseToY: HOME.y, courseSpeed: 4, courseStartedAt: START })
+      .where(eq(stations.id, gone.stationId))
+
+    await returnHiddenStation(services, connection(gone.playerId, HIDDEN_AT))
+
+    // 3.6 water an hour last for 10 hours, at 4 units an hour.
+    const [row] = await db.select().from(stations).where(eq(stations.id, gone.stationId))
+    expect(row).toMatchObject({ x: HOME.x + 40, y: HOME.y, courseToX: null, courseStartedAt: null })
   })
 
   it('come back away from the place where a drifting station will park', async () => {

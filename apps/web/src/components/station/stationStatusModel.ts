@@ -138,6 +138,10 @@ const levelEffectFormats: Record<
   storage_capacity_cm3: { label: 'Storage capacity', format: formatVolumeCm3 },
   factory_level_gate: { label: 'Highest factory level', format: (level) => String(level) },
   rig_cargo_units: { label: 'Cargo per rig', format: (units) => `${String(units)} units` },
+  drift_speed_units_per_hour: {
+    label: 'Drift speed',
+    format: (units) => `${String(units)} units per hour`,
+  },
 }
 
 type LevelEffectLine = {

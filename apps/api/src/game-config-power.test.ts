@@ -130,13 +130,16 @@ describe('water and power rules on the repository config', () => {
       ['radiators', 'passive'],
       ['refinery', 'factory'],
       ['scanner_survey', 'passive'],
+      ['station_thrusters', 'thruster'],
       ['storage', 'passive'],
       ['trade_dock', 'passive'],
     ])
   })
 
   it('burns the water of the reactor and of life support, in millionths per millisecond', () => {
-    expect(burnRates(exampleStation(), rules.consumption)).toEqual(new Map([['water', 3]]))
+    expect(burnRates({ buildings: exampleStation(), course: null }, rules)).toEqual(
+      new Map([['water', 3]]),
+    )
   })
 
   it('gives the power figures of rows a, b, e and f of example 1 of ADR-0007', () => {

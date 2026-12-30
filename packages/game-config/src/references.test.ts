@@ -48,6 +48,7 @@ import {
   stationSpawnAreaHasRoom,
   startupResourcesExist,
   statReferencesExist,
+  stationThrustersDefined,
   tradeDockDefined,
   tradeDockScalesItsStats,
   type ReferenceRule,
@@ -64,7 +65,7 @@ function issuesAfter(rule: ReferenceRule, mutate: (config: GameConfig) => void):
 const KNOWN_RESOURCES =
   'carbon_materials, conductors, coolant_cells, metal_plates, metals, polymer_parts, rig_kits, station_parts, water, wire_spools'
 const KNOWN_BUILDINGS =
-  'assembler, fusion_reactor, life_support, mining_docks, radiators, refinery, scanner_survey, storage, trade_dock'
+  'assembler, fusion_reactor, life_support, mining_docks, radiators, refinery, scanner_survey, station_thrusters, storage, trade_dock'
 
 describe('REFERENCE_RULES', () => {
   it('finds no issue in the real config', () => {
@@ -473,6 +474,7 @@ describe(buildingPowerRoles.name, () => {
       ['mining_docks', ['rig_dock']],
       ['radiators', []],
       ['trade_dock', []],
+      ['station_thrusters', ['thruster']],
     ])
   })
 })
@@ -596,13 +598,13 @@ describe(launchBaselineCoversEssentialDemand.name, () => {
   it('computes the essential demand of ADR-0007, section 10, from the real config', () => {
     // 2 + 6 + 4 + 3 + 3 + 0 kW of idle draw, and the docks at level 10 with one rig away:
     // round((18 + 6) * 1.11^9 * 1000) W.
-    expect(largestEssentialDemandWatts(readRealConfig())).toBe(18_000 + 61_393)
+    expect(largestEssentialDemandWatts(readRealConfig())).toBe(18_500 + 61_393)
   })
 
   it('counts the draw of the one rig away (P5-07)', () => {
     const config = readRealConfig()
     setAt(config, ['buildings', 'buildings', 6, 'power_rules', 'active_kw_per_rig'], 0)
-    expect(largestEssentialDemandWatts(config)).toBe(18_000 + 46_045)
+    expect(largestEssentialDemandWatts(config)).toBe(18_500 + 46_045)
   })
 
   it('counts a rig dock whose draw falls with the level at level 1, where it draws most', () => {
@@ -613,20 +615,20 @@ describe(launchBaselineCoversEssentialDemand.name, () => {
       ['buildings', 'buildings', docks, 'power_rules', 'active_kw_scale_per_level'],
       0.9,
     )
-    expect(largestEssentialDemandWatts(config)).toBe(18_000 + 24_000)
+    expect(largestEssentialDemandWatts(config)).toBe(18_500 + 24_000)
   })
 
   it('reports a baseline below the essential demand, and accepts one equal to it', () => {
     expect(
       issuesAfter(launchBaselineCoversEssentialDemand, (config) =>
-        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 79.392),
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 79.892),
       ),
     ).toEqual([
-      'buildings.json at buildings[0].operational_rules.dry_power_kw: is 79392 W, below the 79393 W that the buildings other than the factories draw with a rig away and each rig dock at the level of its largest draw, while station_constraints.launch_power_check is true (ADR-0007, section 10)',
+      'buildings.json at buildings[0].operational_rules.dry_power_kw: is 79892 W, below the 79893 W that the buildings other than the factories draw with a rig away and each rig dock at the level of its largest draw, while station_constraints.launch_power_check is true (ADR-0007, section 10)',
     ])
     expect(
       issuesAfter(launchBaselineCoversEssentialDemand, (config) =>
-        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 79.393),
+        setAt(config, ['buildings', 'buildings', 0, 'operational_rules', 'dry_power_kw'], 79.893),
       ),
     ).toEqual([])
   })
@@ -726,6 +728,38 @@ describe(buildingCostsHoldNoCredits.name, () => {
       ),
     ).toEqual([
       'resources.json at resources[0].id: credits are for trading only and never a building cost (decision D8, ADR-0008)',
+    ])
+  })
+})
+
+describe(stationThrustersDefined.name, () => {
+  const thrusters = (config: GameConfig) =>
+    config.buildings.buildings.findIndex(({ id }) => id === 'station_thrusters')
+
+  it('reports a second building that moves the station', () => {
+    expect(
+      issuesAfter(stationThrustersDefined, (config) =>
+        setAt(config, ['buildings', 'buildings', 1, 'operational_rules'], {
+          thruster: { speed_stat: 'x', consumes_per_unit: { water: 1 }, max_course_days: 7 },
+        }),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[1].operational_rules.thruster.speed_stat: x is not in its level_scaling',
+      'buildings.json at buildings[9].operational_rules.thruster: only one building may move the station (ADR-0020)',
+    ])
+  })
+
+  it('reports a speed that falls with the level', () => {
+    expect(
+      issuesAfter(stationThrustersDefined, (config) =>
+        setAt(
+          config,
+          ['buildings', 'buildings', thrusters(config), 'level_scaling', 0, 'per_level_add'],
+          -1,
+        ),
+      ),
+    ).toEqual([
+      'buildings.json at buildings[9].operational_rules.thruster.speed_stat: drift_speed_units_per_hour must be above 0 at level 1 and not fall with the level',
     ])
   })
 })

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  coordinateSchema,
   countSchema,
   entityIdSchema,
   isoDateTimeSchema,
@@ -107,6 +108,7 @@ const constructionLevelShape = {
  * - `storage_capacity_cm3`: in cm3.
  * - `factory_level_gate`: the highest factory level it allows.
  * - `rig_cargo_units`: what each mining rig carries home at most.
+ * - `drift_speed_units_per_hour`: the speed of a course that starts then.
  */
 export const buildingLevelEffectKindSchema = z.enum([
   'power_generation_w',
@@ -114,6 +116,7 @@ export const buildingLevelEffectKindSchema = z.enum([
   'storage_capacity_cm3',
   'factory_level_gate',
   'rig_cargo_units',
+  'drift_speed_units_per_hour',
 ])
 
 export type BuildingLevelEffectKind = z.infer<typeof buildingLevelEffectKindSchema>
@@ -294,6 +297,23 @@ const stationMiningRigSchema = z.strictObject({
   move_speed_units_per_min: z.number().positive(),
 })
 
+/**
+ * What a course that starts now is like, and where it may end (ADR-0020), so that a client can show
+ * it before the player sets it (`courseEnd` of `@beltwork/domain`).
+ */
+const stationDriftSchema = z.strictObject({
+  speed_units_per_hour: z.number().positive(),
+  /** The longest course. */
+  reach_units: z.number().positive(),
+  consumes: z.array(
+    z.strictObject({ resource_key: z.string(), rate_millionths_per_ms: z.int().positive() }),
+  ),
+  min_border_distance: z.number().nonnegative(),
+  min_hub_distance: z.number().nonnegative(),
+  /** Between the places where two stations park. */
+  min_station_distance: z.number().nonnegative(),
+})
+
 /** Cosmetic (`station_tiers` of `gameconfig/buildings.json`). */
 const stationVisualTierSchema = z.strictObject({
   tier: z.int().positive(),
@@ -308,6 +328,7 @@ const stationVisualTierSchema = z.strictObject({
  *   yield multiplier. `null` without built docks, like `mining_rig`.
  * - `freighter_capacity` is the freighters the Trade Dock can have out at once, 0 without a built
  *   one.
+ * - `drift` is `null` without built Station Thrusters.
  * - `construction_queue` and `mining_queue` hold what waits. `capacity` is how much may wait at
  *   once: 0 without VIP, where what already waits still starts.
  * - `next_change_at` is the instant at which the station next changes without a command, so a
@@ -324,6 +345,7 @@ export const stationSnapshotResponseSchema = z.strictObject({
   docks_mining_rate_units_per_min: z.number().positive().nullable(),
   mining_rig: stationMiningRigSchema.nullable(),
   freighter_capacity: countSchema,
+  drift: stationDriftSchema.nullable(),
   active_mining_operations: z.array(activeMiningOperationSchema),
   construction_queue: z.strictObject({
     capacity: countSchema,
@@ -384,6 +406,12 @@ const waitingBuildParamsSchema = z.object({
 const discardGoodsRequestSchema = z.object({
   resource_key: z.string().min(1),
   amount: z.int().min(1),
+})
+
+/** Where the player dropped the station. The course may end before it. */
+const setStationCourseRequestSchema = z.object({
+  x: coordinateSchema,
+  y: coordinateSchema,
 })
 
 const stationNotFoundErrorSchema = apiErrorSchema(['station_not_found'])
@@ -471,6 +499,24 @@ export const stationRoutes = {
       401: unauthorizedErrorSchema,
       404: apiErrorSchema(['station_not_found', 'queue_item_not_found']),
       409: apiErrorSchema(['needed_by_queue']),
+      422: idempotencyKeyReusedErrorSchema,
+      429: rateLimitedErrorSchema,
+    },
+  },
+  setCourse: {
+    method: 'PUT',
+    path: '/v1/station/course',
+    summary:
+      'Send the station drifting towards a place on the map, or stop it with the place where it is. Answers with the station snapshot.',
+    body: setStationCourseRequestSchema,
+    idempotent: true,
+    rateLimit: 'write',
+    responses: {
+      200: stationSnapshotResponseSchema,
+      400: invalidPayloadErrorSchema,
+      401: unauthorizedErrorSchema,
+      404: stationNotFoundErrorSchema,
+      409: apiErrorSchema(['thrusters_required']),
       422: idempotencyKeyReusedErrorSchema,
       429: rateLimitedErrorSchema,
     },

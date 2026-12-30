@@ -32,7 +32,7 @@ import { ApiError } from '../errors/api-error.js'
 import { mapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
 import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
-import { readStationPlacementRules, stationArea } from './station-placement.js'
+import { parkingDistances, readStationPlacementRules, stationArea } from './station-placement.js'
 import { idempotentSettleDeps } from './station-settlement.js'
 
 const STATION_SPAWN_MAX_ATTEMPTS = 5_000
@@ -294,6 +294,7 @@ export async function readStationSnapshot(
     activeMiningOperations: await readActiveMiningOperations(tx, station),
     nextChangeAt: settled.nextChangeAt,
     stationRules: services.stationRules,
+    parkingDistances: parkingDistances(mapRules(services.catalog)),
     stationTiers: services.catalog.config.buildings.station_tiers,
   })
 }

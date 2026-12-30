@@ -308,6 +308,7 @@ export function viewWith(options: ViewOptions = {}): GameView {
       docks_mining_rate_units_per_min: 10,
       mining_rig: { cargo_units: 200, move_speed_units_per_min: 10 },
       freighter_capacity: 1,
+      drift: null,
       construction_queue: { capacity: 0, jobs: [] },
       mining_queue: { capacity: 0, trips: [] },
       active_mining_operations: options.rigTrips ?? [],
