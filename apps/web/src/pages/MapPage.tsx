@@ -433,12 +433,6 @@ export function MapPage() {
     <section aria-label="Map page canvas" className={canvasPageClassName}>
       <div ref={containerRef} className={canvasViewportClassName}>
         <div className={canvasOverlayClassName}>
-          <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
-            Entities: {elements.length}
-          </span>
-          <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
-            Zoom: {(scale * 100).toFixed(0)}%
-          </span>
           {isMapLoading ? (
             <span
               role="status"
@@ -460,19 +454,22 @@ export function MapPage() {
               Selected: {selectedLabel}
             </span>
           ) : null}
-          <CanvasElementList
-            title="Map elements"
-            items={listItems}
-            selectedKey={selectedElementRef ? mapElementKey(selectedElementRef) : null}
-            onSelect={(key) => {
-              const element = elements.find(
-                (candidate) => mapElementKey(mapElementRef(candidate)) === key,
-              )
-              if (element) {
-                setSelectedElementRef(mapElementRef(element))
-              }
-            }}
-          />
+          {/* The keyboard's way to the elements: out of sight until the focus is in it. */}
+          <div className="sr-only focus-within:not-sr-only">
+            <CanvasElementList
+              title="Map elements"
+              items={listItems}
+              selectedKey={selectedElementRef ? mapElementKey(selectedElementRef) : null}
+              onSelect={(key) => {
+                const element = elements.find(
+                  (candidate) => mapElementKey(mapElementRef(candidate)) === key,
+                )
+                if (element) {
+                  setSelectedElementRef(mapElementRef(element))
+                }
+              }}
+            />
+          </div>
         </div>
 
         {hoveredElement && hoverPosition && !selectedElementRef ? (
@@ -489,6 +486,8 @@ export function MapPage() {
         {canvasSize ? (
           <canvas
             ref={canvasRef}
+            // The tests follow the zoom.
+            data-zoom-percent={(scale * 100).toFixed(0)}
             className={`relative block h-full w-full touch-none ${hoveredElement ? 'cursor-pointer' : isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}

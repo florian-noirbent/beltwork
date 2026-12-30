@@ -39,6 +39,6 @@ export const canvasPageClassName =
  */
 export const canvasViewportClassName = 'absolute inset-0 overflow-hidden'
 
-/** The chips over a canvas (counts, zoom, selection, alerts and the keyboard list). */
+/** The chips over a canvas (selection, alerts and the keyboard list). */
 export const canvasOverlayClassName =
   'pointer-events-none absolute left-3 top-3 z-10 flex flex-wrap items-start gap-2'
