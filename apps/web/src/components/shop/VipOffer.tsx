@@ -10,14 +10,13 @@ import { useProductPrice } from '../../features/shop/useProductPrice'
 import { useShop } from '../../features/shop/useShop'
 import { isNativeApp } from '../../native/nativeApp'
 import { ErrorState } from '../feedback/StateMessages'
-import { UiIcon } from '../icons/UiIcon'
 import { Popup } from '../popup/Popup'
 import { stationButtonClassName, stationSecondaryButtonClassName } from '../styles'
 import { BuyButton } from './BuyButton'
-import { perkClassName, perkListClassName } from './perkStyles'
 import { ProductPrice } from './ProductPrice'
 import { SaleConditions } from './SaleConditions'
 import { StoreImage } from './StoreImage'
+import { VipPerks } from './VipPerks'
 
 /** In the player's locale. */
 function formatDate(at: string): string {
@@ -64,14 +63,7 @@ export function VipOffer({ vip }: { vip: ShopVip }) {
   return (
     <div className="flex grow flex-col gap-3">
       <StoreImage src={VIP_IMAGE_PATH} />
-      <ul aria-label={`What ${vip.name} gives`} className={perkListClassName}>
-        {vip.perks.map((perk) => (
-          <li key={perk} className={perkClassName}>
-            <UiIcon name="check" className="size-5 shrink-0 text-emerald-300" />
-            {perk}
-          </li>
-        ))}
-      </ul>
+      <VipPerks vip={vip} />
       <div className="mt-auto grid gap-2">
         <div>
           {!canSubscribe && (isNativeApp() || isAppStore(store)) ? null : (

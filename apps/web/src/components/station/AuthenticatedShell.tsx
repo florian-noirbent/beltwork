@@ -18,6 +18,7 @@ import { PopupQueueProvider } from '../popup/PopupQueueProvider'
 import { DailyGiftPopup } from '../shop/DailyGiftPopup'
 import { DealPopup } from '../shop/DealPopup'
 import { PaymentPopup } from '../shop/PaymentPopup'
+import { PurchaseCelebration } from '../shop/PurchaseCelebration'
 import { SaveAccountPopup } from '../shop/SaveAccountPopup'
 import { AwaySummaryDialog } from './AwaySummaryDialog'
 import { ShellStoragePanel } from '../../pages/station/panels/ShellStoragePanel'
@@ -83,6 +84,7 @@ export function AuthenticatedShell() {
                           <DailyGiftPopup />
                           <DealPopup />
                           <PaymentPopup />
+                          <PurchaseCelebration />
                           <ShellStoragePanel
                             key={locationKey}
                             container={panelContainer}

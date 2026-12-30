@@ -118,7 +118,7 @@ describe('purchases in a phone app', () => {
       ORDER_TOKEN,
     )
     expect(api.requests).toContain(`POST /v1/shop/deals/${deal.id}/orders`)
-    expect(screen.getByRole('dialog', { name: 'Thank you!' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Payment received' })).toBeInTheDocument()
     expect(store.finishStorePurchase).toHaveBeenCalledExactlyOnceWith(bought)
   })
 
@@ -174,7 +174,7 @@ describe('purchases in a phone app', () => {
     api.submitted.status = 200
     api.submitted.body = { status: 'delivered' }
     await press('Buy')
-    expect(screen.getByRole('dialog', { name: 'Thank you!' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Payment received' })).toBeInTheDocument()
   })
 
   it('does not take another purchase for the one that the store account already has', async () => {
@@ -195,7 +195,7 @@ describe('purchases in a phone app', () => {
       return Promise.resolve(bought)
     })
     await press('Buy')
-    expect(screen.getByRole('dialog', { name: 'Thank you!' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Payment received' })).toBeInTheDocument()
     expect(api.requests.filter((request) => request.endsWith('store-purchases'))).toHaveLength(1)
   })
 
@@ -214,7 +214,7 @@ describe('purchases in a phone app', () => {
     pay(bought)
     await settle()
     expect(store.buyFromStore).toHaveBeenCalledOnce()
-    expect(screen.getByRole('dialog', { name: 'Thank you!' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Payment received' })).toBeInTheDocument()
   })
 
   it('tells the API of a payment that somebody still has to approve', async () => {
@@ -240,7 +240,7 @@ describe('purchases in a phone app', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('could not start the payment')
     fireEvent.click(screen.getByRole('button', { name: /try again|retry/i }))
     await settle()
-    expect(screen.getByRole('dialog', { name: 'Thank you!' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Payment received' })).toBeInTheDocument()
   })
 
   it('submits what was paid while the game was closed, and what the store tells later', async () => {

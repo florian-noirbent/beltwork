@@ -1,8 +1,10 @@
 import type { ShopResponse } from '@beltwork/contracts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { isNativeApp } from '../../native/nativeApp'
+import { expectGains } from '../effects/gainFlight'
 import { buyInApp, type AppPurchaseOutcome } from './appPurchases'
-import { isDelivered, type ShopProduct } from './shopModels'
+import { markPurchasePaid, rememberPurchase } from './rememberedPurchase'
+import { isDelivered, isSameProduct, type ShopProduct } from './shopModels'
 import { openStripeForm, type StripeForm } from './stripe'
 
 /** The payment event reaches the API within seconds. */
@@ -43,10 +45,16 @@ export type PurchaseState = {
   dismissAccountRequirement: () => void
   markPaid: () => void
   closePurchase: () => void
+  /** The product has arrived and was celebrated. */
+  endPurchase: (delivered: ShopProduct) => void
 }
 
 /** The purchase in progress. `refreshAll` loads the store and what a purchase changes. */
-export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): PurchaseState {
+export function usePurchase(
+  playerId: string,
+  shop: ShopResponse | null,
+  refreshAll: () => void,
+): PurchaseState {
   const [purchase, setPurchase] = useState<Purchase | null>(null)
   const [isAccountRequired, setIsAccountRequired] = useState(false)
   const needsAccount = shop?.account_required ?? false
@@ -85,10 +93,11 @@ export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): 
       } else {
         // Here and not in an effect of the popup, so that one press starts one payment.
         const payment = startPayment(product)
+        rememberPurchase(playerId, product)
         setPurchase({ product, attempt: 0, payment, isPaid: false, isPopupOpen: true })
       }
     },
-    [needsAccount, requireAccount],
+    [playerId, needsAccount, requireAccount],
   )
 
   const product = purchase?.product
@@ -102,8 +111,22 @@ export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): 
 
   const dismissAccountRequirement = useCallback(() => setIsAccountRequired(false), [])
 
-  const markPaid = useCallback(
-    () => setPurchase((current) => current && { ...current, isPaid: true }),
+  const markPaid = useCallback(() => {
+    if (product === undefined) {
+      return
+    }
+    markPurchasePaid(playerId, product)
+    if (product.kind === 'deal') {
+      expectGains(product.deal, DELIVERY_CHECK_MS * MAX_DELIVERY_CHECKS)
+    }
+    setPurchase((current) => current && { ...current, isPaid: true })
+  }, [playerId, product])
+
+  const endPurchase = useCallback(
+    (delivered: ShopProduct) =>
+      setPurchase((current) =>
+        current?.isPaid && isSameProduct(current.product, delivered) ? null : current,
+      ),
     [],
   )
 
@@ -122,6 +145,7 @@ export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): 
       dismissAccountRequirement,
       markPaid,
       closePurchase,
+      endPurchase,
     }),
     [
       purchase,
@@ -133,6 +157,7 @@ export function usePurchase(shop: ShopResponse | null, refreshAll: () => void): 
       dismissAccountRequirement,
       markPaid,
       closePurchase,
+      endPurchase,
     ],
   )
 }

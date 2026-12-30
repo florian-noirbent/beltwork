@@ -130,6 +130,12 @@
   --animate-gauge-alert: gauge-alert 700ms var(--ease-out-soft);
   --animate-reveal-down: reveal-down 520ms var(--ease-out-soft) backwards;
   --animate-nav-new: nav-new 700ms var(--ease-spring) backwards;
+  --animate-item-in: item-in 420ms var(--ease-spring) backwards;
+  --animate-price-in: price-in 520ms var(--ease-spring) backwards;
+  --animate-light-up: light-up 600ms var(--ease-out-soft) backwards;
+  --animate-pod-rattle: pod-rattle 420ms ease-in-out infinite;
+  --animate-pod-open: pod-open 860ms linear both;
+  --animate-pod-flash: pod-flash 620ms 500ms ease-out backwards;
   --animate-attention: attention 900ms var(--ease-out-soft);
 
   @keyframes rise-in {
@@ -224,6 +230,101 @@
   @keyframes attention {
     20% {
       background-color: rgb(46 197 205 / 0.4);
+    }
+  }
+  @keyframes item-in {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.8);
+    }
+  }
+  @keyframes price-in {
+    from {
+      opacity: 0;
+      transform: scale(1.7);
+    }
+  }
+  /* A perk that is switched on. */
+  @keyframes light-up {
+    0% {
+      opacity: 0.25;
+      filter: grayscale(1);
+    }
+    40% {
+      opacity: 1;
+      filter: brightness(1.8);
+    }
+  }
+  @keyframes pod-rattle {
+    0%,
+    100% {
+      transform: scale(1.04) rotate(0deg);
+    }
+    25% {
+      transform: scale(1.04) rotate(-0.8deg);
+    }
+    75% {
+      transform: scale(1.04) rotate(0.8deg);
+    }
+  }
+  /* Three shakes, each harder, then it bursts at 540 ms (`DailyGiftOffer`). */
+  @keyframes pod-open {
+    0%,
+    21%,
+    42% {
+      transform: scale(1.05) rotate(0deg);
+    }
+    7% {
+      transform: scale(1.05) translateX(-3px) rotate(-1deg);
+    }
+    14% {
+      transform: scale(1.05) translateX(3px) rotate(1deg);
+    }
+    28% {
+      transform: scale(1.06) translateX(-6px) rotate(-1.8deg);
+    }
+    35% {
+      transform: scale(1.06) translateX(6px) rotate(1.8deg);
+    }
+    49% {
+      transform: scale(1.08) translateX(-9px) rotate(-2.8deg);
+    }
+    56% {
+      transform: scale(1.08) translateX(9px) rotate(2.8deg);
+    }
+    63% {
+      opacity: 1;
+      transform: scale(1.1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.35);
+    }
+  }
+  @keyframes pod-flash {
+    0% {
+      opacity: 0;
+    }
+    12% {
+      opacity: 0.95;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes gift-jump {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    30% {
+      translate: 0 -7px;
+    }
+    55% {
+      translate: 0 0;
+    }
+    75% {
+      translate: 0 -3px;
     }
   }
   @keyframes light-sweep {
@@ -414,11 +515,12 @@
   }
 
   /*
-   * The Store button while a daily gift waits. Only the opacity of the glow moves, which costs no
-   * repaint. With reduced motion the glow stays and does not pulse.
+   * The Store button while a daily gift waits. It jumps once when it starts to wait and when the page opens, then only
+   * the opacity of the glow moves, which costs no repaint. With reduced motion the glow stays and does not pulse.
    */
   .bw-gift-glow {
     position: relative;
+    animation: gift-jump 700ms 400ms ease-out;
     border-color: rgb(252 211 77 / 0.6);
   }
   .bw-gift-glow::after {
@@ -559,6 +661,21 @@
     animation: light-sweep 1.4s ease-in-out infinite;
   }
 
+  /* Light that passes once over the picture of a new deal. */
+  .bw-light-once::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      105deg,
+      transparent 35%,
+      rgb(255 246 224 / 0.6) 50%,
+      transparent 65%
+    );
+    animation: light-sweep 900ms 350ms ease-in-out both;
+  }
+
   /* The copy of an element that leaves the page (`prepareGhost`) moves only as told. */
   [data-ghost],
   [data-ghost] * {
@@ -627,6 +744,7 @@
   /* The light would rest in the middle of the surface. */
   [data-action='pending']::after,
   .bw-sheen::after,
+  .bw-light-once::after,
   .bw-bar-running::after,
   .bw-skeleton::after {
     display: none;
@@ -641,7 +759,7 @@
   transition-duration: 1ms !important;
 }
 :root[data-effects='reduced']
-  :is([data-action='pending'], .bw-sheen, .bw-bar-running, .bw-skeleton)::after {
+  :is([data-action='pending'], .bw-sheen, .bw-light-once, .bw-bar-running, .bw-skeleton)::after {
   display: none;
 }
 

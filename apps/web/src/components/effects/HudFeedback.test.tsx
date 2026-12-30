@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { expectGains } from '../../features/effects/gainFlight'
 import { onMoment, type GameMoment } from '../../features/effects/gameMoments'
 import { StationContext, type StationContextValue } from '../../features/station/stationContext'
 import { WalletContext } from '../../features/wallet/walletContext'
@@ -59,5 +60,15 @@ describe('HudFeedback', () => {
 
     rerender(hud(credits(100), 10))
     expect(moments).toHaveLength(2)
+  })
+
+  it('leaves out, once, a gain that the page shows itself', () => {
+    const { rerender } = render(hud(credits(5_000), 40))
+    expectGains({ credits: 4_000, resources: [{ resource_key: 'water', amount: 40 }] }, 60_000)
+    rerender(hud(credits(9_000), 80))
+    expect(moments).toEqual([])
+
+    rerender(hud(credits(13_000), 120))
+    expect(moments).toEqual(['credits.gained', 'goods.gained'])
   })
 })

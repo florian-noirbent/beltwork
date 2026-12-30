@@ -41,7 +41,9 @@ describe('StorePage', () => {
     expect(card).toHaveTextContent('1,000 cr to 2,000 cr, or a raw material worth as much')
     expect(screen.queryByRole('region', { name: 'Deals' })).not.toBeInTheDocument()
     fireEvent.click(within(card).getByRole('button', { name: 'Open the gift' }))
-    expect(await within(card).findByText('14 Water Ice')).toBeInTheDocument()
+    expect(
+      await within(card).findByRole('list', { name: 'Contents of the daily gift' }),
+    ).toHaveTextContent('14 Water Ice')
     expect(card).toHaveTextContent(/Next gift in/)
     expect(within(card).queryByRole('button')).not.toBeInTheDocument()
     await expectNoAxeViolations(container)
@@ -117,7 +119,9 @@ describe('StorePage', () => {
     expect(await screen.findByText(/could not be opened/)).toBeInTheDocument()
 
     fireEvent.click(button)
-    expect(await screen.findByText('14 Water Ice')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('list', { name: 'Contents of the daily gift' }),
+    ).toHaveTextContent('14 Water Ice')
     expect(api.requests).toContain('POST /v1/shop/gift/claim')
   })
 

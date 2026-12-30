@@ -1,17 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { recentActionPoint } from '../../features/effects/actionFeedback'
 import {
-  bump,
   centerOf,
   findEffectTarget,
   type EffectTarget,
 } from '../../features/effects/elementEffects'
-import {
-  effectColors,
-  playFlight,
-  playFloatingText,
-  playSparks,
-} from '../../features/effects/effectsStage'
+import { playFloatingText } from '../../features/effects/effectsStage'
+import { flyToGauge, gainColor, takeExpectedGain } from '../../features/effects/gainFlight'
 import { announceMoment } from '../../features/effects/gameMoments'
 import { goodsGained } from '../../features/effects/goodsGained'
 import { useCatalog } from '../../features/catalog/useCatalog'
@@ -29,7 +24,7 @@ const amountFormat = new Intl.NumberFormat('en-US')
 
 function flyTo(
   target: EffectTarget,
-  gain: { amount: number; imagePath: string | null; color: string; count: number; index: number },
+  gain: { amount: number; imagePath: string | null; count: number; index: number },
 ) {
   const element = findEffectTarget(target)
   if (element === null) {
@@ -42,19 +37,14 @@ function flyTo(
   playFloatingText(
     { x: start.x, y: start.y - TEXT_LIFT_PX },
     `+${amountFormat.format(gain.amount)}`,
-    gain.color,
+    gainColor(target),
     delayMs,
   )
-  playFlight({
+  flyToGauge(target, {
     from: start,
-    to,
     imagePath: gain.imagePath,
     count: gain.count,
     delayMs: delayMs + 120,
-    onArrive: () => {
-      bump(element)
-      playSparks(to, { color: gain.color, count: 10, reach: 34 })
-    },
   })
 }
 
@@ -72,11 +62,14 @@ export function HudFeedback() {
     if (credits === null || previous === null || credits <= previous) {
       return
     }
+    const gain = takeExpectedGain('credits', credits - previous)
+    if (gain === 0) {
+      return
+    }
     announceMoment('credits.gained')
     flyTo('credits', {
-      amount: credits - previous,
+      amount: gain,
       imagePath: null,
-      color: effectColors.brass,
       count: 6,
       index: 0,
     })
@@ -90,7 +83,7 @@ export function HudFeedback() {
     if (previous === null || !hasStation) {
       return
     }
-    const gains = goodsGained(previous, inventory)
+    const gains = goodsGained(previous, inventory, takeExpectedGain)
     if (gains.length === 0) {
       return
     }
@@ -99,7 +92,6 @@ export function HudFeedback() {
       flyTo('storage', {
         amount,
         imagePath: resources.iconPath(resourceKey),
-        color: effectColors.signal,
         count: 3,
         index,
       }),

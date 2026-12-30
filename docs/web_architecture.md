@@ -159,7 +159,7 @@ graph TD
     SH --> PQ[PopupQueueProvider]
     PQ --> J[StationLayout]
     J --> O[CatalogProvider]
-    O --> AW["AwaySummaryDialog, SaveAccountPopup, DealPopup, PaymentPopup"]
+    O --> AW["AwaySummaryDialog, SaveAccountPopup, DealPopup, PaymentPopup, PurchaseCelebration"]
     O --> RB["RouteErrorBoundary and Suspense per lazy page"]
     RB --> K["/station/* -> StationPage"]
     RB --> L["/journal -> JournalPage"]
@@ -880,11 +880,17 @@ The store (`docs/route.md`), which the store page, the popups of the shell and t
 - `ShopProvider.tsx` and `useShop.ts`: the store of the shell. It loads after the first station
   snapshot, because the settle of that snapshot writes the journal entry that unlocks a deal. It
   loads again when the player saves their account and at each journal banner of a finished
-  construction or of a purchase received; it has no poll of its own. Once the daily gift is
+  construction, of a purchase received or of a VIP that started; it has no poll of its own. Once the daily gift is
   taken, a timer loads it again at the reset, or when the player comes back to the page after it.
 - `usePurchase.ts`: the purchase in progress. A guest is asked to save their account instead. Once
   Stripe says the payment is done, it reads the store, the wallet and the station every 2 s until
   the purchase shows, for two minutes at most. After that the journal entry of the purchase tells.
+- `rememberedPurchase.ts`: the products the player is about to pay for, kept in the browser
+  (`beltwork.purchases.<playerId>`), because a bought deal leaves the store with its contents. Each load
+  of the store asks it which of them have arrived, however long ago the payment form was closed. The
+  provider gives them one at a time as `deliveredProduct`. A deal also leaves the store when its time
+  ends, so one that was not paid on this page counts only when the journal has its purchase, which it
+  finds by the name of the deal.
 - `stripe.ts`: opens a checkout and loads Stripe.js, only when the player presses Buy or Subscribe.
   Without `VITE_STRIPE_PUBLISHABLE_KEY` the payment popup says that the form could not be opened.
 - `appPurchases.ts`: the purchases of a phone app (ADR-0019), over `native/appStore.ts`, which alone
@@ -929,6 +935,11 @@ navigation or a click goes on at once, and the effect plays beside it.
 Rewards come in two strengths. `showRewardCard` (`rewardCards.ts`) queues a card over the page, which
 waits for an open popup and goes after a few seconds. A press goes through it. `BigMoment`
 (`components/effects/`) is a full-screen dialog that takes its turn with the popups.
+
+`gainFlight.ts` lets credits and goods fly to the top bar. `HudFeedback` does it for every gain of the
+wallet and the storage. What a component shows itself, such as the opened gift, is announced with
+`expectGains`, so that `HudFeedback` leaves it out, and flies with `flyContents` when it is ready.
+`CountedAmount` (`components/effects/`, over the hook `useCountUp`) counts such an amount up.
 
 The element that flying credits and goods land on carries `data-effect-target` (`credits` or `storage`).
 
@@ -1369,6 +1380,9 @@ none. A deal seen there for the first time is marked shown, like in the popup, w
 limit. Both are narrow vertical cards: a small image, what it gives as a list (`perks` of
 `shop.json`, or the contents of the deal), the price and the button.
 
+The gift is a closed supply pod (`GiftPod`) that shakes and bursts open. Its closed picture is made from
+the open one, so the two lie exactly over each other.
+
 ## 10. Components Layer (Role of `components/`)
 
 `components/station/StationLayout.tsx` is the shared authenticated shell component:
@@ -1393,18 +1407,21 @@ one popup shows at a time, the "While you were away" dialog included.
 - `SaveAccountPopup` asks a guest to save their account, with the form in the popup, when their first
   metal plates job runs, and each time they try to buy. The browser remembers per player that it was
   closed (`features/auth/playerFlag.ts`). The first case does not depend on the store.
+- `PurchaseCelebration` is the `BigMoment` of a purchase that arrived: what was in the deal, which flies to
+  the top bar when it closes, or the perks of the VIP.
+- With a paid VIP the commander card has a gold frame, until its last paid day (`hasVip`).
 - `DailyGiftPopup` introduces the daily gift when the first refinery unlocks it, and opens the first one
   in place. The browser remembers per player that it was closed.
 - `DealPopup` shows each new deal once, when the page is visible, and marks it shown.
 - In a phone app, `PaymentPopup` waits behind the payment sheet of the store and tells how it ended.
   The store page has `RestorePurchases` there, and VIP of a phone store links to its settings.
 - `PaymentPopup` holds Stripe's embedded payment form (`StripeCheckout`), so the player never leaves
-  the game, then the thank-you message until the purchase has arrived. Above the form,
+  the game, then a calm message until the purchase has arrived. Above the form,
   `DeliveryConsent` asks for the delivery right away with a box to tick (ADR-0016, section 8). Until
-  the API has recorded it, the form shows dimmed and `inert`.
+  the API has recorded it, the form stays closed and `inert`, then it slides open.
 
 The Store buttons (`StoreLink` in the menu, and the one of the phone header) glow while a daily gift
-waits (`bw-gift-glow` in `index.css`). The glow pulses, and stays still with reduced motion.
+waits (`bw-gift-glow` in `index.css`). They jump once when it becomes ready. The glow pulses, and stays still with reduced motion.
 
 Each button that opens a payment has `SaleConditions` beside it: when it is not refunded, and the terms
 of sale.
