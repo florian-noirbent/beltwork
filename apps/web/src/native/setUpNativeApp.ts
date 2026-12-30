@@ -1,6 +1,7 @@
 import { App } from '@capacitor/app'
 import { SplashScreen } from '@capacitor/splash-screen'
 import { clearNotifications } from './phoneNotifications'
+import { startVibrations } from './vibrations'
 
 /** Escape closes the dialog on top (`useDialogFocus`). */
 function closeOpenDialog(): boolean {
@@ -33,6 +34,7 @@ export function goBack(canGoBack: boolean): void {
 }
 
 export function setUpNativeApp(): void {
+  startVibrations()
   void App.addListener('backButton', ({ canGoBack }) => goBack(canGoBack))
   // With or without a session, since it may have ended while the app was closed.
   void clearNotifications()
