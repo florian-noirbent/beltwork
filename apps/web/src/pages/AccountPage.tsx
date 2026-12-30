@@ -1,6 +1,7 @@
 import { COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
 import { lazy, Suspense, type SubmitEvent, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { AudioSettings } from '../components/account/AudioSettings'
 import { BlockedPlayers } from '../components/account/BlockedPlayers'
 import { ChangePassword } from '../components/account/ChangePassword'
 import { DeleteAccount } from '../components/account/DeleteAccount'
@@ -217,6 +218,7 @@ export function AccountPage() {
           )}
         </section>
       )}
+      <AudioSettings />
       {NotificationSettings === null ? null : (
         <Suspense fallback={null}>
           <NotificationSettings />

@@ -48,7 +48,7 @@ App root:
   classes (`errors.ts`) and the base URL of the API (`apiUrl.ts`), shared by every feature
   (section 7.4)
 - `features/`: domain-facing modules (auth, catalog, station, journal, market, contracts, wallet,
-  leaderboard, objectives, shop, site and chat API, context and state, and the live update stream)
+  leaderboard, objectives, shop, site, audio and chat API, context and state, and the live update stream)
 - `hooks/`: state orchestration hooks (session and station state) and shared hooks such as the
   clock (`useNowMs`), polling (`usePollingFeed`) and polling replaced by the live update stream
   (`useLiveFeed`)
@@ -886,6 +886,20 @@ The store (`docs/route.md`), which the store page, the popups of the shell and t
 
 `api/requestErrorMessage.ts` words the failures that every form shares, such as the rate limit.
 
+## 7.15 Audio Feature (`features/audio`)
+
+- `useGameAudio.ts`: the shell calls it once. It plays the sound of every game moment
+  (`features/effects/gameMoments.ts`) and a soft click for a press on a button or a link. A page never
+  plays a sound itself: it announces a moment.
+- `gameSounds.ts`: which sound each moment has, and how loud.
+- `gameAudio.ts`: the player, on the Web Audio API. It starts at the player's first gesture, since a browser
+  plays nothing before, downloads a sound when it is first needed, loops the music, and is silent while
+  the page is hidden.
+- `audioSettings.ts`: whether the music and the sound effects are on, each on its own, kept in the
+  browser. The account page has a switch for each (`components/account/AudioSettings.tsx`).
+- `files/`: the music and the sounds, with their sources and licences in `files/README.md`. They are plain Git
+  blobs, not LFS.
+
 ## 8. Hooks Layer (Role of `hooks/`)
 
 ## 8.1 `useSessionProfileState`
@@ -1040,6 +1054,7 @@ Account settings UI:
   "Save your account" popup of the shell holds the same form
 - `ChangePassword` opens a popup with the current password, the new one and its confirmation. It sets a
   first password for a player who only uses Google
+- `AudioSettings` turns the music and the sound effects on and off (section 7.15)
 - Deletes the account (`components/account/DeleteAccount.tsx`): what is lost, then a popup that asks
   for the password of a player who has one. Then `/` opens, signed out
 
