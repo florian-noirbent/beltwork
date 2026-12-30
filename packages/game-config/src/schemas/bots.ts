@@ -52,13 +52,28 @@ const aiSchema = z.strictObject({
 const textSchema = z.string().min(1)
 
 /**
+ * How bots talk in the world chat.
+ *
+ * - `message_max_chars`: a longer message is not sent.
+ * - `fresh_minutes`: how old the last message of another player may be to get a reaction.
+ * - `react_permille`: the share of the looks at a fresh chat that react to it.
+ * - `ask_permille`: the share of the other looks that ask something. The rest tells something.
+ * - `topics`: what a question or a remark is about, drawn at random.
+ */
+const chatSchema = z.strictObject({
+  message_max_chars: z.int().positive().max(280),
+  fresh_minutes: z.int().positive(),
+  react_permille: permilleSchema,
+  ask_permille: permilleSchema,
+  topics: z.array(textSchema).min(1),
+})
+
+/**
  * What the model writes the character of a new bot from. A bot draws one value of each group of
  * `traits`.
  */
 const charactersSchema = z.strictObject({
   personality_max_chars: z.int().positive(),
-  backstory_max_chars: z.int().positive(),
-  lore: textSchema,
   traits: z.array(z.strictObject({ name: textSchema, values: z.array(textSchema).min(1) })).min(1),
 })
 
@@ -124,6 +139,7 @@ export type BotPlayConfig = z.infer<typeof playSchema>
  * - `persona`: how the bot likes to play, in the second person, for the prompts. It never gives the
  *   bot a life outside the game.
  * - `sessions_per_day`, `session_minutes`, `chat_calls_per_session`: ranges.
+ * - `rest_days_per_week`: the days of each week without a session. Each bot has its own.
  * - `acts_per_session`: how often it looks at its station.
  * - `water_reserve_units`: kept for its reactor and life support.
  * - `storage_high_permille`: the storage use above which it stops mining, sells surplus and
@@ -136,10 +152,10 @@ const botProfileSchema = z.strictObject({
   weight: z.int().positive(),
   archetype: botArchetypeSchema,
   persona: z.string().min(1),
-  sessions_per_day: rangeSchema(1, 6),
+  sessions_per_day: rangeSchema(1, 12),
   session_minutes: rangeSchema(5, 120),
   active_hours_utc: z.array(z.int().min(0).max(23)).min(1),
-  skip_day_permille: permilleSchema,
+  rest_days_per_week: z.int().min(0).max(6),
   acts_per_session: rangeSchema(1, 30),
   water_reserve_units: z.int().min(0),
   storage_high_permille: permilleSchema,
@@ -153,6 +169,7 @@ export const botsConfigSchema = z
   .strictObject({
     population: populationSchema,
     ai: aiSchema,
+    chat: chatSchema,
     play: playSchema,
     characters: charactersSchema,
     default_strategies: z.record(botArchetypeSchema, botStrategySchema),

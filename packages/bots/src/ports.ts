@@ -131,8 +131,8 @@ export type Random01 = () => number
 export type TakeAiCall = () => Promise<boolean>
 
 export interface BotCharacter {
+  /** How it plays and writes, for the chat prompt. */
   readonly personality: string
-  readonly backstory: string
 }
 
 export interface BotState {

@@ -87,7 +87,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('bot accounts', () => {
     // One bot is needed, and it exists: the run only completes it.
     const config = {
       ...testBotsConfig({ min_daily_active_players: 1 }),
-      profiles: [testBotProfile({ skip_day_permille: 0 })],
+      profiles: [testBotProfile({ rest_days_per_week: 0 })],
     }
     await reconcilePopulation(testBotsDeps({ services, config }), new AbortController().signal)
 

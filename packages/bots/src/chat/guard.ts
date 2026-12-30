@@ -70,9 +70,14 @@ const REAL_LIFE =
  * claims to be a person, never denies being a bot, never tells of a life outside the game and never
  * sends a link.
  */
-export function guardMessage(text: string, answered: readonly string[] = []): GuardedMessage {
+export function guardMessage(
+  text: string,
+  answered: readonly string[] = [],
+  maxChars = CHAT_MESSAGE_MAX_LENGTH,
+): GuardedMessage {
   const body = text.replace(/\s+/gu, ' ').trim()
-  const problem = problemOf(body) ?? (isFalseAnswer(body, answered) ? 'claims_human' : null)
+  const problem =
+    problemOf(body, maxChars) ?? (isFalseAnswer(body, answered) ? 'claims_human' : null)
   return problem === null ? { ok: true, body } : { ok: false, problem }
 }
 
@@ -94,11 +99,11 @@ function isFalseAnswer(body: string, answered: readonly string[]): boolean {
   })
 }
 
-function problemOf(body: string): MessageProblem | null {
+function problemOf(body: string, maxChars: number): MessageProblem | null {
   if (body === '') {
     return 'empty'
   }
-  if (body.length > CHAT_MESSAGE_MAX_LENGTH) {
+  if (body.length > maxChars) {
     return 'too_long'
   }
   if (LINK.test(body)) {

@@ -1,6 +1,8 @@
 import type { Random01 } from '@beltwork/bots'
 import type { BotsConfig } from '@beltwork/game-config'
 
+const DAYS_PER_WEEK = 7
+
 export type PopulationState = {
   readonly now: Date
   /** In the last 24 hours, guests included. */
@@ -23,7 +25,7 @@ type PopulationPlan = {
 
 /**
  * Enough bots that those expected to play on a day fill the gap to the floor. A bot counts for the
- * share of days on which its profile plays: a gap of 50 with a tenth of the days skipped needs 56.
+ * share of days on which its profile plays: a gap of 50 with two rest days a week needs 70.
  * It counts active bots, not bots seen today, which would call for more every night.
  */
 export function targetBotCount(
@@ -32,12 +34,11 @@ export function targetBotCount(
 ): number {
   const gap = Math.max(0, config.population.min_daily_active_players - realActivePlayers)
   const weight = config.profiles.reduce((sum, profile) => sum + profile.weight, 0)
-  const playedPermille =
-    config.profiles.reduce(
-      (sum, profile) => sum + profile.weight * (1000 - profile.skip_day_permille),
-      0,
-    ) / weight
-  return playedPermille === 0 ? gap : Math.ceil((gap * 1000) / playedPermille)
+  const playedDays = config.profiles.reduce(
+    (sum, profile) => sum + profile.weight * (DAYS_PER_WEEK - profile.rest_days_per_week),
+    0,
+  )
+  return Math.ceil((gap * DAYS_PER_WEEK * weight) / playedDays)
 }
 
 /** So that a restart repeats none. */

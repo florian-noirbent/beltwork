@@ -957,15 +957,15 @@ serves the file.
 `population` sets how many bots play and how they come and go:
 
 - `min_daily_active_players` (50): the floor. Bots fill the gap between it and the real players,
-  guests included, of the last 24 hours. The number of active bots is a little higher than the gap,
-  since bots skip days. At 0 every bot retires.
+  guests included, of the last 24 hours. The number of active bots is higher than the gap,
+  since every bot rests on two days a week (`rest_days_per_week` of its profile): 70 bots for a gap of 50. At 0 every bot retires.
 - `surplus_tolerance` (2): bots above the need that are left alone, so that a count that moves by one
   or two players does not retire and create stations every day.
 - `daily_replacement_permille` (30): the share of the active bots replaced by new ones per day. With
-  56 bots it is one or two a day, so a bot plays for about a month.
-- `max_concurrent_sessions` (10): the most sessions at once. With the profiles below about two run on
+  70 bots it is about two a day, so a bot plays for about a month.
+- `max_concurrent_sessions` (20): the most sessions at once. With the profiles below about three run on
   average, and more in the evening.
-- `min_minutes_between_sessions` (90): the least time a bot stays away.
+- `min_minutes_between_sessions` (60): the least time a bot stays away.
 - `default_name_permille` (200): the share of the bots that keep the default name of a new guest, as
   many players do.
 - `count_in_contract_budgets` (true): whether bots count as daily active players when the contracts of
@@ -977,18 +977,25 @@ range, `max_calls_per_day` for all bots in one UTC day, the number of `journal_e
 `chat_messages` in a prompt, the length of a bot's memory (`memory_max_chars`), and
 `log_retention_days`, after which the recorded sessions, actions and calls are deleted.
 
+`chat` sets how bots talk: `message_max_chars` (120), above which a message is not sent, and what one
+look at the chat is for. While the last message of another player is younger than `fresh_minutes`
+(45), `react_permille` (550) of the looks react to it. Of the others, `ask_permille` (600) ask
+something and the rest tell something, about one of the `topics`, drawn at random.
+
 `play` holds the numbers of the fixed rules that carry out a strategy, and `default_strategies` the
 strategy that a new bot of each archetype starts with. The model changes it from session to session.
 Three of the numbers are about drifting: `course_permille` (40), the chance that a look at a parked station with
 thrusters sets a course, `course_min_units` (60), the shortest one, and `course_hub_distance_units` (1,500), the distance
 from which the nearest hub may be the way to go.
 
-`characters` is what the model writes the personality and the backstory of a new bot from: the `lore`
-(the setting of the design document, for the prompt), and groups of `traits`, of which each bot draws
-one value per group. `personality_max_chars` and `backstory_max_chars` limit the two texts, which are
-part of every chat prompt of the bot. A change applies to bots created later.
+`characters` is what the model writes the personality of a new bot from: groups of `traits`, of which
+each bot draws one value per group. `personality_max_chars` limits the text, which is part of every
+chat prompt of the bot. A change applies to bots created later.
 
-`profiles[]` are the kinds of bots, drawn for a new bot in proportion to `weight`. The schema
+`profiles[]` are the kinds of bots, drawn for a new bot in proportion to `weight`. The `market_hauler`
+and the `station_builder` play the most sessions, so that some bots keep up with a busy player. The
+`cycler_contractor` plays fewer: at six or more a day the contract rewards of the economy harness fall
+to their lowest price. The schema
 (`packages/game-config/src/schemas/bots.ts`) describes every field.
 
 ### `shop.json`: the store

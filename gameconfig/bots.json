@@ -3,18 +3,44 @@
     "min_daily_active_players": 50,
     "surplus_tolerance": 2,
     "daily_replacement_permille": 30,
-    "max_concurrent_sessions": 10,
-    "min_minutes_between_sessions": 90,
+    "max_concurrent_sessions": 20,
+    "min_minutes_between_sessions": 60,
     "default_name_permille": 200,
     "count_in_contract_budgets": true
   },
   "ai": {
     "max_chat_calls_per_session": 5,
-    "max_calls_per_day": 600,
+    "max_calls_per_day": 1200,
     "journal_entries": 40,
     "chat_messages": 30,
     "memory_max_chars": 3000,
     "log_retention_days": 30
+  },
+  "chat": {
+    "message_max_chars": 120,
+    "fresh_minutes": 45,
+    "react_permille": 550,
+    "ask_permille": 600,
+    "topics": [
+      "which hub pays best right now",
+      "what to upgrade next",
+      "which asteroids are worth the trip",
+      "running low on water",
+      "waiting for a long upgrade",
+      "what others mine",
+      "storage filling up",
+      "the weekly contracts and the Aldrin Cycler",
+      "getting the Trade Dock to level 5",
+      "factories slowed down by power or heat",
+      "what to make in the refinery or the assembler",
+      "how many rigs or freighters others run",
+      "buying at one hub to sell at the other",
+      "moving the station with the thrusters",
+      "selling raw ore or making components first",
+      "credits, and what to spend them on",
+      "how far others have got",
+      "what others are waiting for right now"
+    ]
   },
   "play": {
     "absence_hours": 11,
@@ -35,96 +61,62 @@
     "course_hub_distance_units": 1500
   },
   "characters": {
-    "personality_max_chars": 500,
-    "backstory_max_chars": 900,
-    "lore": "Beltwork is set in the asteroid belt, in a calm future of hard science fiction. Independent operators run small industrial stations far from everything. They send mining rigs to nearby asteroids, refine the ore, assemble components and trade them by freighter. A station is remote, fragile and self-sustaining, and its operator is a caretaker, an engineer and an organizer, never a conqueror. Water, power, heat and storage are the daily worries: a dry tank or a hot factory slows a station down, but nothing is ever lost for good. There is no war and no piracy. Mars and the Moon are the belt's customers. Mars runs the Ares Freight Depot and the Moon runs the Tranquility Relay, the two trading hubs where stations buy and sell. Every week the Aldrin Cycler, a great vessel on an endless round, crosses the belt and collects the rig kits and station parts that Mars and the Moon have ordered. Operators rarely meet in person. They know each other by call sign, from the open channel, where they swap prices, advice and complaints.",
+    "personality_max_chars": 300,
     "traits": [
       {
-        "name": "temper",
+        "name": "attitude",
         "values": [
-          "dry and unimpressed",
-          "warm and easily delighted",
-          "blunt but fair",
-          "dreamy and a little absent",
-          "fussy about details",
-          "stubbornly optimistic",
-          "gloomy in a funny way",
-          "calm to the point of slow",
-          "competitive and a good loser",
-          "curious about everything"
+          "laid-back, nothing is urgent",
+          "competitive, compares progress",
+          "helpful, answers beginners",
+          "curious, asks a lot",
+          "impatient, hates waiting for timers",
+          "complains a lot, in a funny way",
+          "easily excited",
+          "dry humour",
+          "quiet, says little",
+          "a bit clueless and fine with it"
         ]
       },
       {
-        "name": "way of talking",
+        "name": "typing",
         "values": [
-          "clipped, drops words, hardly any punctuation",
-          "full, polite sentences",
-          "all lower case, relaxed",
-          "short jokes with a straight face",
-          "sayings that nobody else uses",
-          "numbers first, feelings later",
-          "understatement",
-          "like a log entry",
-          "chatty, with small detours",
-          "one short sentence at a time"
+          "all lower case, no full stops",
+          "normal sentences, but very short",
+          "abbreviations: idk, tbh, gz, ty, rn",
+          "lower case, with a typo now and then",
+          "one emoji now and then",
+          "often only one to three words",
+          "exclamation marks when happy",
+          "drops words, no punctuation",
+          "says haha or lol now and then",
+          "correct spelling and capitals, brief"
         ]
       },
       {
-        "name": "came from",
+        "name": "likes to talk about",
         "values": [
-          "the dockyards in orbit around Mars",
-          "a repair tunnel under the lunar surface",
-          "the crew of a long-haul freighter",
-          "the kitchen of the Aldrin Cycler",
-          "a survey ship that never found much",
-          "the back office of the Ares Freight Depot",
-          "the signal room of the Tranquility Relay",
-          "a greenhouse dome on Mars",
-          "another operator's station, as a hired hand",
-          "a water hauler on the lunar run"
+          "prices at the hubs",
+          "what to build next",
+          "rigs and asteroids",
+          "the weekly contracts",
+          "how others are doing",
+          "factories and what to make",
+          "mistakes and bad trades",
+          "waiting for timers",
+          "the shortest way to more credits",
+          "where stations are on the map"
         ]
       },
       {
-        "name": "got the station",
+        "name": "skill",
         "values": [
-          "bought it cheap, and soon learned why",
-          "took it over from an operator who had had enough",
-          "won it in a bet on ore prices",
-          "built it from three wrecks",
-          "got it instead of back pay",
-          "answered a notice that nobody else answered",
-          "saved for it for a very long time",
-          "was sent to shut it down and stayed"
-        ]
-      },
-      {
-        "name": "cares about",
-        "values": [
-          "never running out of water",
-          "tidy storage",
-          "the best price, on principle",
-          "old machines that still run",
-          "quiet",
-          "being useful to newcomers",
-          "beating a personal record",
-          "good tea",
-          "watching the cycler go by",
-          "a name on the contract board"
-        ]
-      },
-      {
-        "name": "quirk",
-        "values": [
-          "names every mining rig",
-          "keeps a list of bad trades",
-          "distrusts radiators",
-          "grows one stubborn tomato plant",
-          "talks about the station as if it had moods",
-          "collects odd-shaped rocks",
-          "always rounds numbers down",
-          "remembers every price",
-          "writes checklists for everything",
-          "blames the freighter"
+          "still learning the basics",
+          "knows the game well",
+          "learns by trying things",
+          "plans everything",
+          "checks in, clicks and leaves",
+          "knows some parts, ignores others"
         ]
       }
     ]
@@ -591,7 +583,7 @@
       "id": "casual_miner",
       "weight": 30,
       "archetype": "miner",
-      "persona": "You like a calm game: you send rigs out, sell raw ore and upgrade when it is easy. You write short, relaxed messages.",
+      "persona": "You like a calm game: you send rigs out, sell raw ore and upgrade when it is easy.",
       "sessions_per_day": {
         "min": 1,
         "max": 2
@@ -601,7 +593,7 @@
         "max": 35
       },
       "active_hours_utc": [6, 7, 11, 12, 17, 18, 19, 20, 21],
-      "skip_day_permille": 150,
+      "rest_days_per_week": 2,
       "acts_per_session": {
         "min": 3,
         "max": 6
@@ -609,7 +601,7 @@
       "water_reserve_units": 300,
       "storage_high_permille": 700,
       "mistake_permille": 150,
-      "chat_permille": 150,
+      "chat_permille": 300,
       "chat_calls_per_session": {
         "min": 1,
         "max": 2
@@ -629,7 +621,7 @@
         "max": 40
       },
       "active_hours_utc": [7, 8, 12, 13, 18, 19, 20, 21, 22],
-      "skip_day_permille": 80,
+      "rest_days_per_week": 2,
       "acts_per_session": {
         "min": 4,
         "max": 8
@@ -637,7 +629,7 @@
       "water_reserve_units": 400,
       "storage_high_permille": 700,
       "mistake_permille": 80,
-      "chat_permille": 250,
+      "chat_permille": 350,
       "chat_calls_per_session": {
         "min": 1,
         "max": 3
@@ -647,45 +639,45 @@
       "id": "market_hauler",
       "weight": 14,
       "archetype": "hauler",
-      "persona": "You watch prices closely and look for gaps between the hubs. You keep credits liquid. You write in brief, dry market notes.",
+      "persona": "You watch prices closely and look for gaps between the hubs. You keep credits liquid. You play a lot.",
       "sessions_per_day": {
-        "min": 2,
-        "max": 3
+        "min": 5,
+        "max": 7
       },
       "session_minutes": {
-        "min": 20,
-        "max": 35
+        "min": 15,
+        "max": 30
       },
-      "active_hours_utc": [0, 1, 6, 12, 13, 17, 20, 21, 23],
-      "skip_day_permille": 60,
+      "active_hours_utc": [0, 1, 2, 3, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+      "rest_days_per_week": 2,
       "acts_per_session": {
         "min": 4,
-        "max": 8
+        "max": 7
       },
       "water_reserve_units": 300,
       "storage_high_permille": 650,
       "mistake_permille": 60,
-      "chat_permille": 350,
+      "chat_permille": 450,
       "chat_calls_per_session": {
         "min": 1,
-        "max": 4
+        "max": 2
       }
     },
     {
       "id": "station_builder",
       "weight": 20,
       "archetype": "builder",
-      "persona": "You care about your station more than your wallet. Every session should end with something under construction.",
+      "persona": "You care about your station more than your wallet. Every session should end with something under construction. You play a lot.",
       "sessions_per_day": {
-        "min": 1,
-        "max": 2
+        "min": 4,
+        "max": 6
       },
       "session_minutes": {
-        "min": 25,
-        "max": 45
+        "min": 15,
+        "max": 30
       },
-      "active_hours_utc": [8, 9, 14, 15, 16, 19, 20, 21],
-      "skip_day_permille": 100,
+      "active_hours_utc": [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22],
+      "rest_days_per_week": 2,
       "acts_per_session": {
         "min": 4,
         "max": 8
@@ -693,7 +685,7 @@
       "water_reserve_units": 500,
       "storage_high_permille": 750,
       "mistake_permille": 100,
-      "chat_permille": 250,
+      "chat_permille": 400,
       "chat_calls_per_session": {
         "min": 1,
         "max": 3
@@ -705,15 +697,15 @@
       "archetype": "contractor",
       "persona": "You play for the weekly delivery contracts and plan the whole week around the Aldrin Cycler. You are keen on the contract boards and friendly to rivals.",
       "sessions_per_day": {
-        "min": 2,
-        "max": 3
+        "min": 3,
+        "max": 4
       },
       "session_minutes": {
-        "min": 30,
-        "max": 45
+        "min": 25,
+        "max": 40
       },
-      "active_hours_utc": [1, 2, 7, 8, 14, 18, 19, 22, 23],
-      "skip_day_permille": 40,
+      "active_hours_utc": [1, 2, 7, 8, 11, 14, 17, 18, 19, 20, 22, 23],
+      "rest_days_per_week": 2,
       "acts_per_session": {
         "min": 5,
         "max": 10
@@ -721,10 +713,10 @@
       "water_reserve_units": 500,
       "storage_high_permille": 750,
       "mistake_permille": 40,
-      "chat_permille": 400,
+      "chat_permille": 500,
       "chat_calls_per_session": {
-        "min": 2,
-        "max": 5
+        "min": 1,
+        "max": 3
       }
     }
   ]

@@ -3,13 +3,14 @@ import type { BotProfileConfig, GameCatalog } from '@beltwork/game-config'
 import type { GameView } from '../game/view.js'
 import type { AskModel } from '../play/askModel.js'
 import type { Actions } from '../play/actions.js'
-import type { BotCharacter } from '../ports.js'
+import type { BotCharacter, Random01 } from '../ports.js'
 import { chatAnswerSchema, chatPrompt, chatSystemPrompt } from '../prompts/chatPrompt.js'
 import { readJsonObject } from '../strategy/json.js'
 import { withChatNote } from '../strategy/memory.js'
 import { providerJsonSchema } from '../strategy/schema.js'
 import type { ChatClient } from './client.js'
 import { guardMessage } from './guard.js'
+import { drawChatTurn } from './turn.js'
 
 /** What changes in the state of the bot. */
 interface ChatOutcome {
@@ -28,6 +29,7 @@ interface TalkInput {
   readonly memory: string
   readonly lastChatMessageId: number | null
   readonly look: () => Promise<GameView | null>
+  readonly random: Random01
 }
 
 interface ChatAnswer {
@@ -51,7 +53,7 @@ export async function talk(input: TalkInput): Promise<ChatOutcome> {
     memory,
     lastChatMessageId,
   } = input
-  const { ai } = catalog.config.bots
+  const { ai, chat: chatRules } = catalog.config.bots
   const unchanged: ChatOutcome = { memory, lastChatMessageId }
   const reading = { kind: 'read_chat', reason: 'looks at the chat', detail: {} }
 
@@ -93,6 +95,7 @@ export async function talk(input: TalkInput): Promise<ChatOutcome> {
       messages,
       lastReadId: lastChatMessageId,
       memory,
+      turn: drawChatTurn({ messages, at: view.at, chat: chatRules, random: input.random }),
     }),
     schema: providerJsonSchema(chatAnswerSchema),
     memory,
@@ -117,7 +120,7 @@ function lastIdOf(messages: readonly ChatMessage[], before: number | null): numb
 }
 
 async function send(
-  { chat, actions }: TalkInput,
+  { chat, actions, catalog }: TalkInput,
   message: string | null,
   answered: readonly string[],
 ): Promise<void> {
@@ -129,7 +132,7 @@ async function send(
     )
     return
   }
-  const guarded = guardMessage(message, answered)
+  const guarded = guardMessage(message, answered, catalog.config.bots.chat.message_max_chars)
   if (!guarded.ok) {
     await actions.record(
       { kind: 'chat', reason: 'the guard stopped the message', detail: { message } },
