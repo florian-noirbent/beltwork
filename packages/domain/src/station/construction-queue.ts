@@ -61,26 +61,29 @@ export function isNeededByQueue(
   next: StationState,
   rules: StationRules,
 ): boolean {
-  const blockedBefore = blockedJobIds(before, rules)
-  return [...blockedJobIds(next, rules)].some((id) => !blockedBefore.has(id))
+  const problemsBefore = waitingJobProblems(before, rules)
+  return [...waitingJobProblems(next, rules)].some((problem) => !problemsBefore.has(problem))
 }
 
-/** The waiting jobs that could not be ordered in their place in the queue. */
-function blockedJobIds(state: StationState, rules: StationRules): Set<string> {
-  const blocked = new Set<string>()
+/**
+ * Why waiting jobs could not be ordered in their place in the queue, one key per job and reason. A
+ * job that is blocked must still not skip a level, so the two reasons are apart.
+ */
+function waitingJobProblems(state: StationState, rules: StationRules): Set<string> {
+  const problems = new Set<string>()
   let before: Pick<StationState, 'buildings' | 'waitingBuilds'> = { ...state, waitingBuilds: [] }
   for (const job of state.waitingBuilds) {
     const definition = rules.construction.get(job.buildingType)
     const levelBefore = plannedBuildingLevels(before).get(job.buildingType) ?? 0
-    if (
-      definition !== undefined &&
-      (levelBefore !== job.level - 1 || queuedJobBlocker(before, job, definition, rules))
-    ) {
-      blocked.add(job.id)
+    if (definition !== undefined && levelBefore !== job.level - 1) {
+      problems.add(`${job.id}:level`)
+    }
+    if (definition !== undefined && queuedJobBlocker(before, job, definition, rules)) {
+      problems.add(`${job.id}:blocked`)
     }
     before = { ...before, waitingBuilds: [...before.waitingBuilds, job] }
   }
-  return blocked
+  return problems
 }
 
 /**

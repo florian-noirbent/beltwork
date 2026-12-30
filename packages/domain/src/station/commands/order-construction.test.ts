@@ -284,4 +284,15 @@ describe('upgrade prerequisites', () => {
     })
     expect(cancelRunningConstruction(queuedBefore, AT, 'b-storage', gated).ok).toBe(true)
   })
+  it('never let a blocked job skip a level when the one below it is cancelled', () => {
+    const busy = {
+      ...vip,
+      buildings: [...vip.buildings, building('life_support', 2, 6), building('refinery', 3, 1)],
+    }
+    const lower = accepted(orderUpgrade(busy, AT, order, rules))
+    const queued = accepted(orderUpgrade(lower, AT, { ...order, jobId: 'job-higher' }, rules))
+    expect(refusalCode(cancelWaitingConstruction(queued, order.jobId, gated))).toBe(
+      'needed_by_queue',
+    )
+  })
 })
