@@ -108,7 +108,7 @@ const powerRulesSchema = z.strictObject({
  *
  * - every building has `idle_hps`;
  * - a factory has `active_hps_scale_per_level`, which scales the `base_heat_hps` of its blueprint;
- * - a rig dock and a generator have both, and make `active_hps * active_hps_scale_per_level ^
+ * - a rig dock, a generator and the thrusters have both, and make `active_hps * active_hps_scale_per_level ^
  *   (level - 1)` while active.
  */
 const heatRulesSchema = z.strictObject({
@@ -133,6 +133,25 @@ const rigRulesSchema = z.strictObject({
 const freighterRulesSchema = z.strictObject({
   cargo_units: positiveIntSchema,
   move_speed_units_per_min: positiveNumberSchema,
+})
+
+/**
+ * What moves the station (ADR-0020). `speed_stat` names a `level_scaling` stat of the building, in
+ * map units per hour.
+ */
+const thrusterRulesSchema = z.strictObject({
+  speed_stat: idSchema,
+  /**
+   * Burned per map unit on the way. The simulation burns a whole number of millionths of a unit
+   * per millisecond, so the real use is the closest such rate. One resource only: of two, a waiting
+   * station would go on burning the one that is left.
+   */
+  consumes_per_unit: resourceQuantityMapSchema.refine(
+    (rates) => Object.keys(rates).length === 1,
+    'must name one resource',
+  ),
+  /** The longest course, in days of drifting. */
+  max_course_days: positiveNumberSchema,
 })
 
 /** A consumption rate is a whole number of thousandths per second. */
@@ -163,6 +182,8 @@ const operationalRulesSchema = z.strictObject({
   rig: rigRulesSchema.optional(),
   /** Only the Trade Dock has it, which the reference rule `trade-dock-defined` checks. */
   freighter: freighterRulesSchema.optional(),
+  /** At most one building has it, which the reference rule `station-thrusters-defined` checks. */
+  thruster: thrusterRulesSchema.optional(),
 })
 
 const levelScalingBaseShape = {

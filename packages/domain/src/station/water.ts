@@ -5,12 +5,8 @@ import {
   type Quantity,
 } from '../quantity.js'
 import type { StationRules } from './rules.js'
-import type {
-  ConsumptionRemainders,
-  StationBuildingState,
-  StationInventory,
-  StationState,
-} from './state.js'
+import { driftConsumption } from './drift.js'
+import type { ConsumptionRemainders, StationInventory, StationState } from './state.js'
 import { storageCapacityCm3, unitVolumeCm3, type StorageRules } from './storage.js'
 
 export interface ConsumptionRate {
@@ -38,19 +34,26 @@ export function consumptionRateMillionthsPerMs(unitsPerSecond: number): number {
   return Math.round(unitsPerSecond * 1000)
 }
 
-/** A building under construction burns nothing. A rate does not depend on the level. */
+/**
+ * A building under construction burns nothing. A rate does not depend on the level.
+ *
+ * A course burns too, also while the station waits for supplies: a resource that ran out then counts
+ * as dry, and the first unit that comes in is burned by a station that moves again (`stationDriftTerm`).
+ */
 export function burnRates(
-  buildings: readonly StationBuildingState[],
-  consumption: ConsumptionRules,
+  station: Pick<StationState, 'buildings' | 'course'>,
+  rules: Pick<StationRules, 'consumption' | 'thrusters'>,
 ): Map<string, number> {
   const rates = new Map<string, number>()
-  for (const building of buildings) {
-    if (building.level < 1) {
-      continue
+  const add = ({ resourceKey, millionthsPerMs }: ConsumptionRate) =>
+    rates.set(resourceKey, (rates.get(resourceKey) ?? 0) + millionthsPerMs)
+  for (const building of station.buildings) {
+    if (building.level >= 1) {
+      rules.consumption.get(building.buildingType)?.forEach(add)
     }
-    for (const rate of consumption.get(building.buildingType) ?? []) {
-      rates.set(rate.resourceKey, (rates.get(rate.resourceKey) ?? 0) + rate.millionthsPerMs)
-    }
+  }
+  if (station.course !== null) {
+    driftConsumption(station.course.speedUnitsPerHour, rules.thrusters).forEach(add)
   }
   return rates
 }
@@ -73,7 +76,15 @@ export function isBuildingSupplied(
   buildingType: string,
   consumption: ConsumptionRules,
 ): boolean {
-  return (consumption.get(buildingType) ?? []).every(
+  return areSupplied(station, consumption.get(buildingType) ?? [])
+}
+
+/** None of the resources is dry. */
+export function areSupplied(
+  station: FuelHolder,
+  resources: readonly { readonly resourceKey: string }[],
+): boolean {
+  return resources.every(
     ({ resourceKey }) =>
       !isDry(
         station.inventory.get(resourceKey) ?? 0,
@@ -96,7 +107,7 @@ export function burnFor(
   }
   let inventory: Map<string, Quantity> | null = null
   let remainders: Map<string, number> | null = null
-  for (const [resourceKey, rate] of burnRates(station.buildings, rules.consumption)) {
+  for (const [resourceKey, rate] of burnRates(station, rules)) {
     const amount = station.inventory.get(resourceKey) ?? ZERO_QUANTITY
     const remainderMillionths = station.consumptionRemainders.get(resourceKey) ?? 0
     if (isDry(amount, remainderMillionths)) {
@@ -213,7 +224,7 @@ interface StationBurningStock extends BurningStock {
 }
 
 function burningStocks(station: StationState, rules: StationRules): StationBurningStock[] {
-  return [...burnRates(station.buildings, rules.consumption)].map(([resourceKey, rate]) => ({
+  return [...burnRates(station, rules)].map(([resourceKey, rate]) => ({
     resourceKey,
     fuel: fuelMillionths(station, resourceKey),
     rate,

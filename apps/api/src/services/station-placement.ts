@@ -1,15 +1,19 @@
 import {
   distanceUnits,
   findNearestPointWithFallback,
+  stationKeptPlaces,
   stationParkingSpot,
   stationPositionAt,
   stationSpawnBounds,
   stationSpawnRules,
+  parkingArea,
   type DistanceRule,
+  type ParkingArea,
+  type ParkingDistances,
   type Point,
   type WorldBounds,
 } from '@beltwork/domain'
-import { and, eq, not } from 'drizzle-orm'
+import { and, eq, ne, not } from 'drizzle-orm'
 import type { StationJournalRecord } from '../application/ports/station-journal.js'
 import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.js'
 import type { Database, Tx } from '../db/client.js'
@@ -27,6 +31,8 @@ import {
 } from '../infra/station-position.js'
 import { mapRules, spawnDistances, type MapRules } from '../map/config.js'
 import type { AppServices } from '../types/api.js'
+import { settleStation } from '../application/settle-station.js'
+import { settleStationDeps } from './station-settlement.js'
 import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
 
 /**
@@ -39,6 +45,34 @@ import { requestAsteroidBeltTopUp } from './asteroid-belt.service.js'
  */
 export function stationArea(rules: MapRules): WorldBounds {
   return stationSpawnBounds(rules.worldBounds, rules.stationSpawnRules.minBorderDistance)
+}
+
+/** What a station keeps away from where it parks. The asteroids drift, so they do not count. */
+export function parkingDistances(rules: MapRules): ParkingDistances {
+  return {
+    minBorderDistance: rules.stationSpawnRules.minBorderDistance,
+    minHubDistance: rules.spawnConstraints.minHubDistance,
+    minStationDistance: rules.stationSpawnRules.avoidOverlapRadius,
+  }
+}
+
+/** Where a station may park at an instant, between the places that the other active stations keep. */
+export async function readParkingArea(
+  tx: Tx,
+  rules: MapRules,
+  stationId: string,
+  at: Date,
+): Promise<ParkingArea> {
+  const others = await tx
+    .select(stationPlaceColumns)
+    .from(stations)
+    .innerJoin(players, eq(players.id, stations.playerId))
+    .where(and(ne(stations.id, stationId), isActiveStation(at, rules)))
+  return parkingArea(parkingDistances(rules), {
+    worldBounds: rules.worldBounds,
+    hubs: rules.hubPoints,
+    otherSpots: others.flatMap((row) => stationKeptPlaces(driftingStationFromRow(row))),
+  })
 }
 
 /**
@@ -69,12 +103,6 @@ export async function readStationPlacementRules(
   })
 }
 
-/** What `returnHiddenStation` needs. */
-type ReturnStationServices = Pick<
-  AppServices,
-  'db' | 'catalog' | 'logger' | 'stationTransactions' | 'stationJournal' | 'stationWakeSchedule'
->
-
 /**
  * Puts the hidden station of a player who connects again back on the map. A station is hidden
  * after a month without a connection (`isActiveStation`), and its place may be taken since. It
@@ -85,15 +113,16 @@ type ReturnStationServices = Pick<
  *
  * The player's connection is recorded in the same transaction (`recordPlayerConnection`), which is
  * what makes the station active: the move and the return commit together, or neither does and the
- * next request tries again. The transaction takes the station lock first, then the
- * `asteroidBeltTopUp` advisory lock, whose other holders take no station lock. Under both it
+ * next request tries again. The transaction takes the station lock first, and settles
+ * a station with a course. Then it takes the `asteroidBeltTopUp` advisory lock. The course command
+ * takes both in the same order, and the belt top-up takes no station lock. Under both locks it
  * checks again that the station is hidden, so of two requests at once the second changes nothing.
  *
  * Rigs and freighters store the times of their trips, so a trip that is somehow still under way
  * after a month ends when it would have.
  */
 export async function returnHiddenStation(
-  services: ReturnStationServices,
+  services: AppServices,
   connection: PlayerConnection,
 ): Promise<boolean> {
   const { playerId, at } = connection
@@ -106,6 +135,14 @@ export async function returnHiddenStation(
   const returned = await services.stationTransactions.run(async (tx) => {
     if (!(await services.stationTransactions.lockStation(tx, hidden.id))) {
       return null
+    }
+    if (hidden.courseToX !== null) {
+      // The course went on during the absence, as long as there was water for it.
+      await settleStation(settleStationDeps(services), tx, {
+        stationId: hidden.id,
+        effectiveAt: at.getTime(),
+        trigger: 'read',
+      })
     }
     await tx.execute(advisoryTransactionLock(AdvisoryLockKey.asteroidBeltTopUp))
     const station = await findHiddenStation(tx, playerId, at, rules)

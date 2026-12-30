@@ -92,7 +92,7 @@ export function burnPerHour(
   rules: StationRules,
   resourceKey: string,
 ): number {
-  const millionthsPerMs = burnRates(station.buildings, rules.consumption).get(resourceKey) ?? 0
+  const millionthsPerMs = burnRates(station, rules).get(resourceKey) ?? 0
   return (millionthsPerMs * HOUR_MS) / MILLIONTHS_PER_UNIT
 }
 

@@ -91,6 +91,7 @@ const LARGE_STATION = {
   refinery: 10,
   assembler: 10,
   trade_dock: 10,
+  station_thrusters: 8,
 }
 
 const MEDIUM_STATION = {

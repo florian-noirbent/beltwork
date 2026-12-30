@@ -1,3 +1,4 @@
+import type { Point } from '../geometry/point.js'
 import type { MiningJournalEntry } from '../mining/journal.js'
 import type { StationCondition } from './conditions.js'
 import type { SlowdownReason } from './efficiency.js'
@@ -123,6 +124,13 @@ export interface StationConditionClearedEntry {
   readonly occurrences: number
 }
 
+/** The station parked at the end of its course. */
+export interface StationArrivedEntry {
+  readonly kind: 'station_arrived'
+  readonly occurredAt: number
+  readonly position: Point
+}
+
 interface VipEndedEntry {
   readonly kind: 'vip_ended'
   readonly occurredAt: number
@@ -143,6 +151,7 @@ export type StationJournalEntry =
   | FactoryFirstCycleFinishedEntry
   | MiningJournalEntry
   | ResourceDryEntry
+  | StationArrivedEntry
   | StationConditionClearedEntry
   | StationThrottledEntry
   | StorageOverCapacityEntry

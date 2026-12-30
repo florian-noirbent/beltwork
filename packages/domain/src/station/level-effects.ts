@@ -1,5 +1,6 @@
 import { buildingFactoryGate } from '../construction/factory-gate.js'
 import { miningRigCargoForLevel } from '../mining/rig-cargo.js'
+import { driftSpeedUnitsPerHour } from './drift.js'
 import { buildingDissipationMhps } from './heat.js'
 import { buildingGenerationW } from './power.js'
 import type { StationRules } from './rules.js'
@@ -13,6 +14,7 @@ import { buildingCapacityCm3 } from './storage.js'
  * - `storage_capacity_cm3`: in cm3.
  * - `factory_level_gate`: the highest factory level it allows.
  * - `rig_cargo_units`: the units each mining rig carries home at most.
+ * - `drift_speed_units_per_hour`: the speed of a course that starts then.
  */
 export const BUILDING_LEVEL_EFFECT_KINDS = [
   'power_generation_w',
@@ -20,6 +22,7 @@ export const BUILDING_LEVEL_EFFECT_KINDS = [
   'storage_capacity_cm3',
   'factory_level_gate',
   'rig_cargo_units',
+  'drift_speed_units_per_hour',
 ] as const
 
 type BuildingLevelEffectKind = (typeof BUILDING_LEVEL_EFFECT_KINDS)[number]
@@ -64,6 +67,11 @@ const EFFECT_RULES: Readonly<
       const scaling = rules.rigCargoScaling.get(buildingType)
       return scaling === undefined || level < 1 ? 0 : miningRigCargoForLevel(level, scaling)
     },
+  },
+  drift_speed_units_per_hour: {
+    gives: (buildingType, { thrusters }) => thrusters?.buildingType === buildingType,
+    at: (_buildingType, level, { thrusters }) =>
+      Math.round((thrusters && driftSpeedUnitsPerHour(level, thrusters)) ?? 0),
   },
 }
 

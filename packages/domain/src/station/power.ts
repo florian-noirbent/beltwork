@@ -23,6 +23,7 @@ const WATTS_PER_KILOWATT = 1000
  *   level.
  * - `generator`: it generates its stat while supplied, and `dry_power_kw` otherwise. It always
  *   draws its idle draw.
+ * - `thruster`: it always draws its idle draw. While the station moves it makes its active heat.
  * - `passive`: it is always idle.
  */
 export type BuildingPowerRole =
@@ -39,6 +40,7 @@ export type BuildingPowerRole =
       readonly generation: DeepReadonly<LevelScaling>
       readonly dryKw: number
     }
+  | { readonly kind: 'thruster' }
   | { readonly kind: 'passive' }
 
 export interface BuildingPowerRules {
@@ -73,12 +75,12 @@ export function scaledToLevel(value: number, scalePerLevel: number, level: numbe
 }
 
 /**
- * A factory that runs a cycle, a rig dock with a rig away, or a generator that is supplied
- * (ADR-0007, section 2). It decides both the draw and the heat.
+ * A factory that runs a cycle, a rig dock with a rig away, a generator that is supplied, or the
+ * thrusters while the station moves (ADR-0007, section 2). It decides both the draw and the heat.
  */
 export function isBuildingActive(
   building: StationBuildingState,
-  station: FuelHolder,
+  station: FuelHolder & Pick<StationState, 'course'>,
   rules: StationRules,
   rigsAway: number,
 ): boolean {
@@ -93,6 +95,8 @@ export function isBuildingActive(
       return rigsAway > 0
     case 'generator':
       return isBuildingSupplied(station, building.buildingType, rules.consumption)
+    case 'thruster':
+      return station.course !== null && station.course.startedAt !== null
     case 'passive':
       return false
   }

@@ -15,7 +15,7 @@ interface BurnedResource {
 /**
  * The continuous consumption of a `FactoryFloor` (ADR-0007, section 6): the counterpart of
  * `burnFor` and `nextConsumptionChangeAt` (`water.ts`) on a `FloorInventory`. The rates depend only
- * on the buildings, which no factory step changes.
+ * on the buildings and on the course, which no factory step changes.
  */
 export class FloorBurn {
   readonly burned: readonly BurnedResource[]
@@ -40,7 +40,7 @@ export class FloorBurn {
     this.rules = rules
     this.inventory = inventory
     this.at = state.lastSimulatedAt
-    this.burned = [...burnRates(state.buildings, rules.consumption)].map(([resourceKey, rate]) => {
+    this.burned = [...burnRates(state, rules)].map(([resourceKey, rate]) => {
       const resource = inventory.indexOf(resourceKey)
       this.isBurned[resource] = true
       this.remainders[resource] = state.consumptionRemainders.get(resourceKey) ?? 0

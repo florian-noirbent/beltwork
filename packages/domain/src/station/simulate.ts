@@ -131,7 +131,7 @@ function skipAhead(
 ): StationState {
   let current = state
   for (const term of terms) {
-    if (term.skipAhead === undefined) {
+    if (term.skipAhead === undefined || term.canSkipAhead?.(current, rules) === false) {
       continue
     }
     const own = term.nextChangeAt(current, rules)

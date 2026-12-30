@@ -47,6 +47,10 @@ export const buildingResourcesExist: ReferenceRule = {
           path: ['operational_rules', 'consumes_per_sec'],
           cost: building.operational_rules?.consumes_per_sec ?? {},
         },
+        {
+          path: ['operational_rules', 'thruster', 'consumes_per_unit'],
+          cost: building.operational_rules?.thruster?.consumes_per_unit ?? {},
+        },
       ].flatMap(({ path, cost }) =>
         resources.checkKeys(cost, FILE.buildings, ['buildings', index, ...path]),
       ),

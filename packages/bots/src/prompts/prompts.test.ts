@@ -38,7 +38,8 @@ describe('gameDocumentation', () => {
     const text = gameDocumentation(catalog)
     expect(gameDocumentation(catalog)).toBe(text)
     const { buildings, resources, hubs } = catalog.config
-    for (const { id } of [...buildings.buildings, ...resources.resources, ...hubs.hubs]) {
+    const enabled = buildings.buildings.filter((building) => building.enabled)
+    for (const { id } of [...enabled, ...resources.resources, ...hubs.hubs]) {
       expect(text).toContain(id)
     }
     expect(text).not.toMatch(/undefined|NaN|\[object/)

@@ -1,3 +1,4 @@
+import { doJobsMoveDrift } from '../drift.js'
 import { FactoryFloor } from '../factory-floor.js'
 import type { StationRules } from '../rules.js'
 import type { StationState } from '../state.js'
@@ -44,6 +45,10 @@ export const factoryCycleEndTerm: StationTerm = {
     const floor = FactoryFloor.open(state, rules)
     floor.completeCyclesAt(at)
     return { state: floor.toState(), journal: floor.journal() }
+  },
+
+  canSkipAhead(state: StationState, rules: StationRules): boolean {
+    return !doJobsMoveDrift(state, rules)
   },
 
   skipAhead(state: StationState, before: number, rules: StationRules): StationSimulation {

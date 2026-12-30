@@ -10,8 +10,8 @@ const MILLI_HPS_PER_HPS = 1000
 
 /**
  * The heat of an active building, scaled by `scalePerLevel ^ (level - 1)` (ADR-0007, section 5). A
- * factory (`blueprint`) starts from its blueprint's `base_heat_hps`, a rig dock or generator
- * (`building`) from `activeHps`.
+ * factory (`blueprint`) starts from its blueprint's `base_heat_hps`, a rig dock, a generator or the
+ * thrusters (`building`) from `activeHps`.
  */
 export type BuildingActiveHeat =
   | { readonly source: 'blueprint'; readonly scalePerLevel: number }

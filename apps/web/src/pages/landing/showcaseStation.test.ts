@@ -18,7 +18,7 @@ describe('the example stations of the landing page', () => {
 
   it.each(laterStages)('shows every building of the game config: $label', ({ buildings }) => {
     expect(new Set(buildings.map((building) => building.type))).toEqual(
-      new Set(buildingsConfig.buildings.map((building) => building.id)),
+      new Set(buildingsConfig.buildings.filter(({ enabled }) => enabled).map(({ id }) => id)),
     )
   })
 

@@ -9,8 +9,9 @@ import { buildingIssue, buildingsScaling, factoryIds, type ReferenceRule } from 
  * - `factory`: some blueprint of `blueprints.json` runs in it.
  * - `rig_dock`: it has `operational_rules.rig`.
  * - `generator`: it scales the stat that `station_constraints.power_generation_stat` names.
+ * - `thruster`: it has `operational_rules.thruster`.
  */
-export type BuildingPowerRole = 'factory' | 'rig_dock' | 'generator'
+export type BuildingPowerRole = 'factory' | 'rig_dock' | 'generator' | 'thruster'
 
 /**
  * The power roles of each building of `buildings.json`, in the order of the file. A valid config
@@ -29,6 +30,9 @@ export function buildingPowerRoles(config: GameConfig): BuildingPowerRole[][] {
     }
     if (building.level_scaling.some((scaling) => scaling.stat === generationStat)) {
       roles.push('generator')
+    }
+    if (building.operational_rules?.thruster !== undefined) {
+      roles.push('thruster')
     }
     return roles
   })
@@ -109,7 +113,7 @@ export const buildingPowerKeysMatchRole: ReferenceRule = {
 export const buildingHeatKeysMatchRole: ReferenceRule = {
   name: 'building-heat-keys-match-role',
   description:
-    'Every building has exactly the heat keys of its role: a factory has active_hps_scale_per_level and no active_hps, a rig dock and a generator have both, and any other building has neither.',
+    'Every building has exactly the heat keys of its role: a factory has active_hps_scale_per_level and no active_hps, a rig dock, a generator and the thrusters have both, and any other building has neither.',
   check(config) {
     const rolesByIndex = buildingPowerRoles(config)
     return config.buildings.buildings.flatMap((building, index) => {
@@ -124,7 +128,7 @@ export const buildingHeatKeysMatchRole: ReferenceRule = {
         {
           key: 'active_hps',
           value: active_hps,
-          expected: role === 'rig_dock' || role === 'generator',
+          expected: role === 'rig_dock' || role === 'generator' || role === 'thruster',
         },
         {
           key: 'active_hps_scale_per_level',

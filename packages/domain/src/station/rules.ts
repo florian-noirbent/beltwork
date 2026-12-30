@@ -3,6 +3,7 @@ import { findLevelScaling } from '../buildings/level-scaling.js'
 import type { MiningDocksRules, MiningLaunchRules } from '../mining/docks.js'
 import type { MiningRules } from '../mining/phase-ends.js'
 import type { BuildingConstruction } from './commands/build.js'
+import type { ThrusterRules } from './drift.js'
 import { efficiencyFloorPermille } from './efficiency.js'
 import type { BuildingActiveHeat, BuildingHeatRules, HeatRules } from './heat.js'
 import type { LifeSupportRules } from './life-support.js'
@@ -14,6 +15,8 @@ import {
   type ConsumptionRate,
   type ConsumptionRules,
 } from './water.js'
+
+const MS_PER_DAY = 86_400_000
 
 export interface RecipeLine {
   readonly resourceKey: string
@@ -59,6 +62,8 @@ export interface StationRules {
   readonly power: PowerRules
   readonly heat: HeatRules
   readonly lifeSupport: LifeSupportRules
+  /** `null` when no building moves the station. */
+  readonly thrusters: ThrusterRules | null
   readonly efficiencyFloorPermille: number
   readonly maxBatchCycles: number
   readonly mining: MiningRules & MiningLaunchRules
@@ -130,6 +135,7 @@ export function stationRulesFromCatalog(catalog: StationRulesCatalog): StationRu
         catalog.config.buildings.station_constraints.factory_gate_stat,
       ),
     },
+    thrusters: thrusterRulesFromCatalog(catalog),
     efficiencyFloorPermille: efficiencyFloorPermille(
       catalog.config.buildings.station_constraints.efficiency_floor,
     ),
@@ -190,6 +196,29 @@ function miningDocksRulesFromCatalog(catalog: StationRulesCatalog): MiningDocksR
   return null
 }
 
+function thrusterRulesFromCatalog(catalog: StationRulesCatalog): ThrusterRules | null {
+  for (const { id, level_scaling, operational_rules } of catalog.config.buildings.buildings) {
+    const thruster = operational_rules?.thruster
+    if (thruster === undefined) {
+      continue
+    }
+    const speedScaling = findLevelScaling(level_scaling, thruster.speed_stat)
+    if (speedScaling === undefined) {
+      throw new Error(`building ${id} has thrusters but does not scale ${thruster.speed_stat}`)
+    }
+    return {
+      buildingType: id,
+      speedScaling,
+      consumesPerUnit: Object.entries(thruster.consumes_per_unit).map(([resourceKey, amount]) => ({
+        resourceKey,
+        amount,
+      })),
+      maxCourseMs: thruster.max_course_days * MS_PER_DAY,
+    }
+  }
+  return null
+}
+
 function consumptionRulesFromCatalog(catalog: StationRulesCatalog): ConsumptionRules {
   const consumption = new Map<string, readonly ConsumptionRate[]>()
   for (const building of catalog.config.buildings.buildings) {
@@ -209,8 +238,8 @@ function consumptionRulesFromCatalog(catalog: StationRulesCatalog): ConsumptionR
 type BuildingRoleKind = BuildingPowerRole['kind']
 
 /**
- * A factory runs a blueprint, a rig dock has `operational_rules.rig`, and a generator scales the
- * power generation stat. Config gives a building at most one role
+ * A factory runs a blueprint, a rig dock has `operational_rules.rig`, a generator scales the
+ * power generation stat, and the thrusters have `operational_rules.thruster`. Config gives a building at most one role
  * (`building-power-keys-match-role`).
  */
 function buildingRoleKinds(
@@ -228,6 +257,9 @@ function buildingRoleKinds(
       }
       if (findLevelScaling(building.level_scaling, generationStat) !== undefined) {
         return [building.id, 'generator']
+      }
+      if (building.operational_rules?.thruster !== undefined) {
+        return [building.id, 'thruster']
       }
       return [building.id, 'passive']
     }),
@@ -283,6 +315,9 @@ function powerRulesFromCatalog(
         role = { kind: 'generator', generation, dryKw }
         break
       }
+      case 'thruster':
+        role = { kind: 'thruster' }
+        break
       case 'passive':
         role = { kind: 'passive' }
         break
@@ -312,6 +347,7 @@ function heatRulesFromCatalog(
         break
       case 'rig_dock':
       case 'generator':
+      case 'thruster':
         if (active_hps === undefined || active_hps_scale_per_level === undefined) {
           throw missing('heat_rules.active_hps or active_hps_scale_per_level')
         }

@@ -51,7 +51,16 @@ export function stationPositionAt(station: DriftingStation, at: number): Point {
   }
 }
 
-/** Where a station stands or will park. No other station may choose a place too close to it. */
+/** Where a station stands or will park. */
 export function stationParkingSpot({ position, course }: DriftingStation): Point {
   return course === null ? position : course.to
+}
+
+/**
+ * The places that no other station may park too close to: where the station will park, and where it
+ * waits for supplies, which may take weeks. One that moves is soon gone from where it is.
+ */
+export function stationKeptPlaces(station: DriftingStation): Point[] {
+  const spot = stationParkingSpot(station)
+  return station.course?.startedAt === null ? [station.position, spot] : [spot]
 }

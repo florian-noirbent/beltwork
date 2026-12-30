@@ -181,6 +181,7 @@ const buildingsArbitrary: fc.Arbitrary<StationBuildingState[]> = fc
       'life_support',
       'storage',
       'radiators',
+      'station_thrusters',
     ]),
   })
   .chain(({ factoriesSwapped, placed }) => {
@@ -192,6 +193,7 @@ const buildingsArbitrary: fc.Arbitrary<StationBuildingState[]> = fc
       life_support: 5,
       storage: 6,
       radiators: 7,
+      station_thrusters: 9,
     }
     const types = [...placed].sort((left, right) => (slotOf[left] ?? 0) - (slotOf[right] ?? 0))
     return fc.tuple(
@@ -506,10 +508,28 @@ function lockedAsteroid(id: string, remainingUnits: number): LockedAsteroid {
   }
 }
 
-const stationArbitrary: fc.Arbitrary<StationState> = fc.oneof(
-  unqueuedStationArbitrary,
-  queuedStationArbitrary,
-)
+/** Fast, so that the course burns about as much as a building and ends within the run. */
+const courseArbitrary = fc.record({
+  to: fc.record({
+    x: fc.integer({ min: -300, max: 300 }),
+    y: fc.integer({ min: -300, max: 300 }),
+  }),
+  speedUnitsPerHour: fc.integer({ min: 20, max: 400 }),
+})
+
+/** Half of them on a course, which waits when there is no water. */
+const stationArbitrary: fc.Arbitrary<StationState> = fc
+  .tuple(
+    fc.oneof(unqueuedStationArbitrary, queuedStationArbitrary),
+    fc.option(courseArbitrary, { nil: null }),
+  )
+  .map(([station, course]) => ({
+    ...station,
+    course: course && {
+      ...course,
+      startedAt: fuelMillionths(station, 'water') > 0n ? station.lastSimulatedAt : null,
+    },
+  }))
 
 const stepArbitrary = fc.integer({ min: 0, max: 4 * HOUR_MS })
 
@@ -813,7 +833,7 @@ describe('simulateStation properties', () => {
           expect(before.state.buildings).toBe(settled.buildings)
           expect(before.journal).toEqual([])
           expect(nextChangeAt(before.state, rules)).toBe(next)
-          if (burnRates(settled.buildings, rules.consumption).size === 0) {
+          if (burnRates(settled, rules).size === 0) {
             expect(before.state.inventory).toBe(settled.inventory)
           }
 
@@ -1077,14 +1097,15 @@ describe('simulateStation properties', () => {
         // Fuel falls by the factory and mining change and by the burn, which is the rate times the
         // time unless the water ran dry. No blueprint makes water, so water that ran dry stays dry
         // unless a rig brings water home.
-        const rate = burnRates(station.buildings, rules.consumption).get('water') ?? 0
+        const rate = burnRates(station, rules).get('water') ?? 0
         const burned =
           fuelMillionths(station, 'water') +
           BigInt(change.get('water') ?? 0) * 1_000_000n -
           fuelMillionths(state, 'water')
         const fullBurn = BigInt(rate) * BigInt(to - station.lastSimulatedAt)
         expect(burned >= 0n && burned <= fullBurn).toBe(true)
-        if (fuelMillionths(state, 'water') > 0n && !rigBroughtWater) {
+        const hasParked = station.course !== null && state.course === null
+        if (fuelMillionths(state, 'water') > 0n && !rigBroughtWater && !hasParked) {
           expect(burned).toBe(fullBurn)
         }
 
@@ -1740,12 +1761,13 @@ describe('simulateStation properties with trade trips', () => {
   })
 
   it('never reduces the goods a trip brings home, over capacity or not', async () => {
-    // Without factories, water burners and rigs out, nothing else changes the inventory.
+    // Without factories, water burners, a course and rigs out, nothing else changes the inventory.
     const storesOnly = tradingStationArbitrary.map((station) => ({
       ...station,
       buildings: station.buildings.filter(
         (building) => building.job === null && !WATER_BURNERS.includes(building.buildingType),
       ),
+      course: null,
       miningOperations: [],
       waitingBuilds: [],
     }))

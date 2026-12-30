@@ -82,7 +82,7 @@ Validation runs in two steps:
      is at least the largest essential demand that one rig away can cause (ADR-0007, section 10):
      the idle draw of every building that is not a factory or a rig dock, plus the active draw of
      each rig dock with one rig away (`active_kw + active_kw_per_rig`) at its `max_level` (at
-     level 1 when its scale per level is below 1). With the current config that is 79 393 W
+     level 1 when its scale per level is below 1). With the current config that is 79 893 W
      against 80 000 W. While the check is false, the bound is not
      checked;
    - the `max_level` of every factory is at most the largest level that the life support gate
@@ -97,6 +97,9 @@ Validation runs in two steps:
      `max_level`, so some level pays the cost (roadmap item `P5-07`);
    - exactly one building has `operational_rules.freighter`: the Trade Dock
      ([ADR-0009](../docs/adr/0009-hub-markets.md), section 7);
+   - at most one building has `operational_rules.thruster`, the Station Thrusters
+     ([ADR-0020](../docs/adr/0020-station-drift.md)), and it scales the `speed_stat` that they name, above 0
+     and never falling with the level;
    - the Trade Dock, and no other building, scales the two stats that `hubs.json` names:
      `freighter_slot_stat` in the stepped form with at least one freighter at level 1, and
      `commission_rate_stat` with a rate in `[0, 1)` at every level up to `max_level` that never
@@ -273,14 +276,16 @@ processing what it sells.
     on the rig dock only. Used by the power rules of the domain, as "Power, heat,
     water and storage" below lists;
   - heat: `heat_rules`, with `idle_hps` (the heat of the building while it is idle, zero or more)
-    on every building, `active_hps_scale_per_level` on the factories, the rig dock and the
-    generator, and `active_hps` on the rig dock and the generator only. Used by the heat rules of
+    on every building, `active_hps_scale_per_level` on the factories, the rig dock, the
+    generator and the thrusters, and `active_hps` on the last three only. Used by the heat rules of
     the domain, as "Power, heat, water and storage" below lists;
   - `operational_rules`: optional `consumes_per_sec` (resources a built building burns per second,
     each a whole number of thousandths, used by the water burn of the domain), `dry_power_kw` (the
     generation of a generator while it has nothing to burn, the D17 baseline, used by the power
     rules), `rig` (the flight and mining speeds of a mining rig, used by mining; its
-    cargo is a stat of the docks, above) and `freighter` (the Trade Dock's
+    cargo is a stat of the docks, above), `thruster` (what moves the station: the `speed_stat` in map
+    units per hour, `consumes_per_unit`, the resources burned per map unit, and `max_course_days`, the longest
+    course) and `freighter` (the Trade Dock's
     freighter: `cargo_units`, a whole number of at least 1 that each leg of a trip carries at
     most, and `move_speed_units_per_min`, above zero; exactly one building has it, roadmap
     `P6-07`);
@@ -350,7 +355,7 @@ own (what to build or upgrade next), and the pass gives every level of each a re
   kW before). Before the pass the reactor at level 5 carried a whole station at level 10, so five
   of its levels were dead. Now the busiest station at the highest levels draws 268 kW: the reactor
   carries it at level 10 and slows it to 87 percent at level 8. The baseline without water stays
-  at 80 kW, above the 79,393 W bound of the launch check.
+  at 80 kW, above the 79,893 W bound of the launch check.
 - **Radiators.** 7.5 heat units per second at level 1, growing by 1.15 per level to 26.4 at level
   10 (1.18 and 33.3 before). One factory runs at full speed at level 1, a second factory needs
   level 3, and the busiest station at the highest levels (22.2 heat units per second) needs level
@@ -1159,7 +1164,7 @@ The values that serve these targets:
   pass), growing by 1.15 per level. With 3.6, one refinery was slowed to 72 percent with the rig
   home and 55 percent with it away (ADR-0007, example 1, rows a and b).
 - Unchanged and checked by the scenarios: the reactor's `power_generation_kw` at level 1 (120 kW)
-  and `dry_power_kw` (80 kW, above the 79 393 W bound of the launch check), the
+  and `dry_power_kw` (80 kW, above the 79 893 W bound of the launch check), the
   `efficiency_floor` (0.25) and the starting water (200).
 
 The pre-built core of decision D14 still has no radiators: the first session builds them from the

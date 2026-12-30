@@ -3,6 +3,7 @@ import { factoryCycleEndTerm } from './terms/factory-cycle-end.js'
 import { factoryStartPassTerm } from './terms/factory-start-pass.js'
 import { miningPhaseEndTerm } from './terms/mining-phase-end.js'
 import { stationConditionsTerm } from './terms/station-conditions.js'
+import { stationDriftTerm } from './terms/station-drift.js'
 import { stationFactorTerm } from './terms/station-factor.js'
 import { tradeTripTerm } from './terms/trade-trip.js'
 import { upgradeCompletionTerm } from './terms/upgrade-completion.js'
@@ -23,6 +24,7 @@ export const STATION_TERMS: readonly StationTerm[] = [
   tradeTripTerm,
   waitingTripsTerm,
   factoryStartPassTerm,
+  stationDriftTerm,
   stationFactorTerm,
   stationConditionsTerm,
 ]

@@ -79,6 +79,7 @@ const EXPECTED_STATUS: ReadonlyArray<readonly [ApiErrorCode, number]> = [
   ['scan_required', 409],
   ['storage_full', 409],
   ['insufficient_power', 409],
+  ['thrusters_required', 409],
   ['operation_not_recallable', 409],
   ['wallet_not_found', 404],
   ['hub_not_found', 404],

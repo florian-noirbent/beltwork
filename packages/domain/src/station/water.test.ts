@@ -79,16 +79,16 @@ describe('consumptionRateMillionthsPerMs', () => {
 
 describe('burnRates', () => {
   it('adds the rates of every built building that burns a resource', () => {
-    expect(burnRates([reactor, lifeSupport, storageBuilding(2)], rules.consumption)).toEqual(
-      new Map([['water', 80]]),
-    )
-    expect(burnRates([storageBuilding(2)], rules.consumption)).toEqual(new Map())
+    expect(
+      burnRates({ buildings: [reactor, lifeSupport, storageBuilding(2)], course: null }, rules),
+    ).toEqual(new Map([['water', 80]]))
+    expect(burnRates({ buildings: [storageBuilding(2)], course: null }, rules)).toEqual(new Map())
   })
 
   it('counts nothing for a building under construction, and a running upgrade changes nothing', () => {
     const constructing = { ...reactor, level: 0, upgrade: { startedAt: 0, finishAt: 10 } }
     const upgrading = { ...lifeSupport, level: 2, upgrade: { startedAt: 0, finishAt: 10 } }
-    expect(burnRates([constructing, upgrading], rules.consumption)).toEqual(
+    expect(burnRates({ buildings: [constructing, upgrading], course: null }, rules)).toEqual(
       new Map([['water', 30]]),
     )
   })

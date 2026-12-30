@@ -12,6 +12,7 @@ import {
   buildingLevelEffects,
   constructionCost,
   constructionDurationMs,
+  driftAbility,
   factoryLevelGate,
   launchedCraft,
   isVip,
@@ -31,6 +32,7 @@ import {
   type BuildingLevels,
   type FactoryJob,
   type MiningDocksRules,
+  type ParkingDistances,
   type SlowdownReason,
   type StationBuildingState,
   type StationRules,
@@ -59,6 +61,7 @@ export type StationSnapshotContext = {
   /** As the settle computed it. */
   nextChangeAt: number | null
   stationRules: StationRules
+  parkingDistances: ParkingDistances
   /** By ascending `min_total_levels`. */
   stationTiers: readonly { tier: number; name: string; min_total_levels: number }[]
 }
@@ -229,6 +232,26 @@ function toStationStatus(status: StationStatus): StationStatusResponse {
   }
 }
 
+function toDrift(
+  state: StationState,
+  { stationRules, parkingDistances }: StationSnapshotContext,
+): StationSnapshotResponse['drift'] {
+  const ability = driftAbility(state, stationRules)
+  return (
+    ability && {
+      speed_units_per_hour: ability.speedUnitsPerHour,
+      reach_units: ability.reachUnits,
+      consumes: ability.consumption.map(({ resourceKey, millionthsPerMs }) => ({
+        resource_key: resourceKey,
+        rate_millionths_per_ms: millionthsPerMs,
+      })),
+      min_border_distance: parkingDistances.minBorderDistance,
+      min_hub_distance: parkingDistances.minHubDistance,
+      min_station_distance: parkingDistances.minStationDistance,
+    }
+  )
+}
+
 /** What waits, and how much may wait at once. */
 function toQueues(
   state: StationState,
@@ -310,6 +333,7 @@ export function toStationSnapshot(
       : null,
     freighter_capacity:
       tradeDockLevel === 0 ? 0 : maxActiveFreighters(context.tradeDock, tradeDockLevel),
+    drift: toDrift(state, context),
     active_mining_operations: [...context.activeMiningOperations],
     buildable_buildings: context.buildableBuildings
       .filter((building) => !takenTypes.has(building.id))
