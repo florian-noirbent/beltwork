@@ -127,6 +127,8 @@ export function MapPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
   const didDragRef = useRef(false)
+  /** How far from its centre the pointer that holds the station counts as on it, at least. */
+  const stationReachPxRef = useRef(0)
   const lastTapRef = useRef<{ at: MapCoordinates; selected: MapElementRef } | null>(null)
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
 
@@ -553,12 +555,14 @@ export function MapPage() {
     const fingerPx = event.pointerType === 'touch' ? STATION_TOUCH_RADIUS_PX : 0
     if (
       event.isPrimary &&
+      event.button === 0 &&
       drift !== null &&
       dropped === null &&
       world &&
       isOnPlayerStation(world, fingerPx)
     ) {
       courseDrag.hold(event.pointerId)
+      stationReachPxRef.current = fingerPx
       // So a drop outside the canvas still ends the drag.
       event.currentTarget.setPointerCapture(event.pointerId)
     }
@@ -588,10 +592,12 @@ export function MapPage() {
       didDragRef.current = true
     }
 
-    if (courseDrag.isHolding()) {
+    if (courseDrag.isHolding(event.pointerId)) {
       if (didDragRef.current && world) {
         setIsCourseRefused(false)
-        courseDrag.moveTo(isOnPlayerStation(world) ? null : { x: world.x, y: world.y })
+        courseDrag.moveTo(
+          isOnPlayerStation(world, stationReachPxRef.current) ? null : { x: world.x, y: world.y },
+        )
       }
       return
     }
@@ -611,7 +617,7 @@ export function MapPage() {
       return
     }
     const world = toWorldCoordinates(event.clientX, event.clientY)
-    const didDrag = courseDrag.isHolding() ? courseDrag.drop() : didDragRef.current
+    const didDrag = courseDrag.isHolding(event.pointerId) ? courseDrag.drop() : didDragRef.current
     setIsDragging(false)
     didDragRef.current = false
 

@@ -47,12 +47,10 @@ export function useCourseDrag(onDrop: (target: MapCoordinates | null) => void) {
     target,
     /** Whether the press belongs to a drag that it cancels, or that was cancelled before. */
     claimsPress(pointerId: number, isFirstFinger: boolean): boolean {
-      if (pointerIdRef.current !== null && pointerIdRef.current !== pointerId) {
-        cancel()
-      }
+      cancel()
       if (isFirstFinger) {
-        // No other finger is down, so none is left to ignore.
-        ignoredPointersRef.current.clear()
+        // Its last press is over, even when the page never heard of the end.
+        ignoredPointersRef.current.delete(pointerId)
       } else if (ignoredPointersRef.current.size > 0) {
         ignoredPointersRef.current.add(pointerId)
       }
@@ -65,7 +63,7 @@ export function useCourseDrag(onDrop: (target: MapCoordinates | null) => void) {
     hold(pointerId: number) {
       pointerIdRef.current = pointerId
     },
-    isHolding: () => pointerIdRef.current !== null,
+    isHolding: (pointerId: number) => pointerIdRef.current === pointerId,
     /** A drag that has not left the station yet has no target: it may be an unsteady tap. */
     moveTo(at: MapCoordinates | null) {
       if (at !== null || targetRef.current !== null) {

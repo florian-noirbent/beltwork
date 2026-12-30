@@ -1100,6 +1100,28 @@ describe('MapPage station course', () => {
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
   })
 
+  it('takes a finger beside the station for one on it, as long as it stays there', () => {
+    const { canvas, state, at } = renderDriftMap()
+    const finger = (x: number) => ({ ...at(x, 300), pointerType: 'touch' })
+    fireEvent.pointerDown(canvas, finger(375))
+    fireEvent.pointerMove(canvas, finger(425))
+    fireEvent.pointerUp(canvas, finger(425))
+    expect(state.setCourse).not.toHaveBeenCalled()
+  })
+
+  it('moves the map after a press on the station whose end never came, and with another button', () => {
+    const { canvas, state, at } = renderDriftMap()
+    fireEvent.pointerDown(canvas, { ...at(400, 300), button: 2 })
+    fireEvent.pointerMove(canvas, at(400, 400))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    fireEvent.pointerDown(canvas, at(400, 400))
+    fireEvent.pointerDown(canvas, at(100, 100))
+    fireEvent.pointerMove(canvas, at(200, 200))
+    fireEvent.pointerUp(canvas, at(200, 200))
+    expect(state.setCourse).not.toHaveBeenCalled()
+  })
+
   it('shows what is under the pointer again after Escape', () => {
     const { canvas, at } = renderDriftMap()
     fireEvent.pointerDown(canvas, at(400, 300))
