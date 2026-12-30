@@ -1,10 +1,17 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDialogFocus } from '../hooks/useDialogFocus'
-import { goBack } from './setUpNativeApp'
+import { announceMoment } from '../features/effects/gameMoments'
+import { goBack, setUpNativeApp } from './setUpNativeApp'
 
 const minimizeApp = vi.hoisted(() => vi.fn(async () => undefined))
-vi.mock('@capacitor/app', () => ({ App: { minimizeApp } }))
+const impact = vi.hoisted(() => vi.fn(async () => undefined))
+vi.mock('@capacitor/app', () => ({ App: { minimizeApp, addListener: vi.fn() } }))
+vi.mock('./phoneNotifications', () => ({ clearNotifications: vi.fn() }))
+vi.mock('@capacitor/haptics', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  Haptics: { impact },
+}))
 vi.mock('@capacitor/splash-screen', () => ({ SplashScreen: {} }))
 
 function Dialog({ onClose }: { onClose: () => void }) {
@@ -20,6 +27,12 @@ const historyBack = vi.fn()
 beforeEach(() => {
   vi.clearAllMocks()
   vi.spyOn(window.history, 'back').mockImplementation(historyBack)
+})
+
+it('lets the phone vibrate for the moments of the game', () => {
+  setUpNativeApp()
+  announceMoment('goal.reached')
+  expect(impact).toHaveBeenCalledOnce()
 })
 
 describe('goBack', () => {

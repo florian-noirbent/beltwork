@@ -1,4 +1,5 @@
 import { type AudioChannel, setAudioOn, useIsAudioOn } from '../../features/audio/audioSettings'
+import { isNativeApp } from '../../native/nativeApp'
 import {
   stationLabelClassName,
   stationSectionTitleClassName,
@@ -32,6 +33,7 @@ export function AudioSettings() {
       <h2 className={stationSectionTitleClassName}>Sound</h2>
       <AudioSwitch channel="music" label="Music" />
       <AudioSwitch channel="effects" label="Sound effects" />
+      {isNativeApp() ? <AudioSwitch channel="vibration" label="Vibration" /> : null}
       <p className={stationLabelClassName}>Saved on this device.</p>
     </section>
   )

@@ -59,7 +59,7 @@ App root:
   (`errors/`), the details panel (`SidePanel`) and the keyboard list of a canvas
   (`CanvasElementList`), section 10.1
 - `native/`: what runs in the phone apps only (ADR-0018): the session token, the back button, the
-  notifications and the splash screen. `outdatedApp.ts` holds whether the API refused the app as too old. `isNativeApp()` tells whether the build is for them
+  notifications, the vibration and the splash screen. `outdatedApp.ts` holds whether the API refused the app as too old. `isNativeApp()` tells whether the build is for them
 - `types/`: shared front-end types
 - `test/`: test environment setup and typed test fixtures
 
@@ -967,7 +967,10 @@ The element that flying credits and goods land on carries `data-effect-target` (
   the first gesture after a reload, since a browser plays nothing before one. It downloads a sound when it is first
   needed, loops the music, and is silent while the page is hidden.
 - `audioSettings.ts`: whether the music and the sound effects are on, each on its own, kept in the
-  browser. The account page has a switch for each (`components/account/AudioSettings.tsx`).
+  browser. The account page has a switch for each (`components/account/AudioSettings.tsx`),
+  and the phone apps have a third one, for the vibration.
+- `native/vibrations.ts`: the phone apps vibrate for the same moments, light for a result, stronger for a
+  reward or a big moment, and not at all for what repeats by itself.
 - `files/`: the music and the sounds, with their sources and licences in `files/README.md`. They are plain Git
   blobs, not LFS.
 

@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react'
 
-/** What the player can mute, each on its own. */
-export type AudioChannel = 'music' | 'effects'
+/** What the player can mute, each on its own. Only the phone apps vibrate (`native/vibrations.ts`). */
+export type AudioChannel = 'music' | 'effects' | 'vibration'
 
-/** This device keeps `off` under these keys. Both are on until the player mutes them. */
+/** This device keeps `off` under these keys. All are on until the player mutes them. */
 export const AUDIO_STORAGE_KEYS: Record<AudioChannel, string> = {
   music: 'beltwork.audio.music',
   effects: 'beltwork.audio.effects',
+  vibration: 'beltwork.audio.vibration',
 }
 
 /** The choices that the browser refused to store. They last until the page is left. */
