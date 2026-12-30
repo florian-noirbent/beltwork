@@ -65,7 +65,7 @@ buttons to press. A first session goes like this:
    visit opens with a "While you were away" summary, and the **Journal** keeps the whole history.
 
 Beyond the first session, the assembler turns components into rig kits and station parts, which the
-higher building levels need. A Trade Dock at level 4 opens the weekly contracts of Mars and the
+higher building levels need. A Trade Dock at level 5 opens the weekly contracts of Mars and the
 Moon: every player delivers to the same contracts by meeting the Aldrin Cycler on its path across
 the map, and each contract has a leaderboard. A net worth leaderboard ranks all players, and a world chat lets them
 talk.

@@ -70,6 +70,15 @@ describe('nextBuildStep', () => {
     ).toBe('radiators')
   })
 
+  it('raises what the next level requires first', () => {
+    const levels = { storage: 3, scanner_survey: 1, mining_docks: 2 }
+    expect(step({ levels }, [{ building: 'mining_docks', level: 3 }])).toMatchObject({
+      building: 'scanner_survey',
+      level: 2,
+      reason: 'strategy build list, required by mining_docks',
+    })
+  })
+
   it('raises life support before a factory level that it does not allow', () => {
     const levels = { life_support: 1, radiators: 1, refinery: 1 }
     expect(step({ levels }, [{ building: 'refinery', level: 2 }])).toMatchObject({
@@ -104,9 +113,9 @@ describe('nextBuildStep', () => {
     ]
     const levels = { storage: 1, scanner_survey: 1 }
     expect(step({ levels }, [], { fallback })?.reason).toBe('default plan')
-    expect(step({ levels: { storage: 3, scanner_survey: 2 } }, [], { fallback })).toMatchObject({
+    expect(step({ levels: { ...levels, storage: 3 } }, [], { fallback })).toMatchObject({
       building: 'scanner_survey',
-      level: 3,
+      level: 2,
       reason: 'default plan done: raise the lowest building',
     })
   })

@@ -49,7 +49,9 @@ describe('objectivesConfigSchema on the real file', () => {
       { kind: 'building_upgraded', building_id: 'assembler', level: 2 },
       { kind: 'blueprint_produced', blueprint_id: 'refine_coolant_cells' },
       { kind: 'blueprint_produced', blueprint_id: 'assemble_station_parts' },
+      { kind: 'building_upgraded', building_id: 'storage', level: 3 },
       { kind: 'building_upgraded', building_id: 'trade_dock', level: 4 },
+      { kind: 'building_upgraded', building_id: 'trade_dock', level: 5 },
     ])
   })
 

@@ -164,6 +164,7 @@ describe.runIf(runDbTests)('old rows cleanup', () => {
       // Two entries of the same instant are both kept.
       await insertJournalEntry(ada, arrived, old(1)),
       await insertJournalEntry(ada, upgraded, old(3), { building_type: 'storage', level: 2 }),
+      // An objective and a contract step.
       await insertJournalEntry(ada, upgraded, old(5), { building_type: 'storage', level: 3 }),
       // Only a contract step matches this one: other upgrades did the objectives before it.
       await insertJournalEntry(ada, upgraded, old(6), { building_type: 'life_support', level: 2 }),
@@ -178,7 +179,7 @@ describe.runIf(runDbTests)('old rows cleanup', () => {
     await insertJournalEntry(ada, 'station.relocated.v1', JOURNAL_CUTOFF - 1)
     const before = await getObjectivesForPlayer(services, ada.playerId)
     expect(before.objectives.filter((objective) => objective.completed_at !== null)).toHaveLength(4)
-    expect(before.contract_steps.filter((step) => step.completed_at !== null)).toHaveLength(1)
+    expect(before.contract_steps.filter((step) => step.completed_at !== null)).toHaveLength(2)
 
     await runCleanup(services)
     expect(await journalIds()).toEqual([...kept].sort())

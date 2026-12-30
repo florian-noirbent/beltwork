@@ -10,6 +10,7 @@ import {
 } from '@beltwork/domain'
 import {
   parseBuildingRequirement,
+  requirementsOfLevel,
   type BuildingDefinition,
   type DeepReadonly,
   type GameCatalog,
@@ -79,7 +80,7 @@ describe('construction rules on the repository config', () => {
     }
     reached.set(buildingId, level)
     const building = catalog.buildingsById.get(buildingId)
-    for (const prerequisite of building?.unlock_prereqs.buildings_required ?? []) {
+    for (const prerequisite of building === undefined ? [] : requirementsOfLevel(building, level)) {
       const requirement = parseBuildingRequirement(prerequisite)
       levelsToReach(requirement.buildingId, requirement.level, reached)
     }
@@ -143,8 +144,8 @@ describe('construction rules on the repository config', () => {
   })
 
   it('parses every prerequisite like the config package does', () => {
-    const prerequisites = catalog.config.buildings.buildings.flatMap(
-      (building) => building.unlock_prereqs.buildings_required,
+    const prerequisites = catalog.config.buildings.buildings.flatMap((building) =>
+      requirementsOfLevel(building, building.max_level),
     )
     expect(prerequisites.length).toBeGreaterThan(0)
     for (const prerequisite of prerequisites) {

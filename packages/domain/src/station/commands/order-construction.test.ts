@@ -227,3 +227,89 @@ describe('the construction queue', () => {
     expect(total(accepted(cancelWaitingConstruction(queued, 'job-1', rules)))).toBe(before)
   })
 })
+
+describe('upgrade prerequisites', () => {
+  const refinery = rules.construction.get('refinery')
+  if (refinery === undefined) {
+    throw new Error('the test rules have no refinery')
+  }
+  /** Level 2 of the refinery requires storage at level 3. */
+  const gated = {
+    ...rules,
+    construction: new Map(rules.construction).set('refinery', {
+      ...refinery,
+      upgrade_prereqs: [{ from_level: 2, buildings_required: ['storage:3'] }],
+    }),
+  }
+  const others = [building('life_support', 2, 2), building('refinery', 3, 1)]
+  const order = { jobId: 'job-refinery', buildingId: 'b-refinery', queue: false }
+
+  it('refuse an upgrade until the other building has its level', () => {
+    const at = (level: number) => ({
+      ...vip,
+      buildings: [building('storage', 1, level), ...others],
+    })
+    expect(orderUpgrade(at(2), AT, order, gated)).toEqual({
+      ok: false,
+      refusal: {
+        code: 'prerequisite_not_met',
+        requirement: { buildingId: 'storage', level: 3 },
+        currentLevel: 2,
+      },
+    })
+    expect(orderUpgrade(at(3), AT, order, gated).ok).toBe(true)
+  })
+
+  it('count what the queue reaches, and keep the job that reaches it', () => {
+    const busy = { ...vip, buildings: [...vip.buildings, ...others] }
+    expect(refusalCode(orderUpgrade(busy, AT, order, gated))).toBe('prerequisite_not_met')
+    const queued = accepted(orderUpgrade(accepted(upgrade(busy, 'b-storage')), AT, order, gated))
+    expect(refusalCode(cancelWaitingConstruction(queued, 'job-0', gated))).toBe('needed_by_queue')
+  })
+
+  it('do not hold back the cancel of another job when they are newer than a waiting one', () => {
+    const busy = { ...vip, buildings: [...vip.buildings, ...others] }
+    const queuedBefore = accepted(orderUpgrade(busy, AT, order, rules))
+    const queued = accepted(
+      orderUpgrade(
+        queuedBefore,
+        AT,
+        { jobId: 'job-life', buildingId: 'b-life_support', queue: true },
+        gated,
+      ),
+    )
+    expect(cancelWaitingConstruction(queued, 'job-life', gated)).toEqual({
+      ok: true,
+      state: queuedBefore,
+    })
+  })
+  it('never let a blocked job skip a level when the one below it is cancelled', () => {
+    const busy = {
+      ...vip,
+      buildings: [...vip.buildings, building('life_support', 2, 6), building('refinery', 3, 1)],
+    }
+    const lower = accepted(orderUpgrade(busy, AT, order, rules))
+    const queued = accepted(orderUpgrade(lower, AT, { ...order, jobId: 'job-higher' }, rules))
+    expect(refusalCode(cancelWaitingConstruction(queued, order.jobId, gated))).toBe(
+      'needed_by_queue',
+    )
+  })
+  it('still protect what a blocked job has from the queue', () => {
+    const levelTwo = {
+      ...rules,
+      construction: new Map(gated.construction).set('refinery', {
+        ...refinery,
+        upgrade_prereqs: [{ from_level: 2, buildings_required: ['storage:2', 'radiators:9'] }],
+      }),
+    }
+    // Without the running upgrade, storage stays at level 1.
+    const busy = { ...vip, buildings: [...vip.buildings, ...others] }
+    const queued = accepted(orderUpgrade(busy, AT, order, rules))
+    expect(refusalCode(cancelRunningConstruction(queued, AT, 'b-storage', levelTwo))).toBe(
+      'needed_by_queue',
+    )
+    expect(refusalCode(cancelRunningConstruction(queued, AT, 'b-storage', gated))).toBe(
+      'needed_by_queue',
+    )
+  })
+})

@@ -270,8 +270,8 @@ a build. The checks run in this order, in the settle, at the clock time, by the 
 2. the building runs no job of its own: not under construction (`409 building_under_construction`)
    and not upgrading (`409 building_already_upgrading`);
 3. the next level is not above the building's `max_level`, or `409 max_level_reached`;
-4. the station meets every prerequisite of the building, or `409 prerequisite_not_met`. Levels never
-   go down, so this fails only when the config raised a prerequisite after the building was built;
+4. the station meets every prerequisite of the new level (`unlock_prereqs` and the `upgrade_prereqs`
+   up to it), or `409 prerequisite_not_met`;
 5. for a factory (the refinery or the assembler), the next level is not above the level that life
    support allows, or `409 life_support_level_too_low`: the stat that
    `station_constraints.factory_gate_stat` names at the level of life support, rounded down, which

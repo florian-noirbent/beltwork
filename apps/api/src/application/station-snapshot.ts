@@ -24,7 +24,7 @@ import {
   stationStatus,
   stationTier,
   stationTradeDockLevel,
-  unmetPrerequisites,
+  unmetLevelPrerequisites,
   waitingTripLimit,
   type BuildingConstruction,
   type BuildingLevels,
@@ -93,13 +93,11 @@ function toConstructionLevel(
       amount,
     })),
     duration_sec: constructionDurationMs(building, level, speed) / 1000,
-    unmet_prerequisites: unmetPrerequisites(building.unlock_prereqs.buildings_required, levels).map(
-      (requirement) => ({
-        building_type: requirement.buildingId,
-        level: requirement.level,
-        current_level: levels.get(requirement.buildingId) ?? 0,
-      }),
-    ),
+    unmet_prerequisites: unmetLevelPrerequisites(building, level, levels).map((requirement) => ({
+      building_type: requirement.buildingId,
+      level: requirement.level,
+      current_level: levels.get(requirement.buildingId) ?? 0,
+    })),
   }
 }
 

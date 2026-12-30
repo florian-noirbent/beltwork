@@ -1,4 +1,4 @@
-import { allowedFactoryLevel, constructionCost, unmetPrerequisites } from '@beltwork/domain'
+import { allowedFactoryLevel, constructionCost, unmetLevelPrerequisites } from '@beltwork/domain'
 import type { BotProfileConfig, BotStrategy } from '@beltwork/game-config'
 import { permille, unitsOf, type Units } from './units.js'
 import type { GameRules, StationLack } from './rules.js'
@@ -107,8 +107,7 @@ function stepTowards(
   ) {
     return null
   }
-  const required = unmetPrerequisites(definition.unlock_prereqs.buildings_required, levels)[0]
-    ?.buildingId
+  const required = unmetLevelPrerequisites(definition, level, levels)[0]?.buildingId
   const gated =
     rules.station.factoryBuildings.has(building) &&
     allowedFactoryLevel(levels, rules.station.lifeSupport.gateScaling) < level

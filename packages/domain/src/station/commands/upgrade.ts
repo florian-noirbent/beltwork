@@ -13,10 +13,6 @@ import type { BuildingConstruction } from './build.js'
 import { debitCost, resourceShortfall } from './cost.js'
 import { startConstruction } from './start-construction.js'
 
-/**
- * Prerequisites are checked for every level, so a built building fails them only when the config
- * raised them later.
- */
 export type UpgradeRefusal =
   | { readonly code: 'building_not_found' }
   | { readonly code: 'building_under_construction' }

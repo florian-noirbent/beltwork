@@ -325,6 +325,20 @@ describe('buildingsConfigSchema', () => {
     ])
   })
 
+  it('rejects an upgrade prerequisite above the last level or without a building', () => {
+    const file = realFile('buildings')
+    setAt(
+      file,
+      ['buildings', 0, 'upgrade_prereqs'],
+      [{ from_level: 11, buildings_required: ['radiators:2'] }],
+    )
+    expect(issuesOf(buildingsConfigSchema, file)).toEqual([
+      'buildings[0].upgrade_prereqs[0].from_level: must be at most max_level 10, or no level would require it',
+    ])
+    setAt(file, ['buildings', 0, 'upgrade_prereqs'], [{ from_level: 1, buildings_required: [] }])
+    expect(issuesOf(buildingsConfigSchema, file)).toHaveLength(2)
+  })
+
   it('rejects a station level prerequisite, since there is no station level (D5)', () => {
     const file = realFile('buildings')
     setAt(file, ['buildings', 0, 'unlock_prereqs', 'station_level_min'], 1)

@@ -1,5 +1,5 @@
 import type { GameConfigIssue } from '../issues.js'
-import { parseBuildingRequirement } from '../schemas/buildings.js'
+import { parseBuildingRequirement, requirementsOfLevel } from '../schemas/buildings.js'
 import { buildingIds, buildingsById, FILE, resourceIds, type ReferenceRule } from './shared.js'
 
 export const startupResourcesExist: ReferenceRule = {
@@ -55,8 +55,8 @@ export const startupBuildingPrerequisitesMet: ReferenceRule = {
     const buildings = buildingsById(config)
     return config.newStation.startup_buildings.flatMap((startup, index) => {
       // An unknown building has no prerequisites to check: startup-buildings-exist reports it.
-      const required = buildings.get(startup.building_id)?.unlock_prereqs.buildings_required
-      return (required ?? [])
+      const building = buildings.get(startup.building_id)
+      return (building === undefined ? [] : requirementsOfLevel(building, startup.level))
         .filter((requirement) => {
           const { buildingId, level } = parseBuildingRequirement(requirement)
           return (startupLevels.get(buildingId) ?? 0) < level

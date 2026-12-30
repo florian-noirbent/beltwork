@@ -1,11 +1,14 @@
 import type { BuildingDefinition, BuildingRequirement, DeepReadonly } from '@beltwork/game-config'
 import { assertBuildingLevel } from '../buildings/level.js'
-import { type BuildingLevels, unmetPrerequisites } from './prerequisites.js'
+import {
+  type BuildingLevels,
+  type LevelPrerequisites,
+  unmetLevelPrerequisites,
+} from './prerequisites.js'
 import { type BuildingStatus, CONSTRUCTION_QUEUE_SLOTS, isConstructionQueueFull } from './queue.js'
 
-export type ConstructionGate = DeepReadonly<
-  Pick<BuildingDefinition, 'max_level' | 'unlock_prereqs'>
->
+export type ConstructionGate = LevelPrerequisites &
+  DeepReadonly<Pick<BuildingDefinition, 'max_level'>>
 
 /** The codes are the error codes the build and upgrade commands answer with. */
 export type ConstructionBlocker =
@@ -35,10 +38,7 @@ export function constructionBlockers(
   if (targetLevel > building.max_level) {
     blockers.push({ code: 'max_level_reached', maxLevel: building.max_level })
   }
-  for (const requirement of unmetPrerequisites(
-    building.unlock_prereqs.buildings_required,
-    site.levels,
-  )) {
+  for (const requirement of unmetLevelPrerequisites(building, targetLevel, site.levels)) {
     blockers.push({
       code: 'prerequisite_not_met',
       requirement,

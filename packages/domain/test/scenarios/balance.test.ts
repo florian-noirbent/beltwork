@@ -47,8 +47,8 @@ const HUB_BASE_PRICE_RATIO = { min: 0.8, max: 1.4 }
 const WEEKLY_LOADS_PER_RIG = 3 * 2 * 7
 /**
  * What the contracts of a week can pay per daily active player, against the reference value of what
- * one rig of grown docks mines in that week. The gate, Trade Dock level 4, does not ask for grown
- * docks, but a station that delivers every week has them.
+ * one rig of grown docks mines in that week. A station that delivers has grown docks, since
+ * contracts open at Trade Dock level 5.
  */
 const WEEKLY_BUDGET_IN_RIG_WEEKS = { min: 1, max: 3 }
 /** Per daily active player, against what one factory at level 1 makes in a week without a pause. */
@@ -426,20 +426,19 @@ describe('balance scenarios: the contracts', () => {
     }
   })
 
-  it('opens deliveries at the last Trade Dock level that costs only raw resources (D30)', () => {
+  it('opens deliveries at the first Trade Dock level that costs an advanced component (D30)', () => {
     const firstLevel = firstTradeDockLevelWithAdvancedCost(config)
 
     expect(firstLevel).not.toBeNull()
-    expect(config.contracts.min_trade_dock_level).toBe((firstLevel ?? 0) - 1)
+    expect(config.contracts.min_trade_dock_level).toBeGreaterThanOrEqual(firstLevel ?? Infinity)
   })
 
-  it('misses that target when an earlier Trade Dock level costs an advanced component', () => {
+  it('misses that target with the gate of before the balancing pass, level 3', () => {
     const changed = configCopy()
-    const dock = changed.buildings.buildings.find((building) => building.id === 'trade_dock')
-    dock?.level_extra_costs?.forEach((extra) => (extra.from_level = 4))
+    changed.contracts.min_trade_dock_level = 3
 
-    expect(changed.contracts.min_trade_dock_level).toBeGreaterThan(
-      (firstTradeDockLevelWithAdvancedCost(changed) ?? Infinity) - 1,
+    expect(changed.contracts.min_trade_dock_level).toBeLessThan(
+      firstTradeDockLevelWithAdvancedCost(changed) ?? 0,
     )
   })
 })

@@ -9,6 +9,7 @@ import {
 import { botStrategiesExist } from './rules/bots.js'
 import {
   buildingCostsHoldNoCredits,
+  buildingLevelsReachable,
   buildingPrerequisitesAcyclic,
   buildingPrerequisitesExist,
   buildingResourcesExist,
@@ -67,6 +68,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   buildingResourcesExist,
   buildingPrerequisitesExist,
   buildingPrerequisitesAcyclic,
+  buildingLevelsReachable,
   blueprintBuildingsExist,
   blueprintResourcesExist,
   statReferencesExist,
