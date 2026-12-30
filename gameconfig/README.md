@@ -924,7 +924,7 @@ Only the last step opens the contracts: up to that level the Trade Dock costs ra
 steps before it prepare what the contracts ask for: the assembler makes station parts from level 2
 out of coolant cells, metal plates and wire spools. It requires a refinery at level 2, and life
 support bounds the level of both. A player who upgrades the Trade Dock first opens the contracts
-early, and the list then ends with steps undone.
+early, and the list goes away with steps undone.
 
 Intent of the values: the list follows the first session of the first-hour scenario
 (`FIRST_SESSION_TARGETS`, see `new-station.json` above) and leads to station upgrades, with the

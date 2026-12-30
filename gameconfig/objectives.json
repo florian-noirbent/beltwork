@@ -95,7 +95,7 @@
     {
       "id": "open_contracts",
       "title": "Trade Dock to level 4",
-      "hint": "Select the Trade Dock and upgrade it level by level. It costs only raw resources, so you can start while your factories work. At level 4, Contracts appears in the menu: every week Mars and the Moon pay for the advanced components you deliver.",
+      "hint": "Select the Trade Dock and upgrade it level by level. It costs only raw resources. At level 4, Contracts appears in the menu: every week Mars and the Moon pay for the advanced components you deliver.",
       "goal": { "kind": "building_upgraded", "building_id": "trade_dock", "level": 4 }
     }
   ]

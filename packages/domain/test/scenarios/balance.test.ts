@@ -47,8 +47,8 @@ const HUB_BASE_PRICE_RATIO = { min: 0.8, max: 1.4 }
 const WEEKLY_LOADS_PER_RIG = 3 * 2 * 7
 /**
  * What the contracts of a week can pay per daily active player, against the reference value of what
- * one rig of grown docks mines in that week. A station that delivers has grown docks, since
- * contracts open at Trade Dock level 4.
+ * one rig of grown docks mines in that week. The gate, Trade Dock level 4, does not ask for grown
+ * docks, but a station that delivers every week has them.
  */
 const WEEKLY_BUDGET_IN_RIG_WEEKS = { min: 1, max: 3 }
 /** Per daily active player, against what one factory at level 1 makes in a week without a pause. */
