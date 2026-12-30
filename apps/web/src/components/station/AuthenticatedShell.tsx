@@ -11,6 +11,8 @@ import { WalletProvider } from '../../features/wallet/WalletProvider'
 import { isNativeApp } from '../../native/nativeApp'
 import { EffectsLayer } from '../effects/EffectsLayer'
 import { HudFeedback } from '../effects/HudFeedback'
+import { RewardCards } from '../effects/RewardCards'
+import { StationGuideProvider } from '../../features/objectives/StationGuideProvider'
 import { PopupQueueProvider } from '../popup/PopupQueueProvider'
 import { DailyGiftPopup } from '../shop/DailyGiftPopup'
 import { DealPopup } from '../shop/DealPopup'
@@ -18,6 +20,8 @@ import { PaymentPopup } from '../shop/PaymentPopup'
 import { SaveAccountPopup } from '../shop/SaveAccountPopup'
 import { AwaySummaryDialog } from './AwaySummaryDialog'
 import { ShellStoragePanel } from '../../pages/station/panels/ShellStoragePanel'
+import { GuideRing } from './GuideRing'
+import { MilestoneScenes } from './MilestoneScenes'
 import { PageTransition } from './PageTransition'
 import { StationLayout, type ShellPanelName } from './StationLayout'
 
@@ -53,38 +57,43 @@ export function AuthenticatedShell() {
               <WorldChatProvider>
                 <EffectsLayer />
                 <PopupQueueProvider>
-                  <StationLayout
-                    openPanel={openPanel}
-                    panelContainerRef={setPanelContainer}
-                    onOpenPanel={(name) =>
-                      setShellPanel(name === null ? null : { name, locationKey })
-                    }
-                  >
-                    <CatalogProvider>
-                      <MarketCacheProvider>
-                        {StationNotifications === null ? null : (
-                          <Suspense fallback={null}>
-                            <StationNotifications />
-                          </Suspense>
-                        )}
-                        <HudFeedback />
-                        <AwaySummaryDialog />
-                        <SaveAccountPopup />
-                        <DailyGiftPopup />
-                        <DealPopup />
-                        <PaymentPopup />
-                        <ShellStoragePanel
-                          key={locationKey}
-                          container={panelContainer}
-                          isOpen={openPanel === 'storage'}
-                          onClose={() => setShellPanel(null)}
-                        />
-                        <PageTransition page={pathname.split('/')[1] ?? ''}>
-                          <Outlet />
-                        </PageTransition>
-                      </MarketCacheProvider>
-                    </CatalogProvider>
-                  </StationLayout>
+                  <StationGuideProvider>
+                    <StationLayout
+                      openPanel={openPanel}
+                      panelContainerRef={setPanelContainer}
+                      onOpenPanel={(name) =>
+                        setShellPanel(name === null ? null : { name, locationKey })
+                      }
+                    >
+                      <CatalogProvider>
+                        <MarketCacheProvider>
+                          {StationNotifications === null ? null : (
+                            <Suspense fallback={null}>
+                              <StationNotifications />
+                            </Suspense>
+                          )}
+                          <HudFeedback />
+                          <GuideRing />
+                          <RewardCards />
+                          <AwaySummaryDialog />
+                          <MilestoneScenes />
+                          <SaveAccountPopup />
+                          <DailyGiftPopup />
+                          <DealPopup />
+                          <PaymentPopup />
+                          <ShellStoragePanel
+                            key={locationKey}
+                            container={panelContainer}
+                            isOpen={openPanel === 'storage'}
+                            onClose={() => setShellPanel(null)}
+                          />
+                          <PageTransition page={pathname.split('/')[1] ?? ''}>
+                            <Outlet />
+                          </PageTransition>
+                        </MarketCacheProvider>
+                      </CatalogProvider>
+                    </StationLayout>
+                  </StationGuideProvider>
                 </PopupQueueProvider>
               </WorldChatProvider>
             </ShopProvider>

@@ -15,6 +15,8 @@ import { SidePanel } from '../SidePanel'
 import { WalletLedger } from '../wallet/WalletLedger'
 import { StoreLink } from '../shop/StoreLink'
 import { SiteLinks } from '../site/SiteLinks'
+import { useStationGuide } from '../../features/objectives/useStationGuide'
+import { ProgressRing } from '../effects/ProgressRing'
 import { Backdrop } from '../Backdrop'
 import { JournalBanners } from './JournalBanners'
 import { navItems } from './navItems'
@@ -53,6 +55,9 @@ export function StationLayout({
   const showsContracts = useContractsUnlocked()
   const { shop } = useShop()
   const showsStore = isStoreShown(shop)
+  const { guide, scene, areContractsNew } = useStationGuide()
+  // The entry joins the menu once the player is back from the scene that tells about it.
+  const showsNewContracts = areContractsNew && scene === null
   const hasGift = isGiftReady(shop?.daily_gift)
   const closeSidebar = () => setIsSidebarOpen(false)
   // From `lg` up the menu is always shown, and the button that opens the drawer is hidden.
@@ -109,8 +114,9 @@ export function StationLayout({
                   to={item.to}
                   end={item.end}
                   onClick={closeSidebar}
+                  data-guide={`nav:${item.to}`}
                   className={({ isActive }) =>
-                    `group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition duration-200 ease-out ${isActive ? 'bg-sky-400/10 text-sky-50' : 'text-slate-300 hover:bg-slate-800/55 hover:text-slate-50'}`
+                    `${showsNewContracts && item.to === CONTRACTS_PATH ? 'bw-nav-new ' : ''}group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition duration-200 ease-out ${isActive ? 'bg-sky-400/10 text-sky-50' : 'text-slate-300 hover:bg-slate-800/55 hover:text-slate-50'}`
                   }
                 >
                   {({ isActive }) => (
@@ -120,6 +126,11 @@ export function StationLayout({
                         className={`size-[18px] transition duration-200 ${isActive ? 'text-sky-300' : 'text-slate-400 group-hover:text-slate-200'}`}
                       />
                       {item.label}
+                      {showsNewContracts && item.to === CONTRACTS_PATH ? (
+                        <span className="ml-auto rounded-full bg-amber-300/15 px-2 py-0.5 text-[10px] font-medium tracking-wide text-amber-200 uppercase">
+                          New
+                        </span>
+                      ) : null}
                     </>
                   )}
                 </NavLink>
@@ -167,10 +178,25 @@ export function StationLayout({
           type="button"
           aria-expanded={isSidebarOpen}
           aria-controls={STATION_MENU_ID}
+          data-guide="menu"
           className={`${stationSecondaryButtonClassName} flex items-center gap-2 lg:hidden`}
           onClick={() => setIsSidebarOpen(true)}
         >
-          <UiIcon name="menu" />
+          <span className="relative grid size-6 place-items-center">
+            {guide === null ? null : (
+              <ProgressRing
+                share={guide.doneCount / guide.objectives.length}
+                className="absolute inset-0 text-emerald-300"
+              />
+            )}
+            <UiIcon name="menu" className={guide === null ? undefined : 'size-3'} />
+            {showsNewContracts ? (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-300"
+              />
+            ) : null}
+          </span>
           <span className="min-[35rem]:max-md:sr-only">Menu</span>
         </button>
         <WalletBalance onOpenLedger={() => onOpenPanel('ledger')} />

@@ -318,6 +318,7 @@ export function TripBuilder({
           {errorAlert}
           <button
             type="submit"
+            data-guide="send-trip"
             disabled={!canSend || isCommitting}
             className={`${stationButtonClassName} ${disabledButtonClassName} justify-self-start`}
           >

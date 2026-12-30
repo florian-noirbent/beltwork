@@ -8,7 +8,7 @@ import { LevelEffectList } from './LevelEffectList'
 import { WaitingBuildList } from './WaitingBuildList'
 
 type BuildingConstructionSectionProps = {
-  data: Omit<BuildingPanelData, 'buildingType' | 'buildingName' | 'factoryJob'>
+  data: Omit<BuildingPanelData, 'buildingName' | 'factoryJob'>
   context: StationPanelContext
 }
 
@@ -54,7 +54,14 @@ function NextLevel({
     )
   }
 
-  return <NextLevelCard buildingId={data.buildingId} nextLevel={data.nextLevel} context={context} />
+  return (
+    <NextLevelCard
+      buildingId={data.buildingId}
+      buildingType={data.buildingType}
+      nextLevel={data.nextLevel}
+      context={context}
+    />
+  )
 }
 
 /**
@@ -63,10 +70,12 @@ function NextLevel({
  */
 function NextLevelCard({
   buildingId,
+  buildingType,
   nextLevel,
   context,
 }: {
   buildingId: string
+  buildingType: string
   nextLevel: NonNullable<BuildingPanelData['nextLevel']>
   context: StationPanelContext
 }) {
@@ -92,6 +101,7 @@ function NextLevelCard({
         type="button"
         aria-label={title}
         aria-describedby={detailsId}
+        data-guide={`upgrade upgrade:${buildingType}`}
         disabled={isDisabled}
         className="absolute inset-0 cursor-pointer rounded-md border border-sky-300/40 bg-sky-400/10 transition hover:bg-sky-400/20 active:bg-sky-400/30 disabled:cursor-not-allowed disabled:border-slate-400/30 disabled:bg-slate-900/55"
         onClick={() => {

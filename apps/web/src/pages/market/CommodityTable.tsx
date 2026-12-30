@@ -71,6 +71,12 @@ export function CommodityTable({
                   <PriceButton
                     label={`${side === 'sale' ? 'Sell' : 'Buy'} ${name}`}
                     priceCredits={priceCredits}
+                    // Once the trip has a line, its form comes next.
+                    guideTarget={
+                      side === 'sale' && linedSides.size === 0
+                        ? `sell:${commodity.resourceId}`
+                        : undefined
+                    }
                     isLined={linedSides.get(commodity.resourceId) === side}
                     onAdd={() => onAddLine(commodity.resourceId, side)}
                   />
@@ -119,16 +125,18 @@ type PriceButtonProps = {
   label: string
   priceCredits: number
   isLined: boolean
+  guideTarget?: string
   onAdd: () => void
 }
 
-function PriceButton({ label, priceCredits, isLined, onAdd }: PriceButtonProps) {
+function PriceButton({ label, priceCredits, isLined, guideTarget, onAdd }: PriceButtonProps) {
   const price = formatUnitPrice(priceCredits)
   return (
     <button
       type="button"
       aria-label={`${label} at ${price}`}
       aria-pressed={isLined}
+      data-guide={guideTarget}
       className={`rounded-md border px-2 py-1 whitespace-nowrap transition ${isLined ? 'border-sky-300/60 bg-sky-500/25 text-sky-50' : 'border-slate-300/18 bg-slate-800/50 hover:border-sky-300/40 hover:bg-slate-700/60'}`}
       onClick={(event) => {
         event.stopPropagation()

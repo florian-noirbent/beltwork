@@ -75,6 +75,11 @@ export function ProductionOrderForm({
           return (
             <label
               key={blueprint.id}
+              data-guide={
+                isLocked || blueprint.id === selectedBlueprintId
+                  ? undefined
+                  : `blueprint:${blueprint.id}`
+              }
               className={`${optionClassName} ${
                 isLocked
                   ? 'cursor-not-allowed border-slate-600/30 bg-slate-900/40 text-slate-400'
@@ -177,6 +182,7 @@ export function ProductionOrderForm({
 
       <button
         type="submit"
+        data-guide={selectedBlueprintId === null ? undefined : `produce:${selectedBlueprintId}`}
         disabled={isActionPending || hasActiveJob || order === null}
         className={`${stationButtonClassName} text-sm disabled:cursor-not-allowed disabled:opacity-60 disabled:grayscale`}
       >

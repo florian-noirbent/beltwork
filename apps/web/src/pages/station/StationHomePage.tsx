@@ -40,6 +40,9 @@ import { useStationPanelContext } from './panels/useStationPanelContext'
 import { findSlotOfBuildingType, useStationEntities } from './useStationEntities'
 import { useStationTrips } from './useStationTrips'
 import { WaitingShipNote } from './WaitingShipNote'
+import { GuideSpot } from '../../components/station/GuideSpot'
+import { useNextGoal } from '../../features/objectives/useStationGuide'
+import { useCatalog } from '../../features/catalog/useCatalog'
 
 const DRAG_THRESHOLD_MOUSE_PX = 4
 const DRAG_THRESHOLD_TOUCH_PX = 12
@@ -49,6 +52,8 @@ const MIN_SCALE_FACTOR = 0.8
 const MAX_SCALE_FACTOR = 2.1
 const CONSTRUCTION_PROGRESS_TICK_MS = 250
 const FREIGHTER_RETURN_TICK_MS = 1000
+/** The ring of the guide lies inside the diamond of the pad. */
+const GUIDE_SPOT_SHARE = 0.72
 
 function clampToStationImage(
   offset: CameraOffset,
@@ -158,6 +163,17 @@ export function StationHomePage() {
     clearActionError()
     swap.toggle()
   }
+
+  // Where the next goal is reached: the building it names, or the slot to build it in.
+  const catalog = useCatalog()
+  const goal = useNextGoal()
+  const guidedType =
+    goal?.building_id ??
+    (goal?.blueprint_id == null ? undefined : catalog.blueprints.get(goal.blueprint_id)?.buildingId)
+  const guidedSlot =
+    guidedType === undefined
+      ? null
+      : (findSlotOfBuildingType(stationEntities, guidedType).entity?.slot ?? null)
 
   const selectedEntity = useMemo(() => {
     if (selectedSlotIndex === null) {
@@ -527,6 +543,15 @@ export function StationHomePage() {
               miningRigCapacity,
               ...freighterTraffic,
             }}
+          />
+        ) : null}
+
+        {canvasSize && guidedSlot && guidedSlot.slotIndex !== selectedSlotIndex && !isSwapOn ? (
+          <GuideSpot
+            x={guidedSlot.x * scale + offset.x}
+            y={guidedSlot.y * scale + offset.y}
+            width={guidedSlot.width * scale * GUIDE_SPOT_SHARE}
+            height={guidedSlot.height * scale * GUIDE_SPOT_SHARE}
           />
         ) : null}
 

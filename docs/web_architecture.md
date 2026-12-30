@@ -792,13 +792,24 @@ The data of the guided first session (roadmap item `P8-01`), which the shell sho
   the list blocks nothing. `isObjectiveDone` reads `completed_at`. `currentGuide` picks the list to
   show: the first session until it is done, then the steps to the contracts, then `null` once the
   last step has opened them.
-- `useStationGuide.ts`: loads the lists once the first station snapshot is in or has failed
+- `useObjectives.ts`: loads the lists once the first station snapshot is in or has failed
   (`playerStation` or `inventoryError` of the station state), and again whenever
   `snapshotRefreshRevision` changes (section 8.2): after a station action or any reload of the station.
   Each of these settles the station, which writes the journal entry that
   completes an objective, and the route itself settles nothing, so the first load waits for the
   first snapshot instead of racing it and the list follows the station without a poll of its own. A failed load keeps the last list, and a response that arrives after a newer request
-  or after the shell unmounted is dropped. It returns `null` until the first load succeeds and once contracts are open.
+  or after the shell unmounted is dropped. It returns `null` until the first load succeeds.
+- `StationGuideProvider.tsx`, `useStationGuide.ts`: the list of the shell (`null` once contracts are
+  open), and what the player is told when a goal is reached. `reachedMilestones` (`milestones.ts`)
+  compares each load with the goals this browser has already told (`seenGoals.ts`), so a goal
+  reached while the page was closed is told at the next visit, all in one, and none twice. A goal
+  gets a card (`RewardCards`), and the end of the first session and the contracts take the whole
+  screen (`MilestoneScenes`, `BigMoment`). Until the player opens the contracts page, its entry in
+  the menu says "New".
+- `useGuideRing.ts`: puts a soft ring on what the next goal asks to press. `guideTargets` names the
+  presses from the last one back to the menu, controls carry these names in `data-guide`, and the
+  first that is on the page gets the ring. On the station and the map, `GuideSpot` marks the slot or
+  the asteroid. The ring goes while the work of the goal is under way (`isGoalUnderWay`).
 - `useRunsObjectiveBlueprint.ts`: whether a factory has a job of a blueprint that an objective asks
   to produce (`blueprint_id` of the objective), which is when a guest is asked to save their account.
 
@@ -914,6 +925,10 @@ navigation or a click goes on at once, and the effect plays beside it.
   `prepareGhost`, a copy of an element that plays its exit after React removed it. The copy is
   `inert` and hidden from assistive technology. `useLeaveGhost` (`hooks/`) gives a component such
   an exit.
+
+Rewards come in two strengths. `showRewardCard` (`rewardCards.ts`) queues a card over the page, which
+waits for an open popup and goes after a few seconds or at a tap. `BigMoment`
+(`components/effects/`) is a full-screen dialog that takes its turn with the popups.
 
 The element that flying credits and goods land on carries `data-effect-target` (`credits` or `storage`).
 
