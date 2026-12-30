@@ -97,6 +97,16 @@ describe('planNextSession', () => {
     expect(played).toHaveLength(50)
   })
 
+  it('ends the last session before a rest day by midnight', () => {
+    const late = { active_hours_utc: [22, 23], rest_days_per_week: 2 }
+    const starts = playDays(700, late)
+    expect(starts.some((start) => start.getUTCHours() === 23)).toBe(true)
+    for (const start of starts) {
+      const latestEnd = start.getTime() + (profile.session_minutes.max + 1) * 60_000
+      expect(isRestDay(PLAYER_ID, latestEnd - 1, 2)).toBe(false)
+    }
+  })
+
   it('starts no session on a rest day, also when it plans again on that day', () => {
     for (let day = 0; day < 14; day += 1) {
       const { startsAt } = planNextSession({

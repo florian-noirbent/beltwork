@@ -963,7 +963,7 @@ serves the file.
   or two players does not retire and create stations every day.
 - `daily_replacement_permille` (30): the share of the active bots replaced by new ones per day. With
   70 bots it is about two a day, so a bot plays for about a month.
-- `max_concurrent_sessions` (20): the most sessions at once. With the profiles below about four run on
+- `max_concurrent_sessions` (20): the most sessions at once. With the profiles below about three run on
   average, and more in the evening.
 - `min_minutes_between_sessions` (60): the least time a bot stays away.
 - `default_name_permille` (200): the share of the bots that keep the default name of a new guest, as

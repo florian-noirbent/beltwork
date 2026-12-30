@@ -77,7 +77,8 @@ database, so a restart repeats nothing (`bots/bot-population.ts`).
 - **The target** is the number of active bots of which enough play on an average day to fill the
   gap: the gap divided by the share of days on which the profiles play, weighted. Every bot rests on
   two days of each week, drawn per bot and week (`packages/bots/src/play/restDays.ts`), so a gap of 50
-  needs 70 active bots. Counting the bots seen today instead would
+  needs 70 active bots. This holds on average: a single day sees about 40 to 60 of them. Factories run
+  out of work on a rest day, as they do for a player who stays away. Counting the bots seen today instead would
   create new ones every morning.
 - **Growth and retirement** happen in that one run: every missing bot is created and every surplus
   bot retires. A surplus of `surplus_tolerance` bots is left alone, so that a count that moves by

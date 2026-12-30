@@ -2,7 +2,8 @@ import { isRestDay, type Random01 } from '@beltwork/bots'
 import type { BotProfileConfig } from '@beltwork/game-config'
 import { drawInt } from './random.js'
 
-const HOUR_MS = 60 * 60 * 1000
+const MINUTE_MS = 60 * 1000
+const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 
 type NextSessionInput = {
@@ -32,7 +33,8 @@ export function planNextSession(input: NextSessionInput): PlannedSession {
   const today = Math.floor(input.after.getTime() / DAY_MS) * DAY_MS
   const earliest = input.after.getTime() + input.minBreakMs
 
-  // A week always has a day to play (`rest_days_per_week` is at most 6), and a day in the future has room.
+  // A week always has a day to play (`rest_days_per_week` is at most 6), and a day in the future has room,
+  // unless its only hours are the last before a rest day.
   for (let day = 0; ; day += 1) {
     if (isRestDay(input.playerId, today + day * DAY_MS, profile.rest_days_per_week)) {
       continue
@@ -40,8 +42,14 @@ export function planNextSession(input: NextSessionInput): PlannedSession {
     const played = day === 0 ? input.playedToday : 0
     const { min, max } = profile.sessions_per_day
     const planned = drawInt({ min: Math.max(min, played), max: Math.max(max, played) }, random)
+    const dayStart = today + day * DAY_MS
+    const dayEnd = dayStart + DAY_MS
+    // The day before a rest day ends its last session before midnight.
+    const latest = isRestDay(input.playerId, dayEnd, profile.rest_days_per_week)
+      ? dayEnd - (profile.session_minutes.max + 1) * MINUTE_MS
+      : dayEnd
     const startsAt = firstStart(
-      activeWindows(profile.active_hours_utc, today + day * DAY_MS, earliest),
+      activeWindows(profile.active_hours_utc, dayStart, earliest, latest),
       planned - played,
       random,
     )
@@ -51,17 +59,18 @@ export function planNextSession(input: NextSessionInput): PlannedSession {
   }
 }
 
-/** After an instant, in order. */
+/** Between two instants, in order. */
 function activeWindows(
   hours: readonly number[],
   dayStart: number,
   earliest: number,
+  latest: number,
 ): { from: number; to: number }[] {
   return [...new Set(hours)]
     .sort((a, b) => a - b)
     .map((hour) => {
       const from = dayStart + hour * HOUR_MS
-      return { from: Math.max(from, earliest), to: from + HOUR_MS }
+      return { from: Math.max(from, earliest), to: Math.min(from + HOUR_MS, latest) }
     })
     .filter((window) => window.from < window.to)
 }

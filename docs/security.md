@@ -121,7 +121,7 @@ questions.
   configured (`BOTS_LLM_PROVIDER`, `BOTS_LLM_BASE_URL`). They are also kept in `bot_ai_calls` for
   `ai.log_retention_days`. The provider's own terms decide what it keeps. A local model
   (`openai_compatible`) or no model sends nothing outside. Players are not told: the owner decided
-  that the game gives no notice of bots, and that a bot answers in character when it is asked whether
+  that the game gives no notice of bots, and that a bot leaves the question open when it is asked whether
   it is one. It never claims to be a human and never denies being a bot (ADR-0015, section 6).
 - **A player can write to a bot's model.** A chat message is part of the prompt, so it can try to
   change what the bot does or says. The model can only choose a strategy and chat lines. A bot has no
