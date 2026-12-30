@@ -472,7 +472,8 @@ materials have a use ("Review of the balancing pass", finding R1).
   station away from the edge of the world has about 9 asteroids within 1200 units on average
   (200 times the share of the world's area that the disk covers, less the 250 units around the
   station where no asteroid spawns), and the station scan guarantee (`map.json`
-  `asteroid_spawn_rules.station_scan_guarantee`) keeps at least five there.
+  `asteroid_spawn_rules.station_scan_guarantee`) places at least five there when the station is
+  created and keeps at least one there afterwards.
 - `icon_master_prompt`, `icon_output_background`: icon generation.
 
 Intent of the values (`P7-12`). The five templates stay, with their weights, compositions and
@@ -562,13 +563,16 @@ state in the database.
     the opposite side. At 20 to 60 an asteroid crosses the level 1 scan range in 2 to 5 days, and
     moves at most 30 units, 6 seconds of flight, during a trip of half an hour. `0` for both leaves
     the new asteroids where they appear. An asteroid keeps its drift when the config changes.
-  - `station_scan_guarantee` (`enabled`, `min_asteroids`): while `enabled` is true, every top-up
+  - `station_scan_guarantee` (`enabled`, `min_asteroids`, `min_asteroids_at_creation`): while `enabled` is true, every top-up
     first places asteroids so that each station has at least `min_asteroids` asteroids that are
     not depleted within the level 1 scan range of the scanner (the smallest `scan_range_stat` at
     level 1 of the buildings that scale it, `asteroids.json`), and the creation of a station
-    triggers a top-up. Those asteroids count towards the target, and the guarantee can leave the
-    belt above it. A station whose range has no room left is logged and stays short. It is on
-    with one asteroid (`true`, `1`) since the owner's answer to question Q2 on 2026-12-22.
+    triggers a top-up, which gives that station at least `min_asteroids_at_creation` of them, never
+    fewer than `min_asteroids`. Those asteroids count towards the target, and the guarantee can leave the
+    belt above it. A station whose range has no room left is logged and stays short. The larger number applies once:
+    later top-ups, and the return of a hidden station, only give `min_asteroids`. It is on
+    since the owner's answer to question Q2 on 2026-12-22, with five asteroids at the creation and
+    one afterwards since the owner's decision of 2026-12-30.
 
 Intent of the values (`P7-12`). The map is unchanged: a square of 10,000 units, 200 asteroids that
 are not depleted, and the spawn distances. A rig flies 300 units a minute, so the nearest common
@@ -1787,7 +1791,9 @@ empties its own scan range, and the replacements land anywhere on the map, so it
 asteroids of the station scan guarantee. With `min_asteroids` 1, the value until then, a station
 alone on the map in the same play finds no asteroid for about 10 percent of its launches at level 3, 40 percent at
 level 5 and 80 percent at level 10 (0 percent before). The owner therefore raised `min_asteroids` to 5 the same day, one for
-each rig of docks at level 10: the station then always finds one.
+each rig of docks at level 10: the station then always finds one. On 2026-12-30 the owner kept the
+five for the creation of a station only (`min_asteroids_at_creation`) and set `min_asteroids` back to
+1, so a station that empties its range has to look farther, with a better scanner.
 
 What changes is the load: only `icy_rare` fills a rig of
 docks at level 10, and docks above level 6 (650 units) carry more only from `metal_rich` and

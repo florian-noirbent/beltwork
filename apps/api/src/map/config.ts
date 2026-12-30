@@ -75,7 +75,13 @@ function stationScanGuaranteeRule(catalog: GameCatalog): StationScanGuaranteeRul
     return null
   }
   const rangeUnits = levelOneScanRangeUnits(scannerRulesFromCatalog(catalog))
-  return rangeUnits === null ? null : { rangeUnits, minAsteroids: guarantee.min_asteroids }
+  return rangeUnits === null
+    ? null
+    : {
+        rangeUnits,
+        minAsteroids: guarantee.min_asteroids,
+        minAsteroidsAtCreation: guarantee.min_asteroids_at_creation,
+      }
 }
 
 export function spawnDistances(rules: MapRules): SpawnDistances {

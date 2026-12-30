@@ -42,6 +42,7 @@ function input(overrides: Partial<AsteroidBeltTopUpInput> = {}): AsteroidBeltTop
     targetNonDepleted: 50,
     driftSpeed: { min: 20, max: 60 },
     stationScanGuarantee: null,
+    createdStationId: null,
     ...overrides,
   }
 }
@@ -78,7 +79,7 @@ describe('planAsteroidBeltTopUp', () => {
       { position: { x: 9_000, y: 300 }, isDepleted: true },
       { position: { x: 300, y: 9_000 }, isDepleted: false },
     ]
-    const guarantee = { rangeUnits: 1_200, minAsteroids: 2 }
+    const guarantee = { rangeUnits: 1_200, minAsteroids: 2, minAsteroidsAtCreation: 4 }
     const plan = input({ asteroids, stationScanGuarantee: guarantee })
     expect(
       planAsteroidBeltTopUp({
@@ -158,7 +159,9 @@ describe('planAsteroidBeltTopUp', () => {
             ],
             asteroids,
             targetNonDepleted: 30,
-            stationScanGuarantee: guaranteeOn ? { rangeUnits: 600, minAsteroids: 3 } : null,
+            stationScanGuarantee: guaranteeOn
+              ? { rangeUnits: 600, minAsteroids: 3, minAsteroidsAtCreation: 5 }
+              : null,
           })
           const result = planAsteroidBeltTopUp(plan)
           const placed = positions(result.asteroids)
@@ -206,7 +209,7 @@ describe('planAsteroidBeltTopUp', () => {
   })
 
   describe('station scan guarantee', () => {
-    const guarantee = { rangeUnits: 1_200, minAsteroids: 2 }
+    const guarantee = { rangeUnits: 1_200, minAsteroids: 2, minAsteroidsAtCreation: 4 }
 
     it('places nothing near a station while the guarantee is off', () => {
       const result = planAsteroidBeltTopUp(input({ targetNonDepleted: 0 }))
@@ -226,6 +229,18 @@ describe('planAsteroidBeltTopUp', () => {
       expect(
         distanceUnits(result.asteroids[0]?.position ?? { x: 0, y: 0 }, { x: 8_000, y: 8_000 }),
       ).toBeLessThanOrEqual(1_200)
+    })
+
+    it('gives more to the station just created, and to no other', () => {
+      const plan = input({
+        targetNonDepleted: 0,
+        stationScanGuarantee: guarantee,
+        createdStationId: 'a-station',
+      })
+      const placed = positions(planAsteroidBeltTopUp(plan).asteroids)
+
+      expect(within(placed, { x: 8_000, y: 8_000 }, 1_200)).toBe(4)
+      expect(within(placed, { x: 2_000, y: 2_000 }, 1_200)).toBe(2)
     })
 
     it('counts the asteroids already in range that are not depleted, and only those', () => {
@@ -263,7 +278,7 @@ describe('planAsteroidBeltTopUp', () => {
       const result = planAsteroidBeltTopUp(
         input({
           targetNonDepleted: 0,
-          stationScanGuarantee: { rangeUnits: 1_200, minAsteroids: 1 },
+          stationScanGuarantee: { rangeUnits: 1_200, minAsteroids: 1, minAsteroidsAtCreation: 1 },
           // `a-station` sits on the hub, whose keep-out disk covers its whole range.
           stations: [
             { id: 'a-station', position: { x: 5_000, y: 5_000 } },

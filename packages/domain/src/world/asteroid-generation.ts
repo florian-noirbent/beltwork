@@ -41,11 +41,12 @@ type BeltStation = {
 
 /**
  * Every station keeps `minAsteroids` asteroids that are not depleted within `rangeUnits`, edge
- * included.
+ * included. The one just created starts with `minAsteroidsAtCreation`.
  */
 export type StationScanGuaranteeRule = {
   readonly rangeUnits: number
   readonly minAsteroids: number
+  readonly minAsteroidsAtCreation: number
 }
 
 export type AsteroidBeltTopUpInput = {
@@ -62,6 +63,8 @@ export type AsteroidBeltTopUpInput = {
   readonly driftSpeed: DriftSpeedRange
   /** `null` when it is off. */
   readonly stationScanGuarantee: StationScanGuaranteeRule | null
+  /** The station whose creation asked for this top-up, or `null`. */
+  readonly createdStationId: string | null
 }
 
 type AsteroidBeltTopUp = {
@@ -139,9 +142,13 @@ export function planAsteroidBeltTopUp(input: AsteroidBeltTopUpInput): AsteroidBe
   const guarantee = input.stationScanGuarantee
   if (guarantee !== null) {
     for (const station of [...input.stations].sort(compareIds)) {
+      const minAsteroids =
+        station.id === input.createdStationId
+          ? guarantee.minAsteroidsAtCreation
+          : guarantee.minAsteroids
       const area = { center: station.position, rangeUnits: guarantee.rangeUnits }
       let inRange = live.filter((position) => isInScanArea(area, position)).length
-      while (inRange < guarantee.minAsteroids) {
+      while (inRange < minAsteroids) {
         if (!placeOne({ center: station.position, radius: guarantee.rangeUnits })) {
           stationsShort += 1
           break
