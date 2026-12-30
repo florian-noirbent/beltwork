@@ -90,6 +90,10 @@ old, so the API may choose another end: the map then shows the one that the API 
 - A new station that is created at the same time as a course is set may choose a spot too close to its end.
   This was already possible for two new stations.
 
+- A course can only be set with a pointer. The keyboard has no way to do it yet.
+- A Trade Dock that was above level 3 before the thrusters came keeps its level and its contracts, but its next
+  upgrade needs the thrusters.
+
 ## Alternatives considered
 
 - **A direction without an end.** Absent players would all end at the border.

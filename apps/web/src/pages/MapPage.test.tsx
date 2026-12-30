@@ -1079,6 +1079,62 @@ describe('MapPage station course', () => {
     )
   })
 
+  it('ignores a second finger on the station while the first one moves the map', () => {
+    const { canvas, state, at } = renderDriftMap()
+    fireEvent.pointerDown(canvas, at(100, 100))
+    fireEvent.pointerDown(canvas, at(400, 300, 2))
+    fireEvent.pointerMove(canvas, at(140, 160))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    fireEvent.pointerUp(canvas, at(140, 160))
+    fireEvent.pointerUp(canvas, at(400, 300, 2))
+    expect(state.setCourse).not.toHaveBeenCalled()
+  })
+
+  it('takes a tap that slips on the station for a tap, which leaves its course alone', () => {
+    const course = { to: { x: 2_300, y: 2_000 }, speedUnitsPerHour: 4, startedAt: null }
+    const { canvas, state, at } = renderDriftMap({ playerStation: buildPlayerStation({ course }) })
+    fireEvent.pointerDown(canvas, at(400, 300))
+    fireEvent.pointerMove(canvas, at(406, 302))
+    fireEvent.pointerUp(canvas, at(406, 302))
+    expect(state.setCourse).not.toHaveBeenCalled()
+    expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
+  })
+
+  it('shows what is under the pointer again after Escape', () => {
+    const { canvas, at } = renderDriftMap()
+    fireEvent.pointerDown(canvas, at(400, 300))
+    fireEvent.pointerMove(canvas, at(400, 400))
+    expect(canvas).toHaveClass('cursor-grabbing')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.pointerUp(canvas, at(400, 400))
+    expect(canvas).toHaveClass('cursor-grab')
+    fireEvent.pointerMove(canvas, at(600, 300))
+    expect(canvas).toHaveClass('cursor-pointer')
+  })
+
+  it('selects the next station at the same place with another tap, also after the panel closed', () => {
+    const base = buildBaseState().mapSnapshot
+    const { canvas, state, at } = renderDriftMap({
+      mapSnapshot: {
+        ...base,
+        stations: [
+          { id: 'station-1', name: 'Commander Base', x: 2_000, y: 2_000, course: null, tier: 1 },
+          { id: 'station-2', name: 'Neighbour', x: 2_002, y: 2_000, course: null, tier: 1 },
+        ],
+        asteroids: [],
+      },
+    })
+    const tap = (x: number) => {
+      fireEvent.pointerDown(canvas, at(x, 300))
+      fireEvent.pointerUp(canvas, at(x, 300))
+      return vi.mocked(state.setSelectedElementRef).mock.lastCall?.[0]
+    }
+    const taps = [tap(402), tap(402), tap(402)]
+    expect(taps).toEqual(
+      ['station-1', 'station-2', 'station-1'].map((id) => ({ type: 'station', id })),
+    )
+  })
+
   it('moves the map when the drag starts elsewhere, or without thrusters', () => {
     const { canvas, state, at } = renderDriftMap({ drift: null })
     fireEvent.pointerDown(canvas, at(400, 300))
@@ -1095,7 +1151,9 @@ describe('MapPage station course', () => {
     fireEvent.pointerDown(canvas, at(400, 300))
     fireEvent.pointerMove(canvas, at(400, 400))
     fireEvent.pointerUp(canvas, at(400, 400))
-    expect(await screen.findByRole('alert')).toHaveTextContent('The course could not be set.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The course could not be set. Try again.',
+    )
   })
 
   it('draws the stations where their courses are now, as the last read of the ships tells', async () => {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { hub, profileWith, viewWith } from '../test-support/fixtures.js'
 import { nextCourse } from './course.js'
 import { gameRules } from './rules.js'
+import { withStation } from './view.js'
 
 const catalog = await loadGameCatalog()
 const loaded = gameRules(catalog)
@@ -36,6 +37,17 @@ function viewAt(water: number, change: Partial<ReturnType<typeof viewWith>['stat
 function randomOf(...values: number[]) {
   return () => values.shift() ?? 0
 }
+
+it('places the station of a command where its course has brought it by now', () => {
+  const view = viewAt(2_000)
+  const course = {
+    to_x: 5_100,
+    to_y: 5_000,
+    speed_units_per_hour: 4,
+    started_at: new Date(view.at - 10 * 3_600_000).toISOString(),
+  }
+  expect(withStation(view, { ...view.station, course }).station).toMatchObject({ x: 5_040, course })
+})
 
 describe('nextCourse', () => {
   it('goes towards a hub that is far, or in any direction', () => {

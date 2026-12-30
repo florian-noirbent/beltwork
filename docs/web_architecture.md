@@ -1178,16 +1178,16 @@ Core responsibilities:
 - Drifting stations (ADR-0020): every station is placed for the page's clock from its course (`placeStation` of
   `features/station/stationDrift.ts`). The course of the player's own station comes from the station, and those of the others from
   the map snapshot and then from the polls of the ships (`stationPlaces` of `useMapShips`). The scan area
-  and the routes of the rigs and freighters start at the placed station. The player's own station, and a
-  selected one that drifts, shows its line, its arrow and its parking spot (`drawStationCourse`)
+  and the routes of the rigs and freighters start at the placed station. The player's own drifting station shows its
+  line and its parking spot (`drawStationCourse`) and its arrow, and a selected one of another player only the arrow (`drawDriftArrow`)
 - Setting a course: a drag that starts on the player's own station sets it when the station is dropped, with
   no other step (`useCourseDrag`). Without thrusters such a drag moves the map. While it lasts,
   `previewCourse` (`pages/map/coursePreview.ts`) gives the end with `courseEnd` of the domain, as the API
   will, and `CoursePreviewLabel` shows the time, the water it takes next to the water in store, and the flight to the nearest
   hub and the stations in range, now and at the end. A drop on the station itself parks it. Escape or a
   second finger cancels
-- Overlapping elements: the player's own station is drawn on top, and another press at the same place selects the next
-  element under it (`findEntityHits` and `pickHit`)
+- Overlapping stations: the player's own is drawn on top, and another press at the same place selects the
+  next station there (`findEntityHits` and `pickHit`)
 - The Aldrin Cycler (roadmap item `P7-11`): the week's cycler of the map snapshot, placed with
   `placeCycler` at a clock of the page's own (`useNowMs`, every `CYCLER_TICK_MS`, 5 seconds, while
   the snapshot has a cycler), so it moves with no request. Its path is drawn under the entities,
@@ -1904,8 +1904,8 @@ Drawing and hit-testing are defined in `pages/map/render/mapCanvas.ts`:
   asteroid has crossed it during the trip; `drawDriftArrow` draws the arrow of the selected asteroid
 - `drawCyclerPath(...)` (`cyclerPath.ts`) draws the cycler's path split at its position
 - `findEntityHits(...)` gives the elements under a point in world coordinates, and `pickHit(...)` the one
-  that a press selects: the next one when the selected element is among them
-- `drawStationCourse(...)` (`stationCourse.ts`) draws the line of a course, its arrow and the ring of the parking spot
+  that a press selects: the player's own station first, then the next station with each press at the same place
+- `drawStationCourse(...)` (`stationCourse.ts`) draws the line of a course and the ring of the parking spot with the time left
 
 Under the map canvas, `MapAmbientCanvas` draws the ambient layer of `render/ambient.ts` on its own
 animation clock (`components/canvas/useAnimationLoop.ts`): the nebula, three layers of stars that

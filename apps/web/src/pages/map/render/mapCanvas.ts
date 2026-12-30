@@ -321,12 +321,12 @@ export function findEntityHits(
 }
 
 /**
- * What a tap selects. Stations may lie over each other: the player's own is on top, and a tap on the
- * selected one takes the next.
+ * What a tap selects. Stations may lie over each other: the player's own is on top, and a tap
+ * takes the one after `previous`, which the tap before took at the same place.
  */
 export function pickHit(
   hits: readonly MapElementRef[],
-  selected: MapElementRef | null,
+  previous: MapElementRef | null,
   playerStationId: string | null,
 ): MapElementRef | null {
   const [nearest] = hits
@@ -336,7 +336,7 @@ export function pickHit(
   const stations = hits
     .filter(({ type }) => type === 'station')
     .sort((a, b) => Number(b.id === playerStationId) - Number(a.id === playerStationId))
-  const selectedIndex =
-    selected?.type === 'station' ? stations.findIndex(({ id }) => id === selected.id) : -1
-  return stations[(selectedIndex + 1) % stations.length] ?? nearest
+  const previousIndex =
+    previous?.type === 'station' ? stations.findIndex(({ id }) => id === previous.id) : -1
+  return stations[(previousIndex + 1) % stations.length] ?? nearest
 }

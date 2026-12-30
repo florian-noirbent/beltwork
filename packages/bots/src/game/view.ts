@@ -99,6 +99,11 @@ export async function readGame(api: GameApi, rules: GameRules, at: number): Prom
   }
 }
 
+/** After a command, whose answer gives the start of the station's course and not where it is. */
+export function withStation(view: GameView, station: StationSnapshotResponse): GameView {
+  return { ...view, station: placeStation(station, view.at) }
+}
+
 function placeStation(station: StationSnapshotResponse, at: number): StationSnapshotResponse {
   const { x, y, course } = station
   const position = stationPositionAt(
@@ -178,8 +183,7 @@ async function readContracts(api: GameApi): Promise<ContractsResponse | null> {
 
 export async function readAfterTrip(api: GameApi, view: GameView): Promise<GameView> {
   return {
-    ...view,
-    station: bodyOf('the station', await api.request(stationRoutes.getStation, {})),
+    ...withStation(view, bodyOf('the station', await api.request(stationRoutes.getStation, {}))),
     ...(await readTrade(api)),
     contracts: await readContracts(api),
   }

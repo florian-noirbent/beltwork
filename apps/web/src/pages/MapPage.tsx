@@ -82,6 +82,9 @@ const NO_TRIPS: readonly MarketTrip[] = []
 const NO_HUBS: readonly MarketHub[] = []
 /** A finger needs more than the icon to take hold of the station. */
 const STATION_TOUCH_RADIUS_PX = 26
+/** Two taps this close are at the same place. The second one selects the next station there. */
+const SAME_PLACE_PX = 16
+const COURSE_NOTICE_MS = 8_000
 const stationRenderer = entityRenderers.station
 
 function clampToWorld(
@@ -124,6 +127,7 @@ export function MapPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
   const didDragRef = useRef(false)
+  const lastTapRef = useRef<{ at: MapCoordinates; selected: MapElementRef } | null>(null)
   const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
 
   // The station of a link to the map (`mapStationPath`). When this snapshot is older than the
@@ -237,6 +241,13 @@ export function MapPage() {
   /** Dropped, until the API has answered. */
   const [dropped, setDropped] = useState<MapCoordinates | null>(null)
   const [isCourseRefused, setIsCourseRefused] = useState(false)
+  useEffect(() => {
+    if (!isCourseRefused) {
+      return
+    }
+    const timer = window.setTimeout(() => setIsCourseRefused(false), COURSE_NOTICE_MS)
+    return () => window.clearTimeout(timer)
+  }, [isCourseRefused])
   const courseDrag = useCourseDrag((at) => {
     if (playerStation === null || (at === null && playerStation.course === null)) {
       return
@@ -540,7 +551,13 @@ export function MapPage() {
     setIsDragging(true)
     const world = toWorldCoordinates(event.clientX, event.clientY)
     const fingerPx = event.pointerType === 'touch' ? STATION_TOUCH_RADIUS_PX : 0
-    if (drift !== null && dropped === null && world && isOnPlayerStation(world, fingerPx)) {
+    if (
+      event.isPrimary &&
+      drift !== null &&
+      dropped === null &&
+      world &&
+      isOnPlayerStation(world, fingerPx)
+    ) {
       courseDrag.hold(event.pointerId)
       // So a drop outside the canvas still ends the drag.
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -548,7 +565,7 @@ export function MapPage() {
   }
 
   function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
-    if (courseDrag.isCancelled()) {
+    if (courseDrag.isIgnored(event.pointerId)) {
       return
     }
     const world = toWorldCoordinates(event.clientX, event.clientY)
@@ -589,20 +606,30 @@ export function MapPage() {
   }
 
   function handlePointerUp(event: PointerEvent<HTMLCanvasElement>) {
-    if (courseDrag.isCancelled()) {
+    if (courseDrag.release(event.pointerId)) {
+      setIsDragging(false)
       return
     }
     const world = toWorldCoordinates(event.clientX, event.clientY)
-    const didDrag = didDragRef.current
+    const didDrag = courseDrag.isHolding() ? courseDrag.drop() : didDragRef.current
     setIsDragging(false)
     didDragRef.current = false
-    courseDrag.drop()
 
     if (!world || didDrag) {
       return
     }
 
-    const hit = pickHit(findHits(world.x, world.y), selectedElementRef, playerElement?.id ?? null)
+    // The panel of the first selection covers the page, so it is closed before the next tap.
+    const lastTap = lastTapRef.current
+    const isSamePlace =
+      lastTap !== null &&
+      Math.hypot(world.x - lastTap.at.x, world.y - lastTap.at.y) * scale <= SAME_PLACE_PX
+    const hit = pickHit(
+      findHits(world.x, world.y),
+      isSamePlace ? lastTap.selected : null,
+      playerElement?.id ?? null,
+    )
+    lastTapRef.current = hit && { at: world, selected: hit }
     if (!hit) {
       clearSelectedElement()
       return
@@ -689,7 +716,7 @@ export function MapPage() {
               role="alert"
               className="animate-notice-in rounded-md bg-rose-900/70 px-2 py-1 text-xs text-rose-100"
             >
-              The course could not be set.
+              The course could not be set. Try again.
             </span>
           ) : null}
           {selectedLabel ? (
@@ -748,7 +775,7 @@ export function MapPage() {
               setHoverPosition(null)
             }}
             onPointerCancel={() => {
-              courseDrag.cancel()
+              courseDrag.abort()
               setIsDragging(false)
               didDragRef.current = false
             }}
@@ -767,7 +794,7 @@ export function MapPage() {
               width: canvasSize.width,
               height: canvasSize.height,
               camera: { scale, offsetX: offset.x, offsetY: offset.y },
-              scanArea: mapSnapshot.scanArea,
+              scanArea: placedMap.scanArea,
               focus: ambientFocus,
             }}
           />
