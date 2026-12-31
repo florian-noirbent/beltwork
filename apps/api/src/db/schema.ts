@@ -1567,6 +1567,8 @@ export const analyticsPlayers = pgTable(
     firstPaidAt: timestamp('first_paid_at', { withTimezone: true }),
     firstSubscribedAt: timestamp('first_subscribed_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    /** When the journal was last read for milestones. `null` reads all of it. */
+    milestonesReadAt: timestamp('milestones_read_at', { withTimezone: true }),
   },
   (table) => [uniqueIndex('analytics_players_player_unique_idx').on(table.playerId)],
 )
@@ -1640,3 +1642,18 @@ export const analyticsTrades = pgTable(
     index('analytics_trades_traded_idx').on(table.tradedAt),
   ],
 )
+
+/**
+ * The purchases of deleted players, whose rows of `purchases` name nobody any more. By day and
+ * without the id of the purchase, so that the payment does not lead back to the player.
+ */
+export const analyticsDeletedPurchases = pgTable('analytics_deleted_purchases', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  analyticsPlayerId: uuid('analytics_player_id').notNull(),
+  productId: text('product_id').notNull(),
+  store: shopStoreEnum('store').notNull(),
+  status: purchaseStatusEnum('status').notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  currency: text('currency').notNull(),
+  paidOn: date('paid_on', { mode: 'string' }).notNull(),
+})

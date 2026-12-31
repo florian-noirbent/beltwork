@@ -215,9 +215,10 @@ done
 log 'Downloading the images'
 docker compose pull --quiet </dev/null
 log 'Migrating the database'
+# It replaces the database container too when the release changes its settings.
+replaced=true
 docker compose run --rm -T bootstrap </dev/null
 log 'Starting the release'
-replaced=true
 start_stack
 check_game
 installed=false # the release runs: nothing below may put the previous one back

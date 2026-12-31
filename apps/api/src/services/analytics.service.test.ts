@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { db } from '../db/client.js'
 import {
+  analyticsPlayerMilestones,
   analyticsPlayers,
   analyticsSessions,
   botPlayers,
@@ -12,6 +13,7 @@ import {
   purchases,
   stations,
 } from '../db/schema.js'
+import { recordPlayerActivity } from '../infra/analytics-activity.js'
 import { captureAnalytics } from '../infra/analytics-capture.js'
 import { finishConstruction, startBuyer, type Buyer } from '../test/buyerFixtures.js'
 import { insertBuilding } from '../test/stationFixtures.js'
@@ -21,6 +23,7 @@ import {
   ANALYTICS_CAPTURE_EVENT_TYPE,
   ANALYTICS_CAPTURE_INTERVAL_MS,
   analyticsMilestonesOf,
+  captureDeletedPlayer,
   ensureAnalyticsCaptureScheduled,
 } from './analytics.service.js'
 import { processDueDomainEventById } from './domain-events.service.js'
@@ -49,6 +52,23 @@ async function play(buyer: Buyer, headers: Record<string, string> = {}): Promise
     headers: { cookie: buyer.cookie, ...headers },
   })
   expect(response.statusCode).toBe(200)
+}
+
+function buy(buyer: Buyer, isTest = false) {
+  return db.insert(purchases).values({
+    playerId: buyer.playerId,
+    productId: 'pack',
+    productName: 'Pack',
+    credits: 1,
+    resources: [],
+    amountCents: 300,
+    currency: 'usd',
+    status: 'paid',
+    isTest,
+    createdAt: buyer.clock.now(),
+    expiresAt: buyer.clock.now(),
+    paidAt: buyer.clock.now(),
+  })
 }
 
 function capture(buyer: Buyer): Promise<void> {
@@ -140,21 +160,6 @@ describe.runIf(runDbTests)('play sessions', () => {
       const [session] = await db.select().from(analyticsSessions)
       return session.status
     }
-    const buy = (isTest: boolean) =>
-      db.insert(purchases).values({
-        playerId: guest.playerId,
-        productId: 'pack',
-        productName: 'Pack',
-        credits: 1,
-        resources: [],
-        amountCents: 300,
-        currency: 'usd',
-        status: 'paid',
-        isTest,
-        createdAt: guest.clock.now(),
-        expiresAt: guest.clock.now(),
-        paidAt: guest.clock.now(),
-      })
     const setVip = (vipUntil: Date | null) =>
       db.update(stations).set({ vipUntil }).where(eq(stations.id, guest.stationId))
 
@@ -164,8 +169,8 @@ describe.runIf(runDbTests)('play sessions', () => {
         db.update(players).set({ authType: 'local' }).where(eq(players.id, guest.playerId)),
       ),
     ).toBe('registered')
-    expect(await statusAfter(() => buy(true))).toBe('registered')
-    expect(await statusAfter(() => buy(false))).toBe('paid_once')
+    expect(await statusAfter(() => buy(guest, true))).toBe('registered')
+    expect(await statusAfter(() => buy(guest))).toBe('paid_once')
     expect(await statusAfter(() => setVip(new Date(guest.clock.now().getTime() + DAY_MS)))).toBe(
       'subscribed',
     )
@@ -197,6 +202,52 @@ describe.runIf(runDbTests)('the capture of the analytics', () => {
     const [next] = await db.select().from(domainEvents).where(eq(domainEvents.id, event.id))
     expect(next.dueAt).toEqual(new Date(TEST_CLOCK_START.getTime() + ANALYTICS_CAPTURE_INTERVAL_MS))
     expect(await view('milestones', 'count(*)::int as milestones')).toEqual([{ milestones: 23 }])
+  })
+
+  it('runs again at the next start after it failed for good', async () => {
+    const guest = await startGuest()
+    expect(await ensureAnalyticsCaptureScheduled(guest.services)).toEqual({
+      captureEvent: 'created',
+    })
+    const captureEvent = eq(domainEvents.eventType, ANALYTICS_CAPTURE_EVENT_TYPE)
+    await db
+      .update(domainEvents)
+      .set({ attempts: 5, failedAt: guest.clock.now() })
+      .where(captureEvent)
+
+    expect(await ensureAnalyticsCaptureScheduled(guest.services)).toEqual({
+      captureEvent: 'restarted',
+    })
+
+    expect(await db.select().from(domainEvents).where(captureEvent)).toMatchObject([
+      { attempts: 0, failedAt: null },
+    ])
+    expect(await ensureAnalyticsCaptureScheduled(guest.services)).toEqual({
+      captureEvent: 'existing',
+    })
+  })
+
+  it('reads only the new part of the journal, and all of it for a new milestone', async () => {
+    const guest = await startGuest()
+    await play(guest)
+    await finishConstruction(guest, 'life_support')
+    await capture(guest)
+    guest.clock.advance(8 * DAY_MS)
+    await play(guest)
+    await capture(guest)
+    // Shows what the next runs read.
+    await db.delete(analyticsPlayerMilestones)
+    guest.clock.advance(8 * DAY_MS)
+    await play(guest)
+    await capture(guest)
+    expect(await db.select().from(analyticsPlayerMilestones)).toEqual([])
+
+    await db.execute(sql`delete from analytics_milestones where milestone = 'build_life_support'`)
+    await capture(guest)
+
+    expect(await db.select().from(analyticsPlayerMilestones)).toMatchObject([
+      { milestone: 'build_life_support' },
+    ])
   })
 
   it('dates a milestone from the journal, in elapsed time and in time played', async () => {
@@ -333,7 +384,98 @@ describe.runIf(runDbTests)('the capture of the analytics', () => {
   })
 })
 
+describe.runIf(runDbTests)('the retention', () => {
+  it('leaves out a session that only runs past midnight', async () => {
+    const guest = await startGuest()
+    const [{ midnight }] = await db
+      .select({
+        midnight: sql`date_trunc('day', created_at, 'UTC') + interval '1 day'`.mapWith(
+          players.createdAt,
+        ),
+      })
+      .from(players)
+      .where(eq(players.id, guest.playerId))
+    guest.clock.advance(midnight.getTime() - guest.clock.now().getTime() - 5 * MINUTE_MS)
+    await play(guest)
+    guest.clock.advance(10 * MINUTE_MS)
+    await play(guest)
+
+    expect(
+      await view('retention', 'returned_on_day, returned_on_or_after', 'day_number = 1'),
+    ).toEqual([{ returned_on_day: false, returned_on_or_after: false }])
+    expect(await view('player_days', 'play_minutes', 'true order by day')).toEqual([
+      { play_minutes: '5.0' },
+      { play_minutes: '5.0' },
+    ])
+  })
+
+  it('has the status from before each day', async () => {
+    const guest = await startGuest()
+    await play(guest)
+    guest.clock.advance(2 * DAY_MS)
+    await db.update(players).set({ authType: 'local' }).where(eq(players.id, guest.playerId))
+    await play(guest)
+
+    expect(
+      await view(
+        'retention',
+        'day_number, status, returned_on_day',
+        'day_number <= 3 order by day_number',
+      ),
+    ).toEqual([
+      { day_number: 1, status: 'guest', returned_on_day: false },
+      { day_number: 2, status: 'guest', returned_on_day: true },
+      { day_number: 3, status: 'registered', returned_on_day: false },
+    ])
+    expect(await view('players', 'last_status')).toEqual([{ last_status: 'registered' }])
+  })
+})
+
 describe.runIf(runDbTests)('the analytics of a deleted player', () => {
+  it('keep the purchases by day, without the time that leads to the payment', async () => {
+    const guest = await startGuest()
+    await play(guest)
+    guest.clock.advance(MINUTE_MS)
+    await buy(guest)
+    await buy(guest, true)
+    await capture(guest)
+    const before = await view('purchases', '*')
+
+    await guest.app.inject({
+      method: 'POST',
+      url: '/v1/session/logout',
+      headers: { cookie: guest.cookie },
+    })
+
+    expect(before).toHaveLength(1)
+    expect(await view('purchases', '*')).toEqual(before)
+    const [player] = await db.select().from(analyticsPlayers)
+    expect(player.playerId).toBeNull()
+    expect(player.firstPaidAt?.toISOString()).toMatch(/T00:00:00.000Z$/)
+  })
+
+  it('get no second player from a request during the deletion', async () => {
+    const guest = await startGuest()
+    await play(guest)
+    guest.clock.advance(MINUTE_MS)
+    let request: Promise<void> | undefined
+
+    await db.transaction(async (tx) => {
+      await captureDeletedPlayer(guest.services, tx, guest.playerId)
+      request = recordPlayerActivity(db, {
+        playerId: guest.playerId,
+        at: guest.clock.now(),
+        platform: 'web_desktop',
+      })
+      // Long enough for the request to reach the lock.
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      await tx.delete(players).where(eq(players.id, guest.playerId))
+    })
+    await request
+
+    expect(await db.select().from(analyticsPlayers)).toMatchObject([{ playerId: null }])
+  })
+
   it('stay, without the link to the player, when a guest signs out', async () => {
     const guest = await startGuest()
     await play(guest)

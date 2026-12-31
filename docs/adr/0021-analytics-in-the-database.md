@@ -32,6 +32,8 @@ of memory, and a dashboard tool runs on it already, outside that limit.
 2. **Tables of their own**, `analytics_*`, without foreign keys. They hold a random id per player and
    no name, email or address. When a player is deleted, their figures are captured one last time and
    `analytics_players.player_id` is set to `null`, so nothing leads from the figures to the person.
+   Their purchases are copied without the id of the purchase, and payments keep only their day,
+   because the exact time would lead to the payment.
 3. **Play sessions** are written by the authentication step (`recordPlayerActivity`), at most once in
    50 seconds per player. A pause of more than 30 minutes, or another platform, starts a new session.
    An open page that somebody uses sends `POST /v1/presence` once a minute, because a player who only
@@ -51,6 +53,11 @@ A **milestone** is an objective of the first session or a step that opens the co
 applies: `subscribed` while VIP runs, `paid_once` after any payment that was not refunded (so also
 for a subscriber whose VIP ended), `registered`, `guest`. Days are UTC days.
 
+A player **returned** on a day when a session started on it, so play that runs past midnight is no
+return. The retention has the status from before each day. The latest status would mislead: only
+somebody who came back can have registered later. The views name it `last_status` where they have no
+better one.
+
 ## Consequences
 
 - Retention and the points where players leave include the guests who are gone.
@@ -63,6 +70,9 @@ for a subscriber whose VIP ended), `registered`, `guest`. Days are UTC days.
 - Installs, advertising campaigns and crashes of the apps are not measured. The consoles of the stores
   show installs and crashes. Renewals of VIP are not stored as purchases: the stores and Stripe show
   the revenue.
+- A refund after the account was deleted is not in the statistics, and if the capture of a deletion
+  fails, the purchases of that player are missing.
+- The shares of the milestones by `last_status` favour registered players, for the reason above.
 - The privacy policy names the statistics.
 
 ## Alternatives considered

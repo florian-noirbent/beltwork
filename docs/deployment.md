@@ -193,12 +193,13 @@ release:
    settings of Google Play and the email and legal details in `.env`, and changes no other value of
    it;
 4. downloads the images, runs the migrations and the bootstrap while the old release still serves,
-   then replaces the containers;
+   then replaces the containers. When a release changes the settings of the database container, it is
+   replaced before the migrations, and the old release has no database for some seconds;
 5. checks that the home page and `/v1/catalog` answer, gives the dashboards their access (section
    "Statistics"), then removes the images of older releases.
 
 When a step fails, the workflow fails, and the script puts the files of the previous release back and
-starts it again if its containers were already replaced. The migrations stay, as in a rollback. A
+starts it again if containers may already have been replaced. The migrations stay, as in a rollback. A
 variable that a later release adds to `.env.example` is not added to an existing `.env`: add it on
 the server when the release needs one. These backups stay on the disk of the server, so they do not
 replace a copy elsewhere (section "Backups").
@@ -555,7 +556,8 @@ own.
 
 `deploy/compose.vps.yml` publishes PostgreSQL on `172.20.0.1:8301`, which the containers of the server
 reach and the internet does not. Each deployment gives the user `beltwork_analytics` its access. To add
-the database in Metabase, choose PostgreSQL with these values:
+the database in Metabase, choose PostgreSQL with these values. Port 8301 must be free on the server
+before the first deployment that uses it: `ss -ltn | grep 8301` prints nothing.
 
 | Field            | Value                                                             |
 | ---------------- | ----------------------------------------------------------------- |
@@ -564,7 +566,7 @@ the database in Metabase, choose PostgreSQL with these values:
 | User             | `beltwork_analytics`                                              |
 | Password         | `ANALYTICS_DB_PASSWORD` in `~/beltwork/.env`, set at a deployment |
 
-The user can read those views only, and a query ends after 30 seconds. Every view of players has the
+The user can read those views only, and a query ends after 30 seconds unless the tool sets another limit. Every view of players has the
 column `is_bot`: filter on `false` in each question about players. `market_prices` and `contracts` count
 everyone, since bots and players share one market.
 
@@ -690,13 +692,19 @@ To restore, stop everything that writes, restore, and start again:
 
 ```bash
 docker compose stop proxy api worker bots
-docker compose exec -T postgres pg_restore --username beltwork --dbname beltwork \
-  --clean --if-exists --no-privileges --single-transaction < beltwork-20270101T000000Z.dump
+docker compose exec -T postgres pg_restore --no-privileges --file - \
+  < beltwork-20270101T000000Z.dump > restore.sql &&
+docker compose exec -T postgres psql --quiet --username beltwork --dbname beltwork \
+  --set ON_ERROR_STOP=1 --single-transaction \
+  --command 'DROP SCHEMA IF EXISTS analytics, drizzle, public CASCADE' \
+  --command 'CREATE SCHEMA public AUTHORIZATION pg_database_owner' --file - < restore.sql &&
+rm restore.sql &&
 docker compose up --detach --wait
 ```
 
-`--clean --if-exists` drops and recreates every object of the dump, the migration journal
-(`drizzle.__drizzle_migrations`) included, and `--single-transaction` leaves the database as it
+It empties the database first, the migration journal (`drizzle.__drizzle_migrations`) included,
+because a table or view that a later migration added would stop the restore or the next migration.
+`pg_restore --clean` only drops what the dump holds. `--single-transaction` leaves the database as it
 was if the restore fails. `--no-privileges` leaves out the grants of the user of the dashboards, whom
 another server does not have; the next deployment gives them again (section "Statistics"). Run it with the `BELTWORK_VERSION` the backup was taken with, or a later
 one: `up` then applies the migrations that are missing.

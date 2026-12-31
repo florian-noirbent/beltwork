@@ -2292,33 +2292,37 @@ Purpose: what the statistics keep of the players and their trades, also after a 
 ([ADR-0021](adr/0021-analytics-in-the-database.md)). None of these tables has a foreign key, and no route
 reads them.
 
-| Table                         | Primary key                        | Holds                                                                                                                                                                                                                   |
-| ----------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `analytics_players`           | `id`, random                       | `player_id` (unique, `null` once the player is deleted), `created_at`, `first_platform`, `last_activity_at`, and the first time of `registered_at`, `first_paid_at`, `first_subscribed_at` and `deleted_at`.            |
-| `analytics_sessions`          | `id`                               | One play session: `analytics_player_id`, `platform` (`web_desktop`, `web_phone`, `android`, `ios`), `status` (`guest`, `registered`, `paid_once`, `subscribed`) at its last activity, `started_at`, `last_activity_at`. |
-| `analytics_player_days`       | `(analytics_player_id, day)`       | `net_worth`, `credits` and `building_levels` (their sum) at the end of a UTC day with play.                                                                                                                             |
-| `analytics_milestones`        | `milestone`                        | The milestones of the current config: `step`, their order, and `title`.                                                                                                                                                 |
-| `analytics_player_milestones` | `(analytics_player_id, milestone)` | `reached_at`, the first time.                                                                                                                                                                                           |
-| `analytics_trades`            | `(trip_id, resource_id)`           | One line of a freighter trip: `analytics_player_id`, `hub_id` (`null` for the cycler), `side`, `quantity`, `total_credits`, `traded_at`.                                                                                |
+| Table                         | Primary key                        | Holds                                                                                                                                                                                                                                                                |
+| ----------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `analytics_players`           | `id`, random                       | `player_id` (unique, `null` once the player is deleted), `created_at`, `first_platform`, `last_activity_at`, and the first time of `registered_at`, `first_paid_at`, `first_subscribed_at` and `deleted_at`. `milestones_read_at` is when the journal was last read. |
+| `analytics_sessions`          | `id`                               | One play session: `analytics_player_id`, `platform` (`web_desktop`, `web_phone`, `android`, `ios`), `status` (`guest`, `registered`, `paid_once`, `subscribed`) at its last activity, `started_at`, `last_activity_at`.                                              |
+| `analytics_player_days`       | `(analytics_player_id, day)`       | `net_worth`, `credits` and `building_levels` (their sum) at the end of a UTC day with play.                                                                                                                                                                          |
+| `analytics_milestones`        | `milestone`                        | The milestones of the current config: `step`, their order, and `title`.                                                                                                                                                                                              |
+| `analytics_player_milestones` | `(analytics_player_id, milestone)` | `reached_at`, the first time.                                                                                                                                                                                                                                        |
+| `analytics_trades`            | `(trip_id, resource_id)`           | One line of a freighter trip: `analytics_player_id`, `hub_id` (`null` for the cycler), `side`, `quantity`, `total_credits`, `traded_at`.                                                                                                                             |
+| `analytics_deleted_purchases` | `id`                               | The purchases of deleted players: `analytics_player_id`, `product_id`, `store`, `status`, `amount_cents`, `currency`, and the day, `paid_on`. No id of the purchase.                                                                                                 |
 
 Current runtime behavior:
 
 - `recordPlayerActivity` (`apps/api/src/infra/analytics-activity.ts`) writes the first two, in a
-  transaction of its own in the authentication step, while no other lock is held.
+  transaction of its own in the authentication step, while no other lock is held. It locks the player's
+  row `for key share`, so it waits for a deletion and then records nothing, and gives up after a second.
 - `captureAnalytics` (`infra/analytics-capture.ts`) writes the others every hour
   (`world.analytics.capture.v1`), and for one player before they are deleted. It takes the advisory lock
-  `analyticsCapture` first, after the station lock of a deletion.
+  `analyticsCapture` first, after the station lock and the player's row of a deletion. It reads the
+  journal from 7 days before `milestones_read_at`, and all of it after a milestone was added.
+- The bootstrap lets a capture event that was parked after repeated failures run again.
 
 The dashboards read the views of the schema `analytics`, which migrations write by hand:
 
-| View            | One row per                      | For                                                                                   |
-| --------------- | -------------------------------- | ------------------------------------------------------------------------------------- |
-| `players`       | player                           | Cohorts, status, the last milestone, and `has_left` after 7 days without play.        |
-| `sessions`      | play session                     | Length, number and time of the sessions.                                              |
-| `player_days`   | player and day with play         | Active players, time played and sessions a day, and progress by `account_age_days`.   |
-| `retention`     | player and day number (1 to 90)  | The average of `returned_on_day` is the retention. Days that are not over are absent. |
-| `milestones`    | player and milestone             | The share that reached each, and the time to it, elapsed and played.                  |
-| `trades`        | line of a trip                   | Who trades what: `sale`, `purchase` or `deliver`.                                     |
-| `market_prices` | change of a hub's stock or price | Prices and stocks over time, bots included.                                           |
-| `contracts`     | contract and week                | Demand against deliveries.                                                            |
-| `purchases`     | purchase                         | What was bought. Renewals of VIP are not in it.                                       |
+| View            | One row per                      | For                                                                                                                    |
+| --------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `players`       | player                           | Cohorts, `last_status`, the last milestone, and `has_left` after 7 days without play.                                  |
+| `sessions`      | play session                     | Length, number and time of the sessions.                                                                               |
+| `player_days`   | player and day with play         | Active players, time played and sessions a day, and progress by `account_age_days`.                                    |
+| `retention`     | player and day number (1 to 90)  | The average of `returned_on_day` is the retention. `status` is from before the day. Days that are not over are absent. |
+| `milestones`    | player and milestone             | The share that reached each, and the time to it, elapsed and played.                                                   |
+| `trades`        | line of a trip                   | Who trades what: `sale`, `purchase` or `deliver`.                                                                      |
+| `market_prices` | change of a hub's stock or price | Prices and stocks over time, bots included.                                                                            |
+| `contracts`     | contract and week                | Demand against deliveries.                                                                                             |
+| `purchases`     | purchase                         | What was bought. Renewals of VIP are not in it.                                                                        |

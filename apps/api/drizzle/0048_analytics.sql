@@ -1,3 +1,14 @@
+CREATE TABLE "analytics_deleted_purchases" (
+	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_deleted_purchases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
+	"analytics_player_id" uuid NOT NULL,
+	"product_id" text NOT NULL,
+	"store" "shop_store" NOT NULL,
+	"status" "purchase_status" NOT NULL,
+	"amount_cents" integer NOT NULL,
+	"currency" text NOT NULL,
+	"paid_on" date NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "analytics_milestones" (
 	"milestone" text PRIMARY KEY NOT NULL,
 	"step" integer NOT NULL,
@@ -29,7 +40,8 @@ CREATE TABLE "analytics_players" (
 	"registered_at" timestamp with time zone,
 	"first_paid_at" timestamp with time zone,
 	"first_subscribed_at" timestamp with time zone,
-	"deleted_at" timestamp with time zone
+	"deleted_at" timestamp with time zone,
+	"milestones_read_at" timestamp with time zone
 );
 --> statement-breakpoint
 CREATE TABLE "analytics_sessions" (
@@ -56,7 +68,8 @@ CREATE TABLE "analytics_trades" (
 CREATE UNIQUE INDEX "analytics_players_player_unique_idx" ON "analytics_players" USING btree ("player_id");--> statement-breakpoint
 CREATE INDEX "analytics_sessions_player_started_idx" ON "analytics_sessions" USING btree ("analytics_player_id","started_at");--> statement-breakpoint
 CREATE INDEX "analytics_sessions_last_activity_idx" ON "analytics_sessions" USING btree ("last_activity_at");--> statement-breakpoint
-CREATE INDEX "analytics_trades_traded_idx" ON "analytics_trades" USING btree ("traded_at");--> statement-breakpoint
+CREATE INDEX "analytics_trades_traded_idx" ON "analytics_trades" USING btree ("traded_at");
+--> statement-breakpoint
 -- The views that the dashboards read (ADR-0021). They hold no name, email or player id of the game,
 -- and every view of players tells the bots apart. Drizzle does not know them: a later change of a
 -- view is hand-written SQL in a migration. Days are UTC days, and a day that is not over is left out
@@ -74,7 +87,7 @@ SELECT
 	coalesce(
 		play.status,
 		CASE WHEN ap.registered_at IS NULL THEN 'guest' ELSE 'registered' END
-	) AS status,
+	) AS last_status,
 	ap.registered_at,
 	ap.first_paid_at,
 	ap.first_subscribed_at,
@@ -173,18 +186,27 @@ SELECT
 	p.cohort_day,
 	p.cohort_week,
 	p.platform,
-	p.status,
+	-- Before the day, not the latest: who registers later has come back, so they would raise the
+	-- retention of the registered players and lower that of the guests.
+	coalesce(play.status_before, 'guest') AS status,
 	n.day_number,
-	EXISTS (
-		SELECT 1 FROM analytics_sessions s
-		WHERE s.analytics_player_id = p.player
-			AND (s.started_at AT TIME ZONE 'UTC')::date <= p.cohort_day + n.day_number
-			AND (s.last_activity_at AT TIME ZONE 'UTC')::date >= p.cohort_day + n.day_number
-	) AS returned_on_day,
-	coalesce((p.last_activity_at AT TIME ZONE 'UTC')::date >= p.cohort_day + n.day_number, false)
-		AS returned_on_or_after
+	-- Sessions that start then: one that only runs past midnight is no return.
+	coalesce(play.returned_on_day, false) AS returned_on_day,
+	coalesce(play.returned_on_or_after, false) AS returned_on_or_after
 FROM "analytics"."players" p
 CROSS JOIN unnest(ARRAY[1, 2, 3, 4, 5, 6, 7, 14, 21, 30, 60, 90]) AS n(day_number)
+LEFT JOIN LATERAL (
+	SELECT
+		(array_agg(s.status ORDER BY s.started_at DESC) FILTER (WHERE day.age < n.day_number))[1]
+			AS status_before,
+		bool_or(day.age = n.day_number) AS returned_on_day,
+		bool_or(day.age >= n.day_number) AS returned_on_or_after
+	FROM analytics_sessions s
+	CROSS JOIN LATERAL (
+		SELECT (s.started_at AT TIME ZONE 'UTC')::date - p.cohort_day AS age
+	) day
+	WHERE s.analytics_player_id = p.player
+) play ON true
 WHERE p.cohort_day + n.day_number < (now() AT TIME ZONE 'UTC')::date;
 --> statement-breakpoint
 CREATE VIEW "analytics"."milestones" AS
@@ -194,7 +216,7 @@ SELECT
 	p.cohort_day,
 	p.cohort_week,
 	p.platform,
-	p.status,
+	p.last_status,
 	m.step,
 	m.milestone,
 	m.title,
@@ -220,7 +242,7 @@ SELECT
 	p.is_bot,
 	p.cohort_week,
 	coalesce(s.platform, p.platform) AS platform,
-	coalesce(s.status, p.status) AS status,
+	coalesce(s.status, p.last_status) AS status,
 	t.traded_at,
 	(t.traded_at AT TIME ZONE 'UTC')::date AS day,
 	(t.traded_at AT TIME ZONE 'UTC')::date - p.cohort_day AS account_age_days,
@@ -267,18 +289,27 @@ FROM contracts c
 JOIN contract_weeks w ON w.id = c.contract_week_id;
 --> statement-breakpoint
 CREATE VIEW "analytics"."purchases" AS
+WITH bought AS (
+	SELECT ap.id AS analytics_player_id, pu.product_id, pu.store, pu.status, pu.amount_cents,
+		pu.currency, pu.paid_at
+	FROM purchases pu
+	JOIN analytics_players ap ON ap.player_id = pu.player_id
+	WHERE pu.status IN ('paid', 'refunded') AND NOT pu.is_test
+	UNION ALL
+	SELECT analytics_player_id, product_id, store, status, amount_cents, currency,
+		paid_on::timestamp AT TIME ZONE 'UTC'
+	FROM analytics_deleted_purchases
+)
 SELECT
 	ap.id AS player,
 	(ap.created_at AT TIME ZONE 'UTC')::date AS cohort_day,
 	coalesce(ap.first_platform, 'unknown') AS platform,
-	pu.product_id AS product,
-	pu.store::text AS store,
-	pu.status::text AS status,
-	round(pu.amount_cents / 100.0, 2) AS amount,
-	pu.currency,
-	pu.paid_at,
-	(pu.paid_at AT TIME ZONE 'UTC')::date AS day,
-	round(extract(epoch FROM pu.paid_at - ap.created_at) / 86400, 1) AS days_since_start
-FROM purchases pu
-LEFT JOIN analytics_players ap ON ap.player_id = pu.player_id
-WHERE pu.status IN ('paid', 'refunded') AND NOT pu.is_test;
+	b.product_id AS product,
+	b.store::text AS store,
+	b.status::text AS status,
+	round(b.amount_cents / 100.0, 2) AS amount,
+	b.currency,
+	(b.paid_at AT TIME ZONE 'UTC')::date AS day,
+	(b.paid_at AT TIME ZONE 'UTC')::date - (ap.created_at AT TIME ZONE 'UTC')::date AS account_age_days
+FROM bought b
+JOIN analytics_players ap ON ap.id = b.analytics_player_id;

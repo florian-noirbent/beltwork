@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, sql, type SQL } from 'drizzle-orm'
 import type { Database } from '../db/client.js'
+import { keySharePlayer } from '../db/row-locks.js'
 import {
   analyticsPlayers,
   analyticsSessions,
@@ -16,6 +17,8 @@ export const PLAY_SESSION_GAP_MS = 30 * 60_000
 
 /** Shorter than `PRESENCE_INTERVAL_MS` of the contracts, so that no presence is left out. */
 export const ACTIVITY_THROTTLE_MS = 50_000
+
+const LOCK_TIMEOUT_MS = 1_000
 
 /** Whether an activity needs no write, on a last activity that was already read. */
 export function isActivityRecorded(lastActivityAt: Date | null, at: Date): boolean {
@@ -51,6 +54,11 @@ export async function recordPlayerActivity(
   { playerId, at, platform }: { playerId: string; at: Date; platform: AnalyticsPlatform },
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    // The player's request waits for this, so it gives up early on a row that the capture holds.
+    await tx.execute(sql.raw(`set local lock_timeout = '${String(LOCK_TIMEOUT_MS)}ms'`))
+    if (!(await keySharePlayer(tx, playerId))) {
+      return
+    }
     const [player] = await tx
       .select({
         createdAt: players.createdAt,

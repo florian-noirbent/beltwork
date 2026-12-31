@@ -3,6 +3,7 @@ import type { JournalEntryMatch } from '../application/ports/objective-journal.j
 import { AdvisoryLockKey, advisoryTransactionLock } from '../db/advisory-locks.js'
 import type { Tx } from '../db/client.js'
 import {
+  analyticsDeletedPurchases,
   analyticsMilestones,
   analyticsPlayerDays,
   analyticsPlayerMilestones,
@@ -28,6 +29,12 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * kept, and some days more.
  */
 const MILESTONE_ACTIVITY_MS = 40 * DAY_MS
+
+/**
+ * The journal is read again from this long before the last read: an entry may be dated from before
+ * the moment it was written, when the worker catches up.
+ */
+const JOURNAL_OVERLAP_MS = 7 * DAY_MS
 
 /** The trips are read again from this long before the newest one kept, in case an earlier run failed. */
 const TRADE_OVERLAP_MS = 7 * DAY_MS
@@ -60,18 +67,47 @@ export async function captureAnalytics(tx: Tx, scope: CaptureScope): Promise<voi
   await captureTrades(tx, scope)
   await captureMilestones(tx, scope)
   await captureProgress(tx, scope)
+  // Last: until the commit, it keeps the players' own requests from recording their activity.
+  await tx.execute(sql`
+    update ${analyticsPlayers} ap set milestones_read_at = ${scope.at}
+    where ${inScope(scope)} and ${wasActive(scope)}
+  `)
 }
 
-/** Cuts the link to a player who is being deleted. */
+/**
+ * Cuts the link to a player who is being deleted. Their purchases are copied without the id, and the
+ * payments keep only their day, because the exact time would lead to the payment and so to the person.
+ */
 export async function detachAnalyticsPlayer(tx: Tx, playerId: string, at: Date): Promise<void> {
   await tx.execute(sql`
-    update ${analyticsPlayers} set player_id = null, deleted_at = ${at} where player_id = ${playerId}
+    insert into ${analyticsDeletedPurchases} (
+      analytics_player_id, product_id, store, status, amount_cents, currency, paid_on
+    )
+    select ap.id, pu.product_id, pu.store, pu.status, pu.amount_cents, pu.currency,
+      (pu.paid_at at time zone 'UTC')::date
+    from ${purchases} pu
+    join ${analyticsPlayers} ap on ap.player_id = pu.player_id
+    where pu.player_id = ${playerId} and pu.status in ('paid', 'refunded')
+      and pu.paid_at is not null and not pu.is_test
+  `)
+  await tx.execute(sql`
+    update ${analyticsPlayers}
+    set player_id = null, deleted_at = ${at},
+      first_paid_at = date_trunc('day', first_paid_at, 'UTC'),
+      first_subscribed_at = date_trunc('day', first_subscribed_at, 'UTC')
+    where player_id = ${playerId}
   `)
 }
 
 /** The analytics rows `ap` of the scope. */
 function inScope({ playerId }: CaptureScope): SQL {
   return playerId === undefined ? sql`ap.player_id is not null` : sql`ap.player_id = ${playerId}`
+}
+
+/** Whether a player `ap` may have reached a milestone since the last run. */
+function wasActive({ at }: CaptureScope): SQL {
+  const activeSince = new Date(at.getTime() - MILESTONE_ACTIVITY_MS)
+  return sql`(ap.last_activity_at is null or ap.last_activity_at >= ${activeSince})`
 }
 
 async function capturePlayers(tx: Tx, scope: CaptureScope): Promise<void> {
@@ -131,14 +167,13 @@ async function captureTrades(tx: Tx, scope: CaptureScope): Promise<void> {
 }
 
 async function captureMilestones(tx: Tx, scope: CaptureScope): Promise<void> {
-  const { at, milestones, playerId } = scope
+  const { milestones, playerId } = scope
   if (playerId === undefined) {
     await replaceMilestoneList(tx, milestones)
   }
 
   // Estimates of the many subqueries would turn JIT on, which takes longer than the reads.
   await tx.execute(sql`set local jit = off`)
-  const activeSince = new Date(at.getTime() - MILESTONE_ACTIVITY_MS)
   const entry = {
     eventType: sql.raw('entry.event_type'),
     metadata: sql.raw('entry.metadata_json'),
@@ -151,9 +186,11 @@ async function captureMilestones(tx: Tx, scope: CaptureScope): Promise<void> {
       cross join lateral (
         select min(entry.occurred_at) as reached_at from ${playerJournalEntries} entry
         where entry.player_id = ap.player_id and ${journalMatchCondition(entry, match)}
+          and entry.occurred_at >= coalesce(
+            ap.milestones_read_at - ${`${JOURNAL_OVERLAP_MS} milliseconds`}::interval, '-infinity'
+          )
       ) first
-      where ${inScope(scope)}
-        and (ap.last_activity_at is null or ap.last_activity_at >= ${activeSince})
+      where ${inScope(scope)} and ${wasActive(scope)}
         and first.reached_at is not null
         and not exists (
           select 1 from ${analyticsPlayerMilestones} done
@@ -173,11 +210,20 @@ async function captureMilestones(tx: Tx, scope: CaptureScope): Promise<void> {
   `)
 }
 
+/** A milestone that is new in the list may have been reached long ago: the journal is read whole. */
 async function replaceMilestoneList(
   tx: Tx,
   milestones: readonly AnalyticsMilestone[],
 ): Promise<void> {
-  await tx.delete(analyticsMilestones)
+  const previous = await tx
+    .delete(analyticsMilestones)
+    .returning({ milestone: analyticsMilestones.milestone })
+  const known = new Set(previous.map(({ milestone }) => milestone))
+  if (milestones.some(({ id }) => !known.has(id))) {
+    await tx.execute(sql`
+      update ${analyticsPlayers} set milestones_read_at = null where milestones_read_at is not null
+    `)
+  }
   await tx
     .insert(analyticsMilestones)
     .values(
