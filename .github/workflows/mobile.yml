@@ -73,8 +73,8 @@ jobs:
   ios:
     name: iOS
     runs-on: xcode-27
-    # More than its steps may take together: a job stopped at its own limit keeps no log.
-    timeout-minutes: 60
+    # More than its long steps may take together: a job stopped at its own limit keeps no log.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
         with:
@@ -85,7 +85,7 @@ jobs:
       - name: Choose a simulator
         run: |
           device=$(xcrun simctl list devices available --json |
-            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+            jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           echo "SIMULATOR=$device" >> "$GITHUB_ENV"
       # Its own step, with its own limit: a download that stalls then shows as such, and not as a build
       # that never ends.
@@ -104,15 +104,6 @@ jobs:
           xcodebuild build -project App.xcodeproj -scheme App -configuration Debug
           -destination "generic/platform=iOS Simulator" -derivedDataPath build ARCHS=arm64
           CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -quiet
-      # A step stopped at its limit leaves no word of what it was doing.
-      - name: Say what was running
-        if: failure()
-        timeout-minutes: 5
-        run: |
-          uptime
-          sysctl -n hw.ncpu hw.memsize
-          vm_stat | head -12
-          ps -Ao etime,pcpu,rss,command -r | head -25 | cut -c1-400
       - name: Start the simulator
         timeout-minutes: 15
         run: xcrun simctl bootstatus "$SIMULATOR" -b
@@ -127,6 +118,15 @@ jobs:
           xcrun simctl io "$SIMULATOR" screenshot first-screen.png
           # Fails when the app has crashed.
           xcrun simctl spawn "$SIMULATOR" launchctl list | grep uk.nofl.beltwork
+      # A step stopped at its limit leaves no word of what it was doing.
+      - name: Say what was running
+        if: failure()
+        timeout-minutes: 5
+        run: |
+          uptime
+          sysctl -n hw.ncpu hw.memsize
+          vm_stat | head -12
+          ps -Ao etime,pcpu,rss,command -r | head -25 | cut -c1-400
       - uses: actions/upload-artifact@v7
         with:
           name: beltwork-ios-simulator
