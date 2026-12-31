@@ -1191,7 +1191,8 @@ Core responsibilities:
   `previewCourse` (`pages/map/coursePreview.ts`) gives the end with `courseEnd` of the domain, as the API
   will, and `CoursePreviewLabel` shows the time, the water it takes next to the water in store, and the flight to the nearest
   hub and the stations in range, now and at the end. A drop on the station itself parks it. Escape or a
-  second finger cancels
+  second finger cancels. Nothing on the map announces the drag, so the panel of the building
+  (`StationThrustersPanel`) explains it in steps, with the speed, the longest trip and the use of water
 - Overlapping stations: the player's own is drawn on top, and another press at the same place selects the
   next station there (`findEntityHits` and `pickHit`)
 - The Aldrin Cycler (roadmap item `P7-11`): the week's cycler of the map snapshot, placed with
