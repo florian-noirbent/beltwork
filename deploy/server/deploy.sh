@@ -121,6 +121,8 @@ finish() {
 
 # Lets the dashboards read the views of the schema `analytics` and nothing else (docs/deployment.md,
 # "Statistics"). Every release runs it again: a release may add a view, and a new view has no grants.
+# Metabase opens up to 15 connections for the charts of one dashboard. With JIT, 10 of them took 300 MB,
+# more than the database container has, and without it 40 MB.
 open_analytics() {
   local password
   password=$(sed -n 's/^ANALYTICS_DB_PASSWORD=//p' .env | tail -n 1)
@@ -134,9 +136,11 @@ open_analytics() {
 SELECT 'CREATE ROLE beltwork_analytics' WHERE NOT EXISTS (
   SELECT 1 FROM pg_roles WHERE rolname = 'beltwork_analytics'
 ) \\gexec
-ALTER ROLE beltwork_analytics LOGIN CONNECTION LIMIT 5 PASSWORD '$password';
+ALTER ROLE beltwork_analytics LOGIN CONNECTION LIMIT 20 PASSWORD '$password';
 ALTER ROLE beltwork_analytics SET default_transaction_read_only = on;
 ALTER ROLE beltwork_analytics SET statement_timeout = '30s';
+ALTER ROLE beltwork_analytics SET jit = off;
+ALTER ROLE beltwork_analytics SET max_parallel_workers_per_gather = 0;
 GRANT USAGE ON SCHEMA analytics TO beltwork_analytics;
 GRANT SELECT ON ALL TABLES IN SCHEMA analytics TO beltwork_analytics;
 SQL

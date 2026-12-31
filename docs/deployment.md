@@ -570,6 +570,20 @@ The user can read those views only, and a query ends after 30 seconds unless the
 column `is_bot`: filter on `false` in each question about players. `market_prices` and `contracts` count
 everyone, since bots and players share one market.
 
+`deploy/metabase/create-dashboards.mjs` adds the database and five dashboards in a collection
+"Beltwork": Activity, Retention and drop-off, Progress, Market, and Purchases. Each compares and filters
+by platform, and all but Purchases by status too. It needs Node, the address of the Metabase, and an
+API key of its administrators (Admin settings, Authentication, API keys):
+
+```bash
+METABASE_URL=https://metabase.example METABASE_API_KEY=mb_... ANALYTICS_DB_PASSWORD=... \
+  node deploy/metabase/create-dashboards.mjs
+```
+
+The SQL is in `deploy/metabase/dashboards.mjs`. Change it there and run the script again: it overwrites
+the cards and dashboards of the same names, and touches nothing outside its collection. So rename a
+dashboard that you change by hand in Metabase.
+
 ## What runs on every release
 
 Every `docker compose up` runs the chain `postgres`, `migrate`, `bootstrap`, then `api` and
