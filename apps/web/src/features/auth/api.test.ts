@@ -47,13 +47,39 @@ describe('auth api', () => {
   it('stops waiting for a game server that never answers, in a phone app', async () => {
     vi.stubEnv('VITE_NATIVE_APP', 'true')
     vi.useFakeTimers()
-    vi.spyOn(window, 'fetch').mockReturnValue(new Promise<Response>(() => {}))
+    // As `fetch` does: it rejects with the reason of the abort.
+    vi.spyOn(window, 'fetch').mockImplementation(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(init.signal?.reason as Error)
+          })
+        }),
+    )
 
     const session = bootstrapSession()
     const refusal = expect(session).rejects.toBeInstanceOf(BootstrapTimeoutError)
     await vi.advanceTimersByTimeAsync(BOOTSTRAP_TIMEOUT_MS)
 
     await refusal
+    expect(vi.getTimerCount()).toBe(0)
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
+
+  it('keeps no timer once the game server has answered, and sets none in a browser', async () => {
+    vi.useFakeTimers()
+    const session = buildAuthenticatedSession({ auth_type: 'local', email: 'pilot@example.com' })
+    vi.spyOn(window, 'fetch').mockImplementation(() =>
+      Promise.resolve(routeResponse(apiRoutes.auth.sessionBootstrap, 200, session)),
+    )
+
+    await bootstrapSession()
+    expect(vi.getTimerCount()).toBe(0)
+
+    vi.stubEnv('VITE_NATIVE_APP', 'true')
+    await bootstrapSession()
+    expect(vi.getTimerCount()).toBe(0)
     vi.useRealTimers()
     vi.unstubAllEnvs()
   })

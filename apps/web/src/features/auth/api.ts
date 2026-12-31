@@ -19,24 +19,27 @@ export class BootstrapTimeoutError extends Error {
   override readonly name = 'BootstrapTimeoutError'
 }
 
-function withBootstrapTimeout<T>(answer: Promise<T>): Promise<T> {
-  if (!isNativeApp()) {
-    return answer
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      reject(new BootstrapTimeoutError('the game server did not answer in time'))
-    }, BOOTSTRAP_TIMEOUT_MS)
-  })
-  return Promise.race([answer, timeout]).finally(() => {
+/**
+ * The call is given up, not only its wait: a late answer would else write its session token over a
+ * newer one.
+ */
+async function bootstrapWithinTimeout(): Promise<SessionBootstrapResponse> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => {
+    controller.abort(new BootstrapTimeoutError('the game server did not answer in time'))
+  }, BOOTSTRAP_TIMEOUT_MS)
+  try {
+    return await callRoute(apiRoutes.auth.sessionBootstrap, { signal: controller.signal })
+  } finally {
     clearTimeout(timer)
-  })
+  }
 }
 
 export async function bootstrapSession(): Promise<SessionBootstrapResponse> {
   try {
-    return await withBootstrapTimeout(callRoute(apiRoutes.auth.sessionBootstrap))
+    return isNativeApp()
+      ? await bootstrapWithinTimeout()
+      : await callRoute(apiRoutes.auth.sessionBootstrap)
   } catch (error) {
     // An app often starts without a network, or while the server restarts. It then waits for an answer
     // instead of offering a new station to a guest, whose own would be lost.

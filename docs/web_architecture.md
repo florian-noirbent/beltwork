@@ -983,9 +983,10 @@ This hook is the auth state machine for UI.
 Owns:
 
 - `hasSession`, `isBootstrapping`
-- `bootstrapFailure`, only in the phone apps: the bootstrap got no answer within
-  `BOOTSTRAP_TIMEOUT_MS`, or the phone did not give the token back. The app then offers
-  `retryBootstrap`, since a login page would cost a guest their station. Without an answer,
+- `bootstrapFailure`, only in the phone apps: the bootstrap got no answer it can use (none within
+  `BOOTSTRAP_TIMEOUT_MS`, an error status or a body that breaks the contract), or the phone did not
+  give the token back. The app then offers
+  `retryBootstrap`, since a login page would cost a guest their station. Without such an answer,
   `GameUnreachableScreen` takes the whole screen and tells a phone without a network from a game
   server that is off
 - `profile`

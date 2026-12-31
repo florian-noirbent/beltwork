@@ -20,7 +20,8 @@ type GameUnreachableScreenProps = {
 
 /**
  * The whole screen of a phone app whose first call got no answer. It tells a phone without a network
- * from a game server that is off, since only the first is the player's to fix.
+ * from a game server that is off, since only the first is the player's to fix. A phone that says it
+ * is online may still have no way out (a hotel's Wi-Fi), so those words name both causes.
  */
 export function GameUnreachableScreen({ onRetry }: GameUnreachableScreenProps) {
   const isOnline = useSyncExternalStore(subscribeToConnection, isPhoneOnline, () => true)
@@ -33,7 +34,7 @@ export function GameUnreachableScreen({ onRetry }: GameUnreachableScreenProps) {
         </h1>
         <p className="m-0 text-sm text-slate-300">
           {isOnline
-            ? 'The game server is not answering. It may be down for maintenance. Your station is safe: try again in a few minutes.'
+            ? 'The game server is not answering. It may be down for maintenance, or your connection may not reach it. Your station is safe: try again in a few minutes.'
             : 'This phone is not connected to the internet. Your station is safe: connect, then try again.'}
         </p>
         <button type="button" className={stationButtonClassName} onClick={onRetry}>
