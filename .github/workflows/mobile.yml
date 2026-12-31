@@ -73,7 +73,8 @@ jobs:
   ios:
     name: iOS
     runs-on: xcode-27
-    timeout-minutes: 40
+    # More than its steps may take together: a job stopped at its own limit keeps no log.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,8 +87,6 @@ jobs:
           device=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           echo "SIMULATOR=$device" >> "$GITHUB_ENV"
-          # Its first start takes minutes, so it goes on during the build.
-          xcrun simctl boot "$device"
       # Its own step, with its own limit: a download that stalls then shows as such, and not as a build
       # that never ends.
       - name: Fetch the Swift packages
@@ -96,10 +95,10 @@ jobs:
         run: >-
           xcodebuild -resolvePackageDependencies -project App.xcodeproj -scheme App
           -derivedDataPath build
-      # Signed ad hoc, without which the Keychain refuses the session. For any simulator, not for the one
-      # that is starting: xcodebuild else waits for it before it compiles a line.
+      # Signed ad hoc, without which the Keychain refuses the session. For any simulator, and before one
+      # starts: its first start takes minutes of the whole machine.
       - name: Build for the simulator
-        timeout-minutes: 25
+        timeout-minutes: 20
         working-directory: apps/mobile/ios/App
         run: >-
           xcodebuild build -project App.xcodeproj -scheme App -configuration Debug
@@ -108,10 +107,15 @@ jobs:
       # A step stopped at its limit leaves no word of what it was doing.
       - name: Say what was running
         if: failure()
-        run: ps -Ao etime,pcpu,rss,command -r | head -25 | cut -c1-400
-      - name: Wait for the simulator
+        timeout-minutes: 5
+        run: |
+          uptime
+          sysctl -n hw.ncpu hw.memsize
+          vm_stat | head -12
+          ps -Ao etime,pcpu,rss,command -r | head -25 | cut -c1-400
+      - name: Start the simulator
         timeout-minutes: 15
-        run: xcrun simctl bootstatus "$SIMULATOR"
+        run: xcrun simctl bootstatus "$SIMULATOR" -b
       - name: Start the app
         timeout-minutes: 5
         working-directory: apps/mobile/ios/App
