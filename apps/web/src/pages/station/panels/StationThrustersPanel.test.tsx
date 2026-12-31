@@ -8,13 +8,17 @@ import {
   buildStationDrift,
 } from '../../../test/fixtures/stationContext'
 import { buildStationPanelContext } from '../../../test/fixtures/stationRows'
-import type { StationDrift } from '../../../types/app'
+import type { StationDrift, StationSnapshot } from '../../../types/app'
 import { StationThrustersPanel } from './StationThrustersPanel'
 
-function renderPanel(level: number, drift: StationDrift | null) {
+function renderPanel(
+  level: number,
+  drift: StationDrift | null,
+  course: StationSnapshot['course'] = null,
+) {
   render(
     <StationContext.Provider
-      value={buildStationContextValue({ playerStation: buildPlayerStation(), drift })}
+      value={buildStationContextValue({ playerStation: buildPlayerStation({ course }), drift })}
     >
       <CatalogTestProvider>
         <StationThrustersPanel
@@ -42,11 +46,18 @@ describe('StationThrustersPanel', () => {
   it('explains the drag on the map, with what the way takes', () => {
     const guide = renderPanel(1, buildStationDrift({ speedUnitsPerHour: 4, reachUnits: 672 }))
     expect(guide.getAllByRole('listitem')).toHaveLength(3)
-    expect(guide.getByText(/^Drag it to where you want to go/)).toBeVisible()
+    expect(guide.getByText(/drag it to where you want to go/)).toBeVisible()
     expect(guide.getByText('4 units per hour')).toBeVisible()
     expect(guide.getByText('672 units at a time')).toBeVisible()
     expect(guide.getByText('3.6 per hour while it moves')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Go to Map' })).toBeVisible()
+  })
+
+  it('tells what a station without water waits for', () => {
+    const course = { to: { x: 2_300, y: 2_000 }, speedUnitsPerHour: 4, startedAt: null }
+    const guide = renderPanel(1, buildStationDrift(), course)
+    expect(guide.getByText('Waits for Water Ice to drift on.')).toBeVisible()
+    expect(guide.getByText(/Without water it waits where it is/)).toBeVisible()
   })
 
   it('explains it during the construction too, and says that it has to finish first', () => {
