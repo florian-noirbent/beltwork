@@ -324,6 +324,7 @@ describe('apiRoutes', () => {
       'mining.cancelWaitingTrip',
       'mining.recallOperation',
       'journal.awaySummarySeen',
+      'presence.record',
       'shop.claimGift',
       'shop.showDeal',
       'shop.createCheckout',

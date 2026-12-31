@@ -4,6 +4,12 @@ import { db, pool } from '../db/client.js'
 import { ensureSystemAccounts } from '../services/system-accounts.service.js'
 
 const testTables = [
+  'analytics_trades',
+  'analytics_player_milestones',
+  'analytics_milestones',
+  'analytics_player_days',
+  'analytics_sessions',
+  'analytics_players',
   'vip_subscriptions',
   'purchases',
   'shop_offers',

@@ -12,6 +12,11 @@ import {
 import { DrizzleStationNetWorthRecount } from '../infra/station-net-worth-recount.js'
 import { DrizzleStationNetWorths } from '../infra/station-net-worths.js'
 import {
+  describeAnalyticsScheduleReport,
+  ensureAnalyticsCaptureScheduled,
+  type AnalyticsScheduleReport,
+} from './analytics.service.js'
+import {
   describeAsteroidBeltReport,
   describeAsteroidBeltScheduleReport,
   ensureAsteroidBeltTopUpScheduled,
@@ -64,6 +69,7 @@ type WorldBootstrapReport = {
   guests: GuestCleanupScheduleReport
   chat: ChatCleanupScheduleReport
   oldRows: OldRowsCleanupScheduleReport
+  analytics: AnalyticsScheduleReport
   netWorth: StationNetWorthRecountReport
 }
 
@@ -91,6 +97,7 @@ export async function bootstrapWorld(
   const guests = await ensureGuestCleanupScheduled(services)
   const chat = await ensureChatCleanupScheduled(services)
   const oldRows = await ensureOldRowsCleanupScheduled(services)
+  const analytics = await ensureAnalyticsCaptureScheduled(services)
   const netWorth = await recountStationNetWorths({
     recount: new DrizzleStationNetWorthRecount(services.db),
     netWorths: new DrizzleStationNetWorths(),
@@ -106,6 +113,7 @@ export async function bootstrapWorld(
     guests,
     chat,
     oldRows,
+    analytics,
     netWorth,
   }
 }
@@ -121,6 +129,7 @@ export function describeWorldBootstrapReport(report: WorldBootstrapReport): stri
     describeGuestCleanupScheduleReport(report.guests),
     describeChatCleanupScheduleReport(report.chat),
     describeOldRowsCleanupScheduleReport(report.oldRows),
+    describeAnalyticsScheduleReport(report.analytics),
     describeStationNetWorthRecountReport(report.netWorth),
   ]
 }

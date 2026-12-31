@@ -2844,6 +2844,21 @@ of that is logged as `apple_access_not_revoked`.
 `routes/account-deletion.routes.test.ts` the flows on Postgres with `test/fakeEmail.ts`;
 `infra/smtp-email.test.ts` the messages as a mail server receives them.
 
+### 4.26 Analytics
+
+The game records its own statistics ([ADR-0021](adr/0021-analytics-in-the-database.md)).
+
+- `resolveAuth` records the activity of the player (`recordPlayerActivity` of
+  `infra/analytics-activity.ts`) on the platform that `http/platform.ts` tells. Its session query also
+  reads the last recorded activity, so most requests write nothing. A failure is logged and the
+  request goes on.
+- `services/analytics.service.ts` schedules `world.analytics.capture.v1`, whose handler copies the
+  milestones, trades, payments and progress every hour (`infra/analytics-capture.ts`).
+- `deletePlayerUnderStationLock`, the only way a player is deleted, captures the player first and
+  cuts the link to them.
+- The dashboards read the views of the schema `analytics` as a database user of their own
+  (`docs/deployment.md`, "Statistics").
+
 ## 5. Persistence and Data Ownership
 
 Current ownership summary:
@@ -2872,6 +2887,7 @@ Current ownership summary:
   time they give, and the only part the simulation reads
 - Connections: `players.last_seen_at` and `player_connection_days` (one row per player and UTC day
   on which they connected)
+- Statistics: the `analytics_*` tables, which outlive the players and hold no link to a deleted one
 
 Event processing ownership:
 

@@ -291,6 +291,8 @@ of the board opens `/map?station=<id>` (`mapStationPath` of `features/station/ma
 - The effects of the shell (section 7.15): `EffectsLayer`, the canvas over the page, and
   `HudFeedback`, which flies credits and goods to the top bar. `PageTransition` slides a new page in
   from the side of its entry in the menu (`navItems.ts`), and `NavMarker` glides to that entry
+- `usePresence` (`features/presence`), which tells the API once a minute that somebody uses the page,
+  so that a play session has its true length (ADR-0021)
 - The "While you were away" dialog (`components/station/AwaySummaryDialog.tsx`, roadmap item
   `P8-02`). It sits inside `CatalogProvider`, next to the page, and on mount and each
   time the player comes back to the page (`onPlayerReturn` of `src/api/playerPresence.ts`: the tab

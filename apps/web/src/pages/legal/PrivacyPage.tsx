@@ -24,6 +24,12 @@ const uses = [
     kept: 'As long as your account',
   },
   {
+    data: 'Statistics of play: when and how long you play, on which kind of device, your progress and your trades',
+    why: 'To see where players get stuck and to balance the game',
+    basis: 'Our interest in a better game',
+    kept: 'Under a random number. When you delete your account, or leave as a guest, we cut the link to you and keep the figures.',
+  },
+  {
     data: 'World chat messages and chat bans',
     why: 'To run the chat and keep it civil',
     basis: 'Our contract with you, and our interest in a safe chat',
@@ -60,7 +66,7 @@ export function PrivacyPage() {
     <SitePage
       title="Privacy policy"
       updatedOn={LEGAL_UPDATED_ON}
-      intro="We keep what the game needs to run. There are no ads, no trackers and no statistics tools, and we don't sell your data."
+      intro="We keep what the game needs to run. There are no ads and no trackers. We make our own statistics of play, share them with nobody, and don't sell your data."
     >
       <SiteSection title="Who is responsible">
         <p>
@@ -158,7 +164,8 @@ export function PrivacyPage() {
         <p>
           You can delete your account yourself on the account page. Your station, your email and
           your chat messages go at once. Technical records and backups follow as newer ones replace
-          them, and the record of a purchase stays for the accounts, without your name.
+          them, the record of a purchase stays for the accounts, without your name, and the
+          statistics stay without a link to you.
         </p>
         <p>
           You can also complain to the data protection authority of your country. In France it is

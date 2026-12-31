@@ -4,6 +4,8 @@ import type { Tx } from '../db/client.js'
 import { lockPlayerRowByEmail } from '../db/row-locks.js'
 import { playerIdentities, players } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
+import { isActivityRecorded, recordPlayerActivity } from '../infra/analytics-activity.js'
+import { platformOfRequest } from '../http/platform.js'
 import { isConnectionRecorded, recordPlayerConnection } from '../infra/player-connections.js'
 import { commanderPortrait, randomCommanderPortrait } from '../utils/commander-portrait.js'
 import type { AppServices, ResolvedAuthSession } from '../types/api.js'
@@ -80,6 +82,7 @@ type AuthRequest = {
     cookie?: string
     origin?: string
     authorization?: string
+    'user-agent'?: string
     [PLAYER_IDLE_HEADER]?: string | string[]
   }
 }
@@ -154,6 +157,11 @@ export async function resolveAuth(
     minAbsenceSeconds: services.env.AWAY_SUMMARY_MIN_ABSENCE_SECONDS,
   }
   const session = { sessionId: sessionRow.sessionId, playerId: sessionRow.playerId }
+  await recordActivityOfRequest(services, request, {
+    playerId: sessionRow.playerId,
+    at: connection.at,
+    lastActivityAt: sessionRow.analyticsLastActivityAt,
+  })
   if (isConnectionRecorded(sessionRow.playerLastSeenAt, connection)) {
     return session
   }
@@ -161,6 +169,27 @@ export async function resolveAuth(
     await recordPlayerConnection(services.db, connection)
   }
   return session
+}
+
+/** A statistic never fails the request of a player. */
+async function recordActivityOfRequest(
+  services: AppServices,
+  request: AuthRequest,
+  activity: { playerId: string; at: Date; lastActivityAt: Date | null },
+): Promise<void> {
+  const { playerId, at, lastActivityAt } = activity
+  if (isActivityRecorded(lastActivityAt, at)) {
+    return
+  }
+  try {
+    await recordPlayerActivity(services.db, {
+      playerId,
+      at,
+      platform: platformOfRequest(request.headers),
+    })
+  } catch (error) {
+    services.logger.warn({ err: error }, 'analytics_activity_not_recorded')
+  }
 }
 
 export async function loadAuthProfile(

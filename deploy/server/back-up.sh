@@ -9,7 +9,7 @@ readonly backups_kept=7
 file=backups/beltwork-$(date -u +%Y%m%dT%H%M%SZ).dump
 mkdir -p backups
 trap 'rm -f "$file.partial"' EXIT
-docker compose exec -T postgres pg_dump --username beltwork --format custom beltwork \
+docker compose exec -T postgres pg_dump --username beltwork --format custom --no-privileges beltwork \
   </dev/null >"$file.partial"
 # Fails on a dump that was cut short.
 docker compose exec -T postgres pg_restore --list <"$file.partial" >/dev/null

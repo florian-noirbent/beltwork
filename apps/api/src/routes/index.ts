@@ -11,6 +11,7 @@ import { registerLeaderboardRoutes } from './leaderboard.routes.js'
 import { registerMapRoutes } from './map.routes.js'
 import { registerMiningRoutes } from './mining.routes.js'
 import { registerObjectiveRoutes } from './objectives.routes.js'
+import { registerPresenceRoutes } from './presence.routes.js'
 import { registerProductionRoutes } from './production.routes.js'
 import { registerShopRoutes } from './shop.routes.js'
 import { registerSiteRoutes } from './site.routes.js'
@@ -28,6 +29,7 @@ export function registerApiRoutes(app: FastifyInstance, services: AppServices): 
   registerStationRoutes(app, services)
   registerProductionRoutes(app, services)
   registerJournalRoutes(app, services)
+  registerPresenceRoutes(app, services)
   registerMapRoutes(app, services)
   registerMiningRoutes(app, services)
   registerCatalogRoutes(app, services)

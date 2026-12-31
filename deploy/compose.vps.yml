@@ -6,6 +6,10 @@
 services:
   postgres:
     mem_limit: 256m
+    # For the Metabase of the server, which reads the statistics (docs/deployment.md, "Statistics").
+    # The address of the host for the containers of the other projects, never a public one.
+    ports:
+      - '172.20.0.1:8301:5432'
   api:
     mem_limit: 256m
   worker:

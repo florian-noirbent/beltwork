@@ -1540,3 +1540,103 @@ export const vipSubscriptions = pgTable(
     index('vip_subscriptions_payment_idx').on(table.paymentId),
   ],
 )
+
+/**
+ * Analytics (ADR-0021). These tables have no foreign key on purpose: their rows outlive the player,
+ * and a write of them never waits for a lock of the game. Only `infra/analytics.ts` writes them, and
+ * no route reads them. The views of the `analytics` schema read them.
+ */
+
+/** Where a player plays. A browser on a phone is not one of the apps. */
+export const analyticsPlatforms = ['web_desktop', 'web_phone', 'android', 'ios'] as const
+
+/** What a player is worth, the highest that applies. */
+export const analyticsStatuses = ['guest', 'registered', 'paid_once', 'subscribed'] as const
+
+export const analyticsPlayers = pgTable(
+  'analytics_players',
+  {
+    /** Random, and shown nowhere in the game. */
+    id: uuid('id').defaultRandom().primaryKey(),
+    /** `null` once the player is deleted: nothing then leads from the statistics to the person. */
+    playerId: uuid('player_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    firstPlatform: text('first_platform', { enum: analyticsPlatforms }),
+    lastActivityAt: timestamp('last_activity_at', { withTimezone: true }),
+    registeredAt: timestamp('registered_at', { withTimezone: true }),
+    firstPaidAt: timestamp('first_paid_at', { withTimezone: true }),
+    firstSubscribedAt: timestamp('first_subscribed_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [uniqueIndex('analytics_players_player_unique_idx').on(table.playerId)],
+)
+
+/** One stretch of play on one platform. A longer pause than `PLAY_SESSION_GAP_MS` starts a new one. */
+export const analyticsSessions = pgTable(
+  'analytics_sessions',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    analyticsPlayerId: uuid('analytics_player_id').notNull(),
+    platform: text('platform', { enum: analyticsPlatforms }).notNull(),
+    /** At the last activity. */
+    status: text('status', { enum: analyticsStatuses }).notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    lastActivityAt: timestamp('last_activity_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('analytics_sessions_player_started_idx').on(table.analyticsPlayerId, table.startedAt),
+    index('analytics_sessions_last_activity_idx').on(table.lastActivityAt),
+  ],
+)
+
+/** How far a station had come at the end of a UTC day with play. */
+export const analyticsPlayerDays = pgTable(
+  'analytics_player_days',
+  {
+    analyticsPlayerId: uuid('analytics_player_id').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    netWorth: bigint('net_worth', { mode: 'number' }).notNull(),
+    credits: bigint('credits', { mode: 'number' }).notNull(),
+    /** The sum of the levels of all buildings. */
+    buildingLevels: integer('building_levels').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.analyticsPlayerId, table.day] })],
+)
+
+/** The milestones of the current config, in the order a player meets them. */
+export const analyticsMilestones = pgTable('analytics_milestones', {
+  milestone: text('milestone').primaryKey(),
+  step: integer('step').notNull(),
+  title: text('title').notNull(),
+})
+
+/** When a player first reached a milestone. */
+export const analyticsPlayerMilestones = pgTable(
+  'analytics_player_milestones',
+  {
+    analyticsPlayerId: uuid('analytics_player_id').notNull(),
+    milestone: text('milestone').notNull(),
+    reachedAt: timestamp('reached_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.analyticsPlayerId, table.milestone] })],
+)
+
+/** The lines of the freighter trips, with their trader, which `hub_trades` does not name. */
+export const analyticsTrades = pgTable(
+  'analytics_trades',
+  {
+    tripId: uuid('trip_id').notNull(),
+    resourceId: text('resource_id').notNull(),
+    analyticsPlayerId: uuid('analytics_player_id').notNull(),
+    /** `null` for a delivery to the cycler. */
+    hubId: text('hub_id'),
+    side: tradeSideEnum('side').notNull(),
+    quantity: bigint('quantity', { mode: 'number' }).notNull(),
+    totalCredits: bigint('total_credits', { mode: 'number' }).notNull(),
+    tradedAt: timestamp('traded_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tripId, table.resourceId] }),
+    index('analytics_trades_traded_idx').on(table.tradedAt),
+  ],
+)

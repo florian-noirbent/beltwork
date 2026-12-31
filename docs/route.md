@@ -1198,6 +1198,17 @@ summary and answers `{ "cleared": true }`. When no summary waits, or the waiting
 answers `{ "cleared": false }`. Sending it twice is harmless, so the route reads no
 `Idempotency-Key`. A `since` that is not an ISO date-time answers `400 invalid_payload`.
 
+### Presence
+
+Contract: `apiRoutes.presence` (`packages/contracts/src/presence.ts`).
+
+| Method | Path           | Contract | Purpose                             | Input schemas | 200 body | Errors                                 |
+| ------ | -------------- | -------- | ----------------------------------- | ------------- | -------- | -------------------------------------- |
+| `POST` | `/v1/presence` | `record` | Tell that the player uses the page. | none          | `{}`     | `401 unauthorized`, `429 rate_limited` |
+
+The web client sends it once a minute while somebody uses the page. Like every command it records the
+player's connection, and with it their play session (ADR-0021). It does nothing else.
+
 ## 1.7 Catalog
 
 Contracts: `apiRoutes.catalog` (`packages/contracts/src/catalog.ts`).

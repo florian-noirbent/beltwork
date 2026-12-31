@@ -5,6 +5,7 @@ import { WORLD_EVENT_SCOPE } from './domain-events/event-scope.js'
 import {
   deletePlayerUnderStationLock,
   guestWithoutCredentialsCondition,
+  type PlayerDeletionServices,
 } from './session.service.js'
 
 /** There is one row of it, whose `idempotency_key` is the event type itself. */
@@ -21,7 +22,7 @@ const GUEST_CLEANUP_BATCH_SIZE = 100
  */
 export const ABANDONED_GUEST_MIN_AGE_MS = 24 * 60 * 60 * 1000
 
-type GuestCleanupServices = Pick<AppServices, 'db' | 'stationTransactions' | 'stationRepository'>
+type GuestCleanupServices = Pick<AppServices, 'db'> & PlayerDeletionServices
 
 export type GuestCleanupScheduleReport = {
   cleanupEvent: 'created' | 'existing'

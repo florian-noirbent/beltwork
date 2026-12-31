@@ -21,6 +21,11 @@ export const AdvisoryLockKey = {
    * session-level lock here.
    */
   botsLeader: 3,
+  /**
+   * Serializes `captureAnalytics`, so that the hourly event and the deletion of a player never wait
+   * for the rows of each other. Taken after a station lock, never before one.
+   */
+  analyticsCapture: 4,
 } as const
 
 export type AdvisoryLockKey = (typeof AdvisoryLockKey)[keyof typeof AdvisoryLockKey]

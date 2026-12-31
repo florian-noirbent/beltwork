@@ -27,7 +27,7 @@ listed at the end.
 
 | Service     | Image                | Role                                                                                                                                                                              |
 | ----------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `postgres`  | `postgres:19-alpine` | The database, in the named volume `postgres_data`. Publishes no port.                                                                                                             |
+| `postgres`  | `postgres:19-alpine` | The database, in the named volume `postgres_data`. Publishes no port, but on the shared server.                                                                                   |
 | `migrate`   | `beltwork-api`       | One-shot: applies the migrations the image ships that the database lacks, then exits.                                                                                             |
 | `bootstrap` | `beltwork-api`       | One-shot, after `migrate`: the idempotent world bootstrap, then exits.                                                                                                            |
 | `api`       | `beltwork-api`       | The HTTP API, after `bootstrap`. Healthy once `GET /ready` answers `200` (database reachable, every migration of the image applied).                                              |
@@ -141,7 +141,8 @@ the stack for it, without a change of `compose.yml` or `Caddyfile`:
 
 - `deploy/compose.vps.yml` publishes the proxy on `172.20.0.1:8300` only, the address at which nginx
   reaches the host, sets its site address to `:80`, and limits the memory of every service that
-  keeps running. The limits add up to 880 MB, because everything, Docker included, shares 1 GB.
+  keeps running. It also publishes the database on `172.20.0.1:8301` for the dashboards (section
+  "Statistics"). The limits add up to 880 MB, because everything, Docker included, shares 1 GB.
 - `deploy/Caddyfile.vps` imports `Caddyfile` and trusts private addresses as proxies, so Caddy keeps
   the address of the player that nginx sends in `X-Forwarded-For`, and the rate limits count players
   and not nginx.
@@ -193,7 +194,8 @@ release:
    it;
 4. downloads the images, runs the migrations and the bootstrap while the old release still serves,
    then replaces the containers;
-5. checks that the home page and `/v1/catalog` answer, then removes the images of older releases.
+5. checks that the home page and `/v1/catalog` answer, gives the dashboards their access (section
+   "Statistics"), then removes the images of older releases.
 
 When a step fails, the workflow fails, and the script puts the files of the previous release back and
 starts it again if its containers were already replaced. The migrations stay, as in a rollback. A
@@ -329,6 +331,7 @@ missing, and the API refuses a secret or token shorter than 32 characters.
 | `BOTS_LLM_REASONING_EFFORT`                        | no                           | How much an `openai_compatible` model reasons: `none`, `minimal`, `low`, `medium` or `high`. Empty: not sent.                                                                                                                                                                                                                                                                                                           |
 | `BOTS_CONSOLE_PORT`                                | no                           | Port of the operator console inside the Compose network. Empty: no console.                                                                                                                                                                                                                                                                                                                                             |
 | `BOTS_CONSOLE_TOKEN`                               | no                           | Password of the console, at least 16 characters. Required with a port.                                                                                                                                                                                                                                                                                                                                                  |
+| `ANALYTICS_DB_PASSWORD`                            | no                           | Password of the database user of the dashboards (section "Statistics"). The automated deployment creates it.                                                                                                                                                                                                                                                                                                            |
 | `BELTWORK_API_IMAGE`                               | no                           | The API image without its tag. Default `ghcr.io/florian-noirbent/beltwork-api`.                                                                                                                                                                                                                                                                                                                                         |
 | `BELTWORK_WEB_IMAGE`                               | no                           | The web image without its tag. Default `ghcr.io/florian-noirbent/beltwork-web`.                                                                                                                                                                                                                                                                                                                                         |
 
@@ -543,6 +546,28 @@ hand, copy them there from the workflow, a value with spaces between single quot
 After the first deployment with a mail server, send a message through the contact form and ask for a
 password reset: the API checks the settings only when it sends an email.
 
+## Statistics
+
+The game records its statistics itself ([ADR-0021](adr/0021-analytics-in-the-database.md)). A dashboard
+tool reads them from the views of the schema `analytics` (`docs/database.md`, "Analytics"). On the
+shared server that is the Metabase that runs there for another project, so Beltwork runs no tool of its
+own.
+
+`deploy/compose.vps.yml` publishes PostgreSQL on `172.20.0.1:8301`, which the containers of the server
+reach and the internet does not. Each deployment gives the user `beltwork_analytics` its access. To add
+the database in Metabase, choose PostgreSQL with these values:
+
+| Field            | Value                                                             |
+| ---------------- | ----------------------------------------------------------------- |
+| Host and port    | `172.20.0.1`, `8301`                                              |
+| Database, schema | `beltwork`, `analytics`                                           |
+| User             | `beltwork_analytics`                                              |
+| Password         | `ANALYTICS_DB_PASSWORD` in `~/beltwork/.env`, set at a deployment |
+
+The user can read those views only, and a query ends after 30 seconds. Every view of players has the
+column `is_bot`: filter on `false` in each question about players. `market_prices` and `contracts` count
+everyone, since bots and players share one market.
+
 ## What runs on every release
 
 Every `docker compose up` runs the chain `postgres`, `migrate`, `bootstrap`, then `api` and
@@ -651,7 +676,7 @@ new certificates by itself (its volume `caddy_data` only spares Let's Encrypt th
 Back up with `pg_dump` in its custom format, from the running database:
 
 ```bash
-docker compose exec -T postgres pg_dump --username beltwork --format custom beltwork \
+docker compose exec -T postgres pg_dump --username beltwork --format custom --no-privileges beltwork \
   > "beltwork-$(date -u +%Y%m%dT%H%M%SZ).dump"
 ```
 
@@ -666,13 +691,14 @@ To restore, stop everything that writes, restore, and start again:
 ```bash
 docker compose stop proxy api worker bots
 docker compose exec -T postgres pg_restore --username beltwork --dbname beltwork \
-  --clean --if-exists --single-transaction < beltwork-20270101T000000Z.dump
+  --clean --if-exists --no-privileges --single-transaction < beltwork-20270101T000000Z.dump
 docker compose up --detach --wait
 ```
 
 `--clean --if-exists` drops and recreates every object of the dump, the migration journal
 (`drizzle.__drizzle_migrations`) included, and `--single-transaction` leaves the database as it
-was if the restore fails. Run it with the `BELTWORK_VERSION` the backup was taken with, or a later
+was if the restore fails. `--no-privileges` leaves out the grants of the user of the dashboards, whom
+another server does not have; the next deployment gives them again (section "Statistics"). Run it with the `BELTWORK_VERSION` the backup was taken with, or a later
 one: `up` then applies the migrations that are missing.
 
 ## The end-to-end stack
