@@ -27,6 +27,7 @@ import {
 } from './slotLayout'
 import { sharedImages } from '../render/loadImage'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from '../render/useCanvasCamera'
+import { keepTapOnCanvas } from '../render/keepTapOnCanvas'
 import { useCanvasWheel } from '../render/useCanvasWheel'
 import {
   canvasOverlayClassName,
@@ -526,6 +527,7 @@ export function StationHomePage() {
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
+            onTouchEnd={keepTapOnCanvas}
             onPointerLeave={() => {
               setHoveredSlotIndex(null)
               setHoverPosition(null)

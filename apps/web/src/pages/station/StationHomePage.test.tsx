@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { StationContext, type StationContextValue } from '../../features/station/stationContext'
 import { expectNoAxeViolations } from '../../test/axe'
@@ -169,6 +169,25 @@ describe('StationHomePage', () => {
       'src',
       '/img/icons/buildings/bld_fusion_reactor.webp',
     )
+  })
+
+  it('cancels the click of a tap that opens a panel, so it does not close the panel at once', () => {
+    renderWithState(buildBaseState())
+    const canvas = document.querySelector('canvas')!
+    // jsdom has no layout, so it does not implement this.
+    let elementUnderFinger: Element = canvas
+    document.elementFromPoint = () => elementUnderFinger
+    onTestFinished(() => {
+      Reflect.deleteProperty(document, 'elementFromPoint')
+    })
+    const touch = { changedTouches: [firstSlotPoint()] }
+
+    // `fireEvent` returns false for a cancelled event.
+    expect(fireEvent.touchEnd(canvas, touch)).toBe(true)
+
+    clickSlotOne()
+    elementUnderFinger = screen.getByTestId('side-panel-backdrop')
+    expect(fireEvent.touchEnd(canvas, touch)).toBe(false)
   })
 
   it('calls build action when selecting a building from empty slot panel', async () => {
