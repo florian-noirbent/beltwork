@@ -3,10 +3,10 @@ import type { GameSound, SoundFile } from './gameSounds'
 import { MUSIC_URL, soundUrl } from './soundUrls'
 
 /** In seconds. `files/README.md` says how the file is made for it. */
-const MUSIC_LOOP = { start: 0.25, end: 153.85 }
-/** The track holds nothing above 11 kHz, and its samples would take twice the memory at 48 kHz. */
+const MUSIC_LOOP = { start: 0.25, end: 180.25 }
+/** The track holds nothing above 4 kHz, and its samples would take twice the memory at 48 kHz. */
 const MUSIC_SAMPLE_RATE = 24_000
-const MUSIC_VOLUME = 0.5
+const MUSIC_VOLUME = 0.044
 const MUSIC_FADE_IN_SECONDS = 4
 const MUSIC_FADE_OUT_SECONDS = 0.6
 
