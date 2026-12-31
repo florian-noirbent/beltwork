@@ -9,9 +9,34 @@ import { callRoute } from '../../api/contractClient'
 import { ApiRequestError } from '../../api/errors'
 import { isNativeApp } from '../../native/nativeApp'
 
+/**
+ * How long a phone app waits for the first answer of the game server. A server that is off often
+ * does not refuse the connection, and the app would else stay on its loading screen.
+ */
+export const BOOTSTRAP_TIMEOUT_MS = 15_000
+
+export class BootstrapTimeoutError extends Error {
+  override readonly name = 'BootstrapTimeoutError'
+}
+
+function withBootstrapTimeout<T>(answer: Promise<T>): Promise<T> {
+  if (!isNativeApp()) {
+    return answer
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new BootstrapTimeoutError('the game server did not answer in time'))
+    }, BOOTSTRAP_TIMEOUT_MS)
+  })
+  return Promise.race([answer, timeout]).finally(() => {
+    clearTimeout(timer)
+  })
+}
+
 export async function bootstrapSession(): Promise<SessionBootstrapResponse> {
   try {
-    return await callRoute(apiRoutes.auth.sessionBootstrap)
+    return await withBootstrapTimeout(callRoute(apiRoutes.auth.sessionBootstrap))
   } catch (error) {
     // An app often starts without a network, or while the server restarts. It then waits for an answer
     // instead of offering a new station to a guest, whose own would be lost.

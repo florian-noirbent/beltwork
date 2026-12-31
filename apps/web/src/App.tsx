@@ -2,6 +2,7 @@ import { Suspense, type SubmitEvent, useEffect } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
 import { AmbientBackdrop } from './components/canvas/AmbientBackdrop'
+import { GameUnreachableScreen } from './components/errors/GameUnreachableScreen'
 import { lazyPage } from './components/errors/lazyPage'
 import { AppErrorBoundary, RouteErrorBoundary } from './components/errors/RouteErrorBoundary'
 import { ErrorState, LoadingState } from './components/feedback/StateMessages'
@@ -265,29 +266,24 @@ function AppRoutes() {
     )
   }
 
+  if (bootstrapFailure === 'unreachable') {
+    return <GameUnreachableScreen onRetry={retryBootstrap} />
+  }
+
   if (bootstrapFailure !== null) {
     return (
       <main className="grid h-dvh place-content-center justify-items-start gap-3 bg-slate-950 p-5 text-slate-100">
-        {bootstrapFailure === 'unreachable' ? (
-          <ErrorState
-            message="Beltwork cannot be reached. Check your connection and try again."
-            onRetry={retryBootstrap}
-          />
-        ) : (
-          <>
-            <ErrorState
-              message="Your sign-in could not be read from this phone. Try again first: signing in again gives up a guest station that was never saved to an account."
-              onRetry={retryBootstrap}
-            />
-            <button
-              type="button"
-              className={stationSecondaryButtonClassName}
-              onClick={() => void forgetSession()}
-            >
-              Sign in again
-            </button>
-          </>
-        )}
+        <ErrorState
+          message="Your sign-in could not be read from this phone. Try again first: signing in again gives up a guest station that was never saved to an account."
+          onRetry={retryBootstrap}
+        />
+        <button
+          type="button"
+          className={stationSecondaryButtonClassName}
+          onClick={() => void forgetSession()}
+        >
+          Sign in again
+        </button>
       </main>
     )
   }

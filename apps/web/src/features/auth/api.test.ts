@@ -8,7 +8,13 @@ import {
   routeResponse,
   unvalidatedJsonResponse,
 } from '../../test/fixtures/apiResponses'
-import { bootstrapSession, linkGoogleAccount, logoutSession } from './api'
+import {
+  BOOTSTRAP_TIMEOUT_MS,
+  BootstrapTimeoutError,
+  bootstrapSession,
+  linkGoogleAccount,
+  logoutSession,
+} from './api'
 
 describe('auth api', () => {
   it('returns the parsed session of the bootstrap route', async () => {
@@ -35,6 +41,20 @@ describe('auth api', () => {
     )
 
     await expect(bootstrapSession()).rejects.toBeInstanceOf(ApiRequestError)
+    vi.unstubAllEnvs()
+  })
+
+  it('stops waiting for a game server that never answers, in a phone app', async () => {
+    vi.stubEnv('VITE_NATIVE_APP', 'true')
+    vi.useFakeTimers()
+    vi.spyOn(window, 'fetch').mockReturnValue(new Promise<Response>(() => {}))
+
+    const session = bootstrapSession()
+    const refusal = expect(session).rejects.toBeInstanceOf(BootstrapTimeoutError)
+    await vi.advanceTimersByTimeAsync(BOOTSTRAP_TIMEOUT_MS)
+
+    await refusal
+    vi.useRealTimers()
     vi.unstubAllEnvs()
   })
 
