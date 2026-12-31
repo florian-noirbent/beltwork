@@ -3,12 +3,16 @@
  * `create-dashboards.mjs` writes them to Metabase.
  *
  * Variables of the SQL: `split` draws one series per platform or status, `platform` and `status` keep
- * one of them, `since` leaves out the days before it. A dashboard shows the filters its cards use.
+ * one of them, `since` leaves out the days before it, or the players who started before it
+ * (`sinceFirstDay`). A dashboard shows the filters its cards use.
  */
 
 /** The series of a card, from the choice in the filter "Compare by". */
 const segment = (platform, status) =>
   `case {{split}} when 'Platform' then ${platform} when 'Status' then ${status} else 'All players' end`
+
+/** Leaves out today, which would end every chart with a drop. */
+const isOver = "and day < (now() at time zone 'UTC')::date"
 
 const filters = (platform, status, day) =>
   [
@@ -16,6 +20,7 @@ const filters = (platform, status, day) =>
     `[[and ${platform} = {{platform}}]]`,
     `[[and ${status} = {{status}}]]`,
     `[[and ${day} >= {{since}}]]`,
+    ...(day === 'day' ? [isOver] : []),
   ].join('\n  ')
 
 /** The title of a card says what its axes are. */
@@ -47,7 +52,7 @@ export const dashboards = [
   {
     name: 'Beltwork: Activity',
     description:
-      'Who plays, how long and how often. Days are UTC days, and bots are left out. A session ends after 30 minutes without play.',
+      'Who plays, how long and how often. Days are UTC days, today is left out until it is over, and so are bots. A session ends after 30 minutes without play.',
     cards: [
       ...[
         ['Players yesterday', 1],
@@ -93,6 +98,7 @@ order by 1, 2`,
         sql: `select cohort_day as day, ${segment('platform', 'last_status')} as segment, count(*) as players
 from analytics.players
 where ${filters('platform', 'last_status', 'cohort_day')}
+  and cohort_day < (now() at time zone 'UTC')::date
 group by 1, 2
 order by 1, 2`,
       },
@@ -112,7 +118,7 @@ select today.day,
     / (select count(distinct week.player) from played week where week.day between today.day - 6 and today.day)
     as stickiness
 from played today
-where true [[and today.day >= {{since}}]]
+where today.day < (now() at time zone 'UTC')::date [[and today.day >= {{since}}]]
 group by today.day
 order by today.day`,
       },
@@ -169,6 +175,7 @@ order by 1, 2`,
   },
   {
     name: 'Beltwork: Retention and drop-off',
+    sinceFirstDay: true,
     description:
       'Who comes back, and where the others stop. A player came back on a day when a session started on it. "Left" means 7 days without play. Bots are left out.',
     cards: [
@@ -203,13 +210,15 @@ order by 1, 2`,
       },
       {
         name: 'Still playing after N days',
-        description: 'The share who came back on day N or later, so the rest had stopped by then.',
+        description:
+          'The share who came back on day N or later. Only holds the players who had at least 7 more days to come back.',
         ...HALF,
         ...line('day_number', 'still_playing', percent('still_playing')),
         sql: `select day_number, ${segment('platform', 'status')} as segment,
   avg(returned_on_or_after::int) as still_playing
 from analytics.retention
 where ${filters('platform', 'status', 'cohort_day')}
+  and cohort_day + day_number + 7 < (now() at time zone 'UTC')::date
 group by 1, 2
 order by 1, 2`,
       },
@@ -256,6 +265,7 @@ order by 1, 2`,
   },
   {
     name: 'Beltwork: Progress',
+    sinceFirstDay: true,
     description:
       'Milestones, and progress by account age. The status is the latest one in the cards about milestones. Charts by account age only hold the players who still played at that age. Bots are left out.',
     cards: [
@@ -397,7 +407,7 @@ order by 1, 2`,
         ...chart('bar', ['day', 'trader'], 'credits', { 'stackable.stack_type': 'stacked' }),
         sql: `select day, case when is_bot then 'Bots' else 'Players' end as trader, sum(credits) as credits
 from analytics.trades
-where true [[and day >= {{since}}]]
+where day < (now() at time zone 'UTC')::date [[and day >= {{since}}]]
 group by 1, 2
 order by 1, 2`,
       },
@@ -414,6 +424,7 @@ order by 1, 2`,
       },
       {
         name: 'Contracts: share of the demand delivered',
+        description: 'The last week is still running.',
         ...HALF,
         ...chart('line', ['week', 'resource'], 'filled', { ...percent('filled') }),
         sql: `select week, resource, sum(committed_units) / nullif(sum(demand_units), 0) as filled
@@ -436,11 +447,13 @@ order by 1`,
   },
   {
     name: 'Beltwork: Purchases',
+    withoutStatus: true,
     description:
-      'What the players buy, by platform. Renewals of VIP are not in it: Stripe and the app stores show them. Refunds are left out.',
+      'What the players buy. The platform is the first one a player used, not where they paid. Renewals of VIP are not in it: Stripe and the app stores show them. Refunds are left out.',
     cards: [
       {
         name: 'Share of the new players who paid, by weekly cohort',
+        description: 'Recent weeks have had less time to pay.',
         ...HALF,
         ...line('cohort_week', 'paid', {
           column_settings: { '["name","paid"]': { number_style: 'percent', decimals: 1 } },

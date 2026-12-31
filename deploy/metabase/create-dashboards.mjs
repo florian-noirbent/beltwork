@@ -12,6 +12,7 @@
 import { dashboards } from './dashboards.mjs'
 
 const NAME = 'Beltwork'
+const DB_USER = 'beltwork_analytics'
 
 const {
   METABASE_URL: url,
@@ -74,6 +75,18 @@ const FILTERS = [
 
 const isUsed = (sql, slug) => sql.includes(`{{${slug}}}`)
 
+function filtersOf(cards, { sinceFirstDay, withoutStatus }) {
+  return FILTERS.filter(({ slug }) => cards.some(({ sql }) => isUsed(sql, slug))).map((filter) => {
+    if (filter.slug === 'since' && sinceFirstDay) {
+      return { ...filter, name: 'First day since' }
+    }
+    if (filter.slug === 'split' && withoutStatus) {
+      return { ...filter, values_source_config: { values: ['Nothing', 'Platform'] } }
+    }
+    return filter
+  })
+}
+
 /** The variables of a card. The ids stay the same, so a new run changes nothing. */
 function templateTags(sql) {
   return Object.fromEntries(
@@ -93,6 +106,11 @@ function templateTags(sql) {
 async function findOrAddDatabase() {
   const { data } = await api('GET', 'database')
   const existing = data.find(({ name }) => name === NAME)
+  if (existing && existing.details?.user !== DB_USER) {
+    throw new Error(
+      `The database "${NAME}" of Metabase is another one: its user is not ${DB_USER}.`,
+    )
+  }
   if (existing) {
     return existing.id
   }
@@ -106,7 +124,7 @@ async function findOrAddDatabase() {
       host,
       port: Number(port),
       dbname,
-      user: 'beltwork_analytics',
+      user: DB_USER,
       password,
       ssl: false,
       'schema-filters-type': 'inclusion',
@@ -116,9 +134,16 @@ async function findOrAddDatabase() {
   return added.id
 }
 
+/** At the top level: a person may have a collection of the same name elsewhere. */
 async function findOrAddCollection() {
   const collections = await api('GET', 'collection')
-  const existing = collections.find(({ name, archived }) => name === NAME && !archived)
+  const existing = collections.find(
+    (collection) =>
+      collection.name === NAME &&
+      collection.location === '/' &&
+      collection.personal_owner_id == null &&
+      !collection.archived,
+  )
   return (existing ?? (await api('POST', 'collection', { name: NAME }))).id
 }
 
@@ -136,8 +161,8 @@ async function main() {
       : api('POST', model, { ...body, name, collection_id: collectionId })
   }
 
-  for (const { name, description, cards } of dashboards) {
-    const parameters = FILTERS.filter(({ slug }) => cards.some(({ sql }) => isUsed(sql, slug)))
+  for (const { name, description, cards, ...options } of dashboards) {
+    const parameters = filtersOf(cards, options)
     const dashcards = []
     let row = 0
     let column = 0
