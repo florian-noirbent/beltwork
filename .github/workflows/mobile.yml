@@ -116,8 +116,9 @@ jobs:
       - name: Start the simulator
         timeout-minutes: 15
         run: xcrun simctl bootstatus "$SIMULATOR" -b
+      # Installing in a simulator that has just started takes most of five minutes.
       - name: Start the app
-        timeout-minutes: 5
+        timeout-minutes: 10
         working-directory: apps/mobile/ios/App
         run: |
           xcrun simctl install "$SIMULATOR" build/Build/Products/Debug-iphonesimulator/App.app
