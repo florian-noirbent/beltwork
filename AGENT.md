@@ -218,6 +218,12 @@ documents that match the code matter as much as features.
   it in a route or show it to a player. Players get no notice that bots exist. A bot speaks as the
   character that the model wrote for it, and never claims to be a human or denies being a bot.
 
+- **Statistics.** The API records play sessions with their platform and the player's status, and an hourly
+  event copies milestones, trades and daily progress into the `analytics_*` tables
+  ([ADR-0021](docs/adr/0021-analytics-in-the-database.md)). They outlive the player, without a link to them.
+  No route reads them. Dashboards read the views of the schema `analytics`, where `is_bot` tells the bots
+  apart.
+
 - **Music and sound.** The shell loops a quiet ambience and plays a sound for the game's moments, such
   as a rig that comes home. The account page mutes the music and the sound effects separately, on this
   device (sources of the files: `apps/web/src/features/audio/files/README.md`).

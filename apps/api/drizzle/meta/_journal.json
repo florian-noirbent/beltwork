@@ -337,6 +337,13 @@
       "when": 1798643413610,
       "tag": "0047_bot_characters_rewrite",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798726670062,
+      "tag": "0048_analytics",
+      "breakpoints": true
     }
   ]
 }

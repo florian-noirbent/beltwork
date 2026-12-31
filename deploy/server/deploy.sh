@@ -119,6 +119,29 @@ finish() {
   exit "$status"
 }
 
+# Lets the dashboards read the views of the schema `analytics` and nothing else (docs/deployment.md,
+# "Statistics"). Every release runs it again: a release may add a view, and a new view has no grants.
+open_analytics() {
+  local password
+  password=$(sed -n 's/^ANALYTICS_DB_PASSWORD=//p' .env | tail -n 1)
+  if ! [[ $password =~ ^[0-9a-f]{64}$ ]]; then
+    password=$(openssl rand -hex 32)
+    set_variable ANALYTICS_DB_PASSWORD "$password"
+  fi
+  # On the standard input, so that the password is in no list of processes.
+  docker compose exec -T postgres psql --quiet --username beltwork --dbname beltwork \
+    --set ON_ERROR_STOP=1 >/dev/null <<SQL
+SELECT 'CREATE ROLE beltwork_analytics' WHERE NOT EXISTS (
+  SELECT 1 FROM pg_roles WHERE rolname = 'beltwork_analytics'
+) \\gexec
+ALTER ROLE beltwork_analytics LOGIN CONNECTION LIMIT 5 PASSWORD '$password';
+ALTER ROLE beltwork_analytics SET default_transaction_read_only = on;
+ALTER ROLE beltwork_analytics SET statement_timeout = '30s';
+GRANT USAGE ON SCHEMA analytics TO beltwork_analytics;
+GRANT SELECT ON ALL TABLES IN SCHEMA analytics TO beltwork_analytics;
+SQL
+}
+
 cd "$directory"
 exec 9>.deploy.lock
 flock --nonblock 9 || fail 'another deployment is running.'
@@ -192,12 +215,16 @@ done
 log 'Downloading the images'
 docker compose pull --quiet </dev/null
 log 'Migrating the database'
+# It replaces the database container too when the release changes its settings.
+replaced=true
 docker compose run --rm -T bootstrap </dev/null
 log 'Starting the release'
-replaced=true
 start_stack
 check_game
 installed=false # the release runs: nothing below may put the previous one back
+
+# The game does not need it, so its failure undoes nothing.
+open_analytics || log 'The dashboards could not get their access to the statistics.'
 
 # Nothing else removes old images, and the disk is small. A rollback downloads its images again.
 docker image prune --all --force >/dev/null || log 'The old images could not be removed.'

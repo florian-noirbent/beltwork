@@ -82,6 +82,7 @@ reverses a decision of the record still needs a new ADR that supersedes it.
 | [0018](0018-phone-apps.md)                           | The phone apps are the web client in Capacitor                  | Accepted | none                                  |
 | [0019](0019-app-store-purchases.md)                  | Purchases through the stores of Apple and Google                | Accepted | none                                  |
 | [0020](0020-station-drift.md)                        | A station drifts along a course that it can always finish later | Accepted | none                                  |
+| [0021](0021-analytics-in-the-database.md)            | The game records its own analytics in its database              | Accepted | none                                  |
 
 ## Where each design decision is recorded
 

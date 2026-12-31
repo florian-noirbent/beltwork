@@ -1,9 +1,10 @@
 import { gt, and, eq, exists, inArray, isNull, lt, ne, not, sql, type SQL } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
-import { playerIdentities, sessions, players } from '../db/schema.js'
+import { analyticsPlayers, playerIdentities, sessions, players } from '../db/schema.js'
 import type { Tx } from '../db/client.js'
 import { lockStationRowForDeletion } from '../db/row-locks.js'
 import type { AppServices } from '../types/api.js'
+import { captureDeletedPlayer } from './analytics.service.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -60,9 +61,11 @@ export async function findActiveSessionByToken(services: AppServices, sessionTok
       sessionId: sessions.id,
       playerId: sessions.playerId,
       playerLastSeenAt: players.lastSeenAt,
+      analyticsLastActivityAt: analyticsPlayers.lastActivityAt,
     })
     .from(sessions)
     .innerJoin(players, eq(players.id, sessions.playerId))
+    .leftJoin(analyticsPlayers, eq(analyticsPlayers.playerId, sessions.playerId))
     .where(and(eq(sessions.sessionToken, sessionToken), isActiveSession(services)))
     .limit(1)
 
@@ -194,13 +197,18 @@ export async function revokeSessionAndDeleteEphemeralGuestIfNeeded(
   }
 }
 
+export type PlayerDeletionServices = Pick<
+  AppServices,
+  'stationTransactions' | 'stationRepository' | 'catalog' | 'clock' | 'logger'
+>
+
 /**
  * Takes the station lock, then the station row for deletion, so that the cascade follows the lock
  * order of ADR-0003 and queues behind a net worth recount instead of deadlocking with it (ADR-0012,
- * section 6).
+ * section 6). The analytics keep what they need of the player first, without the link to them.
  */
 export async function deletePlayerUnderStationLock(
-  services: Pick<AppServices, 'stationTransactions' | 'stationRepository'>,
+  services: PlayerDeletionServices,
   playerId: string,
   options: {
     onlyIf?: SQL
@@ -215,10 +223,13 @@ export async function deletePlayerUnderStationLock(
       await lockStationRowForDeletion(tx, stationId)
     }
     await options.beforeDelete?.(tx)
-    const deleted = await tx
-      .delete(players)
-      .where(and(eq(players.id, playerId), options.onlyIf))
-      .returning({ id: players.id })
+    const isDeleted = and(eq(players.id, playerId), options.onlyIf)
+    const [found] = await tx.select({ id: players.id }).from(players).where(isDeleted)
+    if (found === undefined) {
+      return false
+    }
+    await captureDeletedPlayer(services, tx, playerId)
+    const deleted = await tx.delete(players).where(isDeleted).returning({ id: players.id })
     return deleted.length > 0
   })
 }

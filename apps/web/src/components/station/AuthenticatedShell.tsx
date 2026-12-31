@@ -6,6 +6,7 @@ import { useGameAudio } from '../../features/audio/useGameAudio'
 import { JournalNotificationsProvider } from '../../features/journal/JournalNotificationsProvider'
 import { LiveUpdatesProvider } from '../../features/liveUpdates/LiveUpdatesProvider'
 import { MarketCacheProvider } from '../../features/market/MarketCacheProvider'
+import { usePresence } from '../../features/presence/usePresence'
 import { ShopProvider } from '../../features/shop/ShopProvider'
 import { StationProvider } from '../../features/station/StationProvider'
 import { WalletProvider } from '../../features/wallet/WalletProvider'
@@ -43,6 +44,7 @@ const StationNotifications = isNativeApp()
  */
 export function AuthenticatedShell() {
   useGameAudio()
+  usePresence()
   const { pathname, key: locationKey } = useLocation()
   // Tied to the location, so any navigation closes it, such as a link of the menu or of the panel.
   const [shellPanel, setShellPanel] = useState<{

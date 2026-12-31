@@ -10,6 +10,7 @@ import { leaderboardRoutes } from './leaderboard.js'
 import { mapRoutes } from './map.js'
 import { miningRoutes } from './mining.js'
 import { objectiveRoutes } from './objectives.js'
+import { presenceRoutes } from './presence.js'
 import { productionRoutes } from './production.js'
 import type { RouteContract } from './route.js'
 import { shopRoutes } from './shop.js'
@@ -30,6 +31,7 @@ export const apiRoutes = {
   map: mapRoutes,
   mining: miningRoutes,
   journal: journalRoutes,
+  presence: presenceRoutes,
   catalog: catalogRoutes,
   wallet: walletRoutes,
   hub: hubRoutes,

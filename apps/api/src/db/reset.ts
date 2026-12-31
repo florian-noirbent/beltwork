@@ -74,6 +74,7 @@ export async function resetDatabaseSchema(db: Database, guard: DatabaseResetGuar
 export async function dropDatabaseSchemas(db: Database): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`drop schema if exists drizzle cascade`)
+    await tx.execute(sql`drop schema if exists analytics cascade`)
     await tx.execute(sql`drop schema if exists public cascade`)
     await tx.execute(sql`create schema public`)
   })

@@ -5,7 +5,6 @@ import {
   netWorthValuationFromCatalog,
   recountStationNetWorths,
 } from '../application/leaderboard/station-net-worth.js'
-import { createStationPorts } from '../app-services.js'
 import { db } from '../db/client.js'
 import { keyShareStationBatch, lockStationNetWorthRows } from '../db/row-locks.js'
 import { players, stationNetWorth } from '../db/schema.js'
@@ -27,6 +26,7 @@ import {
 } from '../test/rowLocks.js'
 import { TEST_CLOCK_START } from '../test/testClock.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
+import { createTestServices } from '../test/createTestServices.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import { insertTestHub } from '../test/tradeTripFixtures.js'
 import { deletePlayerUnderStationLock } from './session.service.js'
@@ -294,10 +294,7 @@ describe.runIf(runDbTests)('net worth recount', () => {
         held.reject(error)
       })
       const batchPid = await held.promise
-      const deleting = deletePlayerUnderStationLock(
-        createStationPorts(db, testGameCatalog),
-        twin.playerId,
-      )
+      const deleting = deletePlayerUnderStationLock(createTestServices(), twin.playerId)
 
       try {
         await waitUntilBlockedBy(batchPid)

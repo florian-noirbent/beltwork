@@ -1683,6 +1683,20 @@ describe('route contracts', () => {
       expect(seen).toEqual({ cleared: true })
     })
 
+    it('records that the player is there', async () => {
+      const app = buildContractTestServer()
+      const route = apiRoutes.presence.record
+      const cookie = await startGuestSession(app)
+
+      const response = await app.inject({
+        method: 'POST',
+        url: route.path,
+        headers: { cookie },
+      })
+
+      expect(expectContractResponse(route, 200, response)).toEqual({})
+    })
+
     it('wallet routes', async () => {
       await clearTestDatabase()
       const app = buildContractTestServer()
