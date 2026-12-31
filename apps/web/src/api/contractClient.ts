@@ -45,11 +45,15 @@ type RouteCallIdempotencyKey<Route extends RouteContract> = Route extends {
   ? { idempotencyKey?: string }
   : { idempotencyKey?: never }
 
+/** Gives the call up: `fetch` then rejects with the reason of the abort. */
+type RouteCallSignal = { signal?: AbortSignal }
+
 /** Typed by the input side of the schemas: what the API accepts before its own parsing. */
 type RouteCallInputs<Route extends RouteContract> = RouteCallInput<Route, 'params'> &
   RouteCallInput<Route, 'query'> &
   RouteCallInput<Route, 'body'> &
-  RouteCallIdempotencyKey<Route>
+  RouteCallIdempotencyKey<Route> &
+  RouteCallSignal
 
 type RouteCallArguments<Route extends RouteContract> =
   Record<string, never> extends RouteCallInputs<Route>
@@ -60,11 +64,12 @@ export async function callRoute<Route extends RouteContract>(
   route: Route,
   ...[inputs]: RouteCallArguments<Route>
 ): Promise<RouteSuccessResponse<Route>> {
-  const { params, query, body, idempotencyKey } = (inputs ?? {}) as {
+  const { params, query, body, idempotencyKey, signal } = (inputs ?? {}) as {
     params?: Readonly<Record<string, string>>
     query?: Readonly<Record<string, string | undefined>>
     body?: unknown
     idempotencyKey?: string
+    signal?: AbortSignal
   }
 
   const headers = new Headers()
@@ -80,6 +85,7 @@ export async function callRoute<Route extends RouteContract>(
       method: route.method,
       headers,
       body: typeof body === 'undefined' ? undefined : JSON.stringify(body),
+      signal,
     })
   const response = route.idempotent ? await sendWithRetries(send) : await send()
 

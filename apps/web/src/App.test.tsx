@@ -307,6 +307,30 @@ describe('Login page', () => {
     expect(window.location.pathname).toBe('/login')
   })
 
+  it('says in a phone app that the game is offline, as often as the server stays silent', async () => {
+    vi.stubEnv('VITE_NATIVE_APP', 'true')
+    const answerOf = vi.mocked(window.fetch).getMockImplementation()
+    let isServerOff = true
+    vi.mocked(window.fetch).mockImplementation((...call) =>
+      isServerOff ? Promise.reject(new TypeError('Failed to fetch')) : answerOf!(...call),
+    )
+    sessionExists = true
+    renderAppAt('/station')
+
+    expect(await screen.findByRole('heading', { name: 'Beltwork is offline' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Beltwork is offline' })).toBeInTheDocument()
+
+    isServerOff = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Beltwork is offline' })).not.toBeInTheDocument()
+    })
+    expect(screen.queryByRole('heading', { name: /log in/i })).not.toBeInTheDocument()
+    vi.unstubAllEnvs()
+  })
+
   it('redirects root to station when a session exists', async () => {
     sessionExists = true
     renderAppAt('/')
