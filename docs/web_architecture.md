@@ -1782,6 +1782,10 @@ construction section, which the section above describes.
 
 ### Trade panels
 
+The panel of the Station Thrusters (`StationThrustersPanel`) explains in steps how to move the station, since a
+drag on the map is the only way and nothing else announces it. It also shows the speed, the longest way and the use
+of water, and the same steps while the thrusters are under construction.
+
 The Trade Dock panel (`TradeDockPanel`, roadmap item `P7-05`) reads `useMarketFeed` (section 7.6),
 so it loads when the panel opens. It shows the figures the API gives for the
 station's Trade Dock (`trade_dock` of `GET /v1/hubs`): the freighters away against
