@@ -179,8 +179,8 @@ It starts in two ways:
   tag is deployed once its images are published. Without the variable, a release deploys nothing.
 
 The workflow checks that Runware accepts the key of the secret `RUNWARE`, then sends the version,
-that key, the settings of the store (section "The store") and those of the section "Email and legal
-details" to the server over SSH. On the server, `deploy/server/deploy.sh`, from the tag of the
+that key, the settings of the store (section "The store"), those of Google Play (section "The stores
+of the phone apps") and those of the section "Email and legal details" to the server over SSH. On the server, `deploy/server/deploy.sh`, from the tag of the
 release:
 
 1. downloads the Compose files, the Caddyfiles, `.env.example` and the scripts of the maintenance of
@@ -188,8 +188,9 @@ release:
 2. on the first deployment, creates `.env` with new secrets, which never leave the server, and with
    the bot players on; later, backs the database up in `~/beltwork/backups`, which keeps the last 7
    files;
-3. sets `BELTWORK_VERSION`, `CHAT_MODERATION_API_KEY`, `SHOP_ENABLED`, the two Stripe secrets
-   and the email and legal details in `.env`, and changes no other value of it;
+3. sets `BELTWORK_VERSION`, `CHAT_MODERATION_API_KEY`, `SHOP_ENABLED`, the two Stripe secrets, the
+   settings of Google Play and the email and legal details in `.env`, and changes no other value of
+   it;
 4. downloads the images, runs the migrations and the bootstrap while the old release still serves,
    then replaces the containers;
 5. checks that the home page and `/v1/catalog` answer, then removes the images of older releases.
@@ -448,9 +449,18 @@ It needs a paid Apple developer account. In Certificates, Identifiers & Profiles
 ### The stores of the phone apps
 
 The apps sell through Apple and Google ([ADR-0019](adr/0019-app-store-purchases.md)), each with its own
-switch, off by default. The deploy workflow does not know these settings: write them by hand in the
-server's `.env`, where a deployment keeps them, and restart the API. A private key goes on one line,
-between single quotes, with `\n` for its line ends.
+switch, off by default.
+
+The deploy workflow writes the settings of Google Play. It holds the package, the two service accounts
+and the audience. The Actions secret `GOOGLE_PLAY_PRIVATE_KEY` is the `private_key` of the JSON key of
+the service account, pasted with its line ends or with its `\n`. The repository variable
+`GOOGLE_PLAY_ENABLED` set to `true` opens the store. Without the secret, the workflow passes none of
+them and `.env` keeps what it holds; with the variable on and without the secret, it stops. The rules
+of the section "Email and legal details" about a removed value and a rollback apply to them too.
+
+The workflow does not know the settings of Apple: write them by hand in the server's `.env`, where a
+deployment keeps them, and restart the API. A private key goes there on one line, between single
+quotes, with `\n` for its line ends.
 
 The product ids are the `store_product_id` of `gameconfig/shop.json`, the same in both stores. The
 starter pack is a consumable, VIP renews every month.
@@ -483,6 +493,7 @@ starter pack is a consumable, VIP renews every month.
 5. Monetization setup of the app: the topic, with notifications for subscriptions, voided purchases and
    all one-time products.
 6. `GOOGLE_PLAY_PACKAGE_NAME` is the package of the app, and `GOOGLE_PLAY_ENABLED=true` opens the store.
+   For another project or app, change the four `GOOGLE_PLAY_*` values in `.github/workflows/deploy.yml`.
 
 **Refunds** are asked from the store, which decides. When you refund by hand in the Play Console, also
 choose to remove the entitlement: a refund alone leaves VIP running.

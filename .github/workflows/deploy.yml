@@ -7,8 +7,8 @@
 # - The release workflow (release.yml) calls it after it published a version tag, once the
 #   repository variable DEPLOY_ON_RELEASE is `true`. Unset, a release deploys nothing.
 #
-# The job only passes the version, the Runware key and the settings of the store, the mail server and
-# the publisher over SSH. Its key may run one command on the server, deploy/server/entrypoint.sh,
+# The job only passes the version, the Runware key and the settings of the store, Google Play, the
+# mail server and the publisher over SSH. Its key may run one command on the server, deploy/server/entrypoint.sh,
 # which deploys the release with the files of its tag.
 
 name: Deploy
@@ -61,6 +61,13 @@ jobs:
       LEGAL_EMAIL: florian.noirbent@gmail.com
       LEGAL_REGISTRATION: 990 168 957
       LEGAL_HOST: OVH SAS, 2 rue Kellermann, 59100 Roubaix, France, +33 9 72 10 10 07
+      # How the API reads the purchases of the Android app and trusts the notifications of Google
+      # Play (docs/deployment.md, "The stores of the phone apps"). The key of the first account is
+      # the secret GOOGLE_PLAY_PRIVATE_KEY, and the variable GOOGLE_PLAY_ENABLED opens the store.
+      GOOGLE_PLAY_PACKAGE_NAME: uk.nofl.beltwork
+      GOOGLE_PLAY_SERVICE_ACCOUNT: beltwork-play-server@beltwork.iam.gserviceaccount.com
+      GOOGLE_PLAY_PUSH_ACCOUNT: beltwork-play-push@beltwork.iam.gserviceaccount.com
+      GOOGLE_PLAY_PUSH_AUDIENCE: https://beltwork.nofl.uk/v1/shop/webhook/google
     steps:
       - name: Check the version and the secrets
         env:
@@ -71,6 +78,8 @@ jobs:
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           STRIPE_PUBLISHEABLE: ${{ secrets.STRIPE_PUBLISHEABLE }}
           RESEND: ${{ secrets.RESEND }}
+          GOOGLE_PLAY_ENABLED: ${{ vars.GOOGLE_PLAY_ENABLED }}
+          GOOGLE_PLAY_PRIVATE_KEY: ${{ secrets.GOOGLE_PLAY_PRIVATE_KEY }}
         run: |
           version=${REQUESTED_VERSION#v}
           if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -109,6 +118,19 @@ jobs:
           # deploy.sh refuses these characters, since they could end the quotes around a value in .env.
           if [[ "$RESEND" == *[\'\"\\\$\`]* || "$RESEND" == *[[:cntrl:]]* ]]; then
             echo '::error::The secret RESEND has a quote, a backslash, a $, a backtick or a line break.'
+            exit 1
+          fi
+          # The secret is the private_key of the JSON key of the service account, with real line ends
+          # or with \n. Only its base64 text is passed: deploy.sh writes the lines around it again.
+          if [ -n "$GOOGLE_PLAY_PRIVATE_KEY" ]; then
+            key=$(printf '%s' "$GOOGLE_PLAY_PRIVATE_KEY" | sed 's/\\n//g' | tr -d ' \r\n' |
+              sed 's/-----BEGINPRIVATEKEY-----//; s/-----ENDPRIVATEKEY-----//')
+            if ! [[ "$key" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] || ((${#key} < 400)); then
+              echo '::error::The secret GOOGLE_PLAY_PRIVATE_KEY is not a PKCS #8 key in PEM format.'
+              exit 1
+            fi
+          elif [ "$GOOGLE_PLAY_ENABLED" = 'true' ]; then
+            echo '::error::GOOGLE_PLAY_ENABLED is true, but the secret GOOGLE_PLAY_PRIVATE_KEY is not set (docs/deployment.md, "The stores of the phone apps").'
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
@@ -164,6 +186,8 @@ jobs:
           STRIPE_SECRET: ${{ secrets.STRIPE_SECRET }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           RESEND: ${{ secrets.RESEND }}
+          GOOGLE_PLAY_ENABLED: ${{ vars.GOOGLE_PLAY_ENABLED }}
+          GOOGLE_PLAY_PRIVATE_KEY: ${{ secrets.GOOGLE_PLAY_PRIVATE_KEY }}
         run: |
           umask 077
           directory=$(mktemp --directory)
@@ -185,6 +209,15 @@ jobs:
             for name in LEGAL_NAME LEGAL_ADDRESS LEGAL_EMAIL LEGAL_REGISTRATION LEGAL_HOST; do
               if [ -n "${!name}" ]; then printf '%s=%s\n' "$name" "${!name}"; fi
             done
+            # Without the key, the settings of Google Play stay as the server holds them.
+            if [ -n "$GOOGLE_PLAY_PRIVATE_KEY" ]; then
+              if [ "$GOOGLE_PLAY_ENABLED" = 'true' ]; then echo 'GOOGLE_PLAY_ENABLED=true'; else echo 'GOOGLE_PLAY_ENABLED=false'; fi
+              for name in GOOGLE_PLAY_PACKAGE_NAME GOOGLE_PLAY_SERVICE_ACCOUNT GOOGLE_PLAY_PUSH_ACCOUNT GOOGLE_PLAY_PUSH_AUDIENCE; do
+                printf '%s=%s\n' "$name" "${!name}"
+              done
+              printf 'GOOGLE_PLAY_PRIVATE_KEY=%s\n' "$(printf '%s' "$GOOGLE_PLAY_PRIVATE_KEY" | sed 's/\\n//g' |
+                tr -d ' \r\n' | sed 's/-----BEGINPRIVATEKEY-----//; s/-----ENDPRIVATEKEY-----//')"
+            fi
           }
           values | ssh -T -i "$directory/key" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
