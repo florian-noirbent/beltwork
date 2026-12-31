@@ -45,6 +45,7 @@ import {
 import { drawScanArea, drawScanRangeMarkers } from './map/render/scanArea'
 import { sharedImages } from './render/loadImage'
 import { useCanvasCamera, type CameraOffset, type CanvasSize } from './render/useCanvasCamera'
+import { keepTapOnCanvas } from './render/keepTapOnCanvas'
 import { useCanvasWheel } from './render/useCanvasWheel'
 import { useViewGlide } from './render/useViewGlide'
 import { sidePanelWidth } from '../components/sidePanelWidth'
@@ -776,6 +777,7 @@ export function MapPage() {
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
+            onTouchEnd={keepTapOnCanvas}
             onPointerLeave={() => {
               setHoveredElementRef(null)
               setHoverPosition(null)
