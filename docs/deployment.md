@@ -220,8 +220,8 @@ Once, before the first deployment:
 
    With this line the key opens no shell and no tunnel. It runs that one command, which accepts the
    version of a release or `maintain`, and nothing else, so a stolen key can deploy a published
-   release, run the maintenance, and replace the Runware key, the settings of the store, the mail server and the legal details, and no
-   more.
+   release, run the maintenance, and replace the Runware key, the settings of the store, those of
+   Google Play, the mail server and the legal details, and no more.
 
 3. In the repository settings, store the private key as the Actions secret `DEPLOY_SSH_KEY`, next to
    `RUNWARE`, the live key of Runware, then delete the file of the private key.
@@ -454,8 +454,10 @@ switch, off by default.
 The deploy workflow writes the settings of Google Play. It holds the package, the two service accounts
 and the audience. The Actions secret `GOOGLE_PLAY_PRIVATE_KEY` is the `private_key` of the JSON key of
 the service account, pasted with its line ends or with its `\n`. The repository variable
-`GOOGLE_PLAY_ENABLED` set to `true` opens the store. Without the secret, the workflow passes none of
-them and `.env` keeps what it holds; with the variable on and without the secret, it stops. The rules
+`GOOGLE_PLAY_ENABLED` set to `true` opens the store. With the secret and without the variable, the
+workflow writes the store as closed, also over a `GOOGLE_PLAY_ENABLED=true` written by hand. Without
+the secret, the workflow passes none of them and `.env` keeps what it holds; with the variable on and
+without the secret, it stops. The rules
 of the section "Email and legal details" about a removed value and a rollback apply to them too.
 
 The workflow does not know the settings of Apple: write them by hand in the server's `.env`, where a
