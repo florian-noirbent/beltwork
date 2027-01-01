@@ -12,8 +12,8 @@ export const GOOGLE_IDENTITY_SOURCES = {
   connect: 'https://accounts.google.com/gsi/',
   /**
    * Google's script puts a `<style>` element, `style` attributes and a `data:` image in the page to
-   * draw its button, and takes no nonce. Without them the button is a logo as large as the page. A
-   * hash would break the button at the next change of Google's script.
+   * draw its button. Without them the button is a logo as large as the page. The attributes take no
+   * nonce, and a hash of the element breaks the button when Google changes its styles.
    */
   buttonStyle: "'unsafe-inline'",
   buttonImage: 'data:',
