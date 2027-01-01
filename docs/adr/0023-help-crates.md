@@ -28,7 +28,7 @@ value and the resources that a crate may hold. The value of a crate is that of i
 look, is so the rank of the station. It is not a station level: nothing else depends on it (D5).
 
 The three crates are drawn from a hash of the player, their last request and the tier. So nothing is
-stored before the player picks one, and withdrawing a request to ask again offers the same crates.
+stored before the player picks one, and the offers change only after a request.
 The player's answer names a crate by a hash of its content, so they never ask for another one than the
 crate they saw.
 
@@ -36,9 +36,8 @@ crate they saw.
 
 A player has one open request at a time and makes at most `requests_per_day` (2) a day. The day
 starts at `reset_hour_utc` (0) for everyone, as that of the daily gift. A request expires
-`request_open_hours` (12) after it was made. One that was answered or that expired counts for its day;
-one that the player withdrew is deleted and does not count. So a player who withdraws a request and
-asks again gets another 12 hours for the same crate, but no more crates.
+`request_open_hours` (12) after it was made. Each counts for the day it was made, answered or not.
+A player cannot withdraw one.
 
 Nothing runs when a request expires: each read and the send compare `expires_at` with the clock. The
 player gets no journal entry of it.

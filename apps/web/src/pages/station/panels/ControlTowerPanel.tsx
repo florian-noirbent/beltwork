@@ -3,10 +3,9 @@ import { ErrorState, LoadingState } from '../../../components/feedback/StateMess
 import { ProgressBar } from '../../../components/ProgressBar'
 import { SidePanel, SidePanelTitle } from '../../../components/SidePanel'
 import { CrateContents } from '../../../components/station/CrateContents'
-import { stationSecondaryButtonClassName } from '../../../components/styles'
 import { useCatalog } from '../../../features/catalog/useCatalog'
 import { trackAction } from '../../../features/effects/actionFeedback'
-import { requestHelp, withdrawHelpRequest, type HelpState } from '../../../features/help/api'
+import { requestHelp, type HelpState } from '../../../features/help/api'
 import { helpErrorMessage } from '../../../features/help/helpErrors'
 import type { Help } from '../../../features/help/useHelp'
 import { getStationIconPath } from '../../../features/station/iconPaths'
@@ -134,22 +133,12 @@ function HelpSection({ state, help }: { state: HelpState; help: Help }) {
       {request === null ? null : (
         <>
           <CrateContents resources={request.resources} />
-          <div className="flex items-center justify-between gap-2">
-            <p className="m-0 grid">
-              <span className="text-emerald-200">Waiting for a player to send it</span>
-              <span className="text-xs text-slate-300 tabular-nums">
-                Expires in {formatDurationMs(Math.max(0, request.expiresAtMs - nowMs))}
-              </span>
-            </p>
-            <button
-              type="button"
-              disabled={isPending}
-              onClick={() => void order(withdrawHelpRequest())}
-              className={stationSecondaryButtonClassName}
-            >
-              Withdraw
-            </button>
-          </div>
+          <p className="m-0 grid">
+            <span className="text-emerald-200">Waiting for a player to send it</span>
+            <span className="text-xs text-slate-300 tabular-nums">
+              Expires in {formatDurationMs(Math.max(0, request.expiresAtMs - nowMs))}
+            </span>
+          </p>
         </>
       )}
       {incoming.map((crate) => (

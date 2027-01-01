@@ -95,28 +95,6 @@ export async function createHelpRequest(
   return found(help)
 }
 
-export async function withdrawHelpRequest(
-  services: AppServices,
-  playerId: string,
-): Promise<HelpResponse> {
-  const now = services.clock.now()
-  const help = await settleStationOfPlayer(
-    settleStationDeps(services),
-    { playerId, effectiveAt: now.getTime(), trigger: 'command' },
-    async (tx, { state }) => {
-      const withdrawn = await tx
-        .delete(helpRequests)
-        .where(and(eq(helpRequests.playerId, playerId), isOpenHelpRequest(state.lastSimulatedAt)))
-      if (withdrawn.rowCount === 0) {
-        throw new HelpError('help_request_not_found')
-      }
-      await markStationChanged(tx, state.id, state.lastSimulatedAt)
-      return readHelp(services, tx, state)
-    },
-  )
-  return found(help)
-}
-
 /**
  * For a change of the station's help request. The write is what matters: `GET /v1/map/ships` finds
  * the changed stations by it, and a settle that changes nothing writes none.
@@ -180,7 +158,6 @@ async function readHelp(services: AppServices, tx: Tx, state: StationState): Pro
   }
 }
 
-/** A withdrawn request is deleted, so it does not count. */
 function countRequestsSince(tx: Tx, playerId: string, since: number): Promise<number> {
   return tx.$count(
     helpRequests,
@@ -199,8 +176,7 @@ async function readLastRequestId(tx: Tx, playerId: string): Promise<string | nul
 }
 
 /**
- * The same crates until a request is answered or expires, or the station reaches another tier, so a
- * player cannot draw again by asking and withdrawing.
+ * The same crates until a request is answered or expires, or the station reaches another tier.
  */
 function helpOptions(
   { catalog }: Pick<AppServices, 'catalog'>,

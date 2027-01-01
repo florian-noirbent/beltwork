@@ -877,8 +877,7 @@ that the real freighter meets the fastest cycler.
 A player picks one of a few crates of goods, and any other player can send it whole
 ([ADR-0023](../docs/adr/0023-help-crates.md)).
 
-- `requests_per_day` (2): the requests a player may make a day. One that nobody answers counts, a
-  withdrawn one does not.
+- `requests_per_day` (2): the requests a player may make a day. One that nobody answers counts.
 - `reset_hour_utc` (0): when the day of every player starts.
 - `request_open_hours` (12): a request that nobody answers for so long expires.
 - `options` (3): the crates to pick from.

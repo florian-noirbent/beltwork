@@ -1978,7 +1978,7 @@ describe('route contracts', () => {
     it('help routes', async () => {
       await clearTestDatabase()
       const app = buildContractTestServer()
-      const { getHelp, createRequest, withdrawRequest, sendHelp } = apiRoutes.help
+      const { getHelp, createRequest, sendHelp } = apiRoutes.help
       const plenty = { water: 9_000, metals: 9_000, conductors: 9_000, carbon_materials: 9_000 }
       const receiver = await joinTrader(app)
       const helper = await joinTrader(app, { inventory: plenty })
@@ -2004,9 +2004,6 @@ describe('route contracts', () => {
 
       expectContractResponse(createRequest, 400, await call(createRequest, receiver.cookie))
       expectContractResponse(createRequest, 409, await ask(receiver.cookie, 'no_such_option'))
-      expectContractResponse(withdrawRequest, 404, await call(withdrawRequest, receiver.cookie))
-      await openOf(receiver.cookie)
-      expectContractResponse(withdrawRequest, 200, await call(withdrawRequest, receiver.cookie))
       const open = await openOf(receiver.cookie)
       expectContractResponse(createRequest, 409, await ask(receiver.cookie, 'any'))
 
@@ -2056,7 +2053,6 @@ describe('route contracts', () => {
       await pool.query('delete from stations')
       expectContractResponse(getHelp, 404, await call(getHelp, helper.cookie))
       expectContractResponse(createRequest, 404, await ask(helper.cookie, 'any'))
-      expectContractResponse(withdrawRequest, 404, await call(withdrawRequest, helper.cookie))
       expectContractResponse(sendHelp, 404, await send(helper.cookie, another.id))
     })
 

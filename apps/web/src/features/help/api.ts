@@ -47,10 +47,6 @@ export async function requestHelp(optionId: string): Promise<HelpState> {
   )
 }
 
-export async function withdrawHelpRequest(): Promise<HelpState> {
-  return toHelpState(await callRoute(apiRoutes.help.withdrawRequest))
-}
-
 /** The same request and key send one crate, however often they are tried. */
 export function sendHelpCrate(
   requestId: string,

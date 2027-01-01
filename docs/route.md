@@ -917,8 +917,8 @@ to the times that the client has: the ships of a station that is deleted fly on 
 and so does a rig that turned back when its station is settled more than 6 hours after it came home. A
 transaction that stays open for long makes each response repeat what was written since it began.
 
-Each of `stations` also has the `help_request` of `GET /v1/map`, `null` once the crate is sent or the
-request withdrawn. Nothing tells of one that expires: the client drops it at its `expires_at`.
+Each of `stations` also has the `help_request` of `GET /v1/map`, `null` once the crate is sent.
+Nothing tells of one that expires: the client drops it at its `expires_at`.
 
 The response never says what a ship carries, nor anything that tells a bot from a player. The ships of
 a station that the map hides are left out. The route is four queries (the cursor, the rigs, the freighters and the stations), takes no lock and
@@ -2037,12 +2037,11 @@ nothing.
 Contracts: `apiRoutes.help` (`packages/contracts/src/help.ts`). The rules are those of
 [ADR-0023](adr/0023-help-crates.md), the numbers those of `gameconfig/help.json`.
 
-| Method   | Path                         | Contract          | Purpose                                                   | Input                                                      | 200 body                 | Errors                                                                                                                                                                                                                                                                  |
-| -------- | ---------------------------- | ----------------- | --------------------------------------------------------- | ---------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/v1/help`                   | `getHelp`         | The crates the player may ask for, or their open request. | -                                                          | `helpResponseSchema`     | `401 unauthorized`, `404 station_not_found`                                                                                                                                                                                                                             |
-| `POST`   | `/v1/help/request`           | `createRequest`   | Ask for one of the offered crates.                        | body `createHelpRequestSchema`                             | `helpResponseSchema`     | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found`, `409 help_already_requested \| help_not_ready \| help_option_not_offered`, `429 rate_limited`                                                                                                       |
-| `DELETE` | `/v1/help/request`           | `withdrawRequest` | Withdraw the open request.                                | -                                                          | `helpResponseSchema`     | `401 unauthorized`, `404 station_not_found \| help_request_not_found`, `429 rate_limited`                                                                                                                                                                               |
-| `POST`   | `/v1/help/requests/:id/send` | `sendHelp`        | Send the whole crate that another player asks for.        | params `helpRequestParamsSchema`, `Idempotency-Key` header | `sendHelpResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| help_request_not_found`, `409 own_help_request \| trade_dock_required \| no_free_freighter \| cargo_capacity_exceeded \| insufficient_inventory`, `422 idempotency_key_reused`, `429 rate_limited` |
+| Method | Path                         | Contract        | Purpose                                                   | Input                                                      | 200 body                 | Errors                                                                                                                                                                                                                                                                  |
+| ------ | ---------------------------- | --------------- | --------------------------------------------------------- | ---------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/v1/help`                   | `getHelp`       | The crates the player may ask for, or their open request. | -                                                          | `helpResponseSchema`     | `401 unauthorized`, `404 station_not_found`                                                                                                                                                                                                                             |
+| `POST` | `/v1/help/request`           | `createRequest` | Ask for one of the offered crates.                        | body `createHelpRequestSchema`                             | `helpResponseSchema`     | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found`, `409 help_already_requested \| help_not_ready \| help_option_not_offered`, `429 rate_limited`                                                                                                       |
+| `POST` | `/v1/help/requests/:id/send` | `sendHelp`      | Send the whole crate that another player asks for.        | params `helpRequestParamsSchema`, `Idempotency-Key` header | `sendHelpResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| help_request_not_found`, `409 own_help_request \| trade_dock_required \| no_free_freighter \| cargo_capacity_exceeded \| insufficient_inventory`, `422 idempotency_key_reused`, `429 rate_limited` |
 
 Every route settles the caller's station. `helpResponseSchema` has:
 
@@ -2055,7 +2054,7 @@ Every route settles the caller's station. `helpResponseSchema` has:
 - `incoming`: the crates on their way to the player, with the `sender_name` and `arrive_at`.
 
 A send answers the `trip` (`helpTripSchema`, as in `GET /v1/trade/trips`), the `reputation` it gave and the
-new `belt_reputation`. A request that was answered, withdrawn or has expired answers
+new `belt_reputation`. A request that was answered or has expired answers
 `404 help_request_not_found`.
 
 ## 2. Frontend Route Contract (Implemented)
@@ -2189,7 +2188,7 @@ table written out by hand, so moving a code to another status fails a test.
 | `hub_stock_limit`                    | `409`  | A line would take the hub's stock above `max_stock` or below zero (with details)                                  |
 | `zero_proceeds`                      | `409`  | A sale would pay nothing once the commission is taken (with details)                                              |
 | `price_moved`                        | `409`  | A line's fresh price is worse than its `limit_total_credits` (with details)                                       |
-| `help_request_not_found`             | `404`  | The help request was answered, withdrawn or has expired, or the player has none to withdraw                       |
+| `help_request_not_found`             | `404`  | The help request was answered or has expired                                                                      |
 | `help_already_requested`             | `409`  | The player has an open help request                                                                               |
 | `help_not_ready`                     | `409`  | The player has made every help request of the day                                                                 |
 | `help_option_not_offered`            | `409`  | The crate is not one of those offered to the player                                                               |

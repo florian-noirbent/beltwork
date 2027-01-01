@@ -19,7 +19,6 @@ const MARKET_ROUTES = {
   getContractLeaderboard: { method: 'GET', pattern: /^\/v1\/contracts\/[^/]+\/leaderboard$/ },
   getHelp: { method: 'GET', pattern: /^\/v1\/help$/ },
   requestHelp: { method: 'POST', pattern: /^\/v1\/help\/request$/ },
-  withdrawHelp: { method: 'DELETE', pattern: /^\/v1\/help\/request$/ },
   sendHelp: { method: 'POST', pattern: /^\/v1\/help\/requests\/[^/]+\/send$/ },
 } as const
 
@@ -56,7 +55,6 @@ const DEFAULT_HANDLERS: Record<MarketRouteName, MarketHandler> = {
       200,
       buildHelpResponse({ options: [], request: buildOpenHelpRequest() }),
     ),
-  withdrawHelp: () => routeResponse(apiRoutes.help.withdrawRequest, 200, buildHelpResponse()),
   sendHelp: () =>
     routeResponse(apiRoutes.help.sendHelp, 200, {
       trip: buildHelpTrip(),
