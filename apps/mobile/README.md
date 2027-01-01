@@ -44,7 +44,8 @@ iOS app offers an email and a password only.
   type Android with the package `uk.nofl.beltwork` and the SHA-1 of the signing key, and one of type iOS
   with the same bundle id. Android needs one for each key: the upload key and every one that Play App
   Signing lists, the earlier and the post-quantum ones included. A debug build needs one for its own
-  debug key. The file takes the website's client id and the one of iOS; the Android ones only have to
+  debug key, so Google refuses the sign-in in the debug app of the continuous builds, whose key is new
+  each time. The file takes the website's client id and the one of iOS; the Android ones only have to
   exist.
 - **Apple.** On iPhones and iPads only, and required there beside Google. It needs the settings of
   [docs/deployment.md](../../docs/deployment.md), "Sign in with Apple", on the server too. Before the first
