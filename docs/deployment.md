@@ -493,7 +493,8 @@ hand, the key on one line between single quotes, with `\n` for its line ends.
 
 Apple refuses `localhost`, so the button can only be tried on the real domain.
 
-To turn the button of the website off, delete `VITE_APPLE_CLIENT_ID` and release again. Players who have
+To turn the button of the website off, delete `VITE_APPLE_CLIENT_ID` and release again. The API goes on accepting
+the tokens of the website until `APPLE_SIGN_IN_WEB_CLIENT_ID` is emptied in the server's `.env`. Players who have
 only an Apple account then need the iPhone app or a password.
 
 ### The stores of the phone apps

@@ -4,6 +4,9 @@ import { isNativeApp } from '../../native/nativeApp'
 const SCRIPT_URL =
   'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js'
 
+/** A request that stalls must not keep a player from deleting the account. */
+const SCRIPT_TIMEOUT_MS = 10_000
+
 /** The player closed Apple's window, pressed "Cancel" in it, or opened it a second time. */
 const CANCELED = [
   'popup_closed_by_user',
@@ -41,10 +44,12 @@ export function loadAppleAuth(): Promise<AppleAuth> {
     script.src = SCRIPT_URL
     script.async = true
     const fail = () => {
+      window.clearTimeout(timer)
       appleAuth = null
       script.remove()
       reject(new Error("Apple's script did not load"))
     }
+    const timer = window.setTimeout(fail, SCRIPT_TIMEOUT_MS)
     script.addEventListener('error', fail)
     script.addEventListener('load', () => {
       const auth = (window as AppleWindow).AppleID?.auth
@@ -52,6 +57,7 @@ export function loadAppleAuth(): Promise<AppleAuth> {
         fail()
         return
       }
+      window.clearTimeout(timer)
       auth.init({
         clientId: import.meta.env.VITE_APPLE_CLIENT_ID,
         scope: 'email',
