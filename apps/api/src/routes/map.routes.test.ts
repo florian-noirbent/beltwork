@@ -22,7 +22,6 @@ import {
   clearTestDatabaseWithIssuingHubs,
   configPathOf,
   insertWeekRow,
-  testContractRules,
   weekAfter,
 } from '../test/contractFixtures.js'
 import { DELIVERY_TEST_WEEK, EXAMPLE_CYCLER_PATH } from '../test/deliveryTripFixtures.js'

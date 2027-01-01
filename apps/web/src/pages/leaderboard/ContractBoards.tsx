@@ -27,7 +27,7 @@ export function ContractBoards({ week, onSelectWeek }: ContractBoardsProps) {
         onChange={({ target }) =>
           onSelectWeek(target.value === CURRENT_WEEK_VALUE ? null : target.value)
         }
-        className={`${stationFieldClassName} mb-0 justify-self-start`}
+        className={`${stationFieldClassName} mb-0! justify-self-start`}
       >
         <option value={CURRENT_WEEK_VALUE}>This week</option>
         {options.map((value) => (

@@ -171,7 +171,7 @@ export function DeliveryForm({
               quantity: Math.max(0, Math.floor(Number(event.target.value) || 0)),
             })
           }
-          className={`${stationFieldClassName} mb-0 w-24 min-w-0 flex-1 sm:flex-none`}
+          className={`${stationFieldClassName} mb-0! w-24 min-w-0 flex-1 sm:flex-none`}
         />
         <button
           type="button"
@@ -192,7 +192,7 @@ export function DeliveryForm({
       <p
         id={`${id}-result`}
         role="status"
-        className={`m-0 min-h-5 ${problem === null ? 'text-emerald-200' : 'text-amber-200'}`}
+        className={`m-0 ${problem === null ? 'text-emerald-200' : 'text-amber-200'}`}
       >
         {problem ??
           (state.sentTrip !== null
