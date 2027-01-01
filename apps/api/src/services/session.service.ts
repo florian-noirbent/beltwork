@@ -2,7 +2,7 @@ import { gt, and, eq, exists, inArray, isNull, lt, ne, not, sql, type SQL } from
 import { randomBytes } from 'node:crypto'
 import { analyticsPlayers, playerIdentities, sessions, players } from '../db/schema.js'
 import type { Tx } from '../db/client.js'
-import { lockStationRowForDeletion } from '../db/row-locks.js'
+import { lockStationNetWorthRowsOfPlayers, lockStationRowForDeletion } from '../db/row-locks.js'
 import type { AppServices } from '../types/api.js'
 import { captureDeletedPlayer } from './analytics.service.js'
 
@@ -221,6 +221,8 @@ export async function deletePlayerUnderStationLock(
     if (stationId !== null) {
       await services.stationTransactions.lockStation(tx, stationId)
       await lockStationRowForDeletion(tx, stationId)
+      // The bonus of a contract week locks it before the contributions, which the cascade changes.
+      await lockStationNetWorthRowsOfPlayers(tx, [playerId])
     }
     await options.beforeDelete?.(tx)
     const isDeleted = and(eq(players.id, playerId), options.onlyIf)

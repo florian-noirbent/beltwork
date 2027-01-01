@@ -252,6 +252,11 @@ describe('ContractsPage, the delivery', () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     let mars = 1_240
     const api = stubMarketApi({
+      // The trip takes the only freighter.
+      listTrips: () =>
+        routeResponse(apiRoutes.trade.listTrips, 200, {
+          trips: mars === 1_240 ? [] : [buildDeliveryTrip()],
+        }),
       listContracts: () =>
         routeResponse(
           apiRoutes.contract.listContracts,
@@ -281,6 +286,9 @@ describe('ContractsPage, the delivery', () => {
     expect(commit?.headers.get('idempotency-key')).toEqual(expect.any(String))
     expect(await screen.findByText('1,250')).toBeInTheDocument()
     expect(api.requestsTo('listTrips')).toHaveLength(2)
+    expect(form).toHaveTextContent('Sent: 30,000 cr at ')
+    fireEvent.change(within(form).getByRole('spinbutton'), { target: { value: '5' } })
+    expect(form).toHaveTextContent('Every freighter is away.')
   })
 
   it('fills in the most that the storage, the freighter and the contract allow', async () => {
@@ -333,6 +341,7 @@ describe('ContractsPage, the delivery', () => {
     expect(await within(form).findByText('The contract takes 4 more.')).toBeInTheDocument()
     fireEvent.click(within(form).getByRole('button', { name: 'Max 4' }))
     expect(within(form).getByRole('spinbutton')).toHaveValue(4)
+    expect(within(form).getByRole('button', { name: 'Max 4' })).toBeInTheDocument()
     expect(within(form).getByRole('button', { name: 'Send delivery' })).toBeEnabled()
   })
 

@@ -18,7 +18,7 @@ export type DeliveryFormState = {
    * it, so that the trip leaves at most once. A change of the quantity clears it.
    */
   retryKey: string | null
-  /** The largest quantity that fits, when the API refused more. A change of the quantity clears it. */
+  /** The largest quantity that fits, when the API refused more. What a contract takes never grows. */
   refusedMaxQuantity: number | null
   /**
    * Set when the API refused the trip. `lastDeliveryAtMs` is `null` when no instant of the week is
@@ -55,7 +55,11 @@ export function deliveryFormReducer(
 ): DeliveryFormState {
   switch (action.type) {
     case 'setQuantity':
-      return { ...initialDeliveryFormState, quantity: action.quantity }
+      return {
+        ...initialDeliveryFormState,
+        quantity: action.quantity,
+        refusedMaxQuantity: state.refusedMaxQuantity,
+      }
     case 'commitStarted':
       return {
         ...state,

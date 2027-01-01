@@ -58,6 +58,7 @@ function WeekBoards({ week }: { week: string | null }) {
       key={contract.id}
       contract={contract}
       issuer={contractIssuer(snapshot.issuers, contract.hubId)}
+      isCurrentWeek={week === null}
     />
   ))
 }

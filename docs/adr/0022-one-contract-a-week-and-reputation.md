@@ -88,7 +88,8 @@ The settle writes only the net worth columns of the row, so it never overwrites 
   contributors and so the number of places. An account needs the Trade Dock level of the gate to
   deliver, which makes this slow. No rule stops it.
 - The bonus writes no journal entry. The "While you were away" summary and the boards of past weeks
-  show it.
+  show it. A player who opens the game after a week closed and before the next one is created, which
+  takes seconds while a worker runs, sees the result without the bonus.
 - A change of `score_per_point` reaches the board at the next world bootstrap.
 
 ## Alternatives considered

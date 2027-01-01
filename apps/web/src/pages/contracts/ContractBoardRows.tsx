@@ -3,7 +3,7 @@ import { formatUnits } from '../market/marketFormat'
 
 type ContractBoardRowsProps = {
   rows: readonly LeaderboardRow[]
-  /** The places that earn the reputation bonus stand out. */
+  /** The places that would get the reputation bonus now, zero once the week is over. They stand out. */
   bonusPlaces: number
 }
 
@@ -27,7 +27,11 @@ export function ContractBoardRows({ rows, bonusPlaces }: ContractBoardRowsProps)
             aria-current={isOwn ? 'true' : undefined}
             className={`${rowClassName} ${isOwn ? 'rounded-md bg-teal-400/15 text-teal-100' : 'text-slate-200'}`}
           >
-            <span className={rank <= bonusPlaces ? 'text-amber-200' : undefined}>#{rank}</span>
+            <span
+              className={rank <= bonusPlaces || reputationBonus > 0 ? 'text-amber-200' : undefined}
+            >
+              #{rank}
+            </span>
             <span className="truncate">{name}</span>
             <span className="text-right tabular-nums">
               {formatUnits(units)}
@@ -35,6 +39,7 @@ export function ContractBoardRows({ rows, bonusPlaces }: ContractBoardRowsProps)
                 <span className="text-amber-200" title="Reputation bonus">
                   {' '}
                   +{formatUnits(reputationBonus)}
+                  <span className="sr-only"> reputation bonus</span>
                 </span>
               )}
             </span>

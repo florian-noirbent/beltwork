@@ -17,7 +17,7 @@ function committing(): DeliveryFormState {
 }
 
 describe('deliveryFormReducer', () => {
-  it('goes back to editing with the largest quantity that fits, until the quantity changes', () => {
+  it('goes back to editing with the largest quantity that fits, and remembers it', () => {
     const refused = deliveryFormReducer(committing(), {
       type: 'demandLimitRefused',
       maxQuantity: 4,
@@ -30,7 +30,7 @@ describe('deliveryFormReducer', () => {
     })
     expect(
       deliveryFormReducer(refused, { type: 'setQuantity', quantity: 4 }).refusedMaxQuantity,
-    ).toBeNull()
+    ).toBe(4)
   })
 
   it('goes back to editing with the last instant on cycler_out_of_reach, until the next commit', () => {

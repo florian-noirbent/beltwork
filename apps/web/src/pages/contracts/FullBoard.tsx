@@ -9,10 +9,11 @@ import { ContractBoardRows } from './ContractBoardRows'
 type FullBoardProps = {
   contract: ContractView
   issuer: string
+  isCurrentWeek: boolean
 }
 
 /** Everyone who delivered to a contract, a page at a time. */
-export function FullBoard({ contract, issuer }: FullBoardProps) {
+export function FullBoard({ contract, issuer, isCurrentWeek }: FullBoardProps) {
   const { resources } = useCatalog()
   const board = useContractLeaderboard(contract.id)
   const name = resources.name(contract.resourceId)
@@ -34,7 +35,10 @@ export function FullBoard({ contract, issuer }: FullBoardProps) {
       ) : board.rows.length === 0 && board.status === 'ready' ? (
         <EmptyState>No delivery yet.</EmptyState>
       ) : (
-        <ContractBoardRows rows={board.rows} bonusPlaces={contract.reputationBonusPlaces} />
+        <ContractBoardRows
+          rows={board.rows}
+          bonusPlaces={isCurrentWeek ? contract.reputationBonusPlaces : 0}
+        />
       )}
       {board.status === 'error' ? (
         <ErrorState message="The leaderboard could not be loaded." />

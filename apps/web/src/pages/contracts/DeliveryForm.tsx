@@ -126,6 +126,10 @@ export function DeliveryForm({
         ? 'The cycler is out of reach this week.'
         : `The cycler is out of reach since ${formatDayTime(state.outOfReach.lastDeliveryAtMs)}.`
     }
+    // The trip just sent may be the one that took the last freighter.
+    if (state.sentTrip !== null) {
+      return null
+    }
     if (trips !== null && tradeDock !== null && !hasFreeFreighter) {
       return 'Every freighter is away.'
     }

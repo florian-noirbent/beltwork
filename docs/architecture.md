@@ -2436,7 +2436,7 @@ bounds and `opens_at`; it counts the connection days of registered players (bot 
 while `population.count_in_contract_budgets` of `gameconfig/bots.json` is on, section 4.23) over the
 seven UTC days before `opens_at` once; and for the template of the week it reads the predecessor contract, the latest of the
 template in an earlier week, sizes the new contract with `sizeContract` and inserts it with the
-reward, the demand, the budget and the active player days. Last, `awardReputationBonuses` gives the
+reward, the demand, the budget and the active player days. Before it sizes the contract, `awardReputationBonuses` gives the
 top contributors of the predecessor week their reputation bonus (ADR-0022): it runs only in the
 transaction that inserted the new week, so once. `ensureContractWeek` runs the same in a
 transaction of its own. Two callers for one week serialize on the predecessor's lock, or on the
