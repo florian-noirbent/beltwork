@@ -10,6 +10,13 @@ export const GOOGLE_IDENTITY_SOURCES = {
   style: 'https://accounts.google.com/gsi/style',
   frame: 'https://accounts.google.com/gsi/',
   connect: 'https://accounts.google.com/gsi/',
+  /**
+   * Google's script puts a `<style>` element, `style` attributes and a `data:` image in the page to
+   * draw its button. Without them the button is a logo as large as the page. The attributes take no
+   * nonce, and a hash of the element breaks the button when Google changes its styles.
+   */
+  buttonStyle: "'unsafe-inline'",
+  buttonImage: 'data:',
 } as const
 
 /**
@@ -47,8 +54,8 @@ export function apiConnectSource(apiBaseUrl: string): string | null {
 
 /**
  * Everything comes from the app's own origin, except the API on another origin, Google Identity
- * Services and Stripe. No inline script or style is allowed: React sets `style` props through the DOM, which
- * the policy does not restrict. `frame-ancestors` is not here: browsers ignore it in a `<meta>`
+ * Services and Stripe. No inline script is allowed, and inline styles only in a build with Google
+ * sign-in: React sets `style` props through the DOM, which the policy does not restrict. `frame-ancestors` is not here: browsers ignore it in a `<meta>`
  * element, so the web image sends it as a header (`apps/web/security-headers.conf`).
  */
 export function contentSecurityPolicy({
@@ -69,8 +76,18 @@ export function contentSecurityPolicy({
       ...google(GOOGLE_IDENTITY_SOURCES.script),
       ...stripe(STRIPE_SOURCES.script),
     ],
-    ['style-src', "'self'", ...google(GOOGLE_IDENTITY_SOURCES.style)],
-    ['img-src', "'self'", ...stripe(STRIPE_SOURCES.image)],
+    [
+      'style-src',
+      "'self'",
+      ...google(GOOGLE_IDENTITY_SOURCES.style),
+      ...google(GOOGLE_IDENTITY_SOURCES.buttonStyle),
+    ],
+    [
+      'img-src',
+      "'self'",
+      ...google(GOOGLE_IDENTITY_SOURCES.buttonImage),
+      ...stripe(STRIPE_SOURCES.image),
+    ],
     ['font-src', "'self'"],
     [
       'connect-src',
