@@ -154,12 +154,12 @@ describe("the offer of the phone's Google account", () => {
   })
 
   it('is taken back when the player starts as a guest, and its answer ignored', async () => {
-    const answer = Promise.withResolvers<{ idToken: string }>()
-    phone.offerGoogle.mockReturnValue(answer.promise)
+    let pick: (answer: { idToken: string }) => void = () => undefined
+    phone.offerGoogle.mockReturnValue(new Promise((resolve) => (pick = resolve)))
     const { onGoogleSignIn } = await renderLogin(() => new Promise<void>(() => undefined))
     await press('Start now')
     expect(phone.closeOffer).toHaveBeenCalledOnce()
-    await act(async () => answer.resolve({ idToken: 'google-token' }))
+    await act(async () => pick({ idToken: 'google-token' }))
     expect(onGoogleSignIn).not.toHaveBeenCalled()
   })
 
