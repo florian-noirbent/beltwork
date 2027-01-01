@@ -70,7 +70,8 @@ world bootstrap counts them again.
 ### 5. What others see
 
 `GET /v1/map` and `GET /v1/map/ships` give the open request of every station, so a player sees who
-needs help without an extra route. The client hides a request at its `expires_at`. A change of a
+needs help without an extra route. The map lights only the stations of the player's tier or a lower one,
+whose crates they can more likely afford. Any other request can still be answered from the station's panel. The client hides a request at its `expires_at`. A change of a
 request writes the row of its station, by which the second route finds it.
 
 ### 6. Bots

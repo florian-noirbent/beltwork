@@ -2,20 +2,27 @@ import { expect, it } from 'vitest'
 import type { MapStation } from '../../../types/app'
 import { stationsCallingForHelp } from './helpSignals'
 
-it("lights the stations that wait for help, but not the player's own", () => {
-  const station = (id: string, isWaiting: boolean): MapStation => ({
+it("lights the stations that wait for help, but not the player's own or one of a higher rank", () => {
+  const station = (id: string, tier: number, isWaiting = true): MapStation => ({
     id,
     name: id,
     x: 0,
     y: 0,
     course: null,
     arrivesAtMs: null,
-    tier: 1,
+    tier,
     helpRequest: isWaiting
       ? { id: `request-${id}`, resources: [], reputation: 1, expiresAtMs: 1 }
       : null,
   })
-  const stations = [station('own', true), station('waiting', true), station('content', false)]
+  const stations = [
+    station('own', 2),
+    station('lower', 1),
+    station('same', 2),
+    station('higher', 3),
+    station('content', 1, false),
+  ]
 
-  expect(stationsCallingForHelp(stations, 'own').map(({ id }) => id)).toEqual(['waiting'])
+  const called = stationsCallingForHelp(stations, { id: 'own', tier: 2 })
+  expect(called.map(({ id }) => id)).toEqual(['lower', 'same'])
 })

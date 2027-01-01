@@ -223,8 +223,12 @@ export function MapPage() {
     }
   }, [driftNowMs, help, mapSnapshot, otherStations, playerStation])
   const stationsInNeed = useMemo(
-    () => stationsCallingForHelp(placedMap.stations, playerStation?.id ?? null),
-    [placedMap.stations, playerStation?.id],
+    () =>
+      stationsCallingForHelp(
+        placedMap.stations,
+        playerStation && { id: playerStation.id, tier: playerStation.tier.tier },
+      ),
+    [placedMap.stations, playerStation],
   )
 
   // Centre on the linked station, else on the player station, framing its scan area, once the

@@ -184,7 +184,7 @@ documents that match the code matter as much as features.
 
 - **Help crates.** The control tower of the station shows the station's rank and offers three crates of goods
   (`gameconfig/help.json`), whose value follows the rank. A player may ask the others for one of them twice a
-  day; the tower glows green while they can. Their station then glows green on the others' maps, until another
+  day; the tower glows green while they can. Their station then glows green on the maps of players of the same or a higher rank, until another
   player sends the whole crate with a freighter or 12 hours pass. The sender gets its value as belt reputation
   (`GET /v1/help`, [ADR-0023](docs/adr/0023-help-crates.md)).
 

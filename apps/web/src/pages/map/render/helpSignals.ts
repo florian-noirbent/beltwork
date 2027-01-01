@@ -5,12 +5,19 @@ import type { CameraState } from './mapCanvas'
 /** Between a station's icon and the ring around it. */
 const RING_GAP_PX = 3
 
-/** The stations to light: the player's own request is no call to the player. */
+/**
+ * The stations to light: those of other players whose rank is not above the player's, since the
+ * crates grow with the rank. The panel of any station that waits still offers to send its crate.
+ */
 export function stationsCallingForHelp(
   stations: readonly MapStation[],
-  ownStationId: string | null,
+  own: { id: string; tier: number } | null,
 ): MapStation[] {
-  return stations.filter(({ id, helpRequest }) => helpRequest !== null && id !== ownStationId)
+  return own === null
+    ? []
+    : stations.filter(
+        ({ id, tier, helpRequest }) => helpRequest !== null && id !== own.id && tier <= own.tier,
+      )
 }
 
 /** A green light over each of the stations. */

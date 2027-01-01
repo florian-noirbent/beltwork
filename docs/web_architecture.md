@@ -1189,7 +1189,7 @@ Core responsibilities:
   hub and the stations in range, now and at the end. A drop on the station itself parks it. Escape or a
   second finger cancels. Nothing on the map announces the drag, so the panel of the building
   (`StationThrustersPanel`) explains it in steps, with the speed, the longest trip and the use of water
-- Help crates (ADR-0023): the station of another player with an open request glows green, as slowly as the control tower (`pages/map/render/helpSignals.ts`),
+- Help crates (ADR-0023): the station of another player of the same or a lower tier with an open request glows green, as slowly as the control tower (`pages/map/render/helpSignals.ts`),
   from the map snapshot and the polls of the ships, until its `expires_at` by the page's clock. Its panel opens with
   the crate as one button that sends it (`HelpCrateCard`), disabled with the reason when the station cannot. The
   panel of the player's own station shows their request

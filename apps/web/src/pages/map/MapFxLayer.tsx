@@ -18,7 +18,7 @@ type MapFxLayerProps = {
   /** Where each rig flies to (`rigTarget`). */
   targetByOperationId: ReadonlyMap<string, MapCoordinates>
   moments: Iterable<MapMoment>
-  /** Of the other players who wait for a help crate. */
+  /** Those to light (`stationsCallingForHelp`). */
   stationsInNeed: readonly MapStation[]
 }
 
