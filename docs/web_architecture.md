@@ -1874,7 +1874,9 @@ Map and station canvases both implement:
 - Pointer world-coordinate conversion
 - A click that forgives a small movement: a pointer that moves up to `pointerSlipPx`
   (`features/input/pointerSlip.ts`) between the press and the release still clicks, and selects what
-  was under the press. Above it, the press was a drag and selects nothing
+  was under the press. Above it, the press was a drag and selects nothing. The view follows the
+  pointer from the first pixel, so a pan shorter than that also counts as a click
+- Pointer capture from the press on, so a release outside the canvas still ends it
 - Overlay panel opening on selected entity
 
 `useCanvasCamera({ scene, getInitialView, clampOffset })` owns the camera of both pages:

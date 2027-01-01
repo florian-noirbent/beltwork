@@ -71,6 +71,15 @@ describe('forgiveSlippedClicks', () => {
     expect(onButton).not.toHaveBeenCalled()
   })
 
+  it('does not click a button that was scrolled away from the pointer', () => {
+    fireEvent.pointerDown(button, { pointerType: 'mouse', button: 0 })
+    fireEvent.scroll(container)
+    fireEvent.mouseUp(container)
+    vi.runAllTimers()
+
+    expect(onButton).not.toHaveBeenCalled()
+  })
+
   it('leaves a click that ends on the button to the browser', () => {
     fireEvent.pointerDown(button, { pointerType: 'mouse', button: 0 })
     fireEvent.mouseUp(button)

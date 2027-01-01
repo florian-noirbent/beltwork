@@ -1023,7 +1023,6 @@ describe('MapPage station course', () => {
     }
     renderWithState(state)
     const canvas = document.querySelector('canvas')!
-    canvas.setPointerCapture = vi.fn()
     const at = (clientX: number, clientY: number, pointerId = 1) => ({
       clientX,
       clientY,

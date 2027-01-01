@@ -34,6 +34,11 @@ export function forgiveSlippedClicks(): () => void {
     }
   }
 
+  /** The control may no longer be under the pointer. */
+  function onScroll() {
+    press = null
+  }
+
   function onMouseUp(event: MouseEvent) {
     if (press === null || event.button !== 0) {
       return
@@ -86,11 +91,13 @@ export function forgiveSlippedClicks(): () => void {
   // is replaced.
   window.addEventListener('dragstart', onDragStart)
   window.addEventListener('pointerdown', onPointerDown, true)
+  window.addEventListener('scroll', onScroll, true)
   window.addEventListener('mouseup', onMouseUp, true)
   window.addEventListener('click', onClick, true)
   return () => {
     window.removeEventListener('dragstart', onDragStart)
     window.removeEventListener('pointerdown', onPointerDown, true)
+    window.removeEventListener('scroll', onScroll, true)
     window.removeEventListener('mouseup', onMouseUp, true)
     window.removeEventListener('click', onClick, true)
   }

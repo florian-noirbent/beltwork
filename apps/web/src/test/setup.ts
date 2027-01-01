@@ -31,6 +31,8 @@ beforeEach(() => {
   // jsdom has no layout, so it implements neither.
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
   Element.prototype.scrollIntoView = () => undefined
+  // jsdom knows no pointer that an event of a test names.
+  Element.prototype.setPointerCapture = () => undefined
 
   // jsdom does not implement canvas rendering: every canvas gets a fresh 2D context double.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(

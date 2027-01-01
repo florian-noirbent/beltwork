@@ -347,15 +347,13 @@ export function StationHomePage() {
     setIsDragging(true)
     const world = toWorldCoordinates(event.clientX, event.clientY)
     pressedAtRef.current = world
+    // So a release outside the canvas still ends the press.
+    event.currentTarget.setPointerCapture(event.pointerId)
     const buildingId =
       isSwapOn && pendingMove === null && world !== null
         ? swap.buildingIdAt(findStationSlotAt(world.x, world.y, stationEntities))
         : null
     draggedRef.current = buildingId === null ? null : { buildingId, pointerId: event.pointerId }
-    if (draggedRef.current !== null) {
-      // So a drop outside the canvas still ends the drag.
-      event.currentTarget.setPointerCapture(event.pointerId)
-    }
   }
 
   function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
@@ -540,6 +538,7 @@ export function StationHomePage() {
                 return
               }
               setIsDragging(false)
+              pressedAtRef.current = null
               didDragRef.current = false
               draggedRef.current = null
               swap.release()

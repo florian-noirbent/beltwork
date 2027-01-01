@@ -554,6 +554,8 @@ export function MapPage() {
     setIsDragging(true)
     const world = toWorldCoordinates(event.clientX, event.clientY)
     pressedAtRef.current = world
+    // So a release outside the canvas still ends the press.
+    event.currentTarget.setPointerCapture(event.pointerId)
     const fingerPx = event.pointerType === 'touch' ? STATION_TOUCH_RADIUS_PX : 0
     if (
       event.isPrimary &&
@@ -565,8 +567,6 @@ export function MapPage() {
     ) {
       courseDrag.hold(event.pointerId)
       stationReachPxRef.current = fingerPx
-      // So a drop outside the canvas still ends the drag.
-      event.currentTarget.setPointerCapture(event.pointerId)
     }
   }
 
@@ -787,6 +787,7 @@ export function MapPage() {
             onPointerCancel={() => {
               courseDrag.abort()
               setIsDragging(false)
+              pressedAtRef.current = null
               didDragRef.current = false
             }}
           />
