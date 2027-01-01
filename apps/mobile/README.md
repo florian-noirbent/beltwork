@@ -37,13 +37,16 @@ Run `npm run sync` again after every change of the web client or of a plugin.
 
 ## Sign-in
 
-`ios/App/SignIn.xcconfig` turns on Google and Apple sign-in, for both apps. Without it, the apps offer
-an email and a password only.
+`ios/App/SignIn.xcconfig` turns on Google and Apple sign-in, for both apps. Google is on for Android. The
+iOS app offers an email and a password only.
 
 - **Google.** In the Google Cloud console, in the project of the website's client id: a client id of
-  type Android with the package `uk.nofl.beltwork` and the SHA-1 of the signing key (one for each key: the
-  debug key, the upload key and the one of Play App Signing), and one of type iOS with the same bundle
-  id. The file takes the website's client id and the one of iOS; the Android ones only have to exist.
+  type Android with the package `uk.nofl.beltwork` and the SHA-1 of the signing key, and one of type iOS
+  with the same bundle id. Android needs one for each key: the upload key and every one that Play App
+  Signing lists, the earlier and the post-quantum ones included. A debug build needs one for its own
+  debug key, so Google refuses the sign-in in the debug app of the continuous builds, whose key is new
+  each time. The file takes the website's client id and the one of iOS; the Android ones only have to
+  exist.
 - **Apple.** On iPhones and iPads only, and required there beside Google. It needs the settings of
   [docs/deployment.md](../../docs/deployment.md), "Sign in with Apple", on the server too.
 
