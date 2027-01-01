@@ -96,13 +96,16 @@ function OwnBreakdown({ own }: { own: OwnNetWorthEntry }) {
       saveLastRank(stationId, rank)
     }
   }, [stationId, rank])
-  const { mars, moon } = own.reputation
+  const { belt, mars, moon } = own.reputation
   const parts: Array<[string, number]> = [
     ['Credits (wallet and in transit)', own.credits],
     ['Inventory', own.inventory_credits],
     ['Goods on freighters', own.freighter_cargo_credits],
     ['Buildings', own.buildings_credits],
-    [`Reputation (Mars ${formatUnits(mars)}, Moon ${formatUnits(moon)})`, own.reputation_score],
+    [
+      `Reputation (Mars ${formatUnits(mars)}, Moon ${formatUnits(moon)}, Belt ${formatUnits(belt)})`,
+      own.reputation_score,
+    ],
   ]
   return (
     <section aria-label="Your score" className={`${stationCardClassName} grid gap-2 p-4`}>

@@ -5,6 +5,7 @@ import { blueprintsConfigSchema } from './schemas/blueprints.js'
 import { botsConfigSchema } from './schemas/bots.js'
 import { buildingsConfigSchema } from './schemas/buildings.js'
 import { contractsConfigSchema } from './schemas/contracts.js'
+import { helpConfigSchema } from './schemas/help.js'
 import { hubsConfigSchema } from './schemas/hubs.js'
 import { mapConfigSchema } from './schemas/map.js'
 import { newStationConfigSchema } from './schemas/new-station.js'
@@ -27,6 +28,7 @@ export const GAME_CONFIG_FILES = {
   newStation: { fileName: 'new-station.json', schema: newStationConfigSchema },
   objectives: { fileName: 'objectives.json', schema: objectivesConfigSchema },
   shop: { fileName: 'shop.json', schema: shopConfigSchema },
+  help: { fileName: 'help.json', schema: helpConfigSchema },
   bots: { fileName: 'bots.json', schema: botsConfigSchema },
   gameAssets: { fileName: 'game_assets.json', schema: gameAssetsConfigSchema },
   pageAssets: { fileName: 'page-assets.json', schema: pageAssetsConfigSchema },

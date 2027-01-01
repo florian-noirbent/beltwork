@@ -2,7 +2,13 @@ import { apiRoutes } from '@beltwork/contracts'
 import { vi } from 'vitest'
 import { routeResponse } from './apiResponses'
 import { buildContractLeaderboardResponse, buildContractsResponse } from './contractResponses'
-import { buildHubsResponse, buildPriceHistoryResponse, buildTradeTrip } from './marketResponses'
+import { buildHelpResponse, buildOpenHelpRequest } from './helpResponses'
+import {
+  buildHelpTrip,
+  buildHubsResponse,
+  buildPriceHistoryResponse,
+  buildTradeTrip,
+} from './marketResponses'
 
 const MARKET_ROUTES = {
   listHubs: { method: 'GET', pattern: /^\/v1\/hubs$/ },
@@ -11,6 +17,10 @@ const MARKET_ROUTES = {
   commitTrip: { method: 'POST', pattern: /^\/v1\/trade\/trips$/ },
   listContracts: { method: 'GET', pattern: /^\/v1\/contracts$/ },
   getContractLeaderboard: { method: 'GET', pattern: /^\/v1\/contracts\/[^/]+\/leaderboard$/ },
+  getHelp: { method: 'GET', pattern: /^\/v1\/help$/ },
+  requestHelp: { method: 'POST', pattern: /^\/v1\/help\/request$/ },
+  withdrawHelp: { method: 'DELETE', pattern: /^\/v1\/help\/request$/ },
+  sendHelp: { method: 'POST', pattern: /^\/v1\/help\/requests\/[^/]+\/send$/ },
 } as const
 
 type MarketRouteName = keyof typeof MARKET_ROUTES
@@ -39,6 +49,20 @@ const DEFAULT_HANDLERS: Record<MarketRouteName, MarketHandler> = {
     routeResponse(apiRoutes.contract.listContracts, 200, buildContractsResponse()),
   getContractLeaderboard: () =>
     routeResponse(apiRoutes.contract.getLeaderboard, 200, buildContractLeaderboardResponse()),
+  getHelp: () => routeResponse(apiRoutes.help.getHelp, 200, buildHelpResponse()),
+  requestHelp: () =>
+    routeResponse(
+      apiRoutes.help.createRequest,
+      200,
+      buildHelpResponse({ options: [], request: buildOpenHelpRequest() }),
+    ),
+  withdrawHelp: () => routeResponse(apiRoutes.help.withdrawRequest, 200, buildHelpResponse()),
+  sendHelp: () =>
+    routeResponse(apiRoutes.help.sendHelp, 200, {
+      trip: buildHelpTrip(),
+      reputation: 3_200,
+      belt_reputation: 3_200,
+    }),
 }
 
 /**

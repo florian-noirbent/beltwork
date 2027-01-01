@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, gt, sql } from 'drizzle-orm'
 import {
   STATION_WAKE_EVENT_TYPE,
   stationWakeIdempotencyKey,
@@ -51,6 +51,24 @@ export class DrizzleStationWakeSchedule implements StationWakeSchedule<Tx> {
           or ${domainEvents.lastError} is not null
           or ${domainEvents.nextAttemptAt} is not null
           or ${domainEvents.failedAt} is not null`,
+      })
+  }
+
+  async scheduleNoLaterThan(tx: Tx, stationId: string, dueAt: number): Promise<void> {
+    const due = new Date(dueAt)
+    await tx
+      .insert(domainEvents)
+      .values({
+        ...stationEventScope(stationId),
+        eventType: STATION_WAKE_EVENT_TYPE,
+        payloadJson: {},
+        idempotencyKey: stationWakeIdempotencyKey(stationId),
+        dueAt: due,
+      })
+      .onConflictDoUpdate({
+        target: domainEvents.idempotencyKey,
+        set: { dueAt: due },
+        setWhere: gt(domainEvents.dueAt, due),
       })
   }
 }

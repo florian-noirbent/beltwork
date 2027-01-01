@@ -24,6 +24,7 @@ function other(change: Partial<MapStation>): MapStation {
     course: null,
     arrivesAtMs: null,
     tier: 1,
+    helpRequest: null,
     ...change,
   }
 }

@@ -1,4 +1,4 @@
-import type { DeliveryTrip, HubTradeTrip } from '@beltwork/domain'
+import type { DeliveryTrip, HelpTrip, HubTradeTrip } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
 import {
   deliveryTripCommitMovements,
@@ -54,7 +54,23 @@ const DELIVERY_TRIP: DeliveryTrip = {
   ],
 }
 
-function rowsOf(trip: HubTradeTrip | DeliveryTrip): [StoredTradeTrip, StoredTradeTripLine[]] {
+const HELP_TRIP: HelpTrip = {
+  id: 'trip-help',
+  destination: 'station',
+  helpRequestId: 'request-1',
+  meetingPoint: { x: 12, y: 34.5 },
+  phase: 'outbound',
+  launchedAt: AT,
+  arriveAt: AT + 60_000,
+  returnAt: AT + 120_000,
+  lines: [
+    { side: 'help', resourceId: 'water', quantity: 20, totalCredits: 0, commissionCredits: 0 },
+  ],
+}
+
+function rowsOf(
+  trip: HubTradeTrip | DeliveryTrip | HelpTrip,
+): [StoredTradeTrip, StoredTradeTripLine[]] {
   const row = tradeTripRowValues(trip)
   const lines = tradeTripLineRowValues(trip).map((line): StoredTradeTripLine => ({
     resourceId: line.resourceId,
@@ -68,8 +84,8 @@ function rowsOf(trip: HubTradeTrip | DeliveryTrip): [StoredTradeTrip, StoredTrad
 }
 
 describe('trip rows', () => {
-  it('round-trips a trip to a hub and a delivery trip through their rows', () => {
-    for (const trip of [HUB_TRIP, DELIVERY_TRIP]) {
+  it('round-trips every kind of trip through their rows', () => {
+    for (const trip of [HUB_TRIP, DELIVERY_TRIP, HELP_TRIP]) {
       const [row, lines] = rowsOf(trip)
 
       expect(tradeTripFromRows(row, lines)).toEqual(trip)
@@ -102,11 +118,12 @@ describe('trip rows', () => {
 
     expect(() =>
       tradeTripFromRows({ ...deliveryRow, contractWeekId: null }, deliveryLines),
-    ).toThrow(/neither a hub nor a contract week/)
+    ).toThrow(/neither a contract week nor a help request/)
     expect(() => tradeTripFromRows({ ...deliveryRow, meetY: null }, deliveryLines)).toThrow(
-      /neither a hub nor a contract week/,
+      /neither a hub nor a meeting point/,
     )
-    expect(() => tradeTripFromRows(hubRow, deliveryLines)).toThrow(/delivery line/)
+    expect(() => tradeTripFromRows(hubRow, deliveryLines)).toThrow(/has a deliver line/)
+    expect(() => tradeTripFromRows(rowsOf(HELP_TRIP)[0], hubLines)).toThrow(/has a sale line/)
     expect(() => tradeTripFromRows(deliveryRow, hubLines)).toThrow(/not a delivery to a contract/)
   })
 

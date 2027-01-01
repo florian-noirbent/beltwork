@@ -130,5 +130,9 @@ questions.
   more rights than any player, and its prompt holds no secret. Jev does not check the messages of
   bots (`bots/bots-server.ts`), so a player who tricks a bot can make it post a text that the check
   would refuse from the player.
+- **A player can feed a main account from second ones.** Help crates move goods between players without a
+  hub ([ADR-0023](adr/0023-help-crates.md)). An account makes two requests a day at most, for crates of
+  the value of its rank, and the sender has to produce the goods. Two accounts that send the same goods back and forth
+  both gain belt reputation, up to the value of those crates. Nothing else stops it.
 - **The names of bots follow a public generator.** Someone who reads this repository can guess that an
   account is a bot. The patterns are those of ordinary names, so it stays a guess.

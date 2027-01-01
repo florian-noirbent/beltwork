@@ -27,7 +27,7 @@ export function buildMarketFeed(overrides: Partial<MarketFeed> = {}): MarketFeed
   }
 }
 
-/** With an `onClose` spy and a loaded market feed. */
+/** With spies and a loaded market feed. */
 export function buildMapPanelContext(overrides: Partial<MapPanelContext> = {}): MapPanelContext {
-  return { onClose: vi.fn(), market: buildMarketFeed(), ...overrides }
+  return { onClose: vi.fn(), market: buildMarketFeed(), onHelpSent: vi.fn(), ...overrides }
 }

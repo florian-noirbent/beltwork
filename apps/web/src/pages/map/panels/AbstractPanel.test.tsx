@@ -25,6 +25,7 @@ describe('AbstractPanel', () => {
         <CatalogTestProvider>
           <AbstractPanel
             {...baseProps}
+            onHelpSent={vi.fn()}
             selectedElement={{
               type: 'station',
               data: {
@@ -35,6 +36,7 @@ describe('AbstractPanel', () => {
                 course: null,
                 arrivesAtMs: null,
                 tier: 1,
+                helpRequest: null,
               },
             }}
           />
@@ -51,6 +53,7 @@ describe('AbstractPanel', () => {
         <CatalogTestProvider>
           <AbstractPanel
             {...baseProps}
+            onHelpSent={vi.fn()}
             selectedElement={{
               type: 'asteroid',
               data: {
@@ -81,6 +84,7 @@ describe('AbstractPanel', () => {
           <CatalogTestProvider>
             <AbstractPanel
               {...baseProps}
+              onHelpSent={vi.fn()}
               selectedElement={{
                 type: 'hub',
                 data: {

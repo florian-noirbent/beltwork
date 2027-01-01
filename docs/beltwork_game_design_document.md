@@ -331,6 +331,8 @@ Beyond station upgrades, resources gain purpose without combat, in this order of
 4. **Research tree.** Research that consumes goods to unlock new buildings and recipes.
 5. **Cosmetics and station customisation.** A voluntary credit sink.
 
+Players already help each other with help crates: goods sent for free, for belt reputation ([ADR-0023](adr/0023-help-crates.md)).
+
 Outposts, player-to-player contracts and prestige resets are possible later, but fit the pillars less well.
 
 ---

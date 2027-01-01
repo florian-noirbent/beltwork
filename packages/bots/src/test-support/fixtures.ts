@@ -4,6 +4,7 @@ import type {
   FreighterTripResponse,
   Hub,
   HubCommodity,
+  MapStation,
   StationBuilding,
   StationSnapshotResponse,
 } from '@beltwork/contracts'
@@ -206,7 +207,7 @@ export function contractWeek(
       trade_dock_level: mayDeliver ? 5 : 1,
       station_may_deliver: mayDeliver,
     },
-    reputation: { mars: 0, moon: 0 },
+    reputation: { belt: 0, mars: 0, moon: 0 },
     reputation_bonus_permille: 500,
     contracts,
   }
@@ -276,6 +277,7 @@ export interface ViewOptions {
   readonly credits?: number
   readonly trips?: FreighterTripResponse[]
   readonly contracts?: ContractsResponse | null
+  readonly stations?: MapStation[]
 }
 
 const CAPACITY_CM3 = 10_000_000_000
@@ -330,11 +332,11 @@ export function viewWith(options: ViewOptions = {}): GameView {
         ...options.status,
       },
       next_change_at: null,
-      tier: { tier: 1, name: 'Outpost' },
+      tier: { tier: 1, name: 'Outpost', total_levels: 4, min_total_levels: 0, next: null },
     },
     map: {
       world_bounds: { min_x: -5000, max_x: 5000, min_y: -5000, max_y: 5000 },
-      stations: [],
+      stations: options.stations ?? [],
       hubs: [],
       asteroids: options.asteroids ?? [],
       scan_area: { x: 0, y: 0, range_units: 1200 },

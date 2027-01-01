@@ -27,7 +27,16 @@ describe('mapCanvas hit testing', () => {
       },
       {
         type: 'station',
-        data: { id: 's-1', name: 'Base', x: 12, y: 10, course: null, arrivesAtMs: null, tier: 1 },
+        data: {
+          id: 's-1',
+          name: 'Base',
+          x: 12,
+          y: 10,
+          course: null,
+          arrivesAtMs: null,
+          tier: 1,
+          helpRequest: null,
+        },
       },
     ]
 
@@ -58,7 +67,16 @@ describe('mapCanvas hit testing', () => {
 describe('mapCanvas entity drawing', () => {
   const station: MapElement = {
     type: 'station',
-    data: { id: 's-1', name: 'Base', x: 10, y: 20, course: null, arrivesAtMs: null, tier: 1 },
+    data: {
+      id: 's-1',
+      name: 'Base',
+      x: 10,
+      y: 20,
+      course: null,
+      arrivesAtMs: null,
+      tier: 1,
+      helpRequest: null,
+    },
   }
 
   /** And records the selection style lookups it serves. */

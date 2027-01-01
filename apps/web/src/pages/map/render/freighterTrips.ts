@@ -5,7 +5,7 @@ import { drawCraftOnRoute, type CameraState, type CraftColors } from './mapCanva
 /**
  * The freighters of the player's trips, drawn like the mining rigs. A delivery trip flies to the
  * point where it meets the cycler, fixed at commit (ADR-0011, section 7), and back while the cycler
- * moves on.
+ * moves on. A help trip flies to where the other station was at commit.
  */
 
 const HUB_TRIP_COLORS: CraftColors = {
@@ -17,6 +17,18 @@ const HUB_TRIP_COLORS: CraftColors = {
 const DELIVERY_TRIP_COLORS: CraftColors = {
   route: 'rgba(245, 158, 11, 0.82)',
   craft: 'rgba(245, 158, 11, 0.95)',
+}
+
+/** The green of a station that waits for help. */
+const HELP_TRIP_COLORS: CraftColors = {
+  route: 'rgba(84, 227, 154, 0.7)',
+  craft: 'rgba(84, 227, 154, 0.95)',
+}
+
+const TRIP_COLORS: Readonly<Record<MarketTrip['destination'], CraftColors>> = {
+  hub: HUB_TRIP_COLORS,
+  cycler: DELIVERY_TRIP_COLORS,
+  station: HELP_TRIP_COLORS,
 }
 
 /** `progress` runs from 0 to 1. */
@@ -63,7 +75,7 @@ export function tripDestination(
   trip: MarketTrip,
   hubById: ReadonlyMap<string, MapCoordinates>,
 ): MapCoordinates | null {
-  return trip.destination === 'cycler' ? trip.meetingPoint : (hubById.get(trip.hubId) ?? null)
+  return trip.destination === 'hub' ? (hubById.get(trip.hubId) ?? null) : trip.meetingPoint
 }
 
 /** A freighter home since the last load keeps the timer running until the next one. */
@@ -104,7 +116,7 @@ export function drawFreighterTripOverlays(
       toScreen(station),
       toScreen(destination),
       toScreen(freighterPosition(station, destination, leg)),
-      trip.destination === 'cycler' ? DELIVERY_TRIP_COLORS : HUB_TRIP_COLORS,
+      TRIP_COLORS[trip.destination],
     )
   }
 }

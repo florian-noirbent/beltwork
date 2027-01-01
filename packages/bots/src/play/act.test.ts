@@ -375,3 +375,81 @@ describe('act', () => {
     expect(records()).toContainEqual(['set_course', 'ok', null])
   })
 })
+
+describe('help crates', () => {
+  const HELP = 'POST /v1/help/requests/:id/send'
+  const ASK = 'POST /v1/help/request'
+  const waiting = (id: string, x: number, resources: Record<string, number>) => ({
+    id,
+    x,
+    y: 0,
+    course: null,
+    name: `Pilot ${id}`,
+    tier: 1,
+    help_request: {
+      id: `request-${id}`,
+      resources: Object.entries(resources).map(([resource_key, amount]) => ({
+        resource_key,
+        amount,
+      })),
+      reputation: 2_000,
+      expires_at: '2100-01-01T00:00:00.000Z',
+    },
+  })
+
+  it('sends the nearest crate that the station can spare whole', async () => {
+    const stations = [
+      waiting('station', 0, { metals: 10 }),
+      waiting('poor', 10, { metals: 10, rig_kits: 1 }),
+      waiting('far', 900, { metals: 20 }),
+      waiting('near', 400, { metals: 20 }),
+      waiting('large', 20, { metals: 501 }),
+    ]
+    const { game, context, records } = setUp(
+      { stations, inventory: { metals: 600 } },
+      { random: 0.1 },
+    )
+    await act(context)
+    expect(game.commands.filter(({ route }) => route === HELP)).toEqual([
+      { route: HELP, params: { id: 'request-near' }, body: {} },
+    ])
+    expect(records()).toContainEqual(['send_help', 'ok', null])
+  })
+
+  it('keeps its own reserve, its freighters and most chances to itself', async () => {
+    const stations = [waiting('near', 400, { water: 20 })]
+    const cases = [
+      setUp(
+        { stations, inventory: { water: 119 } },
+        { random: 0.1, profile: { water_reserve_units: 100 } },
+      ),
+      setUp({ stations, inventory: { water: 600 }, freighters: 0 }, { random: 0.1 }),
+      setUp({ stations, inventory: { water: 600 } }, { random: 0.9 }),
+    ]
+    for (const { game, context } of cases) {
+      await act(context)
+      expect(game.routes).not.toContain(HELP)
+    }
+  })
+
+  it('asks for one of the offered crates now and then', async () => {
+    const options = ['a', 'b', 'c'].map((id) => ({
+      id,
+      resources: [{ resource_key: 'metals', amount: 5 }],
+      reputation: 1_000,
+    }))
+    const asking = setUp({}, { random: 0.1 })
+    asking.game.helpOptions = options
+    await act(asking.context)
+    expect(asking.game.commands).toContainEqual({
+      route: ASK,
+      params: {},
+      body: { option_id: 'a' },
+    })
+
+    const silent = setUp({}, { random: 0.9 })
+    silent.game.helpOptions = options
+    await act(silent.context)
+    expect(silent.game.routes).not.toContain(ASK)
+  })
+})

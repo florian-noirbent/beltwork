@@ -26,6 +26,7 @@ import {
   factoryLevelsWithinGate,
   freighterOutrunsCycler,
   generatorsConsumeAboveBaseline,
+  helpCratesFit,
   largestEssentialDemandWatts,
   largestFactoryLevelGate,
   launchBaselineCoversEssentialDemand,
@@ -1795,5 +1796,21 @@ describe(shopReferencesExist.name, () => {
     expect(issues[1]).toMatch(
       /^shop\.json at deals\[0\]\.contents\.resources\[1\]\.resource_key: unknown resource "gold"/,
     )
+  })
+})
+
+describe(helpCratesFit.name, () => {
+  it('reports a missing tier, an unknown resource and a crate that no freighter carries', () => {
+    const issues = issuesAfter(helpCratesFit, (config) => {
+      setAt(config, ['help', 'crates', 0, 'resource_keys', 3], 'gold')
+      setAt(config, ['help', 'crates', 1, 'max_value_credits'], 1_000_000)
+      config.help.crates.pop()
+    })
+    expect(issues).toHaveLength(3)
+    expect(issues[0]).toContain('has 3 entries, and buildings.json has 4 station tiers')
+    expect(issues[1]).toMatch(
+      /^help\.json at crates\[0\]\.resource_keys\[3\]: unknown resource "gold"/,
+    )
+    expect(issues[2]).toContain('a freighter carries')
   })
 })

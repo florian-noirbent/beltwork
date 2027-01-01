@@ -2,8 +2,13 @@ import type { MapShip, MapShipsResponse } from '@beltwork/contracts'
 import { miningOperationHomeAt, type MiningPhase } from '@beltwork/domain'
 import { and, eq, gte, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import type { PgTable } from 'drizzle-orm/pg-core'
-import { miningOperations, players, stations, tradeTrips } from '../db/schema.js'
+import { helpRequests, miningOperations, players, stations, tradeTrips } from '../db/schema.js'
 import { toStationPlace } from '../application/station-place.js'
+import {
+  isOpenHelpRequestOfStation,
+  openHelpRequestColumns,
+  toOpenHelpRequest,
+} from '../infra/open-help-request.js'
 import { isActiveStation } from '../infra/station-activity.js'
 import { driftingStationFromRow, stationPlaceColumns } from '../infra/station-position.js'
 import { mapRules } from '../map/config.js'
@@ -233,9 +238,10 @@ async function readStations(
   since: ShipsCursor | null,
 ): Promise<MapShipsResponse['stations']> {
   const rows = await db
-    .select({ id: stations.id, ...stationPlaceColumns })
+    .select({ id: stations.id, ...stationPlaceColumns, helpRequest: openHelpRequestColumns })
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
+    .leftJoin(helpRequests, isOpenHelpRequestOfStation(at))
     .where(
       and(
         since === null ? undefined : isWrittenSince(stations, since),
@@ -243,7 +249,11 @@ async function readStations(
         isActiveStation(new Date(at), mapRules(catalog)),
       ),
     )
-  return rows.map((row) => ({ id: row.id, ...toStationPlace(driftingStationFromRow(row)) }))
+  return rows.map((row) => ({
+    id: row.id,
+    ...toStationPlace(driftingStationFromRow(row)),
+    help_request: row.helpRequest && toOpenHelpRequest(row.helpRequest),
+  }))
 }
 
 /** Takes no lock and writes nothing. */

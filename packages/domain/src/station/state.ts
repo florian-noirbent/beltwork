@@ -6,6 +6,7 @@ import type { Point } from '../geometry/point.js'
 import {
   isDeliveryTrip,
   isDeliveryTripLine,
+  isHelpTrip,
   TRADE_TRIP_PHASES,
   tradeTripTransitCredits,
   type TradeTrip,
@@ -51,6 +52,16 @@ export type StationInventory = ReadonlyMap<string, Quantity>
  */
 export type ConsumptionRemainders = ReadonlyMap<string, number>
 
+/** A help crate of another player on its way to the station (ADR-0023). */
+export interface IncomingCrate {
+  /** The id of its help request. */
+  readonly id: string
+  readonly arriveAt: number
+  /** `null` when the sender has deleted their account. */
+  readonly senderName: string | null
+  readonly cargo: ReadonlyMap<string, number>
+}
+
 /**
  * The station aggregate (ADR-0003): every value that a settle loads, simulates, changes and saves.
  * It is immutable, so the repository can compare the loaded and the new state and save only the
@@ -75,6 +86,8 @@ export interface StationState {
    * stays here in phase `completed` until the save.
    */
   readonly tradeTrips: readonly TradeTrip[]
+  /** In any order. One that arrives leaves the state. */
+  readonly incomingCrates: readonly IncomingCrate[]
   /** Zero for a player who has no account. */
   readonly walletCredits: number
   /** It covers what the `outbound` trips will release. */
@@ -268,12 +281,20 @@ function assertCredits(value: number, name: string): void {
   }
 }
 
+const CARRIED_SIDES: Readonly<
+  Record<TradeTrip['destination'], { sides: readonly string[]; destination: string }>
+> = {
+  hub: { sides: ['sale', 'purchase'], destination: 'a hub' },
+  cycler: { sides: ['deliver'], destination: 'the cycler' },
+  station: { sides: ['help'], destination: 'a station' },
+}
+
 function assertTradeTripLine(trip: TradeTrip, line: TradeTripLine): void {
   const where = `line ${line.resourceId} of trade trip ${trip.id}`
-  const sides: readonly string[] = isDeliveryTrip(trip) ? ['deliver'] : ['sale', 'purchase']
+  const { sides, destination } = CARRIED_SIDES[trip.destination]
   if (!sides.includes(line.side)) {
     throw invalidState(
-      `${where} has the side ${String(line.side)}, which a trip to ${isDeliveryTrip(trip) ? 'the cycler' : 'a hub'} does not carry`,
+      `${where} has the side ${String(line.side)}, which a trip to ${destination} does not carry`,
     )
   }
   if (!Number.isSafeInteger(line.quantity) || line.quantity < 1) {
@@ -287,13 +308,16 @@ function assertTradeTripLine(trip: TradeTrip, line: TradeTripLine): void {
   if (line.side !== 'sale' && line.commissionCredits !== 0) {
     throw invalidState(`${where} is a ${line.side} with a commission`)
   }
+  if (line.side === 'help' && line.totalCredits !== 0) {
+    throw invalidState(`${where} is help that costs credits`)
+  }
   if (isDeliveryTripLine(line) && line.contractId === '') {
     throw invalidState(`${where} names no contract`)
   }
 }
 
 /**
- * A trip to a hub has two legs of one duration. The return leg of a delivery trip starts at its
+ * A trip to a hub or a station has two legs of one duration. The return leg of a delivery trip starts at its
  * meeting point and may differ.
  */
 function assertTradeTripLegs(trip: TradeTrip): void {
@@ -304,6 +328,10 @@ function assertTradeTripLegs(trip: TradeTrip): void {
     if (trip.returnAt - trip.arriveAt !== trip.arriveAt - trip.launchedAt) {
       throw invalidState(`trade trip ${trip.id} does not have two legs of one duration`)
     }
+    if (isHelpTrip(trip) && trip.helpRequestId === '') {
+      throw invalidState(`help trip ${trip.id} names no request`)
+    }
+    assertMeetingPoint(trip)
     return
   }
   if (trip.returnAt < trip.arriveAt) {
@@ -312,8 +340,28 @@ function assertTradeTripLegs(trip: TradeTrip): void {
   if (trip.contractWeekId === '') {
     throw invalidState(`delivery trip ${trip.id} names no contract week`)
   }
-  if (!Number.isFinite(trip.meetingPoint.x) || !Number.isFinite(trip.meetingPoint.y)) {
-    throw invalidState(`delivery trip ${trip.id} has a meeting point that is not finite`)
+  assertMeetingPoint(trip)
+}
+
+function assertMeetingPoint(trip: TradeTrip): void {
+  if (
+    trip.destination !== 'hub' &&
+    (!Number.isFinite(trip.meetingPoint.x) || !Number.isFinite(trip.meetingPoint.y))
+  ) {
+    throw invalidState(`trade trip ${trip.id} has a meeting point that is not finite`)
+  }
+}
+
+function assertIncomingCrates(crates: readonly IncomingCrate[]): void {
+  for (const crate of crates) {
+    assertInstant(crate.arriveAt, `arrival of help crate ${crate.id}`)
+    for (const [resourceId, units] of crate.cargo) {
+      if (!Number.isSafeInteger(units) || units < 1) {
+        throw invalidState(
+          `help crate ${crate.id} has ${units} units of ${resourceId}, not a whole number of at least 1`,
+        )
+      }
+    }
   }
 }
 
@@ -436,5 +484,6 @@ export function assertStationState(state: StationState): void {
     previous = operation
   }
   assertTradeTrips(state)
+  assertIncomingCrates(state.incomingCrates)
   assertStationConditionRecords(state.conditions, state.lastSimulatedAt)
 }

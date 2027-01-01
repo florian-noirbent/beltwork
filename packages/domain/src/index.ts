@@ -22,11 +22,19 @@ export {
   type StationCourse,
 } from './map/station-course.js'
 export {
-  dailyGiftPeriod,
+  dailyPeriod,
   drawDailyGift,
   type DailyGift,
   type DailyGiftRules,
 } from './gift/daily-gift.js'
+export {
+  drawHelpCrates,
+  helpReputation,
+  helpRequestExpiresAt,
+  type HelpCrate,
+  type HelpCrateLine,
+  type HelpRules,
+} from './help/crates.js'
 export { stationSpawnBounds, stationSpawnRules, type SpawnDistances } from './map/spawn-rules.js'
 export { evaluateStat, findLevelScaling } from './buildings/level-scaling.js'
 export { constructionBlockers } from './construction/blockers.js'
@@ -61,6 +69,7 @@ export {
   stationRigsAway,
   withMiningOperation,
   type ConsumptionRemainders,
+  type IncomingCrate,
   type StationBuildingState,
   type StationState,
 } from './station/state.js'
@@ -136,6 +145,7 @@ export {
   type DeliveryTripRules,
   type DeliveryTripStationRefusal,
 } from './station/commands/delivery-trip.js'
+export { commitHelpTrip, type HelpTripRefusal } from './station/commands/help-trip.js'
 export { isVip } from './station/vip.js'
 export { launchedCraft, stationBuildSpeed, type VipRules } from './station/vip-speed.js'
 export { upgradeStationBuilding } from './station/commands/upgrade.js'
@@ -247,6 +257,7 @@ export {
 export {
   isDeliveryTrip,
   isDeliveryTripLine,
+  isHelpTrip,
   quoteTrip,
   TRADE_TRIP_PHASES,
   tradeTripCommitCredits,
@@ -255,6 +266,8 @@ export {
   type QuotedTradeLine,
   type DeliveryTrip,
   type DeliveryTripLine,
+  type HelpTrip,
+  type HelpTripLine,
   type HubTradeTrip,
   type HubTradeTripLine,
   type TradeTrip,

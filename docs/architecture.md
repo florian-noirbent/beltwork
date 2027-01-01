@@ -207,6 +207,8 @@ renderers and right-side panel:
 - The canvas draws the other players' rigs and freighters too (`GET /v1/map/ships`, read again every 20
   seconds while the map is open), with the same dashed route lines as the player's own but
   smaller and dimmer.
+- A station whose player waits for a help crate blinks green. Its panel sends the whole crate with one
+  click (`POST /v1/help/requests/:id/send`).
 - The hub panel shows the hub's operator, its commodities with bid and ask estimates, its
   distance and the round trip of a freighter, from `GET /v1/hubs`, and links to the trip builder
   of the hub (`/market?hub=<id>`); without a built Trade Dock it says that a trip needs one. The
@@ -2866,6 +2868,20 @@ The game records its own statistics ([ADR-0021](adr/0021-analytics-in-the-databa
 - The dashboards read the views of the schema `analytics` as a database user of their own
   (`docs/deployment.md`, "Statistics").
 
+### 4.27 Help Crates
+
+Players send each other crates of goods ([ADR-0023](adr/0023-help-crates.md)).
+
+- `packages/domain/src/help/crates.ts` draws the crates of a station tier and counts their reputation.
+  `services/help.service.ts` seeds the draw, so the offers are not stored.
+- `sendHelp` runs as an idempotent command of the sender that locks the receiver's station too
+  (`lockStations` of `settleStationOfPlayerIdempotently`). `commitHelpTrip` of the domain takes the goods and the
+  freighter.
+- The station aggregate holds the crates on their way to it (`incomingCrates`, loaded by
+  `infra/station-help-crates.ts`). The term `help-crate.ts` adds the goods at the arrival, and
+  `scheduleNoLaterThan` moves the wake event of the station forward to it.
+- `infra/open-help-request.ts` holds what an open request is, for the help routes and the map.
+
 ## 5. Persistence and Data Ownership
 
 Current ownership summary:
@@ -2883,6 +2899,7 @@ Current ownership summary:
 - Credits: `accounts` (one balance per wallet, transit or system account) and `ledger_entries`
   (the append-only postings that make up each balance)
 - Trade and delivery trips: `trade_trips` and `trade_trip_lines`, owned by the station
+- Help crates: `help_requests` (one row per request, open, sent or expired)
 - Responses of idempotent commands: `idempotency_keys` (one row per player and key, section 4.17)
 - Hub state: `hubs` (one row per configured hub), `hub_commodities` (stock and parameters last
   applied) and `hub_trades` (what moved a stock or its price); names, operators and positions stay

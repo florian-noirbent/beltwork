@@ -110,7 +110,7 @@ export function buildContractsResponse(
     },
     delivery_gate: { min_trade_dock_level: 5, trade_dock_level: 5, station_may_deliver: true },
     contracts: [buildContract()],
-    reputation: { mars: 1_240, moon: 310 },
+    reputation: { belt: 0, mars: 1_240, moon: 310 },
     reputation_bonus_permille: 500,
     ...overrides,
   })

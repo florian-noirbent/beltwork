@@ -24,10 +24,11 @@ import {
  *
  * A transaction acquires its locks in this order and never goes back up the list:
  *
- * 1. the station row (`withStationLock`), at most one, which covers every row the station owns
- *    and its player's wallet and transit accounts, then, for the deletion of the player, their
- *    open purchases (`lockOpenPurchases`) and their row (`lockPlayerRowForDeletion`);
- * 2. `domain_events` rows of that station (`claimDomainEventRow`);
+ * 1. the station row (`withStationLock`), which covers every row the station owns and its player's
+ *    wallet and transit accounts. One only, but for the send of a help crate (ADR-0023), which
+ *    locks the stations of both players in ascending id. Then, for the deletion of the player,
+ *    their open purchases (`lockOpenPurchases`) and their row (`lockPlayerRowForDeletion`);
+ * 2. `domain_events` rows of those stations (`claimDomainEventRow`);
  * 3. mining operation rows (none is locked on its own today);
  * 4. asteroid rows (`lockAsteroidRow`);
  * 5. the row of one hub (`withHubLock`) or of one contract week (`withCyclerLock`). Only the
@@ -62,8 +63,8 @@ import {
 const worldEventTransactions = new WeakSet<Tx>()
 
 /**
- * The only way to take the station lock, held until the transaction ends. It must be the first lock
- * of the transaction.
+ * The only way to take the station lock, held until the transaction ends. Station locks must be the
+ * first locks of the transaction.
  */
 export async function withStationLock(tx: Tx, stationId: string): Promise<boolean> {
   if (worldEventTransactions.has(tx)) {

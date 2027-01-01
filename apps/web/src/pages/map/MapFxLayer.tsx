@@ -1,6 +1,8 @@
 import { AnimatedLayer } from '../../components/canvas/AnimatedLayer'
-import type { ActiveMiningOperationRow, MapCoordinates } from '../../types/app'
+import type { ActiveMiningOperationRow, MapCoordinates, MapStation } from '../../types/app'
 import type { CameraState } from './render/mapCanvas'
+import { entityRenderers } from './panels/entityRenderers'
+import { drawHelpSignals } from './render/helpSignals'
 import { drawMapMoment, isMapMomentOver, type MapMoment } from './render/mapMoments'
 import { drawMiningWork } from './render/miningWork'
 
@@ -16,9 +18,11 @@ type MapFxLayerProps = {
   /** Where each rig flies to (`rigTarget`). */
   targetByOperationId: ReadonlyMap<string, MapCoordinates>
   moments: Iterable<MapMoment>
+  /** Whose players wait for a help crate. */
+  stationsInNeed: readonly MapStation[]
 }
 
-/** Over the map's canvas: the player's rigs at work and what happens once. */
+/** Over the map's canvas: the player's rigs at work, the calls for help and what happens once. */
 export function MapFxLayer({
   width,
   height,
@@ -27,11 +31,14 @@ export function MapFxLayer({
   operations,
   targetByOperationId,
   moments,
+  stationsInNeed,
 }: MapFxLayerProps) {
   const rigsAtWork = operations.flatMap(({ id, status }) => {
     const asteroid = targetByOperationId.get(id)
     return status === 'mining' && asteroid !== undefined && isInView(asteroid) ? [asteroid] : []
   })
+
+  const callsForHelp = stationsInNeed.filter(isInView)
 
   function isInView({ x, y }: MapCoordinates): boolean {
     const left = x * camera.scale + camera.offsetX
@@ -49,10 +56,19 @@ export function MapFxLayer({
       hasContent={() => {
         const nowMs = performance.now()
         return (
-          rigsAtWork.length > 0 || [...moments].some((moment) => !isMapMomentOver(moment, nowMs))
+          rigsAtWork.length > 0 ||
+          callsForHelp.length > 0 ||
+          [...moments].some((moment) => !isMapMomentOver(moment, nowMs))
         )
       }}
       draw={(context, timeMs) => {
+        drawHelpSignals(
+          context,
+          camera,
+          callsForHelp,
+          (station) => entityRenderers.station.getIconSize(station, camera.scale),
+          timeMs,
+        )
         if (playerStation !== null) {
           for (const asteroid of rigsAtWork) {
             drawMiningWork(context, camera, { station: playerStation, asteroid }, timeMs)

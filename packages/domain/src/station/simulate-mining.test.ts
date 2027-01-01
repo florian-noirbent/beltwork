@@ -42,6 +42,7 @@ function station(buildings: readonly StationBuildingState[]): StationState {
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     consumptionRemainders: new Map(),
     conditions: [],

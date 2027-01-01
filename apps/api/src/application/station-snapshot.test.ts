@@ -60,6 +60,7 @@ const station: StationState = {
   vipUntil: null,
   waitingBuilds: [],
   waitingTrips: [],
+  incomingCrates: [],
   asteroids: new Map(),
   consumptionRemainders: new Map(),
   conditions: [],
@@ -235,7 +236,13 @@ describe('toStationSnapshot', () => {
       mining_queue: { capacity: 0, trips: [] },
       status: expect.any(Object) as unknown,
       next_change_at: '2026-03-11T18:00:30.000Z',
-      tier: { tier: 1, name: 'Outpost' },
+      tier: {
+        tier: 1,
+        name: 'Outpost',
+        total_levels: 4,
+        min_total_levels: 0,
+        next: { name: 'Settlement', min_total_levels: 12 },
+      },
     })
   })
 
@@ -434,10 +441,34 @@ describe('toStationSnapshot', () => {
         },
         context,
       ).tier
-    expect(tierOf([1, 1, 1, 1])).toEqual({ tier: 1, name: 'Outpost' })
-    expect(tierOf([6, 6])).toEqual({ tier: 2, name: 'Settlement' })
-    expect(tierOf([10, 10, 10, 0])).toEqual({ tier: 3, name: 'Colony' })
-    expect(tierOf([10, 10, 10, 10, 10, 5])).toEqual({ tier: 4, name: 'Citadel' })
+    expect(tierOf([1, 1, 1, 1])).toEqual({
+      tier: 1,
+      name: 'Outpost',
+      total_levels: 4,
+      min_total_levels: 0,
+      next: { name: 'Settlement', min_total_levels: 12 },
+    })
+    expect(tierOf([6, 6])).toEqual({
+      tier: 2,
+      name: 'Settlement',
+      total_levels: 12,
+      min_total_levels: 12,
+      next: { name: 'Colony', min_total_levels: 30 },
+    })
+    expect(tierOf([10, 10, 10, 0])).toEqual({
+      tier: 3,
+      name: 'Colony',
+      total_levels: 30,
+      min_total_levels: 30,
+      next: { name: 'Citadel', min_total_levels: 55 },
+    })
+    expect(tierOf([10, 10, 10, 10, 10, 5])).toEqual({
+      tier: 4,
+      name: 'Citadel',
+      total_levels: 55,
+      min_total_levels: 55,
+      next: null,
+    })
   })
 
   it('gives no rig capacity to a station without mining docks', () => {

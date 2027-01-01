@@ -60,7 +60,11 @@ export function toNetWorthLeaderboardResponse(
             inventory_credits: own.inventoryCredits,
             freighter_cargo_credits: own.freighterCargoCredits,
             buildings_credits: own.buildingsCredits,
-            reputation: { mars: own.marsReputation, moon: own.moonReputation },
+            reputation: {
+              belt: own.beltReputation,
+              mars: own.marsReputation,
+              moon: own.moonReputation,
+            },
             reputation_score: own.reputationScore,
           },
     focus: board.focus === null ? null : toEntry(board.focus),

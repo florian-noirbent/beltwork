@@ -1,19 +1,22 @@
 import { SidePanel } from '../../../components/SidePanel'
-import type { MarketFeed } from '../../../features/market/useMarketFeed'
 import type { MapElement, MapPanelContext } from '../../../types/app'
 import { withMapEntityRenderer } from './entityRenderers'
 
 type AbstractPanelProps = {
   selectedElement: MapElement | null
   onClose: () => void
-  /** For the panel of a hub. */
-  market: MarketFeed
-}
+} & Pick<MapPanelContext, 'market' | 'onHelpSent'>
 
-export function AbstractPanel({ selectedElement, onClose, market }: AbstractPanelProps) {
+export function AbstractPanel({
+  selectedElement,
+  onClose,
+  market,
+  onHelpSent,
+}: AbstractPanelProps) {
   const context: MapPanelContext = {
     onClose,
     market,
+    onHelpSent,
   }
 
   return (

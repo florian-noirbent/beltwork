@@ -107,6 +107,7 @@ function chainedStation(level: number, radiatorsLevel: number): StationState {
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     consumptionRemainders: new Map(),
     conditions: [],

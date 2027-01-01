@@ -17,6 +17,7 @@ import {
   rateLimitedErrorSchema,
 } from './errors.js'
 import { hubOperatorSchema } from './hub.js'
+import { openHelpRequestSchema } from './help.js'
 import type { RouteContract } from './route.js'
 
 const worldBoundsSchema = z.strictObject({
@@ -56,12 +57,16 @@ export const mapQuerySchema = z.object({
   bbox: mapBoundingBoxSchema.optional(),
 })
 
-/** `tier` is the visual tier of the station, which picks its image. */
+/**
+ * `tier` is the visual tier of the station, which picks its image. `help_request` is the crate its
+ * player waits for, which any other player can send.
+ */
 export const mapStationSchema = z.strictObject({
   id: entityIdSchema,
   ...stationPlaceShape,
   name: z.string(),
   tier: z.int().positive(),
+  help_request: openHelpRequestSchema.nullable(),
 })
 
 export type MapStation = z.infer<typeof mapStationSchema>
@@ -197,8 +202,15 @@ const mapShipsQuerySchema = z.object({
   since: singleQueryValueSchema.pipe(mapShipsCursorSchema).optional(),
 })
 
-/** Where another player's station is or drifts to. The client's map has its name. */
-const mapStationMoveSchema = z.strictObject({ id: entityIdSchema, ...stationPlaceShape })
+/**
+ * Where another player's station is or drifts to, and the help its player waits for. The client's map
+ * has its name.
+ */
+const mapStationMoveSchema = z.strictObject({
+  id: entityIdSchema,
+  ...stationPlaceShape,
+  help_request: openHelpRequestSchema.nullable(),
+})
 
 /**
  * When `is_full`, `ships` holds every ship that is away and `stations` every other station, and they

@@ -3,13 +3,14 @@ import type {
   PlayerReputation,
   PlayerReputations,
   ReputationGain,
-  ReputationOperator,
+  ReputationKind,
 } from '../application/ports/player-reputations.js'
 import type { Tx } from '../db/client.js'
 import { lockStationNetWorthRowsOfPlayers } from '../db/row-locks.js'
 import { stationNetWorth } from '../db/schema.js'
 
 const reputationColumns = {
+  belt: stationNetWorth.beltReputation,
   mars: stationNetWorth.marsReputation,
   moon: stationNetWorth.moonReputation,
 }
@@ -23,10 +24,10 @@ export class DrizzlePlayerReputations implements PlayerReputations<Tx> {
       .select(reputationColumns)
       .from(stationNetWorth)
       .where(eq(stationNetWorth.playerId, playerId))
-    return row ?? { mars: 0, moon: 0 }
+    return row ?? { belt: 0, mars: 0, moon: 0 }
   }
 
-  async add(tx: Tx, operator: ReputationOperator, gains: readonly ReputationGain[]): Promise<void> {
+  async add(tx: Tx, kind: ReputationKind, gains: readonly ReputationGain[]): Promise<void> {
     const pointsByPlayer = new Map(gains.map(({ playerId, points }) => [playerId, points]))
     const rows = await lockStationNetWorthRowsOfPlayers(tx, [...pointsByPlayer.keys()])
     for (const { stationId, playerId } of rows) {
@@ -34,9 +35,7 @@ export class DrizzlePlayerReputations implements PlayerReputations<Tx> {
       await tx
         .update(stationNetWorth)
         .set({
-          ...(operator === 'mars'
-            ? { marsReputation: sql`${stationNetWorth.marsReputation} + ${points}` }
-            : { moonReputation: sql`${stationNetWorth.moonReputation} + ${points}` }),
+          [`${kind}Reputation` as const]: sql`${reputationColumns[kind]} + ${points}`,
           reputationScore: sql`${stationNetWorth.reputationScore} + ${points * this.scorePerPoint}`,
         })
         .where(eq(stationNetWorth.stationId, stationId))

@@ -1,5 +1,5 @@
 import type { StationProfileResponse } from '@beltwork/contracts'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ErrorState, LoadingState } from '../../../components/feedback/StateMessages'
 import { SidePanelTitle } from '../../../components/SidePanel'
@@ -11,26 +11,49 @@ import { formatTimeAgo } from '../../../features/station/lastSeen'
 import { formatUnits } from '../../market/marketFormat'
 import { useNowMs } from '../../../hooks/useNowMs'
 import { usePollingFeed } from '../../../hooks/usePollingFeed'
-import type { MapStation } from '../../../types/app'
+import type { HelpRequest, MapPanelContext, MapStation } from '../../../types/app'
 import { stationButtonClassName } from '../../../components/styles'
 import { courseText } from '../courseText'
+import { HelpCrateCard, OwnHelpRequest } from './HelpCrateCard'
 import { formatCoordinates } from './panelUtils'
 
 type StationPanelProps = {
   station: MapStation
+  context: MapPanelContext
 }
 
-export function StationPanel({ station }: StationPanelProps) {
+export function StationPanel({ station, context }: StationPanelProps) {
+  const { playerStation } = useStation()
+  const { helpRequest } = station
+  const isOwn = station.id === playerStation?.id
+  /** It leaves the map at once, so the panel keeps it to say what it gave. */
+  const [sent, setSent] = useState<{ stationId: string; request: HelpRequest } | null>(null)
+  const isSent =
+    sent?.stationId === station.id && (helpRequest === null || helpRequest.id === sent.request.id)
   return (
     <div className="grid gap-3 text-sm text-slate-200">
       <SidePanelTitle>{station.name}</SidePanelTitle>
+      {isSent ? (
+        <p role="status" className="m-0 text-emerald-200">
+          Help crate sent: +{formatUnits(sent.request.reputation)} belt reputation
+        </p>
+      ) : helpRequest === null ? null : isOwn ? (
+        <OwnHelpRequest request={helpRequest} />
+      ) : (
+        <HelpCrateCard
+          key={helpRequest.id}
+          request={helpRequest}
+          context={context}
+          onSent={() => setSent({ stationId: station.id, request: helpRequest })}
+        />
+      )}
       <StationOwner key={station.id} stationId={station.id} />
       <StationPosition station={station} />
     </div>
   )
 }
 
-function StationPosition({ station }: StationPanelProps) {
+function StationPosition({ station }: Pick<StationPanelProps, 'station'>) {
   const { playerStation, drift } = useStation()
   const nowMs = useNowMs(station.course !== null, 10_000)
   const course = courseText(station, nowMs)

@@ -182,10 +182,16 @@ documents that match the code matter as much as features.
   their points again. The values are in `reputation` of `gameconfig/contracts.json`
   ([ADR-0022](docs/adr/0022-one-contract-a-week-and-reputation.md)).
 
+- **Help crates.** The control tower of the station shows the station's rank and offers three crates of goods
+  (`gameconfig/help.json`), whose value follows the rank. A player may ask the others for one of them twice a
+  day; the tower blinks green while they can. Their station then blinks green on everyone's map, until another
+  player sends the whole crate with a freighter or 12 hours pass. The sender gets its value as belt reputation
+  (`GET /v1/help`, [ADR-0023](docs/adr/0023-help-crates.md)).
+
 - **Leaderboard.** The leaderboard page (`/leaderboard`, `GET /v1/leaderboard`) ranks
   every player by a score: the net worth plus the reputation. The net worth counts credits, goods and the paid building levels at their base value
   ([ADR-0012](docs/adr/0012-net-worth-leaderboard.md), `P7-08`). Each settle stores its
-  station's net worth in `station_net_worth`, where the deliveries add the reputation, the world bootstrap counts every row again at the
+  station's net worth in `station_net_worth`, where the deliveries and help crates add the reputation, the world bootstrap counts every row again at the
   config's values, and the board reads the stored rows through an index on every request, with no
   cache.
 

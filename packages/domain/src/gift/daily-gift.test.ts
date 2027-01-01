@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { seededRandom01 } from '../random/seeded.js'
-import { dailyGiftPeriod, drawDailyGift, type DailyGiftRules } from './daily-gift.js'
+import { dailyPeriod, drawDailyGift, type DailyGiftRules } from './daily-gift.js'
 
 const RULES: DailyGiftRules = {
   reset_hour_utc: 0,
@@ -19,19 +19,19 @@ function drawMany(rules: DailyGiftRules, count = 4000) {
   return Array.from({ length: count }, () => drawDailyGift(rules, VALUES, random))
 }
 
-describe('dailyGiftPeriod', () => {
+describe('dailyPeriod', () => {
   const at = (text: string) => Date.parse(text)
 
   it('starts at the reset itself and ends at the next one', () => {
     const period = { startsAt: at('2026-12-29T00:00:00Z'), endsAt: at('2026-12-30T00:00:00Z') }
-    expect(dailyGiftPeriod(at('2026-12-29T00:00:00Z'), 0)).toEqual(period)
-    expect(dailyGiftPeriod(at('2026-12-29T23:59:59.999Z'), 0)).toEqual(period)
+    expect(dailyPeriod(at('2026-12-29T00:00:00Z'), 0)).toEqual(period)
+    expect(dailyPeriod(at('2026-12-29T23:59:59.999Z'), 0)).toEqual(period)
   })
 
   it('belongs to the day before until the reset hour', () => {
     const period = { startsAt: at('2026-12-28T18:00:00Z'), endsAt: at('2026-12-29T18:00:00Z') }
-    expect(dailyGiftPeriod(at('2026-12-29T17:59:59.999Z'), 18)).toEqual(period)
-    expect(dailyGiftPeriod(at('2026-12-29T18:00:00Z'), 18).startsAt).toBe(period.endsAt)
+    expect(dailyPeriod(at('2026-12-29T17:59:59.999Z'), 18)).toEqual(period)
+    expect(dailyPeriod(at('2026-12-29T18:00:00Z'), 18).startsAt).toBe(period.endsAt)
   })
 })
 

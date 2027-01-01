@@ -28,6 +28,7 @@ export function gameDocumentation(catalog: GameCatalog): string {
     `- A freighter makes one trip to a hub and back. It can sell on the way out and carry purchases home. Sales pay a commission of at least ${percent(hubs.min_commission_rate)}, lower with a higher Trade Dock.`,
     '- A hub price falls as its stock grows, so every sale lowers the price and every purchase raises it.',
     `- The Aldrin Cycler crosses the map every week, Monday to Monday UTC. Each week has one contract, and the issuers take turns. Players deliver its goods to the cycler together: the contract takes a fixed demand at a fixed reward per unit, first come first served. Every credit the contract pays also earns a point of reputation with Mars or the Moon, which counts on the leaderboard, and the top contributors get a bonus at the end of the week. A station needs a Trade Dock at level ${String(contracts.min_trade_dock_level)} to deliver.`,
+    `- A player can ask for a help crate, a few goods that one other player sends whole with a freighter, at most ${String(catalog.config.help.requests_per_day)} times a day. A request expires after ${String(catalog.config.help.request_open_hours)} hours. Sending help earns belt reputation, which counts on the leaderboard.`,
     '',
     '## Resources (id: reference value in credits)',
     resources.resources

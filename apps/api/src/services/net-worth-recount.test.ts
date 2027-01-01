@@ -151,6 +151,7 @@ describe.runIf(runDbTests)('net worth recount', () => {
       netWorth: richNetWorth,
       marsReputation: 0,
       moonReputation: 0,
+      beltReputation: 0,
       reputationScore: 0,
       score: richNetWorth,
       updatedAt: TEST_CLOCK_START,

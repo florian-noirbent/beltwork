@@ -6,10 +6,18 @@ import { StationContext, type StationContextValue } from '../../features/station
 import { expectNoAxeViolations } from '../../test/axe'
 import { captureCanvasDrawing, type CanvasContextSpies } from '../../test/fixtures/canvasContext'
 import { stubCanvasViewport } from '../../test/fixtures/canvasViewport'
-import { buildStationContextValue } from '../../test/fixtures/stationContext'
+import { buildPlayerStation, buildStationContextValue } from '../../test/fixtures/stationContext'
+import { stubMarketApi } from '../../test/fixtures/marketApi'
+import { buildHelpResponse, buildOpenHelpRequest } from '../../test/fixtures/helpResponses'
 import { StationHomePage } from './StationHomePage'
-import { getFittingView, stationImageSize, stationSlotLayout } from './slotLayout'
-import { PLATFORM_PATH } from './stationArt'
+import {
+  getFittingView,
+  RING_HEIGHT,
+  stationImageSize,
+  stationPoint,
+  stationSlotLayout,
+} from './slotLayout'
+import { controlTower, PLATFORM_PATH } from './stationArt'
 import { CatalogTestProvider } from '../../test/fixtures/CatalogTestProvider'
 import {
   buildBuildableBuildingRow,
@@ -18,7 +26,7 @@ import {
 } from '../../test/fixtures/stationRows'
 import { ApiRequestError } from '../../api/errors'
 import { apiRoutes } from '@beltwork/contracts'
-import { routeResponse } from '../../test/fixtures/apiResponses'
+import { fixtureId, routeResponse } from '../../test/fixtures/apiResponses'
 import { buildTradeTrip } from '../../test/fixtures/marketResponses'
 
 /** So its upgrade is always allowed. */
@@ -62,7 +70,7 @@ function buildBaseState(overrides: Partial<StationContextValue> = {}) {
       x: 140,
       y: -25,
       course: null,
-      tier: { tier: 1, name: 'Outpost' },
+      tier: { tier: 1, name: 'Outpost', totalLevels: 1, minTotalLevels: 0, next: null },
     },
     buildableBuildings: [
       buildBuildableBuildingRow({ id: 'fusion_reactor', name: 'Fusion Reactor', cost: [] }),
@@ -818,5 +826,111 @@ describe('the note of the trade ship', () => {
     await act(async () => {})
     expect(window.fetch).toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: /trade ship/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('the control tower', () => {
+  function clickTower() {
+    const canvas = document.querySelector('canvas')!
+    const { scale, offset } = getFittingView({ width: 800, height: 600 }, stationImageSize)
+    const foot = stationPoint(controlTower.position.x, controlTower.position.y, RING_HEIGHT)
+    const at = {
+      clientX: foot.x * scale + offset.x,
+      clientY: foot.y * scale + offset.y - 15,
+      pointerId: 1,
+    }
+    fireEvent.pointerDown(canvas, at)
+    fireEvent.pointerUp(canvas, at)
+  }
+  const panel = () => within(screen.getByRole('dialog', { name: 'Control tower' }))
+
+  it('opens on a click with the rank of the station, and asks for the crate that is picked', async () => {
+    const { requestsTo } = stubMarketApi()
+    const tier = {
+      tier: 2,
+      name: 'Settlement',
+      totalLevels: 21,
+      minTotalLevels: 12,
+      next: { name: 'Colony', minTotalLevels: 30 },
+    }
+    const { container } = renderWithState(
+      buildBaseState({ playerStation: buildPlayerStation({ tier }) }),
+    )
+    clickTower()
+
+    expect(panel().getByText('Settlement')).toBeInTheDocument()
+    expect(panel().getByText('21 / 30 levels')).toBeInTheDocument()
+    expect(panel().getByRole('progressbar', { name: 'Progress to Colony' })).toHaveAttribute(
+      'aria-valuenow',
+      '50',
+    )
+    expect(await panel().findByText('12,400')).toBeInTheDocument()
+    expect(panel().getAllByRole('button', { name: /^Ask for/ })).toHaveLength(3)
+    await expectNoAxeViolations(container)
+
+    fireEvent.click(panel().getByRole('button', { name: 'Ask for 60 Metals and 40 Water Ice' }))
+
+    expect(await panel().findByText('Waiting for a player to send it')).toBeInTheDocument()
+    expect(requestsTo('requestHelp').map(({ body }) => body)).toEqual([{ option_id: 'option-1' }])
+    expect(panel().queryByRole('button', { name: /^Ask for/ })).not.toBeInTheDocument()
+
+    fireEvent.click(panel().getByRole('button', { name: 'Withdraw' }))
+    expect(await panel().findAllByRole('button', { name: /^Ask for/ })).toHaveLength(3)
+  })
+
+  it('is in the keyboard list, which tells when a crate is ready', async () => {
+    stubMarketApi()
+    renderWithState(buildBaseState())
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Control tower: a help crate is ready to pick' }),
+    )
+
+    expect(panel().getByText('Outpost')).toBeInTheDocument()
+    expect(panel().getByText('Highest rank')).toBeInTheDocument()
+  })
+
+  it('shows the crate on its way and the wait for the next one', async () => {
+    const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
+    const { resources } = buildOpenHelpRequest()
+    stubMarketApi({
+      getHelp: () =>
+        routeResponse(
+          apiRoutes.help.getHelp,
+          200,
+          buildHelpResponse({
+            options: [],
+            next_request_at: inHours(11),
+            requests_left: 0,
+            incoming: [
+              {
+                id: fixtureId(901),
+                resources,
+                reputation: 1,
+                sender_name: 'Pilot Ada',
+                arrive_at: inHours(1),
+              },
+            ],
+          }),
+        ),
+    })
+    renderWithState(buildBaseState())
+    clickTower()
+
+    expect(await panel().findByText('On its way from Pilot Ada')).toBeInTheDocument()
+    expect(panel().getByText('Next request in').nextSibling).toHaveTextContent(/^1[01]h/)
+  })
+
+  it('says why a crate was refused and loads the offers again', async () => {
+    const { requestsTo } = stubMarketApi({
+      requestHelp: () =>
+        routeResponse(apiRoutes.help.createRequest, 409, { error: 'help_option_not_offered' }),
+    })
+    renderWithState(buildBaseState())
+    clickTower()
+    fireEvent.click(await panel().findByRole('button', { name: 'Ask for 90 Conductors' }))
+
+    expect(await panel().findByRole('alert')).toHaveTextContent('Pick again')
+    await waitFor(() => expect(requestsTo('getHelp')).toHaveLength(2))
   })
 })

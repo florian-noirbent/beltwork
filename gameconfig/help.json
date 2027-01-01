@@ -1,0 +1,59 @@
+{
+  "requests_per_day": 2,
+  "reset_hour_utc": 0,
+  "request_open_hours": 12,
+  "options": 3,
+  "resources_per_crate": 2,
+  "reputation_permille": 1000,
+  "crates": [
+    {
+      "tier": 1,
+      "min_value_credits": 2000,
+      "max_value_credits": 4000,
+      "resource_keys": ["water", "metals", "conductors", "carbon_materials"]
+    },
+    {
+      "tier": 2,
+      "min_value_credits": 8000,
+      "max_value_credits": 12000,
+      "resource_keys": [
+        "water",
+        "metals",
+        "conductors",
+        "carbon_materials",
+        "metal_plates",
+        "wire_spools",
+        "polymer_parts",
+        "coolant_cells"
+      ]
+    },
+    {
+      "tier": 3,
+      "min_value_credits": 24000,
+      "max_value_credits": 36000,
+      "resource_keys": [
+        "metals",
+        "conductors",
+        "metal_plates",
+        "wire_spools",
+        "polymer_parts",
+        "coolant_cells",
+        "rig_kits"
+      ]
+    },
+    {
+      "tier": 4,
+      "min_value_credits": 50000,
+      "max_value_credits": 75000,
+      "resource_keys": [
+        "conductors",
+        "metal_plates",
+        "wire_spools",
+        "polymer_parts",
+        "coolant_cells",
+        "rig_kits",
+        "station_parts"
+      ]
+    }
+  ]
+}

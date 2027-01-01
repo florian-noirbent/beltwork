@@ -28,6 +28,7 @@ const testTables = [
   'accounts',
   'trade_trip_lines',
   'trade_trips',
+  'help_requests',
   'hub_trades',
   'hub_commodities',
   'hubs',

@@ -95,6 +95,7 @@ export const tradeSideEnum = pgEnum('trade_side', [
   'sale',
   'purchase',
   'deliver',
+  'help',
 ] as const satisfies readonly TripLineSide[])
 
 /**
@@ -924,8 +925,52 @@ export const hubTrades = pgTable(
 )
 
 /**
- * Freighter trips to a hub (ADR-0009, section 5) or to the cycler of a contract week (ADR-0011,
- * section 7), exactly one of the two. The station lock covers the rows. Everything but the phase is
+ * What a player asks the others for (ADR-0023). Without `sent_at` it is open. Once sent, the crate is
+ * on its way until `received_at`. The station lock of the receiver covers a row, and the send also
+ * holds the one of the sender. Sent rows are never deleted: they are the source of the belt
+ * reputation and of the wait for the next request.
+ */
+export const helpRequests = pgTable(
+  'help_requests',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    /** Who receives the crate. */
+    playerId: uuid('player_id').references(() => players.id, { onDelete: 'set null' }),
+    resources: jsonb('resources').$type<{ resource_key: string; amount: number }[]>().notNull(),
+    /** The belt reputation that the sender gets. */
+    reputation: bigint('reputation', { mode: 'number' }).notNull(),
+    requestedAt: timestamp('requested_at', { withTimezone: true }).notNull(),
+    /** Nobody can send the crate from then on. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    senderPlayerId: uuid('sender_player_id').references(() => players.id, { onDelete: 'set null' }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    arriveAt: timestamp('arrive_at', { withTimezone: true }),
+    receivedAt: timestamp('received_at', { withTimezone: true }),
+  },
+  (table) => [
+    // The open requests, which the map reads. The station lock keeps a player to one at a time.
+    index('help_requests_open_idx')
+      .on(table.playerId, table.expiresAt)
+      .where(sql`${table.sentAt} is null`),
+    // The crates on their way, which every settle reads.
+    index('help_requests_incoming_idx')
+      .on(table.playerId)
+      .where(sql`${table.sentAt} is not null and ${table.receivedAt} is null`),
+    // The requests of a player's day.
+    index('help_requests_player_requested_idx').on(table.playerId, table.requestedAt),
+    index('help_requests_sender_idx').on(table.senderPlayerId),
+    check('help_requests_reputation_chk', sql`${table.reputation} >= 0`),
+    check(
+      'help_requests_sent_chk',
+      sql`(${table.sentAt} is null) = (${table.arriveAt} is null) and (${table.sentAt} is not null or (${table.senderPlayerId} is null and ${table.receivedAt} is null)) and ${table.arriveAt} >= ${table.sentAt} and ${table.sentAt} < ${table.expiresAt}`,
+    ),
+    check('help_requests_expiry_chk', sql`${table.expiresAt} > ${table.requestedAt}`),
+  ],
+)
+
+/**
+ * Freighter trips to a hub (ADR-0009, section 5), to the cycler of a contract week (ADR-0011,
+ * section 7) or to the station that gets a help crate (ADR-0023), exactly one of the three. The station lock covers the rows. Everything but the phase is
  * fixed at the commit.
  */
 export const tradeTrips = pgTable(
@@ -935,11 +980,13 @@ export const tradeTrips = pgTable(
     stationId: uuid('station_id')
       .references(() => stations.id, { onDelete: 'cascade' })
       .notNull(),
-    /** `null` for a trip to the cycler. */
+    /** `null` for a trip to the cycler or to a station. */
     hubId: text('hub_id').references(() => hubs.id),
-    /** `null` for a trip to a hub. */
+    /** For a trip to the cycler only. */
     contractWeekId: uuid('contract_week_id').references(() => contractWeeks.id),
-    /** Where a delivery trip meets the cycler. `null` for a trip to a hub. */
+    /** For a trip with a help crate only. */
+    helpRequestId: uuid('help_request_id').references(() => helpRequests.id),
+    /** Where the freighter meets the cycler or the station. `null` for a trip to a hub. */
     meetX: doublePrecision('meet_x'),
     meetY: doublePrecision('meet_y'),
     phase: tradeTripPhaseEnum('phase').notNull(),
@@ -962,11 +1009,11 @@ export const tradeTrips = pgTable(
     uniqueIndex('trade_trips_id_contract_week_unique_idx').on(table.id, table.contractWeekId),
     check(
       'trade_trips_destination_chk',
-      sql`(${table.hubId} is null) <> (${table.contractWeekId} is null)`,
+      sql`num_nonnulls(${table.hubId}, ${table.contractWeekId}, ${table.helpRequestId}) = 1`,
     ),
     check(
       'trade_trips_meeting_point_chk',
-      sql`(${table.meetX} is null) = (${table.contractWeekId} is null) and (${table.meetY} is null) = (${table.contractWeekId} is null)`,
+      sql`(${table.meetX} is null) = (${table.hubId} is not null) and (${table.meetY} is null) = (${table.hubId} is not null)`,
     ),
     // The return leg from the cycler starts at the meeting point, so it may differ from the
     // outbound leg.
@@ -989,14 +1036,14 @@ export const tradeTripLines = pgTable(
       .notNull(),
     resourceId: text('resource_id').notNull(),
     side: tradeSideEnum('side').notNull(),
-    /** `null` for a sale or a purchase. */
+    /** For a delivery only. */
     contractId: uuid('contract_id'),
     /** It exists for the two composite foreign keys that tie the contract to the trip's week. */
     contractWeekId: uuid('contract_week_id'),
     quantity: bigint('quantity', { mode: 'number' }).notNull(),
-    /** Before commission, or the reward of a delivery. */
+    /** Before commission, or the reward of a delivery. Zero for a help crate. */
     totalCredits: bigint('total_credits', { mode: 'number' }).notNull(),
-    /** Zero for a purchase and a delivery. */
+    /** Zero but for a sale. */
     commissionCredits: bigint('commission_credits', { mode: 'number' }).notNull(),
   },
   (table) => [
@@ -1009,11 +1056,11 @@ export const tradeTripLines = pgTable(
       'trade_trip_lines_purchase_commission_chk',
       sql`${table.side} = 'sale' or ${table.commissionCredits} = 0`,
     ),
-    // Written with the two older values: the migration that adds `deliver` runs in one transaction,
-    // in which PostgreSQL refuses a literal of an enum value added in it.
+    // As text: PostgreSQL refuses a literal of an enum value in the transaction that adds it, and the
+    // migrations of a new database run in one.
     check(
       'trade_trip_lines_contract_chk',
-      sql`(${table.side} in ('sale', 'purchase')) = (${table.contractId} is null)`,
+      sql`(${table.side}::text = 'deliver') = (${table.contractId} is not null)`,
     ),
     check(
       'trade_trip_lines_contract_week_chk',
@@ -1171,7 +1218,8 @@ export const contractContributions = pgTable(
 /**
  * The read model of the leaderboard (ADR-0012), covered by the station lock. Every settle writes the
  * net worth from the state it saves. The reputation is the sum of the player's contract contributions
- * and bonuses, written by the deliveries and the award of the bonuses (ADR-0022), which takes no
+ * and bonuses and of the help crates they sent (ADR-0023), written by the deliveries, the sent crates
+ * and the award of the bonuses (ADR-0022), which takes no
  * station lock. The world bootstrap counts every row again, since a change of the config changes
  * every value.
  */
@@ -1192,7 +1240,9 @@ export const stationNetWorth = pgTable(
     buildingsCredits: bigint('buildings_credits', { mode: 'number' }).notNull(),
     marsReputation: bigint('mars_reputation', { mode: 'number' }).default(0).notNull(),
     moonReputation: bigint('moon_reputation', { mode: 'number' }).default(0).notNull(),
-    /** Both reputations at `reputation.score_per_point` of the config. */
+    /** For the help crates sent (ADR-0023). */
+    beltReputation: bigint('belt_reputation', { mode: 'number' }).default(0).notNull(),
+    /** All reputations at `reputation.score_per_point` of the config. */
     reputationScore: bigint('reputation_score', { mode: 'number' }).default(0).notNull(),
     /** What the leaderboard ranks. The database keeps it, so no writer can forget a part. */
     score: bigint('score', { mode: 'number' })
@@ -1217,7 +1267,7 @@ export const stationNetWorth = pgTable(
     ),
     check(
       'station_net_worth_reputation_chk',
-      sql`${table.marsReputation} >= 0 and ${table.moonReputation} >= 0
+      sql`${table.marsReputation} >= 0 and ${table.moonReputation} >= 0 and ${table.beltReputation} >= 0
         and ${table.reputationScore} between 0 and ${maxCreditAmount}`,
     ),
   ],

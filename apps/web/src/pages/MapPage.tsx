@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { MarketHub, MarketTrip } from '../features/market/marketModels'
+import { useHelp } from '../features/help/useHelp'
 import { useMarketFeed } from '../features/market/useMarketFeed'
 import {
   findMapElement,
@@ -22,7 +23,13 @@ import { placeStation } from '../features/station/stationDrift'
 import { useStation } from '../features/station/useStation'
 import { LIVE_PROGRESS_TICK_MS, useNowMs } from '../hooks/useNowMs'
 import { useRedraw } from '../hooks/useRedraw'
-import type { MapCoordinates, MapElement, MapElementRef, MapWorldBounds } from '../types/app'
+import type {
+  HelpRequest,
+  MapCoordinates,
+  MapElement,
+  MapElementRef,
+  MapWorldBounds,
+} from '../types/app'
 import { CanvasElementList } from '../components/CanvasElementList'
 import { mapElementKey, mapElementListItems, mapElementRef } from './map/mapElementList'
 import { AbstractPanel } from './map/panels/AbstractPanel'
@@ -103,6 +110,11 @@ function clampToWorld(
   )
 }
 
+/** No poll tells that a request expired. */
+function openRequest(request: HelpRequest | null, nowMs: number): HelpRequest | null {
+  return request !== null && request.expiresAtMs > nowMs ? request : null
+}
+
 export function MapPage() {
   const {
     mapSnapshot,
@@ -117,12 +129,19 @@ export function MapPage() {
     setSelectedElementRef,
     clearSelectedElement,
     refreshMapSnapshot,
+    refreshStationSnapshot,
   } = useStation()
   // For the hub panel, and the player's trips for the freighters.
   const market = useMarketFeed()
   const trips = market.snapshot?.trips ?? NO_TRIPS
 
-  const { ships, stationPlaces } = useMapShips({ mapSnapshot, isMapLoading, refreshMapSnapshot })
+  // The map may be older than what became of the player's own request.
+  const { state: help } = useHelp()
+  const { ships, stationPlaces, refreshMapShips } = useMapShips({
+    mapSnapshot,
+    isMapLoading,
+    refreshMapSnapshot,
+  })
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
@@ -168,7 +187,10 @@ export function MapPage() {
     const placeById = new Map(stationPlaces.map((place) => [place.id, place]))
     return mapSnapshot.stations
       .filter(({ id }) => id !== ownStation?.id)
-      .map((station) => placeStation({ ...station, ...placeById.get(station.id) }, driftNowMs))
+      .map((station) => {
+        const placed = placeStation({ ...station, ...placeById.get(station.id) }, driftNowMs)
+        return { ...placed, helpRequest: openRequest(placed.helpRequest, driftNowMs) }
+      })
   }, [driftNowMs, mapSnapshot.stations, ownStation?.id, stationPlaces])
   // The player's own is drawn last, so it lies on top.
   const placedMap = useMemo(() => {
@@ -183,6 +205,10 @@ export function MapPage() {
               ...otherStations,
               {
                 ...own,
+                helpRequest: openRequest(
+                  help === null ? own.helpRequest : help.request,
+                  driftNowMs,
+                ),
                 x: playerStation.x,
                 y: playerStation.y,
                 course: playerStation.course,
@@ -194,7 +220,11 @@ export function MapPage() {
           ? scanArea
           : { ...scanArea, x: playerStation.x, y: playerStation.y },
     }
-  }, [mapSnapshot, otherStations, playerStation])
+  }, [driftNowMs, help, mapSnapshot, otherStations, playerStation])
+  const stationsInNeed = useMemo(
+    () => placedMap.stations.filter(({ helpRequest }) => helpRequest !== null),
+    [placedMap.stations],
+  )
 
   // Centre on the linked station, else on the player station, framing its scan area, once the
   // canvas size, the player position and the map snapshot are known.
@@ -508,6 +538,13 @@ export function MapPage() {
     trips,
     redraw,
   ])
+
+  /** The goods have left, a trade ship is away and the station no longer waits. */
+  function handleHelpSent() {
+    refreshStationSnapshot().catch(() => {})
+    market.refresh()
+    refreshMapShips()
+  }
 
   function toWorldCoordinates(clientX: number, clientY: number) {
     const rect = canvasRef.current?.getBoundingClientRect()
@@ -831,6 +868,7 @@ export function MapPage() {
             operations={activeMiningOperations}
             targetByOperationId={rigTargets}
             moments={moments}
+            stationsInNeed={stationsInNeed}
           />
         ) : null}
 
@@ -847,6 +885,7 @@ export function MapPage() {
           selectedElement={selectedElement}
           onClose={clearSelectedElement}
           market={market}
+          onHelpSent={handleHelpSent}
         />
       </div>
     </section>

@@ -27,6 +27,7 @@ describe('mapElementListItems', () => {
           course: null,
           arrivesAtMs: null,
           tier: 1,
+          helpRequest: null,
         },
       },
     ]

@@ -89,6 +89,7 @@ describe('recordStationNetWorth', () => {
       vipUntil: null,
       waitingBuilds: [],
       waitingTrips: [],
+      incomingCrates: [],
       asteroids: new Map(),
     }
 

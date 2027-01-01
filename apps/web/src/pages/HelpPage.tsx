@@ -111,6 +111,14 @@ export function HelpPage() {
           players at the end of the week. Contracts open to you once your Trade Dock has grown:
           after your first session, the list "Unlock contracts" in the station menu shows the way.
         </p>
+        <h3>How do help crates work?</h3>
+        <p>
+          When the control tower of your station blinks green, tap it and pick one of three crates.
+          Other players then see your station blink on the map, and any of them can send you the
+          whole crate for free. You can do this twice a day, and a request that nobody answers ends
+          after 12 hours. Send a crate yourself and you earn belt reputation, which counts on the
+          leaderboard.
+        </p>
       </SiteSection>
 
       <SiteSection id="problems" title="When something stops">

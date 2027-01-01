@@ -38,6 +38,11 @@ type IdempotentSettleRequest<T, TTx = never> = Omit<SettleStationRequest<TTx>, '
   readonly playerId: string
   /** `null` when the client sent none. */
   readonly idempotency: IdempotentRequest<T> | null
+  /**
+   * For a command that changes the station of another player too: takes every station lock of the
+   * transaction, in ascending id, before anything else (ADR-0003, section 5).
+   */
+  readonly lockStations?: (tx: TTx, stationId: string) => Promise<void>
 }
 
 /**
@@ -51,19 +56,24 @@ export async function settleStationOfPlayerIdempotently<TTx, T>(
   request: IdempotentSettleRequest<T, TTx>,
   andThen: (tx: TTx, settled: SettledStation) => Promise<T>,
 ): Promise<T | null> {
-  const { idempotency, playerId, ...settle } = request
-  if (idempotency === null) {
+  const { idempotency, playerId, lockStations, ...settle } = request
+  if (idempotency === null && lockStations === undefined) {
     return settleStationOfPlayer(deps, { ...settle, playerId }, andThen)
   }
 
   return deps.transactions.run(async (tx) => {
     const stationId = await deps.stations.findStationIdOfPlayer(tx, playerId)
-    if (stationId === null || !(await deps.transactions.lockStation(tx, stationId))) {
+    if (stationId === null) {
+      return null
+    }
+    await lockStations?.(tx, stationId)
+    if (!(await deps.transactions.lockStation(tx, stationId))) {
       return null
     }
 
-    const stored = await deps.idempotencyKeys.find(tx, playerId, idempotency.key)
-    if (stored !== null) {
+    const stored =
+      idempotency === null ? null : await deps.idempotencyKeys.find(tx, playerId, idempotency.key)
+    if (idempotency !== null && stored !== null) {
       if (stored.requestHash !== idempotency.requestHash) {
         throw new IdempotencyKeyReusedError()
       }
@@ -75,14 +85,16 @@ export async function settleStationOfPlayerIdempotently<TTx, T>(
       return null
     }
     const response = await andThen(tx, settled)
-    await deps.idempotencyKeys.save(tx, {
-      playerId,
-      key: idempotency.key,
-      route: idempotency.route,
-      requestHash: idempotency.requestHash,
-      response,
-      createdAt: settle.effectiveAt,
-    })
+    if (idempotency !== null) {
+      await deps.idempotencyKeys.save(tx, {
+        playerId,
+        key: idempotency.key,
+        route: idempotency.route,
+        requestHash: idempotency.requestHash,
+        response,
+        createdAt: settle.effectiveAt,
+      })
+    }
     return response
   })
 }

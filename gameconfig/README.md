@@ -221,10 +221,10 @@ processing what it sells.
   buildings that reaches the tier (0 for the first, then strictly rising). Outpost from 0, Settlement
   from 12, Colony from 30 and Citadel from 55: a new station has 4 levels and a station with every
   building at its maximum has 90, so the tiers come at about a seventh, a third and three fifths of
-  the way. The tier is cosmetic, no rule reads it and there is still no station level (decision D5):
+  the way. The tier is the station's rank. It decides only what the help crates of `help.json` hold, and there is still no station level (decision D5):
   the API sends it as `tier` of the station snapshot and of each station of the map
   (`stationTier` of `@beltwork/domain`), and the client shows one of the tier's images
-  (`station_t<tier>_v<n>` of `game_assets.json`) on the map. The tier's name is not shown.
+  (`station_t<tier>_v<n>` of `game_assets.json`) on the map. The panel of the control tower shows the tier's name and the levels to the next one.
 - `buildings[]`:
   - identity: `id`, `name`, `icon`, `icon_visual_description`, `icon_level_visuals` (optional:
     looks of the icon at higher levels, each a `from_level` of at least 2 and at most `max_level`,
@@ -872,6 +872,30 @@ extremes with its own copies of the formulas, and `apps/api/src/game-config-cont
 checks that they agree with `@beltwork/domain` (`contractPriceRange`, `cyclerPathFromRandom`) and
 that the real freighter meets the fastest cycler.
 
+### `help.json`: the help crates between players
+
+A player picks one of a few crates of goods, and any other player can send it whole
+([ADR-0023](../docs/adr/0023-help-crates.md)).
+
+- `requests_per_day` (2): the requests a player may make a day. One that nobody answers counts, a
+  withdrawn one does not.
+- `reset_hour_utc` (0): when the day of every player starts.
+- `request_open_hours` (12): a request that nobody answers for so long expires.
+- `options` (3): the crates to pick from.
+- `resources_per_crate` (2): the kinds of goods in a crate, which share its value equally. Each tier needs
+  enough `resource_keys` to make `options` different crates.
+- `reputation_permille` (1000): the belt reputation of the sender, in thousandths of the crate's value,
+  so a point matches a credit as for the contracts.
+- `crates[]`: one entry per station tier, in order: `min_value_credits` and `max_value_credits`, the
+  range of the crate's value at the `base_value_credits` of its goods, and `resource_keys`, what it may hold.
+
+| Tier       | Value (credits)  | Goods                                  |
+| ---------- | ---------------- | -------------------------------------- |
+| Outpost    | 2,000 to 4,000   | Raw materials                          |
+| Settlement | 8,000 to 12,000  | Raw materials and components           |
+| Colony     | 24,000 to 36,000 | Ores, components and rig kits          |
+| Citadel    | 50,000 to 75,000 | Components, rig kits and station parts |
+
 ### `new-station.json`: starting kit of a new station
 
 - `startup_buildings[]`: the pre-built core of a new station (roadmap decision D14), each with
@@ -1007,6 +1031,9 @@ strategy that a new bot of each archetype starts with. The model changes it from
 Three of the numbers are about drifting: `course_permille` (40), the chance that a look at a parked station with
 thrusters sets a course, `course_min_units` (60), the shortest one, and `course_hub_distance_units` (1,500), the distance
 from which the nearest hub may be the way to go.
+
+Two more are about help crates (`help.json`): `help_ask_permille` (200), the chance that a look asks for one when the station
+may, and `help_send_permille` (300), the chance that a look sends one that the station can spare.
 
 `characters` is what the model writes the personality of a new bot from: groups of `traits`, of which
 each bot draws one value per group. `personality_max_chars` limits the text, which is part of every

@@ -158,6 +158,7 @@ async function captureTrades(tx: Tx, scope: CaptureScope): Promise<void> {
     join ${stations} station on station.id = trip.station_id
     join ${analyticsPlayers} ap on ap.player_id = station.player_id
     where ${inScope(scope)}
+      and trip.help_request_id is null
       and trip.launched_at >= coalesce(
         (select max(traded_at) from ${analyticsTrades}) - ${`${TRADE_OVERLAP_MS} milliseconds`}::interval,
         '-infinity'

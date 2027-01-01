@@ -36,7 +36,9 @@ import { idempotentSettleDeps } from './station-settlement.js'
  */
 export const CONTRACT_WEEK_OPEN_EVENT_TYPE = 'contracts.week.open.v1'
 
-function playerReputations({ catalog }: Pick<AppServices, 'catalog'>): DrizzlePlayerReputations {
+export function playerReputations({
+  catalog,
+}: Pick<AppServices, 'catalog'>): DrizzlePlayerReputations {
   return new DrizzlePlayerReputations(catalog.config.contracts.reputation.score_per_point)
 }
 

@@ -33,6 +33,7 @@ function station(water: number, metals: number, remainder: number): StationState
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     consumptionRemainders: new Map(remainder === 0 ? [] : [['water', remainder]]),
     conditions: [],

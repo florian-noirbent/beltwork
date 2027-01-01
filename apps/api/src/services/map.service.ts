@@ -24,6 +24,7 @@ import { scanAsteroid } from '../application/scan-asteroid.js'
 import { toStationPlace } from '../application/station-place.js'
 import {
   asteroid,
+  helpRequests,
   miningOperations,
   players,
   scannedAsteroids,
@@ -33,6 +34,11 @@ import {
 import { DrizzleAsteroidScans } from '../infra/asteroid-scans.js'
 import { readAsteroidVisits } from '../infra/asteroid-visits.js'
 import { isOnMap } from '../infra/map-asteroids.js'
+import {
+  isOpenHelpRequestOfStation,
+  openHelpRequestColumns,
+  toOpenHelpRequest,
+} from '../infra/open-help-request.js'
 import { isActiveStation } from '../infra/station-activity.js'
 import {
   driftingStationFromRow,
@@ -84,10 +90,12 @@ const readMapStations: MapReader<MapStation[]> = async ({ db, catalog }, { area,
       id: stations.id,
       ...stationPlaceColumns,
       name: players.displayName,
+      helpRequest: openHelpRequestColumns,
       totalLevels: sql<number>`(select coalesce(sum(${stationBuildings.level}), 0)::int from ${stationBuildings} where ${stationBuildings.stationId} = ${stations.id})`,
     })
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))
+    .leftJoin(helpRequests, isOpenHelpRequestOfStation(at))
     .where(and(isActiveStation(new Date(at), mapRules(catalog)), mayBeInArea(area)))
   const tiers = catalog.config.buildings.station_tiers
   return rows
@@ -97,6 +105,7 @@ const readMapStations: MapReader<MapStation[]> = async ({ db, catalog }, { area,
       ...toStationPlace(driftingStationFromRow(row)),
       name: row.name,
       tier: stationTier([{ level: Number(row.totalLevels) }], tiers),
+      help_request: row.helpRequest && toOpenHelpRequest(row.helpRequest),
     }))
 }
 

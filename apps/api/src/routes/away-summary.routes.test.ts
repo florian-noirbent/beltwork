@@ -325,6 +325,7 @@ describe.runIf(runDbTests)('the "While you were away" summary (P8-02)', () => {
           occurred_at: at(1 + index).toISOString(),
         })),
       },
+      help_received: [],
       contracts: [
         {
           contract_id: closedContract,

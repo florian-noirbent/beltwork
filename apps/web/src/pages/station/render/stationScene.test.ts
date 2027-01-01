@@ -51,6 +51,7 @@ function buildFrame(overrides: Partial<StationSceneFrame> = {}): StationSceneFra
     entities: [],
     selectedSlotIndex: null,
     hoveredSlotIndex: null,
+    towerLight: null,
     swap: null,
     motion: null,
     nowMs: Date.now(),

@@ -63,6 +63,9 @@ export type ContractView = {
 /** Whose contracts a delivery fills, and who remembers it. */
 export type ReputationOperator = 'mars' | 'moon'
 
+/** Who the player has reputation with. The belt gives it for help crates, not for contracts. */
+export type ReputationHolder = ReputationOperator | 'belt'
+
 type ContractIssuer = {
   hubId: string
   name: string
@@ -78,7 +81,7 @@ export type ContractsSnapshot = {
   /** In the market's order. */
   issuers: ContractIssuer[]
   /** Of the player, in points. */
-  reputation: Record<ReputationOperator, number>
+  reputation: Record<ReputationHolder, number>
   /** On the points earned with the contract, in thousandths. */
   reputationBonusPermille: number
 }

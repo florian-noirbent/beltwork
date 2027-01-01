@@ -21,6 +21,7 @@ function standing(playerId: string, credits: number, inventoryCredits = 0): Stor
     score: credits + inventoryCredits,
     marsReputation: 0,
     moonReputation: 0,
+    beltReputation: 0,
     reputationScore: 0,
   }
 }
@@ -110,7 +111,7 @@ describe('toNetWorthLeaderboardResponse', () => {
         inventory_credits: 0,
         freighter_cargo_credits: 0,
         buildings_credits: 0,
-        reputation: { mars: 0, moon: 0 },
+        reputation: { belt: 0, mars: 0, moon: 0 },
         reputation_score: 0,
       },
       focus: {

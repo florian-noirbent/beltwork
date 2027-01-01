@@ -11,6 +11,7 @@ export function buildEmptyAwaySummary(overrides: Partial<AwaySummary> = {}): Awa
     factory_batches: [],
     hub_trips: { arrivals: 0, proceeds_credits: 0, goods_received: [] },
     deliveries: { meetings: 0, reward_credits: 0, goods_delivered: [] },
+    help_received: [],
     warnings: { count: 0, latest: [] },
     contracts: [],
     ...overrides,

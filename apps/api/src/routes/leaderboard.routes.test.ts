@@ -145,7 +145,7 @@ describe('leaderboard routes', () => {
         inventory_credits: reader.inventoryCredits,
         freighter_cargo_credits: reader.freighterCargoCredits,
         buildings_credits: reader.buildingsCredits,
-        reputation: { mars: 0, moon: 0 },
+        reputation: { belt: 0, mars: 0, moon: 0 },
         reputation_score: 0,
       })
     },

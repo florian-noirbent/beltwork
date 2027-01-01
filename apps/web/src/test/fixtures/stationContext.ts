@@ -62,7 +62,7 @@ export function buildPlayerStation(change: Partial<PlayerStation> = {}): PlayerS
     x: 2_000,
     y: 2_000,
     course: null,
-    tier: { tier: 1, name: 'Outpost' },
+    tier: { tier: 1, name: 'Outpost', totalLevels: 1, minTotalLevels: 0, next: null },
     ...change,
   }
 }

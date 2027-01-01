@@ -106,6 +106,14 @@ export function awaySummarySections(summary: AwaySummary, catalog: Catalog): Awa
       ],
     },
     {
+      title: 'Help received',
+      lines: summary.help_received.map(({ amount, resource_key: key }, index) => ({
+        text: amounts(summary.help_received)[index],
+        gains: [key],
+        amount,
+      })),
+    },
+    {
       title: 'Contracts closed',
       lines: summary.contracts.map((contract) => line(contractLine(contract, catalog))),
     },

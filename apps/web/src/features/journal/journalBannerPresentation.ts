@@ -35,6 +35,7 @@ const bannerIcons: ReadonlyArray<readonly [prefix: string, icon: UiIconName]> = 
   ['station.mining.', 'map'],
   ['station.trade.', 'market'],
   ['station.contract.', 'contracts'],
+  ['station.help.', 'station'],
   ['station.factory.', 'bolt'],
   ['station.constraint.slowdown', 'heat'],
   ['station.constraint.', 'storage'],

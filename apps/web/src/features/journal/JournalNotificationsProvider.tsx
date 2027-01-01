@@ -15,6 +15,9 @@ const CONTRACT_REWARD_EVENT: JournalEventType = 'station.contract.reward.receive
 /** An older reward is no news: the away summary tells of it, so it shows as a banner only. */
 const REWARD_NEWS_MS = 60_000
 
+/** The snapshot of the station does not know yet when the crate arrives. */
+const HELP_ANSWERED_EVENT: JournalEventType = 'station.help.answered.v1'
+
 const COMPLETION_BANNER_VISIBLE_MS = 8_000
 
 type JournalNotificationsProviderProps = {
@@ -31,7 +34,7 @@ type JournalAnchor = {
  * (ADR-0014).
  */
 export function JournalNotificationsProvider({ children }: JournalNotificationsProviderProps) {
-  const { snapshotRefreshRevision } = useStation()
+  const { snapshotRefreshRevision, refreshStationSnapshot } = useStation()
   /** Counts the `journal` events of the live update stream. */
   const [journalEventRevision, setJournalEventRevision] = useState(0)
   useLiveUpdateEvent('journal', () => setJournalEventRevision((revision) => revision + 1))
@@ -83,6 +86,9 @@ export function JournalNotificationsProvider({ children }: JournalNotificationsP
       })
     }
 
+    if (pendingNotifications.some(({ eventType }) => eventType === HELP_ANSWERED_EVENT)) {
+      refreshStationSnapshot().catch(() => {})
+    }
     if (rewards.length > 0) {
       showRewardCard({
         title: 'Contract paid',

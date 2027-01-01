@@ -128,6 +128,10 @@ const playSchema = z.strictObject({
   course_min_units: z.int().positive(),
   /** A hub that is farther away may be the way to go. */
   course_hub_distance_units: z.int().positive(),
+  /** The chance that a look asks for a help crate when one is offered (ADR-0023). */
+  help_ask_permille: permilleSchema,
+  /** The chance that a look sends a help crate that the station can spare. */
+  help_send_permille: permilleSchema,
 })
 
 export type BotPlayConfig = z.infer<typeof playSchema>

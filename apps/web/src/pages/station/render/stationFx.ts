@@ -2,7 +2,7 @@ import type { BuildingRow } from '../../../types/app'
 import { loadImage } from '../../render/loadImage'
 import type { StationSlotEntity } from '../panels/types'
 import { ISO_RATIO, RING_HEIGHT, STATION_UNIT_PX, stationPoint } from '../slotLayout'
-import { shipSprites, stationDecorations } from '../stationArt'
+import { controlTower, shipSprites, stationDecorations } from '../stationArt'
 import type { BerthSide, BerthVisit } from '../stationShips'
 import type { BuildingMotion } from './buildingMotion'
 import { drawBuildingWork } from './buildingWork'
@@ -14,7 +14,8 @@ import type { StationCameraState } from './stationScene'
  * What moves on the station, drawn on its own canvas over the scene. The status lamp of a building
  * is amber while it is constructed or upgraded, red while its factory is blocked, bright cyan while
  * it produces and faint cyan otherwise. A docked rig blinks yellow: it waits for an assignment.
- * A docked freighter glows purple, slowly: it is ready for a trip. `WaitingShipNote` says both, and
+ * A docked freighter glows purple, slowly: it is ready for a trip. `WaitingShipNote` says both. The
+ * control tower blinks green while the player can pick a help crate, which its tooltip says, and
  * the panels say the rest in words, so nothing depends on this layer.
  */
 
@@ -23,6 +24,8 @@ export type StationFxFrame = {
   entities: readonly StationSlotEntity[]
   hoveredSlotIndex: number | null
   selectedSlotIndex: number | null
+  /** The player can pick a help crate. */
+  isHelpReady: boolean
   visits: readonly BerthVisit[]
   moments: Iterable<SceneMoment>
   /** Lamps and sparks go with a building that moves. */
@@ -40,6 +43,9 @@ const PURPLE = '#a964ff'
 
 /** Fast enough to call the player, below the three flashes a second that can harm (WCAG 2.3.1). */
 const WAITING_BLINK_MS = 500
+
+/** Of the control tower while help crates are ready: as a beacon. */
+const HELP_BLINK_MS = 1200
 
 /** Calmer than the rig's blink: a trip to the market can wait. */
 const READY_PULSE_MS = 4000
@@ -174,6 +180,11 @@ export function waitingShipPlace(
   }
 }
 
+/** Lit where the clock stands at 0 under reduced motion. */
+export function helpCallPower(timeMs: number): number {
+  return isLit(timeMs, HELP_BLINK_MS, 0.5) ? 1 : 0
+}
+
 export function buildingLamp(
   building: Pick<BuildingRow, 'status' | 'factoryJob'>,
   timeMs: number,
@@ -193,7 +204,7 @@ export function buildingLamp(
 
 function drawDecorationLamps(
   context: CanvasRenderingContext2D,
-  { camera, timeMs }: StationFxFrame,
+  { camera, timeMs, isHelpReady }: StationFxFrame,
   images: Map<string, HTMLImageElement>,
 ) {
   stationDecorations.forEach((decoration, index) => {
@@ -209,6 +220,15 @@ function drawDecorationLamps(
     const ground = stationPoint(decoration.position.x, decoration.position.y, RING_HEIGHT)
     const rect = spriteRect(decoration, ground, image, camera)
     const point = { x: rect.x + lamp.x * rect.width, y: rect.y + lamp.y * rect.height }
+    if (decoration === controlTower && isHelpReady) {
+      const power = helpCallPower(timeMs)
+      const unit = STATION_UNIT_PX * camera.scale
+      const middle = { x: rect.x + rect.width / 2, y: rect.y + rect.height * 0.4 }
+      drawGlow(context, middle, rect.height * 0.55, GREEN, 0.6 * power)
+      drawGlow(context, point, unit * 1.8, GREEN, 0.8 * power)
+      drawLamp(context, point, unit * 1.6, GREEN, power)
+      return
+    }
     const power = isLit(timeMs, lamp.periodMs, lamp.duty, index * 0.37) ? 1 : 0.1
     drawLamp(context, point, STATION_UNIT_PX * camera.scale, lamp.color, power)
   })

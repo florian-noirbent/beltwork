@@ -178,6 +178,7 @@ describe('net worth across the construction commands', () => {
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     buildings: [],
     inventory: quantityMap([
@@ -246,6 +247,7 @@ describe('stationNetWorthHoldings', () => {
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     buildings: [
       {

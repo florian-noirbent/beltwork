@@ -9,7 +9,7 @@ import {
   stationPoint,
   type StationImageSize,
 } from '../slotLayout'
-import { PLATFORM_PATH, stationDecorations } from '../stationArt'
+import { controlTower, PLATFORM_PATH, stationDecorations } from '../stationArt'
 import type { BuildingMotion } from './buildingMotion'
 import { spriteRect } from './spriteRect'
 
@@ -93,6 +93,8 @@ export type StationSceneFrame = {
   entities: readonly StationSlotEntity[]
   selectedSlotIndex: number | null
   hoveredSlotIndex: number | null
+  /** How the control tower is lit. */
+  towerLight: 'selected' | 'hovered' | null
   /** `null` outside the swap mode. */
   swap: StationSwapMarks | null
   /** `null` when every building stands still. */
@@ -129,7 +131,15 @@ export function drawStationScene(
     if (image) {
       const { x, y } = decoration.position
       const rect = spriteRect(decoration, stationPoint(x, y, RING_HEIGHT), image, camera)
+      const light = decoration === controlTower ? frame.towerLight : null
+      if (light !== null) {
+        context.save()
+        lightUp(context, light)
+      }
       context.drawImage(image, rect.x, rect.y, rect.width, rect.height)
+      if (light !== null) {
+        context.restore()
+      }
     }
   }
 
@@ -269,6 +279,14 @@ function buildingRect(entity: Extract<StationSlotEntity, { kind: 'building_slot'
   }
 }
 
+/** For the next image that is drawn. */
+function lightUp(context: CanvasRenderingContext2D, light: 'selected' | 'hovered') {
+  const isSelected = light === 'selected'
+  context.filter = isSelected ? 'brightness(1.22) saturate(1.16)' : 'brightness(1.14) saturate(1.1)'
+  context.shadowColor = isSelected ? 'rgba(56, 189, 248, 0.6)' : 'rgba(56, 189, 248, 0.4)'
+  context.shadowBlur = isSelected ? 16 : 10
+}
+
 function drawBuilding(
   context: CanvasRenderingContext2D,
   entity: Extract<StationSlotEntity, { kind: 'building_slot' }>,
@@ -316,11 +334,7 @@ function drawBuilding(
   context.save()
   context.globalAlpha = offset.alpha
   if (isSelected || isHovered) {
-    context.filter = isSelected
-      ? 'brightness(1.22) saturate(1.16)'
-      : 'brightness(1.14) saturate(1.1)'
-    context.shadowColor = isSelected ? 'rgba(56, 189, 248, 0.6)' : 'rgba(56, 189, 248, 0.4)'
-    context.shadowBlur = isSelected ? 16 : 10
+    lightUp(context, isSelected ? 'selected' : 'hovered')
   }
   if (isUnderConstruction) {
     context.globalAlpha = UNDER_CONSTRUCTION_STYLE.iconAlpha

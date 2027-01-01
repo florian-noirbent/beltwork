@@ -51,8 +51,10 @@ export function TripRows({ trips, hubs, className = 'grid gap-3' }: TripRowsProp
               {trip.lines.map((line) => (
                 <li key={`${line.side}-${line.resourceId}`}>
                   {tripLineVerb(line.side)} {formatUnits(line.quantity)}{' '}
-                  {resources.name(line.resourceId)} for{' '}
-                  {formatCredits(line.totalCredits - line.commissionCredits)}
+                  {resources.name(line.resourceId)}
+                  {line.side === 'help'
+                    ? ''
+                    : ` for ${formatCredits(line.totalCredits - line.commissionCredits)}`}
                 </li>
               ))}
             </ul>

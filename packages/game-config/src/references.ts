@@ -24,6 +24,7 @@ import {
   contractResourcesExist,
   contractSeedPricesInRange,
 } from './rules/contracts.js'
+import { helpCratesFit } from './rules/help.js'
 import {
   startupBuildingPrerequisitesMet,
   startupBuildingsExist,
@@ -102,6 +103,7 @@ export const REFERENCE_RULES: readonly ReferenceRule[] = [
   objectivesFollowPrerequisites,
   objectivesStayBelowContractGate,
   shopReferencesExist,
+  helpCratesFit,
   botStrategiesExist,
   assetIdsUnique,
 ]

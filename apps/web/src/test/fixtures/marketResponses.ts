@@ -4,6 +4,7 @@ import {
   hubSchema,
   hubsResponseSchema,
   deliveryTripSchema,
+  helpTripSchema,
   tradeTripSchema,
   type HubCommodity,
 } from '@beltwork/contracts'
@@ -126,6 +127,20 @@ export const buildDeliveryTrip = fixtureBuilder(deliveryTripSchema, {
       total_credits: 30_000,
     },
   ],
+})
+
+/** An outbound trip with a help crate for another station. */
+export const buildHelpTrip = fixtureBuilder(helpTripSchema, {
+  id: fixtureId(703),
+  destination: 'station',
+  help_request_id: fixtureId(901),
+  phase: 'outbound',
+  launched_at: '2026-12-16T12:00:00.000Z',
+  arrive_at: '2026-12-16T14:00:00.000Z',
+  return_at: '2026-12-16T16:00:00.000Z',
+  meeting_point: { x: 900, y: 400 },
+  transit_credits: 0,
+  lines: [{ side: 'help', resource_id: 'metals', quantity: 60 }],
 })
 
 /** A 24-hour history of water at the Ares depot: one sale between the two boundaries. */

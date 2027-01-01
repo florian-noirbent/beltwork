@@ -1,6 +1,7 @@
 import type { StationTerm } from './term.js'
 import { factoryCycleEndTerm } from './terms/factory-cycle-end.js'
 import { factoryStartPassTerm } from './terms/factory-start-pass.js'
+import { helpCrateTerm } from './terms/help-crate.js'
 import { miningPhaseEndTerm } from './terms/mining-phase-end.js'
 import { stationConditionsTerm } from './terms/station-conditions.js'
 import { stationDriftTerm } from './terms/station-drift.js'
@@ -22,6 +23,7 @@ export const STATION_TERMS: readonly StationTerm[] = [
   factoryCycleEndTerm,
   miningPhaseEndTerm,
   tradeTripTerm,
+  helpCrateTerm,
   waitingTripsTerm,
   factoryStartPassTerm,
   stationDriftTerm,

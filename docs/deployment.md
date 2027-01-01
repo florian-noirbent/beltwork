@@ -677,7 +677,9 @@ an exception). By hand, to run the previous release again, set `BELTWORK_VERSION
 `docker compose up --detach --wait`. Its `migrate` finds no migration to apply (the database is
 ahead of it, which its readiness check accepts), its `bootstrap` stores the hub parameters of its
 own config again, and its `api` and `worker` replace the new ones. This works because every
-migration keeps the previous release working (section above).
+migration keeps the previous release working (section above). One exception: before you go back behind
+`0051_help_requests`, delete the rows of `trade_trips` with a `help_request_id`
+([ADR-0023](adr/0023-help-crates.md)).
 
 When a release has damaged data, or a migration was not compatible with the previous release,
 rolling the code back is not enough: restore the backup taken before the release (next section)

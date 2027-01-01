@@ -97,6 +97,28 @@ export function toStationJournalRecord(
         occurredAt: entry.occurredAt,
         metadata: { trip_id: entry.tripId, contract_week_id: entry.contractWeekId },
       }
+    case 'help_trip_returned':
+      return {
+        eventType: 'station.help.returned.v1',
+        importance: 'important',
+        description: 'Freighter returned from delivering a help crate.',
+        occurredAt: entry.occurredAt,
+        metadata: { trip_id: entry.tripId, help_request_id: entry.helpRequestId },
+      }
+    case 'help_crate_received':
+      return {
+        eventType: 'station.help.received.v1',
+        importance: 'important',
+        description: `Help crate${entry.senderName === null ? '' : ` from ${entry.senderName}`} arrived: ${formatJournalResourceList(catalog, entry.cargo)}.`,
+        occurredAt: entry.occurredAt,
+        metadata: {
+          help_request_id: entry.helpRequestId,
+          resources: [...entry.cargo].map(([resourceKey, amount]) => ({
+            resource_key: resourceKey,
+            amount,
+          })),
+        },
+      }
     case 'station_arrived':
       return {
         eventType: 'station.drift.arrived.v1',

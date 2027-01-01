@@ -52,6 +52,24 @@ export interface DeliveryTripReturnedEntry {
   readonly contractWeekId: string
 }
 
+/** The freighter that brought a help crate is home. */
+export interface HelpTripReturnedEntry {
+  readonly kind: 'help_trip_returned'
+  readonly occurredAt: number
+  readonly tripId: string
+  readonly helpRequestId: string
+}
+
+/** A help crate of another player arrived. */
+export interface HelpCrateReceivedEntry {
+  readonly kind: 'help_crate_received'
+  readonly occurredAt: number
+  readonly helpRequestId: string
+  /** `null` when the sender has deleted their account. */
+  readonly senderName: string | null
+  readonly cargo: ReadonlyMap<string, number>
+}
+
 /**
  * The end of the first cycle of a job, continuous or batch. A batch of one cycle writes only its
  * {@link FactoryBatchFinishedEntry}.
@@ -149,6 +167,8 @@ export type StationJournalEntry =
   | FactoryBatchFinishedEntry
   | FactoryBlockedEntry
   | FactoryFirstCycleFinishedEntry
+  | HelpCrateReceivedEntry
+  | HelpTripReturnedEntry
   | MiningJournalEntry
   | ResourceDryEntry
   | StationArrivedEntry

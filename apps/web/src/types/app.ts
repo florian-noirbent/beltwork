@@ -211,6 +211,20 @@ export type MiningRigRow = {
   moveSpeedUnitsPerMin: number
 }
 
+/** A crate that one player sends whole to another (ADR-0023). */
+export type HelpCrate = {
+  id: string
+  resources: ResourceAmountRow[]
+  /** What its sender gets, in points of belt reputation. */
+  reputation: number
+}
+
+/** The crate that a player asked for, until someone sends it. */
+export type HelpRequest = HelpCrate & {
+  /** Nobody can send the crate from then on. */
+  expiresAtMs: number
+}
+
 export type MapStation = {
   id: string
   name: string
@@ -221,12 +235,17 @@ export type MapStation = {
   arrivesAtMs: number | null
   /** Cosmetic (`station_tiers` of `gameconfig/buildings.json`). */
   tier: number
+  /** `null` while the player waits for no help. */
+  helpRequest: HelpRequest | null
 }
 
 /** As the API gives it: `x` and `y` are where its course started. */
 export type MapStationCourse = Omit<MapStation, 'arrivesAtMs'>
 
 export type MapStationPlace = Pick<MapStationCourse, 'id' | 'x' | 'y' | 'course'>
+
+/** What the poll of the map brings of a station. */
+export type MapStationUpdate = MapStationPlace & Pick<MapStationCourse, 'helpRequest'>
 
 /** Its stocks and prices come from the market feed, not from the map. */
 export type MapHub = {
@@ -330,6 +349,17 @@ export type StationDrift = {
   parking: ParkingDistances
 }
 
+export type StationTier = {
+  tier: number
+  name: string
+  /** Of every building. */
+  totalLevels: number
+  /** Where the tier starts. */
+  minTotalLevels: number
+  /** `null` at the highest. */
+  next: { name: string; minTotalLevels: number } | null
+}
+
 export type StationSnapshot = {
   id: string
   /** Where its course started: see `placeStation` for where it is. */
@@ -362,8 +392,8 @@ export type StationSnapshot = {
    * when nothing will change.
    */
   nextChangeAt: string | null
-  /** Picks the station's image (cosmetic, ADR-0005). */
-  tier: { tier: number; name: string }
+  /** Picks the station's image and the value of its help crates (ADR-0005, ADR-0023). */
+  tier: StationTier
 }
 
 export type MapElementType = 'station' | 'hub' | 'asteroid' | 'cycler'
@@ -400,6 +430,8 @@ export type MapPanelContext = {
   onClose: () => void
   /** The hub panel reads the market feed of the page, so the page loads the market once. */
   market: MarketFeed
+  /** After the player sent a help crate, or was refused. */
+  onHelpSent: () => void
 }
 
 export type Profile = {

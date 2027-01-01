@@ -12,6 +12,7 @@ describe('entityRenderers', () => {
       course: null,
       arrivesAtMs: null,
       tier: 1,
+      helpRequest: null,
     }
 
     expect(entityRenderers.station.getLabel(station)).toBe('Commander Base')
@@ -82,11 +83,21 @@ describe('entityRenderers', () => {
         course: null,
         arrivesAtMs: null,
         tier: 1,
+        helpRequest: null,
       }),
     ).toContain('stations')
     expect(
       station.getIconSize(
-        { id: 's-1', name: 'Base', x: 0, y: 0, course: null, arrivesAtMs: null, tier: 1 },
+        {
+          id: 's-1',
+          name: 'Base',
+          x: 0,
+          y: 0,
+          course: null,
+          arrivesAtMs: null,
+          tier: 1,
+          helpRequest: null,
+        },
         1,
       ),
     ).toBeGreaterThan(0)
@@ -99,11 +110,21 @@ describe('entityRenderers', () => {
         course: null,
         arrivesAtMs: null,
         tier: 1,
+        helpRequest: null,
       }).radiusScale,
     ).toBeGreaterThan(0)
     expect(
       station.getHitRadius(
-        { id: 's-1', name: 'Base', x: 0, y: 0, course: null, arrivesAtMs: null, tier: 1 },
+        {
+          id: 's-1',
+          name: 'Base',
+          x: 0,
+          y: 0,
+          course: null,
+          arrivesAtMs: null,
+          tier: 1,
+          helpRequest: null,
+        },
         1,
       ),
     ).toBeGreaterThan(0)
@@ -168,7 +189,15 @@ describe('entityRenderers', () => {
 
   it('shrinks a station of every tier when zoomed out and keeps it as easy to hit', () => {
     const { station } = entityRenderers
-    const base = { id: 's-1', name: 'Base', x: 0, y: 0, course: null, arrivesAtMs: null }
+    const base = {
+      id: 's-1',
+      name: 'Base',
+      x: 0,
+      y: 0,
+      course: null,
+      arrivesAtMs: null,
+      helpRequest: null,
+    }
 
     for (const [tier, fullSize] of [
       [1, 36],
@@ -209,7 +238,10 @@ describe('entityRenderers', () => {
     expect(hub.getFallbackColor(mars)).not.toBe(hub.getFallbackColor(moon))
     // A hub is drawn larger than a station, and its hit radius follows its icon on screen.
     expect(hub.getIconSize(mars, 1)).toBeGreaterThan(
-      entityRenderers.station.getIconSize({ ...mars, course: null, arrivesAtMs: null, tier: 1 }, 1),
+      entityRenderers.station.getIconSize(
+        { ...mars, course: null, arrivesAtMs: null, tier: 1, helpRequest: null },
+        1,
+      ),
     )
     expect(hub.getHitRadius(mars, 2)).toBe(hub.getIconSize(mars, 1) / 2 / 2)
 
