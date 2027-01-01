@@ -2,10 +2,12 @@ import {
   contractPriceRange,
   type ContractControllerParameters,
   type ContractPriceRange,
+  type ReputationBonusRules,
   type WorldBounds,
 } from '@beltwork/domain'
 import type { GameCatalog } from '@beltwork/game-config'
 import { mapRules } from '../../map/config.js'
+import type { ReputationOperator } from '../ports/player-reputations.js'
 
 export interface ContractTemplateRules {
   readonly hubId: string
@@ -21,6 +23,10 @@ export interface ContractWeekRules {
   readonly edgeMarginPermille: number
   readonly worldBounds: WorldBounds
   readonly minDailyActivePlayers: number
+  readonly reputationBonus: ReputationBonusRules
+  /** Of every hub, since a hub that no longer issues may still have a contract to close. */
+  readonly operators: ReadonlyMap<string, ReputationOperator>
+  /** They take turns, one a week. */
   readonly templates: readonly ContractTemplateRules[]
 }
 
@@ -57,8 +63,21 @@ export function contractWeekRulesFromCatalog(catalog: GameCatalog): ContractWeek
     edgeMarginPermille: config.cycler.edge_margin_permille,
     worldBounds: mapRules(catalog).worldBounds,
     minDailyActivePlayers: config.min_daily_active_players,
+    reputationBonus: {
+      topPermille: config.reputation.bonus_top_permille,
+      bonusPermille: config.reputation.bonus_permille,
+    },
+    operators: new Map(catalog.config.hubs.hubs.map((hub) => [hub.id, hub.operator])),
     templates,
   }
+}
+
+export function operatorOfHub(rules: ContractWeekRules, hubId: string): ReputationOperator {
+  const operator = rules.operators.get(hubId)
+  if (operator === undefined) {
+    throw new Error(`hubs.json has no hub ${hubId}, which issued a contract`)
+  }
+  return operator
 }
 
 /** Each once, in the order of the config. */

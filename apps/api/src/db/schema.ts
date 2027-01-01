@@ -1080,7 +1080,7 @@ export const contractWeeks = pgTable(
 )
 
 /**
- * One row per template and contract week (ADR-0011, section 1), never deleted. Only a delivery
+ * One row per contract week, and one per template in the weeks before ADR-0022, never deleted. Only a delivery
  * commit changes `committed_units` and `filled_at`, under the cycler lock.
  */
 export const contracts = pgTable(
@@ -1146,12 +1146,16 @@ export const contractContributions = pgTable(
     units: bigint('units', { mode: 'number' }).notNull(),
     /** This player's latest delivery. */
     reachedAt: timestamp('reached_at', { withTimezone: true }).notNull(),
+    /** Points for a place at the top, written once, when the next week is created (ADR-0022). */
+    reputationBonus: bigint('reputation_bonus', { mode: 'number' }).default(0).notNull(),
   },
   (table) => [
     uniqueIndex('contract_contributions_contract_player_unique_idx').on(
       table.contractId,
       table.playerId,
     ),
+    // For the reputation and the closed contracts of a player, and the deletion of an account.
+    index('contract_contributions_player_idx').on(table.playerId),
     // The leaderboard order.
     index('contract_contributions_leaderboard_idx').on(
       table.contractId,
@@ -1160,13 +1164,16 @@ export const contractContributions = pgTable(
       table.playerId,
     ),
     check('contract_contributions_units_chk', sql`${table.units} between 1 and ${maxHubStock}`),
+    check('contract_contributions_reputation_bonus_chk', sql`${table.reputationBonus} >= 0`),
   ],
 )
 
 /**
- * The read model of the net worth leaderboard (ADR-0012), covered by the station lock. Every settle
- * writes it from the state it saves, and the world bootstrap counts every row again, since a change
- * of the config changes every value.
+ * The read model of the leaderboard (ADR-0012), covered by the station lock. Every settle writes the
+ * net worth from the state it saves. The reputation is the sum of the player's contract contributions
+ * and bonuses, written by the deliveries and the award of the bonuses (ADR-0022), which takes no
+ * station lock. The world bootstrap counts every row again, since a change of the config changes
+ * every value.
  */
 export const stationNetWorth = pgTable(
   'station_net_worth',
@@ -1183,14 +1190,22 @@ export const stationNetWorth = pgTable(
     inventoryCredits: bigint('inventory_credits', { mode: 'number' }).notNull(),
     freighterCargoCredits: bigint('freighter_cargo_credits', { mode: 'number' }).notNull(),
     buildingsCredits: bigint('buildings_credits', { mode: 'number' }).notNull(),
-    /** The `last_simulated_at` of the state the row counts. */
+    marsReputation: bigint('mars_reputation', { mode: 'number' }).default(0).notNull(),
+    moonReputation: bigint('moon_reputation', { mode: 'number' }).default(0).notNull(),
+    /** Both reputations at `reputation.score_per_point` of the config. */
+    reputationScore: bigint('reputation_score', { mode: 'number' }).default(0).notNull(),
+    /** What the leaderboard ranks. The database keeps it, so no writer can forget a part. */
+    score: bigint('score', { mode: 'number' })
+      .generatedAlwaysAs(sql`least(net_worth + reputation_score, ${maxCreditAmount})`)
+      .notNull(),
+    /** The `last_simulated_at` of the state whose net worth the row counts. */
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
   },
   (table) => [
     uniqueIndex('station_net_worth_player_id_unique_idx').on(table.playerId),
-    // `NULLS FIRST` is what `ORDER BY net_worth DESC` means. With `NULLS LAST` the planner would
+    // `NULLS FIRST` is what `ORDER BY score DESC` means. With `NULLS LAST` the planner would
     // sort the whole table.
-    index('station_net_worth_board_idx').on(table.netWorth.desc().nullsFirst(), table.playerId),
+    index('station_net_worth_score_idx').on(table.score.desc().nullsFirst(), table.playerId),
     check(
       'station_net_worth_parts_chk',
       sql`${table.credits} between 0 and ${maxCreditAmount}
@@ -1199,6 +1214,11 @@ export const stationNetWorth = pgTable(
         and ${table.buildingsCredits} between 0 and ${maxCreditAmount}
         and ${table.netWorth} = least(${table.credits} + ${table.inventoryCredits}
           + ${table.freighterCargoCredits} + ${table.buildingsCredits}, ${maxCreditAmount})`,
+    ),
+    check(
+      'station_net_worth_reputation_chk',
+      sql`${table.marsReputation} >= 0 and ${table.moonReputation} >= 0
+        and ${table.reputationScore} between 0 and ${maxCreditAmount}`,
     ),
   ],
 )

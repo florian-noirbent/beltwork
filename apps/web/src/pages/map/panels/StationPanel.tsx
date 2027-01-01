@@ -8,7 +8,7 @@ import { leaderboardStationPath } from '../../../features/leaderboard/leaderboar
 import { fetchStationProfile } from '../../../features/station/api'
 import { useStation } from '../../../features/station/useStation'
 import { formatTimeAgo } from '../../../features/station/lastSeen'
-import { formatCredits } from '../../../features/wallet/creditsFormat'
+import { formatUnits } from '../../market/marketFormat'
 import { useNowMs } from '../../../hooks/useNowMs'
 import { usePollingFeed } from '../../../hooks/usePollingFeed'
 import type { MapStation } from '../../../types/app'
@@ -78,10 +78,8 @@ function StationOwner({ stationId }: { stationId: string }) {
             <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
               <dt className="text-slate-400">Rank</dt>
               <dd className="m-0 font-medium tabular-nums">#{standing.rank}</dd>
-              <dt className="text-slate-400">Net worth</dt>
-              <dd className="m-0 font-medium tabular-nums">
-                {formatCredits(standing.net_worth_credits)}
-              </dd>
+              <dt className="text-slate-400">Score</dt>
+              <dd className="m-0 font-medium tabular-nums">{formatUnits(standing.score)}</dd>
             </dl>
           )}
         </div>

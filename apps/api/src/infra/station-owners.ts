@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import type { Database } from '../db/client.js'
 import { players, stationNetWorth, stations } from '../db/schema.js'
 import type { MapRules } from '../map/config.js'
-import { netWorthRank } from './net-worth-board.js'
+import { scoreRank } from './net-worth-board.js'
 import { isActiveStation } from './station-activity.js'
 
 export interface StationOwnerRow {
@@ -12,7 +12,7 @@ export interface StationOwnerRow {
   portrait: number | null
   lastSeenAt: Date | null
   /** `null`, like `rank`, while the station is not on the leaderboard. */
-  netWorth: number | null
+  score: number | null
   rank: number
 }
 
@@ -29,8 +29,8 @@ export async function readStationOwner(
       displayName: players.displayName,
       portrait: players.portrait,
       lastSeenAt: players.lastSeenAt,
-      netWorth: stationNetWorth.netWorth,
-      rank: netWorthRank,
+      score: stationNetWorth.score,
+      rank: scoreRank,
     })
     .from(stations)
     .innerJoin(players, eq(players.id, stations.playerId))

@@ -110,6 +110,14 @@ export const deliveryQuoteResponseSchema = z.strictObject({
 
 export type DeliveryQuoteResponse = z.infer<typeof deliveryQuoteResponseSchema>
 
+/** Points with each operator. A point is earned per unit delivered to one of its contracts. */
+export const reputationSchema = z.strictObject({
+  mars: countSchema,
+  moon: countSchema,
+})
+
+export type Reputation = z.infer<typeof reputationSchema>
+
 export const leaderboardEntrySchema = z.strictObject({
   /** From 1. */
   rank: z.int().positive(),
@@ -120,6 +128,8 @@ export const leaderboardEntrySchema = z.strictObject({
   units: z.int().positive(),
   /** The player's latest delivery to the contract. */
   reached_at: isoDateTimeSchema,
+  /** Points on top of `units`, for a place at the top. Zero until the week closed. */
+  reputation_bonus: countSchema,
   /** The row of the calling player. */
   is_own: z.boolean(),
 })
@@ -131,6 +141,7 @@ const contractContributionSchema = z.strictObject({
   rank: z.int().positive(),
   units: z.int().positive(),
   reached_at: isoDateTimeSchema,
+  reputation_bonus: countSchema,
 })
 
 export const contractSchema = z.strictObject({
@@ -148,18 +159,10 @@ export const contractSchema = z.strictObject({
   /** `null` when the caller delivered nothing. */
   contribution: contractContributionSchema.nullable(),
   total_contributors: countSchema,
+  /** How many places get the reputation bonus, with the contributors of now. */
+  reputation_bonus_places: z.int().positive(),
   /** `CONTRACT_LEADERBOARD_TOP` rows at most. */
   leaderboard_top: z.array(leaderboardEntrySchema),
-  /**
-   * The latest earlier contract of the same template. `null` for a past week and for the first
-   * contract of a template.
-   */
-  previous: z
-    .strictObject({
-      reward_per_unit_credits: creditsSchema,
-      demand_units: z.int().positive(),
-    })
-    .nullable(),
 })
 
 export type ContractResponse = z.infer<typeof contractSchema>
@@ -172,7 +175,7 @@ export const contractsQuerySchema = z.object({
   week: singleQueryValueSchema.pipe(z.iso.date()).optional(),
 })
 
-/** Contracts are ordered by hub and resource. */
+/** A week has one contract. One of before ADR-0022 has several, ordered by hub and resource. */
 export const contractsResponseSchema = z.strictObject({
   week: z.strictObject({
     id: entityIdSchema,
@@ -207,6 +210,10 @@ export const contractsResponseSchema = z.strictObject({
     /** It says nothing of the week, which may be closed. */
     station_may_deliver: z.boolean(),
   }),
+  /** Of the calling player. */
+  reputation: reputationSchema,
+  /** What a rewarded place gets, in thousandths of the points of its units. */
+  reputation_bonus_permille: z.int().positive(),
   contracts: z.array(contractSchema),
 })
 
@@ -284,7 +291,7 @@ export const contractRoutes = {
     method: 'GET',
     path: '/v1/contracts',
     summary:
-      'Return a contract week with the path of its cycler and its contracts, with their progress and leaderboards.',
+      'Return a contract week with the path of its cycler and its contract, with its progress and leaderboard.',
     query: contractsQuerySchema,
     responses: {
       200: contractsResponseSchema,

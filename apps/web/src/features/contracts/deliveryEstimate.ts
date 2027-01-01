@@ -1,5 +1,4 @@
-import { quoteDeliveryTrip, type ContractState, type DeliveryTripQuote } from '@beltwork/domain'
-import type { DeliveryLine } from './api'
+import { quoteDeliveryTrip, type DeliveryTripQuote } from '@beltwork/domain'
 import {
   deliveryWeekOf,
   type ContractStationView,
@@ -16,71 +15,40 @@ import {
 type DeliveryEstimate =
   | { readonly kind: 'empty' }
   | { readonly kind: 'priced'; readonly quote: DeliveryTripQuote }
-  /** The largest quantity that fits, by contract id. */
-  | { readonly kind: 'demand_limit'; readonly maxQuantities: ReadonlyMap<string, number> }
+  /** More than the contract can take. */
+  | { readonly kind: 'demand_limit'; readonly maxQuantity: number }
   /** A freighter that leaves now meets the cycler after it has left the map. */
   | { readonly kind: 'out_of_reach'; readonly lastDeliveryAtMs: number | null }
   | { readonly kind: 'closed' }
-  /** A trip cannot carry one resource twice. */
-  | { readonly kind: 'same_resource'; readonly resourceId: string }
-
-export function filledDeliveryLines(lines: readonly DeliveryLine[]): DeliveryLine[] {
-  return lines
-    .filter((line) => Number.isSafeInteger(line.quantity) && line.quantity >= 1)
-    .map(({ contractId, quantity }) => ({ contractId, quantity }))
-}
-
-/** One leg carries them all, out to the cycler. The freighter comes back empty. */
-export function deliveryCargoUnits(lines: readonly DeliveryLine[]): number {
-  return filledDeliveryLines(lines).reduce((sum, line) => sum + line.quantity, 0)
-}
 
 export function estimateDelivery(
   week: ContractWeekView,
-  contracts: readonly ContractView[],
+  contract: ContractView,
   station: ContractStationView,
-  lines: readonly DeliveryLine[],
+  quantity: number,
   nowMs: number,
 ): DeliveryEstimate {
-  const filled = filledDeliveryLines(lines)
-  if (filled.length === 0) {
+  if (!Number.isSafeInteger(quantity) || quantity < 1) {
     return { kind: 'empty' }
   }
   if (!week.current) {
     return { kind: 'closed' }
   }
-  const byId = new Map(contracts.map((contract) => [contract.id, contract]))
-  const seenResources = new Set<string>()
-  for (const line of filled) {
-    const resourceId = byId.get(line.contractId)?.resourceId
-    if (resourceId === undefined) {
-      return { kind: 'closed' }
-    }
-    if (seenResources.has(resourceId)) {
-      return { kind: 'same_resource', resourceId }
-    }
-    seenResources.add(resourceId)
-  }
-  const states = new Map<string, ContractState>(
-    contracts.map((contract) => [
-      contract.id,
-      {
-        id: contract.id,
-        resourceId: contract.resourceId,
-        rewardPerUnit: contract.rewardPerUnitCredits,
-        demandUnits: contract.demandUnits,
-        committedUnits: contract.committedUnits,
-      },
-    ]),
-  )
   const result = quoteDeliveryTrip(
     deliveryWeekOf(week),
-    states,
-    filled.map((line) => ({
-      side: 'deliver',
-      contractId: line.contractId,
-      quantity: line.quantity,
-    })),
+    new Map([
+      [
+        contract.id,
+        {
+          id: contract.id,
+          resourceId: contract.resourceId,
+          rewardPerUnit: contract.rewardPerUnitCredits,
+          demandUnits: contract.demandUnits,
+          committedUnits: contract.committedUnits,
+        },
+      ],
+    ]),
+    [{ side: 'deliver', contractId: contract.id, quantity }],
     station.position,
     { speedUnitsPerMin: station.freighterSpeedUnitsPerMin },
     Math.floor(nowMs),
@@ -90,19 +58,14 @@ export function estimateDelivery(
   }
   switch (result.refusal.code) {
     case 'contract_demand_limit':
-      return {
-        kind: 'demand_limit',
-        maxQuantities: new Map(
-          result.refusal.lines.map((line) => [line.contractId, line.maxQuantity]),
-        ),
-      }
+      return { kind: 'demand_limit', maxQuantity: result.refusal.lines[0]?.maxQuantity ?? 0 }
     case 'cycler_out_of_reach':
       return { kind: 'out_of_reach', lastDeliveryAtMs: result.refusal.lastDeliveryAt }
     case 'contract_closed':
     case 'contract_not_found':
       return { kind: 'closed' }
     case 'trip_mixed_destination':
-      // Every line built here is a delivery line, so no trade line can be mixed in.
+      // The only line is a delivery line.
       throw new Error('unexpected refusal of a delivery estimate: trip_mixed_destination')
   }
 }

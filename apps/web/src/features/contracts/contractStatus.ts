@@ -22,39 +22,6 @@ export function weekTimeLeftMs(week: Pick<ContractWeekView, 'closesAtMs'>, nowMs
   return Math.max(0, week.closesAtMs - nowMs)
 }
 
-export type ChangeDirection = 'up' | 'down' | 'same'
-
-type ContractChange = {
-  reward: { previous: number; direction: ChangeDirection }
-  demand: { previous: number; direction: ChangeDirection }
-} | null
-
-function directionOf(previous: number, current: number): ChangeDirection {
-  if (current > previous) {
-    return 'up'
-  }
-  return current < previous ? 'down' : 'same'
-}
-
-/** Against the contract of the same template the week before (ADR-0011, section 4). */
-export function contractChange(
-  contract: Pick<ContractView, 'previous' | 'rewardPerUnitCredits' | 'demandUnits'>,
-): ContractChange {
-  if (contract.previous === null) {
-    return null
-  }
-  return {
-    reward: {
-      previous: contract.previous.rewardPerUnitCredits,
-      direction: directionOf(contract.previous.rewardPerUnitCredits, contract.rewardPerUnitCredits),
-    },
-    demand: {
-      previous: contract.previous.demandUnits,
-      direction: directionOf(contract.previous.demandUnits, contract.demandUnits),
-    },
-  }
-}
-
 /** The gate that the commit checks too. */
 export function contractsUnlocked(tradeDockLevel: number, minTradeDockLevel: number): boolean {
   return deliveryAllowed(tradeDockLevel, minTradeDockLevel)

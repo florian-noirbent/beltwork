@@ -1314,8 +1314,14 @@ describe('delivery schemas', () => {
           committed_units: 10,
           filled_at: null,
           budget_credits: 2_400_000,
-          contribution: { rank: 1, units: 10, reached_at: '2027-01-06T12:00:00.000Z' },
+          contribution: {
+            rank: 1,
+            units: 10,
+            reached_at: '2027-01-06T12:00:00.000Z',
+            reputation_bonus: 0,
+          },
           total_contributors: 1,
+          reputation_bonus_places: 1,
           leaderboard_top: [
             {
               rank: 1,
@@ -1323,12 +1329,14 @@ describe('delivery schemas', () => {
               display_name: null,
               units: 10,
               reached_at: '2027-01-06T12:00:00.000Z',
+              reputation_bonus: 0,
               is_own: false,
             },
           ],
-          previous: null,
         },
       ],
+      reputation: { mars: 10, moon: 0 },
+      reputation_bonus_permille: 500,
     }
     expect(contractsResponseSchema.parse(body)).toEqual(body)
   })
@@ -1373,14 +1381,14 @@ describe('leaderboard schemas', () => {
         rank: 1,
         station_id: stationId,
         display_name: 'Ada',
-        net_worth_credits: 9_000,
+        score: 9_000,
         is_own: false,
       },
       {
         rank: 2,
         station_id: null,
         display_name: 'Ben',
-        net_worth_credits: 4_000,
+        score: 7_000,
         is_own: true,
       },
     ],
@@ -1388,7 +1396,9 @@ describe('leaderboard schemas', () => {
       rank: 2,
       station_id: null,
       display_name: 'Ben',
-      net_worth_credits: 4_000,
+      score: 7_000,
+      reputation: { mars: 1, moon: 2 },
+      reputation_score: 3_000,
       credits: 1_000,
       inventory_credits: 1_500,
       freighter_cargo_credits: 500,
@@ -1402,7 +1412,7 @@ describe('leaderboard schemas', () => {
     expect(netWorthLeaderboardResponseSchema.parse({ ...board, own: null }).own).toBeNull()
   })
 
-  it('refuses a rank of zero, a negative net worth and more rows than the top', () => {
+  it('refuses a rank of zero, a negative score and more rows than the top', () => {
     const [first] = board.entries
     if (!first) {
       throw new Error('the sample board has rows')
@@ -1410,7 +1420,7 @@ describe('leaderboard schemas', () => {
     const parse = (entries: unknown[]) =>
       netWorthLeaderboardResponseSchema.safeParse({ ...board, entries }).success
     expect(parse([{ ...first, rank: 0 }])).toBe(false)
-    expect(parse([{ ...first, net_worth_credits: -1 }])).toBe(false)
+    expect(parse([{ ...first, score: -1 }])).toBe(false)
     expect(parse(Array.from({ length: NET_WORTH_LEADERBOARD_TOP_SIZE + 1 }, () => first))).toBe(
       false,
     )

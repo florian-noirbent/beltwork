@@ -2,11 +2,13 @@ import { weekOf } from '@beltwork/domain'
 import { describe, expect, it } from 'vitest'
 import type {
   ContractRepository,
+  LeaderboardEntry,
   NewContract,
   StoredContract,
   StoredContractWeek,
 } from '../ports/contract-repository.js'
 import type { PlayerActivity } from '../ports/player-activity.js'
+import type { PlayerReputations, ReputationGain } from '../ports/player-reputations.js'
 import type { ContractWeekRules } from './contract-rules.js'
 import { ensureContractWeekInTransaction, toPredecessorContract } from './ensure-contract-week.js'
 
@@ -24,6 +26,8 @@ const RULES: ContractWeekRules = {
   edgeMarginPermille: 100,
   worldBounds: { minX: 0, maxX: 1_000, minY: 0, maxY: 1_000 },
   minDailyActivePlayers: 1,
+  reputationBonus: { topPermille: 200, bonusPermille: 500 },
+  operators: new Map([['mars', 'mars']]),
   templates: [
     {
       hubId: 'mars',
@@ -36,8 +40,13 @@ const RULES: ContractWeekRules = {
 }
 
 /** Records its calls in order. */
-function fakeStore(weeks: StoredContractWeek[], countedPlayerDays = 0) {
+function fakeStore(
+  weeks: StoredContractWeek[],
+  countedPlayerDays = 0,
+  closed: { contract: StoredContract; board: LeaderboardEntry[] } | null = null,
+) {
   const calls: string[] = []
+  const awarded: ReputationGain[] = []
   const inserted: NewContract[] = []
   const contractRepository: ContractRepository<'tx'> = {
     ensureContractAccount: () => Promise.reject(new Error('not used')),
@@ -74,14 +83,27 @@ function fakeStore(weeks: StoredContractWeek[], countedPlayerDays = 0) {
       return Promise.resolve(null)
     },
     findWeekById: () => Promise.reject(new Error('not used')),
-    listContracts: () => Promise.reject(new Error('not used')),
+    listContracts: (_tx, weekId) => {
+      calls.push(`listContracts ${weekId}`)
+      return Promise.resolve(closed === null ? [] : [closed.contract])
+    },
     findContract: () => Promise.reject(new Error('not used')),
     findContracts: () => Promise.reject(new Error('not used')),
     recordDelivery: () => Promise.reject(new Error('not used')),
     addContribution: () => Promise.reject(new Error('not used')),
     findContribution: () => Promise.reject(new Error('not used')),
     listDeliveredContractsClosedIn: () => Promise.reject(new Error('not used')),
-    readLeaderboard: () => Promise.reject(new Error('not used')),
+    readLeaderboard: (_tx, _contractId, { offset, limit }) => {
+      const board = closed?.board ?? []
+      return Promise.resolve({
+        totalContributors: board.length,
+        entries: board.slice(offset, offset + limit),
+      })
+    },
+    recordReputationBonuses: (_tx, contractId) => {
+      calls.push(`recordReputationBonuses ${contractId}`)
+      return Promise.resolve()
+    },
   }
   const playerActivity: PlayerActivity<'tx'> = {
     countRegisteredPlayerDays: (_tx, range) => {
@@ -89,7 +111,20 @@ function fakeStore(weeks: StoredContractWeek[], countedPlayerDays = 0) {
       return Promise.resolve(countedPlayerDays)
     },
   }
-  return { store: { contractRepository, playerActivity }, calls, inserted }
+  const playerReputations: PlayerReputations<'tx'> = {
+    find: () => Promise.reject(new Error('not used')),
+    add: (_tx, operator, gains) => {
+      calls.push(`add ${operator}`)
+      awarded.push(...gains)
+      return Promise.resolve()
+    },
+  }
+  return {
+    store: { contractRepository, playerActivity, playerReputations },
+    calls,
+    inserted,
+    awarded,
+  }
 }
 
 describe('ensureContractWeekInTransaction', () => {
@@ -111,6 +146,7 @@ describe('ensureContractWeekInTransaction', () => {
       'lock previous',
       'hasWeekAfter',
       'insertWeek',
+      'listContracts previous',
       `count ${String(WEEK.opensAt - WEEK_MS)}..${String(WEEK.opensAt)}`,
       'findPredecessorContract',
       'insertContract',
@@ -125,6 +161,50 @@ describe('ensureContractWeekInTransaction', () => {
         budgetCredits: 140_000,
         activePlayerDays: 14,
       },
+    ])
+  })
+
+  it('gives the top contributors of the week before their bonus, and the place of a deleted player to nobody', async () => {
+    const previous = {
+      id: 'previous',
+      opensAt: WEEK.opensAt - WEEK_MS,
+      closesAt: WEEK.opensAt,
+      path: PATH,
+    }
+    const contract: StoredContract = {
+      id: 'closed',
+      contractWeekId: 'previous',
+      hubId: 'mars',
+      resourceId: 'parts',
+      rewardPerUnit: 1_000,
+      demandUnits: 100,
+      budgetCredits: 100_000,
+      activePlayerDays: 7,
+      committedUnits: 78,
+      filledAt: null,
+    }
+    const board = [25, 21, 15, 9, 7, 1].map((units, index) => ({
+      rank: index + 1,
+      playerId: index === 0 ? null : `p${String(index)}`,
+      displayName: null,
+      units,
+      reachedAt: 0,
+      reputationBonus: 0,
+    }))
+    const { store, calls, awarded } = fakeStore([previous], 14, { contract, board })
+
+    await ensureContractWeekInTransaction('tx', store, RULES, WEEK)
+
+    // A fifth of six, rounded up, is two places.
+    expect(awarded).toEqual([{ playerId: 'p1', points: 11 }])
+    expect(calls.slice(calls.indexOf('insertWeek'))).toEqual([
+      'insertWeek',
+      'listContracts previous',
+      'add mars',
+      'recordReputationBonuses closed',
+      `count ${String(WEEK.opensAt - WEEK_MS)}..${String(WEEK.opensAt)}`,
+      'findPredecessorContract',
+      'insertContract',
     ])
   })
 

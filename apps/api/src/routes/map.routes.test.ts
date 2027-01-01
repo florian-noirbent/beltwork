@@ -618,7 +618,7 @@ describe('map routes', () => {
           .select()
           .from(contracts)
           .where(eq(contracts.contractWeekId, created?.id ?? '')),
-      ).toHaveLength(testContractRules.templates.length)
+      ).toHaveLength(1)
     })
 
     it('no longer returns the cycler of a week from its closes_at on', async () => {

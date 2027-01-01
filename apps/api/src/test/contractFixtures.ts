@@ -32,6 +32,7 @@ export function templateOf(
   return template
 }
 
+/** Its turns are the weeks an even number of weeks from 2026-12-14. */
 export const FIRST_TEMPLATE: ContractTemplateRules = firstTemplate()
 
 function firstTemplate(): ContractTemplateRules {

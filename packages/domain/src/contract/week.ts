@@ -23,6 +23,19 @@ export function weekOf(instant: number): ContractWeek {
   return { opensAt, closesAt: opensAt + WEEK_MS }
 }
 
+/**
+ * The one template that opens a contract in the week: the templates take turns in the order of the
+ * config, so the issuers alternate (ADR-0022). It depends only on the week, so every caller picks
+ * the same one.
+ */
+export function templateOfWeek<T>(week: ContractWeek, templates: readonly T[]): T {
+  assertContractWeek(week)
+  assertWholeInRange(templates.length, 'the number of templates', 1)
+  const weeksSinceFirst = (week.opensAt - FIRST_MONDAY_MS) / WEEK_MS
+  const turn = ((weeksSinceFirst % templates.length) + templates.length) % templates.length
+  return templates[turn]!
+}
+
 export function assertContractWeek(week: ContractWeek): void {
   assertWholeInRange(week.opensAt, 'opensAt', Number.MIN_SAFE_INTEGER)
   const expected = weekOf(week.opensAt)

@@ -3,7 +3,7 @@ import { SidePanelTitle } from '../../../components/SidePanel'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../../features/catalog/useCatalog'
-import { CONTRACTS_PATH, contractDeliveryPath } from '../../../features/contracts/contractLinks'
+import { CONTRACTS_PATH } from '../../../features/contracts/contractLinks'
 import type { ContractsSnapshot, ContractView } from '../../../features/contracts/contractModels'
 import {
   canDeliver,
@@ -19,7 +19,8 @@ import { useStation } from '../../../features/station/useStation'
 import { formatCredits } from '../../../features/wallet/creditsFormat'
 import { useNowMs } from '../../../hooks/useNowMs'
 import type { PlacedMapCycler } from '../../../types/app'
-import { CyclerReachFigures } from '../../contracts/CyclerSummary'
+import { contractIssuer } from '../../contracts/contractFormat'
+import { CyclerReachFigures } from './CyclerReachFigures'
 import { formatDayTime, formatDurationMs, formatUnits } from '../../market/marketFormat'
 import { CYCLER_NAME } from '../../market/marketPresentation'
 import { formatCoordinates } from './panelUtils'
@@ -55,12 +56,6 @@ export function CyclerPanel({ cycler }: CyclerPanelProps) {
     <div className="grid gap-3">
       <SidePanelTitle>{CYCLER_NAME}</SidePanelTitle>
       <div className={boxClassName}>
-        <p className="font-semibold text-sky-100">This week's cycler</p>
-        <p>
-          It crosses the map once a week and collects the deliveries for the contracts of Mars and
-          the Moon. A delivery counts when the freighter leaves and is paid when it meets the
-          cycler.
-        </p>
         <p>{formatCoordinates(placed.x, placed.y)}</p>
         <p>
           Leaves the map {formatDayTime(cycler.closesAtMs)}, in{' '}
@@ -146,12 +141,12 @@ type WeekContractsProps = {
 
 function WeekContracts({ snapshot, lastDeliveryAtMs, nowMs }: WeekContractsProps) {
   const { resources } = useCatalog()
-  const issuerName = (hubId: string) =>
-    snapshot.issuers.find((issuer) => issuer.hubId === hubId)?.name ?? hubId
+  const delivers = snapshot.contracts.some((contract) =>
+    canDeliver(contractState(contract, snapshot.week, nowMs), true, lastDeliveryAtMs, nowMs),
+  )
 
   return (
     <div className={`${boxClassName} grid gap-2`}>
-      <p className="m-0 font-semibold text-sky-100">Contracts of the week</p>
       {snapshot.contracts.length === 0 ? (
         <EmptyState>No contracts this week.</EmptyState>
       ) : (
@@ -167,13 +162,15 @@ function WeekContracts({ snapshot, lastDeliveryAtMs, nowMs }: WeekContractsProps
                     className="bw-icon-tile h-5 w-5"
                   />
                   {name}
-                  <span className="text-xs text-slate-400">for {issuerName(contract.hubId)}</span>
+                  <span className="text-xs text-slate-400">
+                    for {contractIssuer(snapshot.issuers, contract.hubId)}
+                  </span>
                 </span>
                 <span className="text-xs">
                   {formatCredits(contract.rewardPerUnitCredits)} per unit, delivered{' '}
                   {formatUnits(contract.committedUnits)} / {formatUnits(contract.demandUnits)}
                 </span>
-                <ContractDelivery
+                <NoDelivery
                   contract={contract}
                   snapshot={snapshot}
                   lastDeliveryAtMs={lastDeliveryAtMs}
@@ -184,35 +181,29 @@ function WeekContracts({ snapshot, lastDeliveryAtMs, nowMs }: WeekContractsProps
           })}
         </ul>
       )}
-      <Link to={CONTRACTS_PATH} className="text-xs text-sky-200 underline">
-        Open the contracts page
+      <Link to={CONTRACTS_PATH} className={linkClassName}>
+        {delivers ? 'Deliver' : 'Open the contract'}
       </Link>
     </div>
   )
 }
 
-type ContractDeliveryProps = {
+type NoDeliveryProps = {
   contract: ContractView
   snapshot: ContractsSnapshot
   lastDeliveryAtMs: number | null
   nowMs: number
 }
 
-/** The delivery link when the station can deliver now, or why it cannot. */
-function ContractDelivery({ contract, snapshot, lastDeliveryAtMs, nowMs }: ContractDeliveryProps) {
+/** Why the station cannot deliver to the contract now, or nothing. */
+function NoDelivery({ contract, snapshot, lastDeliveryAtMs, nowMs }: NoDeliveryProps) {
   const state = contractState(contract, snapshot.week, nowMs)
   if (canDeliver(state, true, lastDeliveryAtMs, nowMs)) {
-    return (
-      <Link to={contractDeliveryPath(contract.id)} className={linkClassName}>
-        Deliver
-      </Link>
-    )
+    return null
   }
   return (
     <span className="text-xs text-slate-400">
-      {state === 'open'
-        ? 'Out of reach: the cycler leaves before a freighter meets it.'
-        : NO_DELIVERY_TEXT[state]}
+      {state === 'open' ? 'Out of reach' : NO_DELIVERY_TEXT[state]}
     </span>
   )
 }

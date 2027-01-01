@@ -21,8 +21,16 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { expect } from 'vitest'
 import type { ContractWeekRules } from '../application/contract/contract-rules.js'
 import { db, pool } from '../db/client.js'
-import { miningOperations, stationBuildings, stationNetWorth, stations } from '../db/schema.js'
-import { DrizzleStationNetWorthRecount } from '../infra/station-net-worth-recount.js'
+import {
+  contractContributions,
+  contracts as contractsTable,
+  miningOperations,
+  stationBuildings,
+  stationNetWorth,
+  stations,
+} from '../db/schema.js'
+import { stationNetWorthRecount } from '../services/world-bootstrap.service.js'
+import { testGameCatalog } from './testGameConfig.js'
 
 /**
  * Invariants read from the rows of the test database. Each check returns the violations it found,
@@ -663,17 +671,35 @@ export async function eventViolations(): Promise<string[]> {
 /**
  * Every station has one row, equal to what `netWorthCalculator` counts from its stored rows
  * (ADR-0012, section 4). A test that writes a station's rows directly breaks it until the next
- * settle.
+ * settle. Its reputation is what its player delivered, with the bonuses (ADR-0022).
  */
 export async function netWorthViolations(valuation: NetWorthValuation): Promise<string[]> {
   const netWorth = netWorthCalculator(valuation)
-  const recount = new DrizzleStationNetWorthRecount(db)
+  const recount = stationNetWorthRecount({ db, catalog: testGameCatalog })
   const stationIds = (await db.select({ id: stations.id }).from(stations)).map((row) => row.id)
   const stored = await recount.run((tx) => recount.readHoldings(tx, stationIds))
   const rows = new Map(
     (await db.select().from(stationNetWorth)).map((row) => [row.stationId, row] as const),
   )
   const violations: string[] = []
+  const contributed = await db
+    .select({
+      playerId: contractContributions.playerId,
+      hubId: contractsTable.hubId,
+      units: contractContributions.units,
+      bonus: contractContributions.reputationBonus,
+    })
+    .from(contractContributions)
+    .innerJoin(contractsTable, eq(contractsTable.id, contractContributions.contractId))
+  const { hubs, contracts } = testGameCatalog.config
+  const reputationOf = (playerId: string, operator: string) =>
+    contributed
+      .filter(
+        (row) =>
+          row.playerId === playerId &&
+          hubs.hubs.find((hub) => hub.id === row.hubId)?.operator === operator,
+      )
+      .reduce((sum, row) => sum + row.units + row.bonus, 0)
   for (const station of stored) {
     const row = rows.get(station.stationId)
     if (row === undefined) {
@@ -691,6 +717,19 @@ export async function netWorthViolations(valuation: NetWorthValuation): Promise<
     if (JSON.stringify(actual) !== JSON.stringify(expected)) {
       violations.push(
         `station ${station.stationId} stores the net worth ${JSON.stringify(actual)}, its rows count ${JSON.stringify(expected)}`,
+      )
+    }
+    const mars = reputationOf(station.playerId, 'mars')
+    const moon = reputationOf(station.playerId, 'moon')
+    const reputationScore = (mars + moon) * contracts.reputation.score_per_point
+    if (
+      row.marsReputation !== mars ||
+      row.moonReputation !== moon ||
+      row.reputationScore !== reputationScore ||
+      row.score !== row.netWorth + reputationScore
+    ) {
+      violations.push(
+        `station ${station.stationId} stores the reputation ${String(row.marsReputation)}/${String(row.moonReputation)}, its contributions count ${String(mars)}/${String(moon)}`,
       )
     }
     if (row.playerId !== station.playerId) {

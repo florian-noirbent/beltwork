@@ -57,6 +57,16 @@ import {
 } from './contract.service.js'
 import { hubPorts } from './hub.service.js'
 
+export function stationNetWorthRecount({
+  db,
+  catalog,
+}: Pick<AppServices, 'db' | 'catalog'>): DrizzleStationNetWorthRecount {
+  return new DrizzleStationNetWorthRecount(db, {
+    scorePerPoint: catalog.config.contracts.reputation.score_per_point,
+    operators: new Map(catalog.config.hubs.hubs.map((hub) => [hub.id, hub.operator])),
+  })
+}
+
 type WorldBootstrapServices = Pick<AppServices, 'db' | 'catalog' | 'clock'>
 
 type WorldBootstrapReport = {
@@ -99,7 +109,7 @@ export async function bootstrapWorld(
   const oldRows = await ensureOldRowsCleanupScheduled(services)
   const analytics = await ensureAnalyticsCaptureScheduled(services)
   const netWorth = await recountStationNetWorths({
-    recount: new DrizzleStationNetWorthRecount(services.db),
+    recount: stationNetWorthRecount(services),
     netWorths: new DrizzleStationNetWorths(),
     netWorthValuation: netWorthValuationFromCatalog(services.catalog),
   })

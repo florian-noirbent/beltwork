@@ -1,6 +1,7 @@
 import {
   cyclerPath,
   sizeContract,
+  templateOfWeek,
   type ContractState,
   type ContractTerms,
   type ContractWeek,
@@ -70,6 +71,7 @@ export class ContractBoard {
     const index = this.allWeeks.length
     const countedPlayerDays = 7 * this.dailyActivePlayers(index)
     const id = `week-${String(index)}`
+    const template = templateOfWeek(week, this.rules.contracts.templates)
     const created: HarnessWeek = {
       ...week,
       index,
@@ -81,22 +83,24 @@ export class ContractBoard {
         this.rules.contracts.edgeMarginPermille,
       ),
       countedPlayerDays,
-      contracts: this.rules.contracts.templates.map((template) => ({
-        id: `${String(index)}:${template.resourceId}`,
-        template,
-        terms: sizeContract({
-          previous: previous ? predecessorOf(previous, template) : null,
-          priceRange: template.priceRange,
-          controller: template.controller,
-          baseBudgetCredits: template.baseBudgetCredits,
-          countedPlayerDays,
-          minDailyActivePlayers: this.rules.contracts.minDailyActivePlayers,
-        }),
-        committedUnits: 0,
-        filledAt: null,
-        contributions: new Map(),
-        paidCredits: 0,
-      })),
+      contracts: [
+        {
+          id: `${String(index)}:${template.resourceId}`,
+          template,
+          terms: sizeContract({
+            previous: this.predecessorOf(template),
+            priceRange: template.priceRange,
+            controller: template.controller,
+            baseBudgetCredits: template.baseBudgetCredits,
+            countedPlayerDays,
+            minDailyActivePlayers: this.rules.contracts.minDailyActivePlayers,
+          }),
+          committedUnits: 0,
+          filledAt: null,
+          contributions: new Map(),
+          paidCredits: 0,
+        },
+      ],
       hasSuccessor: false,
     }
     if (previous !== undefined) {
@@ -160,22 +164,29 @@ export class ContractBoard {
       }
     }
   }
-}
 
-/** What `sizeContract` reads of a finished week. */
-function predecessorOf(week: HarnessWeek, template: HarnessContractTemplate): PredecessorContract {
-  const contract = week.contracts.find(
-    (candidate) =>
-      candidate.template.hubId === template.hubId &&
-      candidate.template.resourceId === template.resourceId,
-  )
-  if (contract === undefined) {
-    throw new Error(`week ${week.id} has no contract of ${template.resourceId}`)
+  /** What `sizeContract` reads of the template's latest contract. */
+  private predecessorOf(template: HarnessContractTemplate): PredecessorContract | null {
+    const week = this.latestWeekOf(template.resourceId, this.allWeeks.length)
+    const contract = week?.contracts[0]
+    if (week === undefined || contract === undefined) {
+      return null
+    }
+    return {
+      rewardPerUnit: contract.terms.rewardPerUnit,
+      demandUnits: contract.terms.demandUnits,
+      committedUnits: contract.committedUnits,
+      filledAfterMs: contract.filledAt === null ? null : contract.filledAt - week.opensAt,
+    }
   }
-  return {
-    rewardPerUnit: contract.terms.rewardPerUnit,
-    demandUnits: contract.terms.demandUnits,
-    committedUnits: contract.committedUnits,
-    filledAfterMs: contract.filledAt === null ? null : contract.filledAt - week.opensAt,
+
+  /** The latest week before week `index` whose contract asks for the resource. */
+  latestWeekOf(resourceId: string, index: number): HarnessWeek | undefined {
+    return this.allWeeks
+      .slice(0, index)
+      .filter((week) =>
+        week.contracts.some((contract) => contract.template.resourceId === resourceId),
+      )
+      .at(-1)
   }
 }

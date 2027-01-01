@@ -7,6 +7,7 @@ import {
   sizeContract,
   type Random01,
   type StationState,
+  templateOfWeek,
 } from '@beltwork/domain'
 import * as fc from 'fast-check'
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
@@ -84,6 +85,7 @@ const MOON = templateOf('tranquility_relay')
 /** The first week of every world here. */
 const WEEK = DELIVERY_TEST_WEEK
 const NEXT_WEEK = weekAfter(WEEK, 1)
+const NEXT_TEMPLATE = templateOfWeek(NEXT_WEEK, testContractRules.templates)
 
 type World = {
   readonly app: FastifyInstance
@@ -328,7 +330,10 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
               takeTheRest: draw.chance(400),
             }))
             const contracts = await currentContracts(world, trader)
-            const lines = picked.map((contractIndex, index) => {
+            // The second week has one contract.
+            const lines = [
+              ...new Set(picked.map((contractIndex) => contractIndex % contracts.length)),
+            ].map((contractIndex, index) => {
               const { id, left } = contracts[contractIndex]
               const { quantity, takeTheRest } = draws[index]
               return deliver(id, takeTheRest && left > 0 ? Math.min(left, 120) : quantity)
@@ -427,17 +432,15 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
       expect(counted('trade')).toBeGreaterThan(0)
       expect(counted('delivery')).toBeGreaterThan(0)
 
-      // The contracts of the next week follow from the final progress of the first by the
+      // The contract of the next week follows from the final progress of the first by the
       // controller, whatever ran first at the boundary.
       const nextWeekId = await weekIdOf(NEXT_WEEK)
       const playerDays = DAILY_PLAYERS * 7
       const expectedTerms = new Map(firstWeek.terms)
-      for (const template of [MARS, MOON]) {
-        expectedTerms.set(
-          (await contractOf(nextWeekId, template)).id,
-          await controllerTerms(firstWeek.contractWeekId, template, playerDays),
-        )
-      }
+      expectedTerms.set(
+        (await contractOf(nextWeekId, NEXT_TEMPLATE)).id,
+        await controllerTerms(firstWeek.contractWeekId, NEXT_TEMPLATE, playerDays),
+      )
       await expectInvariants(expectedTerms, unitsBefore)
     }
 
@@ -571,12 +574,10 @@ describe.runIf(runDbTests)('trade and delivery concurrency', () => {
       expect((await contractOf(week.contractWeekId, MARS)).committedUnits).toBe(10 * accepted)
       const nextWeekId = await weekIdOf(NEXT_WEEK)
       const expectedTerms = new Map(week.terms)
-      for (const template of [MARS, MOON]) {
-        expectedTerms.set(
-          (await contractOf(nextWeekId, template)).id,
-          await controllerTerms(week.contractWeekId, template, 0),
-        )
-      }
+      expectedTerms.set(
+        (await contractOf(nextWeekId, NEXT_TEMPLATE)).id,
+        await controllerTerms(week.contractWeekId, NEXT_TEMPLATE, 0),
+      )
       await expectInvariants(expectedTerms, unitsBefore)
     })
   })

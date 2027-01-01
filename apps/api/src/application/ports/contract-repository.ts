@@ -1,4 +1,5 @@
 import type { CyclerPath } from '@beltwork/domain'
+import type { ReputationGain } from './player-reputations.js'
 
 /**
  * The contract state (ADR-0011). Every method runs in the caller's transaction, and the reads take
@@ -68,6 +69,8 @@ export interface LeaderboardEntry {
   readonly units: number
   /** The player's latest delivery to the contract. */
   readonly reachedAt: number
+  /** Zero until the next week is created. */
+  readonly reputationBonus: number
 }
 
 export interface LeaderboardPage {
@@ -82,6 +85,8 @@ export interface StoredContribution {
   readonly units: number
   /** The player's latest delivery to the contract. */
   readonly reachedAt: number
+  /** Zero until the next week is created. */
+  readonly reputationBonus: number
 }
 
 export interface ContractDelivery {
@@ -151,6 +156,13 @@ export interface ContractRepository<TTx> {
    * commit time.
    */
   addContribution(tx: TTx, contribution: NewContribution): Promise<void>
+
+  /** On the contributions of players who still exist. */
+  recordReputationBonuses(
+    tx: TTx,
+    contractId: string,
+    bonuses: readonly ReputationGain[],
+  ): Promise<void>
 
   /** With its rank on the board. */
   findContribution(

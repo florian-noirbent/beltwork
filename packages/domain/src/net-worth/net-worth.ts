@@ -162,28 +162,25 @@ export function netWorthCalculator(
   }
 }
 
-interface NetWorthStanding {
+interface ScoreStanding {
   readonly playerId: string
-  readonly totalCredits: number
+  readonly score: number
 }
 
 /** From 1. */
-type RankedNetWorth<T extends NetWorthStanding> = T & { readonly rank: number }
+type RankedScore<T extends ScoreStanding> = T & { readonly rank: number }
 
 /**
- * Equal net worths share a rank ("1, 2, 2, 4"). Within a rank the order is by player id (ADR-0012,
+ * Equal scores share a rank ("1, 2, 2, 4"). Within a rank the order is by player id (ADR-0012,
  * section 3).
  */
-export function rankNetWorths<T extends NetWorthStanding>(
-  standings: readonly T[],
-): RankedNetWorth<T>[] {
+export function rankScores<T extends ScoreStanding>(standings: readonly T[]): RankedScore<T>[] {
   const sorted = [...standings].sort(
-    (one, other) =>
-      other.totalCredits - one.totalCredits || compareCodeUnits(one.playerId, other.playerId),
+    (one, other) => other.score - one.score || compareCodeUnits(one.playerId, other.playerId),
   )
   let rank = 0
   return sorted.map((standing, index) => {
-    if (index === 0 || standing.totalCredits !== sorted[index - 1]?.totalCredits) {
+    if (index === 0 || standing.score !== sorted[index - 1]?.score) {
       rank = index + 1
     }
     return { ...standing, rank }

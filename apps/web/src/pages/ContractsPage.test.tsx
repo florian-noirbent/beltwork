@@ -4,6 +4,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { StationContext } from '../features/station/stationContext'
+import { WalletContext } from '../features/wallet/walletContext'
+import { expectNoAxeViolations } from '../test/axe'
 import { fixtureId, requestErrorResponse, routeResponse } from '../test/fixtures/apiResponses'
 import { CatalogTestProvider } from '../test/fixtures/CatalogTestProvider'
 import {
@@ -13,30 +15,33 @@ import {
   FIXTURE_WEEK,
   MARS_CONTRACT_ID,
   buildContract,
-  buildContractLeaderboardResponse,
   buildContractsResponse,
   buildLeaderboardEntry,
   buildMoonContract,
   fixtureLastDeliveryAt,
 } from '../test/fixtures/contractResponses'
 import { stubMarketApi } from '../test/fixtures/marketApi'
+import { buildDeliveryTrip } from '../test/fixtures/marketResponses'
 import { buildStationContextValue } from '../test/fixtures/stationContext'
 import { buildBuildingRow } from '../test/fixtures/stationRows'
+import { buildWalletContextValue } from '../test/fixtures/walletContext'
 import { ContractsPage } from './ContractsPage'
 import { formatDurationMs } from './market/marketFormat'
-import { expectNoAxeViolations } from '../test/axe'
 
 /** For a station with a Trade Dock at a level. */
-function renderContracts(path = '/contracts', tradeDockLevel = 5) {
+function renderContracts(tradeDockLevel = 5) {
   const station = buildStationContextValue({
+    inventory: [{ resourceKey: 'metal_plates', amount: 300 }],
     buildings: [buildBuildingRow({ building_type: 'trade_dock', level: tradeDockLevel })],
   })
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={['/contracts']}>
       <StationContext.Provider value={station}>
-        <CatalogTestProvider>
-          <ContractsPage />
-        </CatalogTestProvider>
+        <WalletContext.Provider value={buildWalletContextValue()}>
+          <CatalogTestProvider>
+            <ContractsPage />
+          </CatalogTestProvider>
+        </WalletContext.Provider>
       </StationContext.Provider>
     </MemoryRouter>,
   )
@@ -57,33 +62,45 @@ async function findContract(name: string) {
   return screen.findByRole('article', { name: `Contract for ${name}` })
 }
 
+async function findForm() {
+  const form = await screen.findByRole('form', { name: 'Deliver Metal Plates' })
+  // The freighters load with the market.
+  await within(form).findByRole('button', { name: /^Max [1-9]/ })
+  return form
+}
+
+async function fillQuantity(quantity: number) {
+  const form = await findForm()
+  fireEvent.change(within(form).getByRole('spinbutton', { name: 'Units of Metal Plates' }), {
+    target: { value: String(quantity) },
+  })
+  return form
+}
+
 describe('ContractsPage', () => {
-  it('shows a loading state, then the contracts grouped by issuer with their progress and time left', async () => {
+  it('shows a loading state, then the reputation counters and the contract with its form', async () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     stubMarketApi()
     const { container } = renderContracts()
 
-    expect(screen.getByRole('status')).toHaveTextContent('Loading the contracts...')
-    const mars = await screen.findByRole('region', { name: 'Contracts of Ares Freight Depot' })
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the contract...')
+    const plates = await findContract('Metal Plates')
+    await findForm()
     await expectNoAxeViolations(container)
-    const moon = screen.getByRole('region', { name: 'Contracts of Tranquility Relay' })
 
-    const plates = within(mars).getByRole('article', { name: 'Contract for Metal Plates' })
-    expect(plates).toHaveTextContent('3,000 cr per unit')
-    expect(plates).toHaveTextContent('Delivered: 40 / 800 units')
+    const reputation = screen.getByRole('region', { name: 'Reputation' })
+    expect(reputation).toHaveTextContent('Mars reputation1,240')
+    expect(reputation).toHaveTextContent('Moon reputation310')
+    expect(plates).toHaveTextContent('for Mars')
+    expect(plates).toHaveTextContent('3,000 crper unit')
+    expect(plates).toHaveTextContent('40 / 800 units')
     expect(
       within(plates).getByRole('progressbar', { name: 'Progress of Metal Plates' }),
     ).toHaveAttribute('aria-valuenow', '5')
     expect(plates).toHaveTextContent(
-      `Closes in ${formatDurationMs(FIXTURE_WEEK.closesAt - FIXTURE_WEDNESDAY_NOON)}.`,
+      `Closes in ${formatDurationMs(FIXTURE_WEEK.closesAt - FIXTURE_WEDNESDAY_NOON)}`,
     )
-    expect(plates).toHaveTextContent('You have delivered nothing to this contract.')
-    expect(within(moon).getByRole('article', { name: 'Contract for Coolant Cells' })).toBeVisible()
-    expect(
-      screen.getByText(
-        /A delivery counts when the freighter leaves and is paid when it meets the cycler/,
-      ),
-    ).toBeVisible()
+    expect(plates).toHaveTextContent('The top player gets +50% reputation')
   })
 
   it('shows the failure, and loads again on retry', async () => {
@@ -95,75 +112,63 @@ describe('ContractsPage', () => {
           ? requestErrorResponse(500, { error: 'internal_error' })
           : routeResponse(apiRoutes.contract.listContracts, 200, buildContractsResponse()),
     })
-    const { container } = renderContracts()
+    renderContracts()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The contracts could not be loaded.')
-    await expectNoAxeViolations(container)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The contract could not be loaded.')
     failing = false
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
     expect(await findContract('Metal Plates')).toBeInTheDocument()
   })
 
-  it('says so when the week has no contracts, or the API has no such week', async () => {
+  it('says so when the week has no contract', async () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     stubMarketApi({ listContracts: contractsWith({ contracts: [] }) })
     renderContracts()
 
-    expect(await screen.findByText('No contracts this week.')).toBeInTheDocument()
+    expect(await screen.findByText('No contract this week.')).toBeInTheDocument()
   })
 
-  it('says so when the API has no such past week', async () => {
-    setClock(FIXTURE_WEDNESDAY_NOON)
-    stubMarketApi({
-      listContracts: () =>
-        routeResponse(apiRoutes.contract.listContracts, 404, { error: 'contract_week_not_found' }),
-    })
-    renderContracts('/contracts?week=2020-01-06')
-
-    expect(await screen.findByText('No contracts were offered that week.')).toBeInTheDocument()
-  })
-
-  it('offers a delivery to an open contract and none to a filled one', async () => {
+  it('shows a card for each contract of an older week with two, and no form on a filled one', async () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     stubMarketApi({
       listContracts: contractsWith({
         contracts: [
           buildContract(),
-          buildMoonContract({
-            committed_units: 500,
-            filled_at: '2027-01-05T08:00:00.000Z',
-            total_contributors: 1,
-            leaderboard_top: [buildLeaderboardEntry({ units: 500 })],
-          }),
+          buildMoonContract({ committed_units: 500, filled_at: '2027-01-05T08:00:00.000Z' }),
         ],
       }),
     })
     renderContracts()
 
-    const plates = await findContract('Metal Plates')
-    expect(within(plates).getByRole('link', { name: 'Deliver' })).toHaveAttribute(
-      'href',
-      `/market?destination=cycler&contract=${MARS_CONTRACT_ID}`,
-    )
+    await findForm()
     const cells = screen.getByRole('article', { name: 'Contract for Coolant Cells' })
     expect(cells).toHaveTextContent('Filled')
-    expect(within(cells).queryByRole('link', { name: 'Deliver' })).not.toBeInTheDocument()
+    expect(within(cells).queryByRole('form')).not.toBeInTheDocument()
   })
 
-  it('shows how each contract changed from the week before, in both directions, and that a first one has none', async () => {
+  it("marks the player's own row on the short board, adds it when it is below, and links to all", async () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     stubMarketApi({
       listContracts: contractsWith({
         contracts: [
-          buildContract(),
-          buildMoonContract(),
           buildContract({
-            id: fixtureId(903),
-            resource_id: 'water',
-            reward_per_unit_credits: 900,
-            demand_units: 1_500,
-            previous: { reward_per_unit_credits: 1_000, demand_units: 1_200 },
+            contribution: {
+              rank: 7,
+              units: 3,
+              reached_at: '2027-01-05T11:00:00.000Z',
+              reputation_bonus: 0,
+            },
+            total_contributors: 7,
+            reputation_bonus_places: 2,
+            leaderboard_top: [1, 2, 3, 4, 5].map((rank) =>
+              buildLeaderboardEntry({
+                rank,
+                player_id: fixtureId(950 + rank),
+                display_name: `Rival ${rank}`,
+                units: 10 - rank,
+              }),
+            ),
           }),
         ],
       }),
@@ -171,180 +176,41 @@ describe('ContractsPage', () => {
     renderContracts()
 
     const plates = await findContract('Metal Plates')
-    expect(plates).toHaveTextContent(
-      'Reward up from 2,400 cr per unit last week; demand down from 1,000 units.',
-    )
-    expect(screen.getByRole('article', { name: 'Contract for Water Ice' })).toHaveTextContent(
-      'Reward down from 1,000 cr per unit last week; demand up from 1,200 units.',
-    )
-    expect(screen.getByRole('article', { name: 'Contract for Coolant Cells' })).toHaveTextContent(
-      'The first contract of its kind: there is no week before to compare.',
-    )
-    expect(plates).toHaveTextContent(
-      'A contract that is not filled comes back smaller and better paid, one filled early larger and paid less.',
-    )
-  })
-
-  it("marks the player's own row on the board in the API's order, and adds it after the top when it is below", async () => {
-    setClock(FIXTURE_WEDNESDAY_NOON)
-    stubMarketApi({
-      listContracts: contractsWith({
-        contracts: [
-          buildContract({
-            contribution: { rank: 2, units: 40, reached_at: '2027-01-05T11:00:00.000Z' },
-            total_contributors: 2,
-            // Equal units: the earlier delivery ranks first, as the API orders them.
-            leaderboard_top: [
-              buildLeaderboardEntry({ rank: 1, display_name: 'Early', units: 40 }),
-              buildLeaderboardEntry({
-                rank: 2,
-                player_id: fixtureId(951),
-                display_name: 'Me',
-                units: 40,
-                reached_at: '2027-01-05T11:00:00.000Z',
-                is_own: true,
-              }),
-            ],
-          }),
-          buildMoonContract({
-            contribution: { rank: 7, units: 3, reached_at: '2027-01-05T11:00:00.000Z' },
-            total_contributors: 7,
-            leaderboard_top: [buildLeaderboardEntry({ display_name: 'Leader', units: 90 })],
-          }),
-        ],
-      }),
-    })
-    renderContracts()
-
-    const board = within(await findContract('Metal Plates')).getByRole('region', {
-      name: 'Leaderboard of Metal Plates',
-    })
-    const rows = within(board).getAllByRole('listitem')
-    expect(rows.map((row) => row.textContent)).toEqual(['#1Early40 units', '#2Me (you)40 units'])
-    expect(rows[1]).toHaveAttribute('aria-current', 'true')
-    expect(rows[0]).not.toHaveAttribute('aria-current')
-
-    const cellsBoard = within(
-      screen.getByRole('article', { name: 'Contract for Coolant Cells' }),
-    ).getByRole('region', { name: 'Leaderboard of Coolant Cells' })
-    const cellsRows = within(cellsBoard).getAllByRole('listitem')
-    expect(cellsRows.map((row) => row.textContent)).toEqual(['#1Leader90 units', '#7You3 units'])
-    expect(cellsRows[1]).toHaveAttribute('aria-current', 'true')
-  })
-
-  it("opens the full board of a contract, a page at a time, and marks the row the API says is the player's", async () => {
-    setClock(FIXTURE_WEDNESDAY_NOON)
-    const api = stubMarketApi({
-      getContractLeaderboard: ({ url }) =>
-        routeResponse(
-          apiRoutes.contract.getLeaderboard,
-          200,
-          url.searchParams.get('cursor') === null
-            ? buildContractLeaderboardResponse({ total_contributors: 3, next_cursor: 'page-2' })
-            : buildContractLeaderboardResponse({
-                total_contributors: 3,
-                entries: [
-                  buildLeaderboardEntry({ rank: 2, player_id: null, display_name: null, units: 5 }),
-                  // The contracts feed of the fixture knows no contribution of the player yet: the
-                  // mark comes from the board's own row.
-                  buildLeaderboardEntry({
-                    rank: 3,
-                    player_id: fixtureId(951),
-                    display_name: 'Me',
-                    units: 2,
-                    is_own: true,
-                  }),
-                ],
-              }),
-        ),
-    })
-    renderContracts()
-
-    fireEvent.click(
-      within(await findContract('Metal Plates')).getByRole('link', {
-        name: 'Full board (1 player)',
-      }),
-    )
-    const board = await screen.findByRole('region', { name: 'Full leaderboard of Metal Plates' })
-    expect(await within(board).findByText('#1')).toBeInTheDocument()
-    fireEvent.click(within(board).getByRole('button', { name: 'Show more' }))
-
-    expect(await within(board).findByText('Former player')).toBeInTheDocument()
+    expect(plates).toHaveTextContent('You: 3')
+    const board = within(plates).getByRole('region', { name: 'Leaderboard of Metal Plates' })
+    expect(board).toHaveTextContent('The top 2 get +50% reputation')
     const rows = within(board).getAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual([
-      '#1Rival40 units',
-      '#2Former player5 units',
-      '#3Me (you)2 units',
+      '#1Rival 19',
+      '#2Rival 28',
+      '#3Rival 37',
+      '#4Rival 46',
+      '#5Rival 55',
+      '#7You3',
     ])
-    expect(rows.filter((row) => row.getAttribute('aria-current') === 'true')).toEqual([rows[2]])
-    expect(api.requestsTo('getContractLeaderboard')[1]?.url.searchParams.get('cursor')).toBe(
-      'page-2',
+    expect(rows[5]).toHaveAttribute('aria-current', 'true')
+    expect(within(board).getByRole('link', { name: 'All 7 players' })).toHaveAttribute(
+      'href',
+      '/leaderboard?view=contracts',
     )
-    expect(within(board).queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument()
   })
 
-  it('shows a past week read-only with its final boards, chosen in the selector', async () => {
-    setClock(FIXTURE_WEDNESDAY_NOON)
-    const api = stubMarketApi({
-      listContracts: ({ url }) =>
-        routeResponse(
-          apiRoutes.contract.listContracts,
-          200,
-          url.searchParams.get('week') === null
-            ? buildContractsResponse()
-            : buildContractsResponse({
-                week: { ...buildContractsResponse().week, current: false },
-                station: null,
-                contracts: [buildContract({ previous: null })],
-              }),
-        ),
-    })
-    renderContracts()
-    await findContract('Metal Plates')
-
-    fireEvent.change(screen.getByRole('combobox', { name: 'Week' }), {
-      target: { value: '2026-12-28' },
-    })
-
-    expect(await screen.findByText(/A past week: these are its final boards/)).toBeInTheDocument()
-    expect(api.requestsTo('listContracts').at(-1)?.url.searchParams.get('week')).toBe('2026-12-28')
-    const plates = screen.getByRole('article', { name: 'Contract for Metal Plates' })
-    expect(plates).toHaveTextContent('Closed: the week is over.')
-    expect(within(plates).queryByRole('link', { name: 'Deliver' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Aldrin Cycler' })).not.toBeInTheDocument()
-  })
-
-  it('names the level that opens contracts and offers no delivery below the gate', async () => {
+  it('names the level that opens deliveries below the gate, and offers none', async () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     stubMarketApi({
       listContracts: contractsWith({
         delivery_gate: { min_trade_dock_level: 5, trade_dock_level: 4, station_may_deliver: false },
       }),
     })
-    renderContracts('/contracts', 4)
+    renderContracts(4)
 
-    const plates = await findContract('Metal Plates')
     expect(
-      screen.getByText(/Contracts open with a Trade Dock at level 5\. Yours is at level 4/),
+      await screen.findByText('Deliveries need a Trade Dock at level 5 (yours: 4).'),
     ).toBeInTheDocument()
-    expect(within(plates).queryByRole('link', { name: 'Deliver' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('form')).not.toBeInTheDocument()
   })
 
-  it("offers no delivery after the station's last instant, and says the cycler is out of reach", async () => {
-    setClock(fixtureLastDeliveryAt() + 1)
-    stubMarketApi()
-    renderContracts()
-
-    const plates = await findContract('Metal Plates')
-    expect(within(plates).queryByRole('link', { name: 'Deliver' })).not.toBeInTheDocument()
-    const cycler = screen.getByRole('region', { name: 'Aldrin Cycler' })
-    expect(cycler).toHaveTextContent(
-      'A freighter that leaves now cannot reach the cycler before it leaves the map.',
-    )
-    expect(cycler).toHaveTextContent('passed: the cycler is out of reach')
-  })
-
-  it('shows the trip times of the domain for the clock, and moves them with the clock without a request', async () => {
+  it('shows how far the cycler is, and moves it with the clock without a request', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(FIXTURE_WEEK.opensAt)
     const api = stubMarketApi()
@@ -352,7 +218,7 @@ describe('ContractsPage', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
-    const tripAt = (atMs: number) => {
+    const awayAt = (atMs: number) => {
       const result = meetCycler(
         FIXTURE_CYCLER_PATH,
         FIXTURE_WEEK,
@@ -363,24 +229,142 @@ describe('ContractsPage', () => {
       if (!result.ok) {
         throw new Error('expected a meeting')
       }
-      return `${formatDurationMs(result.meeting.outboundMs)} out, ${formatDurationMs(result.meeting.returnMs)} back`
+      return `Cycler: ${formatDurationMs(result.meeting.outboundMs)} away`
     }
 
-    const cycler = screen.getByRole('region', { name: 'Aldrin Cycler' })
-    expect(cycler).toHaveTextContent(`A trip now${tripAt(FIXTURE_WEEK.opensAt)}`)
+    const delivery = screen.getByRole('region', { name: 'Send a delivery' })
+    expect(delivery).toHaveTextContent(awayAt(FIXTURE_WEEK.opensAt))
     const requests = api.requests.length
 
-    // Two days later, with the poll stopped by the hidden page: the times move with the clock.
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
-    document.dispatchEvent(new Event('visibilitychange'))
-    const later = FIXTURE_WEEK.opensAt + 2 * 86_400_000
+    const later = FIXTURE_WEEK.opensAt + 86_400_000
     vi.setSystemTime(later - 1_000)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000)
     })
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
 
-    expect(cycler).toHaveTextContent(`A trip now${tripAt(later)}`)
+    expect(delivery).toHaveTextContent(awayAt(later))
     expect(api.requests).toHaveLength(requests)
+  })
+})
+
+describe('ContractsPage, the delivery', () => {
+  it('shows what a delivery earns and sends it in one step, then counts the new reputation', async () => {
+    setClock(FIXTURE_WEDNESDAY_NOON)
+    let mars = 1_240
+    const api = stubMarketApi({
+      listContracts: () =>
+        routeResponse(
+          apiRoutes.contract.listContracts,
+          200,
+          buildContractsResponse({ reputation: { mars, moon: 310 } }),
+        ),
+      commitTrip: () => {
+        mars += 10
+        return routeResponse(apiRoutes.trade.commitTrip, 200, {
+          trip: buildDeliveryTrip(),
+          wallet: { balance_credits: 5_000, in_transit_credits: 30_000 },
+        })
+      },
+    })
+    renderContracts()
+    const form = await fillQuantity(10)
+    expect(form).toHaveTextContent('+30,000 cr, +10 reputation')
+
+    fireEvent.click(within(form).getByRole('button', { name: 'Send delivery' }))
+
+    expect(await within(form).findByText(/^Sent: 30,000 cr at /)).toBeInTheDocument()
+    const commit = api.requestsTo('commitTrip')[0]
+    expect(commit?.body).toEqual({
+      destination: 'cycler',
+      lines: [{ side: 'deliver', contract_id: MARS_CONTRACT_ID, quantity: 10 }],
+    })
+    expect(commit?.headers.get('idempotency-key')).toEqual(expect.any(String))
+    expect(await screen.findByText('1,250')).toBeInTheDocument()
+    expect(api.requestsTo('listTrips')).toHaveLength(2)
+  })
+
+  it('fills in the most that the storage, the freighter and the contract allow', async () => {
+    setClock(FIXTURE_WEDNESDAY_NOON)
+    stubMarketApi({
+      listContracts: contractsWith({ contracts: [buildContract({ committed_units: 775 })] }),
+    })
+    renderContracts()
+    const form = await findForm()
+
+    fireEvent.click(within(form).getByRole('button', { name: 'Max 25' }))
+
+    expect(within(form).getByRole('spinbutton')).toHaveValue(25)
+    fireEvent.change(within(form).getByRole('spinbutton'), { target: { value: '26' } })
+    expect(form).toHaveTextContent('The contract takes 25 more.')
+    expect(within(form).getByRole('button', { name: 'Send delivery' })).toBeDisabled()
+  })
+
+  it('refuses more than the station holds', async () => {
+    setClock(FIXTURE_WEDNESDAY_NOON)
+    stubMarketApi()
+    renderContracts()
+    const form = await fillQuantity(301)
+
+    expect(form).toHaveTextContent('You have 300.')
+    expect(within(form).getByRole('button', { name: 'Send delivery' })).toBeDisabled()
+  })
+
+  it('offers what still fits on contract_demand_limit', async () => {
+    setClock(FIXTURE_WEDNESDAY_NOON)
+    stubMarketApi({
+      commitTrip: () =>
+        routeResponse(apiRoutes.trade.commitTrip, 409, {
+          error: 'contract_demand_limit',
+          details: [
+            {
+              message: 'the contract can take 4 more units',
+              path: ['lines', 0],
+              contract_id: MARS_CONTRACT_ID,
+              quantity: 10,
+              max_quantity: 4,
+            },
+          ],
+        }),
+    })
+    renderContracts()
+    const form = await fillQuantity(10)
+    fireEvent.click(within(form).getByRole('button', { name: 'Send delivery' }))
+
+    expect(await within(form).findByText('The contract takes 4 more.')).toBeInTheDocument()
+    fireEvent.click(within(form).getByRole('button', { name: 'Max 4' }))
+    expect(within(form).getByRole('spinbutton')).toHaveValue(4)
+    expect(within(form).getByRole('button', { name: 'Send delivery' })).toBeEnabled()
+  })
+
+  it('says that the cycler is out of reach on cycler_out_of_reach', async () => {
+    setClock(FIXTURE_WEDNESDAY_NOON)
+    stubMarketApi({
+      commitTrip: () =>
+        routeResponse(apiRoutes.trade.commitTrip, 409, {
+          error: 'cycler_out_of_reach',
+          details: [
+            {
+              message: 'too late',
+              last_delivery_at: '2027-01-06T11:00:00.000Z',
+              closes_at: '2027-01-11T00:00:00.000Z',
+            },
+          ],
+        }),
+    })
+    renderContracts()
+    const form = await fillQuantity(10)
+    fireEvent.click(within(form).getByRole('button', { name: 'Send delivery' }))
+
+    expect(await within(form).findByText(/^The cycler is out of reach since /)).toBeVisible()
+  })
+
+  it("sends nothing after the station's last instant", async () => {
+    setClock(fixtureLastDeliveryAt() + 1)
+    stubMarketApi()
+    renderContracts()
+    const form = await fillQuantity(10)
+
+    expect(screen.getByText('The cycler is out of reach until next week.')).toBeInTheDocument()
+    expect(within(form).getByRole('button', { name: 'Send delivery' })).toBeDisabled()
   })
 })

@@ -1,7 +1,7 @@
 import { apiRoutes } from '@beltwork/contracts'
 import { cyclerPosition, meetCycler } from '@beltwork/domain'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { placeCycler } from '../../../features/station/mapElements'
 import { StationContext } from '../../../features/station/stationContext'
@@ -12,8 +12,6 @@ import {
   FIXTURE_STATION,
   FIXTURE_WEDNESDAY_NOON,
   FIXTURE_WEEK,
-  MARS_CONTRACT_ID,
-  MOON_CONTRACT_ID,
   buildContractsResponse,
   buildMoonContract,
   fixtureLastDeliveryAt,
@@ -46,12 +44,6 @@ function placedAt(atMs: number): PlacedMapCycler {
   return placed
 }
 
-/** So a test can follow a link. */
-function MarketLocation() {
-  const location = useLocation()
-  return <p>Market page at {`${location.pathname}${location.search}`}</p>
-}
-
 /** The snapshot has a Trade Dock at a level, or none at level 0. */
 function renderPanel(tradeDockLevel: number, atMs = FIXTURE_WEDNESDAY_NOON) {
   const station = buildStationContextValue({
@@ -64,10 +56,7 @@ function renderPanel(tradeDockLevel: number, atMs = FIXTURE_WEDNESDAY_NOON) {
     <MemoryRouter initialEntries={['/map']}>
       <StationContext.Provider value={station}>
         <CatalogTestProvider>
-          <Routes>
-            <Route path="/map" element={<CyclerPanel cycler={placedAt(atMs)} />} />
-            <Route path="/market" element={<MarketLocation />} />
-          </Routes>
+          <CyclerPanel cycler={placedAt(atMs)} />
         </CatalogTestProvider>
       </StationContext.Provider>
     </MemoryRouter>,
@@ -134,28 +123,15 @@ describe('CyclerPanel', () => {
     expect(screen.getByText('Nearest pass')).toBeInTheDocument()
   })
 
-  it('lists the week contracts for a station at the gate, each with a link that opens the trip builder for the cycler', async () => {
+  it('shows the contract of the week to a station at the gate, with a link to its delivery form', async () => {
     setClock(FIXTURE_WEDNESDAY_NOON)
     stubMarketApi()
     renderPanel(5)
 
     const plates = await screen.findByRole('listitem', { name: 'Metal Plates' })
-    expect(plates).toHaveTextContent('for Ares Freight Depot')
+    expect(plates).toHaveTextContent('for Mars')
     expect(plates).toHaveTextContent('3,000 cr per unit, delivered 40 / 800')
-    const coolant = screen.getByRole('listitem', { name: 'Coolant Cells' })
-    expect(within(coolant).getByRole('link', { name: 'Deliver' })).toHaveAttribute(
-      'href',
-      `/market?destination=cycler&contract=${MOON_CONTRACT_ID}`,
-    )
-    expect(screen.getByRole('link', { name: 'Open the contracts page' })).toHaveAttribute(
-      'href',
-      '/contracts',
-    )
-
-    fireEvent.click(within(plates).getByRole('link', { name: 'Deliver' }))
-    expect(
-      screen.getByText(`Market page at /market?destination=cycler&contract=${MARS_CONTRACT_ID}`),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Deliver' })).toHaveAttribute('href', '/contracts')
   })
 
   it('offers no delivery to a filled contract, nor after the last instant of the station', async () => {
@@ -183,8 +159,8 @@ describe('CyclerPanel', () => {
     renderPanel(5, fixtureLastDeliveryAt() + 1)
 
     const plates = await screen.findByRole('listitem', { name: 'Metal Plates' })
-    expect(plates).toHaveTextContent('Out of reach: the cycler leaves before a freighter meets it.')
-    expect(within(plates).queryByRole('link', { name: 'Deliver' })).not.toBeInTheDocument()
+    expect(plates).toHaveTextContent('Out of reach')
+    expect(screen.queryByRole('link', { name: 'Deliver' })).not.toBeInTheDocument()
   })
 
   it('names the level that opens contracts and lists none below the gate, with the figures still shown', async () => {

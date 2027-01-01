@@ -268,6 +268,7 @@ describe.runIf(runDbTests)('DrizzleContractRepository', () => {
       displayName: null,
       units: 10,
       reachedAt: at(30).getTime(),
+      reputationBonus: 0,
     })
     const page = await read(1, 2)
     expect(page).toEqual({ totalContributors: 5, entries: whole.entries.slice(1, 3) })

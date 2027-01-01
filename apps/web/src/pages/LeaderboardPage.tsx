@@ -7,16 +7,24 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CountedAmount } from '../components/effects/CountedAmount'
 import { readLastRank, saveLastRank } from '../features/leaderboard/lastVisit'
-import { LEADERBOARD_STATION_PARAM } from '../features/leaderboard/leaderboardLinks'
+import {
+  CONTRACT_BOARDS_PATH,
+  CONTRACTS_VIEW,
+  LEADERBOARD_PATH,
+  LEADERBOARD_STATION_PARAM,
+  LEADERBOARD_VIEW_PARAM,
+  LEADERBOARD_WEEK_PARAM,
+} from '../features/leaderboard/leaderboardLinks'
 import { useLeaderboard } from '../features/leaderboard/useLeaderboard'
 import { mapStationPath } from '../features/station/mapLinks'
-import { formatCredits } from '../features/wallet/creditsFormat'
 import {
   stationButtonClassName,
   stationCardClassName,
   stationSectionTitleClassName,
 } from '../components/styles'
 import { EmptyState, ErrorState, LoadingState } from '../components/feedback/StateMessages'
+import { ContractBoards } from './leaderboard/ContractBoards'
+import { formatUnits } from './market/marketFormat'
 
 const rowClassName =
   'grid grid-cols-[4rem_1fr_auto] items-center gap-3 rounded-lg px-2 py-1.5 transition-colors duration-150'
@@ -53,7 +61,7 @@ function BoardRow({ entry, isFocused }: { entry: NetWorthLeaderboardEntry; isFoc
         #{rank}
       </span>
       <span className="truncate">{isOwn ? `${name} (you)` : name}</span>
-      <span className="text-right tabular-nums">{formatCredits(entry.net_worth_credits)}</span>
+      <span className="text-right tabular-nums">{formatUnits(entry.score)}</span>
     </>
   )
   return (
@@ -88,23 +96,21 @@ function OwnBreakdown({ own }: { own: OwnNetWorthEntry }) {
       saveLastRank(stationId, rank)
     }
   }, [stationId, rank])
+  const { mars, moon } = own.reputation
   const parts: Array<[string, number]> = [
     ['Credits (wallet and in transit)', own.credits],
     ['Inventory', own.inventory_credits],
     ['Goods on freighters', own.freighter_cargo_credits],
     ['Buildings', own.buildings_credits],
+    [`Reputation (Mars ${formatUnits(mars)}, Moon ${formatUnits(moon)})`, own.reputation_score],
   ]
   return (
-    <section aria-label="Your net worth" className={`${stationCardClassName} grid gap-2 p-4`}>
-      <h2 className={stationSectionTitleClassName}>Your net worth</h2>
+    <section aria-label="Your score" className={`${stationCardClassName} grid gap-2 p-4`}>
+      <h2 className={stationSectionTitleClassName}>Your score</h2>
       <p className="flex flex-wrap items-baseline gap-x-2 text-slate-200">
         <span>
           Rank #{own.rank} with{' '}
-          <CountedAmount
-            amount={own.net_worth_credits}
-            format={formatCredits}
-            countsAfterMs={COUNT_DELAY_MS}
-          />
+          <CountedAmount amount={own.score} format={formatUnits} countsAfterMs={COUNT_DELAY_MS} />
         </span>
         {ranksGained === 0 ? null : (
           <span
@@ -117,10 +123,10 @@ function OwnBreakdown({ own }: { own: OwnNetWorthEntry }) {
         )}
       </p>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm text-slate-300">
-        {parts.map(([label, credits]) => (
+        {parts.map(([label, points]) => (
           <div key={label} className="contents">
             <dt>{label}</dt>
-            <dd className="text-right tabular-nums">{formatCredits(credits)}</dd>
+            <dd className="text-right tabular-nums">{formatUnits(points)}</dd>
           </div>
         ))}
       </dl>
@@ -140,7 +146,7 @@ function entriesBelowTop({
       rank: own.rank,
       station_id: own.station_id,
       display_name: own.display_name,
-      net_worth_credits: own.net_worth_credits,
+      score: own.score,
       is_own: true,
     })
   }
@@ -165,7 +171,7 @@ function Board({
   const isFocused = (entry: NetWorthLeaderboardEntry) =>
     focusStationId !== null && entry.station_id === focusStationId
   return (
-    <ol aria-label="Net worth ranking" className="bw-stagger grid gap-1">
+    <ol aria-label="Score ranking" className="bw-stagger grid gap-1">
       {board.entries.map((entry, index) => (
         <BoardRow key={`${entry.rank}-${index}`} entry={entry} isFocused={isFocused(entry)} />
       ))}
@@ -181,13 +187,61 @@ function Board({
   )
 }
 
+const viewLinkClassName =
+  'rounded-full px-4 py-1.5 text-sm text-slate-200 no-underline transition-colors duration-200 hover:text-slate-50 aria-[current]:bg-slate-700 aria-[current]:text-slate-50'
+
 /**
- * Route `/leaderboard` (ADR-0012). The net worth is the one stored at the last settle of each
- * station. A link from the map names the station to show (`leaderboardStationPath`).
+ * Route `/leaderboard`: the scores, or with `?view=contracts` who filled the contracts of a week
+ * (`?week=<YYYY-MM-DD>` for a past one).
  */
 export function LeaderboardPage() {
-  const [searchParams] = useSearchParams()
-  const focusStationId = searchParams.get(LEADERBOARD_STATION_PARAM)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const showsContracts = searchParams.get(LEADERBOARD_VIEW_PARAM) === CONTRACTS_VIEW
+  const selectWeek = (week: string | null) =>
+    setSearchParams({
+      [LEADERBOARD_VIEW_PARAM]: CONTRACTS_VIEW,
+      ...(week === null ? {} : { [LEADERBOARD_WEEK_PARAM]: week }),
+    })
+
+  return (
+    <section
+      aria-label="Leaderboard page"
+      className="grid min-h-0 content-start gap-4 overflow-y-auto"
+    >
+      <h1 className="sr-only">Leaderboard</h1>
+      <nav
+        aria-label="Leaderboards"
+        className="bw-glass flex gap-1 justify-self-start rounded-full p-1"
+      >
+        <Link
+          to={LEADERBOARD_PATH}
+          aria-current={showsContracts ? undefined : 'page'}
+          className={viewLinkClassName}
+        >
+          Score
+        </Link>
+        <Link
+          to={CONTRACT_BOARDS_PATH}
+          aria-current={showsContracts ? 'page' : undefined}
+          className={viewLinkClassName}
+        >
+          Contracts
+        </Link>
+      </nav>
+      {showsContracts ? (
+        <ContractBoards week={searchParams.get(LEADERBOARD_WEEK_PARAM)} onSelectWeek={selectWeek} />
+      ) : (
+        <Scores focusStationId={searchParams.get(LEADERBOARD_STATION_PARAM)} />
+      )}
+    </section>
+  )
+}
+
+/**
+ * The score is the net worth stored at the last settle of each station (ADR-0012), plus the
+ * reputation (ADR-0022). A link from the map names the station to show (`leaderboardStationPath`).
+ */
+function Scores({ focusStationId }: { focusStationId: string | null }) {
   const { state, reload } = useLeaderboard(focusStationId)
   // Stays while the board loads again, so that a refresh is no new visit.
   const [own, setOwn] = useState<OwnNetWorthEntry | null>(null)
@@ -196,11 +250,11 @@ export function LeaderboardPage() {
   }
 
   return (
-    <section aria-label="Leaderboard page" className="grid min-h-0 gap-4 overflow-y-auto">
+    <>
       {own === null ? null : <OwnBreakdown key={own.station_id} own={own} />}
       <div className={`${stationCardClassName} grid gap-3 p-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className={stationSectionTitleClassName}>Leaderboard</h1>
+          <h2 className={stationSectionTitleClassName}>Ranking</h2>
           <button
             type="button"
             onClick={reload}
@@ -224,6 +278,6 @@ export function LeaderboardPage() {
           </>
         ) : null}
       </div>
-    </section>
+    </>
   )
 }

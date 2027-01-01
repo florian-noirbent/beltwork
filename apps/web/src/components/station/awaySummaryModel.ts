@@ -163,7 +163,7 @@ function contractLine(contract: AwayContractResult, catalog: Catalog): string {
   const progress = `${formatUnits(contract.committed_units)} / ${formatUnits(contract.demand_units)} units`
   return (
     `${catalog.resources.name(contract.resource_id)}: ${contract.filled ? 'filled' : 'not filled'}, ${progress}. ` +
-    `You delivered ${plural(contract.own_units, 'unit', 'units')} (rank ${contract.rank} of ${contract.total_contributors}) for ${formatCredits(contract.own_reward_credits)}.`
+    `You delivered ${plural(contract.own_units, 'unit', 'units')} (rank ${contract.rank} of ${contract.total_contributors}) for ${formatCredits(contract.own_reward_credits)} and ${formatUnits(contract.own_units)} reputation${contract.reputation_bonus === 0 ? '' : ` plus a bonus of ${formatUnits(contract.reputation_bonus)}`}.`
   )
 }
 

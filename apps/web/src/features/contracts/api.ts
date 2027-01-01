@@ -8,11 +8,6 @@ import {
   type LeaderboardPage,
 } from './contractModels'
 
-export type DeliveryLine = {
-  contractId: string
-  quantity: number
-}
-
 /** With the hubs, for the names of the issuers. */
 export async function fetchContractsSnapshot(
   week: string | null,
@@ -52,17 +47,14 @@ export async function fetchLeaderboardPage(
  * A retry after a lost answer sends the same idempotency key, so it commits at most one trip.
  */
 export function commitDeliveryTrip(
-  lines: readonly DeliveryLine[],
+  contractId: string,
+  quantity: number,
   idempotencyKey: string,
 ): Promise<TradeTripCommitResponse> {
   return callRoute(apiRoutes.trade.commitTrip, {
     body: {
       destination: 'cycler',
-      lines: lines.map((line) => ({
-        side: 'deliver' as const,
-        contract_id: line.contractId,
-        quantity: line.quantity,
-      })),
+      lines: [{ side: 'deliver', contract_id: contractId, quantity }],
     },
     idempotencyKey,
   })

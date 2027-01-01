@@ -142,6 +142,7 @@ describe('recountStationNetWorths', () => {
           lastStationId: batch.at(-1) ?? null,
         })
       },
+      recountReputations: () => Promise.resolve(),
       readHoldings(_tx, stationIds) {
         return Promise.resolve(stations.filter((station) => stationIds.includes(station.stationId)))
       },

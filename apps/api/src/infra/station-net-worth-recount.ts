@@ -5,10 +5,13 @@ import type {
   StationNetWorthRecount,
   StoredStationHoldings,
 } from '../application/ports/station-net-worths.js'
+import type { ReputationOperator } from '../application/ports/player-reputations.js'
 import type { Database, Tx } from '../db/client.js'
 import { keyShareStationBatch, lockStationNetWorthRows } from '../db/row-locks.js'
 import {
   accounts,
+  contractContributions,
+  contracts,
   stationBuildings,
   stationInventory,
   stationNetWorth,
@@ -33,7 +36,14 @@ function addUnits(
 
 /** `readHoldings` runs four statements, whatever the number of stations. */
 export class DrizzleStationNetWorthRecount implements StationNetWorthRecount<Tx> {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly reputation: {
+      readonly scorePerPoint: number
+      /** By hub id. */
+      readonly operators: ReadonlyMap<string, ReputationOperator>
+    },
+  ) {}
 
   run<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
     return this.db.transaction(work, { isolationLevel: 'read committed' })
@@ -76,6 +86,34 @@ export class DrizzleStationNetWorthRecount implements StationNetWorthRecount<Tx>
       // the end.
       lastStationId: batch.at(-1)?.stationId ?? null,
     }
+  }
+
+  async recountReputations(tx: Tx, stationIds: readonly string[]): Promise<void> {
+    if (stationIds.length === 0) {
+      return
+    }
+    const pointsWith = (operator: ReputationOperator) => {
+      const hubIds = [...this.reputation.operators]
+        .filter(([, candidate]) => candidate === operator)
+        .map(([hubId]) => hubId)
+      return sql`(
+        select coalesce(sum(c.units + c.reputation_bonus), 0)::bigint
+        from ${contractContributions} as c
+        join ${contracts} as k on k.id = c.contract_id
+        where c.player_id = ${stationNetWorth}.player_id
+          and k.hub_id = any(${sql.param(hubIds)}::text[])
+      )`
+    }
+    const mars = pointsWith('mars')
+    const moon = pointsWith('moon')
+    await tx
+      .update(stationNetWorth)
+      .set({
+        marsReputation: mars,
+        moonReputation: moon,
+        reputationScore: sql`(${mars} + ${moon}) * ${this.reputation.scorePerPoint}`,
+      })
+      .where(inArray(stationNetWorth.stationId, [...stationIds]))
   }
 
   async readHoldings(tx: Tx, stationIds: readonly string[]): Promise<StoredStationHoldings[]> {

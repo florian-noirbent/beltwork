@@ -43,7 +43,7 @@ async function startViewer() {
 }
 
 describe.runIf(runDbTests)('GET /v1/stations/:id/profile', () => {
-  it("shows the owner's portrait, name, rank and net worth", async () => {
+  it("shows the owner's portrait, name, rank and score", async () => {
     const { readProfile, stationId } = await startViewer()
     await insertStoredStanding({ playerId: RICHER_ID, name: 'Ben', credits: 9_000_000_000 })
 
@@ -56,7 +56,7 @@ describe.runIf(runDbTests)('GET /v1/stations/:id/profile', () => {
       is_online: true,
       last_seen_at: TEST_CLOCK_START.toISOString(),
     })
-    expect(profile.standing?.net_worth_credits).toBe(500)
+    expect(profile.standing?.score).toBe(500)
     expect(profile.standing?.rank).toBeGreaterThan(1)
   })
 

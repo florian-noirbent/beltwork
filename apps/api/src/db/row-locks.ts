@@ -311,6 +311,25 @@ export async function lockStationNetWorthRows(
 }
 
 /**
+ * Without the station locks of other players, in ascending station id like the recount, for what
+ * adds to their reputation (ADR-0022). A player without a row is skipped.
+ */
+export async function lockStationNetWorthRowsOfPlayers(
+  tx: Tx,
+  playerIds: readonly string[],
+): Promise<{ stationId: string; playerId: string }[]> {
+  if (playerIds.length === 0) {
+    return []
+  }
+  return tx
+    .select({ stationId: stationNetWorth.stationId, playerId: stationNetWorth.playerId })
+    .from(stationNetWorth)
+    .where(inArray(stationNetWorth.playerId, [...playerIds]))
+    .orderBy(asc(stationNetWorth.stationId))
+    .for('no key update')
+}
+
+/**
  * Deletes the rows that meet a condition and that no other transaction has locked. It waits for no
  * lock (`FOR UPDATE SKIP LOCKED`), so it has no place in the lock order; a skipped row is left for
  * a later run. The ids are read into an array first, so PostgreSQL applies the limit once.

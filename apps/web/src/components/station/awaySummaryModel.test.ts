@@ -96,6 +96,7 @@ describe('awaySummarySections', () => {
           own_reward_credits: 1_600,
           rank: 2,
           total_contributors: 3,
+          reputation_bonus: 2,
         },
       ],
     })
@@ -128,7 +129,7 @@ describe('awaySummarySections', () => {
       {
         title: 'Contracts closed',
         lines: [
-          'Metal Plates: filled, 20 / 20 units. You delivered 4 units (rank 2 of 3) for 1,600 cr.',
+          'Metal Plates: filled, 20 / 20 units. You delivered 4 units (rank 2 of 3) for 1,600 cr and 4 reputation plus a bonus of 2.',
         ],
       },
       { title: 'Warnings', lines: ['Water ran out.', 'Too hot.', 'And 5 more.'] },

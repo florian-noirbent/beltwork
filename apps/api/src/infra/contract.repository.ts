@@ -13,6 +13,7 @@ import type {
   StoredContribution,
   StoredPredecessorContract,
 } from '../application/ports/contract-repository.js'
+import type { ReputationGain } from '../application/ports/player-reputations.js'
 import type { Tx } from '../db/client.js'
 import { withCyclerLock } from '../db/row-locks.js'
 import { accounts, contractContributions, contracts, contractWeeks, players } from '../db/schema.js'
@@ -182,13 +183,35 @@ export class DrizzleContractRepository implements ContractRepository<Tx> {
       })
   }
 
+  async recordReputationBonuses(
+    tx: Tx,
+    contractId: string,
+    bonuses: readonly ReputationGain[],
+  ): Promise<void> {
+    for (const { playerId, points } of bonuses) {
+      await tx
+        .update(contractContributions)
+        .set({ reputationBonus: points })
+        .where(
+          and(
+            eq(contractContributions.contractId, contractId),
+            eq(contractContributions.playerId, playerId),
+          ),
+        )
+    }
+  }
+
   async findContribution(
     tx: Tx,
     contractId: string,
     playerId: string,
   ): Promise<StoredContribution | null> {
     const [mine] = await tx
-      .select({ units: contractContributions.units, reachedAt: contractContributions.reachedAt })
+      .select({
+        units: contractContributions.units,
+        reachedAt: contractContributions.reachedAt,
+        reputationBonus: contractContributions.reputationBonus,
+      })
       .from(contractContributions)
       .where(
         and(
@@ -226,6 +249,7 @@ export class DrizzleContractRepository implements ContractRepository<Tx> {
       rank: (ahead?.count ?? 0) + 1,
       units: mine.units,
       reachedAt: mine.reachedAt.getTime(),
+      reputationBonus: mine.reputationBonus,
     }
   }
 
@@ -276,6 +300,7 @@ export class DrizzleContractRepository implements ContractRepository<Tx> {
         displayName: players.displayName,
         units: contractContributions.units,
         reachedAt: contractContributions.reachedAt,
+        reputationBonus: contractContributions.reputationBonus,
       })
       .from(contractContributions)
       .leftJoin(players, eq(players.id, contractContributions.playerId))
@@ -297,6 +322,7 @@ export class DrizzleContractRepository implements ContractRepository<Tx> {
         displayName: row.displayName,
         units: row.units,
         reachedAt: row.reachedAt.getTime(),
+        reputationBonus: row.reputationBonus,
       })),
     }
   }

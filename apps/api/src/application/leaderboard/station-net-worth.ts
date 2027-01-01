@@ -68,7 +68,7 @@ export type StationNetWorthRecountReport = {
 /**
  * Counts every stored net worth again from the stored rows, one batch of stations per transaction
  * (ADR-0012, section 6). A change of `base_value_credits` or of a building cost changes the value
- * of every station. It settles nothing.
+ * of every station, and one of `score_per_point` that of every reputation. It settles nothing.
  */
 export async function recountStationNetWorths<TTx>(
   deps: RecountStationNetWorthsDeps<TTx>,
@@ -93,6 +93,7 @@ export async function recountStationNetWorths<TTx>(
           updatedAt: station.lastSimulatedAt,
         })),
       )
+      await deps.recount.recountReputations(tx, locked.stationIds)
       return { lastStationId: locked.lastStationId, counted: stored.length }
     })
     after = batch.lastStationId

@@ -17,8 +17,10 @@ import {
 } from '../idempotent-command.js'
 import type { ContractRepository } from '../ports/contract-repository.js'
 import type { Ledger } from '../ports/ledger.js'
+import type { PlayerReputations } from '../ports/player-reputations.js'
 import type { StationCommand, StationCommandPreparation } from '../settle-station.js'
 import { toDeliveryTripResponse } from '../trade/trade-responses.js'
+import { operatorOfHub } from './contract-rules.js'
 import { deliveryTripRules, type DeliveryConfig } from './delivery-config.js'
 import { ContractError, deliveryStationRefusalError } from './delivery-errors.js'
 import { deliveryTripCommittedJournalRecord } from './delivery-journal.js'
@@ -31,6 +33,7 @@ import {
 
 type CommitDeliveryTripDeps<TTx> = IdempotentSettleDeps<TTx> & {
   readonly contractRepository: ContractRepository<TTx>
+  readonly playerReputations: PlayerReputations<TTx>
   readonly ledger: Pick<Ledger<TTx>, 'findPlayerAccounts'>
   readonly config: DeliveryConfig
   readonly newTripId: () => string
@@ -67,7 +70,7 @@ export async function commitDeliveryTripForPlayer<TTx>(
       idempotency: input.idempotency,
     },
     async (tx, settled) => {
-      const { trip, quote } = holder.committed()
+      const { trip, quote, hubIds } = holder.committed()
       for (const line of quote.lines) {
         await deps.contractRepository.recordDelivery(tx, {
           contractId: line.contractId,
@@ -81,6 +84,11 @@ export async function commitDeliveryTripForPlayer<TTx>(
           units: line.quantity,
           reachedAt: trip.launchedAt,
         })
+        await deps.playerReputations.add(
+          tx,
+          operatorOfHub(deps.config.weeks, hubIds.get(line.contractId)!),
+          [{ playerId: settled.state.playerId, points: line.quantity }],
+        )
       }
       await deps.journal.append(tx, settled.state, [
         deliveryTripCommittedJournalRecord(trip, deps.catalog),
@@ -100,7 +108,12 @@ export async function commitDeliveryTripForPlayer<TTx>(
   return response
 }
 
-type Commit = { readonly trip: DeliveryTrip; readonly quote: DeliveryTripQuote }
+type Commit = {
+  readonly trip: DeliveryTrip
+  readonly quote: DeliveryTripQuote
+  /** The issuing hubs, by contract id. */
+  readonly hubIds: ReadonlyMap<string, string>
+}
 
 function commitHolder() {
   let held: Commit | null = null
@@ -181,7 +194,11 @@ function prepareDeliveryCommit<TTx>(
       if (!result.ok) {
         throw deliveryStationRefusalError(result.refusal)
       }
-      holder.commit({ trip: result.trip, quote })
+      holder.commit({
+        trip: result.trip,
+        quote,
+        hubIds: new Map([...locked.contracts.values()].map(({ id, hubId }) => [id, hubId])),
+      })
       return result.state
     }
   }

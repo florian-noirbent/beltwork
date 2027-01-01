@@ -229,7 +229,7 @@ export const stationProfileResponseSchema = z.strictObject({
   station_id: entityIdSchema,
   display_name: z.string(),
   portrait: commanderPortraitSchema,
-  standing: z.strictObject({ rank: z.int().positive(), net_worth_credits: countSchema }).nullable(),
+  standing: z.strictObject({ rank: z.int().positive(), score: countSchema }).nullable(),
   is_online: z.boolean(),
   last_seen_at: isoDateTimeSchema.nullable(),
 })

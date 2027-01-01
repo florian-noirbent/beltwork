@@ -37,8 +37,8 @@ export type LeaderboardRow = {
   /** `null` for a deleted player. */
   displayName: string | null
   units: number
-  /** Commit time of the player's latest delivery to the contract. */
-  reachedAtMs: number
+  /** In points, zero while the week runs and for everyone below the top contributors. */
+  reputationBonus: number
   isOwn: boolean
 }
 
@@ -53,20 +53,20 @@ export type ContractView = {
   /** `null` until the demand is reached. */
   filledAtMs: number | null
   /** `null` when the player delivered nothing. */
-  contribution: { rank: number; units: number; reachedAtMs: number } | null
+  contribution: { rank: number; units: number; reputationBonus: number } | null
   totalContributors: number
+  /** The places that earn the bonus at the end of the week, with the contributors of now. */
+  reputationBonusPlaces: number
   leaderboardTop: LeaderboardRow[]
-  /**
-   * The same template's contract the week before. `null` for a past week and for a template's first
-   * contract.
-   */
-  previous: { rewardPerUnitCredits: number; demandUnits: number } | null
 }
+
+/** Whose contracts a delivery fills, and who remembers it. */
+export type ReputationOperator = 'mars' | 'moon'
 
 type ContractIssuer = {
   hubId: string
   name: string
-  operator: 'mars' | 'moon'
+  operator: ReputationOperator
 }
 
 export type ContractsSnapshot = {
@@ -77,6 +77,10 @@ export type ContractsSnapshot = {
   contracts: ContractView[]
   /** In the market's order. */
   issuers: ContractIssuer[]
+  /** Of the player, in points. */
+  reputation: Record<ReputationOperator, number>
+  /** On the points earned with the contract, in thousandths. */
+  reputationBonusPermille: number
 }
 
 export type LeaderboardPage = {
@@ -90,7 +94,7 @@ function toLeaderboardRow(entry: LeaderboardEntry): LeaderboardRow {
     rank: entry.rank,
     displayName: entry.display_name,
     units: entry.units,
-    reachedAtMs: Date.parse(entry.reached_at),
+    reputationBonus: entry.reputation_bonus,
     isOwn: entry.is_own,
   }
 }
@@ -110,17 +114,11 @@ function toContractView(contract: ContractResponse): ContractView {
         : {
             rank: contract.contribution.rank,
             units: contract.contribution.units,
-            reachedAtMs: Date.parse(contract.contribution.reached_at),
+            reputationBonus: contract.contribution.reputation_bonus,
           },
     totalContributors: contract.total_contributors,
+    reputationBonusPlaces: contract.reputation_bonus_places,
     leaderboardTop: contract.leaderboard_top.map(toLeaderboardRow),
-    previous:
-      contract.previous === null
-        ? null
-        : {
-            rewardPerUnitCredits: contract.previous.reward_per_unit_credits,
-            demandUnits: contract.previous.demand_units,
-          },
   }
 }
 
@@ -150,6 +148,8 @@ export function toContractsSnapshot(
     gate: { minTradeDockLevel: gate.min_trade_dock_level, tradeDockLevel: gate.trade_dock_level },
     contracts: response.contracts.map(toContractView),
     issuers: hubs.hubs.map((hub) => ({ hubId: hub.id, name: hub.name, operator: hub.operator })),
+    reputation: response.reputation,
+    reputationBonusPermille: response.reputation_bonus_permille,
   }
 }
 

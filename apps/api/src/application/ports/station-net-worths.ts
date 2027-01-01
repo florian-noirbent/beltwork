@@ -51,11 +51,22 @@ export interface StationNetWorthRecount<TTx> {
    */
   lockNextBatch(tx: TTx, afterStationId: string | null, limit: number): Promise<LockedNetWorthBatch>
 
+  /**
+   * Counts the reputation of the locked rows again from the contributions and their bonuses
+   * (ADR-0022), in one statement.
+   */
+  recountReputations(tx: TTx, stationIds: readonly string[]): Promise<void>
+
   /** Four statements, whatever the number of stations. */
   readHoldings(tx: TTx, stationIds: readonly string[]): Promise<StoredStationHoldings[]>
 }
 
 export interface StoredNetWorthStanding extends NetWorth {
+  /** The net worth and the reputation, which the board ranks. */
+  readonly score: number
+  readonly marsReputation: number
+  readonly moonReputation: number
+  readonly reputationScore: number
   readonly playerId: string
   readonly displayName: string
   /** `null` while the station is hidden from the map. */
@@ -75,7 +86,7 @@ export interface NetWorthBoardRequest {
 
 export interface StoredNetWorthBoard {
   readonly playerCount: number
-  /** The larger net worth first, then by player id. */
+  /** The larger score first, then by player id. */
   readonly top: readonly StoredNetWorthStanding[]
   /** `null` when the caller has no row. */
   readonly own: RankedNetWorthStanding | null

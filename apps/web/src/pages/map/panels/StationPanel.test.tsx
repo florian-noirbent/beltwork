@@ -20,7 +20,7 @@ function answer(overrides: Partial<StationProfileResponse> = {}): Response {
     station_id: stationId,
     display_name: 'Pilot Ada',
     portrait: 7,
-    standing: { rank: 12, net_worth_credits: 90_000 },
+    standing: { rank: 12, score: 90_000 },
     is_online: true,
     last_seen_at: new Date().toISOString(),
     ...overrides,
@@ -48,14 +48,14 @@ function renderPanel(change: Partial<MapStation> = {}, context: Partial<StationC
 }
 
 describe('StationPanel', () => {
-  it("shows the commander's portrait, rank, net worth and presence, and links to the board", async () => {
+  it("shows the commander's portrait, rank, score and presence, and links to the board", async () => {
     vi.spyOn(window, 'fetch').mockResolvedValue(answer())
     const { container } = renderPanel()
 
     expect(screen.getByRole('heading', { name: 'Pilot Ada' })).toBeInTheDocument()
     expect(await screen.findByText('Online')).toBeInTheDocument()
     expect(screen.getByText('#12')).toBeInTheDocument()
-    expect(screen.getByText('90,000 cr')).toBeInTheDocument()
+    expect(screen.getByText('90,000')).toBeInTheDocument()
     expect(container.querySelector('img')?.getAttribute('src')).toMatch(/0?7\./)
     expect(screen.getByRole('link', { name: 'View on leaderboard' })).toHaveAttribute(
       'href',

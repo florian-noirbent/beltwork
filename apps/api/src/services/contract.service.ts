@@ -22,6 +22,7 @@ import type { IdempotentRequest } from '../application/idempotent-command.js'
 import type { Tx } from '../db/client.js'
 import { domainEvents } from '../db/schema.js'
 import { DrizzleContractRepository } from '../infra/contract.repository.js'
+import { DrizzlePlayerReputations } from '../infra/player-reputations.js'
 import { DrizzlePlayerActivity } from '../infra/player-connections.js'
 import { DrizzleTradeTripQueries } from '../infra/trade-trip-queries.js'
 import { DrizzleTransactions } from '../infra/transactions.js'
@@ -35,6 +36,10 @@ import { idempotentSettleDeps } from './station-settlement.js'
  */
 export const CONTRACT_WEEK_OPEN_EVENT_TYPE = 'contracts.week.open.v1'
 
+function playerReputations({ catalog }: Pick<AppServices, 'catalog'>): DrizzlePlayerReputations {
+  return new DrizzlePlayerReputations(catalog.config.contracts.reputation.score_per_point)
+}
+
 export function contractPorts(services: Pick<AppServices, 'db' | 'catalog'>): ContractWeekDeps<Tx> {
   return {
     transactions: new DrizzleTransactions(services.db),
@@ -42,6 +47,7 @@ export function contractPorts(services: Pick<AppServices, 'db' | 'catalog'>): Co
     playerActivity: new DrizzlePlayerActivity({
       countBots: services.catalog.config.bots.population.count_in_contract_budgets,
     }),
+    playerReputations: playerReputations(services),
   }
 }
 
@@ -188,6 +194,7 @@ export function commitDeliveryTrip(
     {
       ...idempotentSettleDeps(services),
       contractRepository: new DrizzleContractRepository(),
+      playerReputations: playerReputations(services),
       ledger: services.ledger,
       config: deliveryConfig(services),
       newTripId: randomUUID,

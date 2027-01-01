@@ -413,6 +413,7 @@ async function readClosedContractResults<TTx>(
       own_reward_credits: contribution.units * contract.rewardPerUnit,
       rank: contribution.rank,
       total_contributors: totalContributors,
+      reputation_bonus: contribution.reputationBonus,
     })
   }
   return results
