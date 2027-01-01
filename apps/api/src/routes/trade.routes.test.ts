@@ -1006,7 +1006,7 @@ describe.runIf(runDbTests)('trade routes', () => {
     it('commits one trip for two requests with one key sent at the same instant', async () => {
       const world = await startWorld()
       const trader = await joinTrader(world.app, {
-        tradeDockLevel: 3,
+        tradeDockLevel: 5,
         inventory: { metals: 100 },
       })
 

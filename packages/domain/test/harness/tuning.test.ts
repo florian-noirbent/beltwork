@@ -18,7 +18,7 @@ const PLAYER_COUNTS = [10, 14] as const
 /**
  * The mean reward of a template over a run, as a multiple of its reference value, should be the
  * same for every template within this factor, so that no template is the better one to make. Runs of
- * 8 to 16 players spread from 1.01 to 1.21, with or without a starting grant.
+ * 8 to 16 players spread from 1.00 to 1.08, and up to 1.21 before the limit of three rigs and freighters.
  */
 const MAX_SETTLE_MULTIPLE_RATIO = 1.2
 /** Tuned with scripted bots that supplied more units than the live bots. */
@@ -132,7 +132,7 @@ describe('the contract budgets in the harness', () => {
 
     const byResource = settleMultiples(before, await reportOf(before, 10))
 
-    // 1.19 against 1.01. With up to five rigs and freighters it was above the factor of 1.2.
+    // With 10 players, 1.19 against 1.01. With up to five rigs and freighters it was above the factor of 1.2.
     const today = multiples.get(10)
     expect(multipleRatio(byResource)).toBeGreaterThan(multipleRatio(today ?? new Map()))
     expect(byResource.get('station_parts')).toBeGreaterThan(byResource.get('rig_kits') ?? Infinity)

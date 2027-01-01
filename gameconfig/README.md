@@ -330,7 +330,7 @@ own (what to build or upgrade next), and the pass gives every level of each a re
   price. A level
   costs 1.5 to 1.62 times the level before, as before the pass, so level 10 costs 38 to 77 times
   level 1: from 4 loads of 600 units for the radiators to 21 for the assembler. The whole station costs about 171,000 units of raw resources, 971
-  station parts and 120 rig kits. Costs never include credits (D8).
+  station parts and 24 rig kits (120 before 2027-01-01). Costs never include credits (D8).
 - **Radiators** cost 15 carbon materials and 40 water at level 1 (55 metals and 40 water before),
   so the starting kit pays for life support and the radiators before the first rig is home, and
   carbon, the resource the belt held too much of when the pass ran (the review, `P7-13`, gave it
@@ -356,8 +356,9 @@ own (what to build or upgrade next), and the pass gives every level of each a re
   largest step of a station's income, so it has the price that shows it.
 - **Reactor.** 120 kW at level 1, growing by 1.1 per level to 283 kW at level 10 (1.28 and 1,107
   kW before). Before the pass the reactor at level 5 carried a whole station at level 10, so five
-  of its levels were dead. Now the busiest station at the highest levels draws 268 kW: the reactor
-  carries it at level 10 and slows it to 87 percent at level 8. The baseline without water stays
+  of its levels were dead. Now the busiest station at the highest levels draws 238 kW (268 with the
+  five rigs of before 2027-01-01): the reactor carries it at level 10 and slows it to 98 percent at
+  level 8 (87 before). The baseline without water stays
   at 80 kW, above the 79,893 W bound of the launch check.
 - **Radiators.** 7.5 heat units per second at level 1, growing by 1.15 per level to 26.4 at level
   10 (1.18 and 33.3 before). One factory runs at full speed at level 1, a second factory needs
@@ -1211,7 +1212,7 @@ it is in `packages/domain/test/harness/tuning.test.ts` and under "Final balance 
 | Levels 1 to 3 of every building take at most 15 minutes each (`IN_SESSION_LEVEL`, `IN_SESSION_MINUTES`).                                                                                | At most 12.5 minutes, level 3 of the assembler.                                                                                                                            |
 | No level takes longer than 12 hours (`LONGEST_LEVEL_HOURS`).                                                                                                                            | 11.4 hours, level 12 of storage. The longest level 10 is the assembler's, 8.6 hours.                                                                                       |
 | Every level of every building together keeps the construction queue busy for 80 to 160 hours (`TOTAL_QUEUE_HOURS`).                                                                     | 132.6 hours. Before the pass, 33.7 hours.                                                                                                                                  |
-| The busiest station at the highest levels runs at full speed, and is slowed with the reactor or the radiators two levels below their highest.                                           | Reactor at level 8: 87 percent. Radiators at level 8: 90 percent. Before the pass the reactor at level 5 carried everything.                                               |
+| The busiest station at the highest levels runs at full speed, and is slowed with the reactor or the radiators two levels below their highest.                                           | Reactor at level 8: 98 percent (87 with five rigs). Radiators at level 8: 90 percent. Before the pass the reactor at level 5 carried everything.                           |
 
 ## Balancing pass: the first iteration
 
@@ -1260,9 +1261,9 @@ changed value, old and new, is in the description of the pull request of `P7-12`
    reactor must carry the rigs it sends is the one thing that ties mining to the reactor, since a
    shortfall of power otherwise slows only factories (D6), and it is what gives the dry baseline of
    D17 its meaning. With these values it never refuses a station that has water and a reactor at
-   level 3 or above, and a reactor at level 1 carries every rig of docks up to level 8. It does
-   limit a station that has run dry: the 80 kW baseline carries one rig from docks at any level,
-   two up to level 7 and three up to level 6, so a player who comes back to a dry station with
+   level 3 or above, and a reactor at level 1 carries every rig of docks at any level. It does
+   limit a station that has run dry: the 80 kW baseline carries one rig from docks at any level
+   and two up to level 7, so a player who comes back to a dry station with
    large docks sends one or two rigs for water first and the others one trip later. That is a
    small cost of running dry and the game says why (`insufficient_power`). Turning the check off
    would make the baseline a value that nothing reads while life support is built.
@@ -1493,7 +1494,7 @@ Each would change a decision of the owner or of the GDD, so the review changed n
 - **Q1. Should a hub's stock come back towards its target over time (D21)?** Hub stock moves only
   with trades, so every market that players sell into more than they buy from fills and stays
   full. The five raw markets have room for 175,000 units between their seed and their maximum, and
-  one station with five rigs mines 126,000 units in a casual week, so a few developed stations
+  one station with five rigs (three since 2027-01-01) mined 126,000 units in a casual week, so a few developed stations
   fill every raw market, their prices fall to about a fifth, and a full hub buys nothing. A player
   who starts later can then sell nothing before the Trade Dock at level 5 opens the contracts.
   This is the failure S4 records for shops that only buy, and S5, S6 and S13 describe the same:
