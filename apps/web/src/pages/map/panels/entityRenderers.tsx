@@ -16,7 +16,7 @@ import { formatCoordinates } from './panelUtils'
 import { StationPanel } from './StationPanel'
 import type { MapEntityRendererRegistry, WithMapEntityRenderer } from './types'
 
-/** In screen pixels, before the map is zoomed out. Still below a hub's 52 at the highest tier. */
+/** In screen pixels, at scale 1 and closer. Still below a hub's 52 at the highest tier. */
 function fullStationIconSize(tier: number): number {
   return 36 + 4 * (Math.min(4, Math.max(1, Math.floor(tier))) - 1)
 }
