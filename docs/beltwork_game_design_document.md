@@ -11,21 +11,21 @@ This document describes the game as designed, not the code as it stands. [`AGENT
 
 Every item of the roadmap is merged (2026-12-16). The MVP is defined in section 2 of the roadmap, and its scope limits in section 15. Per section of this document:
 
-| Section                          | In the MVP                                                                                                                                                                                                                                   |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2.1 Cozy hard-SF                 | Built: power, heat, water and storage shape a station, and none of them destroys anything.                                                                                                                                                   |
-| 2.2 Automation as intent         | Partly: a factory runs one chosen blueprint continuously or for a number of batches, and runs alone while the player is away. There are no priority rules or rule editor (roadmap section 15).                                               |
-| 2.3 Offline-friendly progress    | Built: every station is settled on request and woken by its own event, and a return opens with the "While you were away" summary.                                                                                                            |
-| 2.4 Multiplayer without pressure | Built: two trading hubs, one run by Mars and one by the Moon, and the weekly shared contracts.                                                                                                                                               |
-| 4 Core game loop                 | Built, every step: scan, mine, refine, assemble, then reinvest, sell at a hub or deliver to the Aldrin Cycler.                                                                                                                               |
-| 5 Resources                      | Built, except rig heat, rig wear and advanced rigs, which wait (roadmap section 15).                                                                                                                                                         |
-| 6 Station                        | Built: the ten buildings of section 6.2, production, and the four limits of section 6.4. Crew mood is not in the MVP.                                                                                                                        |
-| 7.1 to 7.5 Market and economy    | Built: hubs with stock-driven prices, freighter trips priced at commit, the ledger with its faucets and sinks, and the weekly contracts with the Aldrin Cycler and their leaderboards. There are no goods that only hubs sell (section 7.3). |
-| 7.6 Long-term purpose            | Not in the MVP.                                                                                                                                                                                                                              |
-| 8 Multiplayer design             | Built: no PvP, the contract leaderboards, the net worth leaderboard and the world chat.                                                                                                                                                      |
-| 9.1 Parallel tracks              | Station capability only. Automation sophistication and reputation wait (roadmap section 15).                                                                                                                                                 |
-| 9.2 The first session            | Built: the objective list of the station's sidebar.                                                                                                                                                                                          |
-| 10 Tone and visual style         | Partly: a calm, readable interface with generated icons and backgrounds, and canvas scenes for the station and the map, on which rigs, freighters and the cycler move along their paths.                                                     |
+| Section                          | In the MVP                                                                                                                                                                                                                                                        |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.1 Cozy hard-SF                 | Built: power, heat, water and storage shape a station, and none of them destroys anything.                                                                                                                                                                        |
+| 2.2 Automation as intent         | Partly: a factory runs one chosen blueprint continuously or for a number of batches, and runs alone while the player is away. There are no priority rules or rule editor (roadmap section 15).                                                                    |
+| 2.3 Offline-friendly progress    | Built: every station is settled on request and woken by its own event, and a return opens with the "While you were away" summary.                                                                                                                                 |
+| 2.4 Multiplayer without pressure | Built: two trading hubs, one run by Mars and one by the Moon, and the weekly shared contracts.                                                                                                                                                                    |
+| 4 Core game loop                 | Built, every step: scan, mine, refine, assemble, then reinvest, sell at a hub or deliver to the Aldrin Cycler.                                                                                                                                                    |
+| 5 Resources                      | Built, except rig heat, rig wear and advanced rigs, which wait (roadmap section 15).                                                                                                                                                                              |
+| 6 Station                        | Built: the ten buildings of section 6.2, production, and the four limits of section 6.4. Crew mood is not in the MVP.                                                                                                                                             |
+| 7.1 to 7.5 Market and economy    | Built: hubs with stock-driven prices, freighter trips priced at commit, the ledger with its faucets and sinks, and the weekly contract with the Aldrin Cycler, its leaderboard and the reputation it gives. There are no goods that only hubs sell (section 7.3). |
+| 7.6 Long-term purpose            | Not in the MVP.                                                                                                                                                                                                                                                   |
+| 8 Multiplayer design             | Built: no PvP, the contract leaderboards, the leaderboard of all players and the world chat.                                                                                                                                                                      |
+| 9.1 Parallel tracks              | Station capability only. Automation sophistication and reputation wait (roadmap section 15).                                                                                                                                                                      |
+| 9.2 The first session            | Built: the objective list of the station's sidebar.                                                                                                                                                                                                               |
+| 10 Tone and visual style         | Partly: a calm, readable interface with generated icons and backgrounds, and canvas scenes for the station and the map, on which rigs, freighters and the cycler move along their paths.                                                                          |
 
 ---
 
@@ -276,23 +276,23 @@ The spread alone is not enough: it scales with trade volume, not with income, so
 
 ### 7.4 Planetary Contracts (Mars and Moon)
 
-Every week Mars and the Moon ask for advanced materials, the most refined goods a station assembles (rig kits and station parts). Stations fly them to the Aldrin Cycler, and they are used up. A contract is both the main item sink (delivered goods leave the game) and the main money faucet.
+Every week one of Mars and the Moon, in turn, asks for advanced materials, the most refined goods a station assembles (rig kits and station parts). Stations fly them to the Aldrin Cycler, and they are used up. A contract is both the main item sink (delivered goods leave the game) and the main money faucet.
 
 - **Late game.** A station can deliver once its Trade Dock reaches a set level. New players focus on station upgrades first, and the game shows them no contracts until then.
 
   > **D30, open in part.** That contracts are late game is decided. The gate at a Trade Dock level is a recommended default; the balancing pass (`P7-12`) set it to level 5, the first level of the Trade Dock that costs station parts ([ADR-0011](adr/0011-delivery-contracts.md)).
 
-- **Aldrin Cycler.** Contract deliveries go to the Aldrin Cycler, one vessel per week that crosses the map in a straight line from one side to the opposite side, on a new random path every week. There is one cycler per week, shared by the Mars and Moon contracts. Freighters fly to intercept it, so the stations near the path have the short trips that week, and the trip length changes as the cycler moves. A trip that cannot reach the cycler before it leaves the map is refused, and each station sees the last moment it can still deliver. A trip goes either to a hub or to the cycler, never both.
+- **Aldrin Cycler.** Contract deliveries go to the Aldrin Cycler, one vessel per week that crosses the map in a straight line from one side to the opposite side, on a new random path every week. There is one cycler per week. Freighters fly to intercept it, so the stations near the path have the short trips that week, and the trip length changes as the cycler moves. A trip that cannot reach the cycler before it leaves the map is refused, and each station sees the last moment it can still deliver. A trip goes either to a hub or to the cycler, never both.
 
-  > **D26 and D31, open in part.** The owner decided the cycler and its random straight path between opposite sides. Three rules of this paragraph are recommended defaults that the owner has not confirmed (roadmap section 4, contract questions 4 to 6): one cycler per week for both issuers, the refusal of a trip that cannot reach the cycler in time, and a trip that goes to a hub or to the cycler but not to both.
+  > **D26 and D31, open in part.** The owner decided the cycler and its random straight path between opposite sides. Three rules of this paragraph are recommended defaults that the owner has not confirmed (roadmap section 4, contract questions 4 to 6): one cycler per week, the refusal of a trip that cannot reach the cycler in time, and a trip that goes to a hub or to the cycler but not to both.
 
-- **Weekly.** Each contract is requested weekly, with a large demand sized to take most of the week to complete.
+- **Weekly.** One contract is open at a time, for a week, with a large demand sized to take most of the week to complete.
 - **Shared.** A contract is public to all players. Anyone can contribute until the demand is reached.
 - **Reserved at commit.** A delivery counts against the remaining demand when the freighter leaves, the same way hub stock moves at commit. A delivery larger than what is left is refused, and the player is told how many units still fit, so no cargo arrives at a full contract.
 
   > **D26, open.** Counting a delivery at the commit is the recommended default. The alternative counts it on arrival, where several freighters can aim at the last units and all but one arrive at a filled contract.
 
-- **Self-balancing.** Each contract is tuned from the previous identical contract. The reward per unit carries over from week to week, and the amount is what the week's budget buys at that reward (`amount = weekly budget / reward per unit`), so the credits a contract can issue in a week are known when it opens.
+- **Self-balancing.** Each contract is tuned from the previous contract of the same issuer and resource. The reward per unit carries over from one to the next, and the amount is what the week's budget buys at that reward (`amount = weekly budget / reward per unit`), so the credits a contract can issue in a week are known when it opens.
   - a contract filled in the last 15% of the week is on target and repeats unchanged;
   - a contract filled earlier lowers the reward, and so raises the amount, in proportion to how early it was filled;
   - a partial contract raises the reward, and so lowers the amount, to match what players delivered;
@@ -308,14 +308,15 @@ Every week Mars and the Moon ask for advanced materials, the most refined goods 
   > **D29, open.** That unfilled demand lapses is a recommended default, implied by the owner's rule that a partial contract is followed by a smaller, better paid one ([ADR-0011](adr/0011-delivery-contracts.md)).
 
 - **No limit per player.** Anyone can deliver as much as the demand that is left.
-- **Leaderboard.** Each contract shows a participation leaderboard, ranked by units delivered. For the MVP the leaderboard is all there is. After the MVP, top contributors earn perks.
+- **Leaderboard.** Each contract shows a participation leaderboard, ranked by units delivered.
+- **Reputation.** Each unit delivered gives a point of reputation with the issuer, Mars or the Moon. Points stay for good and count on the leaderboard of all players. When the week ends, the best fifth of the contributors, at least one, get half of their points again ([ADR-0022](adr/0022-one-contract-a-week-and-reputation.md)).
 
 ### 7.5 Selling vs Keeping
 
 A finished good has three uses:
 
 - **Selling** at a hub provides credits and moves that hub's price.
-- **Delivering** to a planetary contract provides credits and a place on the contract's leaderboard, and uses the goods up.
+- **Delivering** to a planetary contract provides credits, reputation and a place on the contract's leaderboard, and uses the goods up.
 - **Keeping** enables station upgrades, specialization, and autonomy.
 
 There is no single optimal choice.
@@ -347,10 +348,10 @@ Outposts, player-to-player contracts and prestige resets are possible later, but
 Players never trade with each other. They interact through:
 
 - the prices of the trading hubs, which every trade moves for everyone (section 7.2);
-- the shared planetary contracts, which all players fill together (section 7.4);
+- the shared planetary contract of the week, which all players fill together (section 7.4);
 - the participation leaderboard of each contract;
-- the net worth leaderboard of all players, which counts credits, goods and buildings at fixed base
-  values, never at hub prices, so that no player can move a rank by moving a price;
+- the leaderboard of all players, which counts reputation, and credits, goods and buildings at fixed
+  base values, never at hub prices, so that no player can move a rank by moving a price;
 - competing supply chains and the shared asteroid belt;
 - the world chat, one conversation that every player, a guest too, can read and write in from any
   page. A player can report a message and block its author.

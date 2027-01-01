@@ -158,29 +158,34 @@ documents that match the code matter as much as features.
   tablet. Component tests run axe on every page, and a test checks the contrast of the palette
   (`P8-03`, `docs/web_architecture.md`, section 10.1).
 
-- **Contract weeks.** Every week has its delivery contracts and an Aldrin Cycler that crosses the
-  map ([ADR-0011](docs/adr/0011-delivery-contracts.md)). The world bootstrap creates the current
+- **Contract weeks.** Every week has one delivery contract, of Mars and the Moon in turn, and an
+  Aldrin Cycler that crosses the map ([ADR-0011](docs/adr/0011-delivery-contracts.md),
+  [ADR-0022](docs/adr/0022-one-contract-a-week-and-reputation.md)). The world bootstrap creates the current
   week, and a world-scoped event (`contracts.week.open.v1`) opens the next one at its boundary: the
-  cycler's path is drawn from `gameconfig/contracts.json`, and each contract is sized from the
+  cycler's path is drawn from `gameconfig/contracts.json`, and the contract is sized from the
   previous one of its template and the daily active players of the week before. Every
   authenticated request, but those of a page that nobody uses, records the player's connection (`players.last_seen_at` and one row per
   UTC day), which is what counts the daily active players. The station settle already applies a
   delivery trip to the cycler from its stored rows (`P6-17`): the reward moves to the wallet at the
-  meeting and the freighter is free at its return. `GET /v1/contracts` shows a week's contracts
-  with their progress and leaderboards, `POST /v1/contracts/quotes` estimates a delivery, and
+  meeting and the freighter is free at its return. `GET /v1/contracts` shows a week's contract
+  with its progress and leaderboard, `POST /v1/contracts/quotes` estimates a delivery, and
   `POST /v1/trade/trips` with the destination `cycler` commits one (`P6-18`): the goods leave the
   station for good, the contract's progress rises at once, and a station needs a Trade Dock of at
   least `min_trade_dock_level`. `GET /v1/trade/trips` and the market page's trip list show the
   delivery trips beside the trips to hubs. The contracts page of the web client (`/contracts`)
-  shows the week's contracts by issuer with their progress, the change from the week before and
-  their leaderboards, and the cycler's reach from the station computed in the browser; its
-  "Deliver" link opens the market's delivery builder (`/market?destination=cycler`). The shell
-  links to the page only at the Trade Dock gate (`P7-10`).
+  shows the player's reputation, the week's contract and the form that sends a delivery, with the
+  cycler's reach from the station computed in the browser. The boards of past weeks are on the
+  leaderboard page. The shell links to the contracts page only at the Trade Dock gate (`P7-10`).
 
-- **Net worth leaderboard.** The leaderboard page (`/leaderboard`, `GET /v1/leaderboard`) ranks
-  every player by net worth: credits, goods and the paid building levels at their base value
+- **Reputation.** Each unit delivered gives a point of reputation with the issuer's operator, Mars or
+  the Moon. The creation of a week gives the best fifth of the contributors of the week before half of
+  their points again. The values are in `reputation` of `gameconfig/contracts.json`
+  ([ADR-0022](docs/adr/0022-one-contract-a-week-and-reputation.md)).
+
+- **Leaderboard.** The leaderboard page (`/leaderboard`, `GET /v1/leaderboard`) ranks
+  every player by a score: the net worth plus the reputation. The net worth counts credits, goods and the paid building levels at their base value
   ([ADR-0012](docs/adr/0012-net-worth-leaderboard.md), `P7-08`). Each settle stores its
-  station's net worth in `station_net_worth`, the world bootstrap counts every row again at the
+  station's net worth in `station_net_worth`, where the deliveries add the reputation, the world bootstrap counts every row again at the
   config's values, and the board reads the stored rows through an index on every request, with no
   cache.
 

@@ -7,11 +7,11 @@ Like OGame, it is a persistent browser game: every action takes real time (a rig
 takes a quarter of an hour, a freighter's trip to a hub most of an hour), the world keeps running while the player is away, and a session is
 a short visit of 5 to 15 minutes. Like Offworld Trading Company, it is an economic game without
 combat: players compete through shared markets, where every trade moves the price for everyone,
-and through shared weekly contracts.
+and through a shared weekly contract.
 
 Each player runs one station. They send mining rigs to a shared asteroid belt, refine the ore into
 components, assemble components into advanced goods, and then reinvest them in the station, sell
-them at the trading hubs of Mars and the Moon, or deliver them to the weekly contracts of the
+them at the trading hubs of Mars and the Moon, or deliver them to the weekly contract of the
 Aldrin Cycler. The tone is cozy: nothing is ever destroyed, and no player can cause another a loss.
 
 The code is a TypeScript monorepo (React, Fastify, PostgreSQL)
@@ -21,11 +21,11 @@ architecture decision records for every major choice, and documents kept true to
 
 ## Screenshots
 
-| A factory panel, with the reason it runs slow                              | The market of a hub, with stock-driven prices  |
-| -------------------------------------------------------------------------- | ---------------------------------------------- |
-| ![Station with the refinery panel](docs/images/station-refinery-panel.png) | ![Market page](docs/images/market.png)         |
-| **The shared map, with a trading hub's panel**                             | **The weekly contracts and the Aldrin Cycler** |
-| ![Map with a hub panel](docs/images/map-hub-panel.png)                     | ![Contracts page](docs/images/contracts.png)   |
+| A factory panel, with the reason it runs slow                              | The market of a hub, with stock-driven prices |
+| -------------------------------------------------------------------------- | --------------------------------------------- |
+| ![Station with the refinery panel](docs/images/station-refinery-panel.png) | ![Market page](docs/images/market.png)        |
+| **The shared map, with a trading hub's panel**                             | **The weekly contract and the Aldrin Cycler** |
+| ![Map with a hub panel](docs/images/map-hub-panel.png)                     | ![Contracts page](docs/images/contracts.png)  |
 
 ![The "While you were away" summary after three hours](docs/images/while-you-were-away.png)
 
@@ -65,10 +65,10 @@ buttons to press. A first session goes like this:
    visit opens with a "While you were away" summary, and the **Journal** keeps the whole history.
 
 Beyond the first session, the assembler turns components into rig kits and station parts, which the
-higher building levels need. A Trade Dock at level 5 opens the weekly contracts of Mars and the
-Moon: every player delivers to the same contracts by meeting the Aldrin Cycler on its path across
-the map, and each contract has a leaderboard. A net worth leaderboard ranks all players, and a world chat lets them
-talk.
+higher building levels need. A Trade Dock at level 5 opens the weekly contract, of Mars and the
+Moon in turn: every player delivers to the same contract by meeting the Aldrin Cycler on its path across
+the map. Deliveries give reputation with Mars or the Moon, which counts with the net worth on the
+leaderboard of all players, and a world chat lets them talk.
 
 ## Architecture
 
@@ -520,7 +520,7 @@ Bring a migrated database to a playable state (today: generate the asteroid belt
 target, schedule the event that keeps it at its target during play, create the ledger's treasury,
 which pays each new player's starting credits, create the trading hubs of `gameconfig/hubs.json`
 with their stocks, create the contract week of the current time with its Aldrin Cycler path and
-its delivery contracts and schedule the event that opens each next week, schedule the hourly
+its delivery contract and schedule the event that opens each next week, schedule the hourly
 event that deletes old idempotency keys, schedule the hourly event that deletes abandoned
 guests, schedule the hourly event that deletes old chat messages, and count the stored net worth of every station again at the config's values, for the
 net worth leaderboard). Players cannot be created before it has run. Idempotent: it only

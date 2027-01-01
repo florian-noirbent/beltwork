@@ -385,7 +385,7 @@ erDiagram
   `accounts`, which pays every new player's starting grant, creates the hubs of
   `gameconfig/hubs.json` (`hubs`, one `hub` row of `accounts` each, and `hub_commodities` at
   `target_stock`), creates the `contract` row of `accounts` of each issuing hub of
-  `gameconfig/contracts.json`, the contract week of the current time with its contracts, and the
+  `gameconfig/contracts.json`, the contract week of the current time with its contract, and the
   row of the world-scoped event that opens the next week, creates the row of the world-scoped
   event that deletes old `idempotency_keys`, and creates the rows of the world-scoped events that
   delete abandoned guests, old chat messages and old rows (`world.old_rows.cleanup.v1`). Last, it counts the row of `station_net_worth` of every station again
@@ -464,6 +464,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0046_station_courses.sql`              | Adds the course columns of `stations`, makes `x` and `y` `double precision` and drops the coordinate index, which no query needs any more. The previous release works with it.                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `0047_bot_characters_rewrite.sql`       | Empties `bot_players.character`: the model writes a new one, without a backstory, at the start of each bot's next session. Turns `chats` on for a fifth of the bots that did not chat. The previous release works with it.                                                                                                                                                                                                                                                                                                                                                              |
 | `0048_analytics.sql`                    | Creates the `analytics_*` tables and the schema `analytics` with the views of the dashboards ([ADR-0021](adr/0021-analytics-in-the-database.md)). Changes no row: the first hourly capture adds the players, trades and milestones that exist. The previous release works with it.                                                                                                                                                                                                                                                                                                      |
+| `0049_reputation.sql`                   | Adds `mars_reputation`, `moon_reputation`, `reputation_score` and the generated `score` to `station_net_worth`, whose board index is now on `score`, and `contract_contributions.reputation_bonus` with an index on `player_id` ([ADR-0022](adr/0022-one-contract-a-week-and-reputation.md)). The world bootstrap then counts the reputation of past deliveries. The previous release works with it.                                                                                                                                                                                    |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -594,7 +595,8 @@ clause.
   one after the other, each after its station lock. `ensureContractWeek`, which creates a week,
   takes it on the predecessor week, the latest week that opened before, as the first lock of its
   own transaction, or right after the claim of the world-scoped event `contracts.week.open.v1`; it
-  then inserts the new week's row and its contracts. A delivery to the predecessor week therefore
+  then inserts the new week's row and its contract, and gives the reputation bonus of the
+  predecessor week (below, "Stored net worth"). A delivery to the predecessor week therefore
   commits either before the creation reads its progress or after the successor exists. The path on
   the row never changes, so no read takes the lock.
 - **Connection rows.** `players.last_seen_at`, `players.away_since` and `player_connection_days`
@@ -624,7 +626,11 @@ clause.
   player conflicts with both locks of the recount, in an order that depends on the names of the
   cascade triggers, so `deletePlayerUnderStationLock` selects the station row `FOR UPDATE`
   (`lockStationRowForDeletion`) right after the station lock: it waits for a batch before it
-  deletes anything, and a later batch waits for it and skips the station.
+  deletes anything, and a later batch waits for it and skips the station. The reputation bonus of a
+  closed week writes the rows of several players without a station lock
+  ([ADR-0022](adr/0022-one-contract-a-week-and-reputation.md)): after the cycler lock it locks them in
+  ascending station id (`lockStationNetWorthRowsOfPlayers`), and only then writes the contributions, the
+  order in which the deletion of a player takes them.
 - **Asteroids.** A settle locks an asteroid after the station lock, for a mining command and for the arrival of a rig
   ([ADR-0010](adr/0010-mining-reservation.md)): the launch, before it reserves units on it, and the
   recall, before it gives back the units its rig did not mine. Two stations that launch at one
@@ -1214,23 +1220,26 @@ Key constraints:
 
 ### `station_net_worth`
 
-Purpose: the net worth of each station and its four parts, in whole credits, which the net worth
-leaderboard ranks ([ADR-0012](adr/0012-net-worth-leaderboard.md); `GET /v1/leaderboard`). It is a
-projection of the station's other rows: `netWorthCalculator` of `@beltwork/domain` counts the
+Purpose: the net worth of each station and its four parts, in whole credits, and its player's
+reputation, which make the score that the leaderboard ranks ([ADR-0012](adr/0012-net-worth-leaderboard.md),
+[ADR-0022](adr/0022-one-contract-a-week-and-reputation.md); `GET /v1/leaderboard`). It is a
+projection of other rows: `netWorthCalculator` of `@beltwork/domain` counts the
 wallet and transit balances, the inventory, the goods bought at a hub on a trip that is not
 completed and the paid building levels, at the `base_value_credits` of the config.
 
 - The settle writes the row last in its transaction, from the state it saved, under the station
   lock: every read that settles, every command and every wake updates it when a value changed. The creation of a station
   writes its first row in the same transaction.
-- The world bootstrap counts every row again from the stored rows of its station, in batches of 500
+- A delivery commit adds its units to the reputation with the issuer's operator, and the creation of a
+  contract week adds the bonuses of the week before. The settle does not write these columns.
+- The world bootstrap counts every row again from the stored rows of its station and from its player's contributions, in batches of 500
   stations, and inserts the missing rows (section "Row locks", "Stored net worth"). A change of
-  `base_value_credits` or of a building cost therefore reaches every row at the bootstrap of the
+  `base_value_credits`, of a building cost or of `reputation.score_per_point` therefore reaches every row at the bootstrap of the
   release that brings it, and a station that the previous release created or changed during a
   rollout gets its row there.
-- `GET /v1/leaderboard` reads the top through `station_net_worth_board_idx`, the caller's row
+- `GET /v1/leaderboard` reads the top through `station_net_worth_score_idx`, the caller's row
   through `station_net_worth_player_id_unique_idx` with its rank (one more than the count of rows
-  with a larger `net_worth`), the row of a station that the request names, and the count of rows,
+  with a larger `score`), the row of a station that the request names, and the count of rows,
   without a lock. `GET /v1/stations/:id/profile` reads one row and its rank.
 - The row is deleted with its station or its player.
 
@@ -1240,12 +1249,14 @@ Key constraints:
 - Foreign keys: `station_id -> stations.id`, `player_id -> players.id`
 - `station_net_worth_player_id_unique_idx`: unique `player_id`, one row per player as one station
   per player
-- `station_net_worth_board_idx`: `(net_worth DESC NULLS FIRST, player_id)`, the order of the board
-  (ADR-0012, section 3). `NULLS FIRST` is what `ORDER BY net_worth DESC` means, so the planner reads
+- `station_net_worth_score_idx`: `(score DESC NULLS FIRST, player_id)`, the order of the board
+  (ADR-0012, section 3). `NULLS FIRST` is what `ORDER BY score DESC` means, so the planner reads
   the top from the index.
 - `station_net_worth_parts_chk`: every part lies between 0 and `Number.MAX_SAFE_INTEGER`, and
   `net_worth` is the sum of the four parts, saturated at `Number.MAX_SAFE_INTEGER` as the calculator
   saturates
+- `station_net_worth_reputation_chk`: the reputations are not negative, and `reputation_score` lies
+  between 0 and `Number.MAX_SAFE_INTEGER`
 
 | Column                    | Type          | Description                                                                      |
 | ------------------------- | ------------- | -------------------------------------------------------------------------------- |
@@ -1256,7 +1267,11 @@ Key constraints:
 | `inventory_credits`       | `bigint`      | The inventory at the base values.                                                |
 | `freighter_cargo_credits` | `bigint`      | The goods bought at a hub that are on a freighter, at the base values.           |
 | `buildings_credits`       | `bigint`      | Every paid level of every building, at the base values of its construction cost. |
-| `updated_at`              | `timestamptz` | The settle instant of the last change of the row.                                |
+| `mars_reputation`         | `bigint`      | Units delivered to the contracts of Mars, and bonuses.                           |
+| `moon_reputation`         | `bigint`      | The same with the Moon.                                                          |
+| `reputation_score`        | `bigint`      | Both reputations times `reputation.score_per_point` when they were added.        |
+| `score`                   | `bigint`      | Generated: `net_worth + reputation_score`, saturated.                            |
+| `updated_at`              | `timestamptz` | The settle instant of the last change of the net worth.                          |
 
 ### `domain_events`
 
@@ -1787,7 +1802,8 @@ Current runtime behavior:
 ### `contracts`
 
 Purpose: the delivery contracts ([ADR-0011](adr/0011-delivery-contracts.md), section 1): one row per
-template (issuing hub and resource) and contract week. The reward, the demand, the budget and the
+contract week since 2027-01-01, whose template (issuing hub and resource) takes its turn, and one per
+template in older weeks. The reward, the demand, the budget and the
 count they were sized from are fixed when the row is created. Rows are never deleted.
 
 Key constraints:
@@ -1822,8 +1838,8 @@ Key constraints:
 
 Current runtime behavior:
 
-- `ensureContractWeek` inserts the contracts of a new week. For each template of
-  `gameconfig/contracts.json` it reads the predecessor, the template's latest contract in a week
+- `ensureContractWeek` inserts the contract of a new week. For the template of
+  `gameconfig/contracts.json` whose turn it is, it reads the predecessor, the template's latest contract in a week
   that opened earlier however old, and sizes the new one with `sizeContract` of `@beltwork/domain`
   from the predecessor's reward, demand, progress and fill time and the count of active player days
   (section `player_connection_days`). All of them are final once the week before is over, but for
@@ -1851,14 +1867,17 @@ Key constraints:
 - Unique index `contract_contributions_contract_player_unique_idx` on `(contract_id, player_id)`
 - Index `contract_contributions_leaderboard_idx` on `contract_id`, `units` descending,
   `reached_at` and `player_id`: the order of the leaderboard
+- Index `contract_contributions_player_idx` on `player_id`, for the recount of the reputation
+- Check `contract_contributions_reputation_bonus_chk`: `reputation_bonus` is not negative
 - Check `contract_contributions_units_chk`: `units` from 1 to `9007199254740991`
 
-| Column        | Type           | Description                                                  |
-| ------------- | -------------- | ------------------------------------------------------------ |
-| `contract_id` | `uuid`         | The contract.                                                |
-| `player_id`   | `uuid \| null` | The contributor; `null` once the player was deleted.         |
-| `units`       | `bigint`       | Whole units the player has delivered to the contract.        |
-| `reached_at`  | `timestamptz`  | Commit time of the player's latest delivery to the contract. |
+| Column             | Type           | Description                                                  |
+| ------------------ | -------------- | ------------------------------------------------------------ |
+| `contract_id`      | `uuid`         | The contract.                                                |
+| `player_id`        | `uuid \| null` | The contributor; `null` once the player was deleted.         |
+| `units`            | `bigint`       | Whole units the player has delivered to the contract.        |
+| `reached_at`       | `timestamptz`  | Commit time of the player's latest delivery to the contract. |
+| `reputation_bonus` | `bigint`       | The bonus the player got when the week ended. Default `0`.   |
 
 Current runtime behavior:
 
@@ -1866,6 +1885,8 @@ Current runtime behavior:
   cycler lock of the contract's week: `DrizzleContractRepository.addContribution` inserts the row
   or adds the units to it, and sets `reached_at` to the commit time. A guest's deliveries count
   like anyone's.
+- The creation of the next week writes `reputation_bonus` of the top contributors once
+  (`awardReputationBonuses`), under the cycler lock of the closed week.
 - `DrizzleContractRepository.findContribution` reads one player's row with its rank, for the
   caller's contribution in `GET /v1/contracts`.
 - `DrizzleContractRepository.readLeaderboard` reads a page of a contract's board in the order of

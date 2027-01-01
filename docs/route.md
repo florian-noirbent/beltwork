@@ -800,7 +800,7 @@ Contracts: `apiRoutes.map` (`packages/contracts/src/map.ts`). Every route return
 | ------ | -------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`  | `/v1/map`                  | `getMap`            | World bounds, stations, hubs, asteroids and the week's Aldrin Cycler for the map view.                          | query `mapQuerySchema`              | `mapSnapshotResponseSchema`    | `400 invalid_payload`                                                                                                            |
 | `GET`  | `/v1/map/ships`            | `getMapShips`       | The other players' mining rigs and freighters that are away, and their stations' places.                        | query `mapShipsQuerySchema`         | `mapShipsResponseSchema`       | `400 invalid_payload`                                                                                                            |
-| `GET`  | `/v1/stations/:id/profile` | `getStationProfile` | The owner of a station of the map: portrait, leaderboard rank and net worth, last connection.                   | params `stationProfileParamsSchema` | `stationProfileResponseSchema` | `400 invalid_payload`, `404 station_not_found`                                                                                   |
+| `GET`  | `/v1/stations/:id/profile` | `getStationProfile` | The owner of a station of the map: portrait, leaderboard rank and score, last connection.                       | params `stationProfileParamsSchema` | `stationProfileResponseSchema` | `400 invalid_payload`, `404 station_not_found`                                                                                   |
 | `POST` | `/v1/asteroids/:id/scan`   | `scanAsteroid`      | Store or refresh the player's scan snapshot of an asteroid that the map lists, within the station's scan range. | params `asteroidParamsSchema`       | `asteroidScanResponseSchema`   | `400 invalid_payload`, `404 station_not_found \| asteroid_not_found`, `409 scanner_required \| out_of_range`, `429 rate_limited` |
 
 ### Map Query
@@ -921,8 +921,8 @@ station is next settled.
 
 `GET /v1/stations/:id/profile` tells any player who owns a station of the map, for the panel of the
 selected station. It answers `404 station_not_found` for a station that the map hides. The response
-holds `station_id`, `display_name`, `portrait`, `standing` (the `rank` and `net_worth_credits` of
-the owner on the net worth leaderboard, section 1.11, or `null` while they are not on it),
+holds `station_id`, `display_name`, `portrait`, `standing` (the `rank` and `score` of
+the owner on the leaderboard, section 1.11, or `null` while they are not on it),
 `last_seen_at` (the last recorded connection, `null` before the first) and `is_online`. A connection is
 recorded at most once every `LAST_SEEN_THROTTLE_SECONDS` (default 300), so a player counts as online
 until two of those periods have passed since the last one. An open live stream does not count
@@ -1187,7 +1187,7 @@ changes that came due during the absence are written, and answers `{ "summary": 
   before `until`, read from the contract rows, since a contract's close writes no journal entry:
   `contract_id`, `hub_id`, `resource_id`, `closed_at`, `demand_units`, `committed_units`, `filled`,
   `reward_per_unit_credits`, `own_units`, `own_reward_credits` (`own_units` times the reward per
-  unit), `rank` and `total_contributors`.
+  unit), `own_reputation_bonus`, `rank` and `total_contributors`.
 
 Every list is sorted by its key (contracts by close, then hub and resource), and an empty list
 means nothing of that kind. Reading changes nothing: the summary waits until it is marked seen.
@@ -1578,27 +1578,30 @@ a network failure or a `502`, `503` or `504` (`docs/web_architecture.md`, sectio
 
 Contracts: `apiRoutes.leaderboard` (`packages/contracts/src/leaderboard.ts`).
 
-| Method | Path              | Contract         | Purpose                                                      | Input schemas                          | 200 body                            | Errors                                    |
-| ------ | ----------------- | ---------------- | ------------------------------------------------------------ | -------------------------------------- | ----------------------------------- | ----------------------------------------- |
-| `GET`  | `/v1/leaderboard` | `getLeaderboard` | Every player ranked by net worth, with the caller's own row. | query `netWorthLeaderboardQuerySchema` | `netWorthLeaderboardResponseSchema` | `400 invalid_payload`, `401 unauthorized` |
+| Method | Path              | Contract         | Purpose                                                  | Input schemas                          | 200 body                            | Errors                                    |
+| ------ | ----------------- | ---------------- | -------------------------------------------------------- | -------------------------------------- | ----------------------------------- | ----------------------------------------- |
+| `GET`  | `/v1/leaderboard` | `getLeaderboard` | Every player ranked by score, with the caller's own row. | query `netWorthLeaderboardQuerySchema` | `netWorthLeaderboardResponseSchema` | `400 invalid_payload`, `401 unauthorized` |
 
-This is the net worth leaderboard of [ADR-0012](adr/0012-net-worth-leaderboard.md), one board of
-all players. The participation leaderboard of each delivery contract (ADR-0011, section 9) is a
+This is the leaderboard of [ADR-0012](adr/0012-net-worth-leaderboard.md), one board of
+all players. It ranks the score of
+[ADR-0022](adr/0022-one-contract-a-week-and-reputation.md): the net worth plus the points of the
+reputation with Mars and the Moon. The participation leaderboard of each delivery contract (ADR-0011, section 9) is a
 different board, read with `GET /v1/contracts/:contractId/leaderboard` (section 1.12). The
 response holds:
 
 - `computed_at`: when the board was read, the clock time of the request;
 - `player_count`: the players on the board, every player whose station has a stored net worth;
 - `entries`: the top of the board in rank order, at most `NET_WORTH_LEADERBOARD_TOP_SIZE` (50)
-  rows, each with `rank`, `station_id`, `display_name`, `net_worth_credits` and `is_own`, which marks the
-  caller's row. Players with the same net worth share a rank and the next rank skips as many places
+  rows, each with `rank`, `station_id`, `display_name`, `score` and `is_own`, which marks the
+  caller's row. Players with the same score share a rank and the next rank skips as many places
   ("1, 2, 2, 4"); within a shared rank the rows are ordered by player id. No player id is shown.
   `station_id` leads to the station on the map; it is `null` while the map hides the station
   (section 1.4);
 - `own`: the caller's row wherever it stands, with the parts of their net worth in whole credits:
   `credits` (wallet and transit account), `inventory_credits`, `freighter_cargo_credits` (goods
   bought at a hub that are on a freighter) and `buildings_credits` (the construction cost of every
-  level of every building, including a level under construction). `own` is `null` for a caller who
+  level of every building, including a level under construction), and `reputation_score`, what their
+  reputation adds to the score. `own` is `null` for a caller who
   is not on the board: a player without a station, or whose station has no stored net worth yet
   (one that the previous release created during a rollout, until its next settle);
 - `focus`: with the optional query parameter `station`, a station id, the row of that station's
@@ -1610,7 +1613,7 @@ The route reads the net worth that the last settle of each station stored (`stat
 `docs/database.md`): it settles no station, takes no lock and writes nothing, so a station's
 factory output since its last settle shows from its next one, and every command shows at once
 (ADR-0012, sections 4 and 5). It keeps no cache: each request reads the top through the board
-index, the caller's row and rank (one more than the number of larger net worths) and the player
+index, the caller's row and rank (one more than the number of larger scores) and the player
 count, from one snapshot.
 
 ## 1.12 Delivery Contracts
@@ -1621,7 +1624,7 @@ player, a guest too, may read the contracts and deliver to them; a delivery need
 at least `min_trade_dock_level` (`gameconfig/contracts.json`, decision D30).
 
 Each contract has its own participation leaderboard (ADR-0011, section 9), which ranks the players
-who delivered to that contract by units. It is not the net worth leaderboard of section 1.11
+who delivered to that contract by units. It is not the leaderboard of section 1.11
 (`GET /v1/leaderboard`, ADR-0012), which ranks every player.
 
 | Method | Path                                    | Contract         | Purpose                                                                       | Input schemas                                                                    | 200 body                            | Errors                                                                                                                                                                                                 |
@@ -1659,21 +1662,25 @@ The answer (`contractsResponseSchema`) has:
   account pays), `resource_id`, `reward_per_unit_credits`, `demand_units`, `budget_credits`, all
   fixed for the week, the progress `committed_units` (counted at commit, so it rises long before
   the freighters meet the cycler) and `filled_at` (the commit that reached the demand, or `null`),
-  `total_contributors`, `leaderboard_top` (the first `CONTRACT_LEADERBOARD_TOP` rows, 5),
+  `total_contributors`, `reputation_bonus_places` (how many of the first places get a reputation bonus
+  when the week ends, with the contributors so far),
+  `leaderboard_top` (the first `CONTRACT_LEADERBOARD_TOP` rows, 5),
   `contribution` (the caller's `rank`, `units` and `reached_at`, or `null`), and `previous`: the
   reward and the demand of the contract of the same template in the latest earlier week, which
   this one was sized from, for the current week; `null` for a past week and for a template's first
-  contract.
+  contract. A week has one contract; the weeks before 2027-01-04 had one per issuer;
+- `reputation`: the caller's points, `mars` and `moon`, whatever the week.
 
 A leaderboard row (`leaderboardEntrySchema`) has `rank`, `player_id` and `display_name` (both
 `null` for a deleted player), `units`, `reached_at`, the commit time of the player's latest
-delivery to the contract, and `is_own`, which marks the caller's own row, here and on the pages
+delivery to the contract, `reputation_bonus`, the points the player got when the week ended (zero
+before that and for the others), and `is_own`, which marks the caller's own row, here and on the pages
 of the contract's leaderboard. More units rank first; equal units rank by the earlier `reached_at`.
 
 ### Contract Leaderboard
 
 `GET /v1/contracts/:contractId/leaderboard` reads one page of a contract's participation board
-(not the net worth board of section 1.11), of any week, without a lock: `contract_id`,
+(not the board of section 1.11), of any week, without a lock: `contract_id`,
 `total_contributors`, at most `CONTRACT_LEADERBOARD_PAGE_SIZE` (50) `entries` in the board's
 order, and `next_cursor`, the opaque `cursor` of the next page, or `null` on the last page. A
 cursor the route did not make answers `400 invalid_payload`. The board of a closed contract never
@@ -2004,19 +2011,19 @@ nothing.
 
 ## 2. Frontend Route Contract (Implemented)
 
-| Path           | Auth Required | Purpose                                                                                                                                                                                                             |
-| -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`            | Conditional   | Redirects to `/station` (auth), or the landing page (no auth).                                                                                                                                                      |
-| `/login`       | No            | Sign in / Start now entry page.                                                                                                                                                                                     |
-| `/station`     | Yes           | Station canvas home page; `?building=<type>` opens the panel of a building.                                                                                                                                         |
-| `/station/*`   | Yes           | Station-area not-found for unknown station subpaths.                                                                                                                                                                |
-| `/journal`     | Yes           | Player journal history.                                                                                                                                                                                             |
-| `/map`         | Yes           | World map canvas page; `?station=<id>` opens on a station and selects it.                                                                                                                                           |
-| `/market`      | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub, `?sell=<resourceId>` opens a sale; `?destination=cycler` (with `&contract=<id>`) opens the delivery builder for the Aldrin Cycler.                            |
-| `/contracts`   | Yes           | Delivery contracts of the week with the cycler and their leaderboards; `?week=<date>` shows a past week read-only, `?board=<id>` a contract's full board. The navigation entry appears only at the Trade Dock gate. |
-| `/leaderboard` | Yes           | Net worth leaderboard of all players; `?station=<id>` shows the row of a station's owner.                                                                                                                           |
-| `/account`     | Yes           | Account settings page.                                                                                                                                                                                              |
-| `*`            | Conditional   | Any other path redirects to `/station` (auth) or `/login` (no auth).                                                                                                                                                |
+| Path           | Auth Required | Purpose                                                                                                                                                                   |
+| -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`            | Conditional   | Redirects to `/station` (auth), or the landing page (no auth).                                                                                                            |
+| `/login`       | No            | Sign in / Start now entry page.                                                                                                                                           |
+| `/station`     | Yes           | Station canvas home page; `?building=<type>` opens the panel of a building.                                                                                               |
+| `/station/*`   | Yes           | Station-area not-found for unknown station subpaths.                                                                                                                      |
+| `/journal`     | Yes           | Player journal history.                                                                                                                                                   |
+| `/map`         | Yes           | World map canvas page; `?station=<id>` opens on a station and selects it.                                                                                                 |
+| `/market`      | Yes           | Hub market and trip builder; `?hub=<id>` opens a hub, `?sell=<resourceId>` opens a sale.                                                                                  |
+| `/contracts`   | Yes           | The player's reputation, the delivery contract of the week and its delivery form. The navigation entry appears only at the Trade Dock gate.                               |
+| `/leaderboard` | Yes           | Leaderboard of all players; `?station=<id>` shows the row of a station's owner, `?view=contracts` the full boards of the week's contract (`&week=<date>` of a past week). |
+| `/account`     | Yes           | Account settings page.                                                                                                                                                    |
+| `*`            | Conditional   | Any other path redirects to `/station` (auth) or `/login` (no auth).                                                                                                      |
 
 Canonical authenticated routes are `/station`, `/journal`, `/map`, `/market`, `/contracts`,
 `/leaderboard`, `/account`. An authenticated route without a session redirects to `/login`, and `/login` with a

@@ -3,7 +3,11 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Amended:** 2026-12-15 (a target ratio of sinks to faucets becomes optional config, sections 3
-  and 10), 2026-12-16 (the values of the balancing pass `P7-12`: the note at the end of section 3)
+  and 10), 2026-12-16 (the values of the balancing pass `P7-12`: the note at the end of section 3),
+  2027-01-01 ([ADR-0022](0022-one-contract-a-week-and-reputation.md): the templates take turns, so a
+  week opens one contract and a predecessor is as many weeks old as there are templates; a rank on a
+  contract's board gives a reputation bonus. Where this record says that each template opens a
+  contract every week, or that a rank gives nothing, ADR-0022 holds)
 - **Roadmap decision:** D23 (source of credits and sink of goods), D24 (who can fill a contract),
   D25 (contract leaderboard and perks), D26 (how a delivery is made and counted), D27 (size and
   reward of a contract), D28 (limit per player), D29 (demand left at the end of the week), D30 (when

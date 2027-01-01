@@ -3,7 +3,10 @@
 - **Status:** Accepted (by the owner on 2026-12-22)
 - **Date:** 2026-12-16
 - **Revised:** 2026-12-17 (the owner approved a stored net worth per station in place of the
-  computation on read: sections 4 to 6, Consequences and Alternatives considered)
+  computation on read: sections 4 to 6, Consequences and Alternatives considered); 2027-01-01
+  ([ADR-0022](0022-one-contract-a-week-and-reputation.md): the board ranks a score, the net worth plus
+  the reputation. Where this record says that the board orders by net worth, it orders by score, with
+  `rankScores` and the index `station_net_worth_score_idx`)
 - **Roadmap decision:** none (roadmap item `P7-08`)
 - **Supersedes:** none
 - **Superseded by:** none
