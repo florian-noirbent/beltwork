@@ -22,8 +22,9 @@ execFileSync('npx', ['vite', 'build', '--outDir', outputDirectory, '--emptyOutDi
     VITE_NATIVE_APP: 'true',
     VITE_API_URL: process.env.BELTWORK_SERVER_URL || PUBLIC_SERVER_URL,
     ...readSignInVariables(path.join(mobileRoot, 'ios/App/SignIn.xcconfig')),
-    // Neither works inside an app: Google refuses its web sign-in there, and the stores Stripe.
+    // None works inside an app: the phone has its own sign-ins, and the stores refuse Stripe.
     VITE_GOOGLE_CLIENT_ID: '',
+    VITE_APPLE_CLIENT_ID: '',
     VITE_STRIPE_PUBLISHABLE_KEY: '',
   },
 })

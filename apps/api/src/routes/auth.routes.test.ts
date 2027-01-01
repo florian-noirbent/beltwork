@@ -486,7 +486,7 @@ describe('auth routes', () => {
             Promise.resolve({ sub: 'google-1', email: credentials.email, emailVerified: true }),
           appleSignIn: {
             verifyIdentityToken: () => Promise.resolve(identity),
-            exchangeCode: () => Promise.resolve('refresh'),
+            exchangeCode: (_code, client) => Promise.resolve({ client, refreshToken: 'refresh' }),
             revokeAccess: () => Promise.resolve(),
           },
         })

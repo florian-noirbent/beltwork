@@ -7,6 +7,7 @@ import {
   REPORT_PATH,
   SALES_TERMS_PATH,
 } from '../../features/site/sitePaths'
+import { linkableAccountsText } from '../../features/auth/signInText'
 import { LEGAL_UPDATED_ON } from './legalDates'
 
 export function TermsPage() {
@@ -30,7 +31,7 @@ export function TermsPage() {
           <li>
             A guest's station belongs to the browser that started it. If you log out, clear your
             cookies or stay away for 30 days, it is lost. Add an email and a password, or link
-            Google, or Apple in the iPhone app, to keep it.
+            {linkableAccountsText()}, to keep it.
           </li>
           <li>Keep your password to yourself, and tell us if someone else uses your account.</li>
           <li>If you are under 15, ask a parent before you create an account or use the chat.</li>

@@ -334,6 +334,18 @@ describe('parseEnv', () => {
       for (const name of Object.keys(settings)) {
         expect(refusal({ ...settings, [name]: '' })).toContain(`- ${name}: must be set`)
       }
+
+      const web = { ...settings, APPLE_SIGN_IN_WEB_CLIENT_ID: 'com.example.game.web' }
+      const WEB_APP_URL = 'https://beltwork.example'
+      expect(parseEnv({ ...web, WEB_APP_URL })).toMatchObject({
+        APPLE_SIGN_IN_WEB_CLIENT_ID: 'com.example.game.web',
+      })
+      expect(refusal(web)).toContain('- WEB_APP_URL: must be set')
+      expect(
+        refusal({ APPLE_SIGN_IN_WEB_CLIENT_ID: 'com.example.game.web', WEB_APP_URL }).match(
+          /^- /gm,
+        ),
+      ).toHaveLength(4)
     })
 
     it.each(phoneStores)('opens a phone store with all of its settings only', (store) => {

@@ -1,6 +1,7 @@
 import { AppleSignIn, SignInScope } from '@capawesome/capacitor-apple-sign-in'
 import { GoogleSignIn } from '@capawesome/capacitor-google-sign-in'
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import type { AppleCredential } from '../features/auth/webAppleSignIn'
 
 /**
  * The sign-in with an account of the phone. `apps/mobile/ios/App/SignIn.xcconfig` turns each on, and
@@ -55,12 +56,6 @@ export async function offerGoogleAccount(): Promise<string | null> {
 
 export function closeGoogleAccountOffer(): Promise<void> {
   return GoogleAccountOffer.close()
-}
-
-type AppleCredential = {
-  idToken: string
-  /** Works once, within five minutes. */
-  authorizationCode: string
 }
 
 /** `null` when the player closes Apple's window. */

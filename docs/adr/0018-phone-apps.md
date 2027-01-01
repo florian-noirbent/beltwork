@@ -72,7 +72,7 @@ time the app starts. A player who closes it, or has just signed out, is left wit
 the sign-in button cannot open that sheet, so the Android project has a small plugin of its own for it.
 
 The API stores no token of Apple. To end its access when a player deletes their account, as Apple
-requires, the app asks for a new sign-in and sends its code with the deletion.
+requires, the app asks for a new sign-in, as the website does, and sends its code with the deletion.
 
 ## Consequences
 

@@ -832,7 +832,7 @@ Balancing data lives in `gameconfig/*.json` and is described file by file in
   `GOOGLE_PLAY_PUSH_AUDIENCE`. `STORE_TEST_PURCHASES` (default `true`, but `false` in production)
   delivers purchases made with the stores' test money. `APPLE_SIGN_IN_CLIENT_ID`,
   `APPLE_SIGN_IN_TEAM_ID`, `APPLE_SIGN_IN_KEY_ID` and `APPLE_SIGN_IN_PRIVATE_KEY`, all or none, turn on
-  Sign in with Apple. `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` and
+  Sign in with Apple, and `APPLE_SIGN_IN_WEB_CLIENT_ID` with them turns it on for the website. `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` and
   `CONTACT_EMAIL` set the mail server, and the `LEGAL_*` variables name the publisher (section 4.25).
   Once one of the email settings but the port is set, the host and the two addresses are required,
   and a user needs a password. The `BOTS_*` variables are read by the bots process only (section 4.23):
@@ -1069,7 +1069,7 @@ unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
   changes an image changes its address. `index.html` and any other file are `no-cache`, so the
   browser revalidates them. Bundles and copied files are told apart by path: Vite writes bundles directly under `assets/`, and `public/` files
   stay in subfolders of `assets/` (see the comment in `nginx.conf`).
-- Configuration: Vite compiles `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID` and `VITE_STRIPE_PUBLISHABLE_KEY` into the bundle, so they
+- Configuration: Vite compiles `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_APPLE_CLIENT_ID` and `VITE_STRIPE_PUBLISHABLE_KEY` into the bundle, so they
   are build arguments of the image (Compose passes them from the shell or the root `.env`), not
   run-time variables. Changing the API URL means rebuilding the web image. An empty
   `VITE_API_URL` makes the app call the API on its own origin (`src/api/apiUrl.ts`): the release
@@ -1087,7 +1087,7 @@ unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
   `index.html`, on `vite build` only. It is derived from the same `VITE_*` values the bundle is
   compiled with: scripts, styles, images, fonts and connections from the page's own origin, plus
   the origin of `VITE_API_URL` when it is another one, the sources of Google Identity Services
-  only when `VITE_GOOGLE_CLIENT_ID` is set, and those of Stripe only when
+  only when `VITE_GOOGLE_CLIENT_ID` is set, the script of Apple only when `VITE_APPLE_CLIENT_ID` is, and those of Stripe only when
   `VITE_STRIPE_PUBLISHABLE_KEY` is; no inline script, no inline style unless the build has a Google client id (Google's script draws its button with them and a `data:` image), no worker, and no frame
   but theirs. A browser enforces both policies, the header's and the build's. `frame-ancestors`
   stays in the header, because browsers ignore it in a `<meta>` element.
@@ -2846,7 +2846,7 @@ or a subscription appeared meanwhile, it starts over, at most three times. A ban
 is already processing cannot be stopped: when it arrives, the API logs
 `purchase_paid_without_station`, and the operator refunds it by hand.
 
-The code of a new Apple sign-in, which the iPhone app sends, is exchanged at Apple before the deletion
+The code of a new Apple sign-in, which the iPhone app or the website sends, is exchanged at Apple before the deletion
 (`infra/apple-sign-in.ts`), so a refused code deletes nothing. The token is revoked after it; a failure
 of that is logged as `apple_access_not_revoked`.
 

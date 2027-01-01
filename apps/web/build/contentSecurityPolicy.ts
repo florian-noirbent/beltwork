@@ -19,6 +19,10 @@ export const GOOGLE_IDENTITY_SOURCES = {
   buttonImage: 'data:',
 } as const
 
+/** What Sign in with Apple loads when the build has its client id. Its window is not a frame. */
+export const APPLE_SIGN_IN_SCRIPT_SOURCE =
+  'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/'
+
 /**
  * What Stripe.js and its embedded checkout load when the build has a publishable key
  * (https://docs.stripe.com/security/guide#content-security-policy).
@@ -40,6 +44,8 @@ type ContentSecurityPolicyOptions = {
   apiUrl: string | undefined
   /** Whether the build has a Google client id. */
   googleSignIn: boolean
+  /** Whether the build has an Apple client id. */
+  appleSignIn: boolean
   /** Whether the build has a Stripe publishable key. */
   stripePayments: boolean
 }
@@ -54,13 +60,15 @@ export function apiConnectSource(apiBaseUrl: string): string | null {
 
 /**
  * Everything comes from the app's own origin, except the API on another origin, Google Identity
- * Services and Stripe. No inline script is allowed, and inline styles only in a build with Google
- * sign-in: React sets `style` props through the DOM, which the policy does not restrict. `frame-ancestors` is not here: browsers ignore it in a `<meta>`
+ * Services, Sign in with Apple and Stripe. No inline script is allowed, and inline styles only in a build
+ * with Google sign-in: React sets `style` props through the DOM, which the policy does not restrict.
+ * `frame-ancestors` is not here: browsers ignore it in a `<meta>`
  * element, so the web image sends it as a header (`apps/web/security-headers.conf`).
  */
 export function contentSecurityPolicy({
   apiUrl,
   googleSignIn,
+  appleSignIn,
   stripePayments,
 }: ContentSecurityPolicyOptions) {
   const api = apiConnectSource(resolveApiBaseUrl(apiUrl))
@@ -74,6 +82,7 @@ export function contentSecurityPolicy({
       'script-src',
       "'self'",
       ...google(GOOGLE_IDENTITY_SOURCES.script),
+      ...(appleSignIn ? [APPLE_SIGN_IN_SCRIPT_SOURCE] : []),
       ...stripe(STRIPE_SOURCES.script),
     ],
     [
@@ -122,6 +131,7 @@ export function contentSecurityPolicyPlugin(): Plugin {
       policy = contentSecurityPolicy({
         apiUrl: env.VITE_API_URL,
         googleSignIn: (env.VITE_GOOGLE_CLIENT_ID ?? '') !== '',
+        appleSignIn: (env.VITE_APPLE_CLIENT_ID ?? '') !== '',
         stripePayments: (env.VITE_STRIPE_PUBLISHABLE_KEY ?? '') !== '',
       })
     },

@@ -112,7 +112,8 @@ jobs:
       # The web app calls the API on its own origin (an empty VITE_API_URL), behind the proxy of
       # deploy/Caddyfile, so one image serves any domain. deploy/compose.e2e.yml builds the image
       # of the CI end-to-end job with the same arguments. The Google client id is the repository
-      # variable VITE_GOOGLE_CLIENT_ID; unset, the image has no Google sign-in. The payment form
+      # variable VITE_GOOGLE_CLIENT_ID; unset, the image has no Google sign-in. VITE_APPLE_CLIENT_ID
+      # does the same for Apple. The payment form
       # needs the publishable key of Stripe, which every browser receives.
       - name: Build the web image
         uses: docker/build-push-action@v7
@@ -124,6 +125,7 @@ jobs:
           build-args: |
             VITE_API_URL=
             VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID }}
+            VITE_APPLE_CLIENT_ID=${{ vars.VITE_APPLE_CLIENT_ID }}
             VITE_STRIPE_PUBLISHABLE_KEY=${{ secrets.STRIPE_PUBLISHEABLE }}
           tags: |
             beltwork-web:candidate

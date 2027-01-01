@@ -357,7 +357,7 @@ Files:
 - `AuthSessionProvider.tsx`: context provider exposing auth state/actions
 - `useAuthSession.ts`: context access hook
 - `GoogleSignInButton.tsx`: Google Identity script integration and button rendering; in the phone apps, the phone's own Google sign-in
-- `appleSignIn.tsx`: the buttons of Sign in with Apple, in the iPhone app only (`native/phoneSignIn.ts`)
+- `appleSignIn.tsx`: the buttons of Sign in with Apple, in the iPhone app (`native/PhoneAppleSignIn.tsx`) and on the website (`webAppleSignIn.ts`, which loads Apple's script and opens its window). Without `VITE_APPLE_CLIENT_ID` the website shows none. Both draw `AppleSignInForms.tsx` with the button of `ProviderButton.tsx`
 
 What this feature owns:
 
@@ -1129,7 +1129,7 @@ Account settings UI:
 
 - Holds what the player changed until it is saved with `updateAccount`, and says that it was saved or
   why not (`components/account/FormMessage.tsx`). A new email asks for the current password
-- A guest gets `SaveAccountForm`: an email with a password typed twice, or Google (`LinkGoogle`), or Apple in the iPhone app (`LinkApple`). The
+- A guest gets `SaveAccountForm`: an email with a password typed twice, or Google (`LinkGoogle`), or Apple (`LinkApple`). The
   "Save your account" popup of the shell holds the same form
 - `ChangePassword` opens a popup with the current password, the new one and its confirmation. It sets a
   first password for a player who only uses Google

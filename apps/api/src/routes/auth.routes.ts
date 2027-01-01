@@ -1,4 +1,4 @@
-import { apiRoutes, type AuthenticatedSessionResponse } from '@beltwork/contracts'
+import { apiRoutes, isAppOrigin, type AuthenticatedSessionResponse } from '@beltwork/contracts'
 import { eq } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { players } from '../db/schema.js'
@@ -297,9 +297,13 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
     typeof routes.deleteAccount,
     ResolvedAuthSession
   > = async (request, reply, { auth, body }) => {
+    const { password, apple_authorization_code: authorizationCode } = body
     await deleteAccount(services, auth.playerId, {
-      password: body.password,
-      appleAuthorizationCode: body.apple_authorization_code,
+      password,
+      apple:
+        authorizationCode === undefined
+          ? undefined
+          : { authorizationCode, client: isAppOrigin(request.headers.origin) ? 'app' : 'web' },
     })
     sendSessionEnd(request, reply, services.env)
     return { ok: true }

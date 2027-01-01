@@ -48,8 +48,7 @@ iOS app offers an email and a password only.
   each time. The file takes the website's client id and the one of iOS; the Android ones only have to
   exist.
 - **Apple.** On iPhones and iPads only, and required there beside Google. It needs the settings of
-  [docs/deployment.md](../../docs/deployment.md), "Sign in with Apple", on the server too. Before the first
-  release, put Apple's own logo file in `PhoneSignInButton.tsx`, which Apple requires.
+  [docs/deployment.md](../../docs/deployment.md), "Sign in with Apple", on the server too.
 
 With Google on, the Android app also opens Google's sheet with the accounts of the phone by itself, for a
 signed-out player, once each time it starts (`GoogleAccountOfferPlugin.java`).

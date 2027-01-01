@@ -180,7 +180,7 @@ It starts in two ways:
   tag is deployed once its images are published. Without the variable, a release deploys nothing.
 
 The workflow checks that Runware accepts the key of the secret `RUNWARE`, then sends the version,
-that key, the client id of Google sign-in, the settings of the store (section "The store"), those of Google Play (section "The stores
+that key, the client id of Google sign-in, the settings of Sign in with Apple, those of the store (section "The store"), those of Google Play (section "The stores
 of the phone apps") and those of the section "Email and legal details" to the server over SSH. On the server, `deploy/server/deploy.sh`, from the tag of the
 release:
 
@@ -189,7 +189,7 @@ release:
 2. on the first deployment, creates `.env` with new secrets, which never leave the server, and with
    the bot players on; later, backs the database up in `~/beltwork/backups`, which keeps the last 7
    files;
-3. sets `BELTWORK_VERSION`, `CHAT_MODERATION_API_KEY`, `GOOGLE_CLIENT_ID`, `SHOP_ENABLED`, the two Stripe secrets, the
+3. sets `BELTWORK_VERSION`, `CHAT_MODERATION_API_KEY`, `GOOGLE_CLIENT_ID`, `APPLE_SIGN_IN_*`, `SHOP_ENABLED`, the two Stripe secrets, the
    settings of Google Play and the email and legal details in `.env`, and changes no other value of
    it;
 4. downloads the images, runs the migrations and the bootstrap while the old release still serves,
@@ -223,8 +223,8 @@ Once, before the first deployment:
 
    With this line the key opens no shell and no tunnel. It runs that one command, which accepts the
    version of a release or `maintain`, and nothing else, so a stolen key can deploy a published
-   release, run the maintenance, and replace the Runware key, the client id of Google sign-in, the
-   settings of the store, those of Google Play, the mail server and the legal details, and no more.
+   release, run the maintenance, and replace the Runware key, the settings of Google and Apple
+   sign-in, those of the store, those of Google Play, the mail server and the legal details, and no more.
 
 3. In the repository settings, store the private key as the Actions secret `DEPLOY_SSH_KEY`, next to
    `RUNWARE`, the live key of Runware, then delete the file of the private key.
@@ -299,7 +299,7 @@ missing, and the API refuses a secret or token shorter than 32 characters.
 | `SESSION_COOKIE_SECRET`                            | yes                          | Signs the session cookies, at least 32 characters (`openssl rand -hex 32`). Changing it signs every player out.                                                                                                                                                                                                                                                                                                         |
 | `METRICS_TOKEN`                                    | yes                          | Bearer token of `GET /metrics` on the API and the workers, at least 32 characters.                                                                                                                                                                                                                                                                                                                                      |
 | `GOOGLE_CLIENT_ID`                                 | no                           | Google sign-in on the API. It must be the client id the web image was built with (the repository variable `VITE_GOOGLE_CLIENT_ID` of the release workflow). The deploy workflow writes that one id. Several, separated by commas, when an app has another one. Empty turns Google sign-in off.                                                                                                                          |
-| `APPLE_SIGN_IN_*`                                  | no                           | Sign in with Apple in the iPhone app. Section "Sign in with Apple".                                                                                                                                                                                                                                                                                                                                                     |
+| `APPLE_SIGN_IN_*`                                  | no                           | Sign in with Apple in the iPhone app, and on the website with `APPLE_SIGN_IN_WEB_CLIENT_ID`. Section "Sign in with Apple".                                                                                                                                                                                                                                                                                              |
 | `CHAT_MODERATION_API_KEY`                          | yes, unless the check is off | API key of [Runware](https://runware.ai), which serves Jev, the model that checks each message a player posts to the world chat. Without it the API logs `chat_moderation_key_missing` and refuses every chat message; the rest of the game runs. Keep credit on the account: Runware reserves some for each check in progress and refuses further ones when the balance is too low, and those messages are not posted. |
 | `CHAT_MODERATION_BASE_URL`                         | no                           | Root of the API that serves Jev, without `/v1/systemone`. Default `https://api.runware.ai`. Another provider works too, such as TypeSafe itself (`https://api.typesafe.ai`), with a key of its own.                                                                                                                                                                                                                     |
 | `CHAT_MODERATION_MODEL`                            | no                           | The Jev model, as that API names it. Default `typesafe:jev@1.16`.                                                                                                                                                                                                                                                                                                                                                       |
@@ -355,8 +355,8 @@ not reach these variables: to change one, add it to the `environment` of the `ap
 `worker` service for the two retentions, of each process for the timeouts) in `compose.yml`.
 
 The web image reads no variable at run time. Its `VITE_*` values are compiled in by the release
-workflow: an empty `VITE_API_URL`, the repository variable `VITE_GOOGLE_CLIENT_ID`
-(Settings, Secrets and variables, Actions, Variables), and the Actions secret `STRIPE_PUBLISHEABLE` as
+workflow: an empty `VITE_API_URL`, the repository variables
+`VITE_GOOGLE_CLIENT_ID` and `VITE_APPLE_CLIENT_ID` (Settings, Secrets and variables, Actions, Variables), and the Actions secret `STRIPE_PUBLISHEABLE` as
 `VITE_STRIPE_PUBLISHABLE_KEY`. The publishable key is public, and must be of the same Stripe account and mode as the API's secret key. Its Content-Security-Policy is written into
 `index.html` from the same values (`apps/web/build/contentSecurityPolicy.ts`): scripts, styles,
 images, fonts and connections from its own origin only, plus Google Identity Services when the
@@ -437,15 +437,40 @@ same as that file and the privacy page of the game.
 
 ### Sign in with Apple
 
-It needs a paid Apple developer account. In Certificates, Identifiers & Profiles:
+It needs a paid Apple developer account. Until the steps below are done, no client shows its button. In
+[Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources):
 
-1. Identifiers: turn on "Sign in with Apple" for the app. Its bundle id is `APPLE_SIGN_IN_CLIENT_ID`,
-   and `APPLE_SIGN_IN_TEAM_ID` the ten characters of the team in the top right corner.
-2. Keys: a new key with "Sign in with Apple" for that app. It is not the In-App Purchase key of the
-   store. Its id is `APPLE_SIGN_IN_KEY_ID`, and its file, which Apple gives once,
-   `APPLE_SIGN_IN_PRIVATE_KEY`: on one line, with `\n` for its line ends.
-3. Services, "Sign in with Apple for Email Communication": the domain and the address of `MAIL_FROM`.
+1. [Identifiers](https://developer.apple.com/account/resources/identifiers/list): an App ID of type App
+   with the explicit bundle id `uk.nofl.beltwork`, and "Sign in with Apple" turned on as a primary App
+   ID. The website needs it too, also before the iPhone app is released.
+2. Identifiers: a Services ID with the identifier `uk.nofl.beltwork.web`. Players see its description, so
+   it is `Beltwork`. Turn on "Sign in with Apple" and configure it with the primary App ID of step 1, the
+   domain `beltwork.nofl.uk` and the return URL `https://beltwork.nofl.uk/login`, which must be exact.
+3. [Keys](https://developer.apple.com/account/resources/authkeys/list): a new key with "Sign in with
+   Apple" for that App ID. It is not the In-App Purchase key of the store. Apple gives its `.p8` file once.
+4. Services, "Sign in with Apple for Email Communication": the domain and the address of `MAIL_FROM`.
    Otherwise the emails to players who hide their address do not arrive.
+
+Then in the settings of the repository, Secrets and variables, Actions:
+
+| Name                        | Kind     | Value                                                                          |
+| --------------------------- | -------- | ------------------------------------------------------------------------------ |
+| `APPLE_SIGN_IN_PRIVATE_KEY` | secret   | The whole text of the `.p8` file                                               |
+| `APPLE_SIGN_IN_KEY_ID`      | variable | The ten characters of the key                                                  |
+| `APPLE_SIGN_IN_TEAM_ID`     | variable | The ten characters of the team, in the top right corner of Apple's page        |
+| `VITE_APPLE_CLIENT_ID`      | variable | The Services ID, `uk.nofl.beltwork.web`. It turns on the button of the website |
+
+The next release builds the Services ID into the site, and the deploy workflow writes the five
+`APPLE_SIGN_IN_*` values in `.env`. It stops when `VITE_APPLE_CLIENT_ID` is set without the key. Without
+the key it passes none of them, and `.env` keeps what it holds. The iPhone app has its own switch
+([apps/mobile/README.md](../apps/mobile/README.md), "Sign-in"). On another host, write the values there by
+hand, the key on one line between single quotes, with `\n` for its line ends.
+
+Apple refuses `localhost`, so the button can only be tried on the real domain.
+
+To turn the button of the website off, delete `VITE_APPLE_CLIENT_ID` and release again. The API goes on accepting
+the tokens of the website until `APPLE_SIGN_IN_WEB_CLIENT_ID` is emptied in the server's `.env`. Players who have
+only an Apple account then need the iPhone app or a password.
 
 ### The stores of the phone apps
 
@@ -461,7 +486,7 @@ the secret, the workflow passes none of them and `.env` keeps what it holds; wit
 without the secret, it stops. The rules
 of the section "Email and legal details" about a removed value and a rollback apply to them too.
 
-The workflow does not know the settings of Apple: write them by hand in the server's `.env`, where a
+The workflow does not know the settings of Apple's store: write them by hand in the server's `.env`, where a
 deployment keeps them, and restart the API. A private key goes there on one line, between single
 quotes, with `\n` for its line ends.
 

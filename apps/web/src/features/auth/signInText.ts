@@ -1,4 +1,5 @@
 import type { Profile } from '../../types/app'
+import { canSignInWithAppleOnWeb } from './webAppleSignIn'
 
 const APPLE_RELAY_DOMAIN = '@privaterelay.appleid.com'
 
@@ -8,9 +9,16 @@ export function signInText(profile: Profile): string {
     return 'Sign in with Google to play on any device.'
   }
   if (!profile.hasPassword && profile.appleLinked) {
-    return 'Sign in with Apple on an iPhone or iPad. To play on other devices too, set a password on the account page.'
+    return canSignInWithAppleOnWeb()
+      ? 'Sign in with Apple in any browser. To play in the Android app too, set a password on the account page.'
+      : 'Sign in with Apple on an iPhone or iPad. To play on other devices too, set a password on the account page.'
   }
   return `Sign in with ${profile.email} to play on any device.`
+}
+
+/** The accounts that a player can link, as part of a sentence. */
+export function linkableAccountsText(): string {
+  return canSignInWithAppleOnWeb() ? 'Google or Apple' : 'Google, or Apple in the iPhone app'
 }
 
 /** Of an Apple account that gives no email, or hides it: the player may not know the one it has. */

@@ -122,11 +122,8 @@ export function PrivacyPage() {
             who you are in the game.
           </li>
           <li>
-            <strong>Google</strong>, on the login and account pages, which load its sign-in button,
-            and when you sign in with it.
-          </li>
-          <li>
-            <strong>Apple</strong>, when you sign in with it in the iPhone app.
+            <strong>Google and Apple</strong>, on the pages where you can sign in with them, which
+            load their sign-in, and when you sign in with them.
           </li>
           <li>
             <strong>Our email provider</strong> carries password resets, the messages of our forms

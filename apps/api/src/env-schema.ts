@@ -330,6 +330,8 @@ const envSchema = z
     APPLE_SIGN_IN_TEAM_ID: z.preprocess(emptyAsUnset, z.string().optional()),
     APPLE_SIGN_IN_KEY_ID: z.preprocess(emptyAsUnset, z.string().optional()),
     APPLE_SIGN_IN_PRIVATE_KEY: privateKeySchema,
+    /** Of the website: a Services ID of the same team. Without it, only the app signs in with Apple. */
+    APPLE_SIGN_IN_WEB_CLIENT_ID: z.preprocess(emptyAsUnset, z.string().optional()),
     /** The repository's `gameconfig/` by default. */
     GAME_CONFIG_DIR: z.string().min(1).optional(),
     /**
@@ -453,7 +455,8 @@ const envSchema = z
         }
       }
     }
-    if (APPLE_SIGN_IN_SETTINGS.some((name) => values[name] !== undefined)) {
+    const hasAppleWebSignIn = values.APPLE_SIGN_IN_WEB_CLIENT_ID !== undefined
+    if (hasAppleWebSignIn || APPLE_SIGN_IN_SETTINGS.some((name) => values[name] !== undefined)) {
       for (const name of APPLE_SIGN_IN_SETTINGS) {
         if (values[name] === undefined) {
           context.addIssue({
@@ -463,6 +466,13 @@ const envSchema = z
           })
         }
       }
+    }
+    if (hasAppleWebSignIn && values.WEB_APP_URL === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['WEB_APP_URL'],
+        message: 'must be set with APPLE_SIGN_IN_WEB_CLIENT_ID: Apple returns to it',
+      })
     }
     if (values.STRIPE_SECRET_KEY !== undefined) {
       const isTestKey = STRIPE_TEST_KEY.test(values.STRIPE_SECRET_KEY)

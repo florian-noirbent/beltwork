@@ -1,8 +1,13 @@
-import { type SubmitEvent, useContext, useState } from 'react'
+import { type SubmitEvent, useContext, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiErrorCodeOf } from '../../api/errors'
 import { requestErrorMessage } from '../../api/requestErrorMessage'
 import { useAuthSession } from '../../features/auth/useAuthSession'
+import {
+  askAppleCredentialOnWeb,
+  canSignInWithAppleOnWeb,
+  loadAppleAuth,
+} from '../../features/auth/webAppleSignIn'
 import { isNativeApp } from '../../native/nativeApp'
 import { ShopContext } from '../../features/shop/shopContext'
 import { STORE_SUBSCRIPTIONS_URLS } from '../../features/shop/shopModels'
@@ -47,17 +52,23 @@ export function DeleteAccount() {
 const APPLE_NOT_CONFIRMED =
   'Apple did not confirm, so nothing was deleted. Delete again to go on without it.'
 
-/** `undefined` where the phone cannot ask Apple. */
-async function askAppleCode(): Promise<string | 'refused' | undefined> {
+/** `null` where the player cannot sign in with Apple. */
+async function findAppleAsk() {
   if (!isNativeApp()) {
-    return undefined
+    return canSignInWithAppleOnWeb() ? askAppleCredentialOnWeb : null
   }
   const { askAppleCredential, canSignInWithApple } = await import('../../native/phoneSignIn')
-  if (!canSignInWithApple()) {
+  return canSignInWithApple() ? askAppleCredential : null
+}
+
+/** `undefined` where nobody can ask Apple. */
+async function askAppleCode(): Promise<string | 'refused' | undefined> {
+  const ask = await findAppleAsk()
+  if (ask === null) {
     return undefined
   }
   try {
-    return (await askAppleCredential())?.authorizationCode || 'refused'
+    return (await ask())?.authorizationCode || 'refused'
   } catch {
     return 'refused'
   }
@@ -93,6 +104,13 @@ function DeleteAccountPopup({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
   /** After Apple did not confirm once, the account can go without it. */
   const [skipsApple, setSkipsApple] = useState(false)
+
+  useEffect(() => {
+    if (profile.appleLinked && canSignInWithAppleOnWeb()) {
+      // A failure shows when the player deletes.
+      loadAppleAuth().catch(() => undefined)
+    }
+  }, [profile.appleLinked])
 
   function errorMessageOf(deleteError: unknown): string {
     switch (apiErrorCodeOf(deleteError)) {
@@ -170,9 +188,8 @@ function DeleteAccountPopup({ onClose }: { onClose: () => void }) {
         ) : null}
         {profile.appleLinked ? (
           <p className="m-0 text-sm text-slate-300">
-            To also end the access of Beltwork to your Apple account, confirm with Apple in the
-            iPhone app, or remove Beltwork in the settings of your Apple account, under Sign in with
-            Apple.
+            To also end the access of Beltwork to your Apple account, confirm when Apple asks, or
+            remove Beltwork in the settings of your Apple account, under Sign in with Apple.
           </p>
         ) : null}
         {error === null ? null : (

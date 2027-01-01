@@ -36,16 +36,27 @@ export type AppleIdentityClaims = {
   email: string | null
 }
 
+/** Where the player signs in with Apple. Apple knows the app and the website by different ids. */
+export type AppleClient = 'app' | 'web'
+
+/** What `revokeAccess` takes. Apple accepts a token only from the client that it gave it to. */
+export type AppleAccess = { client: AppleClient; refreshToken: string }
+
 /** Sign in with Apple. */
 export type AppleSignIn = {
+  /** Takes the tokens of both clients. */
   verifyIdentityToken: (identityToken: string) => Promise<AppleIdentityClaims>
   /**
    * The code comes from a new sign-in to an Apple account, which must be one of `subs`. It works once,
-   * within five minutes. Gives the token that `revokeAccess` takes.
+   * within five minutes.
    */
-  exchangeCode: (authorizationCode: string, subs: readonly string[]) => Promise<string>
+  exchangeCode: (
+    authorizationCode: string,
+    client: AppleClient,
+    subs: readonly string[],
+  ) => Promise<AppleAccess>
   /** Ends the game's access to the Apple account. */
-  revokeAccess: (refreshToken: string) => Promise<void>
+  revokeAccess: (access: AppleAccess) => Promise<void>
 }
 
 export type VerifyGoogleIdToken = (idToken: string) => Promise<GoogleIdentityClaims>

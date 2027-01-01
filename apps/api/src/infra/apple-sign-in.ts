@@ -1,3 +1,4 @@
+import { APPLE_RETURN_PATH } from '@beltwork/contracts'
 import {
   createRemoteJWKSet,
   decodeJwt,
@@ -7,7 +8,7 @@ import {
   type JWTVerifyGetKey,
 } from 'jose'
 import type { Env } from '../env-schema.js'
-import type { AppleIdentityClaims, AppleSignIn } from '../types/api.js'
+import type { AppleClient, AppleIdentityClaims, AppleSignIn } from '../types/api.js'
 
 const APPLE_ISSUER = 'https://appleid.apple.com'
 
@@ -22,21 +23,25 @@ type AppleSignInEnv = Pick<
   | 'APPLE_SIGN_IN_TEAM_ID'
   | 'APPLE_SIGN_IN_KEY_ID'
   | 'APPLE_SIGN_IN_PRIVATE_KEY'
+  | 'APPLE_SIGN_IN_WEB_CLIENT_ID'
+  | 'WEB_APP_URL'
 >
 
-/** The environment has all the settings or none. */
+/** The environment has all the settings or none. The one of the website may be missing alone. */
 export function createAppleSignIn(
   env: AppleSignInEnv,
   { keys = APPLE_KEYS, fetch = globalThis.fetch }: { keys?: JWTVerifyGetKey; fetch?: Fetch } = {},
 ): AppleSignIn | null {
   const {
-    APPLE_SIGN_IN_CLIENT_ID: clientId,
+    APPLE_SIGN_IN_CLIENT_ID: appClientId,
     APPLE_SIGN_IN_TEAM_ID: teamId,
     APPLE_SIGN_IN_KEY_ID: keyId,
     APPLE_SIGN_IN_PRIVATE_KEY: privateKey,
+    APPLE_SIGN_IN_WEB_CLIENT_ID: webClientId,
+    WEB_APP_URL: webAppUrl,
   } = env
   if (
-    clientId === undefined ||
+    appClientId === undefined ||
     teamId === undefined ||
     keyId === undefined ||
     privateKey === undefined
@@ -44,7 +49,9 @@ export function createAppleSignIn(
     return null
   }
 
-  const createClientSecret = async () =>
+  const clientIds = { app: appClientId, web: webClientId }
+
+  const createClientSecret = async (clientId: string) =>
     new SignJWT()
       .setProtectedHeader({ alg: 'ES256', kid: keyId })
       .setIssuer(teamId)
@@ -55,12 +62,20 @@ export function createAppleSignIn(
       .sign(await importPKCS8(privateKey, 'ES256'))
 
   /** `path` is `token` or `revoke`. */
-  const post = async (path: string, fields: Record<string, string>): Promise<Response> => {
+  const post = async (
+    path: string,
+    client: AppleClient,
+    fields: Record<string, string>,
+  ): Promise<Response> => {
+    const clientId = clientIds[client]
+    if (clientId === undefined) {
+      throw new Error('Sign in with Apple is off on the website')
+    }
     const response = await fetch(`${APPLE_ISSUER}/auth/${path}`, {
       method: 'POST',
       body: new URLSearchParams({
         client_id: clientId,
-        client_secret: await createClientSecret(),
+        client_secret: await createClientSecret(clientId),
         ...fields,
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -75,16 +90,20 @@ export function createAppleSignIn(
     async verifyIdentityToken(identityToken) {
       const { payload } = await jwtVerify(identityToken, keys, {
         issuer: APPLE_ISSUER,
-        audience: clientId,
+        audience: Object.values(clientIds).filter((id) => id !== undefined),
         requiredClaims: ['sub', 'exp'],
       })
       return toClaims(payload)
     },
 
-    async exchangeCode(authorizationCode, subs) {
-      const response = await post('token', {
+    async exchangeCode(authorizationCode, client, subs) {
+      const response = await post('token', client, {
         grant_type: 'authorization_code',
         code: authorizationCode,
+        // The address that the website asked with (`webAppleSignIn.ts`). The app gives none.
+        ...(client === 'web' && webAppUrl !== undefined
+          ? { redirect_uri: webAppUrl + APPLE_RETURN_PATH }
+          : {}),
       })
       const tokens = (await response.json()) as { id_token?: unknown; refresh_token?: unknown }
       if (typeof tokens.id_token !== 'string' || typeof tokens.refresh_token !== 'string') {
@@ -95,11 +114,11 @@ export function createAppleSignIn(
       if (sub === undefined || !subs.includes(sub)) {
         throw new Error('the code is of another Apple account')
       }
-      return tokens.refresh_token
+      return { client, refreshToken: tokens.refresh_token }
     },
 
-    async revokeAccess(refreshToken) {
-      await post('revoke', { token: refreshToken, token_type_hint: 'refresh_token' })
+    async revokeAccess({ client, refreshToken }) {
+      await post('revoke', client, { token: refreshToken, token_type_hint: 'refresh_token' })
     },
   }
 }
