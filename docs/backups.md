@@ -85,9 +85,10 @@ ssh beltwork@<server> 'cat > ~/bin/beltwork-deploy.new && chmod 700 ~/bin/beltwo
    not keep them. The dumps are not encrypted and hold the email addresses of the players: never share
    the folder or the one above it. The first copy creates the folder: don't create it by hand, because
    the access would not see it. For the same reason, delete the old folder by hand after a change of the
-   client, or when the game closes.
+   client, or when the game closes. After such a change, also delete `~/beltwork/.last-copied-backup` on
+   the server, or the next copy waits for the next backup.
 
-3. Start the workflow "Watch" by hand. It must be green, and the folder must hold a file. Then test that
+3. With the variable `WATCH_SERVER` set to `true`, start the workflow "Watch" by hand. It must be green, and the folder must hold a file. Then test that
    file (below).
 
 ## Making a backup by hand
@@ -105,7 +106,8 @@ docker compose exec -T postgres pg_dump --username beltwork --format custom --no
   > "beltwork-$(date -u +%Y%m%dT%H%M%SZ).dump"
 ```
 
-There, take one before every release and at least daily from `cron`, and copy each file off the host.
+There, take one before every release and at least daily from `cron`, copy each file to
+another machine or an object store, and keep several days of them.
 
 ## Testing a backup
 
@@ -129,9 +131,12 @@ The counts must be close to those of the running game.
 
 ## Restoring the game
 
-Everything players did since the backup is lost. Take one more backup first if the database still
-answers. Then, in `~/beltwork` on the server, with the file there, stop everything that writes, restore,
-and start again:
+Everything players did since the backup is lost. On the server:
+
+1. Copy the file to restore into `~/beltwork`, from `~/beltwork/backups` or from the Drive.
+2. If the database still answers, take one more backup (`bash back-up.sh`). Do it after the copy, because
+   it deletes the oldest of the 7 files.
+3. In `~/beltwork`, stop everything that writes, restore, and start again:
 
 ```bash
 docker compose stop proxy api worker bots
@@ -152,8 +157,18 @@ was if the restore fails. `--no-privileges` leaves out the grants of the user of
 another server does not have; the next deployment gives them again ([`deployment.md`](deployment.md), "Statistics"). Run it with the `BELTWORK_VERSION` the backup was taken with, or a later
 one: `up` then applies the migrations that are missing.
 
-On a new server, deploy the release first ([`deployment.md`](deployment.md), "Automated deployment"),
-then download the newest file from the Drive and restore it the same way. The `.env` of the server is in
+### On a new server
+
+1. Set the repository variable `WATCH_SERVER` to `false`. Otherwise the hourly run copies a backup of the
+   new, empty database to the Drive, and deletes the copies older than 30 days, which may be the last
+   good ones.
+2. Download the newest file dated before the loss from the Drive, and keep it until the end.
+3. Set the new server up and deploy the release ([`deployment.md`](deployment.md), "Automated
+   deployment"): the deploy key and its command, and the address and host key in both workflows.
+4. Restore the file as above.
+5. Check the game, then set `WATCH_SERVER` to `true` again.
+
+The `.env` of the server is in
 no backup: the first deployment creates new secrets, so players have to log in again. Values that were
 written by hand in `.env` have to be written again.
 
@@ -163,7 +178,8 @@ written by hand in `.env` have to be written again.
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The daily backup of the database failed.         | On the server, run `cd ~/beltwork && bash back-up.sh` and read its error. Often the disk is full or `postgres` does not run.                          |
 | The backups could not be copied to Google Drive. | The backup itself is on the server. Check the free space of the Drive, and that the access was not removed in the Google account. Else sign in again. |
-| The watch itself failed or took too long.        | Open the run that the email links. GitHub could not reach the server, or the maintenance took more than 10 minutes.                                   |
+| The maintenance on the server reported: ssh: …   | GitHub could not reach the server, or the server refused the deploy key.                                                                              |
+| The watch itself failed or took too long.        | Open the run that the email links: a step failed, or the maintenance took more than 10 minutes.                                                       |
 
 No email is not a proof: GitHub turns the hourly schedule off after 60 days without a change of the
 repository. The monthly test shows it.
