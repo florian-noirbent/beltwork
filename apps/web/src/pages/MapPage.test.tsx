@@ -215,6 +215,7 @@ describe('MapPage keyboard access and accessibility', () => {
     // The next click on the station selects it.
     const canvas = document.querySelector('canvas')
     expect(canvas).not.toBeNull()
+    fireEvent.pointerDown(canvas!, { clientX: 172, clientY: 7 })
     fireEvent.pointerUp(canvas!, { clientX: 172, clientY: 7 })
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
   })
@@ -262,6 +263,7 @@ describe('MapPage camera', () => {
   }
 
   function clickMapAt(clientX: number, clientY: number) {
+    fireEvent.pointerDown(getMapCanvas(), { clientX, clientY })
     fireEvent.pointerUp(getMapCanvas(), { clientX, clientY })
   }
 
@@ -425,6 +427,19 @@ describe('MapPage camera', () => {
     fireEvent.wheel(getMapCanvas(), { deltaY: -100, clientX: 400, clientY: 300 })
 
     expect(getMapCanvas()).toHaveAttribute('data-zoom-percent', '110')
+  })
+
+  it('selects what was pressed when the mouse slips off it before the release', () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    const state = buildBaseState()
+    renderWithState(state)
+
+    const canvas = getMapCanvas()
+    fireEvent.pointerDown(canvas, { clientX: 172, clientY: 7 })
+    fireEvent.pointerMove(canvas, { clientX: 179, clientY: 14 })
+    fireEvent.pointerUp(canvas, { clientX: 179, clientY: 14 })
+
+    expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-1' })
   })
 
   it('pans by the pointer movement while dragging, without selecting', () => {
@@ -801,10 +816,12 @@ describe('MapPage cycler', () => {
     const { offsetX, offsetY, scale } = drawnCamera(spies)
     const position = positionAt(FIXTURE_WEDNESDAY_NOON)
     const canvas = document.querySelector('canvas')!
-    fireEvent.pointerUp(canvas, {
+    const point = {
       clientX: position.x * scale + offsetX,
       clientY: position.y * scale + offsetY,
-    })
+    }
+    fireEvent.pointerDown(canvas, point)
+    fireEvent.pointerUp(canvas, point)
     expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'cycler', id: 'week-1' })
 
     view.rerender(
@@ -928,6 +945,8 @@ describe("MapPage other players' ships", () => {
 
   it('waits with that load for a player who has left the page open', async () => {
     vi.useFakeTimers()
+    // The last sign of the player is now, and not at the clock of an earlier test.
+    fireEvent.pointerMove(window)
     stubCanvasViewport({ width: 800, height: 600 })
     const state = buildBaseState()
     renderWithState(state)
@@ -1197,6 +1216,7 @@ describe('MapPage station course', () => {
     })
     const { canvas, state, at } = renderDriftMap()
     await waitFor(() => {
+      fireEvent.pointerDown(canvas, at(600, 400))
       fireEvent.pointerUp(canvas, at(600, 400))
       expect(state.setSelectedElementRef).toHaveBeenCalledWith({ type: 'station', id: 'station-2' })
     })

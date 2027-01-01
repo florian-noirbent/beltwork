@@ -585,6 +585,7 @@ describe('StationHomePage camera', () => {
 
     expect(getStationCanvas()).toHaveAttribute('data-zoom-percent', '52')
     const { clientX, clientY } = firstSlotPoint()
+    fireEvent.pointerDown(getStationCanvas(), { clientX: clientX + 400, clientY })
     fireEvent.pointerUp(getStationCanvas(), { clientX: clientX + 400, clientY })
     expect(await screen.findByRole('dialog', { name: 'Empty slot #1' })).toBeInTheDocument()
   })
@@ -606,6 +607,20 @@ describe('StationHomePage camera', () => {
     fireEvent.wheel(getStationCanvas(), { deltaY: -100, clientX: 400, clientY: 300 })
 
     expect(getStationCanvas()).toHaveAttribute('data-zoom-percent', '57')
+  })
+
+  it('opens the slot that was pressed when the mouse slips a little before the release', async () => {
+    stubCanvasViewport({ width: 800, height: 600 })
+    renderWithState(buildBaseState())
+    const canvas = getStationCanvas()
+    const { clientX, clientY } = firstSlotPoint()
+    const slipped = { clientX: clientX + 7, clientY: clientY + 7 }
+
+    fireEvent.pointerDown(canvas, { clientX, clientY })
+    fireEvent.pointerMove(canvas, slipped)
+    fireEvent.pointerUp(canvas, slipped)
+
+    expect(await screen.findByRole('dialog', { name: 'Empty slot #1' })).toBeInTheDocument()
   })
 
   it('pans by the pointer movement while dragging, within the image', () => {

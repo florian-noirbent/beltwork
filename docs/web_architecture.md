@@ -1589,6 +1589,14 @@ on the console in development. Two boundaries use it:
 An error thrown in an event handler or a promise is not caught by a boundary: the code that awaits
 the request shows an `ErrorState`.
 
+**Clicks of an unsteady hand** (`features/input/forgivingClicks.ts`, started by `main.tsx`). A mouse
+that moves a little during a click loses it in a browser, which starts to drag a link or an image
+after a few pixels and gives the click to the container when the release is just outside a button.
+So no link or image of the app can be dragged, and a press on a link or button that ends within
+10 pixels clicks it wherever it ends. Moving further away still takes the press back (WCAG 2.5.2). It
+follows the mouse only: a browser has its own tolerance for a finger, which also scrolls. The canvases have
+the same tolerance (section 13.1).
+
 **Dialogs and keyboard focus** (`hooks/useDialogFocus.ts`). A dialog spreads the props the hook
 returns (`ref`, `tabIndex={-1}`, `onKeyDown`). While it is open the hook focuses the dialog element
 itself, so a screen reader reads its name first; Tab from the last control goes to the first and
@@ -1864,7 +1872,9 @@ Map and station canvases both implement:
 - Wheel zoom through `pages/render/useCanvasWheel.ts`, which adds a listener that is not passive:
   React's own is, so an `onWheel` prop could not keep the window from scrolling
 - Pointer world-coordinate conversion
-- Drag-threshold protection to avoid accidental click-select during pan
+- A click that forgives a small movement: a pointer that moves up to `pointerSlipPx`
+  (`features/input/pointerSlip.ts`) between the press and the release still clicks, and selects what
+  was under the press. Above it, the press was a drag and selects nothing
 - Overlay panel opening on selected entity
 
 `useCanvasCamera({ scene, getInitialView, clampOffset })` owns the camera of both pages:
