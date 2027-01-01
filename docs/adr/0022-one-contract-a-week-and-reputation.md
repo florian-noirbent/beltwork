@@ -71,7 +71,8 @@ Shared ranks, the order within a rank and the size of the board are those of ADR
 `reputation_score` and the generated column `score`, and the index of the board is on `score`.
 The contributions and their bonuses are the source: the recount of the world bootstrap
 (ADR-0012, section 6) counts the reputation again from them at the config's `score_per_point`, which
-also gave existing players the points of their past deliveries.
+also gave existing players the points of their past deliveries. At first a unit gave one point; migration
+`0050` converted the bonuses stored then.
 
 Two writers add points: the delivery commit, which holds the lock of its own station, and the bonus,
 which holds no station lock. The bonus locks the rows of `station_net_worth` in ascending station id

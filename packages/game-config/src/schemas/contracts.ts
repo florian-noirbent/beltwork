@@ -29,7 +29,7 @@ const contractTemplateSchema = z.strictObject({
   seed_price_credits: positiveIntSchema,
 })
 
-/** A player earns one point per unit delivered, with the operator of the issuing hub (ADR-0022). */
+/** A player earns one point per credit that a contract pays, with the operator of the issuing hub (ADR-0022). */
 const reputationConfigSchema = z.strictObject({
   /** What one point adds to the player's score on the leaderboard. */
   score_per_point: positiveIntSchema,
