@@ -258,10 +258,11 @@ To set it up, after the first deployment and with the secret `RESEND` set:
    screen choose "External" and publish the app: in the status "Testing", Google ends the access after 7
    days. Create an OAuth client of the type "Desktop app" and download its JSON file. Use no client of
    another project: an access with the scope `drive.file` reaches all the files its client created.
-2. Sign in once, on a computer with a browser, `rclone`, `jq` and `gh`. The three Actions secrets
+2. Sign in once, in a clone of this repository, on a computer with a browser, `rclone`, `jq` and `gh`. The three Actions secrets
    then hold the access, which covers the files that Beltwork created and nothing else of the Drive:
 
    ```bash
+   set -e
    client=~/Downloads/client_secret_....json
    config=$(mktemp)
    export RCLONE_DRIVE_CLIENT_ID=$(jq -r .installed.client_id "$client")
@@ -269,13 +270,16 @@ To set it up, after the first deployment and with the secret `RESEND` set:
    rclone --config "$config" config create store drive scope=drive.file >/dev/null
    printf %s "$RCLONE_DRIVE_CLIENT_ID" | gh secret set BACKUP_DRIVE_CLIENT_ID
    printf %s "$RCLONE_DRIVE_CLIENT_SECRET" | gh secret set BACKUP_DRIVE_CLIENT_SECRET
+   grep -q '^token = ' "$config"
    sed -n 's/^token = //p' "$config" | tr -d '\n' | gh secret set BACKUP_DRIVE_TOKEN
    rm "$config" "$client"
    ```
 
    Without these secrets the backups stay on the server and each run warns about it. The server does
    not keep them. The dumps are not encrypted and hold the email addresses of the players: never share
-   the folder or the one above it.
+   the folder or the one above it. The first copy creates the folder: don't create it by hand, because
+   the access would not see it. For the same reason, delete the old folder by hand after a change of the
+   client, or when the game closes.
 
 3. Set the variable `WATCH_SERVER` to `true`, and start the workflow once by hand (Actions, Watch, "Run
    workflow"). It must be green, and the folder must hold a file.

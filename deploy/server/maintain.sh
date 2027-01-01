@@ -48,18 +48,19 @@ if [[ -n ${BACKUP_DRIVE_TOKEN:-} ]]; then
   done
 fi
 
-# The access covers the files it created itself and nothing else of the Drive (scope drive.file).
+# The access covers the files it created itself and nothing else of the Drive (scope drive.file). One file
+# at a time and no read-ahead, for the memory limit. The three calls fit in the 10 minutes of watch.yml.
 rclone() {
   RCLONE_CONFIG_STORE_TYPE=drive \
     RCLONE_CONFIG_STORE_SCOPE=drive.file \
     RCLONE_CONFIG_STORE_CLIENT_ID=$BACKUP_DRIVE_CLIENT_ID \
     RCLONE_CONFIG_STORE_CLIENT_SECRET=$BACKUP_DRIVE_CLIENT_SECRET \
     RCLONE_CONFIG_STORE_TOKEN=$BACKUP_DRIVE_TOKEN \
-    timeout 300 docker run --rm --memory 96m --volume "$PWD/backups:/backups:ro" \
+    timeout 150 docker run --rm --memory 96m --volume "$PWD/backups:/backups:ro" \
     --env RCLONE_CONFIG_STORE_TYPE --env RCLONE_CONFIG_STORE_SCOPE \
     --env RCLONE_CONFIG_STORE_CLIENT_ID --env RCLONE_CONFIG_STORE_CLIENT_SECRET \
     --env RCLONE_CONFIG_STORE_TOKEN \
-    "$rclone_image" --contimeout 10s --low-level-retries 2 --retries 2 "$@" </dev/null >/dev/null 2>&1
+    "$rclone_image" --transfers 1 --buffer-size 0 --contimeout 10s --low-level-retries 2 --retries 2 "$@" </dev/null >/dev/null 2>&1
 }
 
 copy_backups() {
