@@ -12,6 +12,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
 import androidx.credentials.exceptions.NoCredentialException;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -63,6 +64,8 @@ public class GoogleAccountOfferPlugin extends Plugin {
                 @Override
                 public void onError(@NonNull GetCredentialException exception) {
                     if (exception instanceof GetCredentialCancellationException || exception instanceof NoCredentialException) {
+                        // Google reports a wrong signing key as a cancellation too.
+                        Logger.info(getLogTag(), "No account: " + exception.getErrorMessage());
                         call.resolve();
                     } else {
                         call.reject(exception.getType(), exception);
@@ -72,7 +75,7 @@ public class GoogleAccountOfferPlugin extends Plugin {
         );
     }
 
-    /** Closes the sheet, or keeps it from opening. */
+    /** Cancels the request. An older Android may still show the sheet, so the caller ignores a later answer. */
     @PluginMethod
     public void close(PluginCall call) {
         replaceOpenSheet(null);

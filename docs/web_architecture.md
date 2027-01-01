@@ -58,8 +58,8 @@ App root:
   accessibility parts every page uses: the state messages (`feedback/`), the error boundaries
   (`errors/`), the details panel (`SidePanel`) and the keyboard list of a canvas
   (`CanvasElementList`), section 10.1
-- `native/`: what runs in the phone apps only (ADR-0018): the session token, the back button, the
-  notifications, the vibration and the splash screen. `outdatedApp.ts` holds whether the API refused the app as too old. `isNativeApp()` tells whether the build is for them
+- `native/`: what runs in the phone apps only (ADR-0018): the session token, the sign-in with an
+  account of the phone, the back button, the notifications, the vibration and the splash screen. `outdatedApp.ts` holds whether the API refused the app as too old. `isNativeApp()` tells whether the build is for them
 - `types/`: shared front-end types
 - `test/`: test environment setup and typed test fixtures
 
@@ -1117,6 +1117,9 @@ tests compare them with `gameconfig/`. The canvases stop while they are off scre
 - Email/password form -> delegated to parent handler
 - Start now button -> delegated to parent handler
 - `GoogleSignInButton` integration
+- In the Android app, `useGoogleAccountOffer` opens Google's sheet with the accounts of the phone, once
+  each time the app starts and not after a sign-out. Another sign-in or a guest start takes it back
+- A running sign-in disables **Start now**, so a player never gets a guest station beside their own
 - Says why a sign-in or a new station failed. The parent's handlers reject, and the page words the error
 - Links to the password reset, and to the terms and the privacy policy under **Start now**
 

@@ -45,9 +45,12 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs())
 
-async function renderLogin(onStartNow = async () => undefined as void) {
+async function renderLogin(
+  onStartNow = async () => undefined as void,
+  signInWithGoogle = async () => undefined as void,
+) {
   const { LoginPage } = await import('../pages/LoginPage')
-  const onGoogleSignIn = vi.fn(async () => undefined)
+  const onGoogleSignIn = vi.fn(signInWithGoogle)
   const onAppleSignIn = vi.fn(async () => undefined)
   const view = render(
     <MemoryRouter>
@@ -126,6 +129,12 @@ describe("the offer of the phone's Google account", () => {
     const { onGoogleSignIn } = await renderLogin()
     expect(phone.offerGoogle).toHaveBeenCalledExactlyOnceWith({ clientId: 'web-client' })
     expect(onGoogleSignIn).toHaveBeenCalledExactlyOnceWith('google-token')
+  })
+
+  it('lets no guest start while the account signs in', async () => {
+    phone.offerGoogle.mockResolvedValue({ idToken: 'google-token' })
+    await renderLogin(undefined, () => new Promise<void>(() => undefined))
+    expect(button('Start now')).toBeDisabled()
   })
 
   it('leaves the page as it is without an account or after a failure', async () => {
