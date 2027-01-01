@@ -4,12 +4,12 @@
 #
 #   maintain.sh < file-with-the-values
 #
-# It backs the database up once a day, copies the backups to an object store, and looks for stopped
+# It backs the database up once a day, copies the backups to Google Drive, and looks for stopped
 # services, a full disk and new errors. It prints one line for each problem, without personal data,
 # and then ends with status 1.
 #
-# The values are NAME=value lines with the access to the object store, or nothing. They are not kept
-# on the server, so whoever takes it over does not find the way to the copies.
+# The values are NAME=value lines with the access to that folder, or nothing. They are not kept on the
+# server, so whoever takes it over does not find the way to the copies.
 set -euo pipefail
 umask 077
 
@@ -17,9 +17,8 @@ readonly backup_every_minutes=$((23 * 60))
 readonly copies_kept_days=30
 readonly disk_limit_percent=85
 readonly rclone_image=rclone/rclone:1
-readonly store_variables=(
-  BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY
-)
+readonly drive_folder='Beltwork backups'
+readonly drive_variables=(BACKUP_DRIVE_CLIENT_ID BACKUP_DRIVE_CLIENT_SECRET BACKUP_DRIVE_TOKEN)
 
 problems=0
 report() {
@@ -34,14 +33,14 @@ fi
 
 while IFS= read -r line || [[ -n $line ]]; do
   name=${line%%=*}
-  if [[ $line != *=* || " ${store_variables[*]} " != *" $name "* ]]; then
+  if [[ $line != *=* || " ${drive_variables[*]} " != *" $name "* ]]; then
     echo 'A passed line is not NAME=value of a known variable.'
     exit 1
   fi
   declare "$name=${line#*=}"
 done
-if [[ -n ${BACKUP_S3_BUCKET:-} ]]; then
-  for name in "${store_variables[@]}"; do
+if [[ -n ${BACKUP_DRIVE_TOKEN:-} ]]; then
+  for name in "${drive_variables[@]}"; do
     if [[ -z ${!name:-} ]]; then
       echo "$name is missing."
       exit 1
@@ -49,26 +48,25 @@ if [[ -n ${BACKUP_S3_BUCKET:-} ]]; then
   done
 fi
 
+# The access covers the files it created itself and nothing else of the Drive (scope drive.file).
 rclone() {
-  RCLONE_CONFIG_STORE_TYPE=s3 \
-    RCLONE_CONFIG_STORE_PROVIDER=Other \
-    RCLONE_CONFIG_STORE_ENDPOINT=$BACKUP_S3_ENDPOINT \
-    RCLONE_CONFIG_STORE_REGION=$BACKUP_S3_REGION \
-    RCLONE_CONFIG_STORE_ACCESS_KEY_ID=$BACKUP_S3_ACCESS_KEY_ID \
-    RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY=$BACKUP_S3_SECRET_ACCESS_KEY \
-    RCLONE_S3_NO_CHECK_BUCKET=true \
+  RCLONE_CONFIG_STORE_TYPE=drive \
+    RCLONE_CONFIG_STORE_SCOPE=drive.file \
+    RCLONE_CONFIG_STORE_CLIENT_ID=$BACKUP_DRIVE_CLIENT_ID \
+    RCLONE_CONFIG_STORE_CLIENT_SECRET=$BACKUP_DRIVE_CLIENT_SECRET \
+    RCLONE_CONFIG_STORE_TOKEN=$BACKUP_DRIVE_TOKEN \
     timeout 300 docker run --rm --memory 96m --volume "$PWD/backups:/backups:ro" \
-    --env RCLONE_CONFIG_STORE_TYPE --env RCLONE_CONFIG_STORE_PROVIDER \
-    --env RCLONE_CONFIG_STORE_ENDPOINT --env RCLONE_CONFIG_STORE_REGION \
-    --env RCLONE_CONFIG_STORE_ACCESS_KEY_ID --env RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY \
-    --env RCLONE_S3_NO_CHECK_BUCKET \
+    --env RCLONE_CONFIG_STORE_TYPE --env RCLONE_CONFIG_STORE_SCOPE \
+    --env RCLONE_CONFIG_STORE_CLIENT_ID --env RCLONE_CONFIG_STORE_CLIENT_SECRET \
+    --env RCLONE_CONFIG_STORE_TOKEN \
     "$rclone_image" --contimeout 10s --low-level-retries 2 --retries 2 "$@" </dev/null >/dev/null 2>&1
 }
 
 copy_backups() {
   # Never deletes the last copies: it runs only after a new one arrived.
-  rclone copy /backups "store:$BACKUP_S3_BUCKET" --include 'beltwork-*.dump' &&
-    rclone delete "store:$BACKUP_S3_BUCKET" --include 'beltwork-*.dump' --min-age "${copies_kept_days}d"
+  rclone copy /backups "store:$drive_folder" --include 'beltwork-*.dump' &&
+    rclone check /backups "store:$drive_folder" --one-way --include 'beltwork-*.dump' &&
+    rclone delete "store:$drive_folder" --drive-use-trash=false --include 'beltwork-*.dump' --min-age "${copies_kept_days}d"
 }
 
 newest_backup() {
@@ -80,7 +78,7 @@ back_up() {
     bash back-up.sh >/dev/null 2>&1 || report 'The daily backup of the database failed.'
   fi
 
-  if [[ -z ${BACKUP_S3_BUCKET:-} ]]; then
+  if [[ -z ${BACKUP_DRIVE_TOKEN:-} ]]; then
     return # The workflow warns that the backups have no copy.
   fi
   local newest
@@ -89,7 +87,7 @@ back_up() {
     if copy_backups; then
       echo "$newest" >.last-copied-backup
     else
-      report 'The backups could not be copied to the object store.'
+      report 'The backups could not be copied to Google Drive.'
     fi
   fi
 }
