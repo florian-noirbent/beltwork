@@ -180,7 +180,7 @@ It starts in two ways:
   tag is deployed once its images are published. Without the variable, a release deploys nothing.
 
 The workflow checks that Runware accepts the key of the secret `RUNWARE`, then sends the version,
-that key, the settings of the store (section "The store"), those of Google Play (section "The stores
+that key, the client id of Google sign-in, the settings of the store (section "The store"), those of Google Play (section "The stores
 of the phone apps") and those of the section "Email and legal details" to the server over SSH. On the server, `deploy/server/deploy.sh`, from the tag of the
 release:
 
@@ -189,7 +189,7 @@ release:
 2. on the first deployment, creates `.env` with new secrets, which never leave the server, and with
    the bot players on; later, backs the database up in `~/beltwork/backups`, which keeps the last 7
    files;
-3. sets `BELTWORK_VERSION`, `CHAT_MODERATION_API_KEY`, `SHOP_ENABLED`, the two Stripe secrets, the
+3. sets `BELTWORK_VERSION`, `CHAT_MODERATION_API_KEY`, `GOOGLE_CLIENT_ID`, `SHOP_ENABLED`, the two Stripe secrets, the
    settings of Google Play and the email and legal details in `.env`, and changes no other value of
    it;
 4. downloads the images, runs the migrations and the bootstrap while the old release still serves,
@@ -223,8 +223,8 @@ Once, before the first deployment:
 
    With this line the key opens no shell and no tunnel. It runs that one command, which accepts the
    version of a release or `maintain`, and nothing else, so a stolen key can deploy a published
-   release, run the maintenance, and replace the Runware key, the settings of the store, those of
-   Google Play, the mail server and the legal details, and no more.
+   release, run the maintenance, and replace the Runware key, the client id of Google sign-in, the
+   settings of the store, those of Google Play, the mail server and the legal details, and no more.
 
 3. In the repository settings, store the private key as the Actions secret `DEPLOY_SSH_KEY`, next to
    `RUNWARE`, the live key of Runware, then delete the file of the private key.
@@ -541,7 +541,8 @@ hand, copy them there from the workflow, a value with spaces between single quot
   them. Write an apostrophe as `’`, and choose a password without these characters.
 - **Removing a value.** A value that the workflow does not pass changes nothing on the server: `.env`
   keeps the old value. Empty it there.
-- **Rollback.** The `deploy.sh` of a release older than these settings refuses them. To go back to
+- **Rollback.** The `deploy.sh` of a release older than these settings, or than the client id of Google
+  sign-in, refuses them. To go back to
   such a release, deploy it by hand (section "Rollback").
 
 After the first deployment with a mail server, send a message through the contact form and ask for a
@@ -744,5 +745,7 @@ Content-Security-Policy are production's.
   would replace the `postgres` service and the database URL of `compose.yml`.
 - **Image visibility.** Public packages on ghcr.io need no login on the host; private ones need a
   token there.
-- **Google sign-in.** It needs a client id for the chosen domain, set as the repository variable
-  `VITE_GOOGLE_CLIENT_ID` and as `GOOGLE_CLIENT_ID` in `.env`.
+- **Google sign-in.** It needs the client id of a Google "Web application" client that allows the
+  origin of the domain, set as the repository variable `VITE_GOOGLE_CLIENT_ID`. The next release builds
+  it into the site, and the deploy workflow writes it as `GOOGLE_CLIENT_ID` in `.env`. On another host,
+  write it there by hand.
