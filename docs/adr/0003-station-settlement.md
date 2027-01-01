@@ -323,6 +323,10 @@ Every transaction acquires its locks in this order and never goes back up the li
 5. the row of a trading hub or the row of a contract week (Phase 6);
 6. system account rows of the ledger (Phase 6).
 
+Amended on 2027-01-01 by [ADR-0023](0023-help-crates.md): sending a help crate locks two station rows, the
+sender's and the receiver's, in ascending `id` and before anything else. It settles only the sender's.
+It is the only transaction that locks more than one.
+
 A transaction locks at most one station row. A transaction that holds a station lock locks at most
 one row of step 5: one hub or one contract week, never both. One transaction locks two rows of step
 5, and it holds no station lock: the creation of a contract week locks the week before it and then

@@ -966,6 +966,12 @@ The element that flying credits and goods land on carries `data-effect-target` (
 - `files/`: the music and the sounds, with their sources and licences in `files/README.md`. They are plain Git
   blobs, not LFS.
 
+## 7.17 Help Feature (`features/help`)
+
+The help crates between players (ADR-0023). `api.ts` holds the calls, `useHelp` the state of the player's own
+help for the station and the map page, loaded again when an offer, a request or a crate on its way is due, and
+`helpErrors.ts` the texts of the refusals.
+
 ## 8. Hooks Layer (Role of `hooks/`)
 
 ## 8.1 `useSessionProfileState`
@@ -1183,6 +1189,10 @@ Core responsibilities:
   hub and the stations in range, now and at the end. A drop on the station itself parks it. Escape or a
   second finger cancels. Nothing on the map announces the drag, so the panel of the building
   (`StationThrustersPanel`) explains it in steps, with the speed, the longest trip and the use of water
+- Help crates (ADR-0023): a station with an open request blinks green (`pages/map/render/helpSignals.ts`),
+  from the map snapshot and the polls of the ships, until its `expires_at` by the page's clock. Its panel opens with
+  the crate as one button that sends it (`HelpCrateCard`), disabled with the reason when the station cannot. The
+  panel of the player's own station shows their request
 - Overlapping stations: the player's own is drawn on top, and another press at the same place selects the
   next station there (`findEntityHits` and `pickHit`)
 - The Aldrin Cycler (roadmap item `P7-11`): the week's cycler of the map snapshot, placed with
@@ -1257,6 +1267,10 @@ Core responsibilities:
   (`CanvasElementList`, section 10.1), out of sight until the keyboard focus is in it, names every
   slot as a button, the buildings first and then the empty slots, each by slot
   (`stationSlotListItems` of `pages/station/stationSlotList.ts`)
+- The control tower of the platform can be selected like a slot (`pages/station/render/controlTower.ts` has its hit
+  test, and the "Station slots" list its button). Its light blinks green while a help request can be made.
+  `ControlTowerPanel` shows the station's tier with the levels to the next one, the belt reputation and the
+  help crates: the three to pick from, each a button, the open request, or the time until the next one
 - Swap mode (`useBuildingSwap`, `SwapModeOverlay`): while the button in the corner is on, a yellow
   border surrounds the scene, every pad is outlined, and no panel opens. A building is dragged to its
   new slot, or picked and placed by two taps or two choices in the "Station slots" list, which is the
@@ -1363,7 +1377,7 @@ Contracts screen responsibilities (`pages/ContractsPage.tsx` and `pages/contract
 - `ContractsPage` reads the current week from `useContractsFeed` (section 7.9) and the freighters from
   `useMarketFeed` (section 7.6), and shows a loading state, a failure with a retry and an empty state.
   After a delivery it refreshes both, the station snapshot and the wallet
-- `ReputationCounters`: the player's points with Mars and with the Moon
+- `ReputationCounters`: the player's points with Mars, the Moon and the belt
 - `ContractCard`, one for each contract of the week: the issuer, the resource, the reward per unit, a
   progress bar with the player's own part, the time left (or when it was filled), the delivery
   section, and the top of the board with a link to the full one on the leaderboard page

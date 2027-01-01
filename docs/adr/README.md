@@ -84,6 +84,7 @@ reverses a decision of the record still needs a new ADR that supersedes it.
 | [0020](0020-station-drift.md)                        | A station drifts along a course that it can always finish later | Accepted | none                                  |
 | [0021](0021-analytics-in-the-database.md)            | The game records its own analytics in its database              | Accepted | none                                  |
 | [0022](0022-one-contract-a-week-and-reputation.md)   | One contract a week, and reputation with Mars and the Moon      | Accepted | none                                  |
+| [0023](0023-help-crates.md)                          | Players send each other help crates, for belt reputation        | Accepted | none                                  |
 
 ## Where each design decision is recorded
 

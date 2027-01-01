@@ -60,6 +60,7 @@ flowchart LR
     hub_trades
     trade_trips
     trade_trip_lines
+    help_requests
   end
   subgraph area5["Contracts"]
     contract_weeks
@@ -279,6 +280,12 @@ erDiagram
     uuid station_id FK
     text hub_id FK
     uuid contract_week_id FK
+    uuid help_request_id FK
+  }
+  help_requests {
+    uuid id PK
+    uuid player_id FK
+    uuid sender_player_id FK
   }
   trade_trip_lines {
     uuid trip_id PK, FK
@@ -296,6 +303,8 @@ erDiagram
   stations ||--o{ trade_trips : "station_id"
   hubs |o--o{ trade_trips : "hub_id"
   contract_weeks |o--o{ trade_trips : "contract_week_id"
+  help_requests |o--o| trade_trips : "help_request_id"
+  players |o--o{ help_requests : "player_id, sender_player_id"
 ```
 
 ### Contracts
@@ -466,6 +475,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0048_analytics.sql`                    | Creates the `analytics_*` tables and the schema `analytics` with the views of the dashboards ([ADR-0021](adr/0021-analytics-in-the-database.md)). Changes no row: the first hourly capture adds the players, trades and milestones that exist. The previous release works with it.                                                                                                                                                                                                                                                                                                          |
 | `0049_reputation.sql`                   | Adds `mars_reputation`, `moon_reputation`, `reputation_score` and the generated `score` to `station_net_worth`, whose board index is now on `score`, and `contract_contributions.reputation_bonus` with an index on `player_id` ([ADR-0022](adr/0022-one-contract-a-week-and-reputation.md)). The world bootstrap then counts the reputation of past deliveries. The previous release works with this schema, but adds no points and would open a week with two contracts and no bonus, so do not deploy across Monday 00:00 UTC; the bootstrap of the new release counts the points again. |
 | `0050_reputation_bonus_in_credits.sql`  | Sets each stored `contract_contributions.reputation_bonus` to half of what the units paid, as a point of reputation is now a credit paid and no longer a unit. The world bootstrap counts the reputations again. Do not deploy across Monday 00:00 UTC: the previous release would store the bonuses of the week in units.                                                                                                                                                                                                                                                                  |
+| `0051_help_requests.sql`                | Creates `help_requests`, adds `trade_trips.help_request_id`, the trip side `help` and `station_net_worth.belt_reputation`, and widens the checks of trips to a third destination ([ADR-0023](adr/0023-help-crates.md)). Changes no row. The previous release works with it until a help crate is sent: it cannot read such a trip.                                                                                                                                                                                                                                                          |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -488,6 +498,9 @@ these:
   `ON DELETE` action:
   contract weeks, contracts and contributions are never deleted, so the leaderboard of every
   past week stays readable (ADR-0011, section 8).
+- `help_requests.player_id` and `help_requests.sender_player_id` are `ON DELETE SET NULL`: the trip and
+  the reputation of the other player stay. `trade_trips.help_request_id` has no `ON DELETE` action: a
+  request that was answered is never deleted.
 - `contract_contributions.player_id` is `ON DELETE SET NULL`: a deleted player's contributions stay,
   so the contributions of a contract still sum to its `committed_units`.
 - `chat_messages.player_id` is `ON DELETE SET NULL`: the chat messages of a guest that logs out or is
@@ -607,6 +620,9 @@ clause.
   statement in its own transaction, after the station lock and the `asteroidBeltTopUp` advisory
   lock. The count of a new contract reads the connection days without a lock, and
   `POST /v1/journal/away-summary/seen` clears `away_since` in a statement of its own.
+- **Two stations.** Sending a help crate locks the stations of the sender and of the receiver in
+  ascending id (`sendHelp`, [ADR-0023](adr/0023-help-crates.md)). It is the only transaction that locks
+  two. The lock of a station covers the `help_requests` rows of its player.
 - **Ledger accounts.** `lockLedgerAccountRows` locks the accounts of a ledger transaction one
   row at a time in ascending id, and the ledger posts only after it. Two transactions that post to
   the same `contract` accounts or the treasury therefore wait for each other instead of
@@ -716,6 +732,7 @@ The side of a trip line, seen from the player (`trade_trip_lines.side`), the val
 - `purchase`: goods bought from the hub, carried on the return leg
 - `deliver`: goods delivered to a contract, carried to the cycler and consumed there (added by
   `0023_delivery_trips`)
+- `help`: goods for another player's help request (added by `0051_help_requests`)
 
 ### `building_status`
 
@@ -1231,9 +1248,10 @@ completed and the paid building levels, at the `base_value_credits` of the confi
 - The settle writes the row last in its transaction, from the state it saved, under the station
   lock: every read that settles, every command and every wake updates it when a value changed. The creation of a station
   writes its first row in the same transaction.
+- A help crate adds its value to the belt reputation of its sender ([ADR-0023](adr/0023-help-crates.md)).
 - A delivery commit adds its reward to the reputation with the issuer's operator, and the creation of a
   contract week adds the bonuses of the week before. The settle does not write these columns.
-- The world bootstrap counts every row again from the stored rows of its station and from its player's contributions, in batches of 500
+- The world bootstrap counts every row again from the stored rows of its station and from its player's contributions and help crates, in batches of 500
   stations, and inserts the missing rows (section "Row locks", "Stored net worth"). A change of
   `base_value_credits`, of a building cost or of `reputation.score_per_point` therefore reaches every row at the bootstrap of the
   release that brings it, and a station that the previous release created or changed during a
@@ -1270,7 +1288,8 @@ Key constraints:
 | `buildings_credits`       | `bigint`      | Every paid level of every building, at the base values of its construction cost. |
 | `mars_reputation`         | `bigint`      | What the deliveries to Mars's contracts pay, and bonuses.                        |
 | `moon_reputation`         | `bigint`      | The same with the Moon.                                                          |
-| `reputation_score`        | `bigint`      | Both reputations times `reputation.score_per_point` when they were added.        |
+| `belt_reputation`         | `bigint`      | The value of the help crates sent to other players.                              |
+| `reputation_score`        | `bigint`      | All reputations times `reputation.score_per_point` when they were added.         |
 | `score`                   | `bigint`      | Generated: `net_worth + reputation_score`, saturated.                            |
 | `updated_at`              | `timestamptz` | The settle instant of the last change of the net worth.                          |
 
@@ -1653,16 +1672,17 @@ Key constraints:
 
 - Primary key: `id`
 - Foreign keys: `station_id -> stations.id` (`ON DELETE CASCADE`), `hub_id -> hubs.id` and
-  `contract_week_id -> contract_weeks.id` (no `ON DELETE` action)
+  `contract_week_id -> contract_weeks.id` and `help_request_id -> help_requests.id` (no `ON DELETE` action)
 - Index `trade_trips_station_active_idx` on `(station_id)` where `phase <> 'completed'`, by which
   the repository loads the active trips of a station and `GET /v1/map/ships` those of every station
 - Index `trade_trips_station_launched_idx` on `(station_id, launched_at, id)`, by which
   `GET /v1/trade/trips` reads the latest completed trips of a station
 - Unique index `trade_trips_id_contract_week_unique_idx` on `(id, contract_week_id)`, the target of
   `trade_trip_lines_trip_week_fk`
-- Check `trade_trips_destination_chk`: exactly one of `hub_id` and `contract_week_id` is set
+- Check `trade_trips_destination_chk`: exactly one of `hub_id`, `contract_week_id` and
+  `help_request_id` is set
 - Check `trade_trips_meeting_point_chk`: `meet_x` and `meet_y` are set exactly when
-  `contract_week_id` is
+  `hub_id` is not
 - Check `trade_trips_legs_chk`: `arrive_at >= launched_at`, `return_at >= arrive_at`, and for a trip
   to a hub `return_at - arrive_at = arrive_at - launched_at`, two legs of one duration. The return
   leg of a trip to the cycler starts at the meeting point and may differ from its outbound leg,
@@ -1674,7 +1694,8 @@ Key constraints:
 | `station_id`       | `uuid`             | Owning station.                                                                                                                                                              |
 | `hub_id`           | `text`             | Destination hub of a trip to a hub; null for a trip to the cycler.                                                                                                           |
 | `contract_week_id` | `uuid`             | The contract week whose cycler a delivery trip meets; null for a trip to a hub.                                                                                              |
-| `meet_x`           | `double precision` | Where a delivery trip meets the cycler, at `arrive_at` (`meetCycler`); null for a trip to a hub.                                                                             |
+| `help_request_id`  | `uuid`             | The request that a help trip answers; null for the other trips.                                                                                                              |
+| `meet_x`           | `double precision` | Where a delivery trip meets the cycler, at `arrive_at` (`meetCycler`), or where the station that a help trip flies to was at the launch; null for a trip to a hub.           |
 | `meet_y`           | `double precision` |                                                                                                                                                                              |
 | `phase`            | `trade_trip_phase` | `outbound`, `returning` or `completed`.                                                                                                                                      |
 | `launched_at`      | `timestamptz`      | Effective time of the commit.                                                                                                                                                |
@@ -1710,10 +1731,8 @@ Key constraints:
 - Check `trade_trip_lines_amounts_chk`: `quantity` from 1 to `9007199254740991`, `total_credits`
   from 0 to `9007199254740991`, and `commission_credits` from 0 to `total_credits`
 - Check `trade_trip_lines_purchase_commission_chk`: only a `sale` line has a commission
-- Check `trade_trip_lines_contract_chk`: `contract_id` is set exactly on a `deliver` line. It is
-  written as "`side` is `sale` or `purchase` exactly when `contract_id` is null", because
-  `0023_delivery_trips` adds `deliver` in the transaction that adds the check, and PostgreSQL
-  refuses a literal of an enum value added in the same transaction.
+- Check `trade_trip_lines_contract_chk`: `contract_id` is set exactly on a `deliver` line. It compares
+  `side` as text, because PostgreSQL refuses a literal of an enum value that the same transaction adds.
 - Check `trade_trip_lines_contract_week_chk`: `contract_week_id` is set exactly when `contract_id`
   is
 
@@ -1721,12 +1740,45 @@ Key constraints:
 | -------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `trip_id`            | `uuid`       | The trip.                                                                                                                                        |
 | `resource_id`        | `text`       | The commodity, or the resource a contract asks for.                                                                                              |
-| `side`               | `trade_side` | `sale` or `purchase` on a trip to a hub, `deliver` on a trip to the cycler.                                                                      |
+| `side`               | `trade_side` | `sale` or `purchase` on a trip to a hub, `deliver` on a trip to the cycler, `help` on one to another station.                                    |
 | `contract_id`        | `uuid`       | The contract a `deliver` line delivered to; null for a sale or a purchase.                                                                       |
 | `contract_week_id`   | `uuid`       | The week of that contract, which is the week of the line's trip; null for a sale or a purchase.                                                  |
 | `quantity`           | `bigint`     | Whole units.                                                                                                                                     |
 | `total_credits`      | `bigint`     | Final proceeds of a sale or cost of a purchase, before commission, or the reward of a delivery (`quantity * reward_per_unit`), in whole credits. |
 | `commission_credits` | `bigint`     | Commission of a sale in whole credits; 0 for a purchase and a delivery.                                                                          |
+
+### `help_requests`
+
+Purpose: the help crates that players asked for ([ADR-0023](adr/0023-help-crates.md)). A request is open
+while `sent_at` is null and `expires_at` is in the future; nothing writes the row when it expires. A
+withdrawn request is deleted. The lock of the station of `player_id` covers the row: the sender takes it
+too. The settle of the receiver adds the goods at `arrive_at` and sets `received_at`.
+
+Key constraints:
+
+- Primary key: `id`
+- Foreign keys: `player_id -> players.id` and `sender_player_id -> players.id` (`ON DELETE SET NULL`)
+- Index `help_requests_open_idx` on `(player_id, expires_at)` where `sent_at` is null, for the map
+- Index `help_requests_incoming_idx` on `player_id` where the crate was sent and not received, for the settle
+- Index `help_requests_player_requested_idx` on `(player_id, requested_at)`, for the requests of the day
+- Index `help_requests_sender_idx` on `sender_player_id`, for the recount of the belt reputation
+- Check `help_requests_reputation_chk`: `reputation` is not negative
+- Check `help_requests_expiry_chk`: `expires_at` is after `requested_at`
+- Check `help_requests_sent_chk`: `sent_at` and `arrive_at` are set together, in order and with the
+  request still open, and only then a sender and `received_at`
+
+| Column             | Type          | Description                                                     |
+| ------------------ | ------------- | --------------------------------------------------------------- |
+| `id`               | `uuid`        | Request id.                                                     |
+| `player_id`        | `uuid`        | Who asked. Null once they are deleted.                          |
+| `resources`        | `jsonb`       | The goods, as `{ resource_key, amount }`, fixed by the request. |
+| `reputation`       | `bigint`      | What the sender gets, fixed by the request.                     |
+| `requested_at`     | `timestamptz` | It counts for the day it lies in.                               |
+| `expires_at`       | `timestamptz` | From then on nobody can send the crate.                         |
+| `sender_player_id` | `uuid`        | Who sent the crate. Null before, and once they are deleted.     |
+| `sent_at`          | `timestamptz` | When the freighter left.                                        |
+| `arrive_at`        | `timestamptz` | When the crate reaches the station.                             |
+| `received_at`      | `timestamptz` | The settle instant that added the goods to the inventory.       |
 
 ### `player_connection_days`
 

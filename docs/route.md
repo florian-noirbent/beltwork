@@ -595,7 +595,13 @@ section 6), and the journal gets a `station.inventory.discarded.v1` entry (`info
     "allowed_factory_level": 2
   },
   "next_change_at": "2026-01-01T00:01:00.000Z",
-  "tier": { "tier": 1, "name": "Outpost" }
+  "tier": {
+    "tier": 1,
+    "name": "Outpost",
+    "total_levels": 4,
+    "min_total_levels": 0,
+    "next": { "name": "Settlement", "min_total_levels": 12 }
+  }
 }
 ```
 
@@ -737,10 +743,10 @@ Notes:
   also `null` when the next change is after the year 9999, which a timestamp cannot name: a
   station whose only next change is the dry instant of a hoard of billions of units, whose
   `dry_at` is `null` for the same reason.
-- `tier` is the station's visual tier and its name (`station_tiers` of `gameconfig/buildings.json`):
+- `tier` is the station's visual tier, its name, the sum of the built levels (`total_levels`) and the `next` tier, `null` at the last one (`station_tiers` of `gameconfig/buildings.json`):
   the highest tier whose `min_total_levels` the sum of the built levels of its buildings reaches
   (`stationTier` of `@beltwork/domain`; a building under construction adds nothing). It picks the
-  station's image and is cosmetic: there is still no station level (ADR-0005).
+  station's image and the value of its help crates (section 1.19): there is still no station level (ADR-0005).
 - Timestamps are UTC ISO 8601 strings as produced by `Date.prototype.toISOString()`.
 
 ## 1.3a Production
@@ -825,7 +831,7 @@ speed in map units per hour and `started_at`, when the station was at `x`, `y`; 
 gives the same four fields. A client works out the position with `stationPositionAt` of
 `@beltwork/domain`. The box and `scan_area` use the position at the time of the read.
 
-Each station carries its `tier`, the number of its visual tier as `GET /v1/station` gives it
+Each station has its `help_request`, the crate its player waits for (section 1.19), or `null`. It also carries its `tier`, the number of its visual tier as `GET /v1/station` gives it
 (section 1.3), which the map uses to pick the station's image. The read sums each station's built
 levels in a subquery of its one query.
 
@@ -886,7 +892,7 @@ own.
 `GET /v1/map/ships` lists the mining rigs and freighters of the other players that are away, for a map
 that is open: the web client reads it every 20 seconds. The reader's own are in `GET /v1/station` and
 `GET /v1/trade/trips`. Each of `ships` has its `id`, the `station_id` it left, its `destination` (an `asteroid`,
-a `hub`, or the `meeting_point` of a delivery trip with the cycler), `launched_at`, `home_at`, and
+a `hub`, or the `meeting_point` of a delivery trip with the cycler or of a help crate with another station), `launched_at`, `home_at`, and
 `outbound_ms` and `return_ms`, the length of each whole flight. The share of the way it is from its
 station at an instant is the least of 1, the time since `launched_at` over `outbound_ms`, and the time
 until `home_at` over `return_ms`. That holds for a rig recalled on its way out too, which turns where
@@ -910,6 +916,9 @@ request loses nothing, and at worst a change is sent twice. Two cases are left
 to the times that the client has: the ships of a station that is deleted fly on until they are home,
 and so does a rig that turned back when its station is settled more than 6 hours after it came home. A
 transaction that stays open for long makes each response repeat what was written since it began.
+
+Each of `stations` also has the `help_request` of `GET /v1/map`, `null` once the crate is sent or the
+request withdrawn. Nothing tells of one that expires: the client drops it at its `expires_at`.
 
 The response never says what a ship carries, nor anything that tells a bot from a player. The ships of
 a station that the map hides are left out. The route is four queries (the cursor, the rigs, the freighters and the stations), takes no lock and
@@ -955,7 +964,16 @@ asteroid template (left out when the template is no longer in the config).
     "min_y": 0,
     "max_y": 10000
   },
-  "stations": [{ "id": "station-uuid", "name": "Commander", "x": 1234, "y": 5678, "course": null }],
+  "stations": [
+    {
+      "id": "station-uuid",
+      "name": "Commander",
+      "x": 1234,
+      "y": 5678,
+      "course": null,
+      "help_request": null
+    }
+  ],
   "hubs": [
     { "id": "ares_depot", "name": "Ares Freight Depot", "operator": "mars", "x": 8400, "y": 1800 }
   ],
@@ -1146,6 +1164,10 @@ A station that was hidden for inactivity and could not keep its place when its p
 writes one `station.relocated.v1` entry (`warning`), such as `The station moved 120 units during your
 long absence: its old place was no longer available.`
 
+A help crate writes `station.help.sent.v1` (`info`) for its sender and `station.help.answered.v1` (`important`) for its
+receiver when it leaves, `station.help.received.v1` (`important`) when it arrives, and
+`station.help.returned.v1` (`important`) when the freighter is home.
+
 The store writes `important` entries: `shop.purchase.received.v1` when the contents of a deal reach the
 station, `station.vip.started.v1` when VIP starts and `station.vip.ended.v1` when it ends. A renewal
 writes none. A daily gift writes an `info` entry `shop.gift.received.v1`, such as `Daily gift received:
@@ -1181,6 +1203,8 @@ changes that came due during the absence are written, and answers `{ "summary": 
 - `deliveries`: `meetings`, the freighters that met the Aldrin Cycler; `reward_credits`, the
   contract rewards those meetings moved to the wallet; `goods_delivered`, the goods of those trips,
   from the entries of their commits, whenever the commit was.
+- `help_received`: `{ resource_key, amount }` per resource, the goods of the help crates that arrived
+  (`station.help.received.v1`).
 - `warnings`: `count`, the `warning` entries, and `latest`, the newest five
   (`AWAY_SUMMARY_WARNING_LIMIT`), newest first, in the shape of a journal event.
 - `contracts`: each contract the player delivered to whose week closed after `since` and at or
@@ -1517,7 +1541,7 @@ never filled in part, and the whole trip is refused, also its valid lines:
 `GET /v1/trade/trips` settles the station, as `GET /v1/station` does, and answers
 `{ "trips": [...] }`: every trip of the player's station that is not `completed`, and the 20 most
 recent completed ones, newest launch first. It lists the trips to hubs and the delivery trips to
-the Aldrin Cycler (section 1.12) alike, each a `freighterTripSchema` told apart by `destination`,
+the Aldrin Cycler (section 1.12) and the help crates for other stations (section 1.19) alike, each a `freighterTripSchema` told apart by `destination`,
 because each one takes a freighter of the Trade Dock.
 
 ## 1.10 Idempotent Commands
@@ -1667,7 +1691,7 @@ The answer (`contractsResponseSchema`) has:
   `leaderboard_top` (the first `CONTRACT_LEADERBOARD_TOP` rows, 5),
   and `contribution` (the caller's `rank`, `units`, `reached_at` and `reputation_bonus`, or `null`). A week has one contract; the weeks before 2027-01-04 had one per issuer;
 - `reputation`: the caller's points, one per credit that the contracts paid them, with the
-  bonuses: `mars` and `moon`, whatever the week;
+  bonuses: `mars` and `moon`, whatever the week, and `belt`, for the help crates they sent (section 1.19);
 - `reputation_bonus_permille`: the bonus of a rewarded place, in thousandths of the points it earned.
 
 A leaderboard row (`leaderboardEntrySchema`) has `rank`, `player_id` and `display_name` (both
@@ -2008,6 +2032,32 @@ A form is sent as an email to `CONTACT_EMAIL`, with the sender's address as the 
 stored. A form whose `website` field is filled in, which people do not see, answers `200` and sends
 nothing.
 
+## 1.19 Help Crates
+
+Contracts: `apiRoutes.help` (`packages/contracts/src/help.ts`). The rules are those of
+[ADR-0023](adr/0023-help-crates.md), the numbers those of `gameconfig/help.json`.
+
+| Method   | Path                         | Contract          | Purpose                                                   | Input                                                      | 200 body                 | Errors                                                                                                                                                                                                                                                                  |
+| -------- | ---------------------------- | ----------------- | --------------------------------------------------------- | ---------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/v1/help`                   | `getHelp`         | The crates the player may ask for, or their open request. | -                                                          | `helpResponseSchema`     | `401 unauthorized`, `404 station_not_found`                                                                                                                                                                                                                             |
+| `POST`   | `/v1/help/request`           | `createRequest`   | Ask for one of the offered crates.                        | body `createHelpRequestSchema`                             | `helpResponseSchema`     | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found`, `409 help_already_requested \| help_not_ready \| help_option_not_offered`, `429 rate_limited`                                                                                                       |
+| `DELETE` | `/v1/help/request`           | `withdrawRequest` | Withdraw the open request.                                | -                                                          | `helpResponseSchema`     | `401 unauthorized`, `404 station_not_found \| help_request_not_found`, `429 rate_limited`                                                                                                                                                                               |
+| `POST`   | `/v1/help/requests/:id/send` | `sendHelp`        | Send the whole crate that another player asks for.        | params `helpRequestParamsSchema`, `Idempotency-Key` header | `sendHelpResponseSchema` | `400 invalid_payload`, `401 unauthorized`, `404 station_not_found \| help_request_not_found`, `409 own_help_request \| trade_dock_required \| no_free_freighter \| cargo_capacity_exceeded \| insufficient_inventory`, `422 idempotency_key_reused`, `429 rate_limited` |
+
+Every route settles the caller's station. `helpResponseSchema` has:
+
+- `belt_reputation`: the caller's points;
+- `options`: the crates to pick from, each with an `id`, its `resources` and the `reputation` that its
+  sender gets. Empty while a request is open and once the requests of the day are made;
+- `request`: the open request with its `expires_at`, or `null`;
+- `next_request_at`: when the next day starts, for a player who has made every request of this one, else `null`;
+- `requests_left`: the requests that the player may still make today;
+- `incoming`: the crates on their way to the player, with the `sender_name` and `arrive_at`.
+
+A send answers the `trip` (`helpTripSchema`, as in `GET /v1/trade/trips`), the `reputation` it gave and the
+new `belt_reputation`. A request that was answered, withdrawn or has expired answers
+`404 help_request_not_found`.
+
 ## 2. Frontend Route Contract (Implemented)
 
 | Path           | Auth Required | Purpose                                                                                                                                                                   |
@@ -2139,6 +2189,11 @@ table written out by hand, so moving a code to another status fails a test.
 | `hub_stock_limit`                    | `409`  | A line would take the hub's stock above `max_stock` or below zero (with details)                                  |
 | `zero_proceeds`                      | `409`  | A sale would pay nothing once the commission is taken (with details)                                              |
 | `price_moved`                        | `409`  | A line's fresh price is worse than its `limit_total_credits` (with details)                                       |
+| `help_request_not_found`             | `404`  | The help request was answered, withdrawn or has expired, or the player has none to withdraw                       |
+| `help_already_requested`             | `409`  | The player has an open help request                                                                               |
+| `help_not_ready`                     | `409`  | The player has made every help request of the day                                                                 |
+| `help_option_not_offered`            | `409`  | The crate is not one of those offered to the player                                                               |
+| `own_help_request`                   | `409`  | A player cannot send the crate they asked for                                                                     |
 | `trip_mixed_destination`             | `409`  | A trip to a hub has a delivery line, or a trip to the cycler a sale or a purchase line                            |
 | `contract_locked`                    | `409`  | The station's Trade Dock is below `min_trade_dock_level`, so it cannot deliver                                    |
 | `contract_closed`                    | `409`  | The contract's week is over or the next week exists, so it takes no delivery                                      |
