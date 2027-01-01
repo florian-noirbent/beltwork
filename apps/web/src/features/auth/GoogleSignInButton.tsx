@@ -183,8 +183,10 @@ function WebGoogleSignInButton({ mode, onSuccess, onError }: GoogleSignInButtonP
   }, [clientId, mode, onError, onSuccess])
 
   return (
+    // Google's frame is light: in a dark page, browsers paint a white box behind it.
     <div
       ref={containerRef}
+      className="scheme-light"
       role="group"
       aria-label={mode === 'login' ? 'Google sign in' : 'Google link'}
     />
