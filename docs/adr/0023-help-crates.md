@@ -28,7 +28,7 @@ value and the resources that a crate may hold. The value of a crate is that of i
 look, is so the rank of the station. It is not a station level: nothing else depends on it (D5).
 
 The three crates are drawn from a hash of the player, their last request and the tier. So nothing is
-stored before the player picks one, and the offers change only after a request.
+stored before the player picks one, and the offers change only after a request or with the tier.
 The player's answer names a crate by a hash of its content, so they never ask for another one than the
 crate they saw.
 

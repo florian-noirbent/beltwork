@@ -5,7 +5,15 @@ import type { CameraState } from './mapCanvas'
 /** Between a station's icon and the ring around it. */
 const RING_GAP_PX = 3
 
-/** A green light over every station whose player waits for a help crate. */
+/** The stations to light: the player's own request is no call to the player. */
+export function stationsCallingForHelp(
+  stations: readonly MapStation[],
+  ownStationId: string | null,
+): MapStation[] {
+  return stations.filter(({ id, helpRequest }) => helpRequest !== null && id !== ownStationId)
+}
+
+/** A green light over each of the stations. */
 export function drawHelpSignals(
   context: CanvasRenderingContext2D,
   camera: CameraState,
