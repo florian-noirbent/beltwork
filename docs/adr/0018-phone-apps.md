@@ -67,6 +67,10 @@ Google refuses its web sign-in inside an app, so an app asks the phone for Googl
 API verifies like the one of the website. Apple requires a second way that hides the player's email
 beside Google's, so the iPhone app also offers Sign in with Apple.
 
+On Android the login page also opens Google's sheet with the accounts of the phone by itself, once each
+time the app starts. A player who closes it, or has just signed out, is left with the page. The plugin of
+the sign-in button cannot open that sheet, so the Android project has a small plugin of its own for it.
+
 The API stores no token of Apple. To end its access when a player deletes their account, as Apple
 requires, the app asks for a new sign-in, as the website does, and sends its code with the deletion.
 

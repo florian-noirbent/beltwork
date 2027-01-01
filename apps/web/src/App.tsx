@@ -10,6 +10,7 @@ import { SiteLayout } from './components/site/SiteLayout'
 import { stationSecondaryButtonClassName } from './components/styles'
 import { AuthSessionProvider } from './features/auth/AuthSessionProvider'
 import { useAuthSession } from './features/auth/useAuthSession'
+import { useGoogleAccountOfferEnd } from './features/auth/useGoogleAccountOffer'
 import { STORE_PATH } from './features/shop/shopModels'
 import {
   ABOUT_PATH,
@@ -176,6 +177,8 @@ function AppRoutes() {
     signInWithGoogleToken,
     signInWithAppleToken,
   } = useAuthSession()
+
+  useGoogleAccountOfferEnd(hasSession)
 
   const shellPage = SHELL_PAGES.find((page) => location.pathname.startsWith(shellPathPrefix(page)))
   const sitePage =

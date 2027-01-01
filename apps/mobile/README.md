@@ -50,6 +50,9 @@ iOS app offers an email and a password only.
 - **Apple.** On iPhones and iPads only, and required there beside Google. It needs the settings of
   [docs/deployment.md](../../docs/deployment.md), "Sign in with Apple", on the server too.
 
+With Google on, the Android app also opens Google's sheet with the accounts of the phone by itself, for a
+signed-out player, once each time it starts (`GoogleAccountOfferPlugin.java`).
+
 ## Icons and splash screen
 
 `npm run build:icons` draws them into both native projects. Run it after changing the script or its art
