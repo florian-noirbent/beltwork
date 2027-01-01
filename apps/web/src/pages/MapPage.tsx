@@ -222,8 +222,8 @@ export function MapPage() {
     }
   }, [driftNowMs, help, mapSnapshot, otherStations, playerStation])
   const stationsInNeed = useMemo(
-    () => placedMap.stations.filter(({ helpRequest }) => helpRequest !== null),
-    [placedMap.stations],
+    () => otherStations.filter(({ helpRequest }) => helpRequest !== null),
+    [otherStations],
   )
 
   // Centre on the linked station, else on the player station, framing its scan area, once the
