@@ -242,7 +242,8 @@ home page and `/v1/catalog`, then runs `deploy/server/maintain.sh` of the deploy
 server, which:
 
 1. backs the database up once a day in `~/beltwork/backups` (`back-up.sh`, which also reads the dump
-   back) and copies the backups to an object store, where they stay 30 days;
+   back) and copies the backups to the folder "Beltwork backups" of the owner's Google Drive, where
+   they stay 30 days;
 2. checks that every service runs and is healthy, and that the disk is less than 85% full;
 3. looks for new lines of the level `error` in the logs of all services, such as
    `payment_provider_failed`, `email_failed` or `chat_check_failed`.
@@ -253,14 +254,35 @@ because everyone can read it.
 
 To set it up, after the first deployment and with the secret `RESEND` set:
 
-1. Create a bucket for the backups in an S3-compatible object store, in another place than the
-   server, and a user who may write only there. Keep the bucket private.
-2. In the repository settings, add the variables `BACKUP_S3_ENDPOINT` (such as
-   `https://s3.gra.io.cloud.ovh.net`), `BACKUP_S3_REGION` (such as `gra`) and `BACKUP_S3_BUCKET`, and
-   the secrets `BACKUP_S3_ACCESS_KEY_ID` and `BACKUP_S3_SECRET_ACCESS_KEY`. Without them the backups
-   stay on the server and each run warns about it. The server does not keep them.
+1. In a Google Cloud project that only Beltwork uses, turn the Google Drive API on. On the consent
+   screen choose "External" and publish the app: in the status "Testing", Google ends the access after 7
+   days. Create an OAuth client of the type "Desktop app" and download its JSON file. Use no client of
+   another project: an access with the scope `drive.file` reaches all the files its client created.
+2. Sign in once, in a clone of this repository, on a computer with a browser, `rclone`, `jq` and `gh`. The three Actions secrets
+   then hold the access, which covers the files that Beltwork created and nothing else of the Drive:
+
+   ```bash
+   set -e
+   client=~/Downloads/client_secret_....json
+   config=$(mktemp)
+   export RCLONE_DRIVE_CLIENT_ID=$(jq -r .installed.client_id "$client")
+   export RCLONE_DRIVE_CLIENT_SECRET=$(jq -r .installed.client_secret "$client")
+   rclone --config "$config" config create store drive scope=drive.file >/dev/null
+   printf %s "$RCLONE_DRIVE_CLIENT_ID" | gh secret set BACKUP_DRIVE_CLIENT_ID
+   printf %s "$RCLONE_DRIVE_CLIENT_SECRET" | gh secret set BACKUP_DRIVE_CLIENT_SECRET
+   grep -q '^token = ' "$config"
+   sed -n 's/^token = //p' "$config" | tr -d '\n' | gh secret set BACKUP_DRIVE_TOKEN
+   rm "$config" "$client"
+   ```
+
+   Without these secrets the backups stay on the server and each run warns about it. The server does
+   not keep them. The dumps are not encrypted and hold the email addresses of the players: never share
+   the folder or the one above it. The first copy creates the folder: don't create it by hand, because
+   the access would not see it. For the same reason, delete the old folder by hand after a change of the
+   client, or when the game closes.
+
 3. Set the variable `WATCH_SERVER` to `true`, and start the workflow once by hand (Actions, Watch, "Run
-   workflow"). It must be green, and the bucket must hold a file.
+   workflow"). It must be green, and the folder must hold a file.
 4. Restore that file into a scratch database (section "Backups").
 
 GitHub may start a run late or skip one, and turns the schedule off after 60 days without a change
