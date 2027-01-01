@@ -103,6 +103,10 @@ export function PrivacyPage() {
             <strong>Our host</strong> stores the game's database and its backups.
           </li>
           <li>
+            <strong>Google Drive</strong> stores a second copy of the backups, for about 30 days, in
+            a private folder that only we can open.
+          </li>
+          <li>
             <strong>Runware</strong> runs the AI models that read the world chat. One checks every
             message before it is posted. Others may read the chat, with the names in it, for
             features of the game. They don't get your email.
