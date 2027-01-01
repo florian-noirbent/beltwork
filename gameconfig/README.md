@@ -781,10 +781,10 @@ The cycler (ADR-0011, section 2):
   flies at 300 units per minute (`buildings.json`), and a reference rule requires it to be faster
   than the fastest cycler, so a freighter always meets it.
 
-The reputation (ADR-0022), whole numbers above zero. A unit delivered gives one point with the
+The reputation (ADR-0022), whole numbers above zero. A credit that a contract pays gives one point with the
 operator of the issuing hub:
 
-- `reputation.score_per_point` (1000): what a point adds to the player's score on the leaderboard,
+- `reputation.score_per_point` (1): what a point adds to the player's score on the leaderboard,
   where a credit of net worth counts as 1. A change reaches the stored scores at the next world
   bootstrap.
 - `reputation.bonus_top_permille` (200): the part of a contract's contributors, from the top of its
@@ -1940,8 +1940,8 @@ The owner asked for a single contract each week instead of one of Mars and one o
 reputation with each of them that counts on the leaderboard
 ([ADR-0022](../docs/adr/0022-one-contract-a-week-and-reputation.md)). The templates now take turns. To
 keep what the contracts pay over two weeks, both budgets doubled: 2,300,000 to 4,600,000 for station
-parts and 2,700,000 to 5,400,000 for rig kits. The values of `reputation` and the turns are defaults
-that the owner has not confirmed.
+parts and 2,700,000 to 5,400,000 for rig kits. The owner set that the reputation and the score match the payout: one point per
+credit, and one score per point. The bonus and the turns are defaults that the owner has not confirmed.
 
 Measured with the economy harness over 12 weeks, with at most three ships of each kind: the mean
 reward as a multiple of the reference value, and what the contracts paid per week.

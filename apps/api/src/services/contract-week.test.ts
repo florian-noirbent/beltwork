@@ -187,12 +187,12 @@ describe.runIf(runDbTests)('ensureContractWeek', () => {
       .innerJoin(stationNetWorth, eq(stationNetWorth.playerId, contractContributions.playerId))
       .orderBy(desc(contractContributions.units))
     expect(rows).toEqual([
-      { units: 25, bonus: 13, mars: 38, moon: 0 },
-      { units: 21, bonus: 11, mars: 32, moon: 0 },
-      { units: 15, bonus: 0, mars: 15, moon: 0 },
-      { units: 9, bonus: 0, mars: 9, moon: 0 },
-      { units: 7, bonus: 0, mars: 7, moon: 0 },
-      { units: 1, bonus: 0, mars: 1, moon: 0 },
+      { units: 25, bonus: 12_500, mars: 37_500, moon: 0 },
+      { units: 21, bonus: 10_500, mars: 31_500, moon: 0 },
+      { units: 15, bonus: 0, mars: 15_000, moon: 0 },
+      { units: 9, bonus: 0, mars: 9_000, moon: 0 },
+      { units: 7, bonus: 0, mars: 7_000, moon: 0 },
+      { units: 1, bonus: 0, mars: 1_000, moon: 0 },
     ])
     expectNoViolations(await netWorthViolations(testGameConfig.netWorthValuation))
     await recount()

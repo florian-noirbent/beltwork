@@ -465,6 +465,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0047_bot_characters_rewrite.sql`       | Empties `bot_players.character`: the model writes a new one, without a backstory, at the start of each bot's next session. Turns `chats` on for a fifth of the bots that did not chat. The previous release works with it.                                                                                                                                                                                                                                                                                                                                                                  |
 | `0048_analytics.sql`                    | Creates the `analytics_*` tables and the schema `analytics` with the views of the dashboards ([ADR-0021](adr/0021-analytics-in-the-database.md)). Changes no row: the first hourly capture adds the players, trades and milestones that exist. The previous release works with it.                                                                                                                                                                                                                                                                                                          |
 | `0049_reputation.sql`                   | Adds `mars_reputation`, `moon_reputation`, `reputation_score` and the generated `score` to `station_net_worth`, whose board index is now on `score`, and `contract_contributions.reputation_bonus` with an index on `player_id` ([ADR-0022](adr/0022-one-contract-a-week-and-reputation.md)). The world bootstrap then counts the reputation of past deliveries. The previous release works with this schema, but adds no points and would open a week with two contracts and no bonus, so do not deploy across Monday 00:00 UTC; the bootstrap of the new release counts the points again. |
+| `0050_reputation_bonus_in_credits.sql`  | Multiplies each stored `contract_contributions.reputation_bonus` by the reward per unit of its contract, as a point of reputation is now a credit paid and no longer a unit. The world bootstrap counts the reputations again.                                                                                                                                                                                                                                                                                                                                                              |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -1230,7 +1231,7 @@ completed and the paid building levels, at the `base_value_credits` of the confi
 - The settle writes the row last in its transaction, from the state it saved, under the station
   lock: every read that settles, every command and every wake updates it when a value changed. The creation of a station
   writes its first row in the same transaction.
-- A delivery commit adds its units to the reputation with the issuer's operator, and the creation of a
+- A delivery commit adds its reward to the reputation with the issuer's operator, and the creation of a
   contract week adds the bonuses of the week before. The settle does not write these columns.
 - The world bootstrap counts every row again from the stored rows of its station and from its player's contributions, in batches of 500
   stations, and inserts the missing rows (section "Row locks", "Stored net worth"). A change of
@@ -1267,7 +1268,7 @@ Key constraints:
 | `inventory_credits`       | `bigint`      | The inventory at the base values.                                                |
 | `freighter_cargo_credits` | `bigint`      | The goods bought at a hub that are on a freighter, at the base values.           |
 | `buildings_credits`       | `bigint`      | Every paid level of every building, at the base values of its construction cost. |
-| `mars_reputation`         | `bigint`      | Units delivered to the contracts of Mars, and bonuses.                           |
+| `mars_reputation`         | `bigint`      | What the deliveries to Mars's contracts pay, and bonuses.                        |
 | `moon_reputation`         | `bigint`      | The same with the Moon.                                                          |
 | `reputation_score`        | `bigint`      | Both reputations times `reputation.score_per_point` when they were added.        |
 | `score`                   | `bigint`      | Generated: `net_worth + reputation_score`, saturated.                            |
@@ -1871,13 +1872,13 @@ Key constraints:
 - Check `contract_contributions_reputation_bonus_chk`: `reputation_bonus` is not negative
 - Check `contract_contributions_units_chk`: `units` from 1 to `9007199254740991`
 
-| Column             | Type           | Description                                                  |
-| ------------------ | -------------- | ------------------------------------------------------------ |
-| `contract_id`      | `uuid`         | The contract.                                                |
-| `player_id`        | `uuid \| null` | The contributor; `null` once the player was deleted.         |
-| `units`            | `bigint`       | Whole units the player has delivered to the contract.        |
-| `reached_at`       | `timestamptz`  | Commit time of the player's latest delivery to the contract. |
-| `reputation_bonus` | `bigint`       | The bonus the player got when the week ended. Default `0`.   |
+| Column             | Type           | Description                                                            |
+| ------------------ | -------------- | ---------------------------------------------------------------------- |
+| `contract_id`      | `uuid`         | The contract.                                                          |
+| `player_id`        | `uuid \| null` | The contributor; `null` once the player was deleted.                   |
+| `units`            | `bigint`       | Whole units the player has delivered to the contract.                  |
+| `reached_at`       | `timestamptz`  | Commit time of the player's latest delivery to the contract.           |
+| `reputation_bonus` | `bigint`       | The bonus, in points, the player got when the week ended. Default `0`. |
 
 Current runtime behavior:
 

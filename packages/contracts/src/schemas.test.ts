@@ -1397,7 +1397,7 @@ describe('leaderboard schemas', () => {
       station_id: null,
       display_name: 'Ben',
       score: 7_000,
-      reputation: { mars: 1, moon: 2 },
+      reputation: { mars: 1_000, moon: 2_000 },
       reputation_score: 3_000,
       credits: 1_000,
       inventory_credits: 1_500,

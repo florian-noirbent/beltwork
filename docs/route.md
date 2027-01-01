@@ -1187,7 +1187,7 @@ changes that came due during the absence are written, and answers `{ "summary": 
   before `until`, read from the contract rows, since a contract's close writes no journal entry:
   `contract_id`, `hub_id`, `resource_id`, `closed_at`, `demand_units`, `committed_units`, `filled`,
   `reward_per_unit_credits`, `own_units`, `own_reward_credits` (`own_units` times the reward per
-  unit), `own_reputation_bonus`, `rank` and `total_contributors`.
+  unit), `reputation_bonus`, `rank` and `total_contributors`.
 
 Every list is sorted by its key (contracts by close, then hub and resource), and an empty list
 means nothing of that kind. Reading changes nothing: the summary waits until it is marked seen.
@@ -1665,11 +1665,10 @@ The answer (`contractsResponseSchema`) has:
   `total_contributors`, `reputation_bonus_places` (how many of the first places get a reputation bonus
   when the week ends, with the contributors so far),
   `leaderboard_top` (the first `CONTRACT_LEADERBOARD_TOP` rows, 5),
-  `contribution` (the caller's `rank`, `units` and `reached_at`, or `null`), and `previous`: the
-  reward and the demand of the contract of the same template in the latest earlier week, which
-  this one was sized from, for the current week; `null` for a past week and for a template's first
-  contract. A week has one contract; the weeks before 2027-01-04 had one per issuer;
-- `reputation`: the caller's points, `mars` and `moon`, whatever the week.
+  and `contribution` (the caller's `rank`, `units`, `reached_at` and `reputation_bonus`, or `null`). A week has one contract; the weeks before 2027-01-04 had one per issuer;
+- `reputation`: the caller's points, one per credit that the contracts paid them, with the
+  bonuses: `mars` and `moon`, whatever the week;
+- `reputation_bonus_permille`: the bonus of a rewarded place, in thousandths of the points it earned.
 
 A leaderboard row (`leaderboardEntrySchema`) has `rank`, `player_id` and `display_name` (both
 `null` for a deleted player), `units`, `reached_at`, the commit time of the player's latest

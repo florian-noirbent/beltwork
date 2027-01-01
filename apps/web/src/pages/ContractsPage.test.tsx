@@ -264,7 +264,7 @@ describe('ContractsPage, the delivery', () => {
           buildContractsResponse({ reputation: { mars, moon: 310 } }),
         ),
       commitTrip: () => {
-        mars += 10
+        mars += 30_000
         return routeResponse(apiRoutes.trade.commitTrip, 200, {
           trip: buildDeliveryTrip(),
           wallet: { balance_credits: 5_000, in_transit_credits: 30_000 },
@@ -273,7 +273,7 @@ describe('ContractsPage, the delivery', () => {
     })
     renderContracts()
     const form = await fillQuantity(10)
-    expect(form).toHaveTextContent('+30,000 cr, +10 reputation')
+    expect(form).toHaveTextContent('+30,000 cr and as much reputation')
 
     fireEvent.click(within(form).getByRole('button', { name: 'Send delivery' }))
 
@@ -284,7 +284,7 @@ describe('ContractsPage, the delivery', () => {
       lines: [{ side: 'deliver', contract_id: MARS_CONTRACT_ID, quantity: 10 }],
     })
     expect(commit?.headers.get('idempotency-key')).toEqual(expect.any(String))
-    expect(await screen.findByText('1,250')).toBeInTheDocument()
+    expect(await screen.findByText('31,240')).toBeInTheDocument()
     expect(api.requestsTo('listTrips')).toHaveLength(2)
     expect(form).toHaveTextContent('Sent: 30,000 cr at ')
     fireEvent.change(within(form).getByRole('spinbutton'), { target: { value: '5' } })

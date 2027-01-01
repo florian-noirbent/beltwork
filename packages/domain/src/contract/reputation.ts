@@ -1,6 +1,6 @@
 import { assertWholeInRange, ceilDiv } from './input.js'
 
-/** One point per unit delivered, with the operator of the issuing hub (ADR-0022). */
+/** One point per credit that a contract pays, with the operator of the issuing hub (ADR-0022). */
 export interface ReputationBonusRules {
   /** The part of the contributors that gets the bonus, in thousandths, from the top of the board. */
   readonly topPermille: number
@@ -15,9 +15,9 @@ export function reputationBonusPlaces(contributors: number, rules: ReputationBon
   return Math.max(1, ceilDiv(contributors * rules.topPermille, 1000))
 }
 
-/** The bonus of a rewarded contributor, rounded up. */
-export function reputationBonus(units: number, rules: ReputationBonusRules): number {
-  assertWholeInRange(units, 'units', 1)
+/** The bonus of a contributor who earned the points with the contract, rounded up. */
+export function reputationBonus(points: number, rules: ReputationBonusRules): number {
+  assertWholeInRange(points, 'points', 1)
   assertWholeInRange(rules.bonusPermille, 'bonusPermille', 1)
-  return ceilDiv(units * rules.bonusPermille, 1000)
+  return ceilDiv(points * rules.bonusPermille, 1000)
 }

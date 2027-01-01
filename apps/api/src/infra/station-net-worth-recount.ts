@@ -97,7 +97,7 @@ export class DrizzleStationNetWorthRecount implements StationNetWorthRecount<Tx>
         .filter(([, candidate]) => candidate === operator)
         .map(([hubId]) => hubId)
       return sql`(
-        select coalesce(sum(c.units + c.reputation_bonus), 0)::bigint
+        select coalesce(sum(c.units * k.reward_per_unit + c.reputation_bonus), 0)::bigint
         from ${contractContributions} as c
         join ${contracts} as k on k.id = c.contract_id
         where c.player_id = ${stationNetWorth}.player_id

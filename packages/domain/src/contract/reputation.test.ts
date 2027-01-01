@@ -37,10 +37,10 @@ describe('reputationBonusPlaces', () => {
 
 describe('reputationBonus', () => {
   it('is the share of the points earned, rounded up', () => {
-    expect([1, 2, 3, 100].map((units) => reputationBonus(units, RULES))).toEqual([1, 1, 2, 50])
+    expect([1, 2, 3, 100].map((points) => reputationBonus(points, RULES))).toEqual([1, 1, 2, 50])
   })
 
-  it('refuses a contributor without a unit', () => {
+  it('refuses a contributor without a point', () => {
     expectDomainError(() => reputationBonus(0, RULES), 'invalid_contract_input')
   })
 })

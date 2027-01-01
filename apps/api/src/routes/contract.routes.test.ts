@@ -943,7 +943,7 @@ describe.runIf(runDbTests)('contract routes', () => {
         ],
       })
       expect(body.contracts[1]?.reputation_bonus_places).toBe(1)
-      expect(body.reputation).toEqual({ mars: 7, moon: 0 })
+      expect(body.reputation).toEqual({ mars: 21_000, moon: 0 })
       expect(body.reputation_bonus_permille).toBe(500)
     })
 

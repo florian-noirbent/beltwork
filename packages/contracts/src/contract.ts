@@ -110,7 +110,7 @@ export const deliveryQuoteResponseSchema = z.strictObject({
 
 export type DeliveryQuoteResponse = z.infer<typeof deliveryQuoteResponseSchema>
 
-/** Points with each operator. A point is earned per unit delivered to one of its contracts. */
+/** Points with each operator. A point is earned per credit that one of its contracts pays. */
 export const reputationSchema = z.strictObject({
   mars: countSchema,
   moon: countSchema,
@@ -128,7 +128,7 @@ export const leaderboardEntrySchema = z.strictObject({
   units: z.int().positive(),
   /** The player's latest delivery to the contract. */
   reached_at: isoDateTimeSchema,
-  /** Points on top of `units`, for a place at the top. Zero until the week closed. */
+  /** Points on top of what the units earned, for a place at the top. Zero until the week closed. */
   reputation_bonus: countSchema,
   /** The row of the calling player. */
   is_own: z.boolean(),
