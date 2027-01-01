@@ -31,6 +31,7 @@ readonly passed_variables=(
 )
 # Names, addresses and a password: any character but those of `is_text`.
 readonly passed_texts=(
+  GOOGLE_CLIENT_ID
   SMTP_HOST SMTP_USER SMTP_PASSWORD MAIL_FROM CONTACT_EMAIL
   LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL
   LEGAL_REGISTRATION LEGAL_VAT_NUMBER LEGAL_HOST LEGAL_MEDIATOR

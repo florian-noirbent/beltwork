@@ -180,7 +180,7 @@ It starts in two ways:
   tag is deployed once its images are published. Without the variable, a release deploys nothing.
 
 The workflow checks that Runware accepts the key of the secret `RUNWARE`, then sends the version,
-that key, the settings of the store (section "The store"), those of Google Play (section "The stores
+that key, the client id of Google sign-in, the settings of the store (section "The store"), those of Google Play (section "The stores
 of the phone apps") and those of the section "Email and legal details" to the server over SSH. On the server, `deploy/server/deploy.sh`, from the tag of the
 release:
 
@@ -189,7 +189,7 @@ release:
 2. on the first deployment, creates `.env` with new secrets, which never leave the server, and with
    the bot players on; later, backs the database up in `~/beltwork/backups`, which keeps the last 7
    files;
-3. sets `BELTWORK_VERSION`, `CHAT_MODERATION_API_KEY`, `SHOP_ENABLED`, the two Stripe secrets, the
+3. sets `BELTWORK_VERSION`, `CHAT_MODERATION_API_KEY`, `GOOGLE_CLIENT_ID`, `SHOP_ENABLED`, the two Stripe secrets, the
    settings of Google Play and the email and legal details in `.env`, and changes no other value of
    it;
 4. downloads the images, runs the migrations and the bootstrap while the old release still serves,
@@ -223,8 +223,8 @@ Once, before the first deployment:
 
    With this line the key opens no shell and no tunnel. It runs that one command, which accepts the
    version of a release or `maintain`, and nothing else, so a stolen key can deploy a published
-   release, run the maintenance, and replace the Runware key, the settings of the store, those of
-   Google Play, the mail server and the legal details, and no more.
+   release, run the maintenance, and replace the Runware key, the client id of Google sign-in, the
+   settings of the store, those of Google Play, the mail server and the legal details, and no more.
 
 3. In the repository settings, store the private key as the Actions secret `DEPLOY_SSH_KEY`, next to
    `RUNWARE`, the live key of Runware, then delete the file of the private key.
@@ -323,7 +323,7 @@ missing, and the API refuses a secret or token shorter than 32 characters.
 | `POSTGRES_PASSWORD`                                | yes                          | Password of the `beltwork` database user. It goes into `DATABASE_URL`, so use URL-safe characters: `openssl rand -hex 32`. Changing it later needs `ALTER USER` in the database as well.                                                                                                                                                                                                                                |
 | `SESSION_COOKIE_SECRET`                            | yes                          | Signs the session cookies, at least 32 characters (`openssl rand -hex 32`). Changing it signs every player out.                                                                                                                                                                                                                                                                                                         |
 | `METRICS_TOKEN`                                    | yes                          | Bearer token of `GET /metrics` on the API and the workers, at least 32 characters.                                                                                                                                                                                                                                                                                                                                      |
-| `GOOGLE_CLIENT_ID`                                 | no                           | Google sign-in on the API. It must be the client id the web image was built with (the repository variable `VITE_GOOGLE_CLIENT_ID` of the release workflow). Several, separated by commas, when an app has another one. Empty turns Google sign-in off.                                                                                                                                                                  |
+| `GOOGLE_CLIENT_ID`                                 | no                           | Google sign-in on the API. It must be the client id the web image was built with (the repository variable `VITE_GOOGLE_CLIENT_ID` of the release workflow). The deploy workflow writes that one id. Several, separated by commas, when an app has another one. Empty turns Google sign-in off.                                                                                                                          |
 | `APPLE_SIGN_IN_*`                                  | no                           | Sign in with Apple in the iPhone app. Section "Sign in with Apple".                                                                                                                                                                                                                                                                                                                                                     |
 | `CHAT_MODERATION_API_KEY`                          | yes, unless the check is off | API key of [Runware](https://runware.ai), which serves Jev, the model that checks each message a player posts to the world chat. Without it the API logs `chat_moderation_key_missing` and refuses every chat message; the rest of the game runs. Keep credit on the account: Runware reserves some for each check in progress and refuses further ones when the balance is too low, and those messages are not posted. |
 | `CHAT_MODERATION_BASE_URL`                         | no                           | Root of the API that serves Jev, without `/v1/systemone`. Default `https://api.runware.ai`. Another provider works too, such as TypeSafe itself (`https://api.typesafe.ai`), with a key of its own.                                                                                                                                                                                                                     |
@@ -563,8 +563,8 @@ hand, copy them there from the workflow, a value with spaces between single quot
   them. Write an apostrophe as `’`, and choose a password without these characters.
 - **Removing a value.** A value that the workflow does not pass changes nothing on the server: `.env`
   keeps the old value. Empty it there.
-- **Rollback.** The `deploy.sh` of a release older than these settings refuses them. To go back to
-  such a release, deploy it by hand (section "Rollback").
+- **Rollback.** The workflow leaves out the settings that an older release does not know, and names them
+  in a warning.
 
 After the first deployment with a mail server, send a message through the contact form and ask for a
 password reset: the API checks the settings only when it sends an email.
@@ -694,8 +694,7 @@ that the tagged commit is on `master`: that is step 1 below.
 
 ## Rollback
 
-With the deploy workflow, run it with the previous version (section "Email and legal details" names
-an exception). By hand, to run the previous release again, set `BELTWORK_VERSION` back to it in `.env` and run
+With the deploy workflow, run it with the previous version. By hand, to run the previous release again, set `BELTWORK_VERSION` back to it in `.env` and run
 `docker compose up --detach --wait`. Its `migrate` finds no migration to apply (the database is
 ahead of it, which its readiness check accepts), its `bootstrap` stores the hub parameters of its
 own config again, and its `api` and `worker` replace the new ones. This works because every
@@ -766,5 +765,8 @@ Content-Security-Policy are production's.
   would replace the `postgres` service and the database URL of `compose.yml`.
 - **Image visibility.** Public packages on ghcr.io need no login on the host; private ones need a
   token there.
-- **Google sign-in.** It needs a client id for the chosen domain, set as the repository variable
-  `VITE_GOOGLE_CLIENT_ID` and as `GOOGLE_CLIENT_ID` in `.env`.
+- **Google sign-in.** It needs the client id of a Google "Web application" client that allows the
+  origin of the domain, set as the repository variable `VITE_GOOGLE_CLIENT_ID`. The next release builds
+  it into the site, and the deploy workflow writes it as `GOOGLE_CLIENT_ID` in `.env`. After a change of
+  the variable, make a new release: an older site sends the old id. On another host, write it there by
+  hand.

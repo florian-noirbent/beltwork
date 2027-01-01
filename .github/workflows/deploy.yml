@@ -7,9 +7,9 @@
 # - The release workflow (release.yml) calls it after it published a version tag, once the
 #   repository variable DEPLOY_ON_RELEASE is `true`. Unset, a release deploys nothing.
 #
-# The job only passes the version, the Runware key and the settings of the store, Google Play, the
-# mail server and the publisher over SSH. Its key may run one command on the server, deploy/server/entrypoint.sh,
-# which deploys the release with the files of its tag.
+# The job only passes the version, the Runware key and the settings of Google sign-in, the store,
+# Google Play, the mail server and the publisher over SSH. Its key may run one command on the server,
+# deploy/server/entrypoint.sh, which deploys the release with the files of its tag.
 
 name: Deploy
 
@@ -78,6 +78,7 @@ jobs:
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           STRIPE_PUBLISHEABLE: ${{ secrets.STRIPE_PUBLISHEABLE }}
           RESEND: ${{ secrets.RESEND }}
+          GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           GOOGLE_PLAY_ENABLED: ${{ vars.GOOGLE_PLAY_ENABLED }}
           GOOGLE_PLAY_PRIVATE_KEY: ${{ secrets.GOOGLE_PLAY_PRIVATE_KEY }}
         run: |
@@ -92,6 +93,12 @@ jobs:
               exit 1
             fi
           done
+          # release.yml builds the same id into the site. The API refuses the tokens of any other one.
+          if [ -n "$GOOGLE_CLIENT_ID" ] &&
+            ! [[ "$GOOGLE_CLIENT_ID" =~ ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$ ]]; then
+            echo '::error::The variable VITE_GOOGLE_CLIENT_ID is not the client id of a Google web client.'
+            exit 1
+          fi
           # The store takes live keys only, and all of them once it is on.
           check_stripe() {
             if [ -z "${!1}" ]; then
@@ -186,6 +193,7 @@ jobs:
           STRIPE_SECRET: ${{ secrets.STRIPE_SECRET }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           RESEND: ${{ secrets.RESEND }}
+          GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           GOOGLE_PLAY_ENABLED: ${{ vars.GOOGLE_PLAY_ENABLED }}
           GOOGLE_PLAY_PRIVATE_KEY: ${{ secrets.GOOGLE_PLAY_PRIVATE_KEY }}
         run: |
@@ -197,6 +205,7 @@ jobs:
           values() {
             printf '%s\n' "$RUNWARE"
             if [ "$SHOP_ENABLED" = 'true' ]; then echo 'SHOP_ENABLED=true'; else echo 'SHOP_ENABLED=false'; fi
+            if [ -n "$GOOGLE_CLIENT_ID" ]; then printf 'GOOGLE_CLIENT_ID=%s\n' "$GOOGLE_CLIENT_ID"; fi
             if [ -n "$STRIPE_SECRET" ]; then printf 'STRIPE_SECRET_KEY=%s\n' "$STRIPE_SECRET"; fi
             if [ -n "$STRIPE_WEBHOOK_SECRET" ]; then printf 'STRIPE_WEBHOOK_SECRET=%s\n' "$STRIPE_WEBHOOK_SECRET"; fi
             # The API refuses a part of the email settings.
@@ -219,7 +228,22 @@ jobs:
                 tr -d ' \r\n' | sed 's/-----BEGINPRIVATEKEY-----//; s/-----ENDPRIVATEKEY-----//')"
             fi
           }
-          values | ssh -T -i "$directory/key" \
+          # An older release refuses the settings that came after it, so it gets only those it knows.
+          script=$(curl --fail --silent --show-error --location --retry 3 \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/v$VERSION/deploy/server/deploy.sh")
+          known_values() {
+            local key line
+            IFS= read -r key
+            printf '%s\n' "$key"
+            while IFS= read -r line; do
+              if grep -qw -- "${line%%=*}" <<< "$script"; then
+                printf '%s\n' "$line"
+              else
+                echo "::warning::Beltwork $VERSION does not know ${line%%=*}: it was not sent." >&2
+              fi
+            done
+          }
+          values | known_values | ssh -T -i "$directory/key" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
             -o ServerAliveInterval=30 -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$directory/known_hosts" \
