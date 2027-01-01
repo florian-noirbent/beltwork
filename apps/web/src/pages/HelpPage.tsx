@@ -105,10 +105,11 @@ export function HelpPage() {
         <p>When the freighter reaches the hub. Until then the credits show as "in transit".</p>
         <h3>How do contracts work?</h3>
         <p>
-          Once a week the Aldrin Cycler crosses the belt and collects goods for Mars and the Moon.
-          All stations deliver to the same contracts, and you are paid for what you bring. They open
-          to you once your Trade Dock has grown: after your first session, the list "Unlock
-          contracts" in the station menu shows the way.
+          Once a week the Aldrin Cycler crosses the belt and collects goods, for Mars one week and
+          the Moon the next. All stations deliver to the same contract. You are paid for what you
+          bring and earn reputation, which counts on the leaderboard, with a bonus for the top
+          players at the end of the week. Contracts open to you once your Trade Dock has grown:
+          after your first session, the list "Unlock contracts" in the station menu shows the way.
         </p>
       </SiteSection>
 

@@ -1,15 +1,65 @@
-import { useSearchParams } from 'react-router-dom'
-import { CONTRACTS_BOARD_PARAM, CONTRACTS_WEEK_PARAM } from '../features/contracts/contractLinks'
-import { ContractsWeek } from './contracts/ContractsWeek'
+import { ErrorState, EmptyState, LoadingState } from '../components/feedback/StateMessages'
+import { stationSectionWrapperClassName } from '../components/styles'
+import { useContractsFeed } from '../features/contracts/useContractsFeed'
+import { useMarketFeed } from '../features/market/useMarketFeed'
+import { useRefreshOnReturn } from '../features/market/useRefreshOnReturn'
+import { useStation } from '../features/station/useStation'
+import { useWallet } from '../features/wallet/useWallet'
+import { ContractCard } from './contracts/ContractCard'
+import { ReputationCounters } from './contracts/ReputationCounters'
 
 /**
- * Route `/contracts`. `?week=<YYYY-MM-DD>` shows a past week, read-only, and `?board=<contractId>`
- * the full leaderboard of one contract. Below the Trade Dock gate the page is read-only and names
- * the level that opens contracts.
+ * Route `/contracts`: the contract of the week with its delivery form, and the player's reputation.
+ * The boards of past weeks are on the leaderboard page. The market feed gives the freighters.
  */
 export function ContractsPage() {
-  const [searchParams] = useSearchParams()
-  const week = searchParams.get(CONTRACTS_WEEK_PARAM)
-  const boardContractId = searchParams.get(CONTRACTS_BOARD_PARAM)
-  return <ContractsWeek key={week ?? 'current'} week={week} boardContractId={boardContractId} />
+  const feed = useContractsFeed(null)
+  const market = useMarketFeed()
+  const { refreshStationSnapshot } = useStation()
+  const { refresh: refreshWallet } = useWallet()
+  useRefreshOnReturn(market.snapshot?.trips ?? null, market.refresh)
+
+  const { snapshot } = feed
+  if (snapshot === null) {
+    return (
+      <section aria-label="Contracts" className={stationSectionWrapperClassName}>
+        {feed.status === 'error' ? (
+          <ErrorState message="The contract could not be loaded." onRetry={feed.refresh} />
+        ) : feed.status === 'loading' ? (
+          <LoadingState>Loading the contract...</LoadingState>
+        ) : (
+          <EmptyState>No contract this week.</EmptyState>
+        )}
+      </section>
+    )
+  }
+
+  function handleCommitted() {
+    feed.refresh()
+    market.refresh()
+    refreshWallet()
+    void refreshStationSnapshot()
+  }
+
+  return (
+    <div className="grid min-h-0 content-start gap-3 overflow-y-auto pb-4">
+      <h1 className="sr-only">Contracts</h1>
+      <ReputationCounters reputation={snapshot.reputation} />
+      {snapshot.contracts.length === 0 ? (
+        <section aria-label="Contracts" className={stationSectionWrapperClassName}>
+          <EmptyState>No contract this week.</EmptyState>
+        </section>
+      ) : (
+        snapshot.contracts.map((contract) => (
+          <ContractCard
+            key={contract.id}
+            contract={contract}
+            snapshot={snapshot}
+            market={market.snapshot}
+            onCommitted={handleCommitted}
+          />
+        ))
+      )}
+    </div>
+  )
 }

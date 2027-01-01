@@ -296,7 +296,7 @@ describe('cyclerPathExtremes', () => {
 })
 
 describe('weeklyBudgetPerDailyActivePlayer', () => {
-  it('adds up every base_budget_credits: 5,000,000 credits with the values of the repository', () => {
+  it('averages every base_budget_credits: 5,000,000 credits with the values of the repository', () => {
     const config = contractsConfigSchema.parse(realContracts())
     expect(weeklyBudgetPerDailyActivePlayer(config)).toBe(5_000_000)
   })
@@ -306,9 +306,9 @@ describe('weeklyBudgetPerDailyActivePlayer', () => {
       weeklyBudgetPerDailyActivePlayer({
         issuers: [
           { templates: [{ base_budget_credits: 10 }, { base_budget_credits: 20 }] },
-          { templates: [{ base_budget_credits: 5 }] },
+          { templates: [{ base_budget_credits: 6 }] },
         ],
       }),
-    ).toBe(35)
+    ).toBe(12)
   })
 })

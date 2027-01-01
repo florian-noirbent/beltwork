@@ -173,8 +173,8 @@ export function contract(
     budget_credits: 10_000_000,
     contribution: null,
     total_contributors: 0,
+    reputation_bonus_places: 1,
     leaderboard_top: [],
-    previous: null,
     ...change,
   }
 }
@@ -206,6 +206,8 @@ export function contractWeek(
       trade_dock_level: mayDeliver ? 5 : 1,
       station_may_deliver: mayDeliver,
     },
+    reputation: { mars: 0, moon: 0 },
+    reputation_bonus_permille: 500,
     contracts,
   }
 }

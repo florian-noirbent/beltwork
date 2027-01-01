@@ -3,7 +3,7 @@ import {
   type NetWorthLeaderboardEntry,
   type NetWorthLeaderboardResponse,
 } from '@beltwork/contracts'
-import { rankNetWorths } from '@beltwork/domain'
+import { rankScores } from '@beltwork/domain'
 import type {
   NetWorthBoardReader,
   RankedNetWorthStanding,
@@ -41,13 +41,13 @@ export function toNetWorthLeaderboardResponse(
     rank: standing.rank,
     station_id: standing.stationId,
     display_name: standing.displayName,
-    net_worth_credits: standing.totalCredits,
+    score: standing.score,
     is_own: standing.playerId === playerId,
   })
   return {
     computed_at: new Date(readAt).toISOString(),
     player_count: board.playerCount,
-    entries: rankNetWorths(board.top).map(toEntry),
+    entries: rankScores(board.top).map(toEntry),
     own:
       own === null
         ? null
@@ -55,11 +55,13 @@ export function toNetWorthLeaderboardResponse(
             rank: own.rank,
             station_id: own.stationId,
             display_name: own.displayName,
-            net_worth_credits: own.totalCredits,
+            score: own.score,
             credits: own.credits,
             inventory_credits: own.inventoryCredits,
             freighter_cargo_credits: own.freighterCargoCredits,
             buildings_credits: own.buildingsCredits,
+            reputation: { mars: own.marsReputation, moon: own.moonReputation },
+            reputation_score: own.reputationScore,
           },
     focus: board.focus === null ? null : toEntry(board.focus),
   }

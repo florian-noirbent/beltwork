@@ -27,7 +27,7 @@ export function gameDocumentation(catalog: GameCatalog): string {
     '- A factory level may not be above what the life support level allows.',
     `- A freighter makes one trip to a hub and back. It can sell on the way out and carry purchases home. Sales pay a commission of at least ${percent(hubs.min_commission_rate)}, lower with a higher Trade Dock.`,
     '- A hub price falls as its stock grows, so every sale lowers the price and every purchase raises it.',
-    `- The Aldrin Cycler crosses the map every week, Monday to Monday UTC. Players deliver the contract goods to it together: each contract takes a fixed demand at a fixed reward per unit, first come first served. A station needs a Trade Dock at level ${String(contracts.min_trade_dock_level)} to deliver.`,
+    `- The Aldrin Cycler crosses the map every week, Monday to Monday UTC. Each week has one contract, and the issuers take turns. Players deliver its goods to the cycler together: the contract takes a fixed demand at a fixed reward per unit, first come first served. Every unit delivered earns a point of reputation with Mars or the Moon, which counts on the leaderboard, and the top contributors get a bonus at the end of the week. A station needs a Trade Dock at level ${String(contracts.min_trade_dock_level)} to deliver.`,
     '',
     '## Resources (id: reference value in credits)',
     resources.resources
@@ -97,7 +97,7 @@ export function gameDocumentation(catalog: GameCatalog): string {
           .join(', ')}`,
     ),
     '',
-    '## Weekly contracts',
+    '## Weekly contracts, one a week in turn',
     contracts.issuers
       .flatMap((issuer) =>
         issuer.templates.map((template) => `${template.resource_id} for ${issuer.hub_id}`),

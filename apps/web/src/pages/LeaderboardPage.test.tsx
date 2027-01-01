@@ -12,11 +12,13 @@ const own = {
   rank: 2,
   station_id: fixtureId(2),
   display_name: 'Pilot Bea',
-  net_worth_credits: 52_000,
+  score: 77_000,
   credits: 20_000,
   inventory_credits: 12_000,
   freighter_cargo_credits: 5_000,
   buildings_credits: 15_000,
+  reputation: { mars: 20, moon: 5 },
+  reputation_score: 25_000,
 }
 
 function board(overrides: Partial<NetWorthLeaderboardResponse> = {}): NetWorthLeaderboardResponse {
@@ -28,21 +30,21 @@ function board(overrides: Partial<NetWorthLeaderboardResponse> = {}): NetWorthLe
         rank: 1,
         station_id: fixtureId(1),
         display_name: 'Pilot Ada',
-        net_worth_credits: 90_000,
+        score: 90_000,
         is_own: false,
       },
       {
         rank: 2,
         station_id: fixtureId(2),
         display_name: 'Pilot Bea',
-        net_worth_credits: 52_000,
+        score: 77_000,
         is_own: true,
       },
       {
         rank: 2,
         station_id: null,
         display_name: 'Pilot Cal',
-        net_worth_credits: 52_000,
+        score: 77_000,
         is_own: false,
       },
     ],
@@ -61,29 +63,32 @@ function renderPage(path = '/leaderboard') {
 }
 
 describe('LeaderboardPage', () => {
-  it("shows the ranking with the player's row marked, and the parts of their net worth", async () => {
+  it("shows the ranking with the player's row marked, and the parts of their score", async () => {
     vi.spyOn(window, 'fetch').mockResolvedValue(routeResponse(route, 200, board()))
 
     const { container } = renderPage()
 
-    const ranking = await screen.findByRole('list', { name: /net worth ranking/i })
+    const ranking = await screen.findByRole('list', { name: /score ranking/i })
     await expectNoAxeViolations(container)
     const rows = within(ranking).getAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual([
-      '#1Pilot Ada90,000 cr',
-      '#2Pilot Bea (you)52,000 cr',
-      '#2Pilot Cal52,000 cr',
+      '#1Pilot Ada90,000',
+      '#2Pilot Bea (you)77,000',
+      '#2Pilot Cal77,000',
     ])
     expect(rows[1]).toHaveAttribute('aria-current', 'true')
     expect(screen.getByText(/3 commanders/i)).toBeInTheDocument()
 
-    const breakdown = screen.getByRole('region', { name: /your net worth/i })
-    expect(within(breakdown).getByText(/rank #2 with/i)).toHaveTextContent('52,000 cr')
+    const breakdown = screen.getByRole('region', { name: /your score/i })
+    expect(within(breakdown).getByText(/rank #2 with/i)).toHaveTextContent('77,000')
     expect(within(breakdown).queryByText(/since your last visit/)).not.toBeInTheDocument()
     expect(breakdown.compareDocumentPosition(ranking)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(within(breakdown).getByText('Goods on freighters').nextSibling).toHaveTextContent(
-      '5,000 cr',
+      '5,000',
     )
+    expect(
+      within(breakdown).getByText('Reputation (Mars 20, Moon 5)').nextSibling,
+    ).toHaveTextContent('25,000')
   })
 
   it("adds the player's row below the top when it is not in it", async () => {
@@ -98,7 +103,7 @@ describe('LeaderboardPage', () => {
               rank: 1,
               station_id: fixtureId(1),
               display_name: 'Pilot Ada',
-              net_worth_credits: 90_000,
+              score: 90_000,
               is_own: false,
             },
           ],
@@ -109,9 +114,9 @@ describe('LeaderboardPage', () => {
 
     renderPage()
 
-    const ranking = await screen.findByRole('list', { name: /net worth ranking/i })
+    const ranking = await screen.findByRole('list', { name: /score ranking/i })
     const rows = within(ranking).getAllByRole('listitem')
-    expect(rows.at(-1)).toHaveTextContent('#77Pilot Bea (you)52,000 cr')
+    expect(rows.at(-1)).toHaveTextContent('#77Pilot Bea (you)77,000')
   })
 
   it('links each row to the station on the map, except one that the map hides', async () => {
@@ -135,7 +140,7 @@ describe('LeaderboardPage', () => {
       rank: 61,
       station_id: fixtureId(9),
       display_name: 'Pilot Dee',
-      net_worth_credits: 900,
+      score: 900,
       is_own: false,
     }
     const fetchSpy = vi
@@ -150,12 +155,12 @@ describe('LeaderboardPage', () => {
 
     renderPage(`/leaderboard?station=${fixtureId(9)}`)
 
-    const ranking = await screen.findByRole('list', { name: /net worth ranking/i })
+    const ranking = await screen.findByRole('list', { name: /score ranking/i })
     const rows = within(ranking).getAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual([
-      '#1Pilot Ada90,000 cr',
-      '#2Pilot Bea (you)52,000 cr',
-      '#61Pilot Dee900 cr',
+      '#1Pilot Ada90,000',
+      '#2Pilot Bea (you)77,000',
+      '#61Pilot Dee900',
     ])
     expect(String(fetchSpy.mock.calls[0]?.[0])).toContain(`station=${fixtureId(9)}`)
     expect(scrollIntoView.mock.contexts).toEqual([rows[2]])
@@ -169,7 +174,7 @@ describe('LeaderboardPage', () => {
     renderPage()
 
     expect(await screen.findByText(/no station is on the board yet/i)).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: /your net worth/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /your score/i })).not.toBeInTheDocument()
   })
 
   it('shows the loading state, then an error that a refresh recovers from', async () => {
@@ -186,7 +191,7 @@ describe('LeaderboardPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /refresh/i }))
 
-    expect(await screen.findByRole('list', { name: /net worth ranking/i })).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: /score ranking/i })).toBeInTheDocument()
     expect(fetchSpy).toHaveBeenCalledTimes(2)
     expect(fetchSpy.mock.calls[0]?.[0]).toBe('http://localhost:3000/v1/leaderboard')
   })
@@ -198,14 +203,14 @@ describe('LeaderboardPage', () => {
         .mockImplementation(async () => routeResponse(route, 200, board({ own: { ...own, rank } })))
     answer(5)
     const first = renderPage()
-    await screen.findByRole('region', { name: /your net worth/i })
+    await screen.findByRole('region', { name: /your score/i })
     first.unmount()
 
     answer(2)
     const second = renderPage()
     expect(await screen.findByText('Up 3 ranks since your last visit')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /refresh/i }))
-    await screen.findByRole('list', { name: /net worth ranking/i })
+    await screen.findByRole('list', { name: /score ranking/i })
     expect(screen.getByText('Up 3 ranks since your last visit')).toBeInTheDocument()
     second.unmount()
 

@@ -17,7 +17,7 @@ type TripLineEditorProps = {
   children?: ReactNode
 }
 
-/** One line of a trip to a hub or to the cycler: a quantity, filled by hand or with the most. */
+/** One line of a trip to a hub: a quantity, filled by hand or with the most. */
 export function TripLineEditor({
   label,
   verb,

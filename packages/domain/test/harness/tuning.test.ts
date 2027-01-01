@@ -7,8 +7,8 @@ import { runEconomy } from './run.js'
 /**
  * What only a run of the economy harness can measure about the contract budgets, on the
  * repository's config. The budgets are tuned to the live bots the harness plays: over 12 weeks
- * station parts pay 1.11 times their reference value with 10 players and 1.24 with 14, rig kits
- * 1.10 and 1.34. Any change to the bots or to the new station moves these by up to 0.2.
+ * station parts pay 1.04 times their reference value with 10 players and 1.21 with 14, rig kits
+ * 1.12 and 1.28. Any change to the bots or to the new station moves these by up to 0.2.
  */
 
 /** Long enough for the rewards to leave their seeds. */
@@ -21,10 +21,13 @@ const PLAYER_COUNTS = [10, 14] as const
  * 8 to 16 players spread from 1.00 to 1.08, and up to 1.21 before the limit of three rigs and freighters.
  */
 const MAX_SETTLE_MULTIPLE_RATIO = 1.2
-/** Tuned with scripted bots that supplied more units than the live bots. */
+/**
+ * Tuned with scripted bots that supplied more units than the live bots. Doubled since then, as the
+ * templates take turns.
+ */
 const BUDGETS_OF_THE_PASS: Readonly<Record<string, number>> = {
-  station_parts: 5_000_000,
-  rig_kits: 3_100_000,
+  station_parts: 10_000_000,
+  rig_kits: 6_200_000,
 }
 
 const catalog = await loadGameCatalog()

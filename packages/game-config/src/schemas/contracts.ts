@@ -19,7 +19,7 @@ export const MIN_TARGET_FILL_PERMILLE = 500
 /** Keeps the target band wide enough for a whole reward to lie on target (ADR-0011, section 5). */
 export const MAX_TARGET_FILL_PERMILLE = 900
 
-/** A resource that an issuing hub requests every week. */
+/** A resource that an issuing hub requests when its turn comes. */
 const contractTemplateSchema = z.strictObject({
   /** A resource with the tag `advanced_component`. */
   resource_id: idSchema,
@@ -27,6 +27,16 @@ const contractTemplateSchema = z.strictObject({
   base_budget_credits: positiveIntSchema,
   /** The reward per unit of the first contract, within the price range. */
   seed_price_credits: positiveIntSchema,
+})
+
+/** A player earns one point per unit delivered, with the operator of the issuing hub (ADR-0022). */
+const reputationConfigSchema = z.strictObject({
+  /** What one point adds to the player's score on the leaderboard. */
+  score_per_point: positiveIntSchema,
+  /** The part of a contract's contributors that gets the bonus when the week closes. */
+  bonus_top_permille: positiveIntSchema.max(PERMILLE, `must be at most ${String(PERMILLE)}`),
+  /** In thousandths of the points they earned with the contract. */
+  bonus_permille: positiveIntSchema,
 })
 
 const contractIssuerSchema = z
@@ -95,6 +105,7 @@ export const contractsConfigSchema = z
     /** The level from which a station may deliver. */
     min_trade_dock_level: positiveIntSchema,
     cycler: cyclerConfigSchema,
+    reputation: reputationConfigSchema,
     sink_faucet_target: sinkFaucetTargetSchema.optional(),
     issuers: z.array(contractIssuerSchema).min(1, 'must list at least one issuing hub'),
   })
@@ -173,13 +184,17 @@ export function cyclerPathExtremes(
   }
 }
 
-/** The most the contracts can pay in one week per daily active player. */
+/**
+ * The most the contracts pay in an average week per daily active player: the templates take turns,
+ * one a week.
+ */
 export function weeklyBudgetPerDailyActivePlayer(config: {
   readonly issuers: ReadonlyArray<{
     readonly templates: ReadonlyArray<Readonly<Pick<ContractTemplate, 'base_budget_credits'>>>
   }>
 }): number {
-  return config.issuers
-    .flatMap((issuer) => issuer.templates)
-    .reduce((sum, template) => sum + template.base_budget_credits, 0)
+  const budgets = config.issuers.flatMap((issuer) =>
+    issuer.templates.map((template) => template.base_budget_credits),
+  )
+  return budgets.reduce((sum, budget) => sum + budget, 0) / budgets.length
 }

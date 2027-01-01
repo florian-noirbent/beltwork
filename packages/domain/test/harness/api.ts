@@ -551,6 +551,9 @@ function contractWeek(world: EconomyWorld, botId: string, at: number): Contracts
       trade_dock_level: level,
       station_may_deliver: level >= rules.contracts.minTradeDockLevel,
     },
+    // No bot reads its reputation.
+    reputation: { mars: 0, moon: 0 },
+    reputation_bonus_permille: 500,
     contracts: week.contracts.map((contract) => ({
       id: contract.id,
       hub_id: contract.template.hubId,
@@ -562,8 +565,8 @@ function contractWeek(world: EconomyWorld, botId: string, at: number): Contracts
       budget_credits: contract.terms.budgetCredits,
       contribution: null,
       total_contributors: contract.contributions.size,
+      reputation_bonus_places: 1,
       leaderboard_top: [],
-      previous: null,
     })),
   }
 }

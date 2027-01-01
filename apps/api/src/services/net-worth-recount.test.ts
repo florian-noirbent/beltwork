@@ -8,7 +8,6 @@ import {
 import { db } from '../db/client.js'
 import { keyShareStationBatch, lockStationNetWorthRows } from '../db/row-locks.js'
 import { players, stationNetWorth } from '../db/schema.js'
-import { DrizzleStationNetWorthRecount } from '../infra/station-net-worth-recount.js'
 import { DrizzleStationNetWorths } from '../infra/station-net-worths.js'
 import { expectNoViolations, netWorthViolations } from '../test/invariants.js'
 import {
@@ -30,6 +29,7 @@ import { createTestServices } from '../test/createTestServices.js'
 import { testGameCatalog } from '../test/testGameConfig.js'
 import { insertTestHub } from '../test/tradeTripFixtures.js'
 import { deletePlayerUnderStationLock } from './session.service.js'
+import { stationNetWorthRecount } from './world-bootstrap.service.js'
 
 /**
  * It settles no station, creates the missing rows, replaces the stale ones, and loses nothing to a
@@ -41,7 +41,7 @@ const valuation = netWorthValuationFromCatalog(testGameCatalog)
 
 function recount(netWorthValuation: NetWorthValuation = valuation, batchSize = 2) {
   return recountStationNetWorths({
-    recount: new DrizzleStationNetWorthRecount(db),
+    recount: stationNetWorthRecount({ db, catalog: testGameCatalog }),
     netWorths: new DrizzleStationNetWorths(),
     netWorthValuation,
     batchSize,
@@ -124,6 +124,15 @@ describe.runIf(runDbTests)('net worth recount', () => {
     const legacy = await insertHoldings(LEGACY, hubId)
     const empty = await insertHoldings(EMPTY, hubId)
 
+    const richNetWorth =
+      10_025_000 +
+      valueOf({ metals: 40, water: 7 }) +
+      valueOf({ water: 5, metals: 3 }) +
+      buildingValue('storage', 3) +
+      buildingValue('fusion_reactor', 1) +
+      buildingValue('mining_docks', 3) +
+      buildingValue('assembler', 1)
+
     const report = await recount()
 
     expect(report).toEqual({ counted: 4 })
@@ -139,14 +148,11 @@ describe.runIf(runDbTests)('net worth recount', () => {
         buildingValue('fusion_reactor', 1) +
         buildingValue('mining_docks', 3) +
         buildingValue('assembler', 1),
-      netWorth:
-        10_025_000 +
-        valueOf({ metals: 40, water: 7 }) +
-        valueOf({ water: 5, metals: 3 }) +
-        buildingValue('storage', 3) +
-        buildingValue('fusion_reactor', 1) +
-        buildingValue('mining_docks', 3) +
-        buildingValue('assembler', 1),
+      netWorth: richNetWorth,
+      marsReputation: 0,
+      moonReputation: 0,
+      reputationScore: 0,
+      score: richNetWorth,
       updatedAt: TEST_CLOCK_START,
     })
     expect((await storedRowOf(twin.stationId))?.netWorth).toBe(1_000 + baseValue('metals'))
@@ -222,7 +228,7 @@ describe.runIf(runDbTests)('net worth recount', () => {
     await clearTestDatabase()
     const twin = await insertHoldings(TWIN, await insertTestHub())
     await recount()
-    const port = new DrizzleStationNetWorthRecount(db)
+    const port = stationNetWorthRecount({ db, catalog: testGameCatalog })
     const locked = createDeferred<number>()
     const settleWaits = createDeferred()
     const running = recountStationNetWorths({
@@ -236,6 +242,7 @@ describe.runIf(runDbTests)('net worth recount', () => {
           }
           return batch
         },
+        recountReputations: (tx, stationIds) => port.recountReputations(tx, stationIds),
         readHoldings: (tx, stationIds) => port.readHoldings(tx, stationIds),
       },
       netWorths: new DrizzleStationNetWorths(),

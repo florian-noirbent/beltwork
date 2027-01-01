@@ -31,7 +31,7 @@ export async function getStationProfile(
     station_id: stationId,
     display_name: row.displayName,
     portrait: commanderPortrait(row.playerId, row.portrait),
-    standing: row.netWorth === null ? null : { rank: row.rank, net_worth_credits: row.netWorth },
+    standing: row.score === null ? null : { rank: row.rank, score: row.score },
     is_online: row.lastSeenAt !== null && row.lastSeenAt.getTime() > onlineSince,
     last_seen_at: row.lastSeenAt?.toISOString() ?? null,
   }

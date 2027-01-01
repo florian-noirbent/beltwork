@@ -10,7 +10,7 @@ import { closestApproach, lastDeliveryInstant } from '@beltwork/domain'
 import { fixtureBuilder, fixtureId } from './apiResponses'
 
 /**
- * API response fixtures of the contracts page and the trip to the Aldrin Cycler. The station facts
+ * API response fixtures of the contracts page and the contract boards. The station facts
  * and the quote times are computed with the cycler functions of `@beltwork/domain`, as the API
  * computes them.
  */
@@ -52,10 +52,11 @@ export const buildLeaderboardEntry = fixtureBuilder(leaderboardEntrySchema, {
   display_name: 'Rival',
   units: 40,
   reached_at: '2027-01-05T10:00:00.000Z',
+  reputation_bonus: 0,
   is_own: false,
 })
 
-/** Metal plates, open, with one other contributor and a predecessor. */
+/** Metal plates, open, with one other contributor. */
 export const buildContract = fixtureBuilder(contractSchema, {
   id: MARS_CONTRACT_ID,
   hub_id: 'ares_depot',
@@ -67,11 +68,11 @@ export const buildContract = fixtureBuilder(contractSchema, {
   budget_credits: 2_400_000,
   contribution: null,
   total_contributors: 1,
+  reputation_bonus_places: 1,
   leaderboard_top: [buildLeaderboardEntry()],
-  previous: { reward_per_unit_credits: 2_400, demand_units: 1_000 },
 })
 
-/** Coolant cells, open, with no delivery and no predecessor. */
+/** Coolant cells, open, with no delivery. */
 export function buildMoonContract(overrides: Partial<ContractResponse> = {}): ContractResponse {
   return buildContract({
     id: MOON_CONTRACT_ID,
@@ -83,12 +84,11 @@ export function buildMoonContract(overrides: Partial<ContractResponse> = {}): Co
     budget_credits: 1_000_000,
     total_contributors: 0,
     leaderboard_top: [],
-    previous: null,
     ...overrides,
   })
 }
 
-/** The current fixture week, a station at the gate (level 5 of 5) and the two contracts. */
+/** The current fixture week, a station at the gate (level 5 of 5) and the contract of Mars. */
 export function buildContractsResponse(
   overrides: Partial<ContractsResponse> = {},
 ): ContractsResponse {
@@ -109,7 +109,9 @@ export function buildContractsResponse(
       ).toISOString(),
     },
     delivery_gate: { min_trade_dock_level: 5, trade_dock_level: 5, station_may_deliver: true },
-    contracts: [buildContract(), buildMoonContract()],
+    contracts: [buildContract()],
+    reputation: { mars: 1_240, moon: 310 },
+    reputation_bonus_permille: 500,
     ...overrides,
   })
 }

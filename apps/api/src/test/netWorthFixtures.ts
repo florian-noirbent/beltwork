@@ -145,6 +145,7 @@ export async function insertStoredStanding(standing: {
   readonly name: string
   readonly credits: number
   readonly inventoryCredits?: number
+  readonly moonReputation?: number
 }): Promise<string> {
   await db
     .insert(players)
@@ -165,6 +166,9 @@ export async function insertStoredStanding(standing: {
     inventoryCredits,
     freighterCargoCredits: 0,
     buildingsCredits: 0,
+    moonReputation: standing.moonReputation ?? 0,
+    reputationScore:
+      (standing.moonReputation ?? 0) * testGameCatalog.config.contracts.reputation.score_per_point,
     updatedAt: TEST_CLOCK_START,
   })
   return station.id

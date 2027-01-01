@@ -308,7 +308,7 @@ export {
   type LedgerMovement,
   type LedgerPosting,
 } from './ledger/transaction.js'
-export { WEEK_MS, weekOf, type ContractWeek } from './contract/week.js'
+export { templateOfWeek, WEEK_MS, weekOf, type ContractWeek } from './contract/week.js'
 export {
   CYCLER_DIRECTIONS,
   closestApproach,
@@ -344,8 +344,13 @@ export {
 } from './contract/delivery.js'
 export { rankContributions } from './contract/leaderboard.js'
 export {
+  reputationBonus,
+  reputationBonusPlaces,
+  type ReputationBonusRules,
+} from './contract/reputation.js'
+export {
   netWorthCalculator,
-  rankNetWorths,
+  rankScores,
   stationNetWorthHoldings,
   type NetWorth,
   type NetWorthHoldings,

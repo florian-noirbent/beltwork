@@ -128,6 +128,8 @@ const awayContractResultSchema = z.strictObject({
   own_reward_credits: countSchema,
   rank: z.int().positive(),
   total_contributors: z.int().positive(),
+  /** For a place at the top of the board, on top of a point per unit. */
+  reputation_bonus: countSchema,
 })
 
 export type AwayContractResult = z.infer<typeof awayContractResultSchema>

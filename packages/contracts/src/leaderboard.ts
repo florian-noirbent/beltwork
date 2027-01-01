@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { countSchema, entityIdSchema, isoDateTimeSchema, requestUuidSchema } from './common.js'
+import { reputationSchema } from './contract.js'
 import { invalidPayloadErrorSchema, unauthorizedErrorSchema } from './errors.js'
 import type { RouteContract } from './route.js'
 
@@ -11,14 +12,15 @@ export const netWorthLeaderboardQuerySchema = z.object({
 })
 
 /**
- * Equal net worths share a rank ("1, 2, 2, 4", ADR-0012). `station_id` is `null` while the station
+ * Equal scores share a rank ("1, 2, 2, 4", ADR-0012). The score is the net worth plus the
+ * reputation with Mars and the Moon (ADR-0022), one point per credit of net worth. `station_id` is `null` while the station
  * is hidden from the map.
  */
 const netWorthLeaderboardEntrySchema = z.strictObject({
   rank: z.int().positive(),
   station_id: entityIdSchema.nullable(),
   display_name: z.string(),
-  net_worth_credits: countSchema,
+  score: countSchema,
   is_own: z.boolean(),
 })
 
@@ -34,6 +36,9 @@ const ownNetWorthEntrySchema = z.strictObject({
   inventory_credits: countSchema,
   freighter_cargo_credits: countSchema,
   buildings_credits: countSchema,
+  reputation: reputationSchema,
+  /** What the reputation adds to the score. */
+  reputation_score: countSchema,
 })
 
 export type OwnNetWorthEntry = z.infer<typeof ownNetWorthEntrySchema>
@@ -59,7 +64,7 @@ export const leaderboardRoutes = {
   getLeaderboard: {
     method: 'GET',
     path: '/v1/leaderboard',
-    summary: "Rank every player by net worth, with the caller's own row.",
+    summary: "Rank every player by net worth and reputation, with the caller's own row.",
     query: netWorthLeaderboardQuerySchema,
     responses: {
       200: netWorthLeaderboardResponseSchema,

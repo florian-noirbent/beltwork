@@ -52,7 +52,7 @@ async function openEvent() {
 }
 
 describe.runIf(runDbTests)('contracts.week.open.v1', () => {
-  it('creates the next week with its path and its contracts at the boundary, and reschedules itself to its end', async () => {
+  it('creates the next week with its path and its contract at the boundary, and reschedules itself to its end', async () => {
     const { clock, services } = await bootstrappedWorld()
     expect(await openEvent()).toMatchObject({ dueAt: new Date(FIRST.closesAt) })
 
@@ -78,7 +78,7 @@ describe.runIf(runDbTests)('contracts.week.open.v1', () => {
     const nextId = await weekIdOf(next)
     expect(
       await db.select().from(contracts).where(eq(contracts.contractWeekId, nextId)),
-    ).toHaveLength(rules.templates.length)
+    ).toHaveLength(1)
     expect(await openEvent()).toEqual({
       dueAt: new Date(next.closesAt),
       attempts: 0,
@@ -95,16 +95,16 @@ describe.runIf(runDbTests)('contracts.week.open.v1', () => {
     await processDueDomainEventsOnce(services)
 
     expect(await storedWeeks()).toHaveLength(2)
-    expect(await db.select().from(contracts)).toHaveLength(2 * rules.templates.length)
+    expect(await db.select().from(contracts)).toHaveLength(2)
     expect(await openEvent()).toMatchObject({ dueAt: new Date(weekAfter(FIRST, 1).closesAt) })
   })
 
-  it('creates only the current week when it runs three weeks late, from the latest contracts that exist', async () => {
+  it('creates only the current week when it runs four weeks late, from the latest contract of its template', async () => {
     const { clock, services } = await bootstrappedWorld()
     const firstId = await weekIdOf(FIRST)
     const first = await contractOf(firstId)
     await db.update(contracts).set({ committedUnits: 7 }).where(eq(contracts.id, first.id))
-    const current = weekAfter(FIRST, 3)
+    const current = weekAfter(FIRST, 4)
     clock.set(new Date(current.opensAt + 1.5 * DAY_MS))
 
     await processDueDomainEventsOnce(services)
@@ -153,13 +153,15 @@ describe.runIf(runDbTests)('contracts.week.open.v1', () => {
     })
     const deliveryPid = await locked.promise
 
-    clock.set(new Date(FIRST.closesAt))
+    // Two weeks on, since the template has every other turn.
+    const following = weekAfter(FIRST, 2)
+    clock.set(new Date(following.opensAt))
     const handler = processDueDomainEventsOnce(services)
     await waitUntilBlockedBy(deliveryPid)
     release.resolve()
     await Promise.all([delivery, handler])
 
-    const next = await contractOf(await weekIdOf(weekAfter(FIRST, 1)))
+    const next = await contractOf(await weekIdOf(following))
     // Filled in the last part of the week: on target, so the reward is repeated.
     expect(next.rewardPerUnit).toBe(first.rewardPerUnit)
   })

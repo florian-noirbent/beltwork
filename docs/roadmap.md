@@ -198,7 +198,8 @@ has reached the level that opens contracts.
 21. See a leaderboard for each contract that ranks the players by what they delivered, and the
     contracts and leaderboards of past weeks. See how this week's contract follows last week's: a
     contract that was not filled comes back smaller and pays more per unit, and a contract that was
-    filled early comes back larger and pays less.
+    filled early comes back larger and pays less. (Since ADR-0022 one contract is open at a time, and
+    Mars and the Moon take turns.)
 
 **Persistence and pacing**
 
@@ -225,7 +226,8 @@ has reached the level that opens contracts.
   both.
 - Contracts ask for advanced materials only, a contract belongs to one hub and one week, and a rank
   on a contract leaderboard gives no reward. A contract has no limit per player, no tier and no
-  threshold: the leaderboard is all there is. Contracts open at a Trade Dock level and are not part
+  threshold: the leaderboard is all there is (changed after the MVP by ADR-0022, which adds
+  reputation). Contracts open at a Trade Dock level and are not part
   of the first session.
 - One Aldrin Cycler per week collects the deliveries for the contracts of both issuers. Its path is
   a straight line that is fixed for the week, and nothing a player does changes it.

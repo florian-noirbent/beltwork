@@ -83,7 +83,8 @@ describe('leaderboard routes', () => {
       const rich = await insertStoredStanding({
         playerId: uuid(1),
         name: 'Rich',
-        credits: 9_000_000,
+        credits: 1_000_000,
+        moonReputation: 8_000,
       })
       const twinB = await insertStoredStanding({
         playerId: uuid(2),
@@ -114,24 +115,24 @@ describe('leaderboard routes', () => {
           rank: 1,
           station_id: rich,
           display_name: 'Rich',
-          net_worth_credits: 9_000_000,
+          score: 9_000_000,
           is_own: false,
         },
         {
           rank: 3,
           station_id: twinB,
           display_name: 'Twin B',
-          net_worth_credits: 1_000,
+          score: 1_000,
           is_own: false,
         },
         {
           rank: 3,
           station_id: twinC,
           display_name: 'Twin C',
-          net_worth_credits: 1_000,
+          score: 1_000,
           is_own: false,
         },
-        { rank: 5, station_id: poor, display_name: 'Poor', net_worth_credits: 1, is_own: false },
+        { rank: 5, station_id: poor, display_name: 'Poor', score: 1, is_own: false },
       ])
       expect(board.entries.map((entry) => entry.is_own)).toEqual([false, true, false, false, false])
       expect(board.entries.find((entry) => entry.is_own)?.rank).toBe(2)
@@ -139,11 +140,13 @@ describe('leaderboard routes', () => {
         rank: 2,
         station_id: stationId,
         display_name: board.entries.find((entry) => entry.is_own)?.display_name,
-        net_worth_credits: reader.netWorth,
+        score: reader.netWorth,
         credits: reader.credits,
         inventory_credits: reader.inventoryCredits,
         freighter_cargo_credits: reader.freighterCargoCredits,
         buildings_credits: reader.buildingsCredits,
+        reputation: { mars: 0, moon: 0 },
+        reputation_score: 0,
       })
     },
   )
@@ -206,7 +209,7 @@ describe('leaderboard routes', () => {
         rank: NET_WORTH_LEADERBOARD_TOP_SIZE + 2,
         station_id: last,
         display_name: 'Last',
-        net_worth_credits: 0,
+        score: 0,
         is_own: false,
       })
       expect((await read(cookie, `?station=${uuid(998)}`)).focus).toBeNull()
@@ -232,7 +235,7 @@ describe('leaderboard routes', () => {
       await clearTestDatabase()
       const { app, read, join, clock, stationId, cookie } = await startReader()
       const first = await read()
-      const worth = first.own?.net_worth_credits ?? 0
+      const worth = first.own?.score ?? 0
 
       await join()
       await setStationInventory(stationId, { metals: 1_000 })
@@ -243,7 +246,7 @@ describe('leaderboard routes', () => {
 
       expect(next.player_count).toBe(first.player_count + 1)
       expect(next.computed_at).toBe(new Date(TEST_CLOCK_START.getTime() + 1_000).toISOString())
-      expect(next.own?.net_worth_credits).toBeGreaterThan(worth)
+      expect(next.own?.score).toBeGreaterThan(worth)
     },
   )
 

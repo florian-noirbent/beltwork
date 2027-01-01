@@ -1,6 +1,7 @@
 import {
   cyclerPath,
   sizeContract,
+  templateOfWeek,
   WEEK_MS,
   type ContractWeek,
   type PredecessorContract,
@@ -12,13 +13,16 @@ import type {
   StoredPredecessorContract,
 } from '../ports/contract-repository.js'
 import type { PlayerActivity } from '../ports/player-activity.js'
+import type { PlayerReputations } from '../ports/player-reputations.js'
 import type { Transactions } from '../ports/transactions.js'
+import { awardReputationBonuses } from './award-reputation-bonuses.js'
 import type { ContractWeekRules } from './contract-rules.js'
 
 /** For a transaction that the caller opened. */
 type ContractWeekStore<TTx> = {
   contractRepository: ContractRepository<TTx>
   playerActivity: PlayerActivity<TTx>
+  playerReputations: PlayerReputations<TTx>
 }
 
 export type ContractWeekDeps<TTx> = ContractWeekStore<TTx> & {
@@ -29,7 +33,7 @@ export type EnsureContractWeekOutcome =
   | {
       readonly kind: 'created'
       readonly week: StoredContractWeek
-      readonly contracts: StoredContract[]
+      readonly contract: StoredContract
     }
   | { readonly kind: 'existing'; readonly week: StoredContractWeek }
   /**
@@ -42,7 +46,8 @@ export type EnsureContractWeekOutcome =
  * `ensureContractWeek` in a transaction that the caller opened. It must hold no station lock and no
  * hub lock (ADR-0003, section 5).
  *
- * The cycler lock of the predecessor week makes its progress final. The result depends only on the
+ * The cycler lock of the predecessor week makes its progress final, so its top contributors get their
+ * reputation bonus here too. The result depends only on the
  * config, `opens_at`, the predecessors and the connection days, so it is the same whoever calls it
  * (ADR-0011, section 6).
  */
@@ -77,32 +82,32 @@ export async function ensureContractWeekInTransaction<TTx>(
     return { kind: 'existing', week: created }
   }
 
+  if (predecessorWeek !== null) {
+    await awardReputationBonuses(tx, store, rules, predecessorWeek.id)
+  }
+
   const countedPlayerDays = await playerActivity.countRegisteredPlayerDays(tx, {
     fromDay: week.opensAt - WEEK_MS,
     toDay: week.opensAt,
   })
-  const contracts: StoredContract[] = []
-  for (const template of rules.templates) {
-    const predecessor = await contractRepository.findPredecessorContract(tx, template, week.opensAt)
-    const terms = sizeContract({
-      previous: predecessor === null ? null : toPredecessorContract(predecessor),
-      priceRange: template.priceRange,
-      controller: template.controller,
-      baseBudgetCredits: template.baseBudgetCredits,
-      countedPlayerDays,
-      minDailyActivePlayers: rules.minDailyActivePlayers,
-    })
-    contracts.push(
-      await contractRepository.insertContract(tx, {
-        contractWeekId: weekId,
-        hubId: template.hubId,
-        resourceId: template.resourceId,
-        ...terms,
-      }),
-    )
-  }
+  const template = templateOfWeek(week, rules.templates)
+  const predecessor = await contractRepository.findPredecessorContract(tx, template, week.opensAt)
+  const terms = sizeContract({
+    previous: predecessor === null ? null : toPredecessorContract(predecessor),
+    priceRange: template.priceRange,
+    controller: template.controller,
+    baseBudgetCredits: template.baseBudgetCredits,
+    countedPlayerDays,
+    minDailyActivePlayers: rules.minDailyActivePlayers,
+  })
+  const contract = await contractRepository.insertContract(tx, {
+    contractWeekId: weekId,
+    hubId: template.hubId,
+    resourceId: template.resourceId,
+    ...terms,
+  })
 
-  return { kind: 'created', week: { id: weekId, ...week, path: newPath }, contracts }
+  return { kind: 'created', week: { id: weekId, ...week, path: newPath }, contract }
 }
 
 /** In a transaction of its own that holds no station lock and no hub lock. */

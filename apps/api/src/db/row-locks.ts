@@ -47,6 +47,9 @@ import {
  * The net worth recount writes `station_net_worth` rows without the station lock (ADR-0012, section
  * 6). It holds only a key share lock on the stations and the lock on those rows, and a settle
  * writes its row last, so neither waits for the other in a circle.
+ * The reputation bonus of a closed week writes those rows too (ADR-0022): it locks them after the
+ * contract week and before the contributions (`lockStationNetWorthRowsOfPlayers`), and so does the
+ * deletion of a player, after the station row.
  *
  * The cleanup of old rows deletes rows of stations without the station lock, through
  * `deleteUnlockedRows`, which waits for no lock.
@@ -308,6 +311,25 @@ export async function lockStationNetWorthRows(
     .orderBy(asc(stationNetWorth.stationId))
     .for('no key update')
   return rows.map((row) => row.stationId)
+}
+
+/**
+ * Without the station locks of other players, in ascending station id like the recount, for what
+ * adds to their reputation (ADR-0022). A player without a row is skipped.
+ */
+export async function lockStationNetWorthRowsOfPlayers(
+  tx: Tx,
+  playerIds: readonly string[],
+): Promise<{ stationId: string; playerId: string }[]> {
+  if (playerIds.length === 0) {
+    return []
+  }
+  return tx
+    .select({ stationId: stationNetWorth.stationId, playerId: stationNetWorth.playerId })
+    .from(stationNetWorth)
+    .where(inArray(stationNetWorth.playerId, [...playerIds]))
+    .orderBy(asc(stationNetWorth.stationId))
+    .for('no key update')
 }
 
 /**

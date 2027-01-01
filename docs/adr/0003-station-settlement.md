@@ -300,6 +300,12 @@ of a player, which deletes both the station and that row by cascade, takes the s
 `FOR UPDATE` right after its station lock (`lockStationRowForDeletion`), so it queues behind the
 recount's key share lock before it holds anything the recount waits for.
 
+Amended on 2027-01-01 by [ADR-0022](0022-one-contract-a-week-and-reputation.md): the row also holds the
+player's reputation, and the creation of a contract week adds the bonus of the week before to the
+rows of several players. It holds no station lock, and locks those rows in ascending station id after
+the contract week (`lockStationNetWorthRowsOfPlayers`) and before it writes their contributions. The
+settle writes only the net worth columns, so neither overwrites the other.
+
 The `simulation_locks` table, `acquireStationLeaseLock`, `releaseStationLeaseLock`, the
 `requiresStationLock` flag and the `lock_contended` result with its one-second retry are removed
 (`P1-05`). A transaction that needs a locked station waits for the row instead of failing and
@@ -410,8 +416,8 @@ takes the contract week lock, and stores the result on the trip row.
 Two things lock a contract week without being a command, and neither holds a station lock or a hub
 lock. The first is the creation of a week. It locks the latest earlier week, inserts the row of the
 new week with `ON CONFLICT DO NOTHING` on the unique `opens_at`, and, if it did insert, reads the
-latest earlier contract of each template, from which the new one is sized, and inserts this week's
-contracts. It is the one transaction that touches two contract week rows, and it takes them in the
+latest earlier contract of the template whose turn it is, from which the new one is sized, inserts
+this week's contract, and gives the reputation bonus of the earlier week (ADR-0022). It is the one transaction that touches two contract week rows, and it takes them in the
 order of their `opens_at`. A delivery holds only one of them, so the two cannot form a cycle. Every
 delivery to a week and the creation of its successor take the same lock, so the successor is sized
 from a progress that no longer changes: a delivery that gets the lock after the successor exists is

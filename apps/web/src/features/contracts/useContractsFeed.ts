@@ -7,7 +7,7 @@ type ContractsFeed = PollingFeed<ContractsSnapshot | null>
 
 /**
  * It loads when its page or panel opens, and again only on `refresh`. Deliveries of other players
- * show at the next load, and the API checks the demand left at the review and at the commit.
+ * show at the next load, and the API checks the demand left at the commit.
  *
  * A caller that changes the week mounts the hook again (with the week as key), so the snapshot of
  * one week is never shown as another's.

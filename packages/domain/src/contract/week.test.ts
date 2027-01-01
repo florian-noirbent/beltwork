@@ -1,7 +1,7 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { expectDomainError } from '../test-support/expect-domain-error.js'
-import { WEEK_MS, assertContractWeek, weekOf } from './week.js'
+import { WEEK_MS, assertContractWeek, templateOfWeek, weekOf } from './week.js'
 
 const MONDAY_2027_01_04 = Date.UTC(2027, 0, 4)
 
@@ -74,5 +74,29 @@ describe('assertContractWeek', () => {
         }),
       'invalid_contract_input',
     )
+  })
+})
+
+describe('templateOfWeek', () => {
+  const at = (weeks: number) => weekOf(MONDAY_2027_01_04 + weeks * WEEK_MS)
+
+  it('gives every template its turn, in the order of the config', () => {
+    const three = [0, 1, 2, 3, 4, 5].map((weeks) => templateOfWeek(at(weeks), ['a', 'b', 'c']))
+
+    expect(three.slice(3)).toEqual(three.slice(0, 3))
+    expect(three.slice(0, 3).join('')).toMatch(/^(abc|bca|cab)$/)
+    expect(templateOfWeek(at(0), ['only'])).toBe('only')
+  })
+
+  it('alternates across the epoch too', () => {
+    const around = [-2, -1, 0, 1].map((weeks) =>
+      templateOfWeek(weekOf(weeks * WEEK_MS), ['mars', 'moon']),
+    )
+
+    expect(around).toEqual(['mars', 'moon', 'mars', 'moon'])
+  })
+
+  it('refuses a config without a template', () => {
+    expectDomainError(() => templateOfWeek(at(0), []), 'invalid_contract_input')
   })
 })

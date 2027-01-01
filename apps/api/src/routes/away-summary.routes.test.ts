@@ -339,6 +339,7 @@ describe.runIf(runDbTests)('the "While you were away" summary (P8-02)', () => {
           own_reward_credits: 1_600,
           rank: 2,
           total_contributors: 2,
+          reputation_bonus: 0,
         },
       ],
     })

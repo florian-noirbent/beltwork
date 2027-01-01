@@ -83,10 +83,6 @@ async function snapshotHubState() {
 
 const contractsConfig = testGameCatalog.config.contracts
 const issuerCount = contractsConfig.issuers.length
-const templateCount = contractsConfig.issuers.reduce(
-  (count, issuer) => count + issuer.templates.length,
-  0,
-)
 const hubCount = testGameCatalog.config.hubs.hubs.length
 const commodityCount = testGameCatalog.config.hubs.hubs.reduce(
   (count, hub) => count + hub.commodities.length,
@@ -164,7 +160,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
         exitY: path.exit.y,
       }),
     ])
-    expect(contractState.contracts).toHaveLength(templateCount)
+    expect(contractState.contracts).toHaveLength(1)
     for (const contract of contractState.contracts) {
       const template = contractsConfig.issuers
         .find((issuer) => issuer.hub_id === contract.hubId)
@@ -346,7 +342,7 @@ describe.runIf(runDbTests)('bootstrapWorld', () => {
     ])
     const contractState = await snapshotContractState()
     expect(contractState.weeks).toHaveLength(1)
-    expect(contractState.contracts).toHaveLength(templateCount)
+    expect(contractState.contracts).toHaveLength(1)
     expect(contractState.openEvents).toHaveLength(1)
   })
 })

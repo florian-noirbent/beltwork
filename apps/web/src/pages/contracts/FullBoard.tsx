@@ -1,47 +1,44 @@
-import { Link } from 'react-router-dom'
+import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/StateMessages'
+import { stationButtonClassName, stationTitleClassName } from '../../components/styles'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import type { ContractView } from '../../features/contracts/contractModels'
 import { useContractLeaderboard } from '../../features/contracts/useContractLeaderboard'
-import {
-  stationButtonClassName,
-  stationSectionTitleClassName,
-  stationSectionWrapperClassName,
-} from '../../components/styles'
+import { formatUnits } from '../market/marketFormat'
 import { ContractBoardRows } from './ContractBoardRows'
-import { formatPlayers } from './contractFormat'
-import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 
 type FullBoardProps = {
   contract: ContractView
-  backPath: string
+  issuer: string
+  isCurrentWeek: boolean
 }
 
-export function FullBoard({ contract, backPath }: FullBoardProps) {
+/** Everyone who delivered to a contract, a page at a time. */
+export function FullBoard({ contract, issuer, isCurrentWeek }: FullBoardProps) {
   const { resources } = useCatalog()
   const board = useContractLeaderboard(contract.id)
-  const resourceName = resources.name(contract.resourceId)
+  const name = resources.name(contract.resourceId)
+  const isFilled = contract.committedUnits >= contract.demandUnits
 
   return (
-    <section
-      aria-label={`Full leaderboard of ${resourceName}`}
-      className={stationSectionWrapperClassName}
-    >
-      <h2 className={stationSectionTitleClassName}>Leaderboard: {resourceName}</h2>
-      <Link to={backPath} className="justify-self-start text-sm text-sky-200 underline">
-        Back to the contracts
-      </Link>
+    <section aria-label={`Leaderboard of ${name}`} className="grid gap-2">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <h2 className={stationTitleClassName}>
+          {name} for {issuer}
+        </h2>
+        <p className={`m-0 text-xs ${isFilled ? 'text-emerald-200' : 'text-slate-300'}`}>
+          {formatUnits(contract.committedUnits)} / {formatUnits(contract.demandUnits)} units
+          {isFilled ? ' · Filled' : ''}
+        </p>
+      </header>
       {board.status === 'loading' ? (
         <LoadingState>Loading the leaderboard...</LoadingState>
       ) : board.rows.length === 0 && board.status === 'ready' ? (
         <EmptyState>No delivery yet.</EmptyState>
       ) : (
-        <>
-          <p className="text-xs text-slate-300">
-            {formatPlayers(board.totalContributors)}. More units rank first; equal units rank by the
-            earlier delivery.
-          </p>
-          <ContractBoardRows rows={board.rows} />
-        </>
+        <ContractBoardRows
+          rows={board.rows}
+          bonusPlaces={isCurrentWeek ? contract.reputationBonusPlaces : 0}
+        />
       )}
       {board.status === 'error' ? (
         <ErrorState message="The leaderboard could not be loaded." />

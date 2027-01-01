@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   canDeliver,
-  contractChange,
   contractState,
   contractsUnlocked,
   stationGate,
@@ -34,35 +33,6 @@ describe('weekTimeLeftMs', () => {
   it('counts down to the close and stops at zero', () => {
     expect(weekTimeLeftMs(WEEK, 400_000)).toBe(600_000)
     expect(weekTimeLeftMs(WEEK, 2_000_000)).toBe(0)
-  })
-})
-
-describe('contractChange', () => {
-  it('gives the direction of the reward and of the demand from the week before', () => {
-    expect(
-      contractChange({
-        rewardPerUnitCredits: 3_000,
-        demandUnits: 800,
-        previous: { rewardPerUnitCredits: 2_400, demandUnits: 1_000 },
-      }),
-    ).toEqual({
-      reward: { previous: 2_400, direction: 'up' },
-      demand: { previous: 1_000, direction: 'down' },
-    })
-    expect(
-      contractChange({
-        rewardPerUnitCredits: 2_000,
-        demandUnits: 1_200,
-        previous: { rewardPerUnitCredits: 2_400, demandUnits: 1_200 },
-      }),
-    ).toEqual({
-      reward: { previous: 2_400, direction: 'down' },
-      demand: { previous: 1_200, direction: 'same' },
-    })
-  })
-
-  it('is null for a first contract', () => {
-    expect(contractChange({ rewardPerUnitCredits: 1, demandUnits: 1, previous: null })).toBeNull()
   })
 })
 

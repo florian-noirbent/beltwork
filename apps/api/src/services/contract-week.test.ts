@@ -1,11 +1,20 @@
 import { cyclerPath, sizeContract, targetFillMs, type ContractWeek } from '@beltwork/domain'
-import { eq } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import type { ContractWeekRules } from '../application/contract/contract-rules.js'
 import { currentContractWeek } from '../application/contract/current-contract-week.js'
+import { recountStationNetWorths } from '../application/leaderboard/station-net-worth.js'
 import type { StoredContract } from '../application/ports/contract-repository.js'
 import { db } from '../db/client.js'
-import { contracts, players, stationBuildings, stations } from '../db/schema.js'
+import {
+  contractContributions,
+  contracts,
+  players,
+  stationBuildings,
+  stationNetWorth,
+  stations,
+} from '../db/schema.js'
+import { DrizzleStationNetWorths } from '../infra/station-net-worths.js'
 import {
   contractOf,
   ensureTestWeek,
@@ -19,9 +28,12 @@ import {
   weekAfter,
   weekAt,
 } from '../test/contractFixtures.js'
+import { expectNoViolations, netWorthViolations } from '../test/invariants.js'
+import { insertHoldings } from '../test/netWorthFixtures.js'
 import { clearTestDatabase } from '../test/testDatabase.js'
-import { testGameCatalog } from '../test/testGameConfig.js'
+import { testGameCatalog, testGameConfig } from '../test/testGameConfig.js'
 import { contractPorts } from './contract.service.js'
+import { stationNetWorthRecount } from './world-bootstrap.service.js'
 
 /** `contract-week-open.test.ts` covers the event that calls it. */
 
@@ -93,7 +105,7 @@ function termsOf(contract: StoredContract) {
 }
 
 describe.runIf(runDbTests)('ensureContractWeek', () => {
-  it('creates the week with the path of cyclerPath and one contract per template at its seed, from the floor of the count', async () => {
+  it('creates the week with the path of cyclerPath and one contract at its seed, from the floor of the count', async () => {
     await emptyWorld()
 
     const outcome = await ensureTestWeek(WEEK)
@@ -108,19 +120,83 @@ describe.runIf(runDbTests)('ensureContractWeek', () => {
       ...WEEK,
       path: { entry: drawn.entry, exit: drawn.exit },
     })
-    expect(outcome.contracts).toHaveLength(rules.templates.length)
-    for (const template of rules.templates) {
-      const contract = await contractOf(outcome.week.id, template)
-      const budget = Math.floor((template.baseBudgetCredits * floorDays) / 7)
-      expect(contract).toMatchObject({
-        rewardPerUnit: template.controller.seedPriceCredits,
-        activePlayerDays: floorDays,
-        budgetCredits: budget,
-        demandUnits: Math.floor(budget / template.controller.seedPriceCredits),
-        committedUnits: 0,
-        filledAt: null,
-      })
+    const budget = Math.floor((FIRST_TEMPLATE.baseBudgetCredits * floorDays) / 7)
+    expect(outcome.contract).toMatchObject({
+      hubId: FIRST_TEMPLATE.hubId,
+      resourceId: FIRST_TEMPLATE.resourceId,
+      rewardPerUnit: FIRST_TEMPLATE.controller.seedPriceCredits,
+      activePlayerDays: floorDays,
+      budgetCredits: budget,
+      demandUnits: Math.floor(budget / FIRST_TEMPLATE.controller.seedPriceCredits),
+      committedUnits: 0,
+      filledAt: null,
+    })
+    expect(await contractOf(outcome.week.id)).toEqual(outcome.contract)
+    expect((await snapshotContractRows()).contracts).toHaveLength(1)
+  })
+
+  it('opens the contracts of the templates in turn', async () => {
+    await emptyWorld()
+    const hubIds: string[] = []
+    for (const weeks of [0, 1, 2]) {
+      const outcome = await ensureTestWeek(weekAfter(WEEK, weeks))
+      hubIds.push(outcome.kind === 'created' ? outcome.contract.hubId : outcome.kind)
     }
+
+    expect(hubIds).toEqual(['ares_depot', 'tranquility_relay', 'ares_depot'])
+  })
+
+  it('gives the top fifth of the contributors half their points on top, once', async () => {
+    await emptyWorld()
+    const contractId = await insertContractRow({
+      contractWeekId: await insertWeekRow(PREVIOUS),
+      rewardPerUnit: 1_000,
+      demandUnits: 100,
+      committedUnits: 78,
+    })
+    const pilots = []
+    for (const [index, units] of [1, 21, 9, 25, 7, 15].entries()) {
+      const pilot = await insertHoldings({ name: `Pilot ${String(index)}` }, FIRST_TEMPLATE.hubId)
+      await db.insert(contractContributions).values({
+        contractId,
+        playerId: pilot.playerId,
+        units,
+        reachedAt: new Date(PREVIOUS.opensAt),
+      })
+      pilots.push({ ...pilot, units })
+    }
+    const recount = () =>
+      recountStationNetWorths({
+        recount: stationNetWorthRecount({ db, catalog: testGameCatalog }),
+        netWorths: new DrizzleStationNetWorths(),
+        netWorthValuation: testGameConfig.netWorthValuation,
+      })
+    await recount()
+
+    await ensureTestWeek(WEEK)
+    await ensureTestWeek(WEEK)
+
+    const rows = await db
+      .select({
+        units: contractContributions.units,
+        bonus: contractContributions.reputationBonus,
+        mars: stationNetWorth.marsReputation,
+        moon: stationNetWorth.moonReputation,
+      })
+      .from(contractContributions)
+      .innerJoin(stationNetWorth, eq(stationNetWorth.playerId, contractContributions.playerId))
+      .orderBy(desc(contractContributions.units))
+    expect(rows).toEqual([
+      { units: 25, bonus: 13, mars: 38, moon: 0 },
+      { units: 21, bonus: 11, mars: 32, moon: 0 },
+      { units: 15, bonus: 0, mars: 15, moon: 0 },
+      { units: 9, bonus: 0, mars: 9, moon: 0 },
+      { units: 7, bonus: 0, mars: 7, moon: 0 },
+      { units: 1, bonus: 0, mars: 1, moon: 0 },
+    ])
+    expectNoViolations(await netWorthViolations(testGameConfig.netWorthValuation))
+    await recount()
+    expectNoViolations(await netWorthViolations(testGameConfig.netWorthValuation))
   })
 
   it('follows a partly filled predecessor with a higher reward and a smaller demand', async () => {
@@ -277,7 +353,7 @@ describe.runIf(runDbTests)('ensureContractWeek', () => {
     if (first.kind !== 'created') {
       throw new Error('the first week was not created')
     }
-    const firstContract = await contractOf(first.week.id)
+    const firstContract = first.contract
     await db.update(contracts).set({ committedUnits: 5 }).where(eq(contracts.id, firstContract.id))
     const before = await snapshotContractRows()
 
@@ -291,7 +367,7 @@ describe.runIf(runDbTests)('ensureContractWeek', () => {
     )
   })
 
-  it('creates only the week asked for after a gap, from the latest contracts that exist', async () => {
+  it('creates only the week asked for after a gap, from the latest contract of its template', async () => {
     await emptyWorld()
     await insertPredecessor({ committedUnits: 4 })
     const late = weekAfter(WEEK, 2)
@@ -331,7 +407,7 @@ describe.runIf(runDbTests)('ensureContractWeek', () => {
     expect(await snapshotContractRows()).toEqual(before)
   })
 
-  it('creates one week and one set of contracts for two callers at once, with a predecessor and for the first week of a world', async () => {
+  it('creates one week and one contract for two callers at once, with a predecessor and for the first week of a world', async () => {
     for (const withPredecessor of [true, false]) {
       await emptyWorld()
       if (withPredecessor) {
@@ -343,7 +419,7 @@ describe.runIf(runDbTests)('ensureContractWeek', () => {
       expect(outcomes.map((outcome) => outcome.kind).sort()).toEqual(['created', 'existing'])
       const { weeks, contracts: rows } = await snapshotContractRows()
       expect(weeks).toHaveLength(withPredecessor ? 2 : 1)
-      expect(rows).toHaveLength(rules.templates.length + (withPredecessor ? 1 : 0))
+      expect(rows).toHaveLength(withPredecessor ? 2 : 1)
       const ids = outcomes.map((outcome) =>
         outcome.kind === 'superseded' ? null : outcome.week.id,
       )

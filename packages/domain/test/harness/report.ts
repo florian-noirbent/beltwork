@@ -36,7 +36,7 @@ interface ContractLine {
   /** From the week's opening, or `null` when not filled. */
   readonly filledAfterHours: number | null
   readonly filledOnTarget: boolean
-  /** Against the week before, or `null` in the first week. */
+  /** Against the template's contract before, or `null` for its first. */
   readonly stepPermille: number | null
   /** `null` inside the price range. */
   readonly atLimit: 'min' | 'max' | null
@@ -206,7 +206,6 @@ export function economyReport(run: EconomyRun): EconomyReport {
 
 function weekLine(run: EconomyRun, week: HarnessWeek): WeekLine {
   const { world } = run
-  const previous = world.board.weeks()[week.index - 1]
   const entries = world.ledger.totalsByKind(week.opensAt, week.closesAt)
   const get = (kind: LedgerEntryKind) => entries.get(kind) ?? 0
   const hubNetCredits = get('hub_sale') - get('hub_purchase') - get('commission')
@@ -226,7 +225,13 @@ function weekLine(run: EconomyRun, week: HarnessWeek): WeekLine {
     opensAt: week.opensAt,
     dailyActivePlayers: week.countedPlayerDays / 7,
     path: week.path,
-    contracts: week.contracts.map((contract) => contractLine(week, contract, previous)),
+    contracts: week.contracts.map((contract) =>
+      contractLine(
+        week,
+        contract,
+        world.board.latestWeekOf(contract.template.resourceId, week.index),
+      ),
+    ),
     budgetsCredits: week.contracts.reduce((sum, contract) => sum + contract.terms.budgetCredits, 0),
     issuedCredits: week.contracts.reduce((sum, contract) => sum + contract.paidCredits, 0),
     entries,

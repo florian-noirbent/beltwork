@@ -885,16 +885,9 @@ describe.runIf(runDbTests)('contract routes', () => {
   })
 
   describe('reads', () => {
-    it('gives the current week with its path, the station facts and each contract with its predecessor', async () => {
+    it('gives the current week with its path, the station facts and each contract', async () => {
       const world = await startWorld()
       const trader = await joinDeliverer(world)
-      const previousWeekId = await insertWeekRow(weekAfter(WEEK, -1))
-      await insertContractRow({
-        contractWeekId: previousWeekId,
-        template: templateOf('ares_depot'),
-        rewardPerUnit: 2_400,
-        demandUnits: 1_000,
-      })
       await delivered(commitDelivery(world, trader, [deliver(world.contracts.marsContractId, 7)]))
 
       const body = await contractsOf(world, trader)
@@ -929,8 +922,14 @@ describe.runIf(runDbTests)('contract routes', () => {
         committed_units: 7,
         filled_at: null,
         budget_credits: 2_400_000,
-        contribution: { rank: 1, units: 7, reached_at: new Date(WEDNESDAY_NOON).toISOString() },
+        contribution: {
+          rank: 1,
+          units: 7,
+          reached_at: new Date(WEDNESDAY_NOON).toISOString(),
+          reputation_bonus: 0,
+        },
         total_contributors: 1,
+        reputation_bonus_places: 1,
         leaderboard_top: [
           {
             rank: 1,
@@ -938,15 +937,17 @@ describe.runIf(runDbTests)('contract routes', () => {
             display_name: expect.any(String) as string,
             units: 7,
             reached_at: new Date(WEDNESDAY_NOON).toISOString(),
+            reputation_bonus: 0,
             is_own: true,
           },
         ],
-        previous: { reward_per_unit_credits: 2_400, demand_units: 1_000 },
       })
-      expect(body.contracts[1]?.previous).toBeNull()
+      expect(body.contracts[1]?.reputation_bonus_places).toBe(1)
+      expect(body.reputation).toEqual({ mars: 7, moon: 0 })
+      expect(body.reputation_bonus_permille).toBe(500)
     })
 
-    it('reads a past week without the station facts or the predecessors, and refuses a later week or a week without a row', async () => {
+    it('reads a past week without the station facts, and refuses a later week or a week without a row', async () => {
       const world = await startWorld()
       const trader = await joinDeliverer(world)
       world.clock.set(new Date(weekAfter(WEEK, 1).opensAt + HOUR_MS))
@@ -955,14 +956,13 @@ describe.runIf(runDbTests)('contract routes', () => {
       const past = await contractsOf(world, trader, '2027-01-06')
       expect(past.week).toMatchObject({ id: world.contracts.contractWeekId, current: false })
       expect(past.station).toBeNull()
-      expect(past.contracts.every((contract) => contract.previous === null)).toBe(true)
 
       await refused(readContracts(world, trader, '2027-01-18'), 404, 'contract_week_not_found')
       await refused(readContracts(world, trader, '2026-12-30'), 404, 'contract_week_not_found')
       await refused(readContracts(world, trader, '2027-02-30'), 400, 'invalid_payload')
     })
 
-    it('creates the cycler and the contracts of a new week on its first read, with the worker stopped, from the week before', async () => {
+    it('creates the cycler and the contract of a new week on its first read, with the worker stopped, from the week before', async () => {
       const world = await startWorld()
       const trader = await joinDeliverer(world)
       await delivered(commitDelivery(world, trader, [deliver(world.contracts.marsContractId, 8)]))
@@ -981,9 +981,8 @@ describe.runIf(runDbTests)('contract routes', () => {
       expect(body.week.opens_at).toBe(new Date(next.opensAt).toISOString())
       const drawn = cyclerPath(rules.cyclerSeed, next, rules.worldBounds, rules.edgeMarginPermille)
       expect(body.week.cycler_path).toEqual({ entry: drawn.entry, exit: drawn.exit })
-      expect(body.contracts).toHaveLength(rules.templates.length)
-      const mars = body.contracts.find((contract) => contract.hub_id === 'ares_depot')
-      expect(mars?.previous).toEqual({ reward_per_unit_credits: 3_000, demand_units: 800 })
+      expect(body.contracts.map((contract) => contract.hub_id)).toEqual(['ares_depot'])
+      const mars = body.contracts[0]
       expect(mars?.reward_per_unit_credits).toBeGreaterThan(3_000)
       // ... one weekly step up, and then within the template's price range. The fixture's 3 000
       // credits lie below its floor, so the floor wins.

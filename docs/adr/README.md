@@ -83,6 +83,7 @@ reverses a decision of the record still needs a new ADR that supersedes it.
 | [0019](0019-app-store-purchases.md)                  | Purchases through the stores of Apple and Google                | Accepted | none                                  |
 | [0020](0020-station-drift.md)                        | A station drifts along a course that it can always finish later | Accepted | none                                  |
 | [0021](0021-analytics-in-the-database.md)            | The game records its own analytics in its database              | Accepted | none                                  |
+| [0022](0022-one-contract-a-week-and-reputation.md)   | One contract a week, and reputation with Mars and the Moon      | Accepted | none                                  |
 
 ## Where each design decision is recorded
 
@@ -103,6 +104,6 @@ value or a rule of the config are recorded in the roadmap row and in the config 
 | D14                        | The pre-built core of a new station                                                 | Roadmap row D14 and item `P2-07`; the core is `startup_buildings` of `gameconfig/new-station.json`                                                                                            |
 | D15                        | The mining haul is fixed at launch                                                  | [ADR-0010](0010-mining-reservation.md)                                                                                                                                                        |
 | D18                        | What the scanner level gives (range only)                                           | Roadmap row D18 and item `P5-03`; the range is the scanner stat that `scan_rules` of `gameconfig/asteroids.json` names                                                                        |
-| D23 to D32                 | Delivery contracts, their sizing, the gate and the Aldrin Cycler                    | [ADR-0011](0011-delivery-contracts.md)                                                                                                                                                        |
+| D23 to D32                 | Delivery contracts, their sizing, the gate and the Aldrin Cycler                    | [ADR-0011](0011-delivery-contracts.md); [ADR-0022](0022-one-contract-a-week-and-reputation.md) changes D25                                                                                    |
 | D33                        | Who sets the first content values                                                   | Roadmap row D33, items `P7-12` and `P7-13`, and `gameconfig/README.md`                                                                                                                        |
 | none                       | Package boundaries; factory jobs; leaderboard; abuse guards; bot players            | [ADR-0002](0002-package-boundaries.md), [ADR-0006](0006-factory-jobs.md), [ADR-0012](0012-net-worth-leaderboard.md), [ADR-0013](0013-market-abuse-guards.md), [ADR-0015](0015-bot-players.md) |

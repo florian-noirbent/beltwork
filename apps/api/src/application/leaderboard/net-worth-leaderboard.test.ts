@@ -18,6 +18,10 @@ function standing(playerId: string, credits: number, inventoryCredits = 0): Stor
     freighterCargoCredits: 0,
     buildingsCredits: 0,
     totalCredits: credits + inventoryCredits,
+    score: credits + inventoryCredits,
+    marsReputation: 0,
+    moonReputation: 0,
+    reputationScore: 0,
   }
 }
 
@@ -72,28 +76,28 @@ describe('toNetWorthLeaderboardResponse', () => {
           rank: 1,
           station_id: 'station-a',
           display_name: 'Pilot a',
-          net_worth_credits: 200,
+          score: 200,
           is_own: false,
         },
         {
           rank: 2,
           station_id: 'station-b',
           display_name: 'Pilot b',
-          net_worth_credits: 10,
+          score: 10,
           is_own: false,
         },
         {
           rank: 2,
           station_id: 'station-c',
           display_name: 'Pilot c',
-          net_worth_credits: 10,
+          score: 10,
           is_own: true,
         },
         {
           rank: 4,
           station_id: 'station-d',
           display_name: 'Pilot d',
-          net_worth_credits: 5,
+          score: 5,
           is_own: false,
         },
       ],
@@ -101,17 +105,19 @@ describe('toNetWorthLeaderboardResponse', () => {
         rank: 2,
         station_id: 'station-c',
         display_name: 'Pilot c',
-        net_worth_credits: 10,
+        score: 10,
         credits: 10,
         inventory_credits: 0,
         freighter_cargo_credits: 0,
         buildings_credits: 0,
+        reputation: { mars: 0, moon: 0 },
+        reputation_score: 0,
       },
       focus: {
         rank: 4,
         station_id: 'station-d',
         display_name: 'Pilot d',
-        net_worth_credits: 5,
+        score: 5,
         is_own: false,
       },
     })
@@ -129,7 +135,7 @@ describe('toNetWorthLeaderboardResponse', () => {
 
     expect(response.player_count).toBe(80)
     expect(response.entries.some((entry) => entry.is_own)).toBe(false)
-    expect(response.own).toMatchObject({ rank: 77, net_worth_credits: 5, inventory_credits: 4 })
+    expect(response.own).toMatchObject({ rank: 77, score: 5, inventory_credits: 4 })
   })
 
   it('gives no row of the caller when they are not on the board', () => {

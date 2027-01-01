@@ -111,11 +111,12 @@ export function contractTemplateValues(config: Config): ContractTemplateValue[] 
   )
 }
 
-/** The sum of every `base_budget_credits`. */
+/** The mean `base_budget_credits`: the templates take turns, one contract a week. */
 export function weeklyContractBudgetPerPlayer(config: Config): number {
-  return config.contracts.issuers
-    .flatMap((issuer) => issuer.templates)
-    .reduce((total, template) => total + template.base_budget_credits, 0)
+  const budgets = config.contracts.issuers.flatMap((issuer) =>
+    issuer.templates.map((template) => template.base_budget_credits),
+  )
+  return budgets.reduce((total, budget) => total + budget, 0) / budgets.length
 }
 
 /** One full load of the sensible asteroid (`sensibleRigLoad`). */

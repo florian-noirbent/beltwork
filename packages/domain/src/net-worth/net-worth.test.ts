@@ -11,7 +11,7 @@ import { deliveryTrip, tradeTrip } from '../test-support/trade-trips.js'
 import {
   netWorthCalculator,
   paidBuildingLevel,
-  rankNetWorths,
+  rankScores,
   stationNetWorthHoldings,
   type NetWorthHoldings,
   type NetWorthValuation,
@@ -296,13 +296,13 @@ describe('paidBuildingLevel', () => {
   })
 })
 
-describe('rankNetWorths', () => {
+describe('rankScores', () => {
   it('ranks a larger net worth higher and lets equal net worths share a rank', () => {
-    const ranked = rankNetWorths([
-      { playerId: 'cal', totalCredits: 500 },
-      { playerId: 'ada', totalCredits: 900 },
-      { playerId: 'ben', totalCredits: 500 },
-      { playerId: 'dee', totalCredits: 100 },
+    const ranked = rankScores([
+      { playerId: 'cal', score: 500 },
+      { playerId: 'ada', score: 900 },
+      { playerId: 'ben', score: 500 },
+      { playerId: 'dee', score: 100 },
     ])
     expect(ranked.map(({ playerId, rank }) => [rank, playerId])).toEqual([
       [1, 'ada'],
@@ -313,15 +313,15 @@ describe('rankNetWorths', () => {
   })
 
   it('keeps the other fields of a standing', () => {
-    expect(rankNetWorths([{ playerId: 'ada', totalCredits: 1, name: 'Ada' }])).toEqual([
-      { playerId: 'ada', totalCredits: 1, name: 'Ada', rank: 1 },
+    expect(rankScores([{ playerId: 'ada', score: 1, name: 'Ada' }])).toEqual([
+      { playerId: 'ada', score: 1, name: 'Ada', rank: 1 },
     ])
   })
 
   it('gives the same result whatever the input order', async () => {
     const standing = fc.record({
       playerId: fc.string({ minLength: 1, maxLength: 4 }),
-      totalCredits: fc.integer({ min: 0, max: 20 }),
+      score: fc.integer({ min: 0, max: 20 }),
     })
     const unique = fc.uniqueArray(standing, { selector: (one) => one.playerId, maxLength: 30 })
     await fc.assert(
@@ -330,13 +330,13 @@ describe('rankNetWorths', () => {
           (one, other) =>
             ((one.playerId.charCodeAt(0) * seed) % 7) - ((other.playerId.charCodeAt(0) * seed) % 7),
         )
-        const ranked = rankNetWorths(standings)
-        expect(rankNetWorths(shuffled)).toEqual(ranked)
+        const ranked = rankScores(standings)
+        expect(rankScores(shuffled)).toEqual(ranked)
         ranked.forEach((entry, index) => {
-          const above = ranked.filter((other) => other.totalCredits > entry.totalCredits)
+          const above = ranked.filter((other) => other.score > entry.score)
           expect(entry.rank).toBe(above.length + 1)
           if (index > 0) {
-            expect(entry.totalCredits).toBeLessThanOrEqual(ranked[index - 1]?.totalCredits ?? 0)
+            expect(entry.score).toBeLessThanOrEqual(ranked[index - 1]?.score ?? 0)
           }
         })
       }),

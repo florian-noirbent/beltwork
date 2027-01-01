@@ -34,10 +34,10 @@ import {
 const WEEKS = 8
 const PLAYERS = { initial: 10, changesAtWeek: 4, changed: 14 }
 /** At the end of a run, in which the controller must have settled. */
-const SETTLED_WEEKS = 3
+const SETTLED_WEEKS = 4
 
-/** From a seed too high, the reward falls more slowly than it climbs. */
-const HIGH_SEED_WEEKS = 12
+/** Long enough to settle from a wrong seed, since a template has every other week. */
+const SETTLE_WEEKS = 16
 /** Slack for the floating-point distance of a meeting against the freighter's reach. */
 const REACH_EPSILON = 1e-6
 
@@ -421,10 +421,16 @@ describe('economy harness: deliveries and the cycler', () => {
 })
 
 describe('economy harness: the contract controller', () => {
-  it('creates the contracts of the first week at their seed', () => {
+  it('creates the first contract of every template at its seed, in turn', () => {
     for (const run of [main]) {
-      const contracts = weeksOf(run)[0]?.contracts ?? []
-      expect(contracts.length).toBe(run.world.rules.contracts.templates.length)
+      const { templates } = run.world.rules.contracts
+      const contracts = weeksOf(run)
+        .slice(0, templates.length)
+        .flatMap((week) => week.contracts)
+      expect(new Set(contracts.map((contract) => contract.template.resourceId))).toEqual(
+        new Set(templates.map((template) => template.resourceId)),
+      )
+      expect(contracts).toHaveLength(templates.length)
       for (const contract of contracts) {
         expect(contract.terms.rewardPerUnit).toBe(contract.template.controller.seedPriceCredits)
       }
@@ -458,9 +464,10 @@ describe('economy harness: the contract controller', () => {
   it('holds the step bound and the direction in every week', () => {
     for (const [run, report] of [[main, mainReport]] as const) {
       const weeks = weeksOf(run)
-      for (let index = 1; index < weeks.length; index += 1) {
+      const turns = run.world.rules.contracts.templates.length
+      for (let index = turns; index < weeks.length; index += 1) {
         for (const contract of weeks[index]?.contracts ?? []) {
-          const before = weeks[index - 1]?.contracts.find(
+          const before = weeks[index - turns]?.contracts.find(
             (candidate) => candidate.template.resourceId === contract.template.resourceId,
           )
           if (before === undefined) {
@@ -477,7 +484,7 @@ describe('economy harness: the contract controller', () => {
           } else {
             expect(reward).toBeLessThanOrEqual(p0)
           }
-          const line = report.weeks[index - 1]?.contracts.find(
+          const line = report.weeks[index - turns]?.contracts.find(
             (candidate) => candidate.resourceId === contract.template.resourceId,
           )
           if (line?.filledOnTarget) {
@@ -489,18 +496,17 @@ describe('economy harness: the contract controller', () => {
   })
 
   it('settles at a limit of the price range, from a seed too low and from a seed too high', async () => {
-    // Below the equilibrium the reward climbs to the top; above it, it falls to the bottom, more
-    // slowly, since the bots fill the small contracts of some weeks on target. At the limit the
+    // Below the equilibrium the reward climbs to the top; above it, it falls to the bottom. At the limit the
     // contract is then repeated unchanged.
     const low = economyReport(
       await runEconomy(withSeeds(0.7), {
-        weeks: WEEKS,
-        players: { initial: 40, changesAtWeek: null, changed: 40 },
+        weeks: SETTLE_WEEKS,
+        players: { initial: 80, changesAtWeek: null, changed: 80 },
       }),
     )
     const high = economyReport(
       await runEconomy(withSeeds(1.5), {
-        weeks: HIGH_SEED_WEEKS,
+        weeks: SETTLE_WEEKS,
         players: { initial: 2, changesAtWeek: null, changed: 2 },
       }),
     )
@@ -508,23 +514,21 @@ describe('economy harness: the contract controller', () => {
       [low, 'max'],
       [high, 'min'],
     ] as const) {
-      const [first, ...rest] = report.weeks.slice(-SETTLED_WEEKS)
-      for (const week of [first, ...rest]) {
-        for (const contract of week?.contracts ?? []) {
-          expect(contract.atLimit).toBe(limit)
-          expect(contract.rewardPerUnit).toBe(
-            first?.contracts.find((candidate) => candidate.resourceId === contract.resourceId)
-              ?.rewardPerUnit,
-          )
-        }
+      const settled = report.weeks.slice(-SETTLED_WEEKS).flatMap((week) => week.contracts)
+      for (const contract of settled) {
+        expect(contract.atLimit).toBe(limit)
+        expect(contract.rewardPerUnit).toBe(
+          settled.find((candidate) => candidate.resourceId === contract.resourceId)?.rewardPerUnit,
+        )
       }
     }
   }, 120_000)
 
-  it('changes the budget in proportion in the week the players change, the reward following only the week before', () => {
+  it("changes the budget in proportion in the week the players change, the reward following only the template's last contract", () => {
     const weeks = weeksOf(main)
     const changed = weeks[PLAYERS.changesAtWeek]
-    const before = weeks[PLAYERS.changesAtWeek - 1]
+    const turns = main.world.rules.contracts.templates.length
+    const before = weeks[PLAYERS.changesAtWeek - turns]
     expect(changed?.countedPlayerDays).toBe(7 * PLAYERS.changed)
     expect(before?.countedPlayerDays).toBe(7 * PLAYERS.initial)
     for (const contract of changed?.contracts ?? []) {
@@ -532,7 +536,7 @@ describe('economy harness: the contract controller', () => {
         (candidate) => candidate.template.resourceId === contract.template.resourceId,
       )
       if (previous === undefined || before === undefined) {
-        throw new Error('the week before has no contract of the template')
+        throw new Error('the template has no contract before')
       }
       expect(contract.terms.budgetCredits * PLAYERS.initial).toBe(
         previous.terms.budgetCredits * PLAYERS.changed,

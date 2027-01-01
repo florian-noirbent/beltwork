@@ -51,15 +51,18 @@ const WEEKLY_LOADS_PER_RIG = 3 * 2 * 7
  * contracts open at Trade Dock level 5.
  */
 const WEEKLY_BUDGET_IN_RIG_WEEKS = { min: 1, max: 3 }
-/** Per daily active player, against what one factory at level 1 makes in a week without a pause. */
+/**
+ * Per daily active player and averaged over the turns of the templates, against what one factory at
+ * level 1 makes in a week without a pause.
+ */
 const SEED_DEMAND_SHARE_OF_FACTORY_WEEK = { min: 0.07, max: 1 / 3 }
 /**
  * The template's budget at its seed, which follows what the live bots deliver in the economy
  * harness (`test/harness/tuning.test.ts`).
  */
 const SEED_DEMAND_PER_PLAYER: Readonly<Record<string, number>> = {
-  station_parts: 255,
-  rig_kits: 375,
+  station_parts: 511,
+  rig_kits: 750,
 }
 /** At level 1, with one load of grown docks. */
 const REFINERY_HOURS_PER_RIG_LOAD = { min: 1.5, max: 3 }
@@ -395,9 +398,10 @@ describe('balance scenarios: the contracts', () => {
   })
 
   it('asks per daily active player for 7 percent to a third of the week of a factory at level 1', () => {
-    // 2,300,000 and 2,700,000 credits at the seeds of 9,000 and 7,200.
-    for (const template of contractTemplateValues(config)) {
-      const share = template.seedDemandPerPlayer / template.levelOneWeeklyUnits
+    // 4,600,000 and 5,400,000 credits at the seeds of 9,000 and 7,200, every second week each.
+    const templates = contractTemplateValues(config)
+    for (const template of templates) {
+      const share = template.seedDemandPerPlayer / templates.length / template.levelOneWeeklyUnits
 
       expect(template.seedDemandPerPlayer, template.resourceId).toBe(
         SEED_DEMAND_PER_PLAYER[template.resourceId],
@@ -410,17 +414,18 @@ describe('balance scenarios: the contracts', () => {
   })
 
   it('misses both targets with the budgets of before the balancing pass', () => {
-    // 29,500,000 and 28,300,000 credits, the whole week of an assembler at level 5 for each.
+    // 59,000,000 and 56,600,000 credits, two whole weeks of an assembler at level 5 for each.
     const changed = configCopy()
-    const budgets: Record<string, number> = { station_parts: 29_500_000, rig_kits: 28_300_000 }
+    const budgets: Record<string, number> = { station_parts: 59_000_000, rig_kits: 56_600_000 }
     for (const template of changed.contracts.issuers.flatMap((issuer) => issuer.templates)) {
       template.base_budget_credits = budgets[template.resource_id] ?? template.base_budget_credits
     }
 
     expect(budgetInRigWeeks(changed)).toBeGreaterThan(WEEKLY_BUDGET_IN_RIG_WEEKS.max)
-    for (const template of contractTemplateValues(changed)) {
+    const templates = contractTemplateValues(changed)
+    for (const template of templates) {
       expect(
-        template.seedDemandPerPlayer / template.levelOneWeeklyUnits,
+        template.seedDemandPerPlayer / templates.length / template.levelOneWeeklyUnits,
         template.resourceId,
       ).toBeGreaterThan(SEED_DEMAND_SHARE_OF_FACTORY_WEEK.max)
     }

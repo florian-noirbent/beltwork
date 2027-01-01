@@ -4,7 +4,13 @@ import {
   type ContractsResponse,
   type LeaderboardEntry as LeaderboardEntryResponse,
 } from '@beltwork/contracts'
-import { closestApproach, deliveryAllowed, lastDeliveryInstant, weekOf } from '@beltwork/domain'
+import {
+  closestApproach,
+  deliveryAllowed,
+  lastDeliveryInstant,
+  reputationBonusPlaces,
+  weekOf,
+} from '@beltwork/domain'
 import type {
   LeaderboardEntry,
   StoredContract,
@@ -68,12 +74,13 @@ export async function listContracts<TTx>(
         contract,
         board,
         contribution: await repository.findContribution(tx, contract.id, input.playerId),
-        previous: isCurrent
-          ? await repository.findPredecessorContract(tx, contract, week.opensAt)
-          : null,
       })
     }
-    return { station, details }
+    return {
+      station,
+      details,
+      reputation: await deps.playerReputations.find(tx, input.playerId),
+    }
   })
 
   const tradeDockLevel = read.station?.tradeDockLevel ?? 0
@@ -97,30 +104,28 @@ export async function listContracts<TTx>(
       trade_dock_level: tradeDockLevel,
       station_may_deliver: deliveryAllowed(tradeDockLevel, deps.config.minTradeDockLevel),
     },
-    contracts: read.details.map(
-      ({ contract, board, contribution, previous }): ContractResponse => ({
-        ...contractTerms(contract),
-        contribution:
-          contribution === null
-            ? null
-            : {
-                rank: contribution.rank,
-                units: contribution.units,
-                reached_at: new Date(contribution.reachedAt).toISOString(),
-              },
-        total_contributors: board.totalContributors,
-        leaderboard_top: board.entries.map((entry) =>
-          toLeaderboardEntryResponse(entry, input.playerId),
-        ),
-        previous:
-          previous === null
-            ? null
-            : {
-                reward_per_unit_credits: previous.rewardPerUnit,
-                demand_units: previous.demandUnits,
-              },
-      }),
-    ),
+    reputation: read.reputation,
+    reputation_bonus_permille: deps.config.weeks.reputationBonus.bonusPermille,
+    contracts: read.details.map(({ contract, board, contribution }): ContractResponse => ({
+      ...contractTerms(contract),
+      contribution:
+        contribution === null
+          ? null
+          : {
+              rank: contribution.rank,
+              units: contribution.units,
+              reached_at: new Date(contribution.reachedAt).toISOString(),
+              reputation_bonus: contribution.reputationBonus,
+            },
+      total_contributors: board.totalContributors,
+      reputation_bonus_places: reputationBonusPlaces(
+        board.totalContributors,
+        deps.config.weeks.reputationBonus,
+      ),
+      leaderboard_top: board.entries.map((entry) =>
+        toLeaderboardEntryResponse(entry, input.playerId),
+      ),
+    })),
   }
 }
 
@@ -175,6 +180,7 @@ export function toLeaderboardEntryResponse(
     display_name: entry.displayName,
     units: entry.units,
     reached_at: new Date(entry.reachedAt).toISOString(),
+    reputation_bonus: entry.reputationBonus,
     is_own: entry.playerId === callerId,
   }
 }
