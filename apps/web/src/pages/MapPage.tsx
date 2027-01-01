@@ -16,6 +16,7 @@ import {
   toMapElements,
   withPlacedCycler,
 } from '../features/station/mapElements'
+import { MOUSE_SLIP_PX, pointerSlipPx } from '../features/input/pointerSlip'
 import { MAP_STATION_PARAM } from '../features/station/mapLinks'
 import { placeStation } from '../features/station/stationDrift'
 import { useStation } from '../features/station/useStation'
@@ -75,8 +76,6 @@ import {
 } from './map/render/asteroidDrift'
 import type { AmbientFocus } from './map/render/ambient'
 
-const DRAG_THRESHOLD_MOUSE_PX = 4
-const DRAG_THRESHOLD_TOUCH_PX = 12
 /** Around an asteroid at any zoom. */
 const GUIDE_SPOT_PX = 56
 const NO_TRIPS: readonly MarketTrip[] = []
@@ -131,7 +130,9 @@ export function MapPage() {
   /** How far from its centre the pointer that holds the station counts as on it, at least. */
   const stationReachPxRef = useRef(0)
   const lastTapRef = useRef<{ at: MapCoordinates; selected: MapElementRef } | null>(null)
-  const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
+  const dragThresholdRef = useRef(MOUSE_SLIP_PX)
+  /** What a click selects, wherever a trembling hand ends it. Null while no press began here. */
+  const pressedAtRef = useRef<MapCoordinates | null>(null)
 
   // The station of a link to the map (`mapStationPath`). When this snapshot is older than the
   // station, the map loads again once before the camera is placed.
@@ -541,8 +542,7 @@ export function MapPage() {
       setIsDragging(false)
       return
     }
-    dragThresholdRef.current =
-      event.pointerType === 'touch' ? DRAG_THRESHOLD_TOUCH_PX : DRAG_THRESHOLD_MOUSE_PX
+    dragThresholdRef.current = pointerSlipPx(event.pointerType)
     dragStartRef.current = {
       x: event.clientX,
       y: event.clientY,
@@ -553,6 +553,9 @@ export function MapPage() {
     stopGlide()
     setIsDragging(true)
     const world = toWorldCoordinates(event.clientX, event.clientY)
+    pressedAtRef.current = world
+    // So a release outside the canvas still ends the press.
+    event.currentTarget.setPointerCapture(event.pointerId)
     const fingerPx = event.pointerType === 'touch' ? STATION_TOUCH_RADIUS_PX : 0
     if (
       event.isPrimary &&
@@ -564,8 +567,6 @@ export function MapPage() {
     ) {
       courseDrag.hold(event.pointerId)
       stationReachPxRef.current = fingerPx
-      // So a drop outside the canvas still ends the drag.
-      event.currentTarget.setPointerCapture(event.pointerId)
     }
   }
 
@@ -617,7 +618,8 @@ export function MapPage() {
       setIsDragging(false)
       return
     }
-    const world = toWorldCoordinates(event.clientX, event.clientY)
+    const world = pressedAtRef.current
+    pressedAtRef.current = null
     const didDrag = courseDrag.isHolding(event.pointerId) ? courseDrag.drop() : didDragRef.current
     setIsDragging(false)
     didDragRef.current = false
@@ -785,6 +787,7 @@ export function MapPage() {
             onPointerCancel={() => {
               courseDrag.abort()
               setIsDragging(false)
+              pressedAtRef.current = null
               didDragRef.current = false
             }}
           />

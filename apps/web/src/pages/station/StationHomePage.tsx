@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { MOUSE_SLIP_PX, pointerSlipPx } from '../../features/input/pointerSlip'
 import { STATION_BUILDING_PARAM } from '../../features/station/stationLinks'
 import { useStation } from '../../features/station/useStation'
 import { useNowMs } from '../../hooks/useNowMs'
@@ -50,8 +51,6 @@ import { GuideSpot } from '../../components/station/GuideSpot'
 import { useNextGoal } from '../../features/objectives/useStationGuide'
 import { useCatalog } from '../../features/catalog/useCatalog'
 
-const DRAG_THRESHOLD_MOUSE_PX = 4
-const DRAG_THRESHOLD_TOUCH_PX = 12
 /** Against the scale that fits the whole station in the canvas. */
 const MIN_SCALE_FACTOR = 0.8
 /** Against the scale at which the station covers the canvas. */
@@ -96,7 +95,9 @@ export function StationHomePage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const dragStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 })
   const didDragRef = useRef(false)
-  const dragThresholdRef = useRef(DRAG_THRESHOLD_MOUSE_PX)
+  const dragThresholdRef = useRef(MOUSE_SLIP_PX)
+  /** What a click selects, wherever a trembling hand ends it. Null while no press began here. */
+  const pressedAtRef = useRef<{ x: number; y: number } | null>(null)
   /** In swap mode, the building under the pointer that went down first. */
   const draggedRef = useRef<{ buildingId: string; pointerId: number } | null>(null)
 
@@ -335,8 +336,7 @@ export function StationHomePage() {
     if (isOtherPointer(event)) {
       return
     }
-    dragThresholdRef.current =
-      event.pointerType === 'touch' ? DRAG_THRESHOLD_TOUCH_PX : DRAG_THRESHOLD_MOUSE_PX
+    dragThresholdRef.current = pointerSlipPx(event.pointerType)
     dragStartRef.current = {
       x: event.clientX,
       y: event.clientY,
@@ -346,15 +346,14 @@ export function StationHomePage() {
     didDragRef.current = false
     setIsDragging(true)
     const world = toWorldCoordinates(event.clientX, event.clientY)
+    pressedAtRef.current = world
+    // So a release outside the canvas still ends the press.
+    event.currentTarget.setPointerCapture(event.pointerId)
     const buildingId =
       isSwapOn && pendingMove === null && world !== null
         ? swap.buildingIdAt(findStationSlotAt(world.x, world.y, stationEntities))
         : null
     draggedRef.current = buildingId === null ? null : { buildingId, pointerId: event.pointerId }
-    if (draggedRef.current !== null) {
-      // So a drop outside the canvas still ends the drag.
-      event.currentTarget.setPointerCapture(event.pointerId)
-    }
   }
 
   function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
@@ -397,24 +396,26 @@ export function StationHomePage() {
     if (isOtherPointer(event)) {
       return
     }
-    const world = toWorldCoordinates(event.clientX, event.clientY)
+    const pressedAt = pressedAtRef.current
     const didDrag = didDragRef.current
     const dragged = draggedRef.current
     setIsDragging(false)
     didDragRef.current = false
     draggedRef.current = null
+    pressedAtRef.current = null
 
     if (dragged !== null && didDrag) {
+      const world = toWorldCoordinates(event.clientX, event.clientY)
       clearActionError()
       swap.place(dragged.buildingId, world && findDropSlotAt(world.x, world.y, stationEntities))
       return
     }
 
-    if (!world || didDrag) {
+    if (!pressedAt || didDrag) {
       return
     }
 
-    const hit = findStationSlotAt(world.x, world.y, stationEntities)
+    const hit = findStationSlotAt(pressedAt.x, pressedAt.y, stationEntities)
     if (isSwapOn) {
       handleChooseSwapSlot(hit)
       return
@@ -537,6 +538,7 @@ export function StationHomePage() {
                 return
               }
               setIsDragging(false)
+              pressedAtRef.current = null
               didDragRef.current = false
               draggedRef.current = null
               swap.release()

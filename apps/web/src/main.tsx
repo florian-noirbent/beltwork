@@ -4,9 +4,11 @@ import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.tsx'
 import { restoreEffectsPreference } from './features/effects/motionPreference.ts'
+import { forgiveSlippedClicks } from './features/input/forgivingClicks.ts'
 import { isNativeApp } from './native/nativeApp.ts'
 
 restoreEffectsPreference()
+forgiveSlippedClicks()
 
 if (isNativeApp()) {
   void import('./native/setUpNativeApp').then(({ setUpNativeApp }) => setUpNativeApp())

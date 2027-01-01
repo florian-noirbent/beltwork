@@ -14,8 +14,6 @@ import { StationHomePage } from './StationHomePage'
 const CANVAS_SIZE = { width: 800, height: 600 }
 
 beforeEach(() => {
-  // jsdom knows no pointer that an event of a test names.
-  vi.spyOn(HTMLElement.prototype, 'setPointerCapture').mockImplementation(() => {})
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
     () => new DOMRect(0, 0, CANVAS_SIZE.width, CANVAS_SIZE.height),
   )
