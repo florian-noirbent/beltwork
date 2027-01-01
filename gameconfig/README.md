@@ -263,8 +263,8 @@ processing what it sells.
     adds `cost * cost_multiplier_per_increase ^ (k - 1)` per resource, rounded up to a whole unit;
     every other level adds nothing for it, so a level may cost less of that resource than the
     level below. Today the mining docks pay 8 `rig_kits` at level 3, the first level that adds a
-    rig slot (`max_active_rigs`), and twice as many for each further slot, so 16, 32 and 64 at
-    levels 5, 7 and 9; the assembler makes `rig_kits` from level 1. The same API test covers
+    rig slot (`max_active_rigs`), and twice as many for each further slot, so 16 at
+    level 7; the assembler makes `rig_kits` from level 1. The same API test covers
     them. The domain computes
     these values (`packages/domain/src/construction/`). The build route takes the cost and the time
     of level 1 and the upgrade route those of the next level; both check the prerequisites, and
@@ -293,7 +293,9 @@ processing what it sells.
     form: `per_level_multiplier`, `per_level_add` (zero or more when with `per_level_add_growth`, above
     zero: what each level adds more than the level below it added), or `per_level_add_every_n_levels` with
     `add_value`. The stepped form counts discrete things, so its `base` is a whole number of zero
-    or more and its `add_value` a whole number of one or more. Used by: mining rig slots (the
+    or more and its `add_value` a whole number of one or more. Its optional `first_add_level` (2 or
+    more) is the first level that adds `add_value`; without it that level is
+    `per_level_add_every_n_levels` + 1. Used by: mining rig slots (the
     stat named by `asteroids.json` `mining_rules.rig_slot_stat`, which must use the stepped form)
     and the mining rate of the docks (the stat named by `mining_rules.mining_rate_stat`,
     `mining_rate_multiplier`, in any form), the cargo of each rig (the stat named by
@@ -328,7 +330,7 @@ own (what to build or upgrade next), and the pass gives every level of each a re
   price. A level
   costs 1.5 to 1.62 times the level before, as before the pass, so level 10 costs 38 to 77 times
   level 1: from 4 loads of 600 units for the radiators to 21 for the assembler. The whole station costs about 171,000 units of raw resources, 971
-  station parts and 120 rig kits. Costs never include credits (D8).
+  station parts and 24 rig kits (120 before 2027-01-01). Costs never include credits (D8).
 - **Radiators** cost 15 carbon materials and 40 water at level 1 (55 metals and 40 water before),
   so the starting kit pays for life support and the radiators before the first rig is home, and
   carbon, the resource the belt held too much of when the pass ran (the review, `P7-13`, gave it
@@ -349,12 +351,14 @@ own (what to build or upgrade next), and the pass gives every level of each a re
   The upper levels are where a station spends what its assembler makes, so that keeping, selling
   and delivering compete for the same goods (GDD, section 7.5).
 - **Rig kits** (`stat_increase_costs` of the mining docks): 8 for the second rig slot and twice as
-  many for each further one, 120 in all (4 growing by 1.5, 33 in all, before). A rig slot is the
+  many for each further one, 120 in all (4 growing by 1.5, 33 in all, before). With the three rigs of
+  2027-01-01 it is 8 and 16, 24 in all. A rig slot is the
   largest step of a station's income, so it has the price that shows it.
 - **Reactor.** 120 kW at level 1, growing by 1.1 per level to 283 kW at level 10 (1.28 and 1,107
   kW before). Before the pass the reactor at level 5 carried a whole station at level 10, so five
-  of its levels were dead. Now the busiest station at the highest levels draws 268 kW: the reactor
-  carries it at level 10 and slows it to 87 percent at level 8. The baseline without water stays
+  of its levels were dead. Now the busiest station at the highest levels draws 238 kW (268 with the
+  five rigs of before 2027-01-01): the reactor carries it at level 10 and slows it to 98 percent at
+  level 8 (87 before). The baseline without water stays
   at 80 kW, above the 79,893 W bound of the launch check.
 - **Radiators.** 7.5 heat units per second at level 1, growing by 1.15 per level to 26.4 at level
   10 (1.18 and 33.3 before). One factory runs at full speed at level 1, a second factory needs
@@ -370,10 +374,12 @@ own (what to build or upgrade next), and the pass gives every level of each a re
   rig carry more (see "Owner decisions of 2026-12-22").
 - **Storage** (owner decision of 2026-12-29): 10 m3 at level 1 and steps of 6, 12, 18 m3 and so on, to
   406 m3 at level 12 (60 m3 plus 40 per level before, see "Owner decision of 2026-12-29: smaller storage").
-- **Mining docks, scanner, life support.** Otherwise unchanged by the pass: one rig and one
-  more every two levels, a mining rate that grows by 1.09 per level, 6 kW per rig away, a scan range of 1,200 units plus 300 per level, and a factory gate of the
+- **Mining docks, scanner, life support.** Otherwise unchanged by the pass: one rig, a second at
+  level 3 and a third at level 7 (one more every two levels before 2027-01-01, see "Owner decision of
+  2027-01-01: at most three ships of each kind"), a mining rate that grows by 1.09 per level, 6 kW per rig away, a scan range of 1,200 units plus 300 per level, and a factory gate of the
   level of life support.
-- **Trade Dock.** One freighter of 500 units and one more every two levels, unchanged. The
+- **Trade Dock.** One freighter of 500 units, a second at level 5 and a third at level 9 (one more
+  every two levels before 2027-01-01). The
   commission is 7.5 percent at level 1 and falls by half a point per level to 3 percent at level
   10 (6 percent falling to 2.4 before), which is the floor `min_commission_rate` of `hubs.json`.
 
@@ -835,7 +841,7 @@ harness and kept them, see "Final balance pass").
   contract whose reward has fallen to the floor pays less than its inputs, so players leave it,
   it is not filled, and its reward rises again.
 - **The gate** (`min_trade_dock_level`) is level 5, the first level of the Trade Dock that costs
-  station parts, where it also gets its third freighter. A station that can deliver has built the
+  station parts, where it also gets its second freighter. A station that can deliver has built the
   whole chain to the assembler and has spent its first advanced components on itself, which is
   the order decision D30 asks for. At level 3 the gate was two short upgrades of a cheap building,
   within the first day of any player.
@@ -1206,7 +1212,7 @@ it is in `packages/domain/test/harness/tuning.test.ts` and under "Final balance 
 | Levels 1 to 3 of every building take at most 15 minutes each (`IN_SESSION_LEVEL`, `IN_SESSION_MINUTES`).                                                                                | At most 12.5 minutes, level 3 of the assembler.                                                                                                                            |
 | No level takes longer than 12 hours (`LONGEST_LEVEL_HOURS`).                                                                                                                            | 11.4 hours, level 12 of storage. The longest level 10 is the assembler's, 8.6 hours.                                                                                       |
 | Every level of every building together keeps the construction queue busy for 80 to 160 hours (`TOTAL_QUEUE_HOURS`).                                                                     | 132.6 hours. Before the pass, 33.7 hours.                                                                                                                                  |
-| The busiest station at the highest levels runs at full speed, and is slowed with the reactor or the radiators two levels below their highest.                                           | Reactor at level 8: 87 percent. Radiators at level 8: 90 percent. Before the pass the reactor at level 5 carried everything.                                               |
+| The busiest station at the highest levels runs at full speed, and is slowed with the reactor or the radiators two levels below their highest.                                           | Reactor at level 8: 98 percent (87 with five rigs). Radiators at level 8: 90 percent. Before the pass the reactor at level 5 carried everything.                           |
 
 ## Balancing pass: the first iteration
 
@@ -1255,9 +1261,9 @@ changed value, old and new, is in the description of the pull request of `P7-12`
    reactor must carry the rigs it sends is the one thing that ties mining to the reactor, since a
    shortfall of power otherwise slows only factories (D6), and it is what gives the dry baseline of
    D17 its meaning. With these values it never refuses a station that has water and a reactor at
-   level 3 or above, and a reactor at level 1 carries every rig of docks up to level 8. It does
-   limit a station that has run dry: the 80 kW baseline carries one rig from docks at any level,
-   two up to level 7 and three up to level 6, so a player who comes back to a dry station with
+   level 3 or above, and a reactor at level 1 carries every rig of docks at any level. It does
+   limit a station that has run dry: the 80 kW baseline carries one rig from docks at any level
+   and two up to level 7, so a player who comes back to a dry station with
    large docks sends one or two rigs for water first and the others one trip later. That is a
    small cost of running dry and the game says why (`insufficient_power`). Turning the check off
    would make the baseline a value that nothing reads while life support is built.
@@ -1428,8 +1434,9 @@ without the factories.
 adds no rig, only 9 percent of mining speed (a haul mined in 4.6 minutes instead of 5.0). Level 10
 of the Trade Dock costs 1.9 million and lowers the commission from 3.5 to 3 percent with no new
 freighter. Cost should be commensurate with payoff (S8, S9). The review did not change them:
-the slots rise every second level from level 3 by the form of the stat
-(`per_level_add_every_n_levels`), so moving a slot to level 10 needs a schema change, and a cap of
+the slots rose every second level from level 3 by the form of the stat
+(`per_level_add_every_n_levels`), so moving a slot to level 10 needed a schema change (`first_add_level`
+allows it since 2027-01-01), and a cap of
 9 would leave the commission above the floor that the pass chose to reach. A player meets these
 levels only when nothing else is left to build, so they spoil no decision.
 
@@ -1456,7 +1463,7 @@ would be a faucet that anyone can open again, and the first load of ore sells fo
 
 **R8. No trip empties or fills a hub. Checked, no change.** The target of the pass holds: one full
 freighter moves a spot price by at most 18.1 percent. The review also checked what the target does
-not name. The five freighters of a Trade Dock at its highest level carry 2,500 units together, 83
+not name. The five freighters of a Trade Dock at its highest level (three since 2027-01-01) carry 2,500 units together, 83
 percent of the target stock of an advanced component, so one station cannot empty a hub in one
 round. Filling a commodity from its seed takes 10 to 120 freighters. The one gap between the hubs at
 their seed, water from the Moon to Mars, closes after 11 freighters and pays about 107,000 credits
@@ -1487,7 +1494,7 @@ Each would change a decision of the owner or of the GDD, so the review changed n
 - **Q1. Should a hub's stock come back towards its target over time (D21)?** Hub stock moves only
   with trades, so every market that players sell into more than they buy from fills and stays
   full. The five raw markets have room for 175,000 units between their seed and their maximum, and
-  one station with five rigs mines 126,000 units in a casual week, so a few developed stations
+  one station with five rigs (three since 2027-01-01) mined 126,000 units in a casual week, so a few developed stations
   fill every raw market, their prices fall to about a fifth, and a full hub buys nothing. A player
   who starts later can then sell nothing before the Trade Dock at level 5 opens the contracts.
   This is the failure S4 records for shops that only buy, and S5, S6 and S13 describe the same:
@@ -1889,6 +1896,29 @@ Storage and the radiators require nothing, so a station that is full or too hot 
 itself. No upgrade to level 2 requires anything, so the first session is unchanged. A building
 that is above its requirement when the rule arrives keeps its level: only its next upgrade waits. An upgrade that
 already waits in a queue still starts.
+
+## Owner decision of 2027-01-01: at most three ships of each kind
+
+The owner found three freighters at Trade Dock level 5 too many, and limited a station to three
+mining rigs and three freighters. Before, both counts grew by one every two levels, up to five.
+
+| Ships       | Building       | 1 ship       | 2 ships      | 3 ships       |
+| ----------- | -------------- | ------------ | ------------ | ------------- |
+| Mining rigs | `mining_docks` | level 1 to 2 | level 3 to 6 | level 7 to 10 |
+| Freighters  | `trade_dock`   | level 1 to 4 | level 5 to 8 | level 9 to 10 |
+
+The cargo of a rig and of a freighter is unchanged. The rig kits of the mining docks follow the
+slots: 8 at level 3 and 16 at level 7, so 24 in all instead of 120. A ship that is away when the
+limit falls finishes its trip, and the next one leaves once the station is below its limit.
+
+Measured with the economy harness over 12 weeks (before, then after):
+
+| Daily active players | Units delivered to contracts | Contract rewards, million credits |
+| -------------------- | ---------------------------- | --------------------------------- |
+| 10                   | 74,264 to 68,343             | 563.5 to 549.6                    |
+| 14                   | 76,762 to 74,310             | 758.0 to 724.3                    |
+
+The bots play short sessions, so these runs say little about a player who is online for hours.
 
 ## Notes
 

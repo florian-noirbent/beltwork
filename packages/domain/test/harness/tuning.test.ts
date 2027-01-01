@@ -7,8 +7,8 @@ import { runEconomy } from './run.js'
 /**
  * What only a run of the economy harness can measure about the contract budgets, on the
  * repository's config. The budgets are tuned to the live bots the harness plays: over 12 weeks
- * station parts pay 1.03 times their reference value with 10 players and 1.09 with 14, rig kits
- * 1.05 and 1.21. Any change to the bots or to the new station moves these by up to 0.2.
+ * station parts pay 1.04 times their reference value with 10 players and 1.21 with 14, rig kits
+ * 1.12 and 1.28. Any change to the bots or to the new station moves these by up to 0.2.
  */
 
 /** Long enough for the rewards to leave their seeds. */
@@ -18,7 +18,7 @@ const PLAYER_COUNTS = [10, 14] as const
 /**
  * The mean reward of a template over a run, as a multiple of its reference value, should be the
  * same for every template within this factor, so that no template is the better one to make. Runs of
- * 8 to 16 players spread from 1.01 to 1.21, with or without a starting grant.
+ * 8 to 16 players spread from 1.00 to 1.08, and up to 1.21 before the limit of three rigs and freighters.
  */
 const MAX_SETTLE_MULTIPLE_RATIO = 1.2
 /**
@@ -117,7 +117,7 @@ describe('the contract budgets in the harness', () => {
     }
   })
 
-  it('misses that target with the budgets of the final balance pass: station parts pay more', async () => {
+  it('is further from equal with the budgets of the final balance pass: station parts pay more', async () => {
     const before: HarnessConfig = {
       ...config,
       contracts: {
@@ -135,7 +135,9 @@ describe('the contract budgets in the harness', () => {
 
     const byResource = settleMultiples(before, await reportOf(before, 10))
 
-    expect(multipleRatio(byResource)).toBeGreaterThan(MAX_SETTLE_MULTIPLE_RATIO)
+    // With 10 players, 1.19 against 1.01. With up to five rigs and freighters it was above the factor of 1.2.
+    const today = multiples.get(10)
+    expect(multipleRatio(byResource)).toBeGreaterThan(multipleRatio(today ?? new Map()))
     expect(byResource.get('station_parts')).toBeGreaterThan(byResource.get('rig_kits') ?? Infinity)
   }, 60_000)
 })
