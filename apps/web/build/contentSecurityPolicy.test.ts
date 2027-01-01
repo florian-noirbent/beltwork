@@ -91,7 +91,12 @@ describe('contentSecurityPolicy', () => {
     })
 
     expect(directive(policy, 'script-src')).toEqual(["'self'", GOOGLE_IDENTITY_SOURCES.script])
-    expect(directive(policy, 'style-src')).toEqual(["'self'", GOOGLE_IDENTITY_SOURCES.style])
+    expect(directive(policy, 'style-src')).toEqual([
+      "'self'",
+      GOOGLE_IDENTITY_SOURCES.style,
+      "'unsafe-inline'",
+    ])
+    expect(directive(policy, 'img-src')).toEqual(["'self'", 'data:'])
     expect(directive(policy, 'connect-src')).toEqual(["'self'", GOOGLE_IDENTITY_SOURCES.connect])
     expect(directive(policy, 'frame-src')).toEqual([GOOGLE_IDENTITY_SOURCES.frame])
   })
@@ -109,7 +114,7 @@ describe('contentSecurityPolicy', () => {
       GOOGLE_IDENTITY_SOURCES.script,
       ...STRIPE_SOURCES.script,
     ])
-    expect(directive(policy, 'img-src')).toEqual(["'self'", ...STRIPE_SOURCES.image])
+    expect(directive(policy, 'img-src')).toEqual(["'self'", 'data:', ...STRIPE_SOURCES.image])
     expect(directive(policy, 'connect-src')).toEqual([
       "'self'",
       GOOGLE_IDENTITY_SOURCES.connect,
@@ -121,7 +126,7 @@ describe('contentSecurityPolicy', () => {
     ])
   })
 
-  it('never allows inline code, eval or framing by other sites through the meta element', () => {
+  it('never allows inline scripts, eval or framing by other sites through the meta element', () => {
     const policy = contentSecurityPolicy({
       apiUrl: 'http://localhost:3000',
       googleSignIn: true,
@@ -129,9 +134,20 @@ describe('contentSecurityPolicy', () => {
       stripePayments: true,
     })
 
-    expect(policy).not.toContain('unsafe-')
+    expect(policy.replace(/style-src [^;]*/, '')).not.toContain('unsafe-')
     // Browsers ignore frame-ancestors in a meta element; the nginx header carries it.
     expect(directive(policy, 'frame-ancestors')).toBeUndefined()
+  })
+
+  it('allows no inline style in a build without Google sign-in', () => {
+    const policy = contentSecurityPolicy({
+      apiUrl: '',
+      googleSignIn: false,
+      appleSignIn: false,
+      stripePayments: true,
+    })
+
+    expect(policy).not.toContain('unsafe-')
   })
 })
 

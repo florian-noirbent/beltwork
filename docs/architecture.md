@@ -1088,7 +1088,7 @@ unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
   compiled with: scripts, styles, images, fonts and connections from the page's own origin, plus
   the origin of `VITE_API_URL` when it is another one, the sources of Google Identity Services
   only when `VITE_GOOGLE_CLIENT_ID` is set, the script of Apple only when `VITE_APPLE_CLIENT_ID` is, and those of Stripe only when
-  `VITE_STRIPE_PUBLISHABLE_KEY` is; no inline script or style, no worker, and no frame
+  `VITE_STRIPE_PUBLISHABLE_KEY` is; no inline script, no inline style unless the build has a Google client id (Google's script draws its button with them and a `data:` image), no worker, and no frame
   but theirs. A browser enforces both policies, the header's and the build's. `frame-ancestors`
   stays in the header, because browsers ignore it in a `<meta>` element.
 
