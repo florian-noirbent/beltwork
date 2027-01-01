@@ -68,7 +68,7 @@ API verifies like the one of the website. Apple requires a second way that hides
 beside Google's, so the iPhone app also offers Sign in with Apple.
 
 The API stores no token of Apple. To end its access when a player deletes their account, as Apple
-requires, the app asks for a new sign-in and sends its code with the deletion.
+requires, the app asks for a new sign-in, as the website does, and sends its code with the deletion.
 
 ## Consequences
 

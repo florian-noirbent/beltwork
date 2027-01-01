@@ -13,6 +13,7 @@ Docker image takes them as build arguments, and a change needs a rebuild (root `
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `VITE_API_URL`                | Base URL of the API. Defaults to `http://localhost:3000`. Empty: the API is on the page's own origin, as in the release images (`docs/deployment.md`). |
 | `VITE_GOOGLE_CLIENT_ID`       | Google OAuth client id for Google sign-in. When empty, the Google button reports an error.                                                             |
+| `VITE_APPLE_CLIENT_ID`        | Services ID of Sign in with Apple. When empty, the site shows no Apple button.                                                                         |
 | `VITE_STRIPE_PUBLISHABLE_KEY` | Publishable key of Stripe, for the payment form of the store. When empty, the store cannot take payments.                                              |
 
 ## Scripts
@@ -44,7 +45,7 @@ Run from the repository root with `--workspace @beltwork/web`, or from `apps/web
 - `public/`: the game art and `robots.txt`, served unchanged.
 - `build/`: build tooling run by `vite.config.ts`: the Vite plugin that writes the
   Content-Security-Policy of the build into `index.html`, derived from `VITE_API_URL`,
-  `VITE_GOOGLE_CLIENT_ID` and `VITE_STRIPE_PUBLISHABLE_KEY` (`contentSecurityPolicy.ts`).
+  `VITE_GOOGLE_CLIENT_ID`, `VITE_APPLE_CLIENT_ID` and `VITE_STRIPE_PUBLISHABLE_KEY` (`contentSecurityPolicy.ts`).
 
 [`docs/web_architecture.md`](../../docs/web_architecture.md) explains the architecture, data flow
 and patterns in detail. Lint rules and formatting are in

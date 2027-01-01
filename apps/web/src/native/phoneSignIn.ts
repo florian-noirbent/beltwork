@@ -1,6 +1,7 @@
 import { AppleSignIn, SignInScope } from '@capawesome/capacitor-apple-sign-in'
 import { GoogleSignIn } from '@capawesome/capacitor-google-sign-in'
 import { Capacitor } from '@capacitor/core'
+import type { AppleCredential } from '../features/auth/webAppleSignIn'
 
 /**
  * The sign-in with an account of the phone. `apps/mobile/ios/App/SignIn.xcconfig` turns each on, and
@@ -27,12 +28,6 @@ export async function askGoogleIdToken(): Promise<string | null> {
     const { idToken } = await GoogleSignIn.signIn()
     return idToken
   })
-}
-
-type AppleCredential = {
-  idToken: string
-  /** Works once, within five minutes. */
-  authorizationCode: string
 }
 
 /** `null` when the player closes Apple's window. */

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { PhoneSignInButton } from './PhoneSignInButton'
-import { canSignInWithGoogle } from './phoneSignIn'
+import { ProviderButton } from '../features/auth/ProviderButton'
+import { askGoogleIdToken, canSignInWithGoogle } from './phoneSignIn'
 
 type PhoneGoogleButtonProps = {
   mode: 'login' | 'link'
@@ -18,8 +18,9 @@ export function PhoneGoogleButton({ mode, onSuccess, onError }: PhoneGoogleButto
   }, [isAvailable, onError])
 
   return isAvailable ? (
-    <PhoneSignInButton
+    <ProviderButton
       provider="google"
+      askIdToken={askGoogleIdToken}
       mode={mode}
       onSuccess={onSuccess}
       onError={() => onError('google_sign_in_failed')}

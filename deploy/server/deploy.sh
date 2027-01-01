@@ -32,6 +32,7 @@ readonly passed_variables=(
 # Names, addresses and a password: any character but those of `is_text`.
 readonly passed_texts=(
   GOOGLE_CLIENT_ID
+  APPLE_SIGN_IN_CLIENT_ID APPLE_SIGN_IN_TEAM_ID APPLE_SIGN_IN_KEY_ID APPLE_SIGN_IN_WEB_CLIENT_ID
   SMTP_HOST SMTP_USER SMTP_PASSWORD MAIL_FROM CONTACT_EMAIL
   LEGAL_NAME LEGAL_ADDRESS LEGAL_PHONE LEGAL_EMAIL
   LEGAL_REGISTRATION LEGAL_VAT_NUMBER LEGAL_HOST LEGAL_MEDIATOR
@@ -39,7 +40,7 @@ readonly passed_texts=(
 )
 # Private keys, passed as the base64 text of a PKCS #8 key in PEM format, without its two lines
 # around and without line ends. A backslash could not be passed, so `pem_line` writes them again.
-readonly passed_keys=(GOOGLE_PLAY_PRIVATE_KEY)
+readonly passed_keys=(APPLE_SIGN_IN_PRIVATE_KEY GOOGLE_PLAY_PRIVATE_KEY)
 # Seconds. A container that ends and restarts all the time would otherwise be waited for forever.
 readonly start_timeout=300
 

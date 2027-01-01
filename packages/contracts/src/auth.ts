@@ -77,6 +77,12 @@ export const loginRequestSchema = z.object({
   password: z.string().min(1),
 })
 
+/**
+ * The page of the website that Apple is told to return to. Sign in with Apple opens in a window of its
+ * own, so nothing is sent there, but Apple checks that the address is registered.
+ */
+export const APPLE_RETURN_PATH = '/login'
+
 /** An ID token of Google or Apple. */
 const idTokenRequestSchema = z.object({
   id_token: z.string().min(1),
@@ -108,8 +114,8 @@ export const deleteAccountRequestSchema = z.object({
   /** Required when the player has one. */
   password: z.string().min(1).optional(),
   /**
-   * A fresh one of Sign in with Apple, from the iPhone app. With it the game also ends its access to
-   * the player's Apple account.
+   * A fresh one of Sign in with Apple, from the iPhone app or the website. With it the game also ends
+   * its access to the player's Apple account.
    */
   apple_authorization_code: z.string().min(1).max(1000).optional(),
 })

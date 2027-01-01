@@ -4,7 +4,7 @@ import { lockOpenPurchases, lockPlayerRowForDeletion } from '../db/row-locks.js'
 import { chatBlocks, chatMessages, chatReports, purchases, vipSubscriptions } from '../db/schema.js'
 import { ApiError } from '../errors/api-error.js'
 import { notifyLiveUpdate } from '../infra/live-update-channel.js'
-import type { AppServices } from '../types/api.js'
+import type { AppleAccess, AppleClient, AppServices } from '../types/api.js'
 import { assertCurrentPassword, readAppleIdentities } from './auth.service.js'
 import { closeCheckout } from './checkout.service.js'
 import { askSubscriptionProvider } from './payment-provider.js'
@@ -17,7 +17,7 @@ const MAX_ATTEMPTS = 3
 type DeletionProof = {
   /** Required when the player has one. */
   password?: string
-  appleAuthorizationCode?: string
+  apple?: { authorizationCode: string; client: AppleClient }
 }
 
 const CHARGING_STATUSES = ['active', 'past_due'] as const
@@ -35,10 +35,10 @@ const CHARGING_STATUSES = ['active', 'past_due'] as const
 export async function deleteAccount(
   services: AppServices,
   playerId: string,
-  { password, appleAuthorizationCode }: DeletionProof,
+  { password, apple }: DeletionProof,
 ): Promise<void> {
   await assertCurrentPassword(services, playerId, password)
-  const appleToken = await exchangeAppleCode(services, playerId, appleAuthorizationCode)
+  const appleAccess = await exchangeAppleCode(services, playerId, apple)
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     await endPayments(services, playerId)
@@ -47,7 +47,7 @@ export async function deleteAccount(
         beforeDelete: (tx) => prepareDeletion(services, tx, playerId),
       })
       services.logger.info({ playerId }, 'account_deleted')
-      await revokeAppleAccess(services, appleToken)
+      await revokeAppleAccess(services, appleAccess)
       return
     } catch (error) {
       if (!(error instanceof PaymentStillOpenError)) {
@@ -66,9 +66,9 @@ export async function deleteAccount(
 async function exchangeAppleCode(
   { appleSignIn, db, logger }: AppServices,
   playerId: string,
-  authorizationCode: string | undefined,
-): Promise<string | null> {
-  if (appleSignIn === null || authorizationCode === undefined) {
+  apple: DeletionProof['apple'],
+): Promise<AppleAccess | null> {
+  if (appleSignIn === null || apple === undefined) {
     return null
   }
   const appleIds = await readAppleIdentities({ db }, playerId)
@@ -76,7 +76,7 @@ async function exchangeAppleCode(
     return null
   }
   try {
-    return await appleSignIn.exchangeCode(authorizationCode, appleIds)
+    return await appleSignIn.exchangeCode(apple.authorizationCode, apple.client, appleIds)
   } catch (error) {
     logger.warn({ err: error }, 'apple_code_refused')
     throw new ApiError('invalid_apple_token')
@@ -85,13 +85,13 @@ async function exchangeAppleCode(
 
 async function revokeAppleAccess(
   { appleSignIn, logger }: Pick<AppServices, 'appleSignIn' | 'logger'>,
-  refreshToken: string | null,
+  access: AppleAccess | null,
 ): Promise<void> {
-  if (appleSignIn === null || refreshToken === null) {
+  if (appleSignIn === null || access === null) {
     return
   }
   try {
-    await appleSignIn.revokeAccess(refreshToken)
+    await appleSignIn.revokeAccess(access)
   } catch (error) {
     logger.warn({ err: error }, 'apple_access_not_revoked')
   }

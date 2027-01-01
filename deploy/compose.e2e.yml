@@ -69,6 +69,7 @@ services:
       args:
         VITE_API_URL: ''
         VITE_GOOGLE_CLIENT_ID: ''
+        VITE_APPLE_CLIENT_ID: ''
         VITE_STRIPE_PUBLISHABLE_KEY: ''
 
   proxy:

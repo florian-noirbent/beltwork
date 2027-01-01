@@ -619,6 +619,7 @@ local use:
 | `LEGAL_NAME`, `LEGAL_ADDRESS`, `LEGAL_PHONE`, `LEGAL_EMAIL`, `LEGAL_REGISTRATION`, `LEGAL_VAT_NUMBER`, `LEGAL_HOST`, `LEGAL_MEDIATOR` | API                             | empty                   | Who publishes the game, for the legal pages (`docs/deployment.md`, "Email and legal details").                                                                                     |
 | `VITE_API_URL`                                                                                                                        | web image build                 | `http://localhost:3000` | Where the browser reaches the API. Compiled into the bundle.                                                                                                                       |
 | `VITE_GOOGLE_CLIENT_ID`                                                                                                               | web image build                 | empty                   | Google sign-in client id. Compiled into the bundle.                                                                                                                                |
+| `VITE_APPLE_CLIENT_ID`                                                                                                                | web image build                 | empty                   | Services ID of Sign in with Apple. Compiled into the bundle.                                                                                                                       |
 | `VITE_STRIPE_PUBLISHABLE_KEY`                                                                                                         | web image build                 | empty                   | Publishable key of Stripe, of the same mode as the API's secret key. Compiled into the bundle. Without it the store opens no payment form.                                         |
 
 `worker`, `migrate` and `bootstrap` sign no cookie and answer no browser: they receive
@@ -628,7 +629,8 @@ API. `migrate` and `bootstrap` receive `METRICS_TOKEN` for the same reason.
 `VITE_*` values are build arguments, not run-time variables: after changing one, rebuild with
 `docker compose build web`. The build writes its Content-Security-Policy into `index.html` from
 the same values, so the page may connect to its own origin and to the origin of `VITE_API_URL`
-only, and load Google Identity Services only when `VITE_GOOGLE_CLIENT_ID` is set, and Stripe only
+only, and load Google Identity Services only when `VITE_GOOGLE_CLIENT_ID` is set, Apple's script only
+when `VITE_APPLE_CLIENT_ID` is, and Stripe only
 when `VITE_STRIPE_PUBLISHABLE_KEY` is. An empty
 `VITE_API_URL` makes the app call the API on its own origin, as the production stack does. The web server answers `index.html` for any path that is not a file
 (client-side routes), caches the hashed bundles for a year, and makes the browser revalidate

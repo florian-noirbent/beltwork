@@ -4,6 +4,7 @@ import {
   apiConnectSource,
   contentSecurityPolicy,
   contentSecurityPolicyPlugin,
+  APPLE_SIGN_IN_SCRIPT_SOURCE,
   GOOGLE_IDENTITY_SOURCES,
   STRIPE_SOURCES,
 } from './contentSecurityPolicy'
@@ -35,7 +36,12 @@ describe('apiConnectSource', () => {
 
 describe('contentSecurityPolicy', () => {
   it('allows only the own origin for a same-origin build without Google sign-in', () => {
-    const policy = contentSecurityPolicy({ apiUrl: '', googleSignIn: false, stripePayments: false })
+    const policy = contentSecurityPolicy({
+      apiUrl: '',
+      googleSignIn: false,
+      appleSignIn: false,
+      stripePayments: false,
+    })
 
     expect(policy).toBe(
       [
@@ -58,6 +64,7 @@ describe('contentSecurityPolicy', () => {
     const policy = contentSecurityPolicy({
       apiUrl: 'https://api.example.test',
       googleSignIn: false,
+      appleSignIn: false,
       stripePayments: false,
     })
 
@@ -68,6 +75,7 @@ describe('contentSecurityPolicy', () => {
     const policy = contentSecurityPolicy({
       apiUrl: undefined,
       googleSignIn: false,
+      appleSignIn: false,
       stripePayments: false,
     })
 
@@ -75,7 +83,12 @@ describe('contentSecurityPolicy', () => {
   })
 
   it('allows the sources of Google Identity Services when Google sign-in is configured', () => {
-    const policy = contentSecurityPolicy({ apiUrl: '', googleSignIn: true, stripePayments: false })
+    const policy = contentSecurityPolicy({
+      apiUrl: '',
+      googleSignIn: true,
+      appleSignIn: false,
+      stripePayments: false,
+    })
 
     expect(directive(policy, 'script-src')).toEqual(["'self'", GOOGLE_IDENTITY_SOURCES.script])
     expect(directive(policy, 'style-src')).toEqual(["'self'", GOOGLE_IDENTITY_SOURCES.style])
@@ -84,7 +97,12 @@ describe('contentSecurityPolicy', () => {
   })
 
   it("allows the sources of Stripe's embedded checkout when payments are configured", () => {
-    const policy = contentSecurityPolicy({ apiUrl: '', googleSignIn: true, stripePayments: true })
+    const policy = contentSecurityPolicy({
+      apiUrl: '',
+      googleSignIn: true,
+      appleSignIn: false,
+      stripePayments: true,
+    })
 
     expect(directive(policy, 'script-src')).toEqual([
       "'self'",
@@ -107,6 +125,7 @@ describe('contentSecurityPolicy', () => {
     const policy = contentSecurityPolicy({
       apiUrl: 'http://localhost:3000',
       googleSignIn: true,
+      appleSignIn: false,
       stripePayments: true,
     })
 
@@ -138,7 +157,12 @@ describe('contentSecurityPolicyPlugin', () => {
         tag: 'meta',
         attrs: {
           'http-equiv': 'Content-Security-Policy',
-          content: contentSecurityPolicy({ apiUrl: '', googleSignIn: true, stripePayments: false }),
+          content: contentSecurityPolicy({
+            apiUrl: '',
+            googleSignIn: true,
+            appleSignIn: false,
+            stripePayments: false,
+          }),
         },
         injectTo: 'head-prepend',
       },
@@ -152,10 +176,23 @@ describe('contentSecurityPolicyPlugin', () => {
       contentSecurityPolicy({
         apiUrl: 'http://localhost:3001',
         googleSignIn: false,
+        appleSignIn: false,
         stripePayments: false,
       }),
     )
   })
+
+  it('allows the script of Apple only when the build has its client id', () => {
+    const [without] = tagsFor({ VITE_API_URL: '', VITE_APPLE_CLIENT_ID: '' })
+    const [withId] = tagsFor({ VITE_API_URL: '', VITE_APPLE_CLIENT_ID: 'client-id' })
+
+    expect(without?.attrs?.content).not.toContain('apple.com')
+    expect(directive(String(withId?.attrs?.content), 'script-src')).toEqual([
+      "'self'",
+      APPLE_SIGN_IN_SCRIPT_SOURCE,
+    ])
+  })
+
   it('allows Stripe only when the build has its publishable key', () => {
     const [without] = tagsFor({ VITE_API_URL: '', VITE_STRIPE_PUBLISHABLE_KEY: '' })
     const [withKey] = tagsFor({ VITE_API_URL: '', VITE_STRIPE_PUBLISHABLE_KEY: 'publishable-key' })

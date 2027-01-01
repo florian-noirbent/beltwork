@@ -7,9 +7,9 @@
 # - The release workflow (release.yml) calls it after it published a version tag, once the
 #   repository variable DEPLOY_ON_RELEASE is `true`. Unset, a release deploys nothing.
 #
-# The job only passes the version, the Runware key and the settings of Google sign-in, the store,
-# Google Play, the mail server and the publisher over SSH. Its key may run one command on the server,
-# deploy/server/entrypoint.sh, which deploys the release with the files of its tag.
+# The job only passes the version, the Runware key and the settings of Google and Apple sign-in, the
+# store, Google Play, the mail server and the publisher over SSH. Its key may run one command on the
+# server, deploy/server/entrypoint.sh, which deploys the release with the files of its tag.
 
 name: Deploy
 
@@ -68,6 +68,9 @@ jobs:
       GOOGLE_PLAY_SERVICE_ACCOUNT: beltwork-play-server@beltwork.iam.gserviceaccount.com
       GOOGLE_PLAY_PUSH_ACCOUNT: beltwork-play-push@beltwork.iam.gserviceaccount.com
       GOOGLE_PLAY_PUSH_AUDIENCE: https://beltwork.nofl.uk/v1/shop/webhook/google
+      # The bundle id of the iPhone app, for Sign in with Apple (docs/deployment.md, "Sign in with
+      # Apple"). The secret APPLE_SIGN_IN_PRIVATE_KEY turns it on.
+      APPLE_SIGN_IN_CLIENT_ID: uk.nofl.beltwork
     steps:
       - name: Check the version and the secrets
         env:
@@ -79,6 +82,10 @@ jobs:
           STRIPE_PUBLISHEABLE: ${{ secrets.STRIPE_PUBLISHEABLE }}
           RESEND: ${{ secrets.RESEND }}
           GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          APPLE_SIGN_IN_TEAM_ID: ${{ vars.APPLE_SIGN_IN_TEAM_ID }}
+          APPLE_SIGN_IN_KEY_ID: ${{ vars.APPLE_SIGN_IN_KEY_ID }}
+          APPLE_SIGN_IN_WEB_CLIENT_ID: ${{ vars.VITE_APPLE_CLIENT_ID }}
+          APPLE_SIGN_IN_PRIVATE_KEY: ${{ secrets.APPLE_SIGN_IN_PRIVATE_KEY }}
           GOOGLE_PLAY_ENABLED: ${{ vars.GOOGLE_PLAY_ENABLED }}
           GOOGLE_PLAY_PRIVATE_KEY: ${{ secrets.GOOGLE_PLAY_PRIVATE_KEY }}
         run: |
@@ -97,6 +104,23 @@ jobs:
           if [ -n "$GOOGLE_CLIENT_ID" ] &&
             ! [[ "$GOOGLE_CLIENT_ID" =~ ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$ ]]; then
             echo '::error::The variable VITE_GOOGLE_CLIENT_ID is not the client id of a Google web client.'
+            exit 1
+          fi
+          # The API takes the settings of Apple together only. Without the key, the button that
+          # release.yml builds into the site would fail.
+          if [ -n "$APPLE_SIGN_IN_PRIVATE_KEY" ]; then
+            for name in APPLE_SIGN_IN_TEAM_ID APPLE_SIGN_IN_KEY_ID; do
+              if ! [[ "${!name}" =~ ^[A-Z0-9]{10}$ ]]; then
+                echo "::error::The secret APPLE_SIGN_IN_PRIVATE_KEY is set, but the variable $name is not the ten characters of Apple (docs/deployment.md, \"Sign in with Apple\")."
+                exit 1
+              fi
+            done
+            if [ -n "$APPLE_SIGN_IN_WEB_CLIENT_ID" ] && ! [[ "$APPLE_SIGN_IN_WEB_CLIENT_ID" =~ ^[A-Za-z0-9.-]+$ ]]; then
+              echo '::error::The variable VITE_APPLE_CLIENT_ID is not a Services ID of Apple.'
+              exit 1
+            fi
+          elif [ -n "$APPLE_SIGN_IN_WEB_CLIENT_ID" ]; then
+            echo '::error::The variable VITE_APPLE_CLIENT_ID is set, but the secret APPLE_SIGN_IN_PRIVATE_KEY is not (docs/deployment.md, "Sign in with Apple").'
             exit 1
           fi
           # The store takes live keys only, and all of them once it is on.
@@ -127,15 +151,22 @@ jobs:
             echo '::error::The secret RESEND has a quote, a backslash, a $, a backtick or a line break.'
             exit 1
           fi
-          # The secret is the private_key of the JSON key of the service account, with real line ends
-          # or with \n. Only its base64 text is passed: deploy.sh writes the lines around it again.
-          if [ -n "$GOOGLE_PLAY_PRIVATE_KEY" ]; then
-            key=$(printf '%s' "$GOOGLE_PLAY_PRIVATE_KEY" | sed 's/\\n//g' | tr -d ' \r\n' |
+          # A key is the file that Apple gives, or the private_key of the JSON key of the service
+          # account of Google, with real line ends or with \n. Only its base64 text is passed:
+          # deploy.sh writes the lines around it again. Apple's keys have about 200 characters of it,
+          # and those of Google 1600.
+          check_key() {
+            local key
+            key=$(printf '%s' "${!1}" | sed 's/\\n//g' | tr -d ' \r\n' |
               sed 's/-----BEGINPRIVATEKEY-----//; s/-----ENDPRIVATEKEY-----//')
-            if ! [[ "$key" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] || ((${#key} < 400)); then
-              echo '::error::The secret GOOGLE_PLAY_PRIVATE_KEY is not a PKCS #8 key in PEM format.'
+            if ! [[ "$key" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] || ((${#key} < $2)); then
+              echo "::error::The secret $1 is not a PKCS #8 key in PEM format."
               exit 1
             fi
+          }
+          if [ -n "$APPLE_SIGN_IN_PRIVATE_KEY" ]; then check_key APPLE_SIGN_IN_PRIVATE_KEY 150; fi
+          if [ -n "$GOOGLE_PLAY_PRIVATE_KEY" ]; then
+            check_key GOOGLE_PLAY_PRIVATE_KEY 400
           elif [ "$GOOGLE_PLAY_ENABLED" = 'true' ]; then
             echo '::error::GOOGLE_PLAY_ENABLED is true, but the secret GOOGLE_PLAY_PRIVATE_KEY is not set (docs/deployment.md, "The stores of the phone apps").'
             exit 1
@@ -194,6 +225,10 @@ jobs:
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           RESEND: ${{ secrets.RESEND }}
           GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          APPLE_SIGN_IN_TEAM_ID: ${{ vars.APPLE_SIGN_IN_TEAM_ID }}
+          APPLE_SIGN_IN_KEY_ID: ${{ vars.APPLE_SIGN_IN_KEY_ID }}
+          APPLE_SIGN_IN_WEB_CLIENT_ID: ${{ vars.VITE_APPLE_CLIENT_ID }}
+          APPLE_SIGN_IN_PRIVATE_KEY: ${{ secrets.APPLE_SIGN_IN_PRIVATE_KEY }}
           GOOGLE_PLAY_ENABLED: ${{ vars.GOOGLE_PLAY_ENABLED }}
           GOOGLE_PLAY_PRIVATE_KEY: ${{ secrets.GOOGLE_PLAY_PRIVATE_KEY }}
         run: |
@@ -202,10 +237,21 @@ jobs:
           trap 'rm -rf "$directory"' EXIT
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$directory/key"
           printf '%s %s\n' "$SERVER" "$SERVER_HOST_KEY" > "$directory/known_hosts"
+          print_key() {
+            printf '%s=%s\n' "$1" "$(printf '%s' "${!1}" | sed 's/\\n//g' | tr -d ' \r\n' |
+              sed 's/-----BEGINPRIVATEKEY-----//; s/-----ENDPRIVATEKEY-----//')"
+          }
           values() {
             printf '%s\n' "$RUNWARE"
             if [ "$SHOP_ENABLED" = 'true' ]; then echo 'SHOP_ENABLED=true'; else echo 'SHOP_ENABLED=false'; fi
             if [ -n "$GOOGLE_CLIENT_ID" ]; then printf 'GOOGLE_CLIENT_ID=%s\n' "$GOOGLE_CLIENT_ID"; fi
+            # Without the key, the settings of Apple stay as the server holds them.
+            if [ -n "$APPLE_SIGN_IN_PRIVATE_KEY" ]; then
+              for name in APPLE_SIGN_IN_CLIENT_ID APPLE_SIGN_IN_TEAM_ID APPLE_SIGN_IN_KEY_ID APPLE_SIGN_IN_WEB_CLIENT_ID; do
+                if [ -n "${!name}" ]; then printf '%s=%s\n' "$name" "${!name}"; fi
+              done
+              print_key APPLE_SIGN_IN_PRIVATE_KEY
+            fi
             if [ -n "$STRIPE_SECRET" ]; then printf 'STRIPE_SECRET_KEY=%s\n' "$STRIPE_SECRET"; fi
             if [ -n "$STRIPE_WEBHOOK_SECRET" ]; then printf 'STRIPE_WEBHOOK_SECRET=%s\n' "$STRIPE_WEBHOOK_SECRET"; fi
             # The API refuses a part of the email settings.
@@ -224,8 +270,7 @@ jobs:
               for name in GOOGLE_PLAY_PACKAGE_NAME GOOGLE_PLAY_SERVICE_ACCOUNT GOOGLE_PLAY_PUSH_ACCOUNT GOOGLE_PLAY_PUSH_AUDIENCE; do
                 printf '%s=%s\n' "$name" "${!name}"
               done
-              printf 'GOOGLE_PLAY_PRIVATE_KEY=%s\n' "$(printf '%s' "$GOOGLE_PLAY_PRIVATE_KEY" | sed 's/\\n//g' |
-                tr -d ' \r\n' | sed 's/-----BEGINPRIVATEKEY-----//; s/-----ENDPRIVATEKEY-----//')"
+              print_key GOOGLE_PLAY_PRIVATE_KEY
             fi
           }
           # An older release refuses the settings that came after it, so it gets only those it knows.

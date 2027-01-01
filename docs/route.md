@@ -175,7 +175,7 @@ It works for one hour and once, and stops working when the player saves an email
 uses another link. A player who only used Google may set a password this way, and still signs in with
 Google. A used, expired or unknown token answers `400 invalid_reset_token`.
 
-Sign in with Apple. Only the iPhone app offers it. An Apple account whose email Apple does not prove, or
+Sign in with Apple. The iPhone app offers it, and the website when it has a client id of its own. An Apple account whose email Apple does not prove, or
 does not give, signs in without one, and always leads to the same player. A server without the
 `APPLE_SIGN_IN_*` settings answers `401 invalid_apple_token`. A player with an account who hides their
 email from Apple gets a second one, since nothing tells that they are the same person. To join both, they
@@ -186,7 +186,7 @@ Account deletion. A player who has a password must send it, or the answer is
 subscription that would renew, at once and without a refund. When Stripe does not answer, the route
 answers `503 payments_unavailable` and deletes nothing, though a subscription that already ended
 stays ended. Then it deletes the player, their station and their chat messages in one transaction and
-clears the cookie. With `apple_authorization_code`, a fresh one of Sign in with Apple that only the iPhone app has, it also ends the game's access to the player's Apple account. A code that Apple refuses answers `401 invalid_apple_token` and deletes nothing; the app then asks again or sends none. What stays, without the player, is in `docs/database.md`, "Foreign Keys".
+clears the cookie. With `apple_authorization_code`, a fresh one of Sign in with Apple, it also ends the game's access to the player's Apple account. A code that Apple refuses answers `401 invalid_apple_token` and deletes nothing; the client then asks again or sends none. What stays, without the player, is in `docs/database.md`, "Foreign Keys".
 
 ## 1.3 Station
 

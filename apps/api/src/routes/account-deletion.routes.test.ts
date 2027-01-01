@@ -298,7 +298,12 @@ describe.runIf(runDbTests)('account deletion', () => {
   })
 
   describe('of a player who signs in with Apple', () => {
-    async function deleteWithApple(code: string | undefined, apple: Partial<AppleSignIn> = {}) {
+    /** With an `origin` of the phone apps, whose session is a bearer token. */
+    async function deleteWithApple(
+      code: string | undefined,
+      apple: Partial<AppleSignIn> = {},
+      origin?: string,
+    ) {
       const buyer = await startAccount()
       await db.insert(playerIdentities).values([
         { playerId: buyer.playerId, provider: 'apple', providerUserId: 'apple-1' },
@@ -307,14 +312,22 @@ describe.runIf(runDbTests)('account deletion', () => {
       const logger = createTestLogger()
       const appleSignIn = {
         verifyIdentityToken: vi.fn(() => Promise.reject(new Error('unused'))),
-        exchangeCode: vi.fn(() => Promise.resolve('refresh')),
+        exchangeCode: vi.fn<AppleSignIn['exchangeCode']>((_code, client) =>
+          Promise.resolve({ client, refreshToken: 'refresh' }),
+        ),
         revokeAccess: vi.fn(() => Promise.resolve()),
         ...apple,
       }
       Object.assign(buyer.services, { logger, appleSignIn })
-      const response = await post(buyer, '/v1/settings/account/delete', {
-        password: PASSWORD,
-        apple_authorization_code: code,
+      const token = decodeURIComponent(buyer.cookie.slice(buyer.cookie.indexOf('=') + 1))
+      const response = await buyer.app.inject({
+        method: 'POST',
+        url: '/v1/settings/account/delete',
+        payload: { password: PASSWORD, apple_authorization_code: code },
+        headers:
+          origin === undefined
+            ? { cookie: buyer.cookie }
+            : { origin, authorization: `Bearer ${token}` },
       })
       return { response, appleSignIn, logger, isDeleted: !(await playerExists(buyer)) }
     }
@@ -322,11 +335,24 @@ describe.runIf(runDbTests)('account deletion', () => {
     it('ends the access to the Apple account with a new code', async () => {
       const { isDeleted, appleSignIn } = await deleteWithApple('code')
       expect(isDeleted).toBe(true)
-      expect(appleSignIn.exchangeCode).toHaveBeenCalledExactlyOnceWith('code', ['apple-1'])
-      expect(appleSignIn.revokeAccess).toHaveBeenCalledExactlyOnceWith('refresh')
+      expect(appleSignIn.exchangeCode).toHaveBeenCalledExactlyOnceWith('code', 'web', ['apple-1'])
+      expect(appleSignIn.revokeAccess).toHaveBeenCalledExactlyOnceWith({
+        client: 'web',
+        refreshToken: 'refresh',
+      })
     })
 
-    it('deletes without a code, as on the website', async () => {
+    it('tells Apple that a code comes from the app', async () => {
+      const { isDeleted, appleSignIn } = await deleteWithApple('code', {}, 'capacitor://localhost')
+      expect(isDeleted).toBe(true)
+      expect(appleSignIn.exchangeCode).toHaveBeenCalledExactlyOnceWith('code', 'app', ['apple-1'])
+      expect(appleSignIn.revokeAccess).toHaveBeenCalledExactlyOnceWith({
+        client: 'app',
+        refreshToken: 'refresh',
+      })
+    })
+
+    it('deletes without a code', async () => {
       const { isDeleted, appleSignIn } = await deleteWithApple(undefined)
       expect(isDeleted).toBe(true)
       expect(appleSignIn.revokeAccess).not.toHaveBeenCalled()
