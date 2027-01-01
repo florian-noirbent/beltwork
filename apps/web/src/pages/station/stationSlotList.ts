@@ -2,14 +2,21 @@ import type { CanvasElementListItem } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
 import type { StationSlotEntity } from './panels/types'
 
+export const CONTROL_TOWER_KEY = 'control-tower'
+
+export function controlTowerLabel(isHelpReady: boolean): string {
+  return isHelpReady ? 'Control tower: a help crate is ready to pick' : 'Control tower'
+}
+
 /**
  * The buildings first, then the empty slots, named as the canvas names them. The key is the slot
- * index.
+ * index. The control tower comes last, and is left out while buildings are swapped (`null`).
  */
 export function stationSlotListItems(
   entities: readonly StationSlotEntity[],
+  tower: { isHelpReady: boolean } | null,
 ): CanvasElementListItem[] {
-  return [...entities]
+  const slots = [...entities]
     .sort(
       (left, right) =>
         kindOrder(left) - kindOrder(right) || left.slot.slotIndex - right.slot.slotIndex,
@@ -19,6 +26,16 @@ export function stationSlotListItems(
       label: withStationEntityRenderer(entity, (renderer, data) => renderer.getLabel(data)),
       group: entity.kind === 'building_slot' ? 'Buildings' : 'Empty slots',
     }))
+  return tower === null
+    ? slots
+    : [
+        ...slots,
+        {
+          key: CONTROL_TOWER_KEY,
+          label: controlTowerLabel(tower.isHelpReady),
+          group: 'Control tower',
+        },
+      ]
 }
 
 function kindOrder(entity: StationSlotEntity): number {

@@ -58,22 +58,25 @@ export type MarketTradeDock = {
   maxActiveFreighters: number
 }
 
-/** At the price the commit fixed. A delivery pays its reward and no commission. */
+/**
+ * At the price the commit fixed. A delivery pays its reward and no commission, and a help crate
+ * pays nothing.
+ */
 export type MarketTripLine = {
   resourceId: string
-  side: TradeSideValue | 'deliver'
+  side: TradeSideValue | 'deliver' | 'help'
   quantity: number
   totalCredits: number
   commissionCredits: number
 }
 
 /**
- * Times are epoch milliseconds. A delivery trip has no hub, but the point where its freighter meets
- * the cycler.
+ * Times are epoch milliseconds. Only a hub trip has a hub. The others fly to a point that the commit
+ * fixed: where the freighter meets the cycler, or where the station was that gets the help crate.
  */
 export type MarketTrip = (
   | { destination: 'hub'; hubId: string }
-  | { destination: 'cycler'; hubId: null; meetingPoint: { x: number; y: number } }
+  | { destination: 'cycler' | 'station'; hubId: null; meetingPoint: { x: number; y: number } }
 ) & {
   id: string
   phase: TradeTripPhaseValue
@@ -177,6 +180,21 @@ export function toMarketTrip(trip: FreighterTripResponse): MarketTrip {
         side: line.side,
         quantity: line.quantity,
         totalCredits: line.total_credits,
+        commissionCredits: 0,
+      })),
+    }
+  }
+  if (trip.destination === 'station') {
+    return {
+      ...times,
+      destination: 'station',
+      hubId: null,
+      meetingPoint: { x: trip.meeting_point.x, y: trip.meeting_point.y },
+      lines: trip.lines.map((line) => ({
+        resourceId: line.resource_id,
+        side: line.side,
+        quantity: line.quantity,
+        totalCredits: 0,
         commissionCredits: 0,
       })),
     }

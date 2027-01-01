@@ -174,7 +174,13 @@ export const buildStationSnapshotResponse = fixtureBuilder(stationSnapshotRespon
   mining_queue: { capacity: 0, trips: [] },
   status: buildStationStatus(),
   next_change_at: null,
-  tier: { tier: 1, name: 'Outpost' },
+  tier: {
+    tier: 1,
+    name: 'Outpost',
+    total_levels: 3,
+    min_total_levels: 0,
+    next: { name: 'Settlement', min_total_levels: 12 },
+  },
 })
 
 export const buildMapStation = fixtureBuilder(mapStationSchema, {
@@ -184,6 +190,7 @@ export const buildMapStation = fixtureBuilder(mapStationSchema, {
   course: null,
   name: 'Calm Prospector 0421',
   tier: 1,
+  help_request: null,
 })
 
 /** Only its position is known. */

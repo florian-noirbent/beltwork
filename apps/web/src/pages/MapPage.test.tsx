@@ -47,7 +47,17 @@ vi.mock('../features/station/api', () => ({
 function buildBaseState() {
   const mapSnapshot: MapSnapshot = {
     worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
-    stations: [{ id: 'station-1', name: 'Commander Base', x: 140, y: -25, course: null, tier: 1 }],
+    stations: [
+      {
+        id: 'station-1',
+        name: 'Commander Base',
+        x: 140,
+        y: -25,
+        course: null,
+        tier: 1,
+        helpRequest: null,
+      },
+    ],
     // The hub of the market fixtures (`buildHubsResponse`), at the same place.
     hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1500, y: 0 }],
     asteroids: [
@@ -76,7 +86,7 @@ function buildBaseState() {
       x: 140,
       y: -25,
       course: null,
-      tier: { tier: 1, name: 'Outpost' },
+      tier: { tier: 1, name: 'Outpost', totalLevels: 1, minTotalLevels: 0, next: null },
     },
   })
 }
@@ -318,7 +328,7 @@ describe('MapPage camera', () => {
         x: 140,
         y: -25,
         course: null,
-        tier: { tier: 1, name: 'Outpost' },
+        tier: { tier: 1, name: 'Outpost', totalLevels: 1, minTotalLevels: 0, next: null },
       },
     }
     view.rerender(pageWithState(withPlayer))
@@ -336,7 +346,7 @@ describe('MapPage camera', () => {
         x: 5000,
         y: 5000,
         course: null,
-        tier: { tier: 1, name: 'Outpost' },
+        tier: { tier: 1, name: 'Outpost', totalLevels: 1, minTotalLevels: 0, next: null },
       },
     }
     view.rerender(pageWithState(movedPlayer))
@@ -375,6 +385,7 @@ describe('MapPage camera', () => {
       y: 7000,
       course: null,
       tier: 1,
+      helpRequest: null,
     })
     renderWithState(state, '/map?station=station-2')
 
@@ -1010,8 +1021,24 @@ describe('MapPage station course', () => {
       mapSnapshot: {
         ...base.mapSnapshot,
         stations: [
-          { id: 'station-1', name: 'Commander Base', x: 2_000, y: 2_000, course: null, tier: 1 },
-          { id: 'station-2', name: 'Neighbour', x: 2_200, y: 2_000, course: null, tier: 1 },
+          {
+            id: 'station-1',
+            name: 'Commander Base',
+            x: 2_000,
+            y: 2_000,
+            course: null,
+            tier: 1,
+            helpRequest: null,
+          },
+          {
+            id: 'station-2',
+            name: 'Neighbour',
+            x: 2_200,
+            y: 2_000,
+            course: null,
+            tier: 1,
+            helpRequest: null,
+          },
         ],
         asteroids: [],
         scanArea: { x: 2_000, y: 2_000, rangeUnits: 250 },
@@ -1158,8 +1185,24 @@ describe('MapPage station course', () => {
       mapSnapshot: {
         ...base,
         stations: [
-          { id: 'station-1', name: 'Commander Base', x: 2_000, y: 2_000, course: null, tier: 1 },
-          { id: 'station-2', name: 'Neighbour', x: 2_002, y: 2_000, course: null, tier: 1 },
+          {
+            id: 'station-1',
+            name: 'Commander Base',
+            x: 2_000,
+            y: 2_000,
+            course: null,
+            tier: 1,
+            helpRequest: null,
+          },
+          {
+            id: 'station-2',
+            name: 'Neighbour',
+            x: 2_002,
+            y: 2_000,
+            course: null,
+            tier: 1,
+            helpRequest: null,
+          },
         ],
         asteroids: [],
       },
@@ -1203,6 +1246,7 @@ describe('MapPage station course', () => {
       stationPlaces: [
         {
           id: 'station-2',
+          helpRequest: null,
           x: 2_200,
           y: 2_000,
           course: {

@@ -7,18 +7,22 @@ import { useNowMs } from '../../hooks/useNowMs'
 import { useRedraw } from '../../hooks/useRedraw'
 import { CanvasElementList } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
-import { stationSlotListItems } from './stationSlotList'
+import { CONTROL_TOWER_KEY, controlTowerLabel, stationSlotListItems } from './stationSlotList'
+import { ControlTowerPanel } from './panels/ControlTowerPanel'
 import { StationPanel } from './panels/StationPanel'
 import { findRunningConstructionJob } from './panels/construction/constructionOrder'
 import { canvasPixelRatio } from '../../components/canvas/canvasPixelRatio'
 import { activeTripCount } from '../../features/market/tripEstimate'
+import { useHelp } from '../../features/help/useHelp'
 import { useStationTrips } from '../../features/market/useStationTrips'
 import {
   clampCameraOffset,
   drawStationScene,
   findDropSlotAt,
   findStationSlotAt,
+  type StationSceneFrame,
 } from './render/stationScene'
+import { isOnControlTower } from './render/controlTower'
 import {
   getCoverScale,
   getFitScale,
@@ -85,6 +89,8 @@ export function StationHomePage() {
     stationStatus,
     inventoryError,
   } = useStation()
+  const help = useHelp()
+  const isHelpReady = (help.state?.options.length ?? 0) > 0
   const trips = useStationTrips()
   const freighterTraffic = {
     trips: trips ?? [],
@@ -115,6 +121,8 @@ export function StationHomePage() {
   const [isDragging, setIsDragging] = useState(false)
   const [chosenSlotIndex, setChosenSlotIndex] = useState<number | null>(null)
   const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null)
+  const [isTowerSelected, setIsTowerSelected] = useState(false)
+  const [isTowerHovered, setIsTowerHovered] = useState(false)
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null)
   // Bumped while a building is constructing or upgrading, so the canvas redraws its progress bar.
   const [constructionProgressFrame, setConstructionProgressFrame] = useState(0)
@@ -137,9 +145,15 @@ export function StationHomePage() {
 
   function setSelectedSlotIndex(slotIndex: number | null) {
     setChosenSlotIndex(slotIndex)
+    setIsTowerSelected(false)
     if (searchParams.has(STATION_BUILDING_PARAM)) {
       setSearchParams({}, { replace: true })
     }
+  }
+
+  function selectTower() {
+    setSelectedSlotIndex(null)
+    setIsTowerSelected(true)
   }
 
   const { panelContext, clearActionError, moveBuilding } = useStationPanelContext({
@@ -196,11 +210,16 @@ export function StationHomePage() {
     return stationEntities.find((entity) => entity.slot.slotIndex === hoveredSlotIndex) ?? null
   }, [hoveredSlotIndex, stationEntities])
 
-  const listItems = useMemo(() => stationSlotListItems(stationEntities), [stationEntities])
+  const listItems = useMemo(
+    () => stationSlotListItems(stationEntities, isSwapOn ? null : { isHelpReady }),
+    [stationEntities, isSwapOn, isHelpReady],
+  )
 
   const selectedLabel = selectedEntity
     ? withStationEntityRenderer(selectedEntity, (renderer, data) => renderer.getLabel(data))
-    : null
+    : isTowerSelected
+      ? 'Control tower'
+      : null
 
   const minimumScale = useMemo(() => {
     if (!canvasSize) {
@@ -238,6 +257,12 @@ export function StationHomePage() {
     trips: freighterTraffic.trips,
   })
   const { heldEntity } = swap
+  const isTowerPointedAt = isTowerHovered && !isSwapOn
+  const towerLight: StationSceneFrame['towerLight'] = isTowerSelected
+    ? 'selected'
+    : isTowerPointedAt
+      ? 'hovered'
+      : null
   useLayoutEffect(() => {
     motion.place(stationEntities, { entity: heldEntity, at: heldAt })
   }, [motion, stationEntities, heldEntity, heldAt])
@@ -283,6 +308,7 @@ export function StationHomePage() {
       entities: stationEntities,
       selectedSlotIndex,
       hoveredSlotIndex: heldAt === null ? hoveredSlotIndex : null,
+      towerLight,
       swap: isSwapOn
         ? {
             heldSlotIndex,
@@ -307,6 +333,7 @@ export function StationHomePage() {
     scale,
     selectedSlotIndex,
     stationEntities,
+    towerLight,
     constructionProgressFrame,
     redraw,
   ])
@@ -363,7 +390,9 @@ export function StationHomePage() {
     const world = toWorldCoordinates(event.clientX, event.clientY)
     if (world) {
       setHoverPosition({ x: world.screenX, y: world.screenY })
-      setHoveredSlotIndex(findStationSlotAt(world.x, world.y, stationEntities))
+      const slotIndex = findStationSlotAt(world.x, world.y, stationEntities)
+      setHoveredSlotIndex(slotIndex)
+      setIsTowerHovered(slotIndex === null && isOnControlTower(world.x, world.y, scale))
     }
 
     if (!isDragging || !canvasSize) {
@@ -420,7 +449,11 @@ export function StationHomePage() {
       handleChooseSwapSlot(hit)
       return
     }
-    setSelectedSlotIndex(hit)
+    if (hit === null && isOnControlTower(pressedAt.x, pressedAt.y, scale)) {
+      selectTower()
+    } else {
+      setSelectedSlotIndex(hit)
+    }
     clearActionError()
   }
 
@@ -461,6 +494,22 @@ export function StationHomePage() {
   useCanvasWheel(canvasRef, canvasSize !== null, handleWheel)
 
   const markedSlotIndex = isSwapOn ? heldSlotIndex : selectedSlotIndex
+  const selectedKey = isTowerSelected
+    ? CONTROL_TOWER_KEY
+    : markedSlotIndex === null
+      ? null
+      : String(markedSlotIndex)
+
+  function handleListSelect(key: string) {
+    if (key === CONTROL_TOWER_KEY) {
+      selectTower()
+    } else if (isSwapOn) {
+      handleChooseSwapSlot(Number(key))
+    } else {
+      setSelectedSlotIndex(Number(key))
+    }
+  }
+
   const tooltipStyle =
     canvasSize && hoverPosition
       ? {
@@ -484,10 +533,8 @@ export function StationHomePage() {
             <CanvasElementList
               title="Station slots"
               items={listItems}
-              selectedKey={markedSlotIndex === null ? null : String(markedSlotIndex)}
-              onSelect={(key) =>
-                isSwapOn ? handleChooseSwapSlot(Number(key)) : setSelectedSlotIndex(Number(key))
-              }
+              selectedKey={selectedKey}
+              onSelect={handleListSelect}
             />
           </div>
           {inventoryError ? (
@@ -519,18 +566,28 @@ export function StationHomePage() {
           </div>
         ) : null}
 
+        {isTowerPointedAt && hoverPosition && selectedKey === null ? (
+          <div
+            className="bw-glass pointer-events-none absolute z-20 animate-fade-in rounded-xl px-3 py-2 text-xs text-slate-100"
+            style={tooltipStyle}
+          >
+            {controlTowerLabel(isHelpReady)}
+          </div>
+        ) : null}
+
         {canvasSize ? (
           <canvas
             ref={canvasRef}
             // The tests wait for the view to fit before they click a slot.
             data-zoom-percent={(scale * 100).toFixed(0)}
-            className={`block h-full w-full touch-none ${hoveredSlotIndex !== null && !isSwapOn ? 'cursor-pointer' : isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+            className={`block h-full w-full touch-none ${(hoveredSlotIndex !== null && !isSwapOn) || isTowerPointedAt ? 'cursor-pointer' : isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onTouchEnd={keepTapOnCanvas}
             onPointerLeave={() => {
               setHoveredSlotIndex(null)
+              setIsTowerHovered(false)
               setHoverPosition(null)
             }}
             onPointerCancel={(event) => {
@@ -564,6 +621,7 @@ export function StationHomePage() {
                   ? stationEntities
                   : stationEntities.filter((entity) => entity !== swap.heldEntity),
               moments,
+              isHelpReady,
               motion,
               hoveredSlotIndex: isSwapOn ? null : hoveredSlotIndex,
               selectedSlotIndex,
@@ -614,6 +672,11 @@ export function StationHomePage() {
           />
         ) : null}
 
+        <ControlTowerPanel
+          isOpen={isTowerSelected}
+          help={help}
+          onClose={() => setIsTowerSelected(false)}
+        />
         <StationPanel
           selectedEntity={selectedEntity}
           onClose={() => setSelectedSlotIndex(null)}

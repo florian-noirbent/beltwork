@@ -4,6 +4,7 @@ import type {
   MapAsteroid as MapAsteroidResponse,
   MapShip as MapShipResponse,
   MapSnapshotResponse,
+  OpenHelpRequest,
   StationFactoryJob,
   StationPlace,
   StationSnapshotResponse,
@@ -12,10 +13,13 @@ import type {
 import type {
   ConstructionLevelRow,
   FactoryJobRow,
+  HelpCrate,
+  HelpRequest,
   MapAsteroidCourse,
   MapShip,
   MapSnapshot,
   MapStationPlace,
+  MapStationUpdate,
   StationSnapshot,
   StationStatusRow,
 } from '../../types/app'
@@ -35,6 +39,32 @@ export function toStationPlace({
       speedUnitsPerHour: course.speed_units_per_hour,
       startedAt: course.started_at === null ? null : Date.parse(course.started_at),
     },
+  }
+}
+
+export function toHelpCrate({
+  id,
+  resources,
+  reputation,
+}: Omit<OpenHelpRequest, 'expires_at'>): HelpCrate {
+  return {
+    id,
+    resources: resources.map((line) => ({ resourceKey: line.resource_key, amount: line.amount })),
+    reputation,
+  }
+}
+
+export function toHelpRequest(request: OpenHelpRequest): HelpRequest {
+  return { ...toHelpCrate(request), expiresAtMs: Date.parse(request.expires_at) }
+}
+
+/** A station in the answer to the poll of the map. */
+export function toStationUpdate(
+  station: { id: string; help_request: OpenHelpRequest | null } & StationPlace,
+): MapStationUpdate {
+  return {
+    ...toStationPlace(station),
+    helpRequest: station.help_request && toHelpRequest(station.help_request),
   }
 }
 
@@ -131,7 +161,16 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
     },
     status: toStationStatusRow(payload.status),
     nextChangeAt: payload.next_change_at,
-    tier: { tier: payload.tier.tier, name: payload.tier.name },
+    tier: {
+      tier: payload.tier.tier,
+      name: payload.tier.name,
+      totalLevels: payload.tier.total_levels,
+      minTotalLevels: payload.tier.min_total_levels,
+      next: payload.tier.next && {
+        name: payload.tier.next.name,
+        minTotalLevels: payload.tier.next.min_total_levels,
+      },
+    },
   }
 }
 
@@ -201,7 +240,7 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
       maxY: payload.world_bounds.max_y,
     },
     stations: payload.stations.map((station) => ({
-      ...toStationPlace(station),
+      ...toStationUpdate(station),
       name: station.name,
       tier: station.tier,
     })),

@@ -107,7 +107,7 @@ export function renderInShop(ui: ReactNode, options: ShopHarnessOptions = {}) {
       x: 0,
       y: 0,
       course: null,
-      tier: { tier: 1, name: 'Outpost' },
+      tier: { tier: 1, name: 'Outpost', totalLevels: 1, minTotalLevels: 0, next: null },
     },
     buildings: options.buildings ?? [],
   })

@@ -49,14 +49,17 @@ const AMBER = '#ffbf57'
 
 const solarRight = sprite('solar-right', 3.5, 0.5, 0.78)
 
+/** The only decoration the player can open (`ControlTowerPanel`). */
+export const controlTower: StationDecoration = {
+  id: 'tower',
+  position: { x: -4.7, y: -8.9 },
+  ...sprite('tower', 2.9, 0.502, 0.866),
+  lamp: { x: 0.704, y: 0.075, color: RED, periodMs: 3400, duty: 0.12 },
+}
+
 /** From back to front. */
 export const stationDecorations: readonly StationDecoration[] = [
-  {
-    id: 'tower',
-    position: { x: -4.7, y: -8.9 },
-    ...sprite('tower', 2.9, 0.502, 0.866),
-    lamp: { x: 0.704, y: 0.075, color: RED, periodMs: 3400, duty: 0.12 },
-  },
+  controlTower,
   {
     id: 'generator',
     position: { x: -1.5, y: -8.8 },

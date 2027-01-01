@@ -11,26 +11,36 @@ import { formatTimeAgo } from '../../../features/station/lastSeen'
 import { formatUnits } from '../../market/marketFormat'
 import { useNowMs } from '../../../hooks/useNowMs'
 import { usePollingFeed } from '../../../hooks/usePollingFeed'
-import type { MapStation } from '../../../types/app'
+import type { MapPanelContext, MapStation } from '../../../types/app'
 import { stationButtonClassName } from '../../../components/styles'
 import { courseText } from '../courseText'
+import { HelpCrateCard, OwnHelpRequest } from './HelpCrateCard'
 import { formatCoordinates } from './panelUtils'
 
 type StationPanelProps = {
   station: MapStation
+  context: MapPanelContext
 }
 
-export function StationPanel({ station }: StationPanelProps) {
+export function StationPanel({ station, context }: StationPanelProps) {
+  const { playerStation } = useStation()
+  const { helpRequest } = station
+  const isOwn = station.id === playerStation?.id
   return (
     <div className="grid gap-3 text-sm text-slate-200">
       <SidePanelTitle>{station.name}</SidePanelTitle>
+      {helpRequest === null ? null : isOwn ? (
+        <OwnHelpRequest request={helpRequest} />
+      ) : (
+        <HelpCrateCard key={helpRequest.id} request={helpRequest} context={context} />
+      )}
       <StationOwner key={station.id} stationId={station.id} />
       <StationPosition station={station} />
     </div>
   )
 }
 
-function StationPosition({ station }: StationPanelProps) {
+function StationPosition({ station }: Pick<StationPanelProps, 'station'>) {
   const { playerStation, drift } = useStation()
   const nowMs = useNowMs(station.course !== null, 10_000)
   const course = courseText(station, nowMs)

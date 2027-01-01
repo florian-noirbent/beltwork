@@ -39,9 +39,10 @@ const stationRenderer: MapEntityRendererRegistry['station'] = {
     <>
       <p className="font-semibold text-sky-100">{data.name}</p>
       <p>{formatCoordinates(data.x, data.y)}</p>
+      {data.helpRequest === null ? null : <p className="text-emerald-200">Needs a help crate</p>}
     </>
   ),
-  renderPanel: ({ data }) => <StationPanel station={data} />,
+  renderPanel: ({ data, context }) => <StationPanel station={data} context={context} />,
 }
 
 /** While the icon is not loaded: the red of Mars and the grey of the Moon. */

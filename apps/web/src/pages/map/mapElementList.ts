@@ -38,6 +38,9 @@ export function mapElementListItems(elements: readonly MapElement[]): CanvasElem
 
 function listLabel(element: MapElement): string {
   const name = withMapEntityRenderer(element, (renderer, data) => renderer.getLabel(data))
+  if (element.type === 'station' && element.data.helpRequest !== null) {
+    return `${name}, needs a help crate`
+  }
   if (element.type !== 'asteroid') {
     return name
   }

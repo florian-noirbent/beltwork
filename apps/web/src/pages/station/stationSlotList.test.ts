@@ -27,7 +27,7 @@ const buildingSlot = (slotIndex: number, name: string, level: number): StationSl
 })
 
 describe('stationSlotListItems', () => {
-  it('lists the buildings before the empty slots, each in the order of its slot', () => {
+  it('lists the buildings, the empty slots and the control tower, the slots in their order', () => {
     const entities = [
       emptySlot(4),
       buildingSlot(3, 'Storage', 2),
@@ -35,17 +35,22 @@ describe('stationSlotListItems', () => {
       buildingSlot(2, 'Fusion Reactor', 1),
     ]
 
-    expect(stationSlotListItems(entities)).toEqual([
+    expect(stationSlotListItems(entities, { isHelpReady: true })).toEqual([
       { key: '2', label: 'Fusion Reactor (L1)', group: 'Buildings' },
       { key: '3', label: 'Storage (L2)', group: 'Buildings' },
       { key: '1', label: 'Empty slot #1', group: 'Empty slots' },
       { key: '4', label: 'Empty slot #4', group: 'Empty slots' },
+      {
+        key: 'control-tower',
+        label: 'Control tower: a help crate is ready to pick',
+        group: 'Control tower',
+      },
     ])
   })
 
   it('leaves the entities it was given in their order', () => {
     const entities = [emptySlot(2), emptySlot(1)]
-    stationSlotListItems(entities)
+    stationSlotListItems(entities, null)
 
     expect(entities.map((entity) => entity.slot.slotIndex)).toEqual([2, 1])
   })

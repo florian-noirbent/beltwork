@@ -126,7 +126,13 @@ describe('station api', () => {
             trips: [{ id: fixtureId(502), position: 1, asteroid_id: fixtureId(401) }],
           },
           next_change_at: '2026-03-12T17:05:00.000Z',
-          tier: { tier: 2, name: 'Settlement' },
+          tier: {
+            tier: 2,
+            name: 'Settlement',
+            total_levels: 14,
+            min_total_levels: 12,
+            next: { name: 'Colony', min_total_levels: 30 },
+          },
         }),
       ),
     )
@@ -259,7 +265,13 @@ describe('station api', () => {
         allowedFactoryLevel: 2,
       },
       nextChangeAt: '2026-03-12T17:05:00.000Z',
-      tier: { tier: 2, name: 'Settlement' },
+      tier: {
+        tier: 2,
+        name: 'Settlement',
+        totalLevels: 14,
+        minTotalLevels: 12,
+        next: { name: 'Colony', minTotalLevels: 30 },
+      },
     })
   })
 
@@ -294,7 +306,15 @@ describe('station api', () => {
     await expect(fetchMapSnapshot()).resolves.toEqual({
       worldBounds: { minX: 0, maxX: 10000, minY: 0, maxY: 10000 },
       stations: [
-        { id: fixtureId(101), name: 'Calm Prospector 0421', x: 140, y: -25, course: null, tier: 1 },
+        {
+          id: fixtureId(101),
+          name: 'Calm Prospector 0421',
+          x: 140,
+          y: -25,
+          course: null,
+          tier: 1,
+          helpRequest: null,
+        },
       ],
       hubs: [
         { id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1500, y: 0 },
@@ -481,7 +501,13 @@ describe('fetchMapShips', () => {
     return_ms: 10_000,
   })
 
-  const place = (id: number, x: number) => ({ id: fixtureId(id), x, y: 0, course: null })
+  const place = (id: number, x: number) => ({
+    id: fixtureId(id),
+    x,
+    y: 0,
+    course: null,
+    help_request: null,
+  })
 
   function answer(
     isFull: boolean,
@@ -529,8 +555,8 @@ describe('fetchMapShips', () => {
     answer(false, '9-2000', [], [place(2, 250)])
 
     expect((await fetchMapShips(loaded, 2_000)).stationPlaces).toEqual([
-      place(1, 100),
-      place(2, 250),
+      { id: fixtureId(1), x: 100, y: 0, course: null, helpRequest: null },
+      { id: fixtureId(2), x: 250, y: 0, course: null, helpRequest: null },
     ])
   })
 

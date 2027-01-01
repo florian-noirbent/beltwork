@@ -17,7 +17,7 @@ function scene(tier: number) {
     x: 0,
     y: 0,
     course: null,
-    tier: { tier, name: NAMES[tier] },
+    tier: { tier, name: NAMES[tier], totalLevels: 1, minTotalLevels: 0, next: null },
   }
   return (
     <AuthSessionContext.Provider value={session}>

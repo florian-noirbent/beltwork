@@ -1,5 +1,5 @@
 import { apiRoutes, type StationProfileResponse } from '@beltwork/contracts'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '../../../test/axe'
@@ -10,7 +10,17 @@ import {
   buildStationContextValue,
   buildStationDrift,
 } from '../../../test/fixtures/stationContext'
-import type { MapStation } from '../../../types/app'
+import type { MapPanelContext, MapStation } from '../../../types/app'
+import { CatalogTestProvider } from '../../../test/fixtures/CatalogTestProvider'
+import { buildHelpRequest } from '../../../test/fixtures/helpResponses'
+import {
+  buildMapPanelContext,
+  buildMarketFeed,
+  buildMarketSnapshot,
+} from '../../../test/fixtures/mapPanelContext'
+import { stubMarketApi } from '../../../test/fixtures/marketApi'
+import { buildHelpTrip } from '../../../test/fixtures/marketResponses'
+import { toMarketTrip, type MarketSnapshot } from '../../../features/market/marketModels'
 import { StationPanel } from './StationPanel'
 
 const stationId = fixtureId(1)
@@ -27,7 +37,11 @@ function answer(overrides: Partial<StationProfileResponse> = {}): Response {
   })
 }
 
-function renderPanel(change: Partial<MapStation> = {}, context: Partial<StationContextValue> = {}) {
+function renderPanel(
+  change: Partial<MapStation> = {},
+  context: Partial<StationContextValue> = {},
+  panelContext: MapPanelContext = buildMapPanelContext(),
+) {
   const station: MapStation = {
     id: stationId,
     name: 'Pilot Ada',
@@ -36,12 +50,15 @@ function renderPanel(change: Partial<MapStation> = {}, context: Partial<StationC
     course: null,
     arrivesAtMs: null,
     tier: 1,
+    helpRequest: null,
     ...change,
   }
   return render(
     <MemoryRouter>
       <StationContext.Provider value={buildStationContextValue(context)}>
-        <StationPanel station={station} />
+        <CatalogTestProvider>
+          <StationPanel station={station} context={panelContext} />
+        </CatalogTestProvider>
       </StationContext.Provider>
     </MemoryRouter>,
   )
@@ -106,5 +123,92 @@ describe('StationPanel', () => {
     )
     expect(screen.getByText(/Waits for supplies to drift on\.$/)).toBeInTheDocument()
     expect(screen.getByText(/^Drag your station/)).toBeInTheDocument()
+  })
+
+  describe('with a help request', () => {
+    const inventory = [
+      { resourceKey: 'metals', amount: 500 },
+      { resourceKey: 'water', amount: 40 },
+    ]
+    const helpRequest = buildHelpRequest()
+    const sendButton = () => screen.getByRole('button', { name: 'Send the help crate' })
+
+    it('sends the whole crate with one click', async () => {
+      const { requestsTo } = stubMarketApi()
+      const context = buildMapPanelContext()
+      const { container } = renderPanel({ helpRequest }, { inventory }, context)
+      const card = within(screen.getByRole('region', { name: 'Help crate' }))
+      expect(card.getByText('+3,200 belt reputation')).toBeInTheDocument()
+      await expectNoAxeViolations(container)
+
+      fireEvent.click(sendButton())
+
+      expect(await screen.findByRole('status')).toHaveTextContent('+3,200 belt reputation')
+      expect(requestsTo('sendHelp').map(({ url }) => url.pathname)).toEqual([
+        `/v1/help/requests/${helpRequest.id}/send`,
+      ])
+      expect(context.onHelpSent).toHaveBeenCalledOnce()
+    })
+
+    it('tries again with the same key after a refusal, and says why', async () => {
+      const { requestsTo } = stubMarketApi({
+        sendHelp: () =>
+          routeResponse(apiRoutes.help.sendHelp, 404, { error: 'help_request_not_found' }),
+      })
+      renderPanel({ helpRequest }, { inventory })
+
+      fireEvent.click(sendButton())
+      const card = within(screen.getByRole('region', { name: 'Help crate' }))
+      expect(await card.findByRole('alert')).toHaveTextContent('no longer needed')
+      fireEvent.click(sendButton())
+      await waitFor(() => expect(requestsTo('sendHelp')).toHaveLength(2))
+
+      const keys = requestsTo('sendHelp').map(({ headers }) => headers.get('idempotency-key'))
+      expect(keys[0]).toBeTruthy()
+      expect(keys[1]).toBe(keys[0])
+    })
+
+    it('cannot be sent in part', () => {
+      stubMarketApi()
+      renderPanel({ helpRequest }, { inventory: [inventory[0]] })
+
+      expect(sendButton()).toBeDisabled()
+      expect(screen.getByText('0 / 40 (40 missing)')).toBeInTheDocument()
+    })
+
+    it.each([
+      ['Needs a Trade Dock', { tradeDock: null }, 1],
+      [
+        'Every trade ship is away',
+        { trips: [toMarketTrip(buildHelpTrip()), toMarketTrip(buildHelpTrip())] },
+        1,
+      ],
+      [/^Too large for your trade ships/, {}, 1_000],
+    ] as const)('says %s', (text, snapshot, times) => {
+      stubMarketApi()
+      const large = helpRequest.resources.map((line) => ({ ...line, amount: line.amount * times }))
+      const market = buildMarketFeed({
+        snapshot: buildMarketSnapshot({ ...snapshot } as Partial<MarketSnapshot>),
+      })
+      renderPanel(
+        { helpRequest: { ...helpRequest, resources: large } },
+        { inventory: inventory.map((row) => ({ ...row, amount: 1_000_000 })) },
+        buildMapPanelContext({ market }),
+      )
+
+      expect(sendButton()).toBeDisabled()
+      expect(screen.getByText(text)).toBeInTheDocument()
+    })
+
+    it('offers nothing to send to oneself', () => {
+      stubMarketApi()
+      renderPanel(
+        { helpRequest },
+        { playerStation: buildPlayerStation({ id: stationId }), inventory },
+      )
+
+      expect(screen.getByText('You wait for this help crate')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /help crate/ })).not.toBeInTheDocument()
+    })
   })
 })

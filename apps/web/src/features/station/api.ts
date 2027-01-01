@@ -5,11 +5,11 @@ import type {
   MapCoordinates,
   MapShip,
   MapSnapshot,
-  MapStationPlace,
+  MapStationUpdate,
   ProductionOrder,
   StationSnapshot,
 } from '../../types/app'
-import { toMapShip, toMapSnapshot, toStationPlace, toStationSnapshot } from './snapshotMapping'
+import { toMapShip, toMapSnapshot, toStationSnapshot, toStationUpdate } from './snapshotMapping'
 
 /** Station, production, mining and map calls, mapped to the view models of `types/app.ts`. */
 
@@ -157,7 +157,7 @@ export async function fetchMapSnapshot(area?: MapArea): Promise<MapSnapshot> {
 export type MapShipsState = {
   cursor: string
   ships: MapShip[]
-  stationPlaces: MapStationPlace[]
+  stationPlaces: MapStationUpdate[]
 }
 
 /**
@@ -177,7 +177,7 @@ export async function fetchMapShips(
     ships: replaceById(base?.ships ?? [], answer.ships.map(toMapShip)).filter(
       (ship) => ship.homeAtMs > nowMs,
     ),
-    stationPlaces: replaceById(base?.stationPlaces ?? [], answer.stations.map(toStationPlace)),
+    stationPlaces: replaceById(base?.stationPlaces ?? [], answer.stations.map(toStationUpdate)),
   }
 }
 

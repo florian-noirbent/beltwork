@@ -34,7 +34,7 @@ export function useMapShips({
   mapSnapshot: MapSnapshot
   isMapLoading: boolean
   refreshMapSnapshot: () => Promise<void>
-}): Pick<MapShipsState, 'ships' | 'stationPlaces'> {
+}): Pick<MapShipsState, 'ships' | 'stationPlaces'> & { refreshMapShips: () => void } {
   // Each state holds every ship as of its own cursor, so a failed load, a late answer or two at once
   // lose no change: the next load asks for what followed the state it starts from.
   const lastStateRef = useRef<MapShipsState | null>(null)
@@ -43,8 +43,8 @@ export function useMapShips({
     lastStateRef.current = state
     return state
   }, [])
-  const state = usePollingFeed(load, MAP_SHIPS_POLL_MS).snapshot ?? NOTHING
-  const { ships } = state
+  const { snapshot, refresh } = usePollingFeed(load, MAP_SHIPS_POLL_MS)
+  const { ships, stationPlaces } = snapshot ?? NOTHING
   const lookedForRef = useRef(new Set<string>())
 
   useEffect(() => {
@@ -63,5 +63,5 @@ export function useMapShips({
     })
   }, [isMapLoading, mapSnapshot, refreshMapSnapshot, ships])
 
-  return state
+  return { ships, stationPlaces, refreshMapShips: refresh }
 }

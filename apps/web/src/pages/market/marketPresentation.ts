@@ -73,9 +73,14 @@ export function tradeErrorMessage(error: unknown): string {
 export const CYCLER_NAME = 'Aldrin Cycler'
 
 export function tripDestinationName(trip: MarketTrip, hubs: readonly MarketHub[]): string {
-  return trip.destination === 'cycler'
-    ? CYCLER_NAME
-    : (hubs.find((hub) => hub.id === trip.hubId)?.name ?? trip.hubId)
+  switch (trip.destination) {
+    case 'cycler':
+      return CYCLER_NAME
+    case 'station':
+      return 'Help crate'
+    case 'hub':
+      return hubs.find((hub) => hub.id === trip.hubId)?.name ?? trip.hubId
+  }
 }
 
 /** From 0 at the launch to 1 at the return. */
@@ -92,6 +97,8 @@ export function tripLineVerb(side: MarketTripLine['side']): string {
       return 'Bought'
     case 'deliver':
       return 'Delivered'
+    case 'help':
+      return 'Sent'
   }
 }
 

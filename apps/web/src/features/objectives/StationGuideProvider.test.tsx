@@ -35,7 +35,7 @@ function shell(revision: number, path = '/station') {
               x: 0,
               y: 0,
               course: null,
-              tier: { tier: 1, name: 'Outpost' },
+              tier: { tier: 1, name: 'Outpost', totalLevels: 1, minTotalLevels: 0, next: null },
             },
             snapshotRefreshRevision: revision,
           })}

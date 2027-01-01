@@ -91,6 +91,7 @@ describe('ContractsPage', () => {
     const reputation = screen.getByRole('region', { name: 'Reputation' })
     expect(reputation).toHaveTextContent('Mars reputation1,240')
     expect(reputation).toHaveTextContent('Moon reputation310')
+    expect(reputation).toHaveTextContent('Belt reputation0')
     expect(plates).toHaveTextContent('for Mars')
     expect(plates).toHaveTextContent('3,000 crper unit')
     expect(plates).toHaveTextContent('40 / 800 units')
@@ -261,7 +262,7 @@ describe('ContractsPage, the delivery', () => {
         routeResponse(
           apiRoutes.contract.listContracts,
           200,
-          buildContractsResponse({ reputation: { mars, moon: 310 } }),
+          buildContractsResponse({ reputation: { belt: 0, mars, moon: 310 } }),
         ),
       commitTrip: () => {
         mars += 30_000

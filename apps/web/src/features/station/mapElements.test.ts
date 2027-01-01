@@ -40,6 +40,7 @@ const snapshot: Pick<MapSnapshot, 'hubs' | 'cycler'> & {
       course: null,
       arrivesAtMs: null,
       tier: 1,
+      helpRequest: null,
     },
   ],
   hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 1500, y: 0 }],
