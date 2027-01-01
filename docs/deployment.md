@@ -432,7 +432,7 @@ keytool -genkeypair -keystore upload.keystore -alias upload -keyalg RSA -keysize
 The iOS build runs on GitHub's `xcode-27` machines. Don't add your own Mac as a runner of this public
 repository: a pull request can edit a workflow to run its code there.
 
-The apps offer only an email and a password until `SignIn.xcconfig` turns on Google and Apple
+`SignIn.xcconfig` turns on the sign-in with Google, on for Android only so far, and with Apple
 ([apps/mobile/README.md](../apps/mobile/README.md), "Sign-in").
 
 What the iOS app collects is in `PrivacyInfo.xcprivacy`. The privacy answers in both stores must say the

@@ -2,7 +2,7 @@
 // They are public. Xcode reads them, and scripts/build-web.mjs, for Android too.
 
 // The web client id of Google. "none" turns Google sign-in off in both apps.
-GOOGLE_WEB_CLIENT_ID = none
+GOOGLE_WEB_CLIENT_ID = 683131366435-vp7nj0pmp8pe6nt68c2vub3tenkt51oj.apps.googleusercontent.com
 
 // The iOS client id of Google, without ".apps.googleusercontent.com". "none" turns it off on iOS.
 GOOGLE_IOS_CLIENT_ID_PREFIX = none
