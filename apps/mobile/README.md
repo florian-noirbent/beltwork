@@ -44,6 +44,8 @@ an email and a password only.
   type Android with the package `uk.nofl.beltwork` and the SHA-1 of the signing key (one for each key: the
   debug key, the upload key and the one of Play App Signing), and one of type iOS with the same bundle
   id. The file takes the website's client id and the one of iOS; the Android ones only have to exist.
+  The Android app also opens Google's sheet with the accounts of the phone by itself, for a signed-out
+  player, once each time it starts (`GoogleAccountOfferPlugin.java`).
 - **Apple.** On iPhones and iPads only, and required there beside Google. It needs the settings of
   [docs/deployment.md](../../docs/deployment.md), "Sign in with Apple", on the server too. Before the first
   release, put Apple's own logo file in `PhoneSignInButton.tsx`, which Apple requires.

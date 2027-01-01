@@ -1,5 +1,5 @@
 import { apiRoutes } from '@beltwork/contracts'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,8 +8,13 @@ const phone = vi.hoisted(() => ({
   apple: vi.fn(),
   googleInitialize: vi.fn(),
   google: vi.fn(),
+  offerGoogle: vi.fn(),
+  closeOffer: vi.fn(),
 }))
-vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => phone.platform } }))
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { getPlatform: () => phone.platform },
+  registerPlugin: () => ({ show: phone.offerGoogle, close: phone.closeOffer }),
+}))
 vi.mock('@capawesome/capacitor-apple-sign-in', () => ({
   AppleSignIn: { signIn: phone.apple },
   SignInScope: { Email: 'EMAIL' },
@@ -30,6 +35,8 @@ beforeEach(() => {
   // The pages choose their buttons when they load.
   vi.resetModules()
   phone.platform = 'ios'
+  phone.offerGoogle.mockResolvedValue(undefined)
+  phone.closeOffer.mockResolvedValue(undefined)
   vi.stubEnv('VITE_NATIVE_APP', 'true')
   vi.stubEnv('VITE_APP_GOOGLE_CLIENT_ID', 'web-client')
   vi.stubEnv('VITE_APP_GOOGLE_ON_IOS', 'true')
@@ -38,7 +45,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs())
 
-async function renderLogin() {
+async function renderLogin(onStartNow = async () => undefined as void) {
   const { LoginPage } = await import('../pages/LoginPage')
   const onGoogleSignIn = vi.fn(async () => undefined)
   const onAppleSignIn = vi.fn(async () => undefined)
@@ -46,7 +53,7 @@ async function renderLogin() {
     <MemoryRouter>
       <LoginPage
         onSignIn={async () => undefined}
-        onStartNow={async () => undefined}
+        onStartNow={onStartNow}
         onGoogleSignIn={onGoogleSignIn}
         onAppleSignIn={onAppleSignIn}
       />
@@ -106,6 +113,64 @@ describe('the login page of the phone apps', () => {
     await press('Sign in with Apple')
     expect(screen.getByRole('alert')).toHaveTextContent('Sign in with Apple is currently')
     expect(onAppleSignIn).not.toHaveBeenCalled()
+  })
+})
+
+describe("the offer of the phone's Google account", () => {
+  beforeEach(() => {
+    phone.platform = 'android'
+  })
+
+  it('signs in with the account that the player picks, without a press', async () => {
+    phone.offerGoogle.mockResolvedValue({ idToken: 'google-token' })
+    const { onGoogleSignIn } = await renderLogin()
+    expect(phone.offerGoogle).toHaveBeenCalledExactlyOnceWith({ clientId: 'web-client' })
+    expect(onGoogleSignIn).toHaveBeenCalledExactlyOnceWith('google-token')
+  })
+
+  it('leaves the page as it is without an account or after a failure', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    phone.offerGoogle.mockRejectedValueOnce(new Error('no Google Play'))
+    const { onGoogleSignIn } = await renderLogin()
+    expect(logged).toHaveBeenCalledOnce()
+    expect(onGoogleSignIn).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start now' })).toBeEnabled()
+  })
+
+  it('comes once for each start of the app', async () => {
+    const { unmount } = await renderLogin()
+    unmount()
+    await renderLogin()
+    expect(phone.offerGoogle).toHaveBeenCalledOnce()
+  })
+
+  it('does not come after the player signed out', async () => {
+    const { useGoogleAccountOfferEnd } = await import('../features/auth/useGoogleAccountOffer')
+    renderHook(() => useGoogleAccountOfferEnd(true))
+    await act(() => vi.dynamicImportSettled())
+    await renderLogin()
+    expect(phone.offerGoogle).not.toHaveBeenCalled()
+  })
+
+  it('is taken back when the player starts as a guest, and its answer ignored', async () => {
+    const answer = Promise.withResolvers<{ idToken: string }>()
+    phone.offerGoogle.mockReturnValue(answer.promise)
+    const { onGoogleSignIn } = await renderLogin(() => new Promise<void>(() => undefined))
+    await press('Start now')
+    expect(phone.closeOffer).toHaveBeenCalledOnce()
+    await act(async () => answer.resolve({ idToken: 'google-token' }))
+    expect(onGoogleSignIn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['on an iPhone', 'ios', 'web-client'],
+    ['before Google is set up', 'android', ''],
+  ])('does not come %s', async (_when, platform, clientId) => {
+    phone.platform = platform
+    vi.stubEnv('VITE_APP_GOOGLE_CLIENT_ID', clientId)
+    await renderLogin()
+    expect(phone.offerGoogle).not.toHaveBeenCalled()
   })
 })
 
