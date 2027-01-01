@@ -8,6 +8,7 @@ import {
 import { CYCLER_NAME, hubOperatorName } from '../../market/marketPresentation'
 import { ASTEROID_HIT_RADIUS_PX, asteroidIconSize } from '../render/asteroidSize'
 import { CYCLER_COLOR } from '../render/cyclerPath'
+import { zoomedIconSize } from '../render/zoomedIconSize'
 import { AsteroidPanel } from './AsteroidPanel'
 import { CyclerPanel } from './CyclerPanel'
 import { HubPanel } from './HubPanel'
@@ -15,8 +16,8 @@ import { formatCoordinates } from './panelUtils'
 import { StationPanel } from './StationPanel'
 import type { MapEntityRendererRegistry, WithMapEntityRenderer } from './types'
 
-/** In screen pixels, still below a hub's 52 at the highest tier. */
-function stationIconSize(tier: number): number {
+/** In screen pixels, before the map is zoomed out. Still below a hub's 52 at the highest tier. */
+function fullStationIconSize(tier: number): number {
   return 36 + 4 * (Math.min(4, Math.max(1, Math.floor(tier))) - 1)
 }
 
@@ -25,14 +26,15 @@ const stationRenderer: MapEntityRendererRegistry['station'] = {
   getLabel: (data) => data.name,
   getCoordinates: (data) => ({ x: data.x, y: data.y }),
   getIconPath: (data) => getStationIconPath(data.tier, data.id),
-  getIconSize: (data) => stationIconSize(data.tier),
+  getIconSize: (data, scale) => zoomedIconSize(fullStationIconSize(data.tier), scale),
   getFallbackColor: () => '#6ee7f9',
   getSelectionStyle: () => ({
     strokeStyle: '#38bdf8',
     lineWidth: 2,
     radiusScale: 0.72,
   }),
-  getHitRadius: (data, scale) => (stationIconSize(data.tier) * 0.5) / scale,
+  // As easy to tap at every zoom, like an asteroid.
+  getHitRadius: (data, scale) => (fullStationIconSize(data.tier) * 0.5) / scale,
   renderTooltip: (data) => (
     <>
       <p className="font-semibold text-sky-100">{data.name}</p>

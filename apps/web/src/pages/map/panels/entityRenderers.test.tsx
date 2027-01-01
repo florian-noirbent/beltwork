@@ -166,6 +166,31 @@ describe('entityRenderers', () => {
     expect(asteroid.getHitRadius(rock, 0.125) * 0.125).toBe(18)
   })
 
+  it('shrinks a station of every tier when zoomed out and keeps it as easy to hit', () => {
+    const { station } = entityRenderers
+    const base = { id: 's-1', name: 'Base', x: 0, y: 0, course: null, arrivesAtMs: null }
+
+    for (const [tier, fullSize] of [
+      [1, 36],
+      [4, 48],
+    ] as const) {
+      const data = { ...base, tier }
+      expect(station.getIconSize(data, 4)).toBe(fullSize)
+      expect(station.getIconSize(data, 1)).toBe(fullSize)
+      expect(station.getIconSize(data, 0.125)).toBeCloseTo(fullSize / 2)
+      expect(station.getHitRadius(data, 0.125) * 0.125).toBe(fullSize / 2)
+    }
+  })
+
+  it('keeps a hub and the cycler at their full size at every zoom', () => {
+    const { hub, cycler } = entityRenderers
+    const mars = { id: 'ares_depot', name: 'Ares', operator: 'mars' as const, x: 0, y: 0 }
+
+    expect(hub.getIconSize(mars, 0.1)).toBe(hub.getIconSize(mars, 1))
+    const collector = { id: 'cycler-1' } as Parameters<typeof cycler.getIconSize>[0]
+    expect(cycler.getIconSize(collector, 0.1)).toBe(cycler.getIconSize(collector, 1))
+  })
+
   it('draws a hub with the icon and the fallback colour of its operator', () => {
     const hub = entityRenderers.hub
     const mars = {
