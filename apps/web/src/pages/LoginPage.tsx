@@ -5,6 +5,7 @@ import { requestErrorMessage } from '../api/requestErrorMessage'
 import { StartConditions } from '../components/site/StartConditions'
 import { AppleSignIn } from '../features/auth/appleSignIn'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
+import { useGoogleAccountOffer } from '../features/auth/useGoogleAccountOffer'
 import {
   stationButtonClassName as buttonClassName,
   stationSecondaryButtonClassName as secondaryButtonClassName,
@@ -55,15 +56,22 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
 
   const handleGoogleSignIn = useCallback(
     async (idToken: string) => {
+      setIsSigningIn(true)
       setGoogleError(null)
       try {
         await onGoogleSignIn(idToken)
       } catch (error) {
         setGoogleError(requestErrorMessage(error, 'Google sign-in failed. Please try again.'))
+      } finally {
+        setIsSigningIn(false)
       }
     },
     [onGoogleSignIn],
   )
+
+  useGoogleAccountOffer(isSigningIn || startNow.isStarting, (idToken) => {
+    void handleGoogleSignIn(idToken)
+  })
 
   const handleGoogleError = useCallback((message: string) => {
     if (message === 'missing_google_client_id') {
@@ -94,7 +102,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
         <button
           type="button"
           onClick={startNow.start}
-          disabled={startNow.isStarting}
+          disabled={startNow.isStarting || isSigningIn}
           className={`${buttonClassName} w-full py-3 text-base`}
         >
           {startNow.isStarting ? 'Starting...' : 'Start now'}
