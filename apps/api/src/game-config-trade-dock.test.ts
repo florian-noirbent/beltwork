@@ -56,7 +56,7 @@ describe('Trade Dock and building costs on the repository config', () => {
     // The floor is three percent, and the dock's own rate reaches it at its highest level.
     expect(rules.minCommissionRate).toBe(0.03)
     expect(dockLevels().map((level) => maxActiveFreighters(rules, level))).toEqual([
-      1, 1, 2, 2, 3, 3, 4, 4, 5, 5,
+      1, 1, 1, 1, 2, 2, 2, 2, 3, 3,
     ])
     const expected = [0.075, 0.07, 0.065, 0.06, 0.055, 0.05, 0.045, 0.04, 0.035, 0.03]
     dockLevels().forEach((level, index) => {

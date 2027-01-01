@@ -28,6 +28,13 @@ const levelScalingArbitrary: fc.Arbitrary<LevelScaling> = fc.oneof(
     per_level_add_every_n_levels: fc.integer({ min: 1, max: 5 }),
     add_value: fc.integer({ min: 1, max: 5 }),
   }),
+  fc.record({
+    stat: fc.constant('stepped from a level'),
+    base: fc.integer({ min: 0, max: 10 }),
+    first_add_level: fc.integer({ min: 2, max: 20 }),
+    per_level_add_every_n_levels: fc.integer({ min: 1, max: 5 }),
+    add_value: fc.integer({ min: 1, max: 5 }),
+  }),
 )
 
 describe('evaluateStat', () => {
@@ -67,6 +74,21 @@ describe('evaluateStat', () => {
     expect([1, 2, 3, 4, 5, 6, 7].map((level) => evaluateStat(scaling, level))).toEqual([
       1, 1, 1, 2, 2, 2, 3,
     ])
+  })
+
+  it.each([
+    [3, [1, 1, 2, 2, 2, 2, 3, 3, 3, 3]],
+    [5, [1, 1, 1, 1, 2, 2, 2, 2, 3, 3]],
+    [8, [1, 1, 1, 1, 1, 1, 1, 2, 2, 2]],
+  ])('adds add_value first at first_add_level %i', (firstAddLevel, expected) => {
+    const scaling: LevelScaling = {
+      stat: 'max_active_rigs',
+      base: 1,
+      first_add_level: firstAddLevel,
+      per_level_add_every_n_levels: 4,
+      add_value: 1,
+    }
+    expect(expected.map((_, index) => evaluateStat(scaling, index + 1))).toEqual(expected)
   })
 
   it('gives the base value at level 1 for every form', async () => {

@@ -292,7 +292,7 @@ From the `from_level` of each of its `level_extra_costs` on, the cost also holds
 resources, such as `station_parts` from level 5 of most buildings (`gameconfig/README.md`). A
 level that raises a stat named by one of its `stat_increase_costs` also holds that entry's
 resources, such as the `rig_kits` of each level of the mining docks that adds a rig slot (levels
-3, 5, 7 and 9, roadmap item `P5-07`). The station must hold them too. The snapshot shows the cost and the time as the building's
+3 and 7, roadmap item `P5-07`). The station must hold them too. The snapshot shows the cost and the time as the building's
 `next_level`. On
 success the cost leaves the inventory at once, and the building keeps its level until the
 finish. The first settle at or after that instant raises the level by one and writes a journal

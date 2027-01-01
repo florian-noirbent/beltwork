@@ -228,7 +228,7 @@ describe('construction rules on the repository config', () => {
     const rigKitLevels = Array.from({ length: docks.max_level }, (_, index) => index + 1).filter(
       (level) => Object.hasOwn(constructionCost(docks, level), 'rig_kits'),
     )
-    expect(rigKitLevels).toEqual([3, 5, 7, 9])
+    expect(rigKitLevels).toEqual([3, 7])
     for (const level of rigKitLevels) {
       expect(raisesStat(docks, rigSlotStat, level), `level ${String(level)}`).toBe(true)
     }

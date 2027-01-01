@@ -22,7 +22,7 @@ the same run.
   players raise every reward, that every reward stays inside its price range, and the target
   of the final balance pass (`P8-08`): the same multiple of the reference value for every
   template within a factor of 1.2. The budgets were tuned again on 2026-12-24 for the live bots;
-  the test shows that the budgets of the pass miss the target (the numbers are at the top of the
+  the test shows that the budgets of the pass are further from it (the numbers are at the top of the
   file). A change to the bots can move the multiples enough to fail it.
 - `npm run economy:simulate` plays a long run (26 weeks by default) and prints the report described
   below. Options, each optional, follow `--`, as in
