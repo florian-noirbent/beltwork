@@ -37,7 +37,8 @@ crate they saw.
 A player has one open request at a time and makes at most `requests_per_day` (2) a day. The day
 starts at `reset_hour_utc` (0) for everyone, as that of the daily gift. A request expires
 `request_open_hours` (12) after it was made. One that was answered or that expired counts for its day;
-one that the player withdrew is deleted and does not count.
+one that the player withdrew is deleted and does not count. So a player who withdraws a request and
+asks again gets another 12 hours for the same crate, but no more crates.
 
 Nothing runs when a request expires: each read and the send compare `expires_at` with the clock. The
 player gets no journal entry of it.
@@ -81,16 +82,18 @@ answer nobody. A bot sends only what it can spare. The economy harness offers no
 
 ## Consequences
 
-- Goods move between players without credits. A receiver gets at most two crates a day, so a second
+- Goods move between players without credits. A receiver gets two crates for each day's requests, so a second
   account can feed a main one with no more than any other player could. It has to produce the goods, and
   no rule stops it.
 - Two accounts of one person can send each other crates for belt reputation. The same limit bounds it,
-  and the goods it takes lower the net worth of the sender by as much as the points add.
+  and each crate lowers the net worth of its sender by as much as the points add. But they can send the same goods
+  back and forth, and then both scores rise by the value of two crates a day.
 - A stalled player gets water or parts from others, which softens a dead end.
 - The crates are goods that are not sold to hubs, so a busy exchange lowers the sales a little. The
   harness does not measure it.
-- The previous release cannot read a trip to another station. A rollback after the first crate was sent needs
-  the trips of this kind completed first.
+- The previous release cannot read a trip to another station, even a completed one: it answers an error
+  to a player who sent a crate. Before a rollback, delete the rows of `trade_trips` with a
+  `help_request_id`. A crate on its way is then lost. Nothing is live yet, so this release was not split in two.
 
 ## Alternatives considered
 

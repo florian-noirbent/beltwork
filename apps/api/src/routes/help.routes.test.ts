@@ -357,6 +357,31 @@ describe.runIf(runDbTests)('help routes', () => {
     await read(ask(world, receiver, expired.options[0].id))
   })
 
+  it('counts a request for the day it was made, when it stays open past midnight UTC', async () => {
+    const world = await startWorld()
+    const receiver = await joinTrader(world.app)
+    world.clock.set(new Date(DAY_START + DAY_MS - HOUR_MS))
+    const open = await openRequest(world, receiver)
+    world.clock.advance(2 * HOUR_MS)
+
+    expect(await helpOf(world, receiver)).toMatchObject({ request: open, requests_left: 2 })
+  })
+
+  it('answers a repeated send from its key, without a second crate', async () => {
+    const world = await startWorld()
+    const receiver = await joinTrader(world.app)
+    const helper = await joinTrader(world.app, { inventory: PLENTY, tradeDockLevel: 5 })
+    const open = await openRequest(world, receiver)
+
+    const sent = await read<SendHelpResponse>(send(world, helper, open.id, 'help-key'))
+    expect(await read(send(world, helper, open.id, 'help-key'))).toEqual(sent)
+
+    expect(await db.$count(tradeTrips)).toBe(1)
+    expect((await helpOf(world, helper)).belt_reputation).toBe(open.reputation)
+    const other = await openRequest(world, receiver)
+    await expectRefused(send(world, helper, other.id, 'help-key'), 422, 'idempotency_key_reused')
+  })
+
   it('offers better crates to a station of a higher tier', async () => {
     const world = await startWorld()
     const young = await joinTrader(world.app, { storageLevel: 1 })

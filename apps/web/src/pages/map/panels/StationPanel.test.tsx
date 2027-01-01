@@ -53,15 +53,20 @@ function renderPanel(
     helpRequest: null,
     ...change,
   }
-  return render(
+  const panelOf = (shown: MapStation) => (
     <MemoryRouter>
       <StationContext.Provider value={buildStationContextValue(context)}>
         <CatalogTestProvider>
-          <StationPanel station={station} context={panelContext} />
+          <StationPanel station={shown} context={panelContext} />
         </CatalogTestProvider>
       </StationContext.Provider>
-    </MemoryRouter>,
+    </MemoryRouter>
   )
+  const view = render(panelOf(station))
+  return {
+    ...view,
+    update: (next: Partial<MapStation>) => view.rerender(panelOf({ ...station, ...next })),
+  }
 }
 
 describe('StationPanel', () => {
@@ -136,7 +141,7 @@ describe('StationPanel', () => {
     it('sends the whole crate with one click', async () => {
       const { requestsTo } = stubMarketApi()
       const context = buildMapPanelContext()
-      const { container } = renderPanel({ helpRequest }, { inventory }, context)
+      const { container, update } = renderPanel({ helpRequest }, { inventory }, context)
       const card = within(screen.getByRole('region', { name: 'Help crate' }))
       expect(card.getByText('+3,200 belt reputation')).toBeInTheDocument()
       await expectNoAxeViolations(container)
@@ -148,6 +153,12 @@ describe('StationPanel', () => {
         `/v1/help/requests/${helpRequest.id}/send`,
       ])
       expect(context.onHelpSent).toHaveBeenCalledOnce()
+
+      update({ helpRequest: null })
+      expect(screen.getByRole('status')).toHaveTextContent('+3,200 belt reputation')
+      update({ helpRequest: { ...helpRequest, id: 'another-request' } })
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      expect(sendButton()).toBeInTheDocument()
     })
 
     it('tries again with the same key after a refusal, and says why', async () => {

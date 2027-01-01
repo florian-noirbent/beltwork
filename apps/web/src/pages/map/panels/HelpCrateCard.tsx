@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { newIdempotencyKey } from '../../../api/contractClient'
 import { CrateContents } from '../../../components/station/CrateContents'
 import { trackAction } from '../../../features/effects/actionFeedback'
@@ -16,48 +16,47 @@ import { toCostLines } from '../../station/panels/construction/constructionOrder
 type HelpCrateCardProps = {
   request: HelpRequest
   context: MapPanelContext
+  onSent: () => void
 }
 
 /**
  * The crate that another player waits for: a click anywhere on it sends the whole of it, without a
  * confirmation. Mount it with the request as key.
  */
-export function HelpCrateCard({ request, context: { market, onHelpSent } }: HelpCrateCardProps) {
+export function HelpCrateCard({
+  request,
+  context: { market, onHelpSent },
+  onSent,
+}: HelpCrateCardProps) {
   const { inventory } = useStation()
   const depart = useFreighterDeparture()
   // A crate is sent once, so every try is the same order.
   const [idempotencyKey] = useState(newIdempotencyKey)
-  const [step, setStep] = useState<'ready' | 'sending' | 'sent'>('ready')
+  const [isSending, setIsSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const detailsId = useId()
 
   const lines = toCostLines(request.resources, inventory)
   const units = request.resources.reduce((sum, { amount }) => sum + amount, 0)
   const blocker = shipBlocker(market, units)
   const isShort = lines.some(({ shortfall }) => shortfall > 0)
-  const isDisabled = blocker !== null || isShort || step !== 'ready'
+  const isDisabled = blocker !== null || isShort || isSending
 
   async function send() {
-    setStep('sending')
+    setIsSending(true)
     setError(null)
     try {
       await trackAction(sendHelpCrate(request.id, idempotencyKey), 'freighter.sent')
       depart()
-      setStep('sent')
+      onSent()
     } catch (refusal) {
-      setStep('ready')
+      setIsSending(false)
       setError(helpErrorMessage(refusal))
     }
     // After a refusal too: it means that the page is behind.
     onHelpSent()
   }
 
-  if (step === 'sent') {
-    return (
-      <p role="status" className="m-0 text-emerald-200">
-        Help crate sent: +{formatUnits(request.reputation)} belt reputation
-      </p>
-    )
-  }
   return (
     <section
       aria-label="Help crate"
@@ -66,11 +65,12 @@ export function HelpCrateCard({ request, context: { market, onHelpSent } }: Help
       <button
         type="button"
         aria-label="Send the help crate"
+        aria-describedby={detailsId}
         disabled={isDisabled}
         onClick={() => void send()}
         className="absolute inset-0 cursor-pointer rounded-xl transition hover:bg-emerald-400/12 active:bg-emerald-400/20 disabled:cursor-not-allowed disabled:bg-transparent"
       />
-      <div className="pointer-events-none relative grid gap-1.5 px-3 py-2.5">
+      <div id={detailsId} className="pointer-events-none relative grid gap-1.5 px-3 py-2.5">
         <p className="m-0 flex items-baseline justify-between gap-2">
           <span className={`font-medium ${isDisabled ? 'text-slate-300' : 'text-emerald-100'}`}>
             Send help crate

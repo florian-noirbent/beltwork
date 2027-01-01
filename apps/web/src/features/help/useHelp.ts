@@ -3,7 +3,7 @@ import { useStation } from '../station/useStation'
 import { fetchHelp, type HelpState } from './api'
 
 /** When this clock is ahead of the API's, nothing has changed there yet. */
-const RETRY_MS = 5_000
+const RETRY_MS = 30_000
 
 export type Help = {
   /** `null` until the first load. Kept while a later one fails. */
@@ -64,7 +64,8 @@ export function useHelp(): Help {
     const waitMs = Math.max(RETRY_MS, changesAtMs - Date.now())
     const timer = setTimeout(reload, waitMs)
     return () => clearTimeout(timer)
-  }, [reload, state])
+    // Each reload sets the timer again, also one that fails.
+  }, [reload, reloadRevision, state])
 
   return { state, hasFailed, apply, reload }
 }
