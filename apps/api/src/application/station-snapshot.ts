@@ -71,9 +71,14 @@ function toVisualTier(
   tiers: StationSnapshotContext['stationTiers'],
 ): StationSnapshotResponse['tier'] {
   const tier = stationTier(state.buildings, tiers)
+  const index = tiers.findIndex((entry) => entry.tier === tier)
+  const next = tiers[index + 1]
   return {
     tier,
-    name: tiers.find((entry) => entry.tier === tier)?.name ?? `Tier ${String(tier)}`,
+    name: tiers[index]?.name ?? `Tier ${String(tier)}`,
+    total_levels: state.buildings.reduce((total, { level }) => total + level, 0),
+    min_total_levels: tiers[index]?.min_total_levels ?? 0,
+    next: next === undefined ? null : { name: next.name, min_total_levels: next.min_total_levels },
   }
 }
 

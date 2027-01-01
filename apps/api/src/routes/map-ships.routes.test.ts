@@ -241,7 +241,13 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships since a curs
     const still = await seedMiningStation(3_000, 3_000)
     const first = await read()
     expect(first.stations).toHaveLength(2)
-    expect(first.stations).toContainEqual({ id: other.stationId, x: 1_000, y: 1_000, course: null })
+    expect(first.stations).toContainEqual({
+      id: other.stationId,
+      x: 1_000,
+      y: 1_000,
+      course: null,
+      help_request: null,
+    })
     const quiet = await readUntilQuiet(first.cursor)
 
     const course = {
@@ -259,6 +265,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('GET /v1/map/ships since a curs
         x: 1_000,
         y: 1_000,
         course: { to_x: 1_400, to_y: 1_000, speed_units_per_hour: 4, started_at: iso(START) },
+        help_request: null,
       },
     ])
   })

@@ -673,6 +673,7 @@ describe('station lock', () => {
             await readMayGo.promise
             await services.stationWakeSchedule.schedule(tx, stationId, dueAt)
           },
+          scheduleNoLaterThan: () => Promise.reject(new Error('a read never calls it')),
         },
       })
 

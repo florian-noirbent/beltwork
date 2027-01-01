@@ -51,6 +51,19 @@ export function assertSuccessor(loaded: StationState, next: StationState): void 
     }
   }
   assertTripSuccessors(loaded, next)
+  const crates = new Set(loaded.incomingCrates.map((crate) => crate.id))
+  for (const crate of next.incomingCrates) {
+    if (!crates.has(crate.id)) {
+      throw new Error(
+        `cannot add help crate ${crate.id} to station ${next.id}: only the send of the crate writes it`,
+      )
+    }
+  }
+  for (const crate of loaded.incomingCrates) {
+    if (crate.arriveAt > next.lastSimulatedAt && !next.incomingCrates.includes(crate)) {
+      throw new Error(`cannot drop help crate ${crate.id} of station ${next.id} before it arrives`)
+    }
+  }
 }
 
 function assertTripSuccessors(loaded: StationState, next: StationState): void {

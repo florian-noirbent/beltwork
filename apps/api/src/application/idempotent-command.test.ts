@@ -43,6 +43,7 @@ function emptyStation(): StationState {
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     consumptionRemainders: new Map(),
     conditions: [],
@@ -105,6 +106,7 @@ function inMemoryDeps(store: Store): { deps: IdempotentSettleDeps<FakeTx>; calls
     },
     wakeSchedule: {
       schedule: () => Promise.resolve(),
+      scheduleNoLaterThan: () => Promise.resolve(),
     },
     netWorths: {
       save: () => Promise.resolve(),

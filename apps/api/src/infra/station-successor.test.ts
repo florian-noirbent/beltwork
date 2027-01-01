@@ -64,6 +64,7 @@ const loaded: StationState = {
   vipUntil: null,
   waitingBuilds: [],
   waitingTrips: [],
+  incomingCrates: [],
   asteroids: new Map(),
   consumptionRemainders: new Map(),
   conditions: [],
@@ -108,6 +109,7 @@ describe('creditMovesBetween', () => {
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
   }
 

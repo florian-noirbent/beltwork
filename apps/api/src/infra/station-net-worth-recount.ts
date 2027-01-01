@@ -12,6 +12,7 @@ import {
   accounts,
   contractContributions,
   contracts,
+  helpRequests,
   stationBuildings,
   stationInventory,
   stationNetWorth,
@@ -106,12 +107,18 @@ export class DrizzleStationNetWorthRecount implements StationNetWorthRecount<Tx>
     }
     const mars = pointsWith('mars')
     const moon = pointsWith('moon')
+    const belt = sql`(
+      select coalesce(sum(h.reputation), 0)::bigint
+      from ${helpRequests} as h
+      where h.sender_player_id = ${stationNetWorth}.player_id
+    )`
     await tx
       .update(stationNetWorth)
       .set({
         marsReputation: mars,
         moonReputation: moon,
-        reputationScore: sql`(${mars} + ${moon}) * ${this.reputation.scorePerPoint}`,
+        beltReputation: belt,
+        reputationScore: sql`(${mars} + ${moon} + ${belt}) * ${this.reputation.scorePerPoint}`,
       })
       .where(inArray(stationNetWorth.stationId, [...stationIds]))
   }

@@ -21,6 +21,7 @@ function floorInventory(rows: [string, number][]): FloorInventory {
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     consumptionRemainders: new Map(),
     conditions: [],

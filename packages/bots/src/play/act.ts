@@ -1,4 +1,5 @@
 import {
+  helpRoutes,
   mapRoutes,
   miningRoutes,
   productionRoutes,
@@ -7,6 +8,7 @@ import {
   tradeRoutes,
   type AsteroidScanResponse,
   type StationSnapshotResponse,
+  type ResourceAmount,
 } from '@beltwork/contracts'
 import type { BotProfileConfig, BotStrategy } from '@beltwork/game-config'
 import {
@@ -21,6 +23,7 @@ import { nextDelivery } from '../game/delivery.js'
 import { discardsFor } from '../game/discard.js'
 import { balanceFor } from '../game/demand.js'
 import { tripLines, priceTrip } from '../game/market.js'
+import { helpToAsk, nextHelp } from '../game/help.js'
 import {
   asteroidFor,
   asteroidsToScan,
@@ -44,6 +47,7 @@ import {
   freeFreighters,
   freeRigs,
   isQueueFree,
+  isSuccess,
   readAfterTrip,
   readGame,
   readMap,
@@ -111,7 +115,9 @@ export async function act(context: PlayContext): Promise<void> {
     view = await produce(context, view)
     view = await mine(context, view)
     view = await deliver(context, view)
+    view = await sendHelp(context, view)
     view = await trade(context, view)
+    await askForHelp(context)
     view = await steer(context, view)
     await makeRoom(context, view)
   } catch (error) {
@@ -390,6 +396,48 @@ async function deliver(context: PlayContext, view: GameView): Promise<GameView> 
     current = await readAfterTrip(api, current)
   }
   return current
+}
+
+/** One crate per look. */
+async function sendHelp(context: PlayContext, view: GameView): Promise<GameView> {
+  const { api, rules, profile, actions, random } = context
+  const plan = nextHelp(view, rules, profile, stepOf(context, view), random)
+  if (plan === null) {
+    return view
+  }
+  const { request, name } = plan
+  const sent = await actions.command(
+    {
+      kind: 'send_help',
+      reason: `helps ${name}`,
+      detail: { goods: goodsOf(request.resources), reputation: request.reputation },
+    },
+    () => api.request(helpRoutes.sendHelp, { params: { id: request.id } }),
+  )
+  return sent === null ? view : readAfterTrip(api, view)
+}
+
+async function askForHelp(context: PlayContext): Promise<void> {
+  const { api, rules, actions, random } = context
+  if (actions.blocked) {
+    return
+  }
+  const help = await api.request(helpRoutes.getHelp, {})
+  const option = isSuccess(help) ? helpToAsk(help.body.options, rules, random) : null
+  if (option !== null) {
+    await actions.command(
+      {
+        kind: 'ask_help',
+        reason: 'a help crate is offered',
+        detail: { goods: goodsOf(option.resources) },
+      },
+      () => api.request(helpRoutes.createRequest, { body: { option_id: option.id } }),
+    )
+  }
+}
+
+function goodsOf(resources: readonly ResourceAmount[]): Record<string, number> {
+  return Object.fromEntries(resources.map(({ resource_key, amount }) => [resource_key, amount]))
 }
 
 async function trade(context: PlayContext, view: GameView): Promise<GameView> {

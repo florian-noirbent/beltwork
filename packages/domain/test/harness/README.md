@@ -73,7 +73,8 @@ of `bots.json` changes the run.
 | `latecomer`                | a new station that joins in the third week              | `cycler_contractor` |
 
 Each bot has its own asteroids, one of each template at the nearest distance the template is
-found, and the map shows it no other station. The harness does not share asteroids.
+found, and the map shows it no other station. The harness does not share asteroids, and offers no help
+crates (ADR-0023).
 
 The number of daily active players is an input of the run, not the number of bots: it sizes the
 contract budgets (D28), and the bots stand for the players who deliver most.

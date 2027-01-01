@@ -46,7 +46,8 @@ const EXPECTED_BODY = [
   '"storage":{"used_cm3":9007199254740991,"capacity_cm3":10000000,"over_capacity":true},',
   '"burned_resources":[],"life_support_dry":false,"efficiency_permille":250,"slowdown_reason":"low_power","allowed_factory_level":0},',
   '"next_change_at":"2026-03-11T18:00:30.000Z",',
-  '"tier":{"tier":1,"name":"Outpost"}}',
+  '"tier":{"tier":1,"name":"Outpost","total_levels":6,"min_total_levels":0,' +
+    '"next":{"name":"Settlement","min_total_levels":12}}}',
 ].join('')
 
 /**

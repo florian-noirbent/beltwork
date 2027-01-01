@@ -1,5 +1,6 @@
 import {
   isDeliveryTrip,
+  isHelpTrip,
   tradeTripCargoHome,
   tradeTripNextChangeAt,
   tradeTripTransitCredits,
@@ -10,6 +11,7 @@ import { DomainError } from '../../errors.js'
 import type {
   DeliveryTripArrivedEntry,
   DeliveryTripReturnedEntry,
+  HelpTripReturnedEntry,
   TradeTripArrivedEntry,
   TradeTripReturnedEntry,
 } from '../journal.js'
@@ -21,6 +23,7 @@ type TradeTripEntry =
   | TradeTripReturnedEntry
   | DeliveryTripArrivedEntry
   | DeliveryTripReturnedEntry
+  | HelpTripReturnedEntry
 
 function earliestTripChange(state: StationState): number | null {
   let earliest: number | null = null
@@ -53,6 +56,10 @@ class TripSteps {
   }
 
   arrive(trip: TradeTrip): TradeTrip {
+    if (isHelpTrip(trip)) {
+      // The receiving station dates the arrival in its own journal.
+      return { ...trip, phase: 'returning' }
+    }
     const released = tradeTripTransitCredits(trip.lines)
     if (released > this.transitCredits) {
       // `assertStationState` keeps the transit balance above what the outbound trips release.
@@ -85,6 +92,15 @@ class TripSteps {
 
   /** The goods enter the inventory whatever the storage capacity. */
   returnHome(trip: TradeTrip): TradeTrip {
+    if (isHelpTrip(trip)) {
+      this.journal.push({
+        kind: 'help_trip_returned',
+        occurredAt: trip.returnAt,
+        tripId: trip.id,
+        helpRequestId: trip.helpRequestId,
+      })
+      return { ...trip, phase: 'completed' }
+    }
     if (isDeliveryTrip(trip)) {
       this.journal.push({
         kind: 'delivery_trip_returned',

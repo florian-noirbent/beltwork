@@ -163,6 +163,7 @@ const AWAY_EVENT_TYPES = {
   batchFinished: 'station.factory.batch.finished.v1',
   hubArrived: 'station.trade.trip.arrived.v1',
   hubReturned: 'station.trade.trip.returned.v1',
+  helpReceived: 'station.help.received.v1',
   deliveryCommitted: 'station.contract.delivery.committed.v1',
   cyclerMet: 'station.contract.reward.received.v1',
 } as const satisfies Record<string, JournalEventType>
@@ -272,7 +273,7 @@ async function summariseJournalPeriod(
     from ${entries}
     cross join lateral jsonb_array_elements(${jsonArray(sql`${entries.metadataJson} -> 'resources'`)}) as item
     where ${inPeriod}
-      and ${entries.eventType} in (${AWAY_EVENT_TYPES.rigReturned}, ${AWAY_EVENT_TYPES.hubReturned})
+      and ${entries.eventType} in (${AWAY_EVENT_TYPES.rigReturned}, ${AWAY_EVENT_TYPES.hubReturned}, ${AWAY_EVENT_TYPES.helpReceived})
     group by 1, 2
     order by 2
   `)
@@ -367,6 +368,7 @@ async function summariseJournalPeriod(
         amount: Number(row.amount),
       })),
     },
+    help_received: resourcesOf(AWAY_EVENT_TYPES.helpReceived),
     warnings: {
       count: totals?.warnings ?? 0,
       latest: latestWarnings.map((row): JournalEvent => ({

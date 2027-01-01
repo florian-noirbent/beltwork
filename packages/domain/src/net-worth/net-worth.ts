@@ -4,7 +4,7 @@ import {
   type ConstructionCurve,
   type ResourceQuantities,
 } from '../construction/level-cost.js'
-import { isDeliveryTrip } from '../hub/trip.js'
+import { isDeliveryTrip, isHelpTrip } from '../hub/trip.js'
 import { stationBuildingStatus, type StationState } from '../station/state.js'
 
 export interface NetWorthValuation {
@@ -38,7 +38,7 @@ export interface NetWorthHoldings {
 export function stationNetWorthHoldings(state: StationState): NetWorthHoldings {
   const freighterCargo: Record<string, number> = {}
   for (const trip of state.tradeTrips) {
-    if (trip.phase === 'completed' || isDeliveryTrip(trip)) {
+    if (trip.phase === 'completed' || isDeliveryTrip(trip) || isHelpTrip(trip)) {
       continue
     }
     for (const line of trip.lines) {

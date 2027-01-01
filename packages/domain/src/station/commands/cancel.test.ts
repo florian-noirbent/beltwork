@@ -73,6 +73,7 @@ const station: StationState = {
   vipUntil: null,
   waitingBuilds: [],
   waitingTrips: [],
+  incomingCrates: [],
   asteroids: new Map(),
 }
 

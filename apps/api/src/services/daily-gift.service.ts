@@ -1,5 +1,5 @@
 import type { DailyGift } from '@beltwork/contracts'
-import { dailyGiftPeriod, drawDailyGift } from '@beltwork/domain'
+import { dailyPeriod, drawDailyGift } from '@beltwork/domain'
 import { eq } from 'drizzle-orm'
 import { resolveResourceDisplayName } from '../application/catalog-names.js'
 import type { Database, Tx } from '../db/client.js'
@@ -99,7 +99,7 @@ function toDailyGift(
 ): DailyGift {
   const { min_value_credits, max_value_credits, reset_hour_utc } =
     services.catalog.config.shop.daily_gift
-  const period = dailyGiftPeriod(now.getTime(), reset_hour_utc)
+  const period = dailyPeriod(now.getTime(), reset_hour_utc)
   return {
     min_value_credits,
     max_value_credits,

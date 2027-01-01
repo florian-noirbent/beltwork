@@ -13,7 +13,7 @@ export const netWorthLeaderboardQuerySchema = z.object({
 
 /**
  * Equal scores share a rank ("1, 2, 2, 4", ADR-0012). The score is the net worth plus the
- * reputation with Mars and the Moon (ADR-0022), where a point counts as one credit of net worth. `station_id` is `null` while the station
+ * reputation with Mars, the Moon and the belt (ADR-0022, ADR-0023), where a point counts as one credit of net worth. `station_id` is `null` while the station
  * is hidden from the map.
  */
 const netWorthLeaderboardEntrySchema = z.strictObject({

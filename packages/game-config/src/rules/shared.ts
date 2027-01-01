@@ -27,6 +27,7 @@ export const FILE = {
   newStation: GAME_CONFIG_FILES.newStation.fileName,
   objectives: GAME_CONFIG_FILES.objectives.fileName,
   shop: GAME_CONFIG_FILES.shop.fileName,
+  help: GAME_CONFIG_FILES.help.fileName,
   bots: GAME_CONFIG_FILES.bots.fileName,
   gameAssets: GAME_CONFIG_FILES.gameAssets.fileName,
   pageAssets: GAME_CONFIG_FILES.pageAssets.fileName,

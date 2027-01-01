@@ -110,8 +110,12 @@ export const deliveryQuoteResponseSchema = z.strictObject({
 
 export type DeliveryQuoteResponse = z.infer<typeof deliveryQuoteResponseSchema>
 
-/** Points with each operator. A point is earned per credit that one of its contracts pays. */
+/**
+ * Points. Mars and the Moon give one per credit that one of their contracts pays, and the belt gives
+ * them for the help crates sent to other players.
+ */
 export const reputationSchema = z.strictObject({
+  belt: countSchema,
   mars: countSchema,
   moon: countSchema,
 })

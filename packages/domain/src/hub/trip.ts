@@ -289,8 +289,18 @@ export interface DeliveryTripLine {
   readonly commissionCredits: number
 }
 
+/** Goods for another player. No credits move. */
+export interface HelpTripLine {
+  readonly side: 'help'
+  readonly resourceId: string
+  readonly quantity: number
+  /** Zero, like the commission. */
+  readonly totalCredits: number
+  readonly commissionCredits: number
+}
+
 /** A trip has the lines of its destination only. */
-export type TradeTripLine = HubTradeTripLine | DeliveryTripLine
+export type TradeTripLine = HubTradeTripLine | DeliveryTripLine | HelpTripLine
 
 interface TradeTripBase {
   readonly id: string
@@ -318,11 +328,20 @@ export interface DeliveryTrip extends TradeTripBase {
   readonly lines: readonly DeliveryTripLine[]
 }
 
+/** Brings a help crate to the station of another player (ADR-0023). */
+export interface HelpTrip extends TradeTripBase {
+  readonly destination: 'station'
+  readonly helpRequestId: string
+  /** Where the station was at the commit. */
+  readonly meetingPoint: Point
+  readonly lines: readonly HelpTripLine[]
+}
+
 /**
- * The settle applies both kinds from the stored rows alone and never reads or locks the hub or the
- * contract.
+ * The settle applies every kind from the stored rows alone and never reads or locks the hub, the
+ * contract or the other station.
  */
-export type TradeTrip = HubTradeTrip | DeliveryTrip
+export type TradeTrip = HubTradeTrip | DeliveryTrip | HelpTrip
 
 export function isDeliveryTripLine(line: TradeTripLine): line is DeliveryTripLine {
   return line.side === 'deliver'
@@ -330,6 +349,10 @@ export function isDeliveryTripLine(line: TradeTripLine): line is DeliveryTripLin
 
 export function isDeliveryTrip(trip: TradeTrip): trip is DeliveryTrip {
   return trip.destination === 'cycler'
+}
+
+export function isHelpTrip(trip: TradeTrip): trip is HelpTrip {
+  return trip.destination === 'station'
 }
 
 /**
@@ -365,6 +388,8 @@ export function tradeTripCommitCredits(lines: readonly TradeTripLine[]): TradeTr
         break
       case 'deliver':
         rewardCredits += line.totalCredits
+        break
+      case 'help':
         break
     }
   }

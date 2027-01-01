@@ -52,6 +52,7 @@ const vip: StationState = {
   conditions: [],
   miningOperations: [],
   waitingTrips: [],
+  incomingCrates: [],
   asteroids: new Map(),
   tradeTrips: [],
   walletCredits: 0,

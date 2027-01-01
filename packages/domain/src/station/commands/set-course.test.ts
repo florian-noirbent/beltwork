@@ -75,6 +75,7 @@ describe('setStationCourse', () => {
     conditions: [],
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     ...change,
   })

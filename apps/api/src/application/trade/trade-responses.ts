@@ -1,14 +1,15 @@
 import type {
   DeliveryTripResponse,
   FreighterTripResponse,
+  HelpTripResponse,
   TradeQuoteResponse,
   TradeTripResponse,
 } from '@beltwork/contracts'
 import {
-  isDeliveryTrip,
   tradableQuantities,
   tradeTripTransitCredits,
   type DeliveryTrip,
+  type HelpTrip,
   type HubState,
   type HubTradeTrip,
   type TradeTrip,
@@ -16,7 +17,14 @@ import {
 } from '@beltwork/domain'
 
 export function toFreighterTripResponse(trip: TradeTrip): FreighterTripResponse {
-  return isDeliveryTrip(trip) ? toDeliveryTripResponse(trip) : toTradeTripResponse(trip)
+  switch (trip.destination) {
+    case 'hub':
+      return toTradeTripResponse(trip)
+    case 'cycler':
+      return toDeliveryTripResponse(trip)
+    case 'station':
+      return toHelpTripResponse(trip)
+  }
 }
 
 export function toTradeTripResponse(trip: HubTradeTrip): TradeTripResponse {
@@ -56,6 +64,25 @@ export function toDeliveryTripResponse(trip: DeliveryTrip): DeliveryTripResponse
       resource_id: line.resourceId,
       quantity: line.quantity,
       total_credits: line.totalCredits,
+    })),
+  }
+}
+
+export function toHelpTripResponse(trip: HelpTrip): HelpTripResponse {
+  return {
+    id: trip.id,
+    destination: 'station',
+    help_request_id: trip.helpRequestId,
+    phase: trip.phase,
+    launched_at: new Date(trip.launchedAt).toISOString(),
+    arrive_at: new Date(trip.arriveAt).toISOString(),
+    return_at: new Date(trip.returnAt).toISOString(),
+    meeting_point: { x: trip.meetingPoint.x, y: trip.meetingPoint.y },
+    transit_credits: 0,
+    lines: trip.lines.map((line) => ({
+      side: 'help',
+      resource_id: line.resourceId,
+      quantity: line.quantity,
     })),
   }
 }

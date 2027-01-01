@@ -184,7 +184,13 @@ const stationSnapshot: StationSnapshotResponse = {
     allowed_factory_level: 3,
   },
   next_change_at: '2026-12-13T10:05:00.000Z',
-  tier: { tier: 1, name: 'Outpost' },
+  tier: {
+    tier: 1,
+    name: 'Outpost',
+    total_levels: 4,
+    min_total_levels: 0,
+    next: { name: 'Settlement', min_total_levels: 12 },
+  },
 }
 
 describe('startProductionRequestSchema', () => {
@@ -331,6 +337,10 @@ describe('journal event type registry', () => {
       'station.contract.delivery.committed.v1',
       'station.contract.reward.received.v1',
       'station.contract.delivery.returned.v1',
+      'station.help.sent.v1',
+      'station.help.answered.v1',
+      'station.help.returned.v1',
+      'station.help.received.v1',
       'station.inventory.discarded.v1',
       'station.factory.first_cycle.finished.v1',
       'station.factory.batch.finished.v1',
@@ -628,7 +638,17 @@ describe('response schemas', () => {
   it('tells scanned and unscanned asteroids apart', () => {
     const map: MapSnapshotResponse = {
       world_bounds: { min_x: 0, max_x: 10_000, min_y: 0, max_y: 10_000 },
-      stations: [{ id: stationSnapshot.id, x: 1, y: 2, course: null, name: 'Pilot', tier: 1 }],
+      stations: [
+        {
+          id: stationSnapshot.id,
+          x: 1,
+          y: 2,
+          course: null,
+          name: 'Pilot',
+          tier: 1,
+          help_request: null,
+        },
+      ],
       hubs: [{ id: 'ares_depot', name: 'Ares Freight Depot', operator: 'mars', x: 8400, y: 1800 }],
       asteroids: [
         {
@@ -1335,7 +1355,7 @@ describe('delivery schemas', () => {
           ],
         },
       ],
-      reputation: { mars: 10, moon: 0 },
+      reputation: { belt: 5, mars: 10, moon: 0 },
       reputation_bonus_permille: 500,
     }
     expect(contractsResponseSchema.parse(body)).toEqual(body)
@@ -1397,7 +1417,7 @@ describe('leaderboard schemas', () => {
       station_id: null,
       display_name: 'Ben',
       score: 7_000,
-      reputation: { mars: 1_000, moon: 2_000 },
+      reputation: { belt: 0, mars: 1_000, moon: 2_000 },
       reputation_score: 3_000,
       credits: 1_000,
       inventory_credits: 1_500,

@@ -256,6 +256,7 @@ export function newScenarioStation(config: DeepReadonly<GameConfig>): StationSta
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     consumptionRemainders: new Map(),
     miningOperations: [],

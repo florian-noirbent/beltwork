@@ -52,8 +52,8 @@ export interface StationNetWorthRecount<TTx> {
   lockNextBatch(tx: TTx, afterStationId: string | null, limit: number): Promise<LockedNetWorthBatch>
 
   /**
-   * Counts the reputation of the locked rows again from the contributions and their bonuses
-   * (ADR-0022), in one statement.
+   * Counts the reputation of the locked rows again from the contributions, their bonuses
+   * (ADR-0022) and the help crates sent (ADR-0023), in one statement.
    */
   recountReputations(tx: TTx, stationIds: readonly string[]): Promise<void>
 
@@ -66,6 +66,7 @@ export interface StoredNetWorthStanding extends NetWorth {
   readonly score: number
   readonly marsReputation: number
   readonly moonReputation: number
+  readonly beltReputation: number
   readonly reputationScore: number
   readonly playerId: string
   readonly displayName: string

@@ -1,6 +1,12 @@
 import { gt, and, eq, exists, inArray, isNull, lt, ne, not, sql, type SQL } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
-import { analyticsPlayers, playerIdentities, sessions, players } from '../db/schema.js'
+import {
+  analyticsPlayers,
+  helpRequests,
+  playerIdentities,
+  sessions,
+  players,
+} from '../db/schema.js'
 import type { Tx } from '../db/client.js'
 import { lockStationNetWorthRowsOfPlayers, lockStationRowForDeletion } from '../db/row-locks.js'
 import type { AppServices } from '../types/api.js'
@@ -231,6 +237,10 @@ export async function deletePlayerUnderStationLock(
       return false
     }
     await captureDeletedPlayer(services, tx, playerId)
+    // The sent ones stay without the player, for the reputation and the trips of the others.
+    await tx
+      .delete(helpRequests)
+      .where(and(eq(helpRequests.playerId, playerId), isNull(helpRequests.sentAt)))
     const deleted = await tx.delete(players).where(isDeleted).returning({ id: players.id })
     return deleted.length > 0
   })

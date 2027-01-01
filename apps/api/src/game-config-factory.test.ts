@@ -122,6 +122,7 @@ describe('factory rules on the repository config', () => {
       vipUntil: null,
       waitingBuilds: [],
       waitingTrips: [],
+      incomingCrates: [],
       asteroids: new Map(),
       consumptionRemainders: new Map(),
       conditions: [],

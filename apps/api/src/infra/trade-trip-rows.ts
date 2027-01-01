@@ -1,10 +1,12 @@
 import {
   isDeliveryTrip,
   isDeliveryTripLine,
+  isHelpTrip,
   tradeTripCommitCredits,
   tradeTripTransitCredits,
   type DeliveryTrip,
   type DeliveryTripLine,
+  type HelpTripLine,
   type HubTradeTripLine,
   type LedgerMovement,
   type TradeTrip,
@@ -17,6 +19,7 @@ export type StoredTradeTrip = Pick<
   | 'id'
   | 'hubId'
   | 'contractWeekId'
+  | 'helpRequestId'
   | 'meetX'
   | 'meetY'
   | 'phase'
@@ -34,6 +37,7 @@ export const STORED_TRIP_COLUMNS = {
   id: tradeTrips.id,
   hubId: tradeTrips.hubId,
   contractWeekId: tradeTrips.contractWeekId,
+  helpRequestId: tradeTrips.helpRequestId,
   meetX: tradeTrips.meetX,
   meetY: tradeTrips.meetY,
   phase: tradeTrips.phase,
@@ -51,7 +55,7 @@ export const STORED_TRIP_LINE_COLUMNS = {
   commissionCredits: tradeTripLines.commissionCredits,
 }
 
-/** The checks of the table keep exactly one of a hub and a contract week. */
+/** The checks of the table keep exactly one of a hub, a contract week and a help request. */
 export function tradeTripFromRows(
   row: StoredTradeTrip,
   lines: readonly StoredTradeTripLine[],
@@ -71,27 +75,51 @@ export function tradeTripFromRows(
       lines: lines.map((line) => hubTripLineFromRow(row.id, line)),
     }
   }
-  if (row.contractWeekId === null || row.meetX === null || row.meetY === null) {
-    throw new Error(
-      `trade trip ${row.id} has neither a hub nor a contract week with a meeting point`,
-    )
+  if (row.meetX === null || row.meetY === null) {
+    throw new Error(`trade trip ${row.id} has neither a hub nor a meeting point`)
+  }
+  const meetingPoint = { x: row.meetX, y: row.meetY }
+  if (row.helpRequestId !== null) {
+    return {
+      ...times,
+      destination: 'station',
+      helpRequestId: row.helpRequestId,
+      meetingPoint,
+      lines: lines.map((line) => helpTripLineFromRow(row.id, line)),
+    }
+  }
+  if (row.contractWeekId === null) {
+    throw new Error(`trade trip ${row.id} has neither a contract week nor a help request`)
   }
   return {
     ...times,
     destination: 'cycler',
     contractWeekId: row.contractWeekId,
-    meetingPoint: { x: row.meetX, y: row.meetY },
+    meetingPoint,
     lines: lines.map((line) => deliveryTripLineFromRow(row.id, line)),
   }
 }
 
 function hubTripLineFromRow(tripId: string, line: StoredTradeTripLine): HubTradeTripLine {
-  if (line.side === 'deliver') {
-    throw new Error(`trade trip ${tripId} to a hub has a delivery line of ${line.resourceId}`)
+  if (line.side === 'deliver' || line.side === 'help') {
+    throw new Error(`trade trip ${tripId} to a hub has a ${line.side} line of ${line.resourceId}`)
   }
   return {
     resourceId: line.resourceId,
     side: line.side,
+    quantity: line.quantity,
+    totalCredits: line.totalCredits,
+    commissionCredits: line.commissionCredits,
+  }
+}
+
+function helpTripLineFromRow(tripId: string, line: StoredTradeTripLine): HelpTripLine {
+  if (line.side !== 'help') {
+    throw new Error(`help trip ${tripId} has a ${line.side} line of ${line.resourceId}`)
+  }
+  return {
+    side: 'help',
+    resourceId: line.resourceId,
     quantity: line.quantity,
     totalCredits: line.totalCredits,
     commissionCredits: line.commissionCredits,
@@ -117,10 +145,11 @@ function deliveryTripLineFromRow(tripId: string, line: StoredTradeTripLine): Del
 export function tradeTripRowValues(trip: TradeTrip) {
   return {
     id: trip.id,
-    hubId: isDeliveryTrip(trip) ? null : trip.hubId,
+    hubId: trip.destination === 'hub' ? trip.hubId : null,
     contractWeekId: isDeliveryTrip(trip) ? trip.contractWeekId : null,
-    meetX: isDeliveryTrip(trip) ? trip.meetingPoint.x : null,
-    meetY: isDeliveryTrip(trip) ? trip.meetingPoint.y : null,
+    helpRequestId: isHelpTrip(trip) ? trip.helpRequestId : null,
+    meetX: trip.destination === 'hub' ? null : trip.meetingPoint.x,
+    meetY: trip.destination === 'hub' ? null : trip.meetingPoint.y,
     phase: trip.phase,
     launchedAt: new Date(trip.launchedAt),
     arriveAt: new Date(trip.arriveAt),
@@ -171,9 +200,14 @@ export function tradeTripCommitEqual(before: TradeTrip, after: TradeTrip): boole
 
 /** As one comparable string. */
 function tradeTripDestinationKey(trip: TradeTrip): string {
-  return isDeliveryTrip(trip)
-    ? `cycler:${trip.contractWeekId}:${trip.meetingPoint.x}:${trip.meetingPoint.y}`
-    : `hub:${trip.hubId}`
+  switch (trip.destination) {
+    case 'hub':
+      return `hub:${trip.hubId}`
+    case 'cycler':
+      return `cycler:${trip.contractWeekId}:${trip.meetingPoint.x}:${trip.meetingPoint.y}`
+    case 'station':
+      return `station:${trip.helpRequestId}:${trip.meetingPoint.x}:${trip.meetingPoint.y}`
+  }
 }
 
 export interface TransitRelease {

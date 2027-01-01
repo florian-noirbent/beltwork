@@ -36,6 +36,7 @@ const station: StationState = {
   conditions: [],
   miningOperations: [],
   waitingTrips: [],
+  incomingCrates: [],
   asteroids: new Map(),
   tradeTrips: [],
   walletCredits: 0,

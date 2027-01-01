@@ -58,7 +58,9 @@
     "low_efficiency_permille": 700,
     "course_permille": 40,
     "course_min_units": 60,
-    "course_hub_distance_units": 1500
+    "course_hub_distance_units": 1500,
+    "help_ask_permille": 200,
+    "help_send_permille": 300
   },
   "characters": {
     "personality_max_chars": 300,

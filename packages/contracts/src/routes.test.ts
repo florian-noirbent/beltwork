@@ -305,6 +305,7 @@ describe('apiRoutes', () => {
       'hub.createQuote',
       'trade.commitTrip',
       'contract.createQuote',
+      'help.sendHelp',
     ])
   })
 
@@ -325,6 +326,8 @@ describe('apiRoutes', () => {
       'mining.recallOperation',
       'journal.awaySummarySeen',
       'presence.record',
+      'help.createRequest',
+      'help.withdrawRequest',
       'shop.claimGift',
       'shop.showDeal',
       'shop.createCheckout',
@@ -363,6 +366,7 @@ describe('apiRoutes', () => {
       'mining.cancelWaitingTrip',
       'mining.recallOperation',
       'trade.commitTrip',
+      'help.sendHelp',
     ])
     for (const { name, route } of routes) {
       const declares422 = declaredSchema(route, 422) !== undefined

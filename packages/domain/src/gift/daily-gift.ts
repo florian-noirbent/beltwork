@@ -11,7 +11,7 @@ export type DailyGift =
   | { readonly kind: 'resource'; readonly resourceId: string; readonly amount: number }
 
 /** The last reset at or before `at` and the next one, the same instants for every player. */
-export function dailyGiftPeriod(
+export function dailyPeriod(
   at: number,
   resetHourUtc: number,
 ): { readonly startsAt: number; readonly endsAt: number } {

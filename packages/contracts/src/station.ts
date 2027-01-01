@@ -317,6 +317,12 @@ const stationDriftSchema = z.strictObject({
 /** Cosmetic (`station_tiers` of `gameconfig/buildings.json`). */
 const stationVisualTierSchema = z.strictObject({
   tier: z.int().positive(),
+  /** The levels of all the buildings, which the tiers count. */
+  total_levels: countSchema,
+  /** From which the station has this tier. */
+  min_total_levels: countSchema,
+  /** `null` at the highest tier. */
+  next: z.strictObject({ name: z.string(), min_total_levels: countSchema }).nullable(),
   name: z.string().min(1),
 })
 

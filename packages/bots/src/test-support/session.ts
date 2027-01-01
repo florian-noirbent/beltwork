@@ -1,4 +1,4 @@
-import type { ChatMessage, RouteContract } from '@beltwork/contracts'
+import type { ChatMessage, HelpResponse, RouteContract } from '@beltwork/contracts'
 import type { GameView } from '../game/view.js'
 import type {
   AiCallRecord,
@@ -93,6 +93,8 @@ export class FakeGame implements GameApi {
   chat: ChatMessage[] = []
   /** Newest first. */
   journal: string[] = []
+  /** What the player may ask for. */
+  helpOptions: HelpResponse['options'] = []
   view: GameView
 
   constructor(view: GameView) {
@@ -149,6 +151,18 @@ export class FakeGame implements GameApi {
         return this.view.contracts === null
           ? { status: 404, body: { error: 'contract_week_not_found' } }
           : ok(this.view.contracts)
+      case 'GET /v1/help':
+      case 'POST /v1/help/request':
+        return ok({
+          belt_reputation: 0,
+          options: this.helpOptions,
+          request: null,
+          next_request_at: null,
+          requests_left: 0,
+          incoming: [],
+        })
+      case 'POST /v1/help/requests/:id/send':
+        return ok({})
       case 'GET /v1/journal/events':
         return ok(this.#journalPage((query as { cursor?: string }).cursor))
       case 'POST /v1/station/buildings':

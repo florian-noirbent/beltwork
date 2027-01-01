@@ -4,6 +4,7 @@ import { chatRoutes } from './chat.js'
 import { chatModerationRoutes } from './chat-moderation.js'
 import { contractRoutes } from './contract.js'
 import { healthRoutes } from './health.js'
+import { helpRoutes } from './help.js'
 import { hubRoutes } from './hub.js'
 import { journalRoutes } from './journal.js'
 import { leaderboardRoutes } from './leaderboard.js'
@@ -37,6 +38,7 @@ export const apiRoutes = {
   hub: hubRoutes,
   trade: tradeRoutes,
   contract: contractRoutes,
+  help: helpRoutes,
   leaderboard: leaderboardRoutes,
   objective: objectiveRoutes,
   shop: shopRoutes,

@@ -8,8 +8,12 @@ import {
   type RouteContract,
   type RouteResponses,
 } from '@beltwork/contracts'
-import { and, eq } from 'drizzle-orm'
-import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify'
+import { and, eq, sql } from 'drizzle-orm'
+import Fastify, {
+  type FastifyInstance,
+  type InjectOptions,
+  type LightMyRequestResponse,
+} from 'fastify'
 import { describe, expect, it, vi, type RunnerTask } from 'vitest'
 import { lastDeliveryInstant } from '@beltwork/domain'
 import { z } from 'zod'
@@ -20,6 +24,7 @@ import { db, pool } from '../db/client.js'
 import {
   accounts,
   asteroid,
+  helpRequests,
   miningOperations,
   playerJournalEntries,
   players,
@@ -1968,6 +1973,91 @@ describe('route contracts', () => {
       )
       expectContractResponse(commitTrip, 404, await commitAs(cookie, [buy('water', 1)]))
       expectContractResponse(listTrips, 404, await list(cookie))
+    })
+
+    it('help routes', async () => {
+      await clearTestDatabase()
+      const app = buildContractTestServer()
+      const { getHelp, createRequest, withdrawRequest, sendHelp } = apiRoutes.help
+      const plenty = { water: 9_000, metals: 9_000, conductors: 9_000, carbon_materials: 9_000 }
+      const receiver = await joinTrader(app)
+      const helper = await joinTrader(app, { inventory: plenty })
+      const call = (route: RouteContract, cookie: string, options: InjectOptions = {}) =>
+        app.inject({ method: route.method, url: route.path, ...options, headers: { cookie } })
+      const ask = (cookie: string, optionId: string) =>
+        call(createRequest, cookie, { payload: { option_id: optionId } })
+      const send = (cookie: string, id: string, key?: string) =>
+        app.inject({
+          method: 'POST',
+          url: fillPath(sendHelp, { id }),
+          headers: { cookie, ...idempotencyHeader(key) },
+        })
+      const openOf = async (cookie: string) => {
+        const { options } = expectContractResponse(getHelp, 200, await call(getHelp, cookie))
+        const asked = expectContractResponse(
+          createRequest,
+          200,
+          await ask(cookie, options[0]?.id ?? ''),
+        )
+        return asked.request!
+      }
+
+      expectContractResponse(createRequest, 400, await call(createRequest, receiver.cookie))
+      expectContractResponse(createRequest, 409, await ask(receiver.cookie, 'no_such_option'))
+      expectContractResponse(withdrawRequest, 404, await call(withdrawRequest, receiver.cookie))
+      await openOf(receiver.cookie)
+      expectContractResponse(withdrawRequest, 200, await call(withdrawRequest, receiver.cookie))
+      const open = await openOf(receiver.cookie)
+      expectContractResponse(createRequest, 409, await ask(receiver.cookie, 'any'))
+
+      expectContractResponse(sendHelp, 400, await send(helper.cookie, 'not-an-id'))
+      expectContractResponse(sendHelp, 409, await send(receiver.cookie, open.id))
+      expectContractResponse(sendHelp, 409, await send(await startGuestSession(app), open.id))
+      await db
+        .update(helpRequests)
+        .set({ resources: [{ resource_key: 'water', amount: 5_000 }] })
+        .where(eq(helpRequests.id, open.id))
+      expect(
+        expectContractResponse(sendHelp, 409, await send(helper.cookie, open.id)),
+      ).toMatchObject({ error: 'cargo_capacity_exceeded' })
+      await db
+        .update(helpRequests)
+        .set({ resources: open.resources })
+        .where(eq(helpRequests.id, open.id))
+      await setStationInventory(
+        helper.stationId,
+        Object.fromEntries(Object.keys(plenty).map((resource) => [resource, 0])),
+      )
+      expectContractResponse(sendHelp, 409, await send(helper.cookie, open.id))
+      await setStationInventory(helper.stationId, plenty)
+
+      const sent = expectContractResponse(sendHelp, 200, await send(helper.cookie, open.id, 'key'))
+      expect(sent.trip.help_request_id).toBe(open.id)
+      expectContractResponse(sendHelp, 404, await send(helper.cookie, open.id))
+      expectContractResponse(getHelp, 200, await call(getHelp, receiver.cookie))
+      // The second request of the day has expired, and a third one has to wait.
+      const second = await openOf(receiver.cookie)
+      await db
+        .update(helpRequests)
+        .set({
+          requestedAt: sql`${helpRequests.requestedAt} - interval '2 milliseconds'`,
+          expiresAt: sql`${helpRequests.requestedAt} - interval '1 millisecond'`,
+        })
+        .where(eq(helpRequests.id, second.id))
+      expect(
+        expectContractResponse(createRequest, 409, await ask(receiver.cookie, 'any')),
+      ).toMatchObject({ error: 'help_not_ready' })
+      const another = await openOf((await joinTrader(app)).cookie)
+      expectContractResponse(sendHelp, 422, await send(helper.cookie, another.id, 'key'))
+      expect(
+        expectContractResponse(sendHelp, 409, await send(helper.cookie, another.id)),
+      ).toMatchObject({ error: 'no_free_freighter' })
+
+      await pool.query('delete from stations')
+      expectContractResponse(getHelp, 404, await call(getHelp, helper.cookie))
+      expectContractResponse(createRequest, 404, await ask(helper.cookie, 'any'))
+      expectContractResponse(withdrawRequest, 404, await call(withdrawRequest, helper.cookie))
+      expectContractResponse(sendHelp, 404, await send(helper.cookie, another.id))
     })
 
     it('contract routes', async () => {

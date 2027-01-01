@@ -61,6 +61,7 @@ function storageStation(overrides: Partial<StationState> = {}): StationState {
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     consumptionRemainders: new Map(),
     conditions: [],
@@ -134,6 +135,7 @@ function inMemoryDeps(store: Store, options: { failOn?: string } = {}) {
         store.wakeAt = dueAt
         return Promise.resolve()
       },
+      scheduleNoLaterThan: () => Promise.reject(new Error('a settle never calls it')),
     },
     netWorths: {
       save(tx, rows) {

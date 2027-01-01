@@ -87,6 +87,16 @@ export function harnessApi(
           ? { status: 404, body: { error: 'contract_week_not_found' } }
           : ok(contracts)
       }
+      // Without crates to ask for, no bot helps another in the simulation.
+      case 'GET /v1/help':
+        return ok({
+          belt_reputation: 0,
+          options: [],
+          request: null,
+          next_request_at: null,
+          requests_left: 0,
+          incoming: [],
+        })
       case 'POST /v1/asteroids/:id/scan': {
         const id = String(params.id)
         return done(world.scan(botId, at, id), () => {
@@ -361,7 +371,14 @@ function stationSnapshot(world: EconomyWorld, botId: string): StationSnapshotRes
       allowed_factory_level: status.allowedFactoryLevel,
     },
     next_change_at: null,
-    tier: { tier, name: tiers.find((entry) => entry.tier === tier)?.name ?? `Tier ${tier}` },
+    // No bot reads more of it.
+    tier: {
+      tier,
+      name: tiers.find((entry) => entry.tier === tier)?.name ?? `Tier ${tier}`,
+      total_levels: 0,
+      min_total_levels: 0,
+      next: null,
+    },
   }
 }
 
@@ -506,6 +523,9 @@ function trips(state: StationState): FreighterTripResponse[] {
         })),
       }
     }
+    if (trip.destination === 'station') {
+      throw new Error('the harness offers no help requests, so no freighter carries a help crate')
+    }
     return {
       ...shown,
       destination: 'hub',
@@ -552,7 +572,7 @@ function contractWeek(world: EconomyWorld, botId: string, at: number): Contracts
       station_may_deliver: level >= rules.contracts.minTradeDockLevel,
     },
     // No bot reads its reputation.
-    reputation: { mars: 0, moon: 0 },
+    reputation: { belt: 0, mars: 0, moon: 0 },
     reputation_bonus_permille: 500,
     contracts: week.contracts.map((contract) => ({
       id: contract.id,

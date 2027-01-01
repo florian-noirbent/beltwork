@@ -34,6 +34,10 @@ export const JOURNAL_EVENT_TYPE_REGISTRY = {
   'station.contract.delivery.committed.v1': { label: 'Delivery launch' },
   'station.contract.reward.received.v1': { label: 'Contract reward' },
   'station.contract.delivery.returned.v1': { label: 'Delivery return' },
+  'station.help.sent.v1': { label: 'Help sent' },
+  'station.help.answered.v1': { label: 'Help on its way' },
+  'station.help.returned.v1': { label: 'Help return' },
+  'station.help.received.v1': { label: 'Help received' },
   'station.inventory.discarded.v1': { label: 'Discard' },
   'station.factory.first_cycle.finished.v1': { label: 'Production' },
   'station.factory.batch.finished.v1': { label: 'Batch finished' },
@@ -170,6 +174,8 @@ const awaySummarySchema = z.strictObject({
     reward_credits: countSchema,
     goods_delivered: z.array(resourceAmountSchema),
   }),
+  /** In the help crates of other players. */
+  help_received: z.array(resourceAmountSchema),
   warnings: z.strictObject({
     count: countSchema,
     /** Newest first, at most `AWAY_SUMMARY_WARNING_LIMIT`. */

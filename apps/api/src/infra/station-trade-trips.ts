@@ -1,5 +1,6 @@
 import {
   isDeliveryTrip,
+  isHelpTrip,
   type LedgerMovement,
   type StationState,
   type TradeTrip,
@@ -147,6 +148,9 @@ async function commitMovements(
       trip.lines.map((line) => line.contractId),
     )
     return deliveryTripCommitMovements(trip, contractAccounts, accounts.transit.id)
+  }
+  if (isHelpTrip(trip)) {
+    return []
   }
   const hub = await ledger.findHubAccountId(tx, trip.hubId)
   if (hub === null) {

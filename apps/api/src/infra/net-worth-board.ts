@@ -51,6 +51,7 @@ export class DrizzleNetWorthBoard implements NetWorthBoardReader {
       score: stationNetWorth.score,
       marsReputation: stationNetWorth.marsReputation,
       moonReputation: stationNetWorth.moonReputation,
+      beltReputation: stationNetWorth.beltReputation,
       reputationScore: stationNetWorth.reputationScore,
     }
     return this.db.transaction(

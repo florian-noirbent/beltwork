@@ -40,6 +40,7 @@ import {
   stationPlaceColumns,
   stationPlaceToColumns,
 } from './station-position.js'
+import { loadIncomingCrates, saveReceivedCrates } from './station-help-crates.js'
 import { stationQueueColumns, stationQueuesFromRow } from './station-queue-rows.js'
 import { assertSuccessor, creditMovesBetween } from './station-successor.js'
 import { loadActiveTrips, saveTrips } from './station-trade-trips.js'
@@ -135,6 +136,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
         inventoryRows.map((row) => [row.resourceKey, toQuantity(row.amount, row.resourceKey)]),
       ),
       tradeTrips: await loadActiveTrips(tx, stationId),
+      incomingCrates: await loadIncomingCrates(tx, stationRow.playerId),
       walletCredits: accounts?.wallet.balance ?? 0,
       transitCredits: accounts?.transit.balance ?? 0,
       vipUntil: stationRow.vipUntil?.getTime() ?? null,
@@ -297,6 +299,7 @@ export class DrizzleStationRepository implements StationRepository<Tx> {
     await this.saveConditions(tx, loaded, next)
     await this.saveInventory(tx, loaded, next, writtenAt)
     await this.saveMiningOperations(tx, loaded, next, writtenAt)
+    await saveReceivedCrates(tx, loaded, next, writtenAt)
     await saveTrips(tx, this.ledger, loaded, next, creditMoves, writtenAt)
   }
 

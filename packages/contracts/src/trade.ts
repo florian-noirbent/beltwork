@@ -19,7 +19,7 @@ import { walletResponseSchema } from './wallet.js'
 
 /**
  * Trade with the hubs (ADR-0009). The trip commit and the trip list also carry the delivery trips
- * to the Aldrin Cycler (ADR-0011, section 7), which use the same freighters.
+ * to the Aldrin Cycler (ADR-0011, section 7) and the help crates for other players (ADR-0023), which use the same freighters.
  */
 
 const TRADE_SIDES = ['sale', 'purchase'] as const
@@ -207,9 +207,36 @@ export const deliveryTripSchema = z.strictObject({
 
 export type DeliveryTripResponse = z.infer<typeof deliveryTripSchema>
 
+const helpTripLineSchema = z.strictObject({
+  side: z.literal('help'),
+  resource_id: z.string(),
+  quantity: z.int().positive(),
+})
+
+/** It brings a help crate to the station of another player, flies home empty and pays no credits. */
+export const helpTripSchema = z.strictObject({
+  id: entityIdSchema,
+  destination: z.literal('station'),
+  help_request_id: entityIdSchema,
+  phase: tradeTripPhaseSchema,
+  launched_at: isoDateTimeSchema,
+  /** The crate reaches the other station. */
+  arrive_at: isoDateTimeSchema,
+  /** The freighter is free. */
+  return_at: isoDateTimeSchema,
+  /** Where the other station was at the launch. */
+  meeting_point: mapPointSchema,
+  /** Always zero. */
+  transit_credits: creditsSchema,
+  lines: z.array(helpTripLineSchema),
+})
+
+export type HelpTripResponse = z.infer<typeof helpTripSchema>
+
 export const freighterTripSchema = z.discriminatedUnion('destination', [
   tradeTripSchema,
   deliveryTripSchema,
+  helpTripSchema,
 ])
 
 export type FreighterTripResponse = z.infer<typeof freighterTripSchema>

@@ -29,6 +29,7 @@ function station(vipUntil: number | null): StationState {
     conditions: [],
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
   }
 }

@@ -24,6 +24,7 @@ import { db, pool } from '../db/client.js'
 import {
   contractContributions,
   contracts as contractsTable,
+  helpRequests,
   miningOperations,
   stationBuildings,
   stationNetWorth,
@@ -556,7 +557,8 @@ async function readWeeks(): Promise<(ContractWeek & { id: string; path: CyclerPa
 /**
  * The trips (ADR-0009, section 5 and ADR-0011, section 7):
  *
- * - a trip has a hub and trade lines, or a contract week and delivery lines, never both;
+ * - a trip has a hub and trade lines, a contract week and delivery lines, or a help request and help
+ *   lines, never two of them;
  * - a delivery trip meets the cycler inside its week, at the cycler's position at `arrive_at`,
  *   which its freighter can reach in time;
  * - every transit balance is what the player's outbound trips hold.
@@ -565,13 +567,15 @@ export async function tripViolations(freighterSpeedUnitsPerMin: number): Promise
   const violations: string[] = []
   const mixed = await pool.query<{ id: string }>(
     `select t.id from trade_trips t join trade_trip_lines l on l.trip_id = t.id
-     group by t.id, t.hub_id, t.contract_week_id
-     having (t.hub_id is null) = (t.contract_week_id is null)
-         or bool_or(l.side = 'deliver') and bool_or(l.side <> 'deliver')
-         or bool_or(l.side = 'deliver') <> (t.contract_week_id is not null)`,
+     group by t.id, t.hub_id, t.contract_week_id, t.help_request_id
+     having num_nonnulls(t.hub_id, t.contract_week_id, t.help_request_id) <> 1
+         or bool_and(l.side = 'deliver') <> (t.contract_week_id is not null)
+         or bool_or(l.side = 'deliver') <> (t.contract_week_id is not null)
+         or bool_and(l.side = 'help') <> (t.help_request_id is not null)
+         or bool_or(l.side = 'help') <> (t.help_request_id is not null)`,
   )
   for (const row of mixed.rows) {
-    violations.push(`trip ${row.id} mixes a hub and a delivery`)
+    violations.push(`trip ${row.id} mixes destinations`)
   }
 
   const weeks = new Map((await readWeeks()).map((week) => [week.id, week]))
@@ -636,8 +640,8 @@ export async function tripViolations(freighterSpeedUnitsPerMin: number): Promise
 }
 
 /**
- * In inventories, in hub stocks, on their way home, and delivered to a contract. A trade or a
- * delivery only moves units between these places, so the totals do not change while nothing else
+ * In inventories, in hub stocks, on their way home, in help crates on their way, and delivered to a
+ * contract. A trade, a delivery or a help crate only moves units between these places, so the totals do not change while nothing else
  * changes an inventory.
  */
 export async function trackedUnits(): Promise<Record<string, number>> {
@@ -649,6 +653,9 @@ export async function trackedUnits(): Promise<Record<string, number>> {
          join trade_trips t on t.id = l.trip_id
          where l.side = 'purchase' and t.phase <> 'completed'
        union all select resource_id, quantity from trade_trip_lines where side = 'deliver'
+       union all select line ->> 'resource_key', (line ->> 'amount')::bigint
+         from help_requests, jsonb_array_elements(resources) as line
+         where sent_at is not null and received_at is null and player_id is not null
      ) tracked group by resource_id order by resource_id`,
   )
   return Object.fromEntries(result.rows.map((row) => [row.resource_id, whole(row.units)]))
@@ -671,7 +678,7 @@ export async function eventViolations(): Promise<string[]> {
 /**
  * Every station has one row, equal to what `netWorthCalculator` counts from its stored rows
  * (ADR-0012, section 4). A test that writes a station's rows directly breaks it until the next
- * settle. Its reputation is what its player's deliveries paid, with the bonuses (ADR-0022).
+ * settle. Its reputation is what its player's deliveries paid, with the bonuses (ADR-0022), and the help it sent.
  */
 export async function netWorthViolations(valuation: NetWorthValuation): Promise<string[]> {
   const netWorth = netWorthCalculator(valuation)
@@ -701,6 +708,9 @@ export async function netWorthViolations(valuation: NetWorthValuation): Promise<
           hubs.hubs.find((hub) => hub.id === row.hubId)?.operator === operator,
       )
       .reduce((sum, row) => sum + row.units * row.rewardPerUnit + row.bonus, 0)
+  const helped = await db
+    .select({ playerId: helpRequests.senderPlayerId, reputation: helpRequests.reputation })
+    .from(helpRequests)
   for (const station of stored) {
     const row = rows.get(station.stationId)
     if (row === undefined) {
@@ -722,15 +732,19 @@ export async function netWorthViolations(valuation: NetWorthValuation): Promise<
     }
     const mars = reputationOf(station.playerId, 'mars')
     const moon = reputationOf(station.playerId, 'moon')
-    const reputationScore = (mars + moon) * contracts.reputation.score_per_point
+    const belt = helped
+      .filter((request) => request.playerId === station.playerId)
+      .reduce((sum, request) => sum + request.reputation, 0)
+    const reputationScore = (mars + moon + belt) * contracts.reputation.score_per_point
     if (
       row.marsReputation !== mars ||
       row.moonReputation !== moon ||
+      row.beltReputation !== belt ||
       row.reputationScore !== reputationScore ||
       row.score !== row.netWorth + reputationScore
     ) {
       violations.push(
-        `station ${station.stationId} stores the reputation ${String(row.marsReputation)}/${String(row.moonReputation)}, its contributions count ${String(mars)}/${String(moon)}`,
+        `station ${station.stationId} stores the reputation ${String(row.marsReputation)}/${String(row.moonReputation)}/${String(row.beltReputation)}, its contributions and help count ${String(mars)}/${String(moon)}/${String(belt)}`,
       )
     }
     if (row.playerId !== station.playerId) {

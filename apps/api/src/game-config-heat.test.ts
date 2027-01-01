@@ -78,6 +78,7 @@ function station(buildings: readonly StationBuildingState[], water = 500, rigsAw
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     consumptionRemainders: new Map(),
     conditions: [],

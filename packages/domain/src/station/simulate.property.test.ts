@@ -319,6 +319,7 @@ function stationOf(
     vipUntil: null,
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     consumptionRemainders:
       waterRemainder === 0 || !inventory.has('water')
@@ -466,6 +467,7 @@ const queuedStationArbitrary: fc.Arbitrary<StationState> = fc
   .map(({ station, builds, targets }) => {
     let queued: StationState = {
       ...station,
+      incomingCrates: [],
       waitingTrips: targets.map((asteroidId, index) => ({ id: `trip-${index}`, asteroidId })),
       asteroids: new Map([
         ['rich', lockedAsteroid('rich', 5_000)],
@@ -1171,6 +1173,7 @@ describe('simulateStation properties', () => {
             vipUntil: null,
             waitingBuilds: [],
             waitingTrips: [],
+            incomingCrates: [],
             asteroids: new Map(),
             consumptionRemainders: new Map(),
             conditions: [],

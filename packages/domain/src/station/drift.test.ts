@@ -42,6 +42,7 @@ function station(water: number, change: Partial<StationState> = {}): StationStat
     conditions: [],
     waitingBuilds: [],
     waitingTrips: [],
+    incomingCrates: [],
     asteroids: new Map(),
     ...change,
   }

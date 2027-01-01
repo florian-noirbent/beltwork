@@ -15,4 +15,10 @@ export interface StationWakeSchedule<TTx> {
    * `dueAt` is not written.
    */
   schedule(tx: TTx, stationId: string, dueAt: number | null): Promise<void>
+
+  /**
+   * Makes the wake row due at `dueAt` unless it is due before. For a change of a station that is not
+   * settled, under its lock.
+   */
+  scheduleNoLaterThan(tx: TTx, stationId: string, dueAt: number): Promise<void>
 }
