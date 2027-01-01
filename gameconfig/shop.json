@@ -20,7 +20,7 @@
   "daily_gift": {
     "unlock_objective_id": "build_refinery",
     "reset_hour_utc": 0,
-    "credits_chance_permille": 500,
+    "credits_chance_permille": 300,
     "min_value_credits": 1000,
     "max_value_credits": 2000,
     "resource_keys": ["water", "metals", "conductors", "carbon_materials"]
