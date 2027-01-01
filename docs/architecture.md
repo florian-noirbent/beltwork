@@ -207,7 +207,8 @@ renderers and right-side panel:
 - The canvas draws the other players' rigs and freighters too (`GET /v1/map/ships`, read again every 20
   seconds while the map is open), with the same dashed route lines as the player's own but
   smaller and dimmer.
-- A station whose player waits for a help crate blinks green. Its panel sends the whole crate with one
+- The station of another player who waits for a help crate glows green, if its tier is not above the
+  player's. Its panel sends the whole crate with one
   click (`POST /v1/help/requests/:id/send`).
 - The hub panel shows the hub's operator, its commodities with bid and ask estimates, its
   distance and the round trip of a freighter, from `GET /v1/hubs`, and links to the trip builder

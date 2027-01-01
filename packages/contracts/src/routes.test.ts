@@ -327,7 +327,6 @@ describe('apiRoutes', () => {
       'journal.awaySummarySeen',
       'presence.record',
       'help.createRequest',
-      'help.withdrawRequest',
       'shop.claimGift',
       'shop.showDeal',
       'shop.createCheckout',

@@ -873,9 +873,6 @@ describe('the control tower', () => {
     expect(await panel().findByText('Waiting for a player to send it')).toBeInTheDocument()
     expect(requestsTo('requestHelp').map(({ body }) => body)).toEqual([{ option_id: 'option-1' }])
     expect(panel().queryByRole('button', { name: /^Ask for/ })).not.toBeInTheDocument()
-
-    fireEvent.click(panel().getByRole('button', { name: 'Withdraw' }))
-    expect(await panel().findAllByRole('button', { name: /^Ask for/ })).toHaveLength(3)
   })
 
   it('is in the keyboard list, which tells when a crate is ready', async () => {

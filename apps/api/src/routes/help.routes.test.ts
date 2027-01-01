@@ -69,7 +69,7 @@ async function startWorld(): Promise<World> {
 function request(
   { app }: World,
   { cookie }: Pick<TestTrader, 'cookie'>,
-  method: 'GET' | 'POST' | 'DELETE',
+  method: 'GET' | 'POST',
   url: string,
   options: { payload?: object; key?: string } = {},
 ): Promise<LightMyRequestResponse> {
@@ -151,6 +151,8 @@ describe.runIf(runDbTests)('help routes', () => {
     world.clock.advance(HOUR_MS)
     expect((await helpOf(world, player)).options).toEqual(first.options)
 
+    await expectRefused(ask(world, player, 'another'), 409, 'help_option_not_offered')
+
     const picked = first.options[1]
     const open = await read<HelpResponse>(ask(world, player, picked.id))
     expect(open).toMatchObject({
@@ -164,15 +166,6 @@ describe.runIf(runDbTests)('help routes', () => {
       requests_left: 1,
     })
     await expectRefused(ask(world, player, picked.id), 409, 'help_already_requested')
-
-    const withdrawn = await read<HelpResponse>(request(world, player, 'DELETE', '/v1/help/request'))
-    expect(withdrawn).toEqual(first)
-    await expectRefused(
-      request(world, player, 'DELETE', '/v1/help/request'),
-      404,
-      'help_request_not_found',
-    )
-    await expectRefused(ask(world, player, 'another'), 409, 'help_option_not_offered')
   })
 
   it('sends the whole crate with a freighter of the helper, for belt reputation', async () => {
@@ -349,11 +342,6 @@ describe.runIf(runDbTests)('help routes', () => {
     expect(expired.options).not.toEqual(first)
     expect(await isOnMap()).toBe(false)
     await expectRefused(send(world, helper, open.id), 404, 'help_request_not_found')
-    await expectRefused(
-      request(world, receiver, 'DELETE', '/v1/help/request'),
-      404,
-      'help_request_not_found',
-    )
     await read(ask(world, receiver, expired.options[0].id))
   })
 

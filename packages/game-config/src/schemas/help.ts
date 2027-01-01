@@ -25,7 +25,7 @@ const helpCrateSchema = z
 /** The help crates that players send each other (ADR-0023). Cross-file rules live in `rules/help.ts`. */
 export const helpConfigSchema = z
   .strictObject({
-    /** Requests that a player may make a day. One that nobody answers counts, a withdrawn one not. */
+    /** Requests that a player may make a day. One that nobody answers counts. */
     requests_per_day: positiveIntSchema,
     /** When the day of every player starts. */
     reset_hour_utc: z.number().int().min(0).max(23),

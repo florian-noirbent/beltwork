@@ -113,11 +113,11 @@ export function HelpPage() {
         </p>
         <h3>How do help crates work?</h3>
         <p>
-          When the control tower of your station blinks green, tap it and pick one of three crates.
-          Other players then see your station blink on the map, and any of them can send you the
-          whole crate for free. You can do this twice a day, and a request that nobody answers ends
-          after 12 hours. Send a crate yourself and you earn belt reputation, which counts on the
-          leaderboard.
+          When the control tower of your station glows green, tap it and pick one of three crates.
+          Other players of your rank or a higher one then see your station glow on the map, and
+          anyone can send you the whole crate for free. You can do this twice a day, and a request
+          that nobody answers ends after 12 hours. Send a crate yourself and you earn belt
+          reputation, which counts on the leaderboard.
         </p>
       </SiteSection>
 

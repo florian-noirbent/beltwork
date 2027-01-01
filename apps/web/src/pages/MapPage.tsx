@@ -42,6 +42,7 @@ import {
   pickHit,
   type CameraState,
 } from './map/render/mapCanvas'
+import { stationsCallingForHelp } from './map/render/helpSignals'
 import { CYCLER_RELOAD_RETRY_MS, CYCLER_TICK_MS, drawCyclerPath } from './map/render/cyclerPath'
 import { drawFreighterTripOverlays, hasActiveFreighterTrip } from './map/render/freighterTrips'
 import {
@@ -222,8 +223,12 @@ export function MapPage() {
     }
   }, [driftNowMs, help, mapSnapshot, otherStations, playerStation])
   const stationsInNeed = useMemo(
-    () => placedMap.stations.filter(({ helpRequest }) => helpRequest !== null),
-    [placedMap.stations],
+    () =>
+      stationsCallingForHelp(
+        placedMap.stations,
+        playerStation && { id: playerStation.id, tier: playerStation.tier.tier },
+      ),
+    [placedMap.stations, playerStation],
   )
 
   // Centre on the linked station, else on the player station, framing its scan area, once the

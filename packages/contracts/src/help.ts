@@ -102,18 +102,6 @@ export const helpRoutes = {
       429: rateLimitedErrorSchema,
     },
   },
-  withdrawRequest: {
-    method: 'DELETE',
-    path: '/v1/help/request',
-    summary: 'Withdraw the open help request. The same crates are offered again.',
-    rateLimit: 'write',
-    responses: {
-      200: helpResponseSchema,
-      401: unauthorizedErrorSchema,
-      404: apiErrorSchema(['station_not_found', 'help_request_not_found']),
-      429: rateLimitedErrorSchema,
-    },
-  },
   sendHelp: {
     method: 'POST',
     path: '/v1/help/requests/:id/send',

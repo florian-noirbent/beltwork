@@ -1750,8 +1750,7 @@ Key constraints:
 ### `help_requests`
 
 Purpose: the help crates that players asked for ([ADR-0023](adr/0023-help-crates.md)). A request is open
-while `sent_at` is null and `expires_at` is in the future; nothing writes the row when it expires. A
-withdrawn request is deleted. The lock of the station of `player_id` covers the row: the sender takes it
+while `sent_at` is null and `expires_at` is in the future; nothing writes the row when it expires. The lock of the station of `player_id` covers the row: the sender takes it
 too. The settle of the receiver adds the goods at `arrive_at` and sets `received_at`.
 
 Key constraints:

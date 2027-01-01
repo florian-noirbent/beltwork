@@ -1189,7 +1189,7 @@ Core responsibilities:
   hub and the stations in range, now and at the end. A drop on the station itself parks it. Escape or a
   second finger cancels. Nothing on the map announces the drag, so the panel of the building
   (`StationThrustersPanel`) explains it in steps, with the speed, the longest trip and the use of water
-- Help crates (ADR-0023): a station with an open request blinks green (`pages/map/render/helpSignals.ts`),
+- Help crates (ADR-0023): the station of another player of the same or a lower tier with an open request glows green, as slowly as the control tower (`pages/map/render/helpSignals.ts`),
   from the map snapshot and the polls of the ships, until its `expires_at` by the page's clock. Its panel opens with
   the crate as one button that sends it (`HelpCrateCard`), disabled with the reason when the station cannot. The
   panel of the player's own station shows their request
@@ -1268,7 +1268,7 @@ Core responsibilities:
   slot as a button, the buildings first and then the empty slots, each by slot
   (`stationSlotListItems` of `pages/station/stationSlotList.ts`)
 - The control tower of the platform can be selected like a slot (`pages/station/render/controlTower.ts` has its hit
-  test, and the "Station slots" list its button). Its light blinks green while a help request can be made.
+  test, and the "Station slots" list its button). Its light glows green in a slow pulse (`pages/render/helpPulse.ts`) while a help request can be made.
   `ControlTowerPanel` shows the station's tier with the levels to the next one, the belt reputation and the
   help crates: the three to pick from, each a button, the open request, or the time until the next one
 - Swap mode (`useBuildingSwap`, `SwapModeOverlay`): while the button in the corner is on, a yellow
