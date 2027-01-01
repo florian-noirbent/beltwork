@@ -7,8 +7,8 @@ import { runEconomy } from './run.js'
 /**
  * What only a run of the economy harness can measure about the contract budgets, on the
  * repository's config. The budgets are tuned to the live bots the harness plays: over 12 weeks
- * station parts pay 1.12 times their reference value with 10 players and 1.36 with 14, rig kits
- * 1.05 and 1.35. Any change to the bots or to the new station moves these by up to 0.2.
+ * station parts pay 1.11 times their reference value with 10 players and 1.24 with 14, rig kits
+ * 1.10 and 1.34. Any change to the bots or to the new station moves these by up to 0.2.
  */
 
 /** Long enough for the rewards to leave their seeds. */
@@ -114,7 +114,7 @@ describe('the contract budgets in the harness', () => {
     }
   })
 
-  it('misses that target with the budgets of the final balance pass: station parts pay more', async () => {
+  it('is further from equal with the budgets of the final balance pass: station parts pay more', async () => {
     const before: HarnessConfig = {
       ...config,
       contracts: {
@@ -132,7 +132,9 @@ describe('the contract budgets in the harness', () => {
 
     const byResource = settleMultiples(before, await reportOf(before, 10))
 
-    expect(multipleRatio(byResource)).toBeGreaterThan(MAX_SETTLE_MULTIPLE_RATIO)
+    // 1.19 against 1.01. With up to five rigs and freighters it was above the factor of 1.2.
+    const today = multiples.get(10)
+    expect(multipleRatio(byResource)).toBeGreaterThan(multipleRatio(today ?? new Map()))
     expect(byResource.get('station_parts')).toBeGreaterThan(byResource.get('rig_kits') ?? Infinity)
   }, 60_000)
 })

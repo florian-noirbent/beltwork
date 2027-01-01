@@ -8,7 +8,8 @@ import { assertBuildingLevel } from './level.js'
  * - `per_level_add`: `base + per_level_add * (level - 1)`.
  *   With `per_level_add_growth`, each level adds that much more than the level below it added.
  * - `per_level_add_every_n_levels` with `add_value`: `base + add_value * floor((level - 1) /
- *   per_level_add_every_n_levels)`.
+ *   per_level_add_every_n_levels)`. With `first_add_level`, the first addition comes at that level
+ *   and the next ones every `per_level_add_every_n_levels` levels after it.
  */
 export function evaluateStat(scaling: DeepReadonly<LevelScaling>, level: number): number {
   assertBuildingLevel(level)
@@ -25,10 +26,11 @@ export function evaluateStat(scaling: DeepReadonly<LevelScaling>, level: number)
       (scaling.per_level_add_growth ?? 0) * growths
     )
   }
-  return (
-    scaling.base +
-    scaling.add_value * Math.floor(levelsAboveFirst / scaling.per_level_add_every_n_levels)
-  )
+  const everyLevels = scaling.per_level_add_every_n_levels
+  const firstAddLevel = scaling.first_add_level ?? everyLevels + 1
+  // A first addition later than one period would give a negative count before it.
+  const additions = Math.max(0, Math.floor((level - firstAddLevel) / everyLevels) + 1)
+  return scaling.base + scaling.add_value * additions
 }
 
 export function findLevelScaling<Scaling extends DeepReadonly<LevelScaling>>(

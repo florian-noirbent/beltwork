@@ -533,6 +533,7 @@ describe('levelScalingSchema', () => {
     { stat: 'a', base: 1, per_level_add: 2, per_level_add_growth: 1 },
     { stat: 'a', base: 1, per_level_add: 2, semantics: 'some_meaning' },
     { stat: 'a', base: 1, per_level_add_every_n_levels: 3, add_value: 1 },
+    { stat: 'a', base: 1, first_add_level: 2, per_level_add_every_n_levels: 3, add_value: 1 },
   ])('accepts each form: %o', (scaling) => {
     expect(levelScalingSchema.safeParse(scaling).success).toBe(true)
   })
@@ -574,6 +575,7 @@ describe('levelScalingSchema', () => {
   it.each([
     [{ base: 1.5 }, 'base: Invalid input: expected int, received number'],
     [{ base: -1 }, 'base: Too small: expected number to be >=0'],
+    [{ first_add_level: 1 }, 'first_add_level: Too small: expected number to be >=2'],
     [{ add_value: 0.5 }, 'add_value: Invalid input: expected int, received number'],
     [{ add_value: 0 }, 'add_value: Too small: expected number to be >0'],
     [{ add_value: -1 }, 'add_value: Too small: expected number to be >0'],

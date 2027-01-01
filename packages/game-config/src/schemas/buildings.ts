@@ -215,6 +215,8 @@ const additiveLevelScalingSchema = z
 export const steppedLevelScalingSchema = z.strictObject({
   ...levelScalingBaseShape,
   base: nonNegativeIntSchema,
+  /** The first level that adds `add_value`. Without it, `per_level_add_every_n_levels` + 1. */
+  first_add_level: positiveIntSchema.min(2).optional(),
   per_level_add_every_n_levels: positiveIntSchema,
   add_value: positiveIntSchema,
 })

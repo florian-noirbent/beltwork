@@ -41,7 +41,7 @@ export function gameDocumentation(catalog: GameCatalog): string {
         const stats = building.level_scaling
           .map((scaling) => {
             const growth = Object.entries(scaling)
-              .filter(([key]) => key.startsWith('per_level') || key === 'add_value')
+              .filter(([key]) => !['stat', 'base', 'semantics'].includes(key))
               .map(([key, value]) => `${key} ${String(value)}`)
               .join(' ')
             return `${scaling.stat} ${String(scaling.base)} (${growth})`

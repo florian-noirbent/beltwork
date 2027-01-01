@@ -458,7 +458,7 @@ describe('toStationSnapshot', () => {
         .freighter_capacity
 
     // Level 0 is under construction.
-    expect([0, 1, 2, 3].map(capacityOf)).toEqual([0, 1, 1, 2])
+    expect([0, 1, 4, 5, 9].map(capacityOf)).toEqual([0, 1, 1, 2, 3])
   })
 
   it('shows docks under construction as constructing at level 0, with no rig capacity', () => {

@@ -125,10 +125,11 @@ export function statAtLevel(scaling: LevelScaling, level: number): number {
       (scaling.per_level_add_growth ?? 0) * growths
     )
   }
-  return (
-    scaling.base +
-    scaling.add_value * Math.floor(levelsAboveFirst / scaling.per_level_add_every_n_levels)
-  )
+  const everyLevels = scaling.per_level_add_every_n_levels
+  const firstAddLevel = scaling.first_add_level ?? everyLevels + 1
+  // A first addition later than one period would give a negative count before it.
+  const additions = Math.max(0, Math.floor((level - firstAddLevel) / everyLevels) + 1)
+  return scaling.base + scaling.add_value * additions
 }
 
 /** An issue at `path` inside the building at `index` of `buildings.json`. */

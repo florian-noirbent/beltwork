@@ -399,7 +399,7 @@ describe.runIf(runDbTests)('trade routes', () => {
     it('lists the active trips and the latest completed ones, newest first', async () => {
       const world = await startWorld()
       const trader = await joinTrader(world.app, {
-        tradeDockLevel: 3,
+        tradeDockLevel: 5,
         inventory: { metals: 30 },
       })
       const first = await committed(commit(world, trader, [sale('metals', 10)]))
@@ -745,8 +745,8 @@ describe.runIf(runDbTests)('trade routes', () => {
         base_price: 10,
       })
       const world = await startWorld({ hubs })
-      // A Trade Dock of level 5 has three freighters.
-      const trader = await joinTrader(world.app, { tradeDockLevel: 5, inventory: { water: 150 } })
+      // A Trade Dock of level 9 has three freighters.
+      const trader = await joinTrader(world.app, { tradeDockLevel: 9, inventory: { water: 150 } })
 
       // One line of the whole target stock, then the whole stock over two more trips.
       await committed(commit(world, trader, [purchase('water', 100)]))
@@ -936,7 +936,7 @@ describe.runIf(runDbTests)('trade routes', () => {
       ).toEqual([8_000, 7_000, 12_000])
       const trader = await joinTrader(world.app, {
         storageLevel: 1,
-        tradeDockLevel: 3,
+        tradeDockLevel: 5,
         inventory: { water: 850 },
       })
       expect(10_000_000 - 8_500_000 - kitCm3).toBe(745_000)
@@ -1045,7 +1045,7 @@ describe.runIf(runDbTests)('trade routes', () => {
     it('counts the committed trips and their units, once for a replayed key and never for a refusal', async () => {
       const world = await startWorld()
       const trader = await joinTrader(world.app, {
-        tradeDockLevel: 3,
+        tradeDockLevel: 5,
         inventory: { metals: 100 },
       })
 
