@@ -44,6 +44,13 @@ async function bonusesOf<TTx>(
     limit: reputationBonusPlaces(totalContributors, rules.reputationBonus),
   })
   return entries.flatMap(({ playerId, units }) =>
-    playerId === null ? [] : [{ playerId, points: reputationBonus(units, rules.reputationBonus) }],
+    playerId === null
+      ? []
+      : [
+          {
+            playerId,
+            points: reputationBonus(units * contract.rewardPerUnit, rules.reputationBonus),
+          },
+        ],
   )
 }

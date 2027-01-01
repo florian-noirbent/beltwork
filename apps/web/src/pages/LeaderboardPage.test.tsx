@@ -17,7 +17,7 @@ const own = {
   inventory_credits: 12_000,
   freighter_cargo_credits: 5_000,
   buildings_credits: 15_000,
-  reputation: { mars: 20, moon: 5 },
+  reputation: { mars: 20_000, moon: 5_000 },
   reputation_score: 25_000,
 }
 
@@ -87,7 +87,7 @@ describe('LeaderboardPage', () => {
       '5,000',
     )
     expect(
-      within(breakdown).getByText('Reputation (Mars 20, Moon 5)').nextSibling,
+      within(breakdown).getByText('Reputation (Mars 20,000, Moon 5,000)').nextSibling,
     ).toHaveTextContent('25,000')
   })
 

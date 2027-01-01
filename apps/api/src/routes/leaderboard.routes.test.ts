@@ -84,7 +84,7 @@ describe('leaderboard routes', () => {
         playerId: uuid(1),
         name: 'Rich',
         credits: 1_000_000,
-        moonReputation: 8_000,
+        moonReputation: 8_000_000,
       })
       const twinB = await insertStoredStanding({
         playerId: uuid(2),

@@ -38,8 +38,8 @@ export function ContractBoardRows({ rows, bonusPlaces }: ContractBoardRowsProps)
               {reputationBonus === 0 ? null : (
                 <span className="text-amber-200" title="Reputation bonus">
                   {' '}
-                  +{formatUnits(reputationBonus)}
-                  <span className="sr-only"> reputation bonus</span>
+                  +{formatUnits(reputationBonus)} rep
+                  <span className="sr-only"> bonus</span>
                 </span>
               )}
             </span>

@@ -150,7 +150,7 @@ describe.runIf(runDbTests)('ensureContractWeek', () => {
     await emptyWorld()
     const contractId = await insertContractRow({
       contractWeekId: await insertWeekRow(PREVIOUS),
-      rewardPerUnit: 1_000,
+      rewardPerUnit: 1_001,
       demandUnits: 100,
       committedUnits: 78,
     })
@@ -187,12 +187,12 @@ describe.runIf(runDbTests)('ensureContractWeek', () => {
       .innerJoin(stationNetWorth, eq(stationNetWorth.playerId, contractContributions.playerId))
       .orderBy(desc(contractContributions.units))
     expect(rows).toEqual([
-      { units: 25, bonus: 13, mars: 38, moon: 0 },
-      { units: 21, bonus: 11, mars: 32, moon: 0 },
-      { units: 15, bonus: 0, mars: 15, moon: 0 },
-      { units: 9, bonus: 0, mars: 9, moon: 0 },
-      { units: 7, bonus: 0, mars: 7, moon: 0 },
-      { units: 1, bonus: 0, mars: 1, moon: 0 },
+      { units: 25, bonus: 12_513, mars: 37_538, moon: 0 },
+      { units: 21, bonus: 10_511, mars: 31_532, moon: 0 },
+      { units: 15, bonus: 0, mars: 15_015, moon: 0 },
+      { units: 9, bonus: 0, mars: 9_009, moon: 0 },
+      { units: 7, bonus: 0, mars: 7_007, moon: 0 },
+      { units: 1, bonus: 0, mars: 1_001, moon: 0 },
     ])
     expectNoViolations(await netWorthViolations(testGameConfig.netWorthValuation))
     await recount()

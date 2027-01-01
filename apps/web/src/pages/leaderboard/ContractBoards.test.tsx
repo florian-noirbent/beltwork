@@ -91,7 +91,7 @@ describe('LeaderboardPage, the contracts', () => {
           apiRoutes.contract.getLeaderboard,
           200,
           buildContractLeaderboardResponse({
-            entries: [buildLeaderboardEntry({ units: 800, reputation_bonus: 400 })],
+            entries: [buildLeaderboardEntry({ units: 800, reputation_bonus: 200_000 })],
           }),
         ),
     })
@@ -104,7 +104,7 @@ describe('LeaderboardPage, the contracts', () => {
 
     const board = await screen.findByText('800 / 800 units · Filled')
     expect(board).toBeInTheDocument()
-    expect(await screen.findByText('+400')).toBeInTheDocument()
+    expect(await screen.findByText('+200,000 rep')).toBeInTheDocument()
     expect(api.requestsTo('listContracts').at(-1)?.url.searchParams.get('week')).toBe('2026-12-28')
     expect(screen.getAllByRole('option')).toHaveLength(9)
   })

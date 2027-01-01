@@ -309,7 +309,7 @@ Every week one of Mars and the Moon, in turn, asks for advanced materials, the m
 
 - **No limit per player.** Anyone can deliver as much as the demand that is left.
 - **Leaderboard.** Each contract shows a participation leaderboard, ranked by units delivered.
-- **Reputation.** Each unit delivered gives a point of reputation with the issuer, Mars or the Moon. Points stay for good and count on the leaderboard of all players. When the week ends, the best fifth of the contributors, at least one, get half of their points again ([ADR-0022](adr/0022-one-contract-a-week-and-reputation.md)).
+- **Reputation.** Each credit that a contract pays gives a point of reputation with the issuer, Mars or the Moon. Points stay for good and count on the leaderboard of all players. When the week ends, the best fifth of the contributors, at least one, get half of their points again ([ADR-0022](adr/0022-one-contract-a-week-and-reputation.md)).
 
 ### 7.5 Selling vs Keeping
 

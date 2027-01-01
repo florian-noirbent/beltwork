@@ -671,7 +671,7 @@ export async function eventViolations(): Promise<string[]> {
 /**
  * Every station has one row, equal to what `netWorthCalculator` counts from its stored rows
  * (ADR-0012, section 4). A test that writes a station's rows directly breaks it until the next
- * settle. Its reputation is what its player delivered, with the bonuses (ADR-0022).
+ * settle. Its reputation is what its player's deliveries paid, with the bonuses (ADR-0022).
  */
 export async function netWorthViolations(valuation: NetWorthValuation): Promise<string[]> {
   const netWorth = netWorthCalculator(valuation)
@@ -687,6 +687,7 @@ export async function netWorthViolations(valuation: NetWorthValuation): Promise<
       playerId: contractContributions.playerId,
       hubId: contractsTable.hubId,
       units: contractContributions.units,
+      rewardPerUnit: contractsTable.rewardPerUnit,
       bonus: contractContributions.reputationBonus,
     })
     .from(contractContributions)
@@ -699,7 +700,7 @@ export async function netWorthViolations(valuation: NetWorthValuation): Promise<
           row.playerId === playerId &&
           hubs.hubs.find((hub) => hub.id === row.hubId)?.operator === operator,
       )
-      .reduce((sum, row) => sum + row.units + row.bonus, 0)
+      .reduce((sum, row) => sum + row.units * row.rewardPerUnit + row.bonus, 0)
   for (const station of stored) {
     const row = rows.get(station.stationId)
     if (row === undefined) {

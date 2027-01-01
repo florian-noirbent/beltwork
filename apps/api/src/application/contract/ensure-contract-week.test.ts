@@ -196,7 +196,7 @@ describe('ensureContractWeekInTransaction', () => {
     await ensureContractWeekInTransaction('tx', store, RULES, WEEK)
 
     // A fifth of six, rounded up, is two places.
-    expect(awarded).toEqual([{ playerId: 'p1', points: 11 }])
+    expect(awarded).toEqual([{ playerId: 'p1', points: 10_500 }])
     expect(calls.slice(calls.indexOf('insertWeek'))).toEqual([
       'insertWeek',
       'listContracts previous',

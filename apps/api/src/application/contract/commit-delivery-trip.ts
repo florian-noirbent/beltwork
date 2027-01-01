@@ -87,7 +87,7 @@ export async function commitDeliveryTripForPlayer<TTx>(
         await deps.playerReputations.add(
           tx,
           operatorOfHub(deps.config.weeks, hubIds.get(line.contractId)!),
-          [{ playerId: settled.state.playerId, points: line.quantity }],
+          [{ playerId: settled.state.playerId, points: line.rewardCredits }],
         )
       }
       await deps.journal.append(tx, settled.state, [

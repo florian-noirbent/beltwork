@@ -10,7 +10,7 @@
     "edge_margin_permille": 100
   },
   "reputation": {
-    "score_per_point": 1000,
+    "score_per_point": 1,
     "bonus_top_permille": 200,
     "bonus_permille": 500
   },

@@ -202,7 +202,7 @@ export function DeliveryForm({
           (state.sentTrip !== null
             ? `Sent: ${formatCredits(state.sentTrip.transitCredits)} at ${formatClockTime(state.sentTrip.arriveAtMs)}`
             : estimate.kind === 'priced'
-              ? `+${formatCredits(estimate.quote.totalRewardCredits)}, +${formatUnits(quantity)} reputation`
+              ? `+${formatCredits(estimate.quote.totalRewardCredits)} and as much reputation`
               : null)}
       </p>
     </form>

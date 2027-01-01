@@ -177,7 +177,7 @@ documents that match the code matter as much as features.
   cycler's reach from the station computed in the browser. The boards of past weeks are on the
   leaderboard page. The shell links to the contracts page only at the Trade Dock gate (`P7-10`).
 
-- **Reputation.** Each unit delivered gives a point of reputation with the issuer's operator, Mars or
+- **Reputation.** Each credit that a contract pays gives a point of reputation with the issuer's operator, Mars or
   the Moon. The creation of a week gives the best fifth of the contributors of the week before half of
   their points again. The values are in `reputation` of `gameconfig/contracts.json`
   ([ADR-0022](docs/adr/0022-one-contract-a-week-and-reputation.md)).

@@ -17,7 +17,7 @@ delivery, which turns goods into credits of about the same value, barely moved a
 The owner asked for a single contract each week, a reputation with Mars and one with the Moon that
 grow with the deliveries, both counted on the main leaderboard, and a reputation bonus at the end
 of the week for the top players, whose number depends on how many took part. The owner did not set
-how the issuers share the weeks nor any of the values. Those below are defaults.
+how the issuers share the weeks nor the values of the bonus. Those below are defaults.
 
 ## Decision
 
@@ -39,8 +39,9 @@ week, and every reader handles them.
 
 ### 2. Reputation
 
-Each unit delivered gives the player one point of reputation with the operator of the issuing hub, at
-the commit, as the contract's progress does. Points are never lost or spent. A guest earns them like
+Each credit that a contract pays for a delivery gives the player one point of reputation with the
+operator of the issuing hub, at the commit, as the contract's progress does. The owner asked that the
+reputation and the score match the payout. Points are never lost or spent. A guest earns them like
 everyone else.
 
 ### 3. The bonus at the end of the week
@@ -58,10 +59,9 @@ Weeks that closed before this decision have no bonus.
 
 ### 4. The score
 
-The leaderboard ranks a **score**: the net worth plus `score_per_point` (1,000) for each point of
-reputation with either operator. A unit delivered pays about its reference value in credits (7,200 or 9,000),
-so a point adds a noticeable part to what the delivery itself changed, and a station that
-only builds and trades can still lead.
+The leaderboard ranks a **score**: the net worth plus `score_per_point` (1) for each point of
+reputation with either operator. So a delivery raises the score by its payout twice: once in the
+wallet, which the player may spend, and once in the reputation, which stays.
 
 Shared ranks, the order within a rank and the size of the board are those of ADR-0012.
 
@@ -71,7 +71,8 @@ Shared ranks, the order within a rank and the size of the board are those of ADR
 `reputation_score` and the generated column `score`, and the index of the board is on `score`.
 The contributions and their bonuses are the source: the recount of the world bootstrap
 (ADR-0012, section 6) counts the reputation again from them at the config's `score_per_point`, which
-also gave existing players the points of their past deliveries.
+also gave existing players the points of their past deliveries. At first a unit gave one point; migration
+`0050` converted the bonuses stored then.
 
 Two writers add points: the delivery commit, which holds the lock of its own station, and the bonus,
 which holds no station lock. The bonus locks the rows of `station_net_worth` in ascending station id
