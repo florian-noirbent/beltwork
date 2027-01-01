@@ -301,7 +301,7 @@ missing, and the API refuses a secret or token shorter than 32 characters.
 | `POSTGRES_PASSWORD`                                | yes                          | Password of the `beltwork` database user. It goes into `DATABASE_URL`, so use URL-safe characters: `openssl rand -hex 32`. Changing it later needs `ALTER USER` in the database as well.                                                                                                                                                                                                                                |
 | `SESSION_COOKIE_SECRET`                            | yes                          | Signs the session cookies, at least 32 characters (`openssl rand -hex 32`). Changing it signs every player out.                                                                                                                                                                                                                                                                                                         |
 | `METRICS_TOKEN`                                    | yes                          | Bearer token of `GET /metrics` on the API and the workers, at least 32 characters.                                                                                                                                                                                                                                                                                                                                      |
-| `GOOGLE_CLIENT_ID`                                 | no                           | Google sign-in on the API. It must be the client id the web image was built with (the repository variable `VITE_GOOGLE_CLIENT_ID` of the release workflow). Several, separated by commas, when an app has another one. Empty turns Google sign-in off.                                                                                                                                                                  |
+| `GOOGLE_CLIENT_ID`                                 | no                           | Google sign-in on the API. It must be the client id the web image was built with (the repository variable `VITE_GOOGLE_CLIENT_ID` of the release workflow). The deploy workflow writes that one id. Several, separated by commas, when an app has another one. Empty turns Google sign-in off.                                                                                                                          |
 | `APPLE_SIGN_IN_*`                                  | no                           | Sign in with Apple in the iPhone app. Section "Sign in with Apple".                                                                                                                                                                                                                                                                                                                                                     |
 | `CHAT_MODERATION_API_KEY`                          | yes, unless the check is off | API key of [Runware](https://runware.ai), which serves Jev, the model that checks each message a player posts to the world chat. Without it the API logs `chat_moderation_key_missing` and refuses every chat message; the rest of the game runs. Keep credit on the account: Runware reserves some for each check in progress and refuses further ones when the balance is too low, and those messages are not posted. |
 | `CHAT_MODERATION_BASE_URL`                         | no                           | Root of the API that serves Jev, without `/v1/systemone`. Default `https://api.runware.ai`. Another provider works too, such as TypeSafe itself (`https://api.typesafe.ai`), with a key of its own.                                                                                                                                                                                                                     |
@@ -541,9 +541,8 @@ hand, copy them there from the workflow, a value with spaces between single quot
   them. Write an apostrophe as `’`, and choose a password without these characters.
 - **Removing a value.** A value that the workflow does not pass changes nothing on the server: `.env`
   keeps the old value. Empty it there.
-- **Rollback.** The `deploy.sh` of a release older than these settings, or than the client id of Google
-  sign-in, refuses them. To go back to
-  such a release, deploy it by hand (section "Rollback").
+- **Rollback.** The workflow leaves out the settings that an older release does not know, and names them
+  in a warning.
 
 After the first deployment with a mail server, send a message through the contact form and ask for a
 password reset: the API checks the settings only when it sends an email.
@@ -673,8 +672,7 @@ that the tagged commit is on `master`: that is step 1 below.
 
 ## Rollback
 
-With the deploy workflow, run it with the previous version (section "Email and legal details" names
-an exception). By hand, to run the previous release again, set `BELTWORK_VERSION` back to it in `.env` and run
+With the deploy workflow, run it with the previous version. By hand, to run the previous release again, set `BELTWORK_VERSION` back to it in `.env` and run
 `docker compose up --detach --wait`. Its `migrate` finds no migration to apply (the database is
 ahead of it, which its readiness check accepts), its `bootstrap` stores the hub parameters of its
 own config again, and its `api` and `worker` replace the new ones. This works because every
@@ -747,5 +745,6 @@ Content-Security-Policy are production's.
   token there.
 - **Google sign-in.** It needs the client id of a Google "Web application" client that allows the
   origin of the domain, set as the repository variable `VITE_GOOGLE_CLIENT_ID`. The next release builds
-  it into the site, and the deploy workflow writes it as `GOOGLE_CLIENT_ID` in `.env`. On another host,
-  write it there by hand.
+  it into the site, and the deploy workflow writes it as `GOOGLE_CLIENT_ID` in `.env`. After a change of
+  the variable, make a new release: an older site sends the old id. On another host, write it there by
+  hand.

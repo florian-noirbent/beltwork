@@ -228,7 +228,22 @@ jobs:
                 tr -d ' \r\n' | sed 's/-----BEGINPRIVATEKEY-----//; s/-----ENDPRIVATEKEY-----//')"
             fi
           }
-          values | ssh -T -i "$directory/key" \
+          # An older release refuses the settings that came after it, so it gets only those it knows.
+          script=$(curl --fail --silent --show-error --location --retry 3 \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/v$VERSION/deploy/server/deploy.sh")
+          known_values() {
+            local key line
+            IFS= read -r key
+            printf '%s\n' "$key"
+            while IFS= read -r line; do
+              if grep -qw -- "${line%%=*}" <<< "$script"; then
+                printf '%s\n' "$line"
+              else
+                echo "::warning::Beltwork $VERSION does not know ${line%%=*}: it was not sent." >&2
+              fi
+            done
+          }
+          values | known_values | ssh -T -i "$directory/key" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
             -o ServerAliveInterval=30 -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$directory/known_hosts" \
