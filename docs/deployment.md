@@ -202,7 +202,7 @@ When a step fails, the workflow fails, and the script puts the files of the prev
 starts it again if containers may already have been replaced. The migrations stay, as in a rollback. A
 variable that a later release adds to `.env.example` is not added to an existing `.env`: add it on
 the server when the release needs one. These backups stay on the disk of the server, so they do not
-replace a copy elsewhere (section "Backups").
+replace a copy elsewhere ([`backups.md`](backups.md)).
 
 ### Setting it up
 
@@ -254,36 +254,11 @@ because everyone can read it.
 
 To set it up, after the first deployment and with the secret `RESEND` set:
 
-1. In a Google Cloud project that only Beltwork uses, turn the Google Drive API on. On the consent
-   screen choose "External" and publish the app: in the status "Testing", Google ends the access after 7
-   days. Create an OAuth client of the type "Desktop app" and download its JSON file. Use no client of
-   another project: an access with the scope `drive.file` reaches all the files its client created.
-2. Sign in once, in a clone of this repository, on a computer with a browser, `rclone`, `jq` and `gh`. The three Actions secrets
-   then hold the access, which covers the files that Beltwork created and nothing else of the Drive:
-
-   ```bash
-   set -e
-   client=~/Downloads/client_secret_....json
-   config=$(mktemp)
-   export RCLONE_DRIVE_CLIENT_ID=$(jq -r .installed.client_id "$client")
-   export RCLONE_DRIVE_CLIENT_SECRET=$(jq -r .installed.client_secret "$client")
-   rclone --config "$config" config create store drive scope=drive.file >/dev/null
-   printf %s "$RCLONE_DRIVE_CLIENT_ID" | gh secret set BACKUP_DRIVE_CLIENT_ID
-   printf %s "$RCLONE_DRIVE_CLIENT_SECRET" | gh secret set BACKUP_DRIVE_CLIENT_SECRET
-   grep -q '^token = ' "$config"
-   sed -n 's/^token = //p' "$config" | tr -d '\n' | gh secret set BACKUP_DRIVE_TOKEN
-   rm "$config" "$client"
-   ```
-
-   Without these secrets the backups stay on the server and each run warns about it. The server does
-   not keep them. The dumps are not encrypted and hold the email addresses of the players: never share
-   the folder or the one above it. The first copy creates the folder: don't create it by hand, because
-   the access would not see it. For the same reason, delete the old folder by hand after a change of the
-   client, or when the game closes.
-
-3. Set the variable `WATCH_SERVER` to `true`, and start the workflow once by hand (Actions, Watch, "Run
-   workflow"). It must be green, and the folder must hold a file.
-4. Restore that file into a scratch database (section "Backups").
+1. Set up the access to the Drive ([`backups.md`](backups.md), "Setting up the access to the Drive").
+   Without it, the backups stay on the server and each run warns about it.
+2. Set the variable `WATCH_SERVER` to `true`, and start the workflow once by hand (Actions, Watch, "Run
+   workflow"). It must be green, and the folder on the Drive must hold a file.
+3. Test that file ([`backups.md`](backups.md), "Testing a backup").
 
 GitHub may start a run late or skip one, and turns the schedule off after 60 days without a change
 of the repository: it sends an email before. Stripe itself emails when the game does not take its
@@ -674,7 +649,7 @@ that the tagged commit is on `master`: that is step 1 below.
    only if it passes pushes the tags `1.2.3`, `1.2` and `sha-<commit>` of both images. Its summary
    lists the pushed tags.
 
-4. Deploy it with the deploy workflow (section "Automated deployment"), or by hand: on the host, back the database up (section "Backups"), then set `BELTWORK_VERSION=1.2.3` in
+4. Deploy it with the deploy workflow (section "Automated deployment"), or by hand: on the host, back the database up ([`backups.md`](backups.md)), then set `BELTWORK_VERSION=1.2.3` in
    `.env`, take the `compose.yml` and `Caddyfile` of the new tag (and their `.vps` files) if they changed, and run:
 
    ```bash
@@ -704,48 +679,14 @@ migration keeps the previous release working (section above). One exception: bef
 ([ADR-0023](adr/0023-help-crates.md)).
 
 When a release has damaged data, or a migration was not compatible with the previous release,
-rolling the code back is not enough: restore the backup taken before the release (next section)
+rolling the code back is not enough: restore the backup taken before the release ([`backups.md`](backups.md))
 with the previous `BELTWORK_VERSION`. Everything players did since that backup is lost, which is
 why the rules above matter.
 
 ## Backups
 
-The database is the only state that matters: the images are rebuilt from tags, and Caddy obtains
-new certificates by itself (its volume `caddy_data` only spares Let's Encrypt the requests).
-
-Back up with `pg_dump` in its custom format, from the running database:
-
-```bash
-docker compose exec -T postgres pg_dump --username beltwork --format custom --no-privileges beltwork \
-  > "beltwork-$(date -u +%Y%m%dT%H%M%SZ).dump"
-```
-
-The public game does all of this by itself (section "Watching the server"). On another host, take one
-before every release, and at least daily from `cron`. Copy each file off the
-host (another machine or an object store), keep several days of them, and restore one into a
-scratch database from time to time to know that they work: a backup that was never restored is
-not known to be one.
-
-To restore, stop everything that writes, restore, and start again:
-
-```bash
-docker compose stop proxy api worker bots
-docker compose exec -T postgres pg_restore --no-privileges --file - \
-  < beltwork-20270101T000000Z.dump > restore.sql &&
-docker compose exec -T postgres psql --quiet --username beltwork --dbname beltwork \
-  --set ON_ERROR_STOP=1 --single-transaction \
-  --command 'DROP SCHEMA IF EXISTS analytics, drizzle, public CASCADE' \
-  --command 'CREATE SCHEMA public AUTHORIZATION pg_database_owner' --file - < restore.sql &&
-rm restore.sql &&
-docker compose up --detach --wait
-```
-
-It empties the database first, the migration journal (`drizzle.__drizzle_migrations`) included,
-because a table or view that a later migration added would stop the restore or the next migration.
-`pg_restore --clean` only drops what the dump holds. `--single-transaction` leaves the database as it
-was if the restore fails. `--no-privileges` leaves out the grants of the user of the dashboards, whom
-another server does not have; the next deployment gives them again (section "Statistics"). Run it with the `BELTWORK_VERSION` the backup was taken with, or a later
-one: `up` then applies the migrations that are missing.
+[`backups.md`](backups.md) describes the daily backup, its copy, each script and its place, and how to
+test a backup and restore the game.
 
 ## The end-to-end stack
 

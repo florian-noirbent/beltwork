@@ -206,7 +206,8 @@ request. The rest of this file is the reference for every command.
   [`docs/route.md`](docs/route.md), [`docs/database.md`](docs/database.md): how the API and the web
   client are built, every route, every table.
 - [`docs/adr/README.md`](docs/adr/README.md): architecture decision records.
-- [`docs/deployment.md`](docs/deployment.md): the production stack, releases, rollback and backups.
+- [`docs/deployment.md`](docs/deployment.md): the production stack, releases and rollback.
+- [`docs/backups.md`](docs/backups.md): the daily backup, its scripts, and how to test and restore one.
 - [`docs/security.md`](docs/security.md): threats, controls and the risks left open.
 - [`docs/style-guide.md`](docs/style-guide.md): lint and formatting rules.
 - [`gameconfig/README.md`](gameconfig/README.md): the game config files, and the balancing passes.
