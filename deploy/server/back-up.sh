@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dumps the database into backups/ and keeps the last files (docs/deployment.md, "Backups"). deploy.sh
+# Dumps the database into backups/ and keeps the last files (docs/backups.md). deploy.sh
 # and maintain.sh run it, in the directory of the stack.
 set -euo pipefail
 umask 077
