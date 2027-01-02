@@ -343,8 +343,15 @@ The two forms that need an email from the server show `EmailUnavailable` instead
 `GET /v1/site` says that it cannot send any. A form that fails keeps what was typed. The contact
 form holds a field that only a bot fills in (`HoneypotField`).
 
-No page of the site loads a script of Google or Stripe. `public/robots.txt` lets crawlers read
-everything but `/reset-password` and `/chat-report`; nginx serves it as a file.
+No page of the site loads a script of Google or Stripe. The build writes these pages with
+their texts, in each language, and a `sitemap.xml` and a `robots.txt` that lets crawlers read everything but
+`/reset-password` and `/chat-report` ([ADR-0024](adr/0024-languages-and-prerendered-pages.md)).
+
+Every route has an address in each language: `/help` in English and `/fr/help` in French. `main.tsx` chooses
+the language and activates it before it imports the app (`i18n/pageLanguage.ts`), and the router takes the
+prefix as its `basename`, so no route names a language. `LanguageSelector` links the other ones, in the
+header of the site, on the login page and on the account page. [`translations.md`](translations.md)
+explains how to write and translate a text.
 
 ## 7. Feature Modules (Role of `features/`)
 
@@ -447,7 +454,7 @@ Files:
   warning, `Completion registered` otherwise)
 - `journalEventTypes.ts`: the label of an event type and the journal page's `event_type` filter
   options, both read from the journal event type registry of `@beltwork/contracts`
-  (`JOURNAL_EVENT_TYPE_REGISTRY`); an entry of a type the registry does not know is labelled
+  (`JOURNAL_EVENT_TYPES`); an entry of a type the registry does not know is labelled
   `Archive`
 - `journalFilters.ts`: the default filters, which the journal page and the banners share, the date
   range and importance options, and the text that sums up the active filters
@@ -1569,7 +1576,7 @@ on the console in development. Two boundaries use it:
   downloaded (`PageLoadError`, typically a tab older than the last deployment, whose chunks are gone
   from the server), the fallback says "The <name> page could not be loaded." and offers "Reload the
   page" instead of a retry, because React and some browsers keep a failed import. The reload fetches
-  the new `index.html`, which the browser revalidates on every load.
+  the new page, which the browser revalidates on every load.
 - `AppErrorBoundary` wraps the whole app and catches an error of the shell or a provider, a failed
   download of the shell's chunk included. Nothing
   of the app is left to show, so its fallback offers "Reload the page".

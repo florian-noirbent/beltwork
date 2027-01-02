@@ -365,6 +365,13 @@
       "when": 1798815355217,
       "tag": "0051_help_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798885498166,
+      "tag": "0052_purchase_language",
+      "breakpoints": true
     }
   ]
 }

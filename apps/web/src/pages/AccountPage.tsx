@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { COMMANDER_PORTRAIT_COUNT } from '@beltwork/contracts'
 import { lazy, Suspense, type SubmitEvent, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -7,6 +9,7 @@ import { ChangePassword } from '../components/account/ChangePassword'
 import { DeleteAccount } from '../components/account/DeleteAccount'
 import { EffectsSettings } from '../components/account/EffectsSettings'
 import { FormMessage } from '../components/account/FormMessage'
+import { LanguageSettings } from '../components/account/LanguageSettings'
 import { LinkGoogle } from '../components/account/LinkGoogle'
 import { PasswordField } from '../components/account/PasswordField'
 import { SaveAccountForm } from '../components/account/SaveAccountForm'
@@ -52,9 +55,9 @@ export function AccountPage() {
   const [accountChange, setAccountChange] = useState<'saved' | 'apple' | 'google' | null>(null)
 
   const accountTexts = {
-    saved: `Your account is saved. ${signInText(profile)}`,
-    apple: 'Your Apple account is linked.',
-    google: 'Your Google account is linked.',
+    saved: t`Your account is saved. ${signInText(profile)}`,
+    apple: t`Your Apple account is linked.`,
+    google: t`Your Google account is linked.`,
   }
 
   const { displayName, email, portrait: chosenPortrait } = { ...profile, ...draft }
@@ -94,17 +97,23 @@ export function AccountPage() {
   return (
     <div className="grid min-h-0 content-start gap-4 overflow-y-auto pb-4">
       {profile.authType === 'guest' ? (
-        <section aria-label="Save your account" className={stationSectionWrapperClassName}>
-          <h2 className={stationSectionTitleClassName}>Save your account</h2>
+        <section aria-label={t`Save your account`} className={stationSectionWrapperClassName}>
+          <h2 className={stationSectionTitleClassName}>
+            <Trans>Save your account</Trans>
+          </h2>
           <p>
-            You play as a guest, and only this browser knows your station. With an account you keep
-            all your progress on any device.
+            <Trans>
+              You play as a guest, and only this browser knows your station. With an account you
+              keep all your progress on any device.
+            </Trans>
           </p>
           <SaveAccountForm onSaved={() => setAccountChange('saved')} />
         </section>
       ) : null}
-      <section aria-label="Account settings page" className={stationSectionWrapperClassName}>
-        <h2 className={stationSectionTitleClassName}>Account settings</h2>
+      <section aria-label={t`Account settings page`} className={stationSectionWrapperClassName}>
+        <h2 className={stationSectionTitleClassName}>
+          <Trans>Account settings</Trans>
+        </h2>
         <FormMessage
           message={
             accountChange === null ? null : { kind: 'saved', text: accountTexts[accountChange] }
@@ -112,7 +121,9 @@ export function AccountPage() {
         />
         <form onSubmit={(event) => void handleSave(event)} className="grid gap-2">
           <fieldset className="m-0 grid gap-2 border-0 p-0">
-            <legend className={`${stationLabelClassName} mb-2`}>Commander portrait</legend>
+            <legend className={`${stationLabelClassName} mb-2`}>
+              <Trans>Commander portrait</Trans>
+            </legend>
             <div className="flex items-center gap-4">
               <CommanderPortrait
                 portrait={chosenPortrait}
@@ -132,7 +143,9 @@ export function AccountPage() {
                       onChange={() => edit({ portrait })}
                       className="peer sr-only"
                     />
-                    <span className="sr-only">Portrait {portrait}</span>
+                    <span className="sr-only">
+                      <Trans>Portrait {portrait}</Trans>
+                    </span>
                     <CommanderPortrait
                       portrait={portrait}
                       className="size-14 rounded-xl opacity-70 ring-1 ring-slate-300/15 transition duration-200 ease-out group-hover:opacity-100 group-hover:ring-slate-200/40 peer-checked:opacity-100 peer-checked:ring-2 peer-checked:ring-sky-300"
@@ -144,7 +157,7 @@ export function AccountPage() {
           </fieldset>
 
           <label htmlFor="settings-display-name" className={stationLabelClassName}>
-            Display name
+            <Trans>Display name</Trans>
           </label>
           <input
             id="settings-display-name"
@@ -159,7 +172,7 @@ export function AccountPage() {
           {profile.hasPassword ? (
             <>
               <label htmlFor="settings-email" className={stationLabelClassName}>
-                Email
+                <Trans>Email</Trans>
               </label>
               <input
                 id="settings-email"
@@ -172,9 +185,9 @@ export function AccountPage() {
               />
               {isNewEmail ? (
                 <PasswordField
-                  label="Current password"
+                  label={t`Current password`}
                   autoComplete="current-password"
-                  hint="Needed to change your email."
+                  hint={t`Needed to change your email.`}
                   value={currentPassword}
                   onChange={setCurrentPassword}
                 />
@@ -183,37 +196,48 @@ export function AccountPage() {
           ) : null}
 
           <button type="submit" disabled={isSaving} className={stationButtonClassName}>
-            {isSaving ? 'Saving...' : 'Save settings'}
+            {isSaving ? t`Saving...` : t`Save settings`}
           </button>
           {error !== null ? (
             <FormMessage message={{ kind: 'failed', text: error }} />
           ) : isSaved ? (
-            <FormMessage message={{ kind: 'saved', text: 'Your settings are saved.' }} />
+            <FormMessage message={{ kind: 'saved', text: t`Your settings are saved.` }} />
           ) : null}
         </form>
       </section>
       {profile.authType === 'guest' ? null : (
-        <section aria-label="Sign-in" className={stationSectionWrapperClassName}>
-          <h2 className={stationSectionTitleClassName}>Sign-in</h2>
+        <section aria-label={t`Sign-in`} className={stationSectionWrapperClassName}>
+          <h2 className={stationSectionTitleClassName}>
+            <Trans>Sign-in</Trans>
+          </h2>
           <ChangePassword />
           {profile.appleLinked ? (
             <p className={stationLabelClassName}>
-              Sign in with Apple is linked
-              {profile.appleLinkedEmail === '' ? '' : ` to: "${profile.appleLinkedEmail}"`}
+              {profile.appleLinkedEmail === ''
+                ? t`Sign in with Apple is linked`
+                : t`Sign in with Apple is linked to: "${profile.appleLinkedEmail}"`}
             </p>
           ) : (
             <LinkApple
-              heading={<p className={stationLabelClassName}>Sign in with Apple (not linked)</p>}
+              heading={
+                <p className={stationLabelClassName}>
+                  <Trans>Sign in with Apple (not linked)</Trans>
+                </p>
+              }
               onLinked={() => setAccountChange('apple')}
             />
           )}
           {profile.googleLinked ? (
             <p className={stationLabelClassName}>
-              Google Sign-In linked to: "{profile.googleLinkedEmail}"
+              <Trans>Google Sign-In linked to: "{profile.googleLinkedEmail}"</Trans>
             </p>
           ) : (
             <LinkGoogle
-              heading={<p className={stationLabelClassName}>Google Sign-In (not linked)</p>}
+              heading={
+                <p className={stationLabelClassName}>
+                  <Trans>Google Sign-In (not linked)</Trans>
+                </p>
+              }
               onLinked={() => setAccountChange('google')}
             />
           )}
@@ -224,15 +248,18 @@ export function AccountPage() {
           <NotificationSettings />
         </Suspense>
       )}
+      <LanguageSettings />
       <AudioSettings />
       <EffectsSettings />
       <BlockedPlayers />
-      <section aria-label="Session" className={stationSectionWrapperClassName}>
-        <h2 className={stationSectionTitleClassName}>Session</h2>
+      <section aria-label={t`Session`} className={stationSectionWrapperClassName}>
+        <h2 className={stationSectionTitleClassName}>
+          <Trans>Session</Trans>
+        </h2>
         <p>
           {profile.authType === 'guest'
-            ? 'Disconnecting a guest session deletes its progress. Save your account first to keep it.'
-            : 'Sign out of Beltwork on this device.'}
+            ? t`Disconnecting a guest session deletes its progress. Save your account first to keep it.`
+            : t`Sign out of Beltwork on this device.`}
         </p>
         <button
           type="button"
@@ -240,11 +267,11 @@ export function AccountPage() {
           className={`${stationSecondaryButtonClassName} flex w-fit items-center gap-2 hover:border-rose-300/40 hover:text-rose-200`}
         >
           <UiIcon name="power" />
-          Disconnect
+          <Trans>Disconnect</Trans>
         </button>
       </section>
       <DeleteAccount />
-      <SiteLinks label="About this game" />
+      <SiteLinks label={t`About this game`} />
     </div>
   )
 }

@@ -43,6 +43,7 @@ describe('journal api', () => {
           eventType: 'station.mining.rig.arrived.v1',
           importance: 'warning',
           description: 'Mining rig arrived at destination',
+          metadata: {},
           occurredAt: '2026-03-12T15:45:49.000Z',
         },
       ],

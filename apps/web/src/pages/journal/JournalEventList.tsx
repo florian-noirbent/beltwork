@@ -1,6 +1,9 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { JournalImportance } from '@beltwork/contracts'
 import { journalEventTypeLabel } from '../../features/journal/journalEventTypes'
 import type { JournalEventRow } from '../../types/app'
+import { dateLocale } from '../../i18n/format'
 
 export const journalPanelClassName =
   'rounded-2xl border border-slate-300/12 bg-slate-950/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]'
@@ -33,12 +36,12 @@ function formatOccurredAtParts(occurredAt: string): { date: string; time: string
   }
 
   return {
-    date: parsedAt.toLocaleDateString(undefined, {
+    date: parsedAt.toLocaleDateString(dateLocale(), {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
     }),
-    time: parsedAt.toLocaleTimeString(undefined, {
+    time: parsedAt.toLocaleTimeString(dateLocale(), {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
@@ -69,7 +72,7 @@ function JournalEventItem({ event, isNew }: { event: JournalEventRow; isNew: boo
         </p>
         <div
           role="group"
-          aria-label="Journal timestamp"
+          aria-label={t`Journal timestamp`}
           className="ml-auto flex shrink-0 gap-2 font-mono text-[11px] text-slate-400"
         >
           <span>{occurredAt.date}</span>
@@ -90,7 +93,7 @@ type JournalEventListProps = {
 
 export function JournalEventList({ events, isNew }: JournalEventListProps) {
   return (
-    <ul className={journalListClassName} aria-label="Journal events list">
+    <ul className={journalListClassName} aria-label={t`Journal events list`}>
       {events.map((event) => (
         <JournalEventItem key={event.id} event={event} isNew={isNew(event)} />
       ))}
@@ -100,7 +103,7 @@ export function JournalEventList({ events, isNew }: JournalEventListProps) {
 
 export function JournalSkeletonList() {
   return (
-    <div className={journalListClassName} role="status" aria-label="Loading the journal">
+    <div className={journalListClassName} role="status" aria-label={t`Loading the journal`}>
       {Array.from({ length: 8 }, (_, index) => (
         <div key={`journal-skeleton-${index}`} className={journalRowClassName}>
           <div className={`${journalMarkerClassName} bg-slate-700/70`} />
@@ -137,7 +140,7 @@ export function JournalPaginationPanel({
             onClick={onLoadMore}
             className="rounded-full border border-rose-300/20 bg-rose-400/10 px-4 py-2 text-sm text-rose-100 transition hover:bg-rose-400/16"
           >
-            Retry load more
+            <Trans>Retry load more</Trans>
           </button>
         </div>
       ) : null}
@@ -149,12 +152,12 @@ export function JournalPaginationPanel({
             disabled={isLoadingMore}
             className="rounded-full border border-slate-300/14 bg-slate-900/60 px-5 py-2.5 text-sm text-slate-100 transition hover:border-slate-300/24 hover:bg-slate-900/75"
           >
-            {isLoadingMore ? 'Recovering older transmissions...' : 'Load more'}
+            {isLoadingMore ? t`Recovering older transmissions...` : t`Load more`}
           </button>
         </div>
       ) : (
         <p className="text-center font-mono text-[11px] uppercase tracking-[0.24em] text-slate-400">
-          End of recovered log
+          <Trans>End of recovered log</Trans>
         </p>
       )}
     </div>

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useCatalog } from '../features/catalog/useCatalog'
@@ -65,11 +67,13 @@ export function MarketPage() {
 
   if (feed.snapshot === null || awaitsPrices || awaitsInventory) {
     return (
-      <section aria-label="Market" className={stationSectionWrapperClassName}>
+      <section aria-label={t`Market`} className={stationSectionWrapperClassName}>
         {feed.snapshot === null && feed.status === 'error' ? (
-          <ErrorState message="The market could not be loaded." onRetry={feed.refresh} />
+          <ErrorState message={t`The market could not be loaded.`} onRetry={feed.refresh} />
         ) : (
-          <LoadingState>Loading the market...</LoadingState>
+          <LoadingState>
+            <Trans>Loading the market...</Trans>
+          </LoadingState>
         )}
       </section>
     )
@@ -93,7 +97,7 @@ export function MarketPage() {
     <div className="grid min-h-0 content-start gap-3 overflow-y-auto pb-4">
       {feed.isStale ? (
         <p role="status" className="text-xs text-amber-200">
-          The market could not be refreshed: these are the last prices loaded.
+          <Trans>The market could not be refreshed: these are the last prices loaded.</Trans>
         </p>
       ) : null}
       <FreighterBoard

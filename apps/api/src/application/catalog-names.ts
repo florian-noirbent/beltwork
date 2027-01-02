@@ -16,6 +16,12 @@ export function resolveHubDisplayName(catalog: GameCatalog, hubId: string): stri
   return catalog.hubsById.get(hubId)?.name ?? hubId
 }
 
+/** Of a deal or of the VIP subscription. */
+export function resolveProductDisplayName(catalog: GameCatalog, productId: string): string {
+  const { deals, vip } = catalog.config.shop
+  return [...deals, vip].find(({ id }) => id === productId)?.name ?? productId
+}
+
 /** `Name xAmount`, sorted by name, without empty amounts. */
 export function formatJournalResourceList(
   catalog: GameCatalog,

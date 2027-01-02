@@ -1,25 +1,21 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
 import './index.css'
-import App from './App.tsx'
 import { restoreEffectsPreference } from './features/effects/motionPreference.ts'
 import { forgiveSlippedClicks } from './features/input/forgivingClicks.ts'
+import { activateLanguage, choosePageLanguage } from './i18n/pageLanguage.ts'
 import { isNativeApp } from './native/nativeApp.ts'
 
 restoreEffectsPreference()
 forgiveSlippedClicks()
 
-if (isNativeApp()) {
-  void import('./native/setUpNativeApp').then(({ setUpNativeApp }) => setUpNativeApp())
+async function start() {
+  const language = choosePageLanguage()
+  document.documentElement.lang = language
+  await activateLanguage(language)
+  if (isNativeApp()) {
+    void import('./native/setUpNativeApp').then(({ setUpNativeApp }) => setUpNativeApp())
+  }
+  const { startApp } = await import('./startApp.tsx')
+  startApp(document.getElementById('root')!)
 }
 
-const rootElement = document.getElementById('root')
-
-createRoot(rootElement!).render(
-  <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
-  </StrictMode>,
-)
+void start()

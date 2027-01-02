@@ -150,6 +150,7 @@ describe('toConditionClearedJournalRecord', () => {
         building_type: 'assembler',
         blueprint_id: 'assemble_emergency_coolant_pack',
         reason: 'missing_inputs',
+        hold_minutes: 30,
         ...SUMMARY_TIMES,
         occurrences: 216,
       },

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useId, useMemo, useState } from 'react'
 import type { InventoryRow, ProductionOrder } from '../../../../types/app'
 import { formatDuration } from '../../../../components/formatDuration'
@@ -54,12 +56,16 @@ export function ProductionOrderForm({
   const isBatchCountInvalid = mode === 'batch' && selected !== undefined && order === null
 
   if (options.length === 0) {
-    return <EmptyState>No blueprint runs in this building.</EmptyState>
+    return (
+      <EmptyState>
+        <Trans>No blueprint runs in this building.</Trans>
+      </EmptyState>
+    )
   }
 
   return (
     <form
-      aria-label="New production order"
+      aria-label={t`New production order`}
       className="grid gap-3 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-100"
       onSubmit={(event) => {
         event.preventDefault()
@@ -69,7 +75,9 @@ export function ProductionOrderForm({
       }}
     >
       <fieldset className="m-0 grid gap-2 border-0 p-0">
-        <legend className="mb-1 text-slate-200">Blueprint</legend>
+        <legend className="mb-1 text-slate-200">
+          <Trans>Blueprint</Trans>
+        </legend>
         {options.map(({ blueprint, isLocked }) => {
           const lockHintId = `${lockHintIdPrefix}-${blueprint.id}`
           return (
@@ -103,7 +111,7 @@ export function ProductionOrderForm({
               </span>
               {isLocked ? (
                 <span id={lockHintId} className="text-xs">
-                  Requires level {blueprint.minBuildingLevel}
+                  <Trans>Requires level {blueprint.minBuildingLevel}</Trans>
                 </span>
               ) : null}
             </label>
@@ -112,24 +120,30 @@ export function ProductionOrderForm({
       </fieldset>
 
       {selected ? (
-        <div className="grid gap-2" aria-label="Recipe" role="group">
+        <div className="grid gap-2" aria-label={t`Recipe`} role="group">
           <RecipeLines
-            title="Inputs per cycle"
+            title={t`Inputs per cycle`}
             lines={selected.blueprint.inputs}
             heldByResource={heldByResource}
           />
-          <RecipeLines title="Outputs per cycle" lines={selected.blueprint.outputs} />
+          <RecipeLines title={t`Outputs per cycle`} lines={selected.blueprint.outputs} />
           <p className="m-0 text-xs text-slate-300">
-            Base cycle time: {formatDuration(selected.blueprint.baseDurationSec)}, before the
-            building speed and the station efficiency.
+            <Trans>
+              Base cycle time: {formatDuration(selected.blueprint.baseDurationSec)}, before the
+              building speed and the station efficiency.
+            </Trans>
           </p>
         </div>
       ) : (
-        <EmptyState>No blueprint is available at this level yet.</EmptyState>
+        <EmptyState>
+          <Trans>No blueprint is available at this level yet.</Trans>
+        </EmptyState>
       )}
 
       <fieldset className="m-0 grid gap-2 border-0 p-0">
-        <legend className="mb-1 text-slate-200">Mode</legend>
+        <legend className="mb-1 text-slate-200">
+          <Trans>Mode</Trans>
+        </legend>
         <div className="flex gap-4">
           <label className="flex items-center gap-2">
             <input
@@ -139,7 +153,7 @@ export function ProductionOrderForm({
               checked={mode === 'continuous'}
               onChange={() => setMode('continuous')}
             />
-            Continuous
+            <Trans>Continuous</Trans>
           </label>
           <label className="flex items-center gap-2">
             <input
@@ -149,13 +163,13 @@ export function ProductionOrderForm({
               checked={mode === 'batch'}
               onChange={() => setMode('batch')}
             />
-            Batch
+            <Trans>Batch</Trans>
           </label>
         </div>
         {mode === 'batch' ? (
           <div className="grid gap-1">
             <label htmlFor={batchCountId} className="text-slate-200">
-              Cycles
+              <Trans>Cycles</Trans>
             </label>
             <input
               id={batchCountId}
@@ -174,7 +188,7 @@ export function ProductionOrderForm({
               id={batchHintId}
               className={`m-0 text-xs ${isBatchCountInvalid ? 'text-rose-300' : 'text-slate-400'}`}
             >
-              A whole number from 1 to {maxBatchCycles}.
+              <Trans>A whole number from 1 to {maxBatchCycles}.</Trans>
             </p>
           </div>
         ) : null}
@@ -186,7 +200,7 @@ export function ProductionOrderForm({
         disabled={isActionPending || hasActiveJob || order === null}
         className={`${stationButtonClassName} text-sm disabled:cursor-not-allowed disabled:opacity-60 disabled:grayscale`}
       >
-        Start production
+        <Trans>Start production</Trans>
       </button>
     </form>
   )

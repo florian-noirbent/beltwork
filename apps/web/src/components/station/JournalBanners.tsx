@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -39,7 +41,7 @@ export function JournalBanners() {
           key={hiddenCount}
           className="pointer-events-auto animate-notice-in rounded-full border border-slate-300/20 bg-slate-950/90 px-3 py-1 text-xs text-slate-200 transition hover:border-sky-300/40 hover:text-sky-100"
         >
-          {hiddenCount} more in the journal
+          <Trans>{hiddenCount} more in the journal</Trans>
         </Link>
       ) : null}
     </div>
@@ -65,7 +67,7 @@ function Banner({ notification, onDismiss }: BannerProps) {
     <div
       ref={ref}
       role="group"
-      aria-label="Completion banner"
+      aria-label={t`Completion banner`}
       className={`pointer-events-auto w-full overflow-hidden rounded-2xl border ${theme.card} shadow-[0_24px_50px_rgba(0,0,0,0.4)] animate-banner-in backdrop-blur-xl`}
     >
       <div className="flex gap-3 px-4 py-3">
@@ -89,11 +91,11 @@ function Banner({ notification, onDismiss }: BannerProps) {
         </div>
         <button
           type="button"
-          aria-label={`Dismiss notification: ${notification.description}`}
+          aria-label={t`Dismiss notification: ${notification.description}`}
           onClick={onDismiss}
           className="h-fit shrink-0 rounded-full border border-slate-300/12 bg-slate-950/35 px-2.5 py-1 text-xs text-slate-200 transition hover:bg-slate-800/60"
         >
-          Dismiss
+          <Trans>Dismiss</Trans>
         </button>
       </div>
     </div>

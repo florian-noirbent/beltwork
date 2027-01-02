@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { trackAction } from '../../../features/effects/actionFeedback'
 import { stationSecondaryButtonClassName } from '../../../components/styles'
 import { SidePanelTitle } from '../../../components/SidePanel'
@@ -27,48 +29,42 @@ import { useStation } from '../../../features/station/useStation'
 import type { MapAsteroid, MapPanelContext } from '../../../types/app'
 import { formatCoordinates } from './panelUtils'
 import { EmptyState } from '../../../components/feedback/StateMessages'
+import { dateLocale, formatPercent, numberFormat } from '../../../i18n/format'
 
-const unitsFormat = new Intl.NumberFormat('en-US')
+const unitsFormat = numberFormat()
 const formatUnits = (units: number) => unitsFormat.format(units)
 
 /** Between two lines of a new scan. */
 const SCAN_LINE_MS = 130
 
 /** Also the case of a station without a storage building (ADR-0007, section 8). */
-const STORAGE_FULL_MESSAGE =
-  'Storage is over capacity. Build or upgrade storage, or use up resources, before you launch a rig.'
+const STORAGE_FULL_MESSAGE = t`Storage is over capacity. Build or upgrade storage, or use up resources, before you launch a rig.`
 
 /**
  * The station generates less than its buildings other than the factories would draw with the rig
  * away (ADR-0007, section 10). A reactor without water gives the same baseline at every level, so
  * the message names the water too.
  */
-const INSUFFICIENT_POWER_MESSAGE =
-  'Not enough power to launch this rig. Build or upgrade the fusion reactor, supply it with water, or wait for a rig to return.'
+const INSUFFICIENT_POWER_MESSAGE = t`Not enough power to launch this rig. Build or upgrade the fusion reactor, supply it with water, or wait for a rig to return.`
 
-const SCANNER_REQUIRED_MESSAGE = 'No built scanner. Build the Scanner and Survey to scan asteroids.'
+const SCANNER_REQUIRED_MESSAGE = t`No built scanner. Build the Scanner and Survey to scan asteroids.`
 
-const OUT_OF_RANGE_MESSAGE =
-  'This asteroid is beyond your scanner range. Upgrade the scanner to reach it.'
+const OUT_OF_RANGE_MESSAGE = t`This asteroid is beyond your scanner range. Upgrade the scanner to reach it.`
 
-const SCAN_REQUIRED_MESSAGE = 'Scan this asteroid before you send a rig to it.'
+const SCAN_REQUIRED_MESSAGE = t`Scan this asteroid before you send a rig to it.`
 
-const DOCKS_REQUIRED_MESSAGE = 'No built mining docks. Build the Mining Docks to send rigs.'
+const DOCKS_REQUIRED_MESSAGE = t`No built mining docks. Build the Mining Docks to send rigs.`
 
-const NO_RIG_AVAILABLE_MESSAGE =
-  'Every rig is out. Wait for one to come home, recall one, or upgrade the docks for more rigs.'
+const NO_RIG_AVAILABLE_MESSAGE = t`Every rig is out. Wait for one to come home, recall one, or upgrade the docks for more rigs.`
 
-const QUEUE_FULL_MESSAGE =
-  'Every rig is out and the mining queue is full. Cancel a waiting trip, or wait for a rig to come home.'
+const QUEUE_FULL_MESSAGE = t`Every rig is out and the mining queue is full. Cancel a waiting trip, or wait for a rig to come home.`
 
 /** A recall gives units back to an asteroid, so a new scan may find some (ADR-0010). */
-const ASTEROID_EXHAUSTED_MESSAGE =
-  'Your last scan found no units left on this asteroid. Scan it again, or pick another one.'
+const ASTEROID_EXHAUSTED_MESSAGE = t`Your last scan found no units left on this asteroid. Scan it again, or pick another one.`
 
-const OWN_RIG_MESSAGE =
-  'One of your rigs is already on this asteroid or on its way. Pick another one, or wait until it flies home.'
+const OWN_RIG_MESSAGE = t`One of your rigs is already on this asteroid or on its way. Pick another one, or wait until it flies home.`
 
-const ALREADY_QUEUED_MESSAGE = 'A trip to this asteroid already waits in your mining queue.'
+const ALREADY_QUEUED_MESSAGE = t`A trip to this asteroid already waits in your mining queue.`
 
 /** For the refusals whose cause the player can act on. */
 const LAUNCH_REFUSAL_MESSAGES: Readonly<Partial<Record<ApiErrorCode, string>>> = {
@@ -116,25 +112,25 @@ function launchBlock(
   trip: TripPreviewResult,
 ): LaunchBlock | null {
   if (!hasDocks) {
-    return { label: 'No mining docks', message: DOCKS_REQUIRED_MESSAGE }
+    return { label: t`No mining docks`, message: DOCKS_REQUIRED_MESSAGE }
   }
   if (rigChoice === 'none' || rigChoice === 'queue_full') {
     return {
-      label: 'No rig available',
+      label: t`No rig available`,
       message: rigChoice === 'none' ? NO_RIG_AVAILABLE_MESSAGE : QUEUE_FULL_MESSAGE,
     }
   }
   if (ownTrip === 'waiting') {
-    return { label: 'Already queued', message: ALREADY_QUEUED_MESSAGE }
+    return { label: t`Already queued`, message: ALREADY_QUEUED_MESSAGE }
   }
   if (ownTrip === 'rig' && rigChoice === 'free') {
-    return { label: 'Rig already there', message: OWN_RIG_MESSAGE }
+    return { label: t`Rig already there`, message: OWN_RIG_MESSAGE }
   }
   if (!isScanned) {
-    return { label: 'Scan required', message: SCAN_REQUIRED_MESSAGE }
+    return { label: t`Scan required`, message: SCAN_REQUIRED_MESSAGE }
   }
   if (trip.kind === 'exhausted') {
-    return { label: 'Asteroid exhausted', message: ASTEROID_EXHAUSTED_MESSAGE }
+    return { label: t`Asteroid exhausted`, message: ASTEROID_EXHAUSTED_MESSAGE }
   }
   return null
 }
@@ -146,7 +142,7 @@ type AsteroidPanelProps = {
 
 export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   const isScanned = asteroid.isScanned
-  const label = isScanned ? (asteroid.name ?? 'Unknown Asteroid') : 'Unknown Asteroid'
+  const label = isScanned ? (asteroid.name ?? t`Unknown Asteroid`) : t`Unknown Asteroid`
   const [actionMessage, setActionMessage] = useState<string | null>(null)
   /**
    * The date of the player's scan in this panel, which plays its entrance. A launch or an arrival
@@ -228,10 +224,10 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
       } catch {
         // Keep the success message if the scan worked even if the refresh fails.
       }
-      setActionMessage('Scan completed.')
+      setActionMessage(t`Scan completed.`)
     } catch (error) {
       const code = apiErrorCodeOf(error)
-      setActionMessage((code === null ? undefined : SCAN_REFUSAL_MESSAGES[code]) ?? 'Scan failed.')
+      setActionMessage((code === null ? undefined : SCAN_REFUSAL_MESSAGES[code]) ?? t`Scan failed.`)
     }
   }
 
@@ -240,14 +236,14 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
       await deployMiningRigToAsteroid(asteroid.id, rigChoice === 'queue')
       setActionMessage(
         rigChoice === 'queue'
-          ? 'Trip added to the queue. It starts when a rig is home.'
-          : 'Mining rig deployed.',
+          ? t`Trip added to the queue. It starts when a rig is home.`
+          : t`Mining rig deployed.`,
       )
     } catch (error) {
       const code = apiErrorCodeOf(error)
       setActionMessage(
         (code === null ? undefined : LAUNCH_REFUSAL_MESSAGES[code]) ??
-          'Mining rig deployment failed.',
+          t`Mining rig deployment failed.`,
       )
     }
   }
@@ -255,25 +251,27 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
   async function handleCancelWaitingTrip(tripId: string) {
     try {
       await cancelWaitingTripById(tripId)
-      setActionMessage('Waiting trip cancelled.')
+      setActionMessage(t`Waiting trip cancelled.`)
     } catch {
-      setActionMessage('Waiting trip cancel failed.')
+      setActionMessage(t`Waiting trip cancel failed.`)
     }
   }
 
   async function handleRecallOperation(operationId: string) {
     try {
       await recallMiningOperationById(operationId)
-      setActionMessage('Mining rig recalled.')
+      setActionMessage(t`Mining rig recalled.`)
     } catch {
-      setActionMessage('Mining rig recall failed.')
+      setActionMessage(t`Mining rig recall failed.`)
     }
   }
 
   return (
     <div className="grid gap-3">
-      <SidePanelTitle>Asteroid</SidePanelTitle>
-      <div role="group" aria-label="Actions" className="grid gap-2">
+      <SidePanelTitle>
+        <Trans>Asteroid</Trans>
+      </SidePanelTitle>
+      <div role="group" aria-label={t`Actions`} className="grid gap-2">
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -284,7 +282,7 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
               void handleScanAsteroid()
             }}
           >
-            Scan
+            <Trans>Scan</Trans>
           </button>
           <button
             type="button"
@@ -296,19 +294,29 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
             }}
           >
             {launchBlocked?.label ??
-              (rigChoice === 'queue' ? 'Add trip to queue' : 'Deploy mining rig')}
+              (rigChoice === 'queue' ? t`Add trip to queue` : t`Deploy mining rig`)}
           </button>
         </div>
         {scanBlocked ? <p className="text-xs text-slate-300">{scanBlocked}</p> : null}
         {launchBlocked ? <p className="text-xs text-slate-300">{launchBlocked.message}</p> : null}
         {occupiedUntilMs === null ? null : (
           <p className="text-xs text-amber-200">
-            Another player&apos;s rig is mining here and leaves{' '}
-            {formatArrival(occupiedUntilMs, nowMs)}.
-            {wouldTurnBack
-              ? ' A rig you send now arrives before that, so it would turn back empty.'
-              : null}
-            {ownRigTurnsBack ? ' Your rig arrives before that, so it will turn back empty.' : null}
+            <Trans>
+              Another player&apos;s rig is mining here and leaves{' '}
+              {formatArrival(occupiedUntilMs, nowMs)}.
+            </Trans>
+            {wouldTurnBack ? (
+              <>
+                {' '}
+                <Trans>A rig you send now arrives before that, so it would turn back empty.</Trans>
+              </>
+            ) : null}
+            {ownRigTurnsBack ? (
+              <>
+                {' '}
+                <Trans>Your rig arrives before that, so it will turn back empty.</Trans>
+              </>
+            ) : null}
           </p>
         )}
         {actionMessage ? (
@@ -320,7 +328,11 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
       <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
         <p className="font-semibold text-sky-100">{label}</p>
         <p>{formatCoordinates(asteroid.x, asteroid.y)}</p>
-        <p>Drift: {Math.round(Math.hypot(asteroid.drift.x, asteroid.drift.y))} units per hour</p>
+        <p>
+          <Trans>
+            Drift: {Math.round(Math.hypot(asteroid.drift.x, asteroid.drift.y))} units per hour
+          </Trans>
+        </p>
       </div>
 
       {isScanned ? (
@@ -334,34 +346,53 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
 
       {isScanned ? (
         <div className="rounded-md border border-emerald-400/30 bg-emerald-950/25 p-3 text-sm text-emerald-100">
-          <p>Yield multiplier: {asteroid.yieldMultiplier ?? 'n/a'}</p>
           <p>
-            Mining rate of a rig sent now:{' '}
-            {launchRate !== null
-              ? formatMiningRate(launchRate)
-              : docksMiningRateUnitsPerMin === null
-                ? 'n/a (no built mining docks)'
-                : 'n/a'}
+            <Trans>
+              Yield multiplier:{' '}
+              {asteroid.yieldMultiplier === undefined
+                ? t`n/a`
+                : numberFormat().format(asteroid.yieldMultiplier)}
+            </Trans>
+          </p>
+          <p>
+            <Trans>
+              Mining rate of a rig sent now:{' '}
+              {launchRate !== null
+                ? formatMiningRate(launchRate)
+                : docksMiningRateUnitsPerMin === null
+                  ? t`n/a (no built mining docks)`
+                  : t`n/a`}
+            </Trans>
           </p>
         </div>
       ) : (
         <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-300">
-          <p>Yield multiplier: Unknown (scan required)</p>
-          <p>Resources left: Unknown (scan required)</p>
+          <p>
+            <Trans>Yield multiplier: Unknown (scan required)</Trans>
+          </p>
+          <p>
+            <Trans>Resources left: Unknown (scan required)</Trans>
+          </p>
         </div>
       )}
 
       {isScanned ? (
         <div className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200">
-          <p className="mb-2 font-semibold text-sky-100">Trip of a rig sent now</p>
+          <p className="mb-2 font-semibold text-sky-100">
+            <Trans>Trip of a rig sent now</Trans>
+          </p>
           {renderTripPreview(trip, resources.name)}
         </div>
       ) : null}
 
       <div className="grid gap-2 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-100">
-        <p className="m-0 font-semibold text-sky-100">Mining rig activity</p>
+        <p className="m-0 font-semibold text-sky-100">
+          <Trans>Mining rig activity</Trans>
+        </p>
         {asteroidOperations.length === 0 ? (
-          <EmptyState>No active mining operation on this asteroid.</EmptyState>
+          <EmptyState>
+            <Trans>No active mining operation on this asteroid.</Trans>
+          </EmptyState>
         ) : (
           <ul className="m-0 grid list-none gap-2 p-0">
             {asteroidOperations.map((operation) => (
@@ -392,15 +423,15 @@ export function AsteroidPanel({ asteroid }: AsteroidPanelProps) {
 
 function formatTimestamp(value: string | undefined) {
   if (!value) {
-    return 'n/a'
+    return t`n/a`
   }
 
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime())) {
-    return 'n/a'
+    return t`n/a`
   }
 
-  return parsed.toLocaleString()
+  return parsed.toLocaleString(dateLocale())
 }
 
 /**
@@ -427,13 +458,15 @@ function ResourcesLeft({
 
   return (
     <section
-      aria-label="Resources left"
+      aria-label={t`Resources left`}
       className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-200"
     >
-      <p className="font-semibold text-sky-100">Resources left</p>
+      <p className="font-semibold text-sky-100">
+        <Trans>Resources left</Trans>
+      </p>
       <p className="bw-figure text-4xl leading-tight font-semibold text-sky-50">
         {scannedRemainingUnits === undefined ? (
-          'n/a'
+          t`n/a`
         ) : (
           <CountedAmount
             amount={scannedRemainingUnits}
@@ -441,13 +474,17 @@ function ResourcesLeft({
             countsAfterMs={isNewScan ? 0 : null}
           />
         )}
-        <span className="ml-1.5 text-sm font-normal text-slate-300">units</span>
+        <span className="ml-1.5 text-sm font-normal text-slate-300">
+          <Trans>units</Trans>
+        </span>
       </p>
       <p className="mb-2 text-xs text-slate-400">
-        At your last scan: {formatTimestamp(asteroid.scannedAt)}
+        <Trans>At your last scan: {formatTimestamp(asteroid.scannedAt)}</Trans>
       </p>
       {shares.length === 0 ? (
-        <p className="text-slate-300">Unavailable</p>
+        <p className="text-slate-300">
+          <Trans>Unavailable</Trans>
+        </p>
       ) : (
         <ul className="grid gap-1">
           {shares.map(([resourceKey, share], index) => (
@@ -459,10 +496,10 @@ function ResourcesLeft({
               <span>{resourceName(resourceKey)}</span>
               <span className="font-medium">
                 {scannedRemainingUnits === undefined
-                  ? 'n/a'
+                  ? t`n/a`
                   : unitsFormat.format(unitsLeft.get(resourceKey) ?? 0)}
               </span>
-              <span className="text-right text-xs text-slate-400">{(share * 100).toFixed(0)}%</span>
+              <span className="text-right text-xs text-slate-400">{formatPercent(share, 0)}</span>
             </li>
           ))}
         </ul>
@@ -473,16 +510,26 @@ function ResourcesLeft({
 
 function renderTripPreview(trip: TripPreviewResult, resourceName: (resourceId: string) => string) {
   if (trip.kind === 'unknown') {
-    return <p className="text-slate-300">Unavailable</p>
+    return (
+      <p className="text-slate-300">
+        <Trans>Unavailable</Trans>
+      </p>
+    )
   }
   if (trip.kind === 'exhausted') {
-    return <EmptyState>No units left at the last scan.</EmptyState>
+    return (
+      <EmptyState>
+        <Trans>No units left at the last scan.</Trans>
+      </EmptyState>
+    )
   }
 
   const { preview } = trip
   return (
     <div className="grid gap-1">
-      <p>Haul: {preview.haulUnits} units</p>
+      <p>
+        <Trans>Haul: {preview.haulUnits} units</Trans>
+      </p>
       <ul className="grid gap-1 text-sm">
         {[...preview.cargo]
           .sort((a, b) => b[1] - a[1])
@@ -493,12 +540,22 @@ function renderTripPreview(trip: TripPreviewResult, resourceName: (resourceId: s
             </li>
           ))}
       </ul>
-      <p>Flight out: {formatDuration(preview.travelMs / 1000)}</p>
-      <p>Mining: {formatDuration(preview.miningMs / 1000)}</p>
-      <p>Flight home: {formatDuration(preview.travelMs / 1000)}</p>
-      <p className="font-semibold">Round trip: {formatDuration(preview.roundTripMs / 1000)}</p>
+      <p>
+        <Trans>Flight out: {formatDuration(preview.travelMs / 1000)}</Trans>
+      </p>
+      <p>
+        <Trans>Mining: {formatDuration(preview.miningMs / 1000)}</Trans>
+      </p>
+      <p>
+        <Trans>Flight home: {formatDuration(preview.travelMs / 1000)}</Trans>
+      </p>
+      <p className="font-semibold">
+        <Trans>Round trip: {formatDuration(preview.roundTripMs / 1000)}</Trans>
+      </p>
       <p className="text-xs text-slate-400">
-        From your last scan. Another player's launch since then may leave fewer units.
+        <Trans>
+          From your last scan. Another player's launch since then may leave fewer units.
+        </Trans>
       </p>
     </div>
   )

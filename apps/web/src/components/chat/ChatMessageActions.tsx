@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { ChatMessage, ChatReportReason } from '@beltwork/contracts'
 import { useEffect, useRef, useState } from 'react'
 import { apiErrorCodeOf } from '../../api/errors'
@@ -8,7 +10,7 @@ import { CHAT_REPORT_REASON_LABELS } from './chatReportReasons'
 
 const REASONS = Object.entries(CHAT_REPORT_REASON_LABELS) as [ChatReportReason, string][]
 
-const MESSAGE_GONE = 'This message is already gone.'
+const MESSAGE_GONE = t`This message is already gone.`
 
 type ChatMessageActionsProps = {
   id: string
@@ -20,7 +22,7 @@ type ChatMessageActionsProps = {
 function reportErrorMessage(error: unknown): string {
   return apiErrorCodeOf(error) === 'chat_message_not_found'
     ? MESSAGE_GONE
-    : requestErrorMessage(error, 'The report could not be sent. Try again.')
+    : requestErrorMessage(error, t`The report could not be sent. Try again.`)
 }
 
 /** Under a message of another player: report it with a reason, or block its author. */
@@ -58,7 +60,7 @@ export function ChatMessageActions({ id, message, onBlock }: ChatMessageActionsP
     run(onBlock, (blockError) =>
       apiErrorCodeOf(blockError) === 'player_not_found'
         ? MESSAGE_GONE
-        : requestErrorMessage(blockError, 'The player could not be blocked. Try again.'),
+        : requestErrorMessage(blockError, t`The player could not be blocked. Try again.`),
     )
 
   return (
@@ -66,13 +68,15 @@ export function ChatMessageActions({ id, message, onBlock }: ChatMessageActionsP
       ref={groupRef}
       id={id}
       role="group"
-      aria-label={`Actions on the message of ${message.author_name}`}
+      aria-label={t`Actions on the message of ${message.author_name}`}
       tabIndex={-1}
       className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-300 outline-none"
     >
       {step === 'reason' ? (
         <>
-          <span className="w-full">What is wrong with it?</span>
+          <span className="w-full">
+            <Trans>What is wrong with it?</Trans>
+          </span>
           {REASONS.map(([reason, label]) => (
             <button
               key={reason}
@@ -89,7 +93,7 @@ export function ChatMessageActions({ id, message, onBlock }: ChatMessageActionsP
         <>
           {step === 'reported' ? (
             <span role="status" className="text-emerald-200">
-              Reported. We will look at it.
+              <Trans>Reported. We will look at it.</Trans>
             </span>
           ) : (
             <button
@@ -98,7 +102,7 @@ export function ChatMessageActions({ id, message, onBlock }: ChatMessageActionsP
               onClick={() => setStep('reason')}
               className={chatActionButtonClassName}
             >
-              Report message
+              <Trans>Report message</Trans>
             </button>
           )}
           {message.author_id === null ? null : (
@@ -108,7 +112,7 @@ export function ChatMessageActions({ id, message, onBlock }: ChatMessageActionsP
               onClick={() => void block()}
               className={chatActionButtonClassName}
             >
-              Block player
+              <Trans>Block player</Trans>
             </button>
           )}
         </>

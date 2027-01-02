@@ -1,3 +1,4 @@
+import { gameText } from '../../i18n/gameText'
 import type {
   Hub,
   HubCommodity,
@@ -132,7 +133,7 @@ export function toMarketCommodity(commodity: HubCommodity): MarketCommodity {
 export function toMarketHub(hub: Hub): MarketHub {
   return {
     id: hub.id,
-    name: hub.name,
+    name: gameText(hub.name),
     operator: hub.operator,
     x: hub.x,
     y: hub.y,

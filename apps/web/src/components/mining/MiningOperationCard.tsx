@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { stationSmallButtonClassName } from '../styles'
 import { LIVE_PROGRESS_TICK_MS, useNowMs } from '../../hooks/useNowMs'
 import type { ActiveMiningOperationRow } from '../../types/app'
@@ -29,16 +31,22 @@ export function MiningOperationCard({
 
   return (
     <li className="grid gap-2 rounded-md border border-slate-600/35 bg-slate-900/70 p-2">
-      <p className="m-0 text-xs text-slate-300">Op #{operation.id.slice(0, 8)}</p>
+      <p className="m-0 text-xs text-slate-300">
+        <Trans>Op #{operation.id.slice(0, 8)}</Trans>
+      </p>
       <p className="m-0 font-semibold text-sky-100">{statusLabel(operation.status)}</p>
       {showAsteroidId ? (
-        <p className="m-0 text-xs text-slate-300">Asteroid: {operation.asteroidId}</p>
+        <p className="m-0 text-xs text-slate-300">
+          <Trans>Asteroid: {operation.asteroidId}</Trans>
+        </p>
       ) : null}
       <p className="m-0 text-xs text-slate-300">
-        Cargo: {displayCargo}/{operation.cargoCapacity}
+        <Trans>
+          Cargo: {displayCargo}/{operation.cargoCapacity}
+        </Trans>
       </p>
       <p className="m-0 text-xs text-slate-300">
-        Mining rate: {formatMiningRate(operation.miningRateUnitsPerMin)}
+        <Trans>Mining rate: {formatMiningRate(operation.miningRateUnitsPerMin)}</Trans>
       </p>
       {operation.status !== 'returning' && Number.isFinite(phaseFinishAtMs) ? (
         <p className="m-0 text-xs text-slate-300">
@@ -46,14 +54,18 @@ export function MiningOperationCard({
         </p>
       ) : null}
       {homeAtMs === null ? null : (
-        <p className="m-0 text-xs text-slate-300">Home {formatArrival(homeAtMs, nowMs)}</p>
+        <p className="m-0 text-xs text-slate-300">
+          <Trans>Home {formatArrival(homeAtMs, nowMs)}</Trans>
+        </p>
       )}
 
       {operation.status === 'flying_to_destination' || operation.status === 'returning' ? (
         <>
           <ProgressBar progress={progress} colorClassName="bg-sky-400" isRunning />
           <p className="m-0 text-xs text-slate-300">
-            Estimated remaining units: {operation.estimatedAsteroidRemainingUnits ?? 'n/a'}
+            <Trans>
+              Estimated remaining units: {operation.estimatedAsteroidRemainingUnits ?? t`n/a`}
+            </Trans>
           </p>
         </>
       ) : null}
@@ -62,7 +74,9 @@ export function MiningOperationCard({
         <>
           <ProgressBar progress={progress} colorClassName="bg-blue-500" isRunning />
           <p className="m-0 text-xs text-slate-300">
-            Units left after launch: {operation.asteroidRemainingUnitsAtLaunch ?? 'n/a'}
+            <Trans>
+              Units left after launch: {operation.asteroidRemainingUnitsAtLaunch ?? t`n/a`}
+            </Trans>
           </p>
         </>
       ) : null}
@@ -75,7 +89,7 @@ export function MiningOperationCard({
           onRecall(operation.id)
         }}
       >
-        Recall
+        <Trans>Recall</Trans>
       </button>
     </li>
   )

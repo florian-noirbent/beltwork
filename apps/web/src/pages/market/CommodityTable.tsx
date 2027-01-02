@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import type { MarketTradeLine } from '../../features/market/api'
 import type { MarketCommodity } from '../../features/market/marketModels'
@@ -19,8 +21,8 @@ type CommodityTableProps = {
 }
 
 const headerCellClassName =
-  'px-1.5 py-1 text-left text-xs font-normal uppercase text-slate-400 sm:px-2'
-const cellClassName = 'px-1.5 py-1 align-middle sm:px-2'
+  'px-1 py-1 text-left text-xs font-normal uppercase text-slate-400 sm:px-2'
+const cellClassName = 'px-1 py-1 align-middle sm:px-2'
 
 /**
  * A price is the button that adds a sale or a purchase at it. The change of the day is left out
@@ -39,19 +41,33 @@ export function CommodityTable({
   const { resources } = useCatalog()
 
   if (commodities.length === 0) {
-    return <EmptyState>This hub trades nothing yet.</EmptyState>
+    return (
+      <EmptyState>
+        <Trans>This hub trades nothing yet.</Trans>
+      </EmptyState>
+    )
   }
 
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm text-slate-100">
-        <caption className="sr-only">Commodities, estimated prices per unit</caption>
+        <caption className="sr-only">
+          <Trans>Commodities, estimated prices per unit</Trans>
+        </caption>
         <thead>
           <tr>
-            <th className={headerCellClassName}>Commodity</th>
-            <th className={headerCellClassName}>Sell at</th>
-            <th className={headerCellClassName}>Buy at</th>
-            <th className={`${headerCellClassName} max-sm:hidden`}>24h</th>
+            <th className={headerCellClassName}>
+              <Trans>Commodity</Trans>
+            </th>
+            <th className={headerCellClassName}>
+              <Trans>Sell at</Trans>
+            </th>
+            <th className={headerCellClassName}>
+              <Trans>Buy at</Trans>
+            </th>
+            <th className={`${headerCellClassName} max-sm:hidden`}>
+              <Trans>24h</Trans>
+            </th>
           </tr>
         </thead>
         <tbody className="bw-stagger">
@@ -70,7 +86,7 @@ export function CommodityTable({
                   <ChangedValue value={priceCredits}>{formatUnitPrice(priceCredits)}</ChangedValue>
                 ) : (
                   <PriceButton
-                    label={`${side === 'sale' ? 'Sell' : 'Buy'} ${name}`}
+                    label={side === 'sale' ? t`Sell ${name}` : t`Buy ${name}`}
                     priceCredits={priceCredits}
                     // Once the trip has a line, its form comes next.
                     guideTarget={
@@ -95,12 +111,12 @@ export function CommodityTable({
                   <button
                     type="button"
                     aria-pressed={commodity.resourceId === chartResourceId}
-                    className="flex items-center gap-2 text-left"
+                    className="flex items-center gap-1.5 text-left sm:gap-2"
                   >
                     <img
                       src={resources.iconPath(commodity.resourceId)}
                       alt=""
-                      className="bw-icon-tile h-6 w-6"
+                      className="bw-icon-tile h-6 w-6 shrink-0"
                     />
                     {name}
                   </button>
@@ -135,10 +151,10 @@ function PriceButton({ label, priceCredits, isLined, guideTarget, onAdd }: Price
   return (
     <button
       type="button"
-      aria-label={`${label} at ${price}`}
+      aria-label={t`${label} at ${price}`}
       aria-pressed={isLined}
       data-guide={guideTarget}
-      className={`rounded-md border px-2 py-1 whitespace-nowrap transition ${isLined ? 'border-sky-300/60 bg-sky-500/25 text-sky-50' : 'border-slate-300/18 bg-slate-800/50 hover:border-sky-300/40 hover:bg-slate-700/60'}`}
+      className={`rounded-md border px-2 py-1 whitespace-nowrap transition max-sm:px-1.5 max-sm:text-xs ${isLined ? 'border-sky-300/60 bg-sky-500/25 text-sky-50' : 'border-slate-300/18 bg-slate-800/50 hover:border-sky-300/40 hover:bg-slate-700/60'}`}
       onClick={(event) => {
         event.stopPropagation()
         onAdd()

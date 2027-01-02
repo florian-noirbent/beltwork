@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { LeaderboardRow } from '../../features/contracts/contractModels'
 import { formatUnits } from '../market/marketFormat'
 
@@ -19,8 +21,10 @@ export function ContractBoardRows({ rows, bonusPlaces }: ContractBoardRowsProps)
     <ol className="m-0 grid list-none p-0 text-sm">
       {rows.map(({ rank, displayName, units, reputationBonus, isOwn }) => {
         const name = isOwn
-          ? `${displayName ?? 'You'}${displayName === null ? '' : ' (you)'}`
-          : (displayName ?? 'Former player')
+          ? displayName === null
+            ? t`You`
+            : t`${displayName} (you)`
+          : (displayName ?? t`Former player`)
         return (
           <li
             key={rank}
@@ -36,10 +40,11 @@ export function ContractBoardRows({ rows, bonusPlaces }: ContractBoardRowsProps)
             <span className="text-right tabular-nums">
               {formatUnits(units)}
               {reputationBonus === 0 ? null : (
-                <span className="text-amber-200" title="Reputation bonus">
+                <span className="text-amber-200" title={t`Reputation bonus`}>
                   {' '}
-                  +{formatUnits(reputationBonus)} rep
-                  <span className="sr-only"> bonus</span>
+                  <Trans>
+                    +{formatUnits(reputationBonus)} rep<span className="sr-only"> bonus</span>
+                  </Trans>
                 </span>
               )}
             </span>

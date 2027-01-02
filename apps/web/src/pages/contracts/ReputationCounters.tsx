@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useState } from 'react'
 import type { ReputationHolder } from '../../features/contracts/contractModels'
 import { getHubIconPath, getStationIconPath } from '../../features/station/iconPaths'
@@ -7,7 +9,7 @@ import { formatUnits } from '../market/marketFormat'
 const HOLDERS: readonly { holder: ReputationHolder; name: string; iconPath: string }[] = [
   { holder: 'mars', name: hubOperatorName('mars'), iconPath: getHubIconPath('mars') },
   { holder: 'moon', name: hubOperatorName('moon'), iconPath: getHubIconPath('moon') },
-  { holder: 'belt', name: 'Belt', iconPath: getStationIconPath() },
+  { holder: 'belt', name: t`Belt`, iconPath: getStationIconPath() },
 ]
 
 type ReputationCountersProps = {
@@ -17,7 +19,7 @@ type ReputationCountersProps = {
 /** In points. A counter flashes when it grows. */
 export function ReputationCounters({ reputation }: ReputationCountersProps) {
   return (
-    <section aria-label="Reputation">
+    <section aria-label={t`Reputation`}>
       <dl className="m-0 grid grid-cols-3 gap-2 sm:gap-3">
         {HOLDERS.map(({ holder, name, iconPath }) => (
           <div
@@ -30,7 +32,7 @@ export function ReputationCounters({ reputation }: ReputationCountersProps) {
                 alt=""
                 className="absolute inset-y-0 left-4 my-auto hidden size-10 object-contain sm:block"
               />
-              {name} reputation
+              <Trans>{name} reputation</Trans>
             </dt>
             <dd className="m-0 font-display text-base sm:text-xl font-medium text-slate-50 tabular-nums">
               <Counter points={reputation[holder]} />

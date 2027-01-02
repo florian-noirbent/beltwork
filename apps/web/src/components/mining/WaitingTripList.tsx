@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { stationSmallButtonClassName } from '../styles'
 import type { WaitingTripRow } from '../../types/app'
 
@@ -23,8 +25,10 @@ export function WaitingTripList({
   }
 
   return (
-    <section aria-label="Mining queue" className="grid gap-2">
-      <p className="m-0 text-slate-200">Mining queue</p>
+    <section aria-label={t`Mining queue`} className="grid gap-2">
+      <p className="m-0 text-slate-200">
+        <Trans>Mining queue</Trans>
+      </p>
       <ol className="m-0 grid list-none gap-2 p-0">
         {trips.map((trip) => (
           <li
@@ -33,23 +37,23 @@ export function WaitingTripList({
           >
             <span className="bw-figure text-xs text-slate-400">{trip.position}</span>
             <span className="min-w-0 flex-1">
-              Waiting to start
+              <Trans>Waiting to start</Trans>
               {showAsteroidId ? (
                 <span className="block text-xs break-all text-slate-300">
-                  Asteroid: {trip.asteroidId}
+                  <Trans>Asteroid: {trip.asteroidId}</Trans>
                 </span>
               ) : null}
             </span>
             <button
               type="button"
-              aria-label={`Cancel waiting trip ${trip.position}`}
+              aria-label={t`Cancel waiting trip ${trip.position}`}
               disabled={isActionPending}
               className={stationSmallButtonClassName}
               onClick={() => {
                 onCancel(trip.id)
               }}
             >
-              Cancel
+              <Trans>Cancel</Trans>
             </button>
           </li>
         ))}

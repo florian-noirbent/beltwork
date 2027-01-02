@@ -476,6 +476,7 @@ The schema in `apps/api/src/db/schema.ts` is the result of these migrations, app
 | `0049_reputation.sql`                   | Adds `mars_reputation`, `moon_reputation`, `reputation_score` and the generated `score` to `station_net_worth`, whose board index is now on `score`, and `contract_contributions.reputation_bonus` with an index on `player_id` ([ADR-0022](adr/0022-one-contract-a-week-and-reputation.md)). The world bootstrap then counts the reputation of past deliveries. The previous release works with this schema, but adds no points and would open a week with two contracts and no bonus, so do not deploy across Monday 00:00 UTC; the bootstrap of the new release counts the points again. |
 | `0050_reputation_bonus_in_credits.sql`  | Sets each stored `contract_contributions.reputation_bonus` to half of what the units paid, as a point of reputation is now a credit paid and no longer a unit. The world bootstrap counts the reputations again. Do not deploy across Monday 00:00 UTC: the previous release would store the bonuses of the week in units.                                                                                                                                                                                                                                                                  |
 | `0051_help_requests.sql`                | Creates `help_requests`, adds `trade_trips.help_request_id`, the trip side `help` and `station_net_worth.belt_reputation`, and widens the checks of trips to a third destination ([ADR-0023](adr/0023-help-crates.md)). Changes no row. The previous release works with it until a help crate is sent: it cannot read such a trip. Before a rollback, delete the `trade_trips` with a `help_request_id`.                                                                                                                                                                                    |
+| `0052_purchase_language.sql`            | Adds `purchases.language`, the language of the confirmation email ([ADR-0024](adr/0024-languages-and-prerendered-pages.md)). `null` for the purchases that exist, whose email is in English.                                                                                                                                                                                                                                                                                                                                                                                                |
 
 Slot position is stored on each building row, in `station_buildings.slot_index`. `stations` no
 longer stores building placement.
@@ -2302,27 +2303,28 @@ Key constraints:
 - Checks: `amount_cents` above 0, `credits` 0 or more, `paid_at` set exactly when `status` is `paid`
   or `refunded`
 
-| Column                   | Type              | Description                                                                                            |
-| ------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------ |
-| `id`                     | `uuid`            | Purchase id. Stripe and the phone stores keep it with the payment.                                     |
-| `player_id`              | `uuid`            | The buyer, or `null` once the player is deleted.                                                       |
-| `product_id`             | `text`            | Id of the deal or of `vip` in `gameconfig/shop.json`.                                                  |
-| `product_name`           | `text`            | Its name at checkout.                                                                                  |
-| `credits`                | `bigint`          | Credits it gives, fixed at checkout. `0` for VIP.                                                      |
-| `resources`              | `jsonb`           | Resources it gives, fixed at checkout. Empty for VIP.                                                  |
-| `amount_cents`           | `integer`         | Price on the web at checkout, taxes included. The stores charge their local price.                     |
-| `currency`               | `text`            | ISO 4217 code in lower case.                                                                           |
-| `status`                 | `purchase_status` | Section `purchase_status`.                                                                             |
-| `checkout_session_id`    | `text`            | Stripe's checkout, `null` until Stripe has answered.                                                   |
-| `checkout_client_secret` | `text`            | Opens the payment form in the player's browser.                                                        |
-| `store`                  | `shop_store`      | Where it is bought.                                                                                    |
-| `store_transaction_id`   | `text`            | The store's transaction or purchase token of a deal. `null` on the web, for VIP and until it is known. |
-| `is_test`                | `boolean`         | Whether it was paid with a store's test money.                                                         |
-| `payment_id`             | `text`            | Stripe's payment, which a refund names. `null` for a subscription.                                     |
-| `delivery_requested_at`  | `timestamptz`     | When the buyer asked for delivery at once, or `null` (ADR-0016).                                       |
-| `created_at`             | `timestamptz`     | When the checkout was asked for.                                                                       |
-| `expires_at`             | `timestamptz`     | When Stripe closes the unpaid checkout.                                                                |
-| `paid_at`                | `timestamptz`     | When the contents were given.                                                                          |
+| Column                   | Type              | Description                                                                                                |
+| ------------------------ | ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `id`                     | `uuid`            | Purchase id. Stripe and the phone stores keep it with the payment.                                         |
+| `player_id`              | `uuid`            | The buyer, or `null` once the player is deleted.                                                           |
+| `product_id`             | `text`            | Id of the deal or of `vip` in `gameconfig/shop.json`.                                                      |
+| `product_name`           | `text`            | Its name at checkout.                                                                                      |
+| `credits`                | `bigint`          | Credits it gives, fixed at checkout. `0` for VIP.                                                          |
+| `resources`              | `jsonb`           | Resources it gives, fixed at checkout. Empty for VIP.                                                      |
+| `amount_cents`           | `integer`         | Price on the web at checkout, taxes included. The stores charge their local price.                         |
+| `currency`               | `text`            | ISO 4217 code in lower case.                                                                               |
+| `status`                 | `purchase_status` | Section `purchase_status`.                                                                                 |
+| `checkout_session_id`    | `text`            | Stripe's checkout, `null` until Stripe has answered.                                                       |
+| `checkout_client_secret` | `text`            | Opens the payment form in the player's browser.                                                            |
+| `store`                  | `shop_store`      | Where it is bought.                                                                                        |
+| `store_transaction_id`   | `text`            | The store's transaction or purchase token of a deal. `null` on the web, for VIP and until it is known.     |
+| `is_test`                | `boolean`         | Whether it was paid with a store's test money.                                                             |
+| `payment_id`             | `text`            | Stripe's payment, which a refund names. `null` for a subscription.                                         |
+| `delivery_requested_at`  | `timestamptz`     | When the buyer asked for delivery at once, or `null` (ADR-0016).                                           |
+| `language`               | `text`            | Of the page that opened the checkout, for the confirmation email. `null` for an older purchase (ADR-0024). |
+| `created_at`             | `timestamptz`     | When the checkout was asked for.                                                                           |
+| `expires_at`             | `timestamptz`     | When Stripe closes the unpaid checkout.                                                                    |
+| `paid_at`                | `timestamptz`     | When the contents were given.                                                                              |
 
 ### `vip_subscriptions`
 

@@ -1,3 +1,4 @@
+import { gameText } from '../../i18n/gameText'
 import type {
   ContractLeaderboardResponse,
   ContractResponse,
@@ -150,7 +151,11 @@ export function toContractsSnapshot(
           },
     gate: { minTradeDockLevel: gate.min_trade_dock_level, tradeDockLevel: gate.trade_dock_level },
     contracts: response.contracts.map(toContractView),
-    issuers: hubs.hubs.map((hub) => ({ hubId: hub.id, name: hub.name, operator: hub.operator })),
+    issuers: hubs.hubs.map((hub) => ({
+      hubId: hub.id,
+      name: gameText(hub.name),
+      operator: hub.operator,
+    })),
     reputation: response.reputation,
     reputationBonusPermille: response.reputation_bonus_permille,
   }

@@ -18,7 +18,7 @@
 		reverse_proxy api:3000
 	}
 
-	# Everything else is the web app, whose nginx answers index.html for client-side routes.
+	# Everything else is the web app, whose nginx answers with a prerendered page or app.html.
 	handle {
 		reverse_proxy web:8080
 	}

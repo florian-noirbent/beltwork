@@ -1,3 +1,5 @@
+import { plural, t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import {
   formatJournalFilterSummary,
   hasActiveJournalFilters,
@@ -18,13 +20,13 @@ const journalPageClassName =
 function formatWindowSummary(status: JournalEventsStatus, shownCount: number): string {
   switch (status) {
     case 'loading':
-      return 'Loading entries...'
+      return t`Loading entries...`
     case 'empty':
-      return 'No entries to show'
+      return t`No entries to show`
     case 'error':
-      return 'Entries unavailable'
+      return t`Entries unavailable`
     case 'ready':
-      return shownCount === 1 ? 'Showing latest entry' : `Showing latest ${shownCount} entries`
+      return t`${plural(shownCount, { one: 'Showing latest entry', other: 'Showing latest # entries' })}`
   }
 }
 
@@ -40,21 +42,23 @@ function JournalHeader({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="m-0 font-mono text-[11px] uppercase tracking-[0.32em] text-slate-400">
-            Station Archive
+            <Trans>Station Archive</Trans>
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-[0.08em] text-slate-50 sm:text-3xl">
-            Journal
+            <Trans>Journal</Trans>
           </h2>
           <p className="mt-2 max-w-2xl text-sm text-slate-300">
-            Recovered station activity log. Recent transmissions are preserved here for review.
+            <Trans>
+              Recovered station activity log. Recent transmissions are preserved here for review.
+            </Trans>
           </p>
           <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.24em] text-slate-400">
-            Filtered archive: {filterSummary}
+            <Trans>Filtered archive: {filterSummary}</Trans>
           </p>
         </div>
         <div className="rounded-2xl border border-slate-300/12 bg-slate-950/45 px-4 py-3 text-right shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
           <p className="m-0 font-mono text-[11px] uppercase tracking-[0.24em] text-slate-400">
-            Archive Window
+            <Trans>Archive Window</Trans>
           </p>
           <p className="mt-2 text-sm text-slate-200">{windowSummary}</p>
         </div>
@@ -82,7 +86,7 @@ function JournalStatePanel({
   return (
     <section role={role} className={`${journalPanelClassName} px-5 py-6 text-center sm:px-6`}>
       <p className={`m-0 font-mono text-[11px] uppercase tracking-[0.28em] ${toneClassName}`}>
-        Archive Notice
+        <Trans>Archive Notice</Trans>
       </p>
       <h3 className="mt-3 text-xl text-slate-100">{title}</h3>
       <p className="mx-auto mt-2 max-w-xl text-sm text-slate-300">{description}</p>
@@ -115,7 +119,7 @@ export function JournalPage() {
   const activeFilters = hasActiveJournalFilters(filters)
 
   return (
-    <section aria-label="Journal page" className={journalPageClassName}>
+    <section aria-label={t`Journal page`} className={journalPageClassName}>
       <JournalHeader
         windowSummary={formatWindowSummary(status, events.length)}
         filterSummary={formatJournalFilterSummary(filters)}
@@ -126,22 +130,22 @@ export function JournalPage() {
         {status === 'loading' ? <JournalSkeletonList /> : null}
         {status === 'empty' ? (
           <JournalStatePanel
-            title={activeFilters ? 'No matching archived events' : 'No archived events yet'}
+            title={activeFilters ? t`No matching archived events` : t`No archived events yet`}
             description={
               activeFilters
-                ? 'No completed transmissions match the current archive filters. Adjust the filter deck to widen the recovered log.'
-                : 'Your station has not recorded any completed transmissions. Once upgrades finish or rigs report back, the archive will populate here.'
+                ? t`No completed transmissions match the current archive filters. Adjust the filter deck to widen the recovered log.`
+                : t`Your station has not recorded any completed transmissions. Once upgrades finish or rigs report back, the archive will populate here.`
             }
             toneClassName="text-slate-400"
           />
         ) : null}
         {status === 'error' ? (
           <JournalStatePanel
-            title="Archive link unavailable"
-            description="The station could not recover its recent transmissions. Try reloading the journal to re-establish the archive feed."
+            title={t`Archive link unavailable`}
+            description={t`The station could not recover its recent transmissions. Try reloading the journal to re-establish the archive feed.`}
             toneClassName="text-rose-300/80"
             role="alert"
-            actionLabel="Reload journal"
+            actionLabel={t`Reload journal`}
             onAction={reload}
           />
         ) : null}

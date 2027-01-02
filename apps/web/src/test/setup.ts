@@ -3,10 +3,14 @@
  * so no state leaks into the next one.
  */
 import '@testing-library/jest-dom/vitest'
+import { i18n } from '@lingui/core'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { forgetSite } from '../features/site/siteCache'
 import { createCanvasContextDouble } from './fixtures/canvasContext'
+
+// The source texts, which the macros keep in a test. Here because many modules read theirs at once.
+i18n.loadAndActivate({ locale: 'en', messages: {} })
 
 // The library measures text and draws, which the canvas context double cannot answer.
 vi.mock('lightweight-charts', async (importOriginal) => {

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { MarketHub } from '../../features/market/marketModels'
 import { formatDurationMs } from './marketFormat'
 import { hubOperatorName } from './marketPresentation'
@@ -12,9 +14,11 @@ type HubListProps = {
 /** The hubs side by side, like tabs over the market of the selected one. */
 export function HubList({ hubs, selectedHubId, onSelect }: HubListProps) {
   return (
-    <section aria-label="Hubs">
+    <section aria-label={t`Hubs`}>
       {hubs.length === 0 ? (
-        <EmptyState>No hub is open for trade.</EmptyState>
+        <EmptyState>
+          <Trans>No hub is open for trade.</Trans>
+        </EmptyState>
       ) : (
         <ul className="bw-stagger grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2">
           {hubs.map((hub) => {
@@ -32,8 +36,8 @@ export function HubList({ hubs, selectedHubId, onSelect }: HubListProps) {
                   <span className="block text-xs text-slate-300">
                     {hubOperatorName(hub.operator)}
                     {hub.legDurationMs === null
-                      ? ''
-                      : ` · ${formatDurationMs(hub.legDurationMs)} each way`}
+                      ? null
+                      : ` · ${t`${formatDurationMs(hub.legDurationMs)} each way`}`}
                   </span>
                 </button>
               </li>

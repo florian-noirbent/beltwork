@@ -185,7 +185,7 @@ describe('PaymentPopup', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     api.state.shop = { ...api.state.shop, deals: [] }
-    api.state.receivedPurchases = ['Starter pack']
+    api.state.receivedDealIds = ['starter_pack']
     announce('shop.purchase.received.v1')
     await settle()
     expect(screen.getByRole('dialog', { name: 'Starter pack received' })).toBeInTheDocument()
@@ -245,7 +245,7 @@ describe('PaymentPopup', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     api.state.shop = { ...api.state.shop, deals: [] }
-    api.state.receivedPurchases = ['Another pack']
+    api.state.receivedDealIds = ['another_pack']
     announce('shop.purchase.received.v1')
     await settle()
     expect(screen.getByText(/No deal right now/)).toBeInTheDocument()

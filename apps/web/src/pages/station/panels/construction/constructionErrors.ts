@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { ApiErrorCode } from '@beltwork/contracts'
 import { apiErrorCodeOf } from '../../../../api/errors'
 
@@ -8,27 +9,27 @@ export type ConstructionCommand = 'build' | 'upgrade' | 'cancel' | 'move'
  * details from the station snapshot, which the page reloads after it.
  */
 const refusalMessages: Partial<Record<ApiErrorCode, string>> = {
-  insufficient_resources: 'The station does not hold the cost any more.',
-  prerequisite_not_met: 'A prerequisite is not met.',
-  life_support_level_too_low: 'Life support does not allow this factory level yet.',
-  construction_queue_full: 'Another construction or upgrade is already running.',
-  max_level_reached: 'The building is already at its maximum level.',
-  building_under_construction: 'The building is still under construction.',
-  building_already_upgrading: 'The building is already upgrading.',
-  slot_occupied: 'This slot is no longer empty.',
-  building_type_already_exists: 'The station already has this building.',
-  construction_not_running: 'The building has no construction or upgrade to cancel any more.',
-  vip_required: 'The queue is no longer open to you: a job can start once the running one ends.',
-  needed_by_queue: 'A waiting job needs this one. Cancel that job first.',
-  queue_item_not_found: 'This job no longer waits: it has started or was cancelled.',
-  building_not_found: 'The building no longer exists.',
+  insufficient_resources: t`The station does not hold the cost any more.`,
+  prerequisite_not_met: t`A prerequisite is not met.`,
+  life_support_level_too_low: t`Life support does not allow this factory level yet.`,
+  construction_queue_full: t`Another construction or upgrade is already running.`,
+  max_level_reached: t`The building is already at its maximum level.`,
+  building_under_construction: t`The building is still under construction.`,
+  building_already_upgrading: t`The building is already upgrading.`,
+  slot_occupied: t`This slot is no longer empty.`,
+  building_type_already_exists: t`The station already has this building.`,
+  construction_not_running: t`The building has no construction or upgrade to cancel any more.`,
+  vip_required: t`The queue is no longer open to you: a job can start once the running one ends.`,
+  needed_by_queue: t`A waiting job needs this one. Cancel that job first.`,
+  queue_item_not_found: t`This job no longer waits: it has started or was cancelled.`,
+  building_not_found: t`The building no longer exists.`,
 }
 
 const fallbackMessages: Record<ConstructionCommand, string> = {
-  build: 'Build failed. Please try again.',
-  upgrade: 'Upgrade failed. Please try again.',
-  cancel: 'Cancel failed. Please try again.',
-  move: 'Move failed. Please try again.',
+  build: t`Build failed. Please try again.`,
+  upgrade: t`Upgrade failed. Please try again.`,
+  cancel: t`Cancel failed. Please try again.`,
+  move: t`Move failed. Please try again.`,
 }
 
 /** After a refusal, the station snapshot the panels read is stale and should be reloaded. */

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useState } from 'react'
 import { requestErrorMessage } from '../../api/requestErrorMessage'
 import { useWorldChat } from '../../features/chat/useWorldChat'
@@ -20,19 +22,27 @@ export function BlockedPlayers() {
     try {
       await unblock(playerId)
     } catch (unblockError) {
-      setError(requestErrorMessage(unblockError, 'The player could not be unblocked. Try again.'))
+      setError(requestErrorMessage(unblockError, t`The player could not be unblocked. Try again.`))
     } finally {
       setBusyId(null)
     }
   }
 
   return (
-    <section aria-label="Blocked players" className={stationSectionWrapperClassName}>
-      <h2 className={stationSectionTitleClassName}>Blocked players</h2>
+    <section aria-label={t`Blocked players`} className={stationSectionWrapperClassName}>
+      <h2 className={stationSectionTitleClassName}>
+        <Trans>Blocked players</Trans>
+      </h2>
       {status === 'error' ? (
-        <p>The list could not be loaded.</p>
+        <p>
+          <Trans>The list could not be loaded.</Trans>
+        </p>
       ) : blockedPlayers.length === 0 ? (
-        <p>Nobody. To block a player, press the dots next to one of their chat messages.</p>
+        <p>
+          <Trans>
+            Nobody. To block a player, press the dots next to one of their chat messages.
+          </Trans>
+        </p>
       ) : (
         <ul className="m-0 grid list-none gap-1.5 p-0">
           {blockedPlayers.map(({ player_id: playerId, display_name: name }) => (
@@ -40,12 +50,12 @@ export function BlockedPlayers() {
               <span className="min-w-0 truncate">{name}</span>
               <button
                 type="button"
-                aria-label={`Unblock ${name}`}
+                aria-label={t`Unblock ${name}`}
                 disabled={busyId !== null}
                 onClick={() => void handleUnblock(playerId)}
                 className={`${stationSecondaryButtonClassName} shrink-0`}
               >
-                Unblock
+                <Trans>Unblock</Trans>
               </button>
             </li>
           ))}

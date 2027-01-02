@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useId } from 'react'
 import type { BuildingPanelData, StationPanelContext } from '../types'
 import { BlockerNotice } from './BlockerNotice'
@@ -49,7 +51,7 @@ function NextLevel({
   if (data.nextLevel === null) {
     return hasJob ? null : (
       <p className="m-0 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-300">
-        Maximum level reached.
+        <Trans>Maximum level reached.</Trans>
       </p>
     )
   }
@@ -89,14 +91,14 @@ function NextLevelCard({
     ({ kind }) => kind === 'prerequisites_not_met' || kind === 'life_support_gate',
   )
   const title = joinsQueue
-    ? `Add upgrade to level ${nextLevel.level} to the queue`
+    ? t`Add upgrade to level ${nextLevel.level} to the queue`
     : context.isActionPending
-      ? 'Upgrading...'
-      : `Upgrade to level ${nextLevel.level}`
+      ? t`Upgrading...`
+      : t`Upgrade to level ${nextLevel.level}`
   const isDisabled = context.isActionPending || !canOrder
 
   return (
-    <section aria-label="Next level" className="bw-press-card relative text-sm">
+    <section aria-label={t`Next level`} className="bw-press-card relative text-sm">
       <button
         type="button"
         aria-label={title}
@@ -111,12 +113,14 @@ function NextLevelCard({
       <div id={detailsId} className="pointer-events-none relative grid gap-2 p-3">
         <div className="flex items-center gap-2">
           <span
-            className={`min-w-0 flex-1 truncate font-medium ${isDisabled ? 'text-slate-300' : 'text-sky-50'}`}
+            className={`min-w-0 flex-1 leading-tight font-medium ${isDisabled ? 'text-slate-300' : 'text-sky-50'}`}
           >
             {title}
           </span>
           <span className="shrink-0 text-xs text-slate-300">
-            <span className="sr-only">Duration: </span>
+            <span className="sr-only">
+              <Trans>Duration:</Trans>{' '}
+            </span>
             {formatConstructionDuration(nextLevel.durationSec)}
           </span>
         </div>

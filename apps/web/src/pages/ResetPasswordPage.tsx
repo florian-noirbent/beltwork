@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@beltwork/contracts'
 import { type SubmitEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -15,7 +17,7 @@ export function ResetPasswordPage() {
   const token = useHashToken()
 
   return (
-    <SitePage title="Choose a new password">
+    <SitePage title={t`Choose a new password`}>
       {token === null ? <InvalidLink /> : <ResetForm key={token} token={token} />}
     </SitePage>
   )
@@ -25,10 +27,10 @@ function InvalidLink() {
   return (
     <div className="grid justify-items-start gap-5">
       <p role="alert" className="m-0 text-lg leading-relaxed text-slate-100">
-        This link is no longer valid. A link works once, for one hour.
+        <Trans>This link is no longer valid. A link works once, for one hour.</Trans>
       </p>
       <Link to={FORGOT_PASSWORD_PATH} className={siteButtonClassName}>
-        Request a new link
+        <Trans>Request a new link</Trans>
       </Link>
     </div>
   )
@@ -59,10 +61,10 @@ function ResetForm({ token }: { token: string }) {
       }
       setError(
         code === 'invalid_payload'
-          ? `The password needs ${PASSWORD_MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters.`
+          ? t`The password needs ${PASSWORD_MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters.`
           : requestErrorMessage(
               resetError,
-              'Your password could not be changed. Check your connection and try again.',
+              t`Your password could not be changed. Check your connection and try again.`,
             ),
       )
       setStatus('writing')
@@ -77,7 +79,7 @@ function ResetForm({ token }: { token: string }) {
     <form onSubmit={(event) => void handleSubmit(event)} className="grid gap-5">
       <div className="grid gap-1.5">
         <label htmlFor="reset-password" className={stationLabelClassName}>
-          New password
+          <Trans>New password</Trans>
         </label>
         <input
           id="reset-password"
@@ -92,8 +94,10 @@ function ResetForm({ token }: { token: string }) {
           className={siteFieldClassName}
         />
         <p id="reset-password-rule" className="m-0 text-sm text-slate-300">
-          {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters. Saving signs you out on your
-          other devices.
+          <Trans>
+            {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters. Saving signs you out on your
+            other devices.
+          </Trans>
         </p>
       </div>
       {error === null ? null : (
@@ -106,7 +110,7 @@ function ResetForm({ token }: { token: string }) {
         disabled={status === 'sending'}
         className={`${siteButtonClassName} justify-self-start`}
       >
-        {status === 'sending' ? 'Saving...' : 'Save and open my station'}
+        {status === 'sending' ? t`Saving...` : t`Save and open my station`}
       </button>
     </form>
   )

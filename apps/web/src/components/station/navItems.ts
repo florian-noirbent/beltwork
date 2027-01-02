@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { CONTRACTS_PATH } from '../../features/contracts/contractLinks'
 import type { UiIconName } from '../icons/UiIcon'
 
@@ -8,12 +9,12 @@ export const navItems: ReadonlyArray<{
   icon: UiIconName
   end?: boolean
 }> = [
-  { to: '/station', label: 'Station', icon: 'station', end: true },
-  { to: '/journal', label: 'Journal', icon: 'journal' },
-  { to: '/map', label: 'Map', icon: 'map' },
-  { to: '/market', label: 'Market', icon: 'market' },
-  { to: CONTRACTS_PATH, label: 'Contracts', icon: 'contracts' },
-  { to: '/leaderboard', label: 'Leaderboard', icon: 'leaderboard' },
+  { to: '/station', label: t`Station`, icon: 'station', end: true },
+  { to: '/journal', label: t`Journal`, icon: 'journal' },
+  { to: '/map', label: t`Map`, icon: 'map' },
+  { to: '/market', label: t`Market`, icon: 'market' },
+  { to: CONTRACTS_PATH, label: t`Contracts`, icon: 'contracts' },
+  { to: '/leaderboard', label: t`Leaderboard`, icon: 'leaderboard' },
 ]
 
 /** The store and the account stand under the entries of the menu. */

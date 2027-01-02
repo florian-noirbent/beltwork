@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { GoogleSignInButton } from '../../features/auth/GoogleSignInButton'
 import { useAuthSession } from '../../features/auth/useAuthSession'
@@ -32,7 +33,7 @@ export function LinkGoogle({ heading, onLinked }: LinkGoogleProps) {
       if (reason === 'missing_google_client_id') {
         setIsMissing(true)
       } else {
-        setError('Google sign-in is currently unavailable. Please try again later.')
+        setError(t`Google sign-in is currently unavailable. Please try again later.`)
       }
     },
     [setError],

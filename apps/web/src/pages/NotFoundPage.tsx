@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { SitePage } from '../components/site/SitePage'
 import { siteButtonClassName, siteSecondaryButtonClassName } from '../components/site/siteStyles'
@@ -9,15 +11,15 @@ export function NotFoundPage() {
 
   return (
     <SitePage
-      title="Page not found"
-      intro="Nothing orbits at this address. The link may be old or mistyped."
+      title={t`Page not found`}
+      intro={t`Nothing orbits at this address. The link may be old or mistyped.`}
     >
       <div className="flex flex-wrap gap-3">
         <Link to={hasSession ? '/station' : '/'} className={siteButtonClassName}>
-          {hasSession ? 'Go to your station' : 'Go to the home page'}
+          {hasSession ? t`Go to your station` : t`Go to the home page`}
         </Link>
         <Link to={HELP_PATH} className={siteSecondaryButtonClassName}>
-          Read the help
+          <Trans>Read the help</Trans>
         </Link>
       </div>
     </SitePage>

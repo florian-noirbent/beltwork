@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro'
 import type { CatalogRecipeLine } from '../../../../features/catalog/catalog'
 import { useCatalog } from '../../../../features/catalog/useCatalog'
 import { iconFallbackPaths } from '../../../../features/station/iconPaths'
@@ -37,12 +38,14 @@ export function RecipeLines({ title, lines, heldByResource }: RecipeLinesProps) 
                     event.currentTarget.src = iconFallbackPaths.resource
                   }}
                 />
-                <span className="truncate">
+                <span className="min-w-0 leading-tight">
                   {line.amount} {resources.name(line.resourceId)}
                 </span>
               </span>
               {heldByResource ? (
-                <span className="shrink-0 text-xs text-slate-300">held {held}</span>
+                <span className="shrink-0 text-xs text-slate-300">
+                  <Trans>held {held}</Trans>
+                </span>
               ) : null}
             </li>
           )

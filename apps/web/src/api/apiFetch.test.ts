@@ -51,9 +51,22 @@ describe('apiFetch in a browser', () => {
     const apiFetch = await startApp()
     await apiFetch('/v1/station')
 
-    expect(fetchMock.mock.calls[0]?.[1]).toEqual({ credentials: 'include' })
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ credentials: 'include' })
     expect(storage.get).not.toHaveBeenCalled()
     expect(storage.set).not.toHaveBeenCalled()
+  })
+
+  it('names the language of the page, for the emails of the API', async () => {
+    fetchMock.mockImplementation(async () => answer('ignored'))
+    const apiFetch = await startApp()
+    await apiFetch('/v1/auth/password-reset/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+    })
+
+    const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers)
+    expect(headers.get('accept-language')).toBe('en')
+    expect(headers.get('content-type')).toBe('application/json')
   })
 })
 

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { type SubmitEvent, useId, useState } from 'react'
 import { LinkApple } from '../../features/auth/appleSignIn'
 import { useAuthSession } from '../../features/auth/useAuthSession'
@@ -33,7 +35,7 @@ export function SaveAccountForm({ onSaved }: { onSaved: () => void }) {
       <form onSubmit={(event) => void handleSubmit(event)} className="grid gap-3">
         <div className="grid gap-1.5">
           <label htmlFor={emailId} className={stationLabelClassName}>
-            Email
+            <Trans>Email</Trans>
           </label>
           <input
             id={emailId}
@@ -45,18 +47,30 @@ export function SaveAccountForm({ onSaved }: { onSaved: () => void }) {
             className={stationFieldClassName}
           />
         </div>
-        <NewPasswordFields label="Password" value={newPassword} />
+        <NewPasswordFields
+          label={t`Password`}
+          confirmationLabel={t`Confirm password`}
+          value={newPassword}
+        />
         <FormMessage message={error === null ? null : { kind: 'failed', text: error }} />
         <button type="submit" disabled={isSaving} className={stationButtonClassName}>
-          {isSaving ? 'Saving...' : 'Save my account'}
+          {isSaving ? t`Saving...` : t`Save my account`}
         </button>
       </form>
       <LinkApple
-        heading={<p className={`m-0 ${stationLabelClassName}`}>Or use your Apple account</p>}
+        heading={
+          <p className={`m-0 ${stationLabelClassName}`}>
+            <Trans>Or use your Apple account</Trans>
+          </p>
+        }
         onLinked={onSaved}
       />
       <LinkGoogle
-        heading={<p className={`m-0 ${stationLabelClassName}`}>Or use your Google account</p>}
+        heading={
+          <p className={`m-0 ${stationLabelClassName}`}>
+            <Trans>Or use your Google account</Trans>
+          </p>
+        }
         onLinked={onSaved}
       />
     </div>

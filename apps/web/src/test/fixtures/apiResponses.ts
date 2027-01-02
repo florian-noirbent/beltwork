@@ -339,6 +339,7 @@ export const buildJournalEvent = fixtureBuilder(journalEventSchema, {
   event_type: 'station.mining.rig.arrived.v1',
   importance: 'info',
   description: 'Mining rig arrived at destination',
+  metadata: {},
   occurred_at: '2026-03-12T15:45:49.000Z',
 })
 

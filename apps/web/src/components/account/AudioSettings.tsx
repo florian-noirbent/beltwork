@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { type AudioChannel, setAudioOn, useIsAudioOn } from '../../features/audio/audioSettings'
 import { isNativeApp } from '../../native/nativeApp'
 import {
@@ -29,12 +31,16 @@ function AudioSwitch({ channel, label }: { channel: AudioChannel; label: string 
 
 export function AudioSettings() {
   return (
-    <section aria-label="Sound" className={stationSectionWrapperClassName}>
-      <h2 className={stationSectionTitleClassName}>Sound</h2>
-      <AudioSwitch channel="music" label="Music" />
-      <AudioSwitch channel="effects" label="Sound effects" />
-      {isNativeApp() ? <AudioSwitch channel="vibration" label="Vibration" /> : null}
-      <p className={stationLabelClassName}>Saved on this device.</p>
+    <section aria-label={t`Sound`} className={stationSectionWrapperClassName}>
+      <h2 className={stationSectionTitleClassName}>
+        <Trans>Sound</Trans>
+      </h2>
+      <AudioSwitch channel="music" label={t`Music`} />
+      <AudioSwitch channel="effects" label={t`Sound effects`} />
+      {isNativeApp() ? <AudioSwitch channel="vibration" label={t`Vibration`} /> : null}
+      <p className={stationLabelClassName}>
+        <Trans>Saved on this device.</Trans>
+      </p>
     </section>
   )
 }

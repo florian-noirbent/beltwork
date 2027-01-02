@@ -4,6 +4,7 @@ import { InvalidPaymentEventError } from '../application/ports/payments.js'
 import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
 import { requireSession } from '../http/session.js'
+import { requestLanguage } from '../i18n/request-language.js'
 import { claimDailyGift } from '../services/daily-gift.service.js'
 import { applyPaymentEvent } from '../services/purchase.service.js'
 import {
@@ -50,17 +51,29 @@ export function registerShopRoutes(app: FastifyInstance, services: AppServices):
   registerContractRoute(app, routes.showDeal, handleShow, session)
 
   const handleCheckout: ContractRouteHandler<typeof routes.createCheckout, ResolvedAuthSession> = (
-    _request,
+    request,
     _reply,
     { auth, params, body },
-  ) => createCheckoutForPlayer(services, auth.playerId, params.dealId, body.immediate_delivery)
+  ) =>
+    createCheckoutForPlayer(
+      services,
+      auth.playerId,
+      params.dealId,
+      body.immediate_delivery,
+      requestLanguage(request),
+    )
   registerContractRoute(app, routes.createCheckout, handleCheckout, session)
 
   const handleVipCheckout: ContractRouteHandler<
     typeof routes.createVipCheckout,
     ResolvedAuthSession
-  > = (_request, _reply, { auth, body }) =>
-    createVipCheckoutForPlayer(services, auth.playerId, body.immediate_delivery)
+  > = (request, _reply, { auth, body }) =>
+    createVipCheckoutForPlayer(
+      services,
+      auth.playerId,
+      body.immediate_delivery,
+      requestLanguage(request),
+    )
   registerContractRoute(app, routes.createVipCheckout, handleVipCheckout, session)
 
   const handleVipCancel: ContractRouteHandler<typeof routes.cancelVip, ResolvedAuthSession> = (
@@ -71,7 +84,7 @@ export function registerShopRoutes(app: FastifyInstance, services: AppServices):
   registerContractRoute(app, routes.cancelVip, handleVipCancel, session)
 
   const handleOrder: ContractRouteHandler<typeof routes.createStoreOrder, ResolvedAuthSession> = (
-    _request,
+    request,
     _reply,
     { auth, params, body },
   ) => createStoreOrderForPlayer(services, auth.playerId, params.dealId, body.store)

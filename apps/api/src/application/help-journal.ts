@@ -15,7 +15,7 @@ export function helpSentJournalRecord(
     importance: 'info',
     description: `Freighter left with a help crate for ${receiverName}: ${goodsOf(trip, catalog)}. Belt reputation +${reputation.toLocaleString('en-US')}.`,
     occurredAt: trip.launchedAt,
-    metadata: { ...tripMetadata(trip), reputation },
+    metadata: { ...tripMetadata(trip), receiver_name: receiverName, reputation },
   }
 }
 
@@ -30,7 +30,7 @@ export function helpAnsweredJournalRecord(
     importance: 'important',
     description: `${senderName} sends your help crate: ${goodsOf(trip, catalog)}.`,
     occurredAt: trip.launchedAt,
-    metadata: tripMetadata(trip),
+    metadata: { ...tripMetadata(trip), sender_name: senderName },
   }
 }
 

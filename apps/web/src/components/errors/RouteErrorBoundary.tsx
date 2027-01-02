@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { stationButtonClassName, stationSectionWrapperClassName } from '../styles'
@@ -26,20 +28,26 @@ export function RouteErrorBoundary({ pageName, homePath, children }: RouteErrorB
     <ErrorBoundary
       resetKey={pathname}
       fallback={(reset, error) => (
-        <section aria-label="Page error" className={stationSectionWrapperClassName}>
+        <section aria-label={t`Page error`} className={stationSectionWrapperClassName}>
           {error instanceof PageLoadError ? (
             <div role="alert" className="grid justify-items-start gap-2 text-sm text-rose-200">
-              <p className="m-0">The {pageName} page could not be loaded.</p>
+              <p className="m-0">
+                <Trans>The {pageName} page could not be loaded.</Trans>
+              </p>
               <p className="m-0 text-slate-300">
-                Beltwork may have been updated, or the connection was lost. Reload the page to
-                continue.
+                <Trans>
+                  Beltwork may have been updated, or the connection was lost. Reload the page to
+                  continue.
+                </Trans>
               </p>
             </div>
           ) : (
             <div role="alert" className="grid justify-items-start gap-2 text-sm text-rose-200">
-              <p className="m-0">The {pageName} page could not be displayed.</p>
+              <p className="m-0">
+                <Trans>The {pageName} page could not be displayed.</Trans>
+              </p>
               <p className="m-0 text-slate-300">
-                Try again. If it fails again, reload the page or open another page.
+                <Trans>Try again. If it fails again, reload the page or open another page.</Trans>
               </p>
             </div>
           )}
@@ -50,16 +58,16 @@ export function RouteErrorBoundary({ pageName, homePath, children }: RouteErrorB
                 className={stationButtonClassName}
                 onClick={() => window.location.reload()}
               >
-                Reload the page
+                <Trans>Reload the page</Trans>
               </button>
             ) : (
               <button type="button" className={stationButtonClassName} onClick={reset}>
-                Try again
+                <Trans>Try again</Trans>
               </button>
             )}
             {homePath !== undefined && !pathname.startsWith(homePath) ? (
               <Link to={homePath} className="text-sm text-sky-200 underline">
-                Back to the station
+                <Trans>Back to the station</Trans>
               </Link>
             ) : null}
           </div>
@@ -80,13 +88,15 @@ export function AppErrorBoundary({ children }: { children: ReactNode }) {
     <ErrorBoundary
       fallback={() => (
         <section
-          aria-label="Application error"
+          aria-label={t`Application error`}
           className={`${stationSectionWrapperClassName} mx-auto mt-16 max-w-xl`}
         >
           <div role="alert" className="grid gap-2 text-sm text-rose-200">
-            <p className="m-0">Beltwork could not be displayed.</p>
+            <p className="m-0">
+              <Trans>Beltwork could not be displayed.</Trans>
+            </p>
             <p className="m-0 text-slate-300">
-              Your station keeps running on the server. Reload the page to continue.
+              <Trans>Your station keeps running on the server. Reload the page to continue.</Trans>
             </p>
           </div>
           <button
@@ -94,7 +104,7 @@ export function AppErrorBoundary({ children }: { children: ReactNode }) {
             className={`${stationButtonClassName} justify-self-start`}
             onClick={() => window.location.reload()}
           >
-            Reload the page
+            <Trans>Reload the page</Trans>
           </button>
         </section>
       )}

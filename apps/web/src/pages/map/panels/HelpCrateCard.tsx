@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useId, useState } from 'react'
 import { newIdempotencyKey } from '../../../api/contractClient'
 import { CrateContents } from '../../../components/station/CrateContents'
@@ -59,12 +61,12 @@ export function HelpCrateCard({
 
   return (
     <section
-      aria-label="Help crate"
+      aria-label={t`Help crate`}
       className={`bw-press-card relative rounded-xl ${isDisabled ? 'bg-slate-700/25' : 'bg-emerald-400/10'}`}
     >
       <button
         type="button"
-        aria-label="Send the help crate"
+        aria-label={t`Send the help crate`}
         aria-describedby={detailsId}
         disabled={isDisabled}
         onClick={() => void send()}
@@ -73,10 +75,10 @@ export function HelpCrateCard({
       <div id={detailsId} className="pointer-events-none relative grid gap-1.5 px-3 py-2.5">
         <p className="m-0 flex items-baseline justify-between gap-2">
           <span className={`font-medium ${isDisabled ? 'text-slate-300' : 'text-emerald-100'}`}>
-            Send help crate
+            <Trans>Send help crate</Trans>
           </span>
           <span className="text-xs text-slate-200">
-            +{formatUnits(request.reputation)} belt reputation
+            <Trans>+{formatUnits(request.reputation)} belt reputation</Trans>
           </span>
         </p>
         <CostList lines={lines} />
@@ -97,21 +99,23 @@ function shipBlocker({ snapshot }: MarketFeed, units: number): string | null {
   }
   const { tradeDock, trips } = snapshot
   if (tradeDock === null) {
-    return 'Needs a Trade Dock'
+    return t`Needs a Trade Dock`
   }
   if (units > tradeDock.cargoUnits) {
-    return `Too large for your trade ships (${formatUnits(units)} / ${formatUnits(tradeDock.cargoUnits)} units)`
+    return t`Too large for your trade ships (${formatUnits(units)} / ${formatUnits(tradeDock.cargoUnits)} units)`
   }
   return trips !== null && activeTripCount(trips) >= tradeDock.maxActiveFreighters
-    ? 'Every trade ship is away'
+    ? t`Every trade ship is away`
     : null
 }
 
 /** What the player's own station asks for. */
 export function OwnHelpRequest({ request }: { request: HelpRequest }) {
   return (
-    <section aria-label="Your help request" className="grid gap-2">
-      <p className="m-0 text-emerald-200">You wait for this help crate</p>
+    <section aria-label={t`Your help request`} className="grid gap-2">
+      <p className="m-0 text-emerald-200">
+        <Trans>You wait for this help crate</Trans>
+      </p>
       <CrateContents resources={request.resources} />
     </section>
   )

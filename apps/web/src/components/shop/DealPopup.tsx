@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { ShopDeal } from '@beltwork/contracts'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
@@ -35,7 +37,12 @@ export function DealPopup() {
     setOpenDealId(null)
   }
   return (
-    <Popup key={deal.id} title={`New deal: ${deal.name}`} onClose={close} widthClassName="max-w-sm">
+    <Popup
+      key={deal.id}
+      title={t`New deal: ${deal.name}`}
+      onClose={close}
+      widthClassName="max-w-sm"
+    >
       <SeenDeal deal={deal} onSeen={setOpenDealId} onClose={close} />
     </Popup>
   )
@@ -60,9 +67,11 @@ function SeenDeal({ deal, onSeen, onClose }: SeenDealProps) {
     <>
       <DealOffer deal={deal} onBuy={onClose} isRevealed />
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300/10 pt-3">
-        <p className="m-0 text-xs text-slate-300">You find it in the Store until it ends.</p>
+        <p className="m-0 text-xs text-slate-300">
+          <Trans>You find it in the Store until it ends.</Trans>
+        </p>
         <button type="button" onClick={onClose} className={stationSecondaryButtonClassName}>
-          Not now
+          <Trans>Not now</Trans>
         </button>
       </footer>
     </>

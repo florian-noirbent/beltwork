@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useState } from 'react'
 import { useIsOnScreen } from '../../hooks/useIsOnScreen'
 import { StartNowButton } from './StartNowButton'
@@ -34,12 +36,14 @@ export function LandingHero({ startNow }: { startNow: StartNow }) {
             id="landing-title"
             className="m-0 text-4xl leading-[1.05] font-semibold text-balance text-slate-50 sm:text-5xl xl:text-6xl"
           >
-            Run a trading station in the asteroid belt
+            <Trans>Run a trading station in the asteroid belt</Trans>
           </h1>
           <p className="mt-5 mb-0 max-w-lg text-lg leading-relaxed text-pretty text-slate-200">
-            Beltwork is an online game you play in the browser, a few minutes at a time. Send rigs
-            to mine, turn the ore into parts, and sell them to Mars and the Moon. Your station keeps
-            working while you are away.
+            <Trans>
+              Beltwork is an online game you play in the browser, a few minutes at a time. Send rigs
+              to mine, turn the ore into parts, and sell them to Mars and the Moon. Your station
+              keeps working while you are away.
+            </Trans>
           </p>
           <div className="mt-8">
             <StartNowButton startNow={startNow} />
@@ -51,7 +55,7 @@ export function LandingHero({ startNow }: { startNow: StartNow }) {
           <div className="grid justify-items-center gap-2">
             <div
               role="group"
-              aria-label="Example station"
+              aria-label={t`Example station`}
               className="bw-glass flex rounded-full p-1"
             >
               {showcaseStages.map((candidate) => (

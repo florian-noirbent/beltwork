@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { MOUSE_SLIP_PX, pointerSlipPx } from '../../features/input/pointerSlip'
@@ -218,7 +220,7 @@ export function StationHomePage() {
   const selectedLabel = selectedEntity
     ? withStationEntityRenderer(selectedEntity, (renderer, data) => renderer.getLabel(data))
     : isTowerSelected
-      ? 'Control tower'
+      ? t`Control tower`
       : null
 
   const minimumScale = useMemo(() => {
@@ -519,19 +521,19 @@ export function StationHomePage() {
       : undefined
 
   return (
-    <section aria-label="Station page canvas" className={canvasPageClassName}>
+    <section aria-label={t`Station page canvas`} className={canvasPageClassName}>
       <div ref={containerRef} className={canvasViewportClassName}>
         <div className={`${canvasOverlayClassName} max-w-[calc(100%-5rem)]`}>
           <StationCourseNote />
           {selectedLabel ? (
             <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
-              Selected: {selectedLabel}
+              <Trans>Selected: {selectedLabel}</Trans>
             </span>
           ) : null}
           {/* The keyboard's way to the slots: out of sight until the focus is in it. */}
           <div className="sr-only focus-within:not-sr-only">
             <CanvasElementList
-              title="Station slots"
+              title={t`Station slots`}
               items={listItems}
               selectedKey={selectedKey}
               onSelect={handleListSelect}
@@ -542,7 +544,7 @@ export function StationHomePage() {
               role="alert"
               className="animate-notice-in rounded-md bg-rose-900/70 px-2 py-1 text-xs text-rose-100"
             >
-              Station unavailable.
+              <Trans>Station unavailable.</Trans>
             </span>
           ) : null}
           {actionError ? (

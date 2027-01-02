@@ -20,14 +20,14 @@ Docker image takes them as build arguments, and a change needs a rebuild (root `
 
 Run from the repository root with `--workspace @beltwork/web`, or from `apps/web`:
 
-| Script      | What it does                                                                                                           |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `dev`       | Vite dev server (`npm run dev:web` from the root).                                                                     |
-| `build`     | Typecheck (`tsc -b`) and production build into `dist/`, with the Content-Security-Policy of the build in `index.html`. |
-| `typecheck` | `tsc -b` only.                                                                                                         |
-| `test`      | Vitest with jsdom and Testing Library (`src/test/setup.ts`).                                                           |
-| `lint`      | ESLint with the web block of the root `eslint.config.mjs`.                                                             |
-| `preview`   | Serve the production build locally.                                                                                    |
+| Script      | What it does                                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| `dev`       | Vite dev server (`npm run dev:web` from the root).                                                          |
+| `build`     | Typecheck (`tsc -b`) and production build into `dist/`, with the public pages prerendered in each language. |
+| `typecheck` | `tsc -b` only.                                                                                              |
+| `test`      | Vitest with jsdom and Testing Library (`src/test/setup.ts`).                                                |
+| `lint`      | ESLint with the web block of the root `eslint.config.mjs`.                                                  |
+| `preview`   | Serve the production build locally.                                                                         |
 
 ## Structure
 
@@ -42,8 +42,11 @@ Run from the repository root with `--workspace @beltwork/web`, or from `apps/web
 - `src/components/`: shared presentational components.
 - `src/types/`: client-side view types.
 - `src/test/`: test setup (`setup.ts`) and fixtures for the canvas and the station context.
-- `public/`: the game art and `robots.txt`, served unchanged.
-- `build/`: build tooling run by `vite.config.ts`: the Vite plugin that writes the
+- `src/i18n/`: the language of the page and its texts ([`docs/translations.md`](../../docs/translations.md)).
+- `src/prerender/`: the public pages that the build draws for search engines.
+- `public/`: the game art, served unchanged.
+- `build/`: build tooling: `prerender.ts` writes the public pages, `sitemap.xml` and `robots.txt`. Run by
+  `vite.config.ts`, the Vite plugin that writes the
   Content-Security-Policy of the build into `index.html`, derived from `VITE_API_URL`,
   `VITE_GOOGLE_CLIENT_ID`, `VITE_APPLE_CLIENT_ID` and `VITE_STRIPE_PUBLISHABLE_KEY` (`contentSecurityPolicy.ts`).
 

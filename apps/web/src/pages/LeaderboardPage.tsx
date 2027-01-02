@@ -1,3 +1,5 @@
+import { plural, t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type {
   NetWorthLeaderboardEntry,
   NetWorthLeaderboardResponse,
@@ -25,6 +27,7 @@ import {
 import { EmptyState, ErrorState, LoadingState } from '../components/feedback/StateMessages'
 import { ContractBoards } from './leaderboard/ContractBoards'
 import { formatUnits } from './market/marketFormat'
+import { dateLocale } from '../i18n/format'
 
 const rowClassName =
   'grid grid-cols-[4rem_1fr_auto] items-center gap-3 rounded-lg px-2 py-1.5 transition-colors duration-150'
@@ -60,7 +63,7 @@ function BoardRow({ entry, isFocused }: { entry: NetWorthLeaderboardEntry; isFoc
       >
         #{rank}
       </span>
-      <span className="truncate">{isOwn ? `${name} (you)` : name}</span>
+      <span className="truncate">{isOwn ? t`${name} (you)` : name}</span>
       <span className="text-right tabular-nums">{formatUnits(entry.score)}</span>
     </>
   )
@@ -71,7 +74,7 @@ function BoardRow({ entry, isFocused }: { entry: NetWorthLeaderboardEntry; isFoc
       ) : (
         <Link
           to={mapStationPath(stationId)}
-          title="Show on the map"
+          title={t`Show on the map`}
           className={`${className} no-underline`}
         >
           {cells}
@@ -83,8 +86,6 @@ function BoardRow({ entry, isFocused }: { entry: NetWorthLeaderboardEntry; isFoc
 
 /** After the page has slid in. */
 const COUNT_DELAY_MS = 200
-
-const formatRanks = (count: number) => `${count} ${count === 1 ? 'rank' : 'ranks'}`
 
 function OwnBreakdown({ own }: { own: OwnNetWorthEntry }) {
   const { rank } = own
@@ -98,30 +99,35 @@ function OwnBreakdown({ own }: { own: OwnNetWorthEntry }) {
   }, [stationId, rank])
   const { belt, mars, moon } = own.reputation
   const parts: Array<[string, number]> = [
-    ['Credits (wallet and in transit)', own.credits],
-    ['Inventory', own.inventory_credits],
-    ['Goods on freighters', own.freighter_cargo_credits],
-    ['Buildings', own.buildings_credits],
+    [t`Credits (wallet and in transit)`, own.credits],
+    [t`Inventory`, own.inventory_credits],
+    [t`Goods on freighters`, own.freighter_cargo_credits],
+    [t`Buildings`, own.buildings_credits],
     [
-      `Reputation (Mars ${formatUnits(mars)}, Moon ${formatUnits(moon)}, Belt ${formatUnits(belt)})`,
+      t`Reputation (Mars ${formatUnits(mars)}, Moon ${formatUnits(moon)}, Belt ${formatUnits(belt)})`,
       own.reputation_score,
     ],
   ]
   return (
-    <section aria-label="Your score" className={`${stationCardClassName} grid gap-2 p-4`}>
-      <h2 className={stationSectionTitleClassName}>Your score</h2>
+    <section aria-label={t`Your score`} className={`${stationCardClassName} grid gap-2 p-4`}>
+      <h2 className={stationSectionTitleClassName}>
+        <Trans>Your score</Trans>
+      </h2>
       <p className="flex flex-wrap items-baseline gap-x-2 text-slate-200">
         <span>
-          Rank #{own.rank} with{' '}
-          <CountedAmount amount={own.score} format={formatUnits} countsAfterMs={COUNT_DELAY_MS} />
+          <Trans>
+            Rank #{own.rank} with{' '}
+            <CountedAmount amount={own.score} format={formatUnits} countsAfterMs={COUNT_DELAY_MS} />
+          </Trans>
         </span>
         {ranksGained === 0 ? null : (
           <span
             className={`animate-item-in text-sm ${ranksGained > 0 ? 'font-medium text-emerald-300' : 'text-slate-400'}`}
             style={{ animationDelay: `${COUNT_DELAY_MS + 600}ms` }}
           >
-            {ranksGained > 0 ? 'Up' : 'Down'} {formatRanks(Math.abs(ranksGained))} since your last
-            visit
+            {ranksGained > 0
+              ? t`${plural(ranksGained, { one: 'Up # rank since your last visit', other: 'Up # ranks since your last visit' })}`
+              : t`${plural(-ranksGained, { one: 'Down # rank since your last visit', other: 'Down # ranks since your last visit' })}`}
           </span>
         )}
       </p>
@@ -160,6 +166,11 @@ function entriesBelowTop({
   return below.sort((a, b) => a.rank - b.rank)
 }
 
+function boardSummary({ player_count, computed_at }: NetWorthLeaderboardResponse): string {
+  const computedAt = new Date(computed_at).toLocaleTimeString(dateLocale())
+  return t`${plural(player_count, { one: '# commander', other: '# commanders' })}, computed at ${computedAt}`
+}
+
 function Board({
   board,
   focusStationId,
@@ -168,13 +179,17 @@ function Board({
   focusStationId: string | null
 }) {
   if (board.entries.length === 0) {
-    return <EmptyState>No station is on the board yet.</EmptyState>
+    return (
+      <EmptyState>
+        <Trans>No station is on the board yet.</Trans>
+      </EmptyState>
+    )
   }
   const below = entriesBelowTop(board)
   const isFocused = (entry: NetWorthLeaderboardEntry) =>
     focusStationId !== null && entry.station_id === focusStationId
   return (
-    <ol aria-label="Score ranking" className="bw-stagger grid gap-1">
+    <ol aria-label={t`Score ranking`} className="bw-stagger grid gap-1">
       {board.entries.map((entry, index) => (
         <BoardRow key={`${entry.rank}-${index}`} entry={entry} isFocused={isFocused(entry)} />
       ))}
@@ -208,12 +223,14 @@ export function LeaderboardPage() {
 
   return (
     <section
-      aria-label="Leaderboard page"
+      aria-label={t`Leaderboard page`}
       className="grid min-h-0 content-start gap-4 overflow-y-auto"
     >
-      <h1 className="sr-only">Leaderboard</h1>
+      <h1 className="sr-only">
+        <Trans>Leaderboard</Trans>
+      </h1>
       <nav
-        aria-label="Leaderboards"
+        aria-label={t`Leaderboards`}
         className="bw-glass flex gap-1 justify-self-start rounded-full p-1"
       >
         <Link
@@ -221,14 +238,14 @@ export function LeaderboardPage() {
           aria-current={showsContracts ? undefined : 'page'}
           className={viewLinkClassName}
         >
-          Score
+          <Trans>Score</Trans>
         </Link>
         <Link
           to={CONTRACT_BOARDS_PATH}
           aria-current={showsContracts ? 'page' : undefined}
           className={viewLinkClassName}
         >
-          Contracts
+          <Trans>Contracts</Trans>
         </Link>
       </nav>
       {showsContracts ? (
@@ -257,26 +274,29 @@ function Scores({ focusStationId }: { focusStationId: string | null }) {
       {own === null ? null : <OwnBreakdown key={own.station_id} own={own} />}
       <div className={`${stationCardClassName} grid gap-3 p-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className={stationSectionTitleClassName}>Ranking</h2>
+          <h2 className={stationSectionTitleClassName}>
+            <Trans>Ranking</Trans>
+          </h2>
           <button
             type="button"
             onClick={reload}
             disabled={state.status === 'loading'}
             className={`${stationButtonClassName} disabled:cursor-not-allowed disabled:opacity-60`}
           >
-            Refresh
+            <Trans>Refresh</Trans>
           </button>
         </div>
-        {state.status === 'loading' ? <LoadingState>Loading the board...</LoadingState> : null}
+        {state.status === 'loading' ? (
+          <LoadingState>
+            <Trans>Loading the board...</Trans>
+          </LoadingState>
+        ) : null}
         {state.status === 'error' ? (
-          <ErrorState message="The leaderboard could not be loaded." onRetry={reload} />
+          <ErrorState message={t`The leaderboard could not be loaded.`} onRetry={reload} />
         ) : null}
         {state.status === 'ready' ? (
           <>
-            <p className="text-xs text-slate-400">
-              {state.board.player_count} commanders, computed at{' '}
-              {new Date(state.board.computed_at).toLocaleTimeString()}
-            </p>
+            <p className="text-xs text-slate-400">{boardSummary(state.board)}</p>
             <Board board={state.board} focusStationId={focusStationId} />
           </>
         ) : null}

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { NavLink } from 'react-router-dom'
 import { isGiftReady, STORE_PATH } from '../../features/shop/shopModels'
 import { useShop } from '../../features/shop/useShop'
@@ -18,10 +20,10 @@ export function StoreLink({ onClick }: { onClick: () => void }) {
       }
     >
       <UiIcon name="store" className="size-[18px] text-amber-300" />
-      Store
+      <Trans>Store</Trans>
       {hasGift || hasDeal ? (
         <span className="ml-auto rounded-full bg-amber-400/15 px-2 py-px text-[11px] text-amber-200">
-          {hasGift ? 'Free gift' : 'Deal'}
+          {hasGift ? t`Free gift` : t`Deal`}
         </span>
       ) : null}
     </NavLink>

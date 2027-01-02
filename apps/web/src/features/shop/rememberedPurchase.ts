@@ -78,13 +78,12 @@ export async function takeDeliveredPurchases(
 ): Promise<ShopProduct[]> {
   const arrived = read(playerId).filter(({ product }) => isDelivered(product, shop))
   const isUnsure = ({ product, isPaid }: RememberedPurchase) => product.kind === 'deal' && !isPaid
-  const receivedNames = arrived.some(isUnsure) ? await fetchReceivedPurchases() : []
+  const receivedDealIds = arrived.some(isUnsure) ? await fetchReceivedDealIds() : []
   const delivered = arrived
     .filter(
       (purchase) =>
         !isUnsure(purchase) ||
-        (purchase.product.kind === 'deal' &&
-          receivedNames.some((text) => text.startsWith(`${dealName(purchase)} received.`))),
+        (purchase.product.kind === 'deal' && receivedDealIds.includes(purchase.product.deal.id)),
     )
     .map(({ product }) => product)
 
@@ -100,18 +99,13 @@ export async function takeDeliveredPurchases(
   })
 }
 
-function dealName({ product }: RememberedPurchase): string {
-  return product.kind === 'deal' ? product.deal.name : ''
-}
-
-/** The texts of the journal, such as "Starter pack received. Thank you for supporting the game." */
-async function fetchReceivedPurchases(): Promise<string[]> {
+async function fetchReceivedDealIds(): Promise<unknown[]> {
   try {
     const { events } = await fetchJournalEvents({
       ...defaultJournalFilters,
       eventTypes: ['shop.purchase.received.v1'],
     })
-    return events.map(({ description }) => description)
+    return events.map(({ metadata }) => metadata.deal_id)
   } catch {
     // The next load of the store asks again.
     return []

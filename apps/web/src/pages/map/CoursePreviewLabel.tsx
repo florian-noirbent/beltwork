@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { CSSProperties } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { formatDurationMs, formatUnits } from '../market/marketFormat'
@@ -22,31 +24,39 @@ export function CoursePreviewLabel({
     >
       {preview === null ? (
         <p className="m-0 font-semibold text-sky-100">
-          {isDrifting ? 'Drop here to park' : 'Drag to where the station should drift'}
+          {isDrifting ? t`Drop here to park` : t`Drag to where the station should drift`}
         </p>
       ) : (
         <>
           <p className="m-0 font-semibold text-sky-100">
-            {formatUnits(preview.distanceUnits)} units in {formatDurationMs(preview.durationMs)}
+            <Trans>
+              {formatUnits(preview.distanceUnits)} units in {formatDurationMs(preview.durationMs)}
+            </Trans>
           </p>
           {preview.supplies.map(({ resourceKey, neededUnits, storedUnits }) => (
             <p
               key={resourceKey}
               className={`m-0 ${neededUnits > storedUnits ? 'text-amber-200' : ''}`}
             >
-              {resources.name(resourceKey)}: {formatUnits(neededUnits)} needed,{' '}
-              {formatUnits(storedUnits)} stored
+              <Trans>
+                {resources.name(resourceKey)}: {formatUnits(neededUnits)} needed,{' '}
+                {formatUnits(storedUnits)} stored
+              </Trans>
             </p>
           ))}
           {preview.hubFlight === null ? null : (
             <p className="m-0">
-              To {preview.hubFlight.hubName}: {formatDurationMs(preview.hubFlight.now)} →{' '}
-              {formatDurationMs(preview.hubFlight.then)}
+              <Trans>
+                To {preview.hubFlight.hubName}: {formatDurationMs(preview.hubFlight.now)} →{' '}
+                {formatDurationMs(preview.hubFlight.then)}
+              </Trans>
             </p>
           )}
           {preview.neighbours === null ? null : (
             <p className="m-0">
-              Stations in range: {preview.neighbours.now} → {preview.neighbours.then}
+              <Trans>
+                Stations in range: {preview.neighbours.now} → {preview.neighbours.then}
+              </Trans>
             </p>
           )}
         </>

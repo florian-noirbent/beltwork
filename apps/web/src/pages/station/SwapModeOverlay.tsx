@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { UiIcon } from '../../components/icons/UiIcon'
 
 const buttonClassNames = {
@@ -26,16 +27,16 @@ export function SwapModeOverlay({ isOn, heldName, onToggle }: SwapModeOverlayPro
         {isOn ? (
           <span className="rounded-full border border-yellow-300/60 bg-slate-950/90 px-3 py-1 text-yellow-200">
             {heldName === null
-              ? 'Drag a building to another slot'
-              : `Choose the new slot of ${heldName}`}
+              ? t`Drag a building to another slot`
+              : t`Choose the new slot of ${heldName}`}
           </span>
         ) : null}
       </p>
       <button
         type="button"
-        aria-label="Move buildings"
+        aria-label={t`Move buildings`}
         aria-pressed={isOn}
-        title={isOn ? 'Stop moving buildings' : 'Move buildings'}
+        title={isOn ? t`Stop moving buildings` : t`Move buildings`}
         onClick={onToggle}
         className={`absolute top-3 right-3 z-10 grid size-10 cursor-pointer place-items-center rounded-xl border backdrop-blur-md transition ${buttonClassNames[isOn ? 'on' : 'off']}`}
       >

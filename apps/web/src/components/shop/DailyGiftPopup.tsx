@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { playerFlag } from '../../features/auth/playerFlag'
@@ -39,15 +41,19 @@ export function DailyGiftPopup() {
     setWasClosed(true)
   }
   return (
-    <Popup title="Daily gift unlocked" onClose={close} widthClassName="max-w-sm">
+    <Popup title={t`Daily gift unlocked`} onClose={close} widthClassName="max-w-sm">
       <p className="m-0 text-sm text-slate-200">
-        Your refinery is built, commander. From now on a free supply pod waits for you every day.
+        <Trans>
+          Your refinery is built, commander. From now on a free supply pod waits for you every day.
+        </Trans>
       </p>
       <DailyGiftOffer gift={gift} />
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300/10 pt-3">
-        <p className="m-0 text-xs text-slate-300">You find it in the Store every day.</p>
+        <p className="m-0 text-xs text-slate-300">
+          <Trans>You find it in the Store every day.</Trans>
+        </p>
         <button type="button" onClick={close} className={stationSecondaryButtonClassName}>
-          {isGiftReady(gift) ? 'Later' : 'Continue'}
+          {isGiftReady(gift) ? t`Later` : t`Continue`}
         </button>
       </footer>
     </Popup>

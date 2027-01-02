@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { CraftColors } from '../map/render/mapCanvas'
 import {
   getAsteroidIconPath,
@@ -41,9 +42,9 @@ const MARS = { x: 0.86, y: 0.26 }
 const MOON = { x: 0.13, y: 0.76 }
 
 export const beltBodies: readonly BeltBody[] = [
-  { id: 'mars', iconPath: getHubIconPath('mars'), size: 'large', label: 'Mars hub', ...MARS },
-  { id: 'moon', iconPath: getHubIconPath('moon'), size: 'large', label: 'Moon hub', ...MOON },
-  { ...station('home', 4, HOME.x, HOME.y), size: 'large', label: 'Your station' },
+  { id: 'mars', iconPath: getHubIconPath('mars'), size: 'large', label: t`Mars hub`, ...MARS },
+  { id: 'moon', iconPath: getHubIconPath('moon'), size: 'large', label: t`Moon hub`, ...MOON },
+  { ...station('home', 4, HOME.x, HOME.y), size: 'large', label: t`Your station` },
   station('north', 2, 0.29, 0.2),
   station('east', 3, 0.77, 0.7),
   station('west', 1, 0.08, 0.36),

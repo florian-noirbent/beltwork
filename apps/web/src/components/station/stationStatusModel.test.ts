@@ -42,6 +42,7 @@ describe('stationGauges', () => {
   it('fills each gauge to the share of its limit in use, all within limits at full speed', () => {
     expect(stationGauges(buildStationStatusRow())).toEqual([
       {
+        id: 'power',
         name: 'Power',
         text: '35 kW of 120 kW',
         shortText: '35 / 120 kW',
@@ -49,13 +50,21 @@ describe('stationGauges', () => {
         tone: 'ok',
       },
       {
+        id: 'heat',
         name: 'Heat',
         text: '2.7 hps of 3.6 hps',
         shortText: '2.7 / 3.6 hps',
         fill: 0.75,
         tone: 'ok',
       },
-      { name: 'Storage', text: '15 m³ of 60 m³', shortText: '15 / 60 m³', fill: 0.25, tone: 'ok' },
+      {
+        id: 'storage',
+        name: 'Storage',
+        text: '15 m³ of 60 m³',
+        shortText: '15 / 60 m³',
+        fill: 0.25,
+        tone: 'ok',
+      },
     ])
   })
 

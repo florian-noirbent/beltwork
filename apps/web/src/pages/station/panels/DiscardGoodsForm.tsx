@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import {
   stationSecondaryButtonClassName,
   stationWarningButtonClassName,
@@ -36,7 +38,7 @@ export function DiscardGoodsForm({
 
   return (
     <form
-      aria-label={`Discard ${resourceName}`}
+      aria-label={t`Discard ${resourceName}`}
       className="grid gap-2 rounded-md border border-amber-300/30 bg-amber-950/30 p-2"
       onSubmit={(event) => {
         event.preventDefault()
@@ -46,7 +48,7 @@ export function DiscardGoodsForm({
       }}
     >
       <label htmlFor={amountId} className="text-xs text-slate-200">
-        Units to discard
+        <Trans>Units to discard</Trans>
       </label>
       <input
         id={amountId}
@@ -64,19 +66,19 @@ export function DiscardGoodsForm({
       />
       <p id={hintId} className={`m-0 text-xs ${isInvalid ? 'text-red-300' : 'text-amber-200/80'}`}>
         {isInvalid
-          ? `A whole number from 1 to ${formatAmount(heldUnits)}.`
-          : 'Discarded goods are gone for good, and nothing is paid for them.'}
+          ? t`A whole number from 1 to ${formatAmount(heldUnits)}.`
+          : t`Discarded goods are gone for good, and nothing is paid for them.`}
       </p>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className={stationSecondaryButtonClassName} onClick={onKeep}>
-          Keep
+          <Trans>Keep</Trans>
         </button>
         <button
           type="submit"
           disabled={isActionPending || isInvalid}
           className={stationWarningButtonClassName}
         >
-          {amount === null ? 'Discard' : `Discard ${formatAmount(amount)}`}
+          {amount === null ? t`Discard` : t`Discard ${formatAmount(amount)}`}
         </button>
       </div>
     </form>

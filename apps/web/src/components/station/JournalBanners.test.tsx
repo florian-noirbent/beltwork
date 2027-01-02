@@ -10,6 +10,7 @@ const notification = (id: string): JournalBannerNotification => ({
   occurredAt: '2026-12-30T10:00:00.000Z',
   eventType: 'station.mining.rig.returned.v1',
   description: `Rig ${id} is home`,
+  metadata: {},
   importance: 'info',
   expiresAt: 0,
 })

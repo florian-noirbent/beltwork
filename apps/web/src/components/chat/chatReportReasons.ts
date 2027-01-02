@@ -1,8 +1,9 @@
+import { t } from '@lingui/core/macro'
 import type { ChatReportReason } from '@beltwork/contracts'
 
 export const CHAT_REPORT_REASON_LABELS: Record<ChatReportReason, string> = {
-  abuse: 'Insult, hate or threat',
-  sexual: 'Sexual content',
-  spam: 'Spam or scam',
-  other: 'Something else',
+  abuse: t`Insult, hate or threat`,
+  sexual: t`Sexual content`,
+  spam: t`Spam or scam`,
+  other: t`Something else`,
 }

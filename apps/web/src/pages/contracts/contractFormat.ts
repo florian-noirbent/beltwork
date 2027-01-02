@@ -1,16 +1,21 @@
+import { plural, t } from '@lingui/core/macro'
+import type { HubOperator } from '@beltwork/contracts'
 import type { ContractsSnapshot } from '../../features/contracts/contractModels'
-import { formatUnits } from '../market/marketFormat'
-import { hubOperatorName } from '../market/marketPresentation'
 
 export function formatPlayers(count: number): string {
-  return `${formatUnits(count)} ${count === 1 ? 'player' : 'players'}`
+  return t`${plural(count, { one: '# player', other: '# players' })}`
 }
 
-/** `Mars` or `the Moon`, for the middle of a sentence, or the hub's id when the market no longer lists it. */
-export function contractIssuer(issuers: ContractsSnapshot['issuers'], hubId: string): string {
+const FOR_ISSUER: Readonly<Record<HubOperator, string>> = {
+  mars: t`for Mars`,
+  moon: t`for the Moon`,
+}
+
+/** `for Mars` or `for the Moon`, or with the hub's id when the market no longer lists it. */
+export function forContractIssuer(issuers: ContractsSnapshot['issuers'], hubId: string): string {
   const issuer = issuers.find((candidate) => candidate.hubId === hubId)
   if (issuer === undefined) {
-    return hubId
+    return t`for ${hubId}`
   }
-  return issuer.operator === 'moon' ? 'the Moon' : hubOperatorName(issuer.operator)
+  return FOR_ISSUER[issuer.operator]
 }

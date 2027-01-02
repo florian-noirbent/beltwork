@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useCallback, useEffect, useState } from 'react'
 import { apiErrorCodeOf } from '../../api/errors'
 import type { AppPurchaseOutcome } from '../../features/shop/appPurchases'
@@ -26,11 +28,11 @@ export function PaymentPopup() {
   }
   if (isPaid) {
     return (
-      <Popup title="Payment received" onClose={closePurchase}>
+      <Popup title={t`Payment received`} onClose={closePurchase}>
         <PurchaseOnItsWay product={product} />
         <footer className="flex justify-end">
           <button type="button" onClick={closePurchase} className={stationButtonClassName}>
-            Back to the game
+            <Trans>Back to the game</Trans>
           </button>
         </footer>
       </Popup>
@@ -38,7 +40,7 @@ export function PaymentPopup() {
   }
   if (payment.kind === 'app') {
     return (
-      <Popup title={`Buy ${name}`} onClose={closePurchase}>
+      <Popup title={t`Buy ${name}`} onClose={closePurchase}>
         <AppPayment
           key={attempt}
           product={product}
@@ -47,7 +49,7 @@ export function PaymentPopup() {
         />
         <footer className="flex justify-end">
           <button type="button" onClick={closePurchase} className={stationSecondaryButtonClassName}>
-            Close
+            <Trans>Close</Trans>
           </button>
         </footer>
       </Popup>
@@ -55,16 +57,18 @@ export function PaymentPopup() {
   }
   return (
     <Popup
-      title={`Pay for ${name}`}
+      title={t`Pay for ${name}`}
       onClose={closePurchase}
       widthClassName="max-w-xl"
-      closeLabel="Close the payment form"
+      closeLabel={t`Close the payment form`}
     >
       <PaymentForm key={attempt} product={product} form={payment.form} onRetry={retryPayment} />
       <footer className="flex flex-wrap items-center justify-between gap-2">
-        <p className="m-0 text-xs text-slate-300">Stripe handles the payment securely.</p>
+        <p className="m-0 text-xs text-slate-300">
+          <Trans>Stripe handles the payment securely.</Trans>
+        </p>
         <button type="button" onClick={closePurchase} className={stationSecondaryButtonClassName}>
-          Cancel
+          <Trans>Cancel</Trans>
         </button>
       </footer>
     </Popup>
@@ -79,8 +83,10 @@ function PurchaseOnItsWay({ product }: { product: ShopProduct }) {
           <UiIcon name="check" className="size-5" />
         </span>
         <p role="status" className="m-0 text-sm text-slate-200">
-          Your payment went through. {productName(product)} arrives in a moment, and you can go on
-          playing.
+          <Trans>
+            Your payment went through. {productName(product)} arrives in a moment, and you can go on
+            playing.
+          </Trans>
         </p>
       </div>
       {product.kind === 'deal' ? <DealContents deal={product.deal} /> : null}
@@ -151,22 +157,24 @@ function AppPayment({ product, outcome, onRetry }: AppPaymentProps) {
   }, [outcome, markPaid, closePurchase, handleFailure])
 
   if (error === 'offer_gone') {
-    return <ErrorState message="This offer is no longer available." />
+    return <ErrorState message={t`This offer is no longer available.`} />
   }
   if (error === 'failed') {
-    return <ErrorState message="The store could not start the payment." onRetry={onRetry} />
+    return <ErrorState message={t`The store could not start the payment.`} onRetry={onRetry} />
   }
   if (ended === null) {
-    return <LoadingState showsText>Waiting for the store...</LoadingState>
+    return (
+      <LoadingState showsText>
+        <Trans>Waiting for the store...</Trans>
+      </LoadingState>
+    )
   }
   const name = productName(product)
   const messages = {
-    pending: `Your payment is not confirmed yet. ${name} arrives as soon as it is, and you can go on playing.`,
-    refused:
-      'This purchase was not accepted, so nothing was delivered. The store returns what you paid.',
-    other_player: `The store account of this phone already has ${name} for another player of the game. Nothing was delivered here.`,
-    unknown:
-      'The game could not recognize this payment. Write to us with the number of your receipt, from the Help page.',
+    pending: t`Your payment is not confirmed yet. ${name} arrives as soon as it is, and you can go on playing.`,
+    refused: t`This purchase was not accepted, so nothing was delivered. The store returns what you paid.`,
+    other_player: t`The store account of this phone already has ${name} for another player of the game. Nothing was delivered here.`,
+    unknown: t`The game could not recognize this payment. Write to us with the number of your receipt, from the Help page.`,
   }
   return (
     <p role="status" className="m-0 text-sm text-slate-200">
@@ -233,10 +241,10 @@ function PaymentForm({ product, form, onRetry }: PaymentFormProps) {
   }, [isSaving, opened, product, handleFailure])
 
   if (error === 'offer_gone') {
-    return <ErrorState message="This offer is no longer available." />
+    return <ErrorState message={t`This offer is no longer available.`} />
   }
   if (error === 'failed') {
-    return <ErrorState message="The payment form could not be opened." onRetry={onRetry} />
+    return <ErrorState message={t`The payment form could not be opened.`} onRetry={onRetry} />
   }
   const isLocked = consent !== 'recorded'
   return (
@@ -247,7 +255,9 @@ function PaymentForm({ product, form, onRetry }: PaymentFormProps) {
         onChange={(isGiven) => setConsent(isGiven ? 'saving' : 'missing')}
       />
       {opened === null || consent === 'saving' ? (
-        <LoadingState showsText>Opening the payment form...</LoadingState>
+        <LoadingState showsText>
+          <Trans>Opening the payment form...</Trans>
+        </LoadingState>
       ) : null}
       {opened === null ? null : (
         // `inert` also keeps the mouse and the keyboard out of Stripe's frame.

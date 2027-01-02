@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { AnimatedLayer } from '../../components/canvas/AnimatedLayer'
 import { useElementSize } from '../../hooks/useElementSize'
 import { useIsOnScreen } from '../../hooks/useIsOnScreen'
@@ -23,7 +24,7 @@ export function BeltShowcase() {
     <div
       ref={containerRef}
       role="img"
-      aria-label="A map of the belt: your station, two trading hubs, other stations and asteroids, with rigs and freighters flying between them."
+      aria-label={t`A map of the belt: your station, two trading hubs, other stations and asteroids, with rigs and freighters flying between them.`}
       className="relative isolate mt-10 h-[30rem] overflow-hidden md:h-[36rem]"
     >
       {size && isOnScreen ? (
@@ -68,7 +69,7 @@ export function BeltShowcase() {
         >
           <img src={body.iconPath} alt="" loading="lazy" className="block w-full" />
           {body.label ? (
-            <span className="absolute top-full left-1/2 -translate-x-1/2 rounded-full bg-slate-950/80 px-2.5 py-0.5 text-sm whitespace-nowrap text-slate-100">
+            <span className="absolute top-full left-1/2 -translate-x-1/2 w-max max-w-22 rounded-2xl bg-slate-950/80 px-2.5 py-0.5 text-center text-sm leading-tight text-slate-100 sm:max-w-none">
               {body.label}
             </span>
           ) : null}

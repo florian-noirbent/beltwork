@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { UiIcon } from '../../components/icons/UiIcon'
 import { JOURNAL_EVENT_TYPE_OPTIONS } from '../../features/journal/journalEventTypes'
 import {
@@ -23,11 +25,11 @@ export function JournalToolbar({
 }) {
   return (
     <section
-      aria-label="Journal toolbar"
+      aria-label={t`Journal toolbar`}
       className="relative z-10 mx-3 mt-4 flex items-center gap-2 sm:mx-7"
     >
       <FilterDropdown
-        title="Date"
+        title={t`Date`}
         options={JOURNAL_DATE_RANGE_OPTIONS}
         selected={[filters.dateRange]}
         isMultiple={false}
@@ -38,7 +40,7 @@ export function JournalToolbar({
         }}
       />
       <FilterDropdown
-        title="Importance"
+        title={t`Importance`}
         options={JOURNAL_IMPORTANCE_OPTIONS}
         selected={filters.importance}
         isMultiple
@@ -48,7 +50,7 @@ export function JournalToolbar({
         }}
       />
       <FilterDropdown
-        title="Type"
+        title={t`Type`}
         options={JOURNAL_EVENT_TYPE_OPTIONS}
         selected={filters.eventTypes}
         isMultiple
@@ -59,7 +61,7 @@ export function JournalToolbar({
       />
       <button
         type="button"
-        aria-label="Clear filters"
+        aria-label={t`Clear filters`}
         onClick={() => {
           onChange(defaultJournalFilters)
         }}
@@ -67,7 +69,9 @@ export function JournalToolbar({
         className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300/15 bg-slate-950/55 px-2.5 py-2 text-xs text-slate-300 transition hover:text-slate-50 disabled:cursor-default disabled:opacity-40"
       >
         <UiIcon name="close" className="size-4 sm:size-3.5" />
-        <span className="max-sm:hidden">Clear filters</span>
+        <span className="max-sm:hidden">
+          <Trans>Clear filters</Trans>
+        </span>
       </button>
     </section>
   )

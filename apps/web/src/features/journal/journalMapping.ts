@@ -1,5 +1,6 @@
 import type { JournalEventsResponse } from '@beltwork/contracts'
 import type { JournalEventsPage } from '../../types/app'
+import { journalText } from './journalText'
 
 export function toJournalEventsPage(payload: JournalEventsResponse): JournalEventsPage {
   return {
@@ -7,7 +8,8 @@ export function toJournalEventsPage(payload: JournalEventsResponse): JournalEven
       id: event.id,
       eventType: event.event_type,
       importance: event.importance,
-      description: event.description,
+      description: journalText(event),
+      metadata: event.metadata,
       occurredAt: event.occurred_at,
     })),
     nextCursor: payload.next_cursor,

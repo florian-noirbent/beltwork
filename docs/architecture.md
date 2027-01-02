@@ -1061,12 +1061,14 @@ web 5173) on `127.0.0.1` only, which is what makes the public fallback secret ac
 The web image (`apps/web/Dockerfile`) builds the app, then serves `dist/` with nginx as an
 unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
 
-- Single-page app fallback: a path that is not a file answers `index.html`, and React Router
-  renders it. A missing file under `/assets/` answers `404`.
+- Pages: a public page has a file with its texts for each language, such as `fr/help.html` for `/fr/help`.
+  Every other path answers `app.html`, which search engines do not list, and React Router renders it
+  ([ADR-0024](adr/0024-languages-and-prerendered-pages.md)). An address with a slash at its end
+  redirects to the one without. A missing file under `/assets/` answers `404`.
 - Caching: bundles that Vite names after their content hash (`/assets/<name>-<hash>.<ext>`) are
   `public, max-age=31536000, immutable`. So is the art under `/img/` when it is asked for with its
   version (`?v=<hash of the file>`), which the client and the stylesheets always do: a release that
-  changes an image changes its address. `index.html` and any other file are `no-cache`, so the
+  changes an image changes its address. The pages and any other file are `no-cache`, so the
   browser revalidates them. Bundles and copied files are told apart by path: Vite writes bundles directly under `assets/`, and `public/` files
   stay in subfolders of `assets/` (see the comment in `nginx.conf`).
 - Configuration: Vite compiles `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_APPLE_CLIENT_ID` and `VITE_STRIPE_PUBLISHABLE_KEY` into the bundle, so they
@@ -1084,7 +1086,7 @@ unprivileged user on port 8080 (`apps/web/nginx.conf`, published on 5173):
 - Content-Security-Policy of the build (roadmap item P8-07, [`docs/security.md`](security.md)):
   the Vite plugin of `apps/web/build/contentSecurityPolicy.ts` writes a
   `<meta http-equiv="Content-Security-Policy">` as the first element of the `<head>` of
-  `index.html`, on `vite build` only. It is derived from the same `VITE_*` values the bundle is
+  every page, on `vite build` only. It is derived from the same `VITE_*` values the bundle is
   compiled with: scripts, styles, images, fonts and connections from the page's own origin, plus
   the origin of `VITE_API_URL` when it is another one, the sources of Google Identity Services
   only when `VITE_GOOGLE_CLIENT_ID` is set, the script of Apple only when `VITE_APPLE_CLIENT_ID` is, and those of Stripe only when
@@ -1294,7 +1296,7 @@ how many times it came back since its warning. The warning and its `info` entry 
 type, `station.constraint.slowdown.v1`, `station.constraint.over_capacity.v1` or
 `station.constraint.supply.v1`, and the summary of a blocked factory, written only when it blocked
 more than once, keeps `station.factory.blocked.v1`. Every event type a
-row may carry is a key of the journal event type registry (`JOURNAL_EVENT_TYPE_REGISTRY`,
+row may carry is a key of the journal event type registry (`JOURNAL_EVENT_TYPES`,
 `packages/contracts/src/journal.ts`), which also gives the values of the journal route's
 `event_type` filter and the web client's labels; `StationJournalRecord.eventType` is typed by it.
 

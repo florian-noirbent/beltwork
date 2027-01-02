@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro'
 import { formatUnits } from './marketFormat'
 
 const CRATES = 20
@@ -17,8 +18,10 @@ export function CargoBar({ label, units, capacity }: CargoBarProps) {
   return (
     <div className="grid gap-1">
       <span className={`text-xs ${isOver ? 'text-rose-200' : 'text-slate-300'}`}>
-        {label}: {formatUnits(units)} / {formatUnits(capacity)} units
-        {isOver ? ' (too much for one freighter)' : ''}
+        <Trans>
+          {label}: {formatUnits(units)} / {formatUnits(capacity)} units
+        </Trans>{' '}
+        {isOver ? <Trans>(too much for one freighter)</Trans> : null}
       </span>
       <div
         role="progressbar"

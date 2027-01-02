@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { stationSmallButtonClassName } from '../../../components/styles'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -10,8 +12,9 @@ import { BuildingPanelShell } from './BuildingPanelShell'
 import { DiscardGoodsForm } from './DiscardGoodsForm'
 import { PanelGauge } from './status/PanelGauge'
 import { EmptyState } from '../../../components/feedback/StateMessages'
+import { numberFormat } from '../../../i18n/format'
 
-const resourceAmountFormat = new Intl.NumberFormat('en-US')
+const resourceAmountFormat = numberFormat()
 
 function formatResourceAmount(amount: number) {
   return resourceAmountFormat.format(amount)
@@ -40,24 +43,28 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
       {status ? (
         <PanelGauge
           status={status}
-          name="Storage"
+          gaugeId="storage"
           note={
-            status.storage.overCapacity ? 'Over capacity: factories wait and no rig launches' : null
+            status.storage.overCapacity
+              ? t`Over capacity: factories wait and no rig launches`
+              : null
           }
         />
       ) : null}
-      <div className="grid gap-2 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-100">
-        <p className="m-0 text-slate-200">Inventory</p>
+      <div className="grid grid-cols-1 gap-2 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-100 max-sm:p-2">
+        <p className="m-0 text-slate-200">
+          <Trans>Inventory</Trans>
+        </p>
 
         {context.inventory.length > 0 ? (
-          <ul className="bw-stagger m-0 grid list-none gap-2 p-0">
+          <ul className="bw-stagger m-0 grid grid-cols-1 list-none gap-2 p-0">
             {context.inventory.map((resource) => (
-              <li key={resource.resourceKey} className="grid gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex min-w-0 items-center gap-2">
+              <li key={resource.resourceKey} className="grid grid-cols-1 gap-2">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="flex min-w-0 items-center gap-1.5">
                     <img
                       src={resources.iconPath(resource.resourceKey)}
-                      alt={`${resources.name(resource.resourceKey)} icon`}
+                      alt={t`${resources.name(resource.resourceKey)} icon`}
                       className="h-7 w-7 shrink-0 bw-icon-tile"
                       onError={(event) => {
                         if (event.currentTarget.src.endsWith(iconFallbackPaths.resource)) {
@@ -66,19 +73,21 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
                         event.currentTarget.src = iconFallbackPaths.resource
                       }}
                     />
-                    <span className="truncate">{resources.name(resource.resourceKey)}</span>
+                    <span className="min-w-0 leading-tight wrap-break-word">
+                      {resources.name(resource.resourceKey)}
+                    </span>
                   </span>
-                  <span className="flex items-center gap-2">
+                  <span className="flex shrink-0 items-center gap-1.5">
                     <span className="font-medium text-slate-200">
                       {formatResourceAmount(resource.amount)}
                     </span>
                     {canTrade ? (
                       <Link
                         to={marketSellPath(resource.resourceKey)}
-                        aria-label={`Sell ${resources.name(resource.resourceKey)}`}
+                        aria-label={t`Sell ${resources.name(resource.resourceKey)}`}
                         className={stationSmallButtonClassName}
                       >
-                        Sell
+                        <Trans>Sell</Trans>
                       </Link>
                     ) : null}
                     {resource.amount > 0 ? (
@@ -87,7 +96,7 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
                           discardingKey === resource.resourceKey ? openDiscardButtonRef : undefined
                         }
                         type="button"
-                        aria-label={`Discard ${resources.name(resource.resourceKey)}`}
+                        aria-label={t`Discard ${resources.name(resource.resourceKey)}`}
                         aria-expanded={discardingKey === resource.resourceKey}
                         className={stationSmallButtonClassName}
                         onClick={() =>
@@ -96,7 +105,7 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
                           )
                         }
                       >
-                        Discard
+                        <Trans>Discard</Trans>
                       </button>
                     ) : null}
                   </span>
@@ -118,11 +127,13 @@ export function StoragePanel({ data, context }: BuildingPanelProps) {
             ))}
           </ul>
         ) : (
-          <EmptyState>No inventory available.</EmptyState>
+          <EmptyState>
+            <Trans>No inventory available.</Trans>
+          </EmptyState>
         )}
         {context.inventory.length > 0 && !canTrade ? (
           <p className="m-0 text-xs text-slate-400">
-            Build a Trade Dock to sell goods at the hubs.
+            <Trans>Build a Trade Dock to sell goods at the hubs.</Trans>
           </p>
         ) : null}
       </div>

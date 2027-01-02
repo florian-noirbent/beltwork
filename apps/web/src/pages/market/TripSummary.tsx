@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 
 type TripSummaryProps = {
@@ -10,7 +12,7 @@ type TripSummaryProps = {
 }
 
 function netLabel(netCredits: number): string {
-  return netCredits < 0 ? 'Trip cost' : 'Trip income'
+  return netCredits < 0 ? t`Trip cost` : t`Trip income`
 }
 
 /** What the trip costs or brings in, and what the wallet then holds. */
@@ -25,7 +27,7 @@ export function TripSummary({ netCredits, balanceCredits, previousNetCredits }: 
           {previousNetCredits === undefined ? null : (
             <span className="text-xs font-normal text-amber-200">
               {' '}
-              was {formatCredits(Math.abs(previousNetCredits))}
+              <Trans>was {formatCredits(Math.abs(previousNetCredits))}</Trans>
             </span>
           )}
         </dd>
@@ -34,7 +36,7 @@ export function TripSummary({ netCredits, balanceCredits, previousNetCredits }: 
         <div>
           {/* The wallet pays at the launch, and is paid when the freighter arrives. */}
           <dt className="text-xs text-slate-400">
-            {netCredits < 0 ? 'Balance after' : 'Balance on arrival'}
+            {netCredits < 0 ? t`Balance after` : t`Balance on arrival`}
           </dt>
           <dd
             className={`m-0 text-base font-medium ${balanceAfter < 0 ? 'text-rose-200' : 'text-amber-100'}`}

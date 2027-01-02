@@ -14,6 +14,7 @@ import { useCatalog } from '../../features/catalog/useCatalog'
 import { useStation } from '../../features/station/useStation'
 import { useWallet } from '../../features/wallet/useWallet'
 import type { InventoryRow } from '../../types/app'
+import { numberFormat } from '../../i18n/format'
 
 /** How far below its gauge a gain appears when no action of the player caused it. */
 const DEFAULT_DROP_PX = 170
@@ -21,7 +22,7 @@ const DEFAULT_DROP_PX = 170
 /** Over the tick that plays on the pressed control. */
 const TEXT_LIFT_PX = 32
 
-const amountFormat = new Intl.NumberFormat('en-US')
+const amountFormat = numberFormat()
 
 function flyTo(
   target: EffectTarget,

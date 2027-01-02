@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { prefersReducedMotion } from '../../features/effects/motionPreference'
 import { useMemo, useReducer, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
@@ -96,10 +98,13 @@ export function HubMarket({
 
   return (
     <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]">
-      <section aria-label={`Market of ${hub.name}`} className={stationSectionWrapperClassName}>
+      <section aria-label={t`Market of ${hub.name}`} className={stationSectionWrapperClassName}>
         <h2 className={stationSectionTitleClassName}>{hub.name}</h2>
         <p className="text-xs text-slate-300">
-          Estimated prices per unit. Press a price to trade, or a commodity to see its price chart.
+          <Trans>
+            Estimated prices per unit. Press a price to trade, or a commodity to see its price
+            chart.
+          </Trans>
         </p>
         <CommodityTable
           commodities={hub.commodities}
@@ -113,12 +118,16 @@ export function HubMarket({
           linedSides={linedSides}
         />
       </section>
-      <section aria-label="Trip" className={stationSectionWrapperClassName}>
-        <h2 className={stationSectionTitleClassName}>Trip to {hub.name}</h2>
+      <section aria-label={t`Trip`} className={stationSectionWrapperClassName}>
+        <h2 className={stationSectionTitleClassName}>
+          <Trans>Trip to {hub.name}</Trans>
+        </h2>
         {refusedSaleResourceId === null ? null : (
           <p role="status" className="text-sm text-amber-200">
-            {hub.name} does not buy {catalog.resources.name(refusedSaleResourceId)} now. Choose
-            another hub to sell it.
+            <Trans>
+              {hub.name} does not buy {catalog.resources.name(refusedSaleResourceId)} now. Choose
+              another hub to sell it.
+            </Trans>
           </p>
         )}
         <TripBuilder

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { BlockedPlayer, ChatMessage } from '@beltwork/contracts'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useWorldChat } from '../../features/chat/useWorldChat'
@@ -75,7 +77,7 @@ export function WorldChat() {
           ref={panelRef}
           tabIndex={-1}
           id={CHAT_PANEL_ID}
-          aria-label="World chat"
+          aria-label={t`World chat`}
           onKeyDown={handlePanelKeyDown}
           className="absolute bottom-full left-0 flex h-[min(28rem,60dvh)] w-full flex-col overflow-hidden rounded-t-xl outline-none border border-slate-300/25 bg-slate-950/95 shadow-2xl backdrop-blur-md sm:w-96"
         >
@@ -95,7 +97,7 @@ export function WorldChat() {
         type="button"
         aria-expanded={isOpen}
         aria-controls={isOpen ? CHAT_PANEL_ID : undefined}
-        aria-label={unreadCount > 0 ? `World chat, ${unreadLabel} unread` : 'World chat'}
+        aria-label={unreadCount > 0 ? t`World chat, ${unreadLabel} unread` : t`World chat`}
         onClick={() => (isOpen ? close() : setIsOpen(true))}
         className="relative flex w-full cursor-pointer items-center gap-3 border-t border-slate-300/20 bg-slate-950/90 px-3 py-2 text-left text-sm text-slate-200 backdrop-blur-md transition hover:border-sky-300/40 lg:px-5"
       >
@@ -106,7 +108,9 @@ export function WorldChat() {
             className="pointer-events-none absolute inset-0 animate-attention"
           />
         ) : null}
-        <span className="shrink-0 text-sky-100">World chat</span>
+        <span className="shrink-0 text-sky-100">
+          <Trans>World chat</Trans>
+        </span>
         {unreadCount > 0 ? (
           <span className="shrink-0 rounded-full bg-sky-700 px-2 py-0.5 text-xs font-semibold text-sky-50">
             {unreadLabel}
@@ -116,7 +120,7 @@ export function WorldChat() {
           {latest !== undefined && !isOpen ? `${latest.author_name}: ${latest.body}` : ''}
         </span>
         <span aria-hidden="true" className="shrink-0 text-slate-300">
-          {isOpen ? 'Close' : 'Open'}
+          {isOpen ? t`Close` : t`Open`}
         </span>
       </button>
     </div>

@@ -15,6 +15,7 @@ import {
 } from 'lightweight-charts'
 import { formatDayTime } from './marketFormat'
 import type { PriceBucket, PriceChartMode } from './priceSeries'
+import { dateLocale } from '../../i18n/format'
 
 /**
  * The chart of TradingView's Lightweight Charts (Apache-2.0), "TradingView Lightweight Charts™,
@@ -44,8 +45,8 @@ function toChartTime(atMs: number): UTCTimestamp {
 function tickLabel(time: Time, type: TickMarkType): string {
   const date = new Date(Number(time) * 1000)
   return type === TickMarkType.Time || type === TickMarkType.TimeWithSeconds
-    ? date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+    ? date.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })
 }
 
 /**
@@ -79,7 +80,10 @@ export function createPriceChartView(
     },
     rightPriceScale: { borderVisible: false },
     timeScale: { borderVisible: false, timeVisible: true, tickMarkFormatter: tickLabel },
-    localization: { timeFormatter: (time: Time) => formatDayTime(Number(time) * 1000) },
+    localization: {
+      locale: dateLocale(),
+      timeFormatter: (time: Time) => formatDayTime(Number(time) * 1000),
+    },
     crosshair: {
       mode: CrosshairMode.Magnet,
       vertLine: crosshairLine,

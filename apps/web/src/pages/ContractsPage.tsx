@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { ErrorState, EmptyState, LoadingState } from '../components/feedback/StateMessages'
 import { stationSectionWrapperClassName } from '../components/styles'
 import { useContractsFeed } from '../features/contracts/useContractsFeed'
@@ -22,13 +24,17 @@ export function ContractsPage() {
   const { snapshot } = feed
   if (snapshot === null) {
     return (
-      <section aria-label="Contracts" className={stationSectionWrapperClassName}>
+      <section aria-label={t`Contracts`} className={stationSectionWrapperClassName}>
         {feed.status === 'error' ? (
-          <ErrorState message="The contract could not be loaded." onRetry={feed.refresh} />
+          <ErrorState message={t`The contract could not be loaded.`} onRetry={feed.refresh} />
         ) : feed.status === 'loading' ? (
-          <LoadingState>Loading the contract...</LoadingState>
+          <LoadingState>
+            <Trans>Loading the contract...</Trans>
+          </LoadingState>
         ) : (
-          <EmptyState>No contract this week.</EmptyState>
+          <EmptyState>
+            <Trans>No contract this week.</Trans>
+          </EmptyState>
         )}
       </section>
     )
@@ -43,11 +49,15 @@ export function ContractsPage() {
 
   return (
     <div className="grid min-h-0 content-start gap-3 overflow-y-auto pb-4">
-      <h1 className="sr-only">Contracts</h1>
+      <h1 className="sr-only">
+        <Trans>Contracts</Trans>
+      </h1>
       <ReputationCounters reputation={snapshot.reputation} />
       {snapshot.contracts.length === 0 ? (
-        <section aria-label="Contracts" className={stationSectionWrapperClassName}>
-          <EmptyState>No contract this week.</EmptyState>
+        <section aria-label={t`Contracts`} className={stationSectionWrapperClassName}>
+          <EmptyState>
+            <Trans>No contract this week.</Trans>
+          </EmptyState>
         </section>
       ) : (
         snapshot.contracts.map((contract) => (

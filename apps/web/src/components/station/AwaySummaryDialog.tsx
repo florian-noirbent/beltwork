@@ -1,3 +1,5 @@
+import { plural, t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { AwaySummary } from '@beltwork/contracts'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -129,17 +131,19 @@ export function AwaySummaryDialog() {
   const idle = isEmpty ? idleItems(station, catalog) : []
 
   return (
-    <Popup title="While you were away" onClose={close}>
+    <Popup title={t`While you were away`} onClose={close}>
       <p className="text-sm text-slate-300">
-        You were away for {formatDurationMs(awayMs)}.{' '}
+        <Trans>You were away for {formatDurationMs(awayMs)}.</Trans>{' '}
         {isEmpty
-          ? 'No trip, construction or batch finished.'
-          : `Your station recorded ${formatUnits(summary.entry_count)} ${summary.entry_count === 1 ? 'journal entry' : 'journal entries'}.`}
+          ? t`No trip, construction or batch finished.`
+          : t`Your station recorded ${plural(summary.entry_count, { one: '# journal entry', other: '# journal entries' })}.`}
       </p>
 
       {idle.length > 0 ? (
-        <section aria-label="Waiting for your orders" className="grid gap-1">
-          <h3 className="text-sm font-semibold text-sky-100">Waiting for your orders</h3>
+        <section aria-label={t`Waiting for your orders`} className="grid gap-1">
+          <h3 className="text-sm font-semibold text-sky-100">
+            <Trans>Waiting for your orders</Trans>
+          </h3>
           <ul className="grid gap-0.5 text-sm text-slate-200">
             {idle.map(({ text, link }) => (
               <li key={link.to}>
@@ -196,10 +200,10 @@ export function AwaySummaryDialog() {
 
       <footer className="flex flex-wrap items-center justify-between gap-2">
         <Link to="/journal" onClick={close} className="text-sm text-sky-200 underline">
-          Open the journal
+          <Trans>Open the journal</Trans>
         </Link>
         <button type="button" onClick={close} className={stationButtonClassName}>
-          Close
+          <Trans>Close</Trans>
         </button>
       </footer>
     </Popup>

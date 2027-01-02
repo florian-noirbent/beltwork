@@ -1,6 +1,8 @@
-const creditsFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+import { t } from '@lingui/core/macro'
+import { numberFormat } from '../../i18n/format'
+const creditsFormat = numberFormat({ maximumFractionDigits: 0 })
 
 /** `12,345 cr` */
 export function formatCredits(credits: number): string {
-  return `${creditsFormat.format(credits)} cr`
+  return t`${creditsFormat.format(credits)} cr`
 }

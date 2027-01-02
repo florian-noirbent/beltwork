@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import {
   getAsteroidIconPath,
   getCyclerIconPath,
@@ -5,7 +7,7 @@ import {
   getHubIconPath,
   getStationIconPath,
 } from '../../../features/station/iconPaths'
-import { CYCLER_NAME, hubOperatorName } from '../../market/marketPresentation'
+import { CYCLER_NAME, TRADING_HUB_TEXTS } from '../../market/marketPresentation'
 import { ASTEROID_HIT_RADIUS_PX, asteroidIconSize } from '../render/asteroidSize'
 import { CYCLER_COLOR } from '../render/cyclerPath'
 import { zoomedIconSize } from '../render/zoomedIconSize'
@@ -39,7 +41,11 @@ const stationRenderer: MapEntityRendererRegistry['station'] = {
     <>
       <p className="font-semibold text-sky-100">{data.name}</p>
       <p>{formatCoordinates(data.x, data.y)}</p>
-      {data.helpRequest === null ? null : <p className="text-emerald-200">Needs a help crate</p>}
+      {data.helpRequest === null ? null : (
+        <p className="text-emerald-200">
+          <Trans>Needs a help crate</Trans>
+        </p>
+      )}
     </>
   ),
   renderPanel: ({ data, context }) => <StationPanel station={data} context={context} />,
@@ -67,7 +73,7 @@ const hubRenderer: MapEntityRendererRegistry['hub'] = {
   renderTooltip: (data) => (
     <>
       <p className="font-semibold text-sky-100">{data.name}</p>
-      <p>Trading hub run by {hubOperatorName(data.operator)}</p>
+      <p>{TRADING_HUB_TEXTS[data.operator]}</p>
       <p>{formatCoordinates(data.x, data.y)}</p>
     </>
   ),
@@ -76,7 +82,7 @@ const hubRenderer: MapEntityRendererRegistry['hub'] = {
 
 const asteroidRenderer: MapEntityRendererRegistry['asteroid'] = {
   type: 'asteroid',
-  getLabel: (data) => (data.isScanned ? (data.name ?? 'Unknown Asteroid') : 'Unknown Asteroid'),
+  getLabel: (data) => (data.isScanned ? (data.name ?? t`Unknown Asteroid`) : t`Unknown Asteroid`),
   getCoordinates: (data) => ({ x: data.x, y: data.y }),
   getIconPath: (data) =>
     data.isScanned && data.templateId
@@ -93,10 +99,10 @@ const asteroidRenderer: MapEntityRendererRegistry['asteroid'] = {
   renderTooltip: (data) => (
     <>
       <p className="font-semibold text-sky-100">
-        {data.isScanned ? (data.name ?? 'Unknown Asteroid') : 'Unknown Asteroid'}
+        {data.isScanned ? (data.name ?? t`Unknown Asteroid`) : t`Unknown Asteroid`}
       </p>
       <p>{formatCoordinates(data.x, data.y)}</p>
-      <p>{data.inScanRange ? 'Within scan range' : 'Beyond scan range'}</p>
+      <p>{data.inScanRange ? t`Within scan range` : t`Beyond scan range`}</p>
     </>
   ),
   renderPanel: ({ data, context }) => (
@@ -121,7 +127,9 @@ const cyclerRenderer: MapEntityRendererRegistry['cycler'] = {
   renderTooltip: (data) => (
     <>
       <p className="font-semibold text-sky-100">{CYCLER_NAME}</p>
-      <p>Collects the deliveries of this week's contracts</p>
+      <p>
+        <Trans>Collects the deliveries of this week's contracts</Trans>
+      </p>
       <p>{formatCoordinates(data.x, data.y)}</p>
     </>
   ),

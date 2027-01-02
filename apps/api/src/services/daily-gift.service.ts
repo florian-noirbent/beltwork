@@ -76,7 +76,7 @@ async function grantGift(
       eventType: 'shop.gift.received.v1',
       importance: 'info',
       description: `Daily gift received: ${what}.`,
-      metadata: {},
+      metadata: gift,
     },
   })
   return row

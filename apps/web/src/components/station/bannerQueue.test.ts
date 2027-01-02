@@ -10,6 +10,7 @@ const notification = (
   occurredAt: '2026-12-30T10:00:00.000Z',
   eventType: 'station.mining.rig.returned.v1',
   description: id,
+  metadata: {},
   importance,
   expiresAt: 0,
 })

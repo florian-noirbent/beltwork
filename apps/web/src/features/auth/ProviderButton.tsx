@@ -1,6 +1,10 @@
+import { t } from '@lingui/core/macro'
 import { useState } from 'react'
 
-const PROVIDER_NAMES = { apple: 'Apple', google: 'Google' }
+const BUTTON_TEXTS = {
+  apple: { login: t`Sign in with Apple`, link: t`Continue with Apple` },
+  google: { login: t`Sign in with Google`, link: t`Continue with Google` },
+}
 
 export type SignInButtonProps = {
   mode: 'login' | 'link'
@@ -9,7 +13,7 @@ export type SignInButtonProps = {
 }
 
 type ProviderButtonProps = SignInButtonProps & {
-  provider: keyof typeof PROVIDER_NAMES
+  provider: keyof typeof BUTTON_TEXTS
   /** Opens the window of the provider. `null` when the player closes it. */
   askIdToken: () => Promise<string | null>
   /** `pill` is the shape of Google's own button on the website. */
@@ -50,10 +54,10 @@ export function ProviderButton({
       type="button"
       disabled={isAsking}
       onClick={() => void handleClick()}
-      className={`inline-flex h-11 w-[280px] max-w-full cursor-pointer items-center justify-center gap-2 ${shape === 'pill' ? 'rounded-full' : 'rounded-lg'} border-0 bg-white px-6 font-[system-ui] text-[19px] font-medium text-black transition duration-200 ease-out active:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-60`}
+      className={`inline-flex h-11 w-[280px] max-w-full cursor-pointer items-center justify-center gap-2 ${shape === 'pill' ? 'rounded-full' : 'rounded-lg'} border-0 bg-white px-4 font-[system-ui] text-[17px] font-medium whitespace-nowrap text-black transition duration-200 ease-out active:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-60`}
     >
       {provider === 'apple' ? <AppleLogo /> : <GoogleLogo />}
-      {mode === 'login' ? 'Sign in' : 'Continue'} with {PROVIDER_NAMES[provider]}
+      {BUTTON_TEXTS[provider][mode]}
     </button>
   )
 }

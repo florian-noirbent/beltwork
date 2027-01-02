@@ -1,4 +1,6 @@
+import { t } from '@lingui/core/macro'
 import { lazy, Suspense, useEffect, useRef } from 'react'
+import { pageLanguage } from '../../i18n/pageLanguage'
 import { isNativeApp } from '../../native/nativeApp'
 
 const PhoneGoogleButton = isNativeApp()
@@ -169,6 +171,7 @@ function WebGoogleSignInButton({ mode, onSuccess, onError }: GoogleSignInButtonP
           shape: 'pill',
           text: mode === 'login' ? 'signin_with' : 'continue_with',
           width: 280,
+          locale: pageLanguage(),
         })
       } catch {
         onError('failed_to_load_google_identity_script')
@@ -188,7 +191,7 @@ function WebGoogleSignInButton({ mode, onSuccess, onError }: GoogleSignInButtonP
       ref={containerRef}
       className="scheme-light"
       role="group"
-      aria-label={mode === 'login' ? 'Google sign in' : 'Google link'}
+      aria-label={mode === 'login' ? t`Google sign in` : t`Google link`}
     />
   )
 }

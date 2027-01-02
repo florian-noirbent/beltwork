@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro'
 import type { ReactNode } from 'react'
 import { useLeaveGhost } from '../hooks/useLeaveGhost'
 import { useDialogFocus } from '../hooks/useDialogFocus'
@@ -65,7 +66,7 @@ export function SidePanel({ isOpen, label, onClose, side = 'right', children }: 
               className="absolute top-3 right-4 z-10 flex items-center gap-1.5 rounded-lg border border-slate-300/15 bg-slate-800/50 px-2.5 py-1 text-xs text-slate-200 transition hover:border-slate-300/18 hover:bg-slate-700/70"
             >
               <UiIcon name="close" className="size-3.5" />
-              Close
+              <Trans>Close</Trans>
             </button>
             <SidePanelContent side={side}>{children}</SidePanelContent>
           </>
@@ -97,7 +98,7 @@ function SidePanelContent({ side, children }: { side: 'left' | 'right'; children
     sourceOf: panelOf,
   })
   return (
-    <div ref={ref} className="grid animate-panel-in gap-3">
+    <div ref={ref} className="grid animate-panel-in grid-cols-1 gap-3">
       {children}
     </div>
   )

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { ChatMessage } from '@beltwork/contracts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { WorldChatFeed } from '../../features/chat/worldChatContext'
@@ -79,17 +81,23 @@ export function ChatMessageList({ chat, onBlock }: ChatMessageListProps) {
     <div
       ref={listRef}
       role="log"
-      aria-label="Messages"
+      aria-label={t`Messages`}
       tabIndex={0}
       onScroll={handleScroll}
       className="min-h-0 flex-1 overflow-y-auto p-3 [overflow-anchor:none]"
     >
-      {chat.status === 'loading' ? <LoadingState>Loading the chat...</LoadingState> : null}
+      {chat.status === 'loading' ? (
+        <LoadingState>
+          <Trans>Loading the chat...</Trans>
+        </LoadingState>
+      ) : null}
       {chat.status === 'error' ? (
-        <ErrorState message="The chat could not be loaded." onRetry={chat.refresh} />
+        <ErrorState message={t`The chat could not be loaded.`} onRetry={chat.refresh} />
       ) : null}
       {chat.status === 'ready' && messages.length === 0 ? (
-        <EmptyState>No message yet. Say hello to the belt.</EmptyState>
+        <EmptyState>
+          <Trans>No message yet. Say hello to the belt.</Trans>
+        </EmptyState>
       ) : null}
       {hasOlder ? (
         <button
@@ -98,11 +106,11 @@ export function ChatMessageList({ chat, onBlock }: ChatMessageListProps) {
           onClick={() => void handleLoadOlder()}
           className="mb-3 w-full cursor-pointer rounded-md border border-slate-300/20 px-3 py-1 text-xs text-slate-300 transition hover:text-sky-100 disabled:cursor-not-allowed"
         >
-          {isLoadingOlder ? 'Loading...' : 'Show older messages'}
+          {isLoadingOlder ? t`Loading...` : t`Show older messages`}
         </button>
       ) : null}
       {hasOlderFailed ? (
-        <ErrorState size="xs" message="The older messages could not be loaded." />
+        <ErrorState size="xs" message={t`The older messages could not be loaded.`} />
       ) : null}
       <ol className="m-0 grid list-none gap-3 p-0">
         {messages.map((message) => (

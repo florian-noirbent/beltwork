@@ -1,9 +1,12 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { CatalogIcon } from '../../../../components/catalog/CatalogIcon'
 import { useCatalog } from '../../../../features/catalog/useCatalog'
 import type { CostLine } from './constructionOrder'
 import { EmptyState } from '../../../../components/feedback/StateMessages'
+import { numberFormat } from '../../../../i18n/format'
 
-const amountFormat = new Intl.NumberFormat('en-US')
+const amountFormat = numberFormat()
 
 type CostListProps = {
   lines: CostLine[]
@@ -13,11 +16,15 @@ export function CostList({ lines }: CostListProps) {
   const { resources } = useCatalog()
 
   if (lines.length === 0) {
-    return <EmptyState size="xs">No resource cost.</EmptyState>
+    return (
+      <EmptyState size="xs">
+        <Trans>No resource cost.</Trans>
+      </EmptyState>
+    )
   }
 
   return (
-    <ul aria-label="Cost" className="m-0 grid list-none gap-1 p-0">
+    <ul aria-label={t`Cost`} className="m-0 grid list-none gap-1 p-0">
       {lines.map((line) => {
         const name = resources.name(line.resourceKey)
         const isShort = line.shortfall > 0
@@ -31,16 +38,16 @@ export function CostList({ lines }: CostListProps) {
               <CatalogIcon
                 src={resources.iconPath(line.resourceKey)}
                 family="resource"
-                alt={`${name} icon`}
+                alt={t`${name} icon`}
                 className="h-5 w-5 shrink-0 bw-icon-tile"
               />
-              <span className="truncate">{name}</span>
+              <span className="min-w-0 leading-tight">{name}</span>
             </span>
             <span
-              className={isShort ? 'font-medium text-rose-300' : 'font-medium text-emerald-200'}
+              className={`shrink-0 font-medium ${isShort ? 'text-rose-300' : 'text-emerald-200'}`}
             >
               {amountFormat.format(line.owned)} / {amountFormat.format(line.amount)}
-              {isShort ? ` (${amountFormat.format(line.shortfall)} missing)` : null}
+              {isShort ? ` ${t`(${amountFormat.format(line.shortfall)} missing)`}` : null}
             </span>
           </li>
         )

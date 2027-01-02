@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useEffect, useState } from 'react'
 import { FormMessage } from '../components/account/FormMessage'
 import {
@@ -29,17 +31,21 @@ export function NotificationSettings() {
   }
 
   return (
-    <section aria-label="Notifications" className={stationSectionWrapperClassName}>
-      <h2 className={stationSectionTitleClassName}>Notifications</h2>
+    <section aria-label={t`Notifications`} className={stationSectionWrapperClassName}>
+      <h2 className={stationSectionTitleClassName}>
+        <Trans>Notifications</Trans>
+      </h2>
       <p>
-        While the game is closed, your phone can tell you when a rig or a freighter is home and when
-        a building is ready.
+        <Trans>
+          While the game is closed, your phone can tell you when a rig or a freighter is home and
+          when a building is ready.
+        </Trans>
       </p>
       {isRefused ? (
         <FormMessage
           message={{
             kind: 'failed',
-            text: 'Your phone blocks them. Allow notifications for Beltwork in its settings.',
+            text: t`Your phone blocks them. Allow notifications for Beltwork in its settings.`,
           }}
         />
       ) : null}
@@ -49,7 +55,7 @@ export function NotificationSettings() {
         onClick={() => void toggle()}
         className={`${stationSecondaryButtonClassName} w-fit`}
       >
-        {isOn ? 'Turn notifications off' : 'Turn notifications on'}
+        {isOn ? t`Turn notifications off` : t`Turn notifications on`}
       </button>
     </section>
   )

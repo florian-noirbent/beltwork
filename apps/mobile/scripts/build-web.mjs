@@ -29,6 +29,6 @@ execFileSync('npx', ['vite', 'build', '--outDir', outputDirectory, '--emptyOutDi
   },
 })
 
-// Of the landing page, which the apps do not have.
+// The apps have no landing page, and nothing in them reads the manifest of the build.
 rmSync(path.join(outputDirectory, 'img/landing'), { recursive: true, force: true })
-rmSync(path.join(outputDirectory, 'robots.txt'), { force: true })
+rmSync(path.join(outputDirectory, '.vite'), { recursive: true, force: true })

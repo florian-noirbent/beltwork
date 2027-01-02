@@ -1,3 +1,4 @@
+import { plural, t } from '@lingui/core/macro'
 import type { ObjectivesResponse } from '@beltwork/contracts'
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
@@ -87,9 +88,9 @@ export function StationGuideProvider({ children }: { children: ReactNode }) {
 
 function goalCard({ goals, guide }: Extract<Milestone, { kind: 'goals' }>) {
   return {
-    title: goals.length === 1 ? 'Goal reached' : `${goals.length} goals reached`,
+    title: t`${plural(goals.length, { one: 'Goal reached', other: '# goals reached' })}`,
     text: goals.map(({ title }) => title).join(', '),
-    detail: guide.next === null ? null : `Next: ${guide.next.title}`,
+    detail: guide.next === null ? null : t`Next: ${guide.next.title}`,
     progress: { done: guide.doneCount, total: guide.objectives.length },
     moment: 'goal.reached',
   } as const

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { ShopDeal } from '@beltwork/contracts'
 import { type ReactNode, useEffect, useId } from 'react'
 import { EmptyState, ErrorState, LoadingState } from '../components/feedback/StateMessages'
@@ -32,19 +34,25 @@ export function StorePage() {
 
   return (
     <div className="grid min-h-0 content-start gap-4 overflow-y-auto pb-4">
-      <h2 className="m-0 font-display text-xl font-medium text-slate-50">Store</h2>
+      <h2 className="m-0 font-display text-xl font-medium text-slate-50">
+        <Trans>Store</Trans>
+      </h2>
       {shop === null ? (
         hasFailed ? (
-          <ErrorState message="The store could not be loaded." onRetry={refresh} />
+          <ErrorState message={t`The store could not be loaded.`} onRetry={refresh} />
         ) : (
-          <LoadingState>Loading the store...</LoadingState>
+          <LoadingState>
+            <Trans>Loading the store...</Trans>
+          </LoadingState>
         )
       ) : !isStoreShown(shop) ? (
-        <EmptyState>The store is closed.</EmptyState>
+        <EmptyState>
+          <Trans>The store is closed.</Trans>
+        </EmptyState>
       ) : (
         <div className="grid gap-4 sm:grid-cols-[repeat(auto-fill,20rem)]">
           {shop.daily_gift === null ? null : (
-            <ProductCard name="Daily gift">
+            <ProductCard name={t`Daily gift`}>
               <DailyGiftOffer gift={shop.daily_gift} />
             </ProductCard>
           )}
@@ -54,9 +62,11 @@ export function StorePage() {
             </ProductCard>
           )}
           {!shop.enabled ? null : shop.deals.length === 0 ? (
-            <ProductCard name="Deals">
+            <ProductCard name={t`Deals`}>
               <EmptyState>
-                No deal right now, commander. Keep growing your station: new deals show up here.
+                <Trans>
+                  No deal right now, commander. Keep growing your station: new deals show up here.
+                </Trans>
               </EmptyState>
             </ProductCard>
           ) : (

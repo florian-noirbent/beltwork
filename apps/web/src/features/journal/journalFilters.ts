@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { JournalDateRange, JournalImportance } from '@beltwork/contracts'
 import type { JournalFilters } from '../../types/app'
 import { journalEventTypeLabel } from './journalEventTypes'
@@ -11,16 +12,16 @@ export const defaultJournalFilters: JournalFilters = {
 }
 
 export const JOURNAL_DATE_RANGE_OPTIONS: readonly FilterOption<JournalDateRange>[] = [
-  { value: 'all', label: 'All' },
-  { value: '24h', label: '24h' },
-  { value: '7d', label: '7d' },
-  { value: '30d', label: '30d' },
+  { value: 'all', label: t`All` },
+  { value: '24h', label: t`24h` },
+  { value: '7d', label: t`7d` },
+  { value: '30d', label: t`30d` },
 ]
 
 export const JOURNAL_IMPORTANCE_OPTIONS: readonly FilterOption<JournalImportance>[] = [
-  { value: 'info', label: 'Info' },
-  { value: 'important', label: 'Important' },
-  { value: 'warning', label: 'Warning' },
+  { value: 'info', label: t`Info` },
+  { value: 'important', label: t`Important` },
+  { value: 'warning', label: t`Warning` },
 ]
 
 function optionLabel<T extends string>(options: readonly FilterOption<T>[], value: T): string {
@@ -37,7 +38,7 @@ export function hasActiveJournalFilters(filters: JournalFilters): boolean {
 
 export function formatJournalFilterSummary(filters: JournalFilters): string {
   if (!hasActiveJournalFilters(filters)) {
-    return 'All recorded transmissions'
+    return t`All recorded transmissions`
   }
 
   return [

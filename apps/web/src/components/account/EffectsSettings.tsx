@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useState } from 'react'
 import { areEffectsReduced, setEffectsReduced } from '../../features/effects/motionPreference'
 import {
@@ -16,15 +18,17 @@ export function EffectsSettings() {
   }
 
   return (
-    <section aria-label="Visual effects" className={stationSectionWrapperClassName}>
-      <h2 className={stationSectionTitleClassName}>Visual effects</h2>
+    <section aria-label={t`Visual effects`} className={stationSectionWrapperClassName}>
+      <h2 className={stationSectionTitleClassName}>
+        <Trans>Visual effects</Trans>
+      </h2>
       <p>
         {isReduced
-          ? 'Animations, flying icons and moving backgrounds are off on this device.'
-          : 'Animations, flying icons and moving backgrounds are on, unless your device asks for less motion.'}
+          ? t`Animations, flying icons and moving backgrounds are off on this device.`
+          : t`Animations, flying icons and moving backgrounds are on, unless your device asks for less motion.`}
       </p>
       <button type="button" onClick={toggle} className={`${stationSecondaryButtonClassName} w-fit`}>
-        {isReduced ? 'Turn visual effects on' : 'Reduce visual effects'}
+        {isReduced ? t`Turn visual effects on` : t`Reduce visual effects`}
       </button>
     </section>
   )

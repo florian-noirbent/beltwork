@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { EmptySlotPanel } from './EmptySlotPanel'
 import { renderBuildingPanel } from './buildingPanels'
 import {
@@ -10,11 +12,15 @@ import type { StationEntityRenderer, WithStationEntityRenderer } from './types'
 
 const emptySlotRenderer: StationEntityRenderer<EmptySlotRendererData> = {
   kind: 'empty_slot',
-  getLabel: (data) => `Empty slot #${data.slotIndex}`,
+  getLabel: (data) => t`Empty slot #${data.slotIndex}`,
   getTooltip: (data) => (
     <>
-      <p className="m-0 font-semibold text-sky-100">Slot #{data.slotIndex}</p>
-      <p className="m-0">Empty</p>
+      <p className="m-0 font-semibold text-sky-100">
+        <Trans>Slot #{data.slotIndex}</Trans>
+      </p>
+      <p className="m-0">
+        <Trans>Empty</Trans>
+      </p>
     </>
   ),
   renderPanel: ({ data, context }) => (
@@ -24,12 +30,12 @@ const emptySlotRenderer: StationEntityRenderer<EmptySlotRendererData> = {
 
 const buildingSlotRenderer: StationEntityRenderer<BuildingSlotRendererData> = {
   kind: 'building_slot',
-  getLabel: (data) => `${data.buildingName} (L${data.level})`,
+  getLabel: (data) => t`${data.buildingName} (L${data.level})`,
   getTooltip: (data) => (
     <>
       <p className="m-0 font-semibold text-sky-100">{data.buildingName}</p>
       <p className="m-0">
-        {data.status === 'constructing' ? 'Under construction' : `Level ${data.level}`}
+        {data.status === 'constructing' ? t`Under construction` : t`Level ${data.level}`}
       </p>
     </>
   ),

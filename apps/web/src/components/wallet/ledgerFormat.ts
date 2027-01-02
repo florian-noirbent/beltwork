@@ -1,4 +1,5 @@
 import { formatCredits } from '../../features/wallet/creditsFormat'
+import { dateLocale } from '../../i18n/format'
 
 /** `+1,200 cr` or `-300 cr`. */
 export function formatSignedCredits(credits: number): string {
@@ -6,7 +7,7 @@ export function formatSignedCredits(credits: number): string {
 }
 
 export function formatEntryTime(atMs: number): string {
-  return new Date(atMs).toLocaleString(undefined, {
+  return new Date(atMs).toLocaleString(dateLocale(), {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
