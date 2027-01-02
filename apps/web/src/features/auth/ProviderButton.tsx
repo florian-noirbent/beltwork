@@ -54,7 +54,7 @@ export function ProviderButton({
       type="button"
       disabled={isAsking}
       onClick={() => void handleClick()}
-      className={`inline-flex h-11 w-[280px] max-w-full cursor-pointer items-center justify-center gap-2 ${shape === 'pill' ? 'rounded-full' : 'rounded-lg'} border-0 bg-white px-6 font-[system-ui] text-[19px] font-medium text-black transition duration-200 ease-out active:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-60`}
+      className={`inline-flex h-11 w-[280px] max-w-full cursor-pointer items-center justify-center gap-2 ${shape === 'pill' ? 'rounded-full' : 'rounded-lg'} border-0 bg-white px-4 font-[system-ui] text-[17px] font-medium whitespace-nowrap text-black transition duration-200 ease-out active:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-60`}
     >
       {provider === 'apple' ? <AppleLogo /> : <GoogleLogo />}
       {BUTTON_TEXTS[provider][mode]}

@@ -52,7 +52,7 @@ export function StorePage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-[repeat(auto-fill,20rem)]">
           {shop.daily_gift === null ? null : (
-            <ProductCard name="Daily gift">
+            <ProductCard name={t`Daily gift`}>
               <DailyGiftOffer gift={shop.daily_gift} />
             </ProductCard>
           )}
@@ -62,7 +62,7 @@ export function StorePage() {
             </ProductCard>
           )}
           {!shop.enabled ? null : shop.deals.length === 0 ? (
-            <ProductCard name="Deals">
+            <ProductCard name={t`Deals`}>
               <EmptyState>
                 <Trans>
                   No deal right now, commander. Keep growing your station: new deals show up here.

@@ -7,7 +7,7 @@ import {
   getHubIconPath,
   getStationIconPath,
 } from '../../../features/station/iconPaths'
-import { CYCLER_NAME, hubOperatorName } from '../../market/marketPresentation'
+import { CYCLER_NAME, TRADING_HUB_TEXTS } from '../../market/marketPresentation'
 import { ASTEROID_HIT_RADIUS_PX, asteroidIconSize } from '../render/asteroidSize'
 import { CYCLER_COLOR } from '../render/cyclerPath'
 import { zoomedIconSize } from '../render/zoomedIconSize'
@@ -73,9 +73,7 @@ const hubRenderer: MapEntityRendererRegistry['hub'] = {
   renderTooltip: (data) => (
     <>
       <p className="font-semibold text-sky-100">{data.name}</p>
-      <p>
-        <Trans>Trading hub run by {hubOperatorName(data.operator)}</Trans>
-      </p>
+      <p>{TRADING_HUB_TEXTS[data.operator]}</p>
       <p>{formatCoordinates(data.x, data.y)}</p>
     </>
   ),

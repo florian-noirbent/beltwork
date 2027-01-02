@@ -92,9 +92,10 @@ export const journalEventSchema = z.strictObject({
   description: z.string(),
   /**
    * What happened, by event type. An object with the id of something of the game catalog has its
-   * English name too, such as `resource_name` next to `resource_key`.
+   * English name too, such as `resource_name` next to `resource_key`. Missing from an API older than
+   * the client.
    */
-  metadata: z.record(z.string(), z.unknown()),
+  metadata: z.record(z.string(), z.unknown()).default({}),
   occurred_at: isoDateTimeSchema,
 })
 

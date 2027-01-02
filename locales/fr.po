@@ -1648,7 +1648,7 @@ msgstr "Contrat payé"
 #: apps/web/src/features/journal/journalEventTypes.ts
 #: apps/web/src/features/wallet/walletModels.ts
 msgid "Contract reward"
-msgstr "Prime de contrat"
+msgstr "Récompense de contrat"
 
 #: apps/web/src/App.tsx
 msgid "contracts"
@@ -1773,6 +1773,7 @@ msgstr "Cycles"
 
 #: apps/web/src/features/journal/journalEventTypes.ts
 #: apps/web/src/features/wallet/walletModels.ts
+#: apps/web/src/pages/StorePage.tsx
 msgid "Daily gift"
 msgstr "Cadeau quotidien"
 
@@ -1797,6 +1798,10 @@ msgstr "Date :"
 #: apps/web/src/components/shop/StoreLink.tsx
 msgid "Deal"
 msgstr "Offre"
+
+#: apps/web/src/pages/StorePage.tsx
+msgid "Deals"
+msgstr "Offres"
 
 #: apps/web/src/components/account/DeleteAccount.tsx
 msgid "Delete account"
@@ -4351,7 +4356,7 @@ msgstr "Demander un nouveau lien"
 
 #: apps/web/src/App.tsx
 msgid "requested"
-msgstr "demandée"
+msgstr "Page introuvable"
 
 #. placeholder {0}: blueprint.minBuildingLevel
 #: apps/web/src/pages/station/panels/factory/ProductionOrderForm.tsx
@@ -4440,10 +4445,13 @@ msgstr "Dirigez une station commerciale dans la ceinture d’astéroïdes"
 msgid "Run a trading station in the asteroid belt. Mine, refine and trade in a free online game you play in the browser, a few minutes at a time."
 msgstr "Dirigez une station commerciale dans la ceinture d’astéroïdes. Extrayez, raffinez et commercez dans un jeu en ligne gratuit, dans votre navigateur, quelques minutes à la fois."
 
-#. placeholder {0}: hubOperatorName(hub.operator)
-#: apps/web/src/pages/map/panels/HubPanel.tsx
-msgid "Run by {0}"
-msgstr "Exploité par {0}"
+#: apps/web/src/pages/market/marketPresentation.ts
+msgid "Run by Mars"
+msgstr "Exploité par Mars"
+
+#: apps/web/src/pages/market/marketPresentation.ts
+msgid "Run by the Moon"
+msgstr "Exploité par la Lune"
 
 #: apps/web/src/pages/legal/TermsPage.tsx
 msgid "run several accounts to gain an advantage;"
@@ -5761,7 +5769,7 @@ msgstr "Ce téléphone n’est pas connecté à internet. Votre station est en s
 
 #: apps/web/src/pages/ChatReportPage.tsx
 msgid "This player no longer exists, so there is nobody to stop."
-msgstr "Ce joueur n’existe plus, il n’y a donc personne à bloquer."
+msgstr "Ce joueur n’existe plus, il n’y a donc personne à exclure du chat."
 
 #: apps/web/src/components/shop/PaymentPopup.tsx
 msgid "This purchase was not accepted, so nothing was delivered. The store returns what you paid."
@@ -5818,7 +5826,7 @@ msgstr "Agir contre les abus dans le chat, et masquer les joueurs que vous ne so
 
 #: apps/web/src/components/account/DeleteAccount.tsx
 msgid "To also end the access of Beltwork to your Apple account, confirm when Apple asks, or remove Beltwork in the settings of your Apple account, under Sign in with Apple."
-msgstr "Pour mettre aussi fin à l’accès de Beltwork à votre compte Apple, confirmez quand Apple le demande, ou retirez Beltwork dans les réglages de votre compte Apple, sous Se connecter avec Apple."
+msgstr "Pour mettre aussi fin à l’accès de Beltwork à votre compte Apple, confirmez quand Apple le demande, ou retirez Beltwork dans les réglages de votre compte Apple, sous Connexion avec Apple."
 
 #: apps/web/src/pages/legal/PrivacyPage.tsx
 msgid "To answer you and handle withdrawals"
@@ -5922,10 +5930,13 @@ msgstr "Commerce et contrats"
 msgid "Trading hub"
 msgstr "Comptoir commercial"
 
-#. placeholder {0}: hubOperatorName(data.operator)
-#: apps/web/src/pages/map/panels/entityRenderers.tsx
-msgid "Trading hub run by {0}"
-msgstr "Comptoir commercial exploité par {0}"
+#: apps/web/src/pages/market/marketPresentation.ts
+msgid "Trading hub run by Mars"
+msgstr "Comptoir commercial exploité par Mars"
+
+#: apps/web/src/pages/market/marketPresentation.ts
+msgid "Trading hub run by the Moon"
+msgstr "Comptoir commercial exploité par la Lune"
 
 #: apps/web/src/pages/map/mapElementList.ts
 msgid "Trading hubs"
@@ -6518,7 +6529,7 @@ msgstr "Vous pouvez aussi vous adresser à Link, qui a <0>ses propres règles de
 
 #: apps/web/src/pages/legal/PrivacyPage.tsx
 msgid "You can also complain to the data protection authority of your country. In France it is the <0>CNIL</0>."
-msgstr "Vous pouvez aussi porter plainte auprès de l’autorité de protection des données de votre pays. En France, c’est la <0>CNIL</0>."
+msgstr "Vous pouvez aussi introduire une réclamation auprès de l’autorité de protection des données de votre pays. En France, c’est la <0>CNIL</0>."
 
 #: apps/web/src/pages/ContactPage.tsx
 msgid "You can also write to <0>{publisherEmail}</0>."

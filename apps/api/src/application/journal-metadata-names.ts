@@ -37,7 +37,11 @@ function nameRecord(record: Record<string, unknown>, catalog: GameCatalog) {
     const name = NAMES_BY_ID_FIELD.get(field)
     if (name !== undefined && typeof value === 'string') {
       const [nameField, resolve] = name
-      named[nameField] = resolve(catalog, value)
+      const resolved = resolve(catalog, value)
+      // The resolvers answer the id of something that left the game. The stored description names it.
+      if (resolved !== value) {
+        named[nameField] = resolved
+      }
     }
   }
   return named

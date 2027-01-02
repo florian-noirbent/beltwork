@@ -19,6 +19,17 @@ export function hubOperatorName(operator: HubOperator): string {
   return HUB_OPERATOR_NAMES[operator]
 }
 
+/** Whole sentences, since a name may need an article in one language and not in another. */
+export const HUB_OPERATOR_TEXTS: Readonly<Record<HubOperator, string>> = {
+  mars: t`Run by Mars`,
+  moon: t`Run by the Moon`,
+}
+
+export const TRADING_HUB_TEXTS: Readonly<Record<HubOperator, string>> = {
+  mars: t`Trading hub run by Mars`,
+  moon: t`Trading hub run by the Moon`,
+}
+
 /** It never buys the commodity, or its stock is full. */
 export function notBoughtMark(commodity: MarketCommodity): string | null {
   if (!commodity.hubBuys) {

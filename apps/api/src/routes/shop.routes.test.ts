@@ -231,6 +231,8 @@ describe.runIf(runDbTests)('the store', () => {
     const buyer = await startBuyer()
     const email = new FakeEmail()
     buyer.services.email = email
+    // The language of the last opening, on the checkout already open.
+    await post(buyer, 'checkout', true, 'en')
     await post(buyer, 'checkout', true, 'fr')
     const [purchase] = await readPurchases()
 

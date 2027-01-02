@@ -9,7 +9,7 @@ import type { MarketCommodity, MarketHub } from '../../../features/market/market
 import type { MarketFeed } from '../../../features/market/useMarketFeed'
 import type { MapHub } from '../../../types/app'
 import { formatDurationMs, formatUnitPrice, formatUnits } from '../../market/marketFormat'
-import { hubOperatorName, notBoughtMark, notSoldMark } from '../../market/marketPresentation'
+import { HUB_OPERATOR_TEXTS, notBoughtMark, notSoldMark } from '../../market/marketPresentation'
 import { formatCoordinates } from './panelUtils'
 import { EmptyState, ErrorState, LoadingState } from '../../../components/feedback/StateMessages'
 
@@ -34,9 +34,7 @@ export function HubPanel({ hub, market }: HubPanelProps) {
       </SidePanelTitle>
       <div className={boxClassName}>
         <p className="font-semibold text-sky-100">{hub.name}</p>
-        <p>
-          <Trans>Run by {hubOperatorName(hub.operator)}</Trans>
-        </p>
+        <p>{HUB_OPERATOR_TEXTS[hub.operator]}</p>
         <p>{formatCoordinates(hub.x, hub.y)}</p>
       </div>
       <HubMarketFigures hubId={hub.id} market={market} />

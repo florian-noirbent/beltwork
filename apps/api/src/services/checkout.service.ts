@@ -192,12 +192,10 @@ async function openPurchase(
       throw new ApiError('payments_unavailable')
     }
     if (open !== undefined) {
-      if (immediateDelivery) {
-        await tx
-          .update(purchases)
-          .set({ deliveryRequestedAt: now })
-          .where(eq(purchases.id, open.id))
-      }
+      await tx
+        .update(purchases)
+        .set({ language, ...(immediateDelivery ? { deliveryRequestedAt: now } : {}) })
+        .where(eq(purchases.id, open.id))
       return { purchase: open, isNew: false }
     }
 

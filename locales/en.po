@@ -1773,6 +1773,7 @@ msgstr "Cycles"
 
 #: apps/web/src/features/journal/journalEventTypes.ts
 #: apps/web/src/features/wallet/walletModels.ts
+#: apps/web/src/pages/StorePage.tsx
 msgid "Daily gift"
 msgstr "Daily gift"
 
@@ -1797,6 +1798,10 @@ msgstr "Date:"
 #: apps/web/src/components/shop/StoreLink.tsx
 msgid "Deal"
 msgstr "Deal"
+
+#: apps/web/src/pages/StorePage.tsx
+msgid "Deals"
+msgstr "Deals"
 
 #: apps/web/src/components/account/DeleteAccount.tsx
 msgid "Delete account"
@@ -4440,10 +4445,13 @@ msgstr "Run a trading station in the asteroid belt"
 msgid "Run a trading station in the asteroid belt. Mine, refine and trade in a free online game you play in the browser, a few minutes at a time."
 msgstr "Run a trading station in the asteroid belt. Mine, refine and trade in a free online game you play in the browser, a few minutes at a time."
 
-#. placeholder {0}: hubOperatorName(hub.operator)
-#: apps/web/src/pages/map/panels/HubPanel.tsx
-msgid "Run by {0}"
-msgstr "Run by {0}"
+#: apps/web/src/pages/market/marketPresentation.ts
+msgid "Run by Mars"
+msgstr "Run by Mars"
+
+#: apps/web/src/pages/market/marketPresentation.ts
+msgid "Run by the Moon"
+msgstr "Run by the Moon"
 
 #: apps/web/src/pages/legal/TermsPage.tsx
 msgid "run several accounts to gain an advantage;"
@@ -5922,10 +5930,13 @@ msgstr "Trading and contracts"
 msgid "Trading hub"
 msgstr "Trading hub"
 
-#. placeholder {0}: hubOperatorName(data.operator)
-#: apps/web/src/pages/map/panels/entityRenderers.tsx
-msgid "Trading hub run by {0}"
-msgstr "Trading hub run by {0}"
+#: apps/web/src/pages/market/marketPresentation.ts
+msgid "Trading hub run by Mars"
+msgstr "Trading hub run by Mars"
+
+#: apps/web/src/pages/market/marketPresentation.ts
+msgid "Trading hub run by the Moon"
+msgstr "Trading hub run by the Moon"
 
 #: apps/web/src/pages/map/mapElementList.ts
 msgid "Trading hubs"

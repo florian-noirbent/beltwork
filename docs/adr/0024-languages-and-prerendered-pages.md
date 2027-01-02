@@ -45,6 +45,8 @@ script fills in.
 - A page whose first render reads the browser cannot be a public page without a guard.
 - A link from the API to the web app, such as the one of a password reset, has no prefix: the page then
   opens in the language of the browser.
+- A journal entry from before this decision keeps its English text when its metadata lacks something, such as the contents of
+  a daily gift, until it is deleted after 90 days.
 - The screenshots on the landing page show the game in English.
 
 ## Alternatives considered

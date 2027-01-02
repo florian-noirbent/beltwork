@@ -24,6 +24,12 @@ describe('nameJournalMetadata', () => {
     })
   })
 
+  it('adds no name for something that left the game', () => {
+    expect(nameJournalMetadata({ deal_id: 'old_pack' }, testGameCatalog)).toEqual({
+      deal_id: 'old_pack',
+    })
+  })
+
   it.each([null, undefined, 'text', [1]])('has nothing for the metadata %j', (metadata) => {
     expect(nameJournalMetadata(metadata, testGameCatalog)).toEqual({})
   })
