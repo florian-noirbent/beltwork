@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Creates the dashboards of `dashboards.mjs` in a Metabase, in the collection "Beltwork"
- * (docs/deployment.md, "Statistics").
+ * Creates the dashboards of `dashboards.mjs` in a Metabase, in the collection "Beltwork", and their
+ * charts in its sub-collection "Charts" (docs/deployment.md, "Statistics").
  *
  *   METABASE_URL=https://metabase.example METABASE_API_KEY=mb_... node deploy/metabase/create-dashboards.mjs
  *
@@ -12,6 +12,7 @@
 import { dashboards } from './dashboards.mjs'
 
 const NAME = 'Beltwork'
+const CHARTS_NAME = 'Charts'
 const DB_USER = 'beltwork_analytics'
 
 const {
@@ -147,18 +148,30 @@ async function findOrAddCollection() {
   return (existing ?? (await api('POST', 'collection', { name: NAME }))).id
 }
 
+/** Keeps the single charts out of the list of dashboards. It gets the permissions of its parent. */
+async function findOrAddChartsCollection(parentId) {
+  const { data } = await api('GET', `collection/${parentId}/items?models=collection&limit=1000`)
+  const existing = data.find(({ name }) => name === CHARTS_NAME)
+  return (existing ?? (await api('POST', 'collection', { name: CHARTS_NAME, parent_id: parentId })))
+    .id
+}
+
 async function main() {
   const databaseId = await findOrAddDatabase()
   const collectionId = await findOrAddCollection()
-  const { data: items } = await api(
-    'GET',
-    `collection/${collectionId}/items?models=card&models=dashboard&limit=1000`,
-  )
-  const save = async (model, name, body) => {
+  const chartsCollectionId = await findOrAddChartsCollection(collectionId)
+  const itemsOf = async (id) =>
+    (await api('GET', `collection/${id}/items?models=card&models=dashboard&limit=1000`)).data
+  const items = [...(await itemsOf(chartsCollectionId)), ...(await itemsOf(collectionId))]
+  const save = async (model, name, fields) => {
     const existing = items.find((item) => item.model === model && item.name === name)
+    const body = {
+      ...fields,
+      collection_id: model === 'card' ? chartsCollectionId : collectionId,
+    }
     return existing
       ? api('PUT', `${model}/${existing.id}`, body)
-      : api('POST', model, { ...body, name, collection_id: collectionId })
+      : api('POST', model, { ...body, name })
   }
 
   for (const { name, description, cards, ...options } of dashboards) {
