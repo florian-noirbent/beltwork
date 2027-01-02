@@ -593,7 +593,7 @@ column `is_bot`: filter on `false` in each question about players. `market_price
 everyone, since bots and players share one market.
 
 `deploy/metabase/create-dashboards.mjs` adds the database and five dashboards in a collection
-"Beltwork": Activity, Retention and drop-off, Progress, Market, and Purchases. Each compares and filters
+"Beltwork" (their charts in its sub-collection "Charts"): Activity, Retention and drop-off, Progress, Market, and Purchases. Each compares and filters
 by platform, and all but Purchases by status too. It needs Node, the address of the Metabase, and an
 API key of its administrators (Admin settings, Authentication, API keys):
 
