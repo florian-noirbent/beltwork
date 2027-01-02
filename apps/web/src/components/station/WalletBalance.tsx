@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useWallet } from '../../features/wallet/useWallet'
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber'
@@ -18,23 +20,27 @@ export function WalletBalance({ onOpenLedger }: { onOpenLedger: () => void }) {
   if (status === 'loading') {
     content = (
       <span role="status" className="text-slate-300">
-        Loading credits...
+        <Trans>Loading credits...</Trans>
       </span>
     )
   } else if (status === 'error') {
     content = (
       <span role="alert" className="text-amber-200">
-        Credits unavailable
+        <Trans>Credits unavailable</Trans>
       </span>
     )
   } else if (wallet === null) {
-    content = <span className="text-slate-300">No wallet</span>
+    content = (
+      <span className="text-slate-300">
+        <Trans>No wallet</Trans>
+      </span>
+    )
   } else {
     content = (
       <button
         type="button"
         aria-haspopup="dialog"
-        title="Open the wallet ledger"
+        title={t`Open the wallet ledger`}
         onClick={onOpenLedger}
         className={`${balancesClassName} -mx-1.5 -my-0.5 cursor-pointer rounded-lg px-1.5 py-0.5 text-left transition hover:bg-slate-700/40`}
       >
@@ -42,14 +48,18 @@ export function WalletBalance({ onOpenLedger }: { onOpenLedger: () => void }) {
           <span data-effect-target="credits" className="self-center">
             <UiIcon name="credits" className="size-4 text-amber-300" />
           </span>
-          <span className="text-slate-400 max-lg:sr-only">Credits </span>
+          <span className="text-slate-400 max-lg:sr-only">
+            <Trans>Credits</Trans>{' '}
+          </span>
           <AnimatedCredits
             credits={wallet.balanceCredits}
             className="text-base leading-tight text-amber-100"
           />
         </span>
         <span className="flex items-baseline gap-1.5">
-          <span className="text-slate-400">In transit </span>
+          <span className="text-slate-400">
+            <Trans>In transit</Trans>{' '}
+          </span>
           <AnimatedCredits credits={wallet.inTransitCredits} className="text-slate-100" />
         </span>
       </button>
@@ -58,7 +68,7 @@ export function WalletBalance({ onOpenLedger }: { onOpenLedger: () => void }) {
 
   return (
     <section
-      aria-label="Credits"
+      aria-label={t`Credits`}
       className={`${balancesClassName} flex-1 text-xs whitespace-nowrap text-slate-200 min-[35rem]:flex-none`}
     >
       {content}

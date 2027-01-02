@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
 import { BurnedResourceList } from './status/BurnedResourceList'
@@ -11,7 +12,7 @@ export function LifeSupportPanel({ data, context }: BuildingPanelProps) {
     <BuildingPanelShell data={data} context={context}>
       {status ? (
         <>
-          <PanelFigureList title="Life support" figures={lifeSupportFigures(status)} />
+          <PanelFigureList title={t`Life support`} figures={lifeSupportFigures(status)} />
           <BurnedResourceList resources={status.burnedResources} />
         </>
       ) : null}

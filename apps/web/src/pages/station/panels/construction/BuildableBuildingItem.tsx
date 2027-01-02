@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useId } from 'react'
 import { CatalogIcon } from '../../../../components/catalog/CatalogIcon'
 import { useCatalog } from '../../../../features/catalog/useCatalog'
@@ -38,7 +40,7 @@ export function BuildableBuildingItem({
     >
       <button
         type="button"
-        aria-label={joinsQueue ? `Add ${building.name} to the queue` : `Build ${building.name}`}
+        aria-label={joinsQueue ? t`Add ${building.name} to the queue` : t`Build ${building.name}`}
         aria-describedby={detailsId}
         data-guide={`build:${building.id}`}
         disabled={isDisabled}
@@ -52,16 +54,18 @@ export function BuildableBuildingItem({
           <CatalogIcon
             src={buildings.iconPath(building.id)}
             family="building"
-            alt={`${building.name} icon`}
+            alt={t`${building.name} icon`}
             className={`h-8 w-8 shrink-0 bw-icon-tile ${isDisabled ? 'opacity-60' : ''}`}
           />
           <span
-            className={`min-w-0 flex-1 truncate font-medium ${isDisabled ? 'text-slate-300' : 'text-sky-50'}`}
+            className={`min-w-0 flex-1 leading-tight font-medium ${isDisabled ? 'text-slate-300' : 'text-sky-50'}`}
           >
             {building.name}
           </span>
           <span className="shrink-0 text-xs text-slate-300">
-            <span className="sr-only">Duration: </span>
+            <span className="sr-only">
+              <Trans>Duration:</Trans>{' '}
+            </span>
             {formatConstructionDuration(building.durationSec)}
           </span>
         </div>

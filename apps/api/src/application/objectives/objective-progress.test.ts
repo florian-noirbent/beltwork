@@ -1,4 +1,4 @@
-import { JOURNAL_EVENT_TYPE_REGISTRY } from '@beltwork/contracts'
+import { JOURNAL_EVENT_TYPES } from '@beltwork/contracts'
 import type { ObjectiveDefinition } from '@beltwork/game-config'
 import { describe, expect, it } from 'vitest'
 import { repositoryGameConfig } from '../../test/testGameConfig.js'
@@ -59,9 +59,7 @@ describe('journalEntryMatchOfGoal', () => {
   })
 
   it('never matches a contract entry with the objectives of the repository (decision D30)', () => {
-    const contractTypes = Object.keys(JOURNAL_EVENT_TYPE_REGISTRY).filter((type) =>
-      type.startsWith('station.contract.'),
-    )
+    const contractTypes = JOURNAL_EVENT_TYPES.filter((type) => type.startsWith('station.contract.'))
     expect(contractTypes).not.toEqual([])
     for (const objective of repositoryGameConfig.catalog.config.objectives.objectives) {
       for (const eventType of journalEntryMatchOfGoal(objective.goal).eventTypes) {

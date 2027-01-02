@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { StationProfileResponse } from '@beltwork/contracts'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -35,7 +37,7 @@ export function StationPanel({ station, context }: StationPanelProps) {
       <SidePanelTitle>{station.name}</SidePanelTitle>
       {isSent ? (
         <p role="status" className="m-0 text-emerald-200">
-          Help crate sent: +{formatUnits(sent.request.reputation)} belt reputation
+          <Trans>Help crate sent: +{formatUnits(sent.request.reputation)} belt reputation</Trans>
         </p>
       ) : helpRequest === null ? null : isOwn ? (
         <OwnHelpRequest request={helpRequest} />
@@ -62,12 +64,16 @@ function StationPosition({ station }: Pick<StationPanelProps, 'station'>) {
       <p className="m-0 text-slate-400">{formatCoordinates(station.x, station.y)}</p>
       {station.course === null ? null : (
         <p className="m-0 text-slate-400">
-          Course to {formatCoordinates(station.course.to.x, station.course.to.y)}. {course}.
+          <Trans>
+            Course to {formatCoordinates(station.course.to.x, station.course.to.y)}. {course}.
+          </Trans>
         </p>
       )}
       {drift !== null && station.id === playerStation?.id ? (
         <p className="m-0 text-slate-400">
-          Drag your station on the map to where it should drift. Drop it on itself to park it.
+          <Trans>
+            Drag your station on the map to where it should drift. Drop it on itself to park it.
+          </Trans>
         </p>
       ) : null}
     </>
@@ -80,10 +86,14 @@ function StationOwner({ stationId }: { stationId: string }) {
   const { status, snapshot: profile, refresh } = usePollingFeed(load, null)
 
   if (status === 'error') {
-    return <ErrorState message="The commander could not be loaded." onRetry={refresh} />
+    return <ErrorState message={t`The commander could not be loaded.`} onRetry={refresh} />
   }
   if (profile === null) {
-    return <LoadingState>Loading the commander...</LoadingState>
+    return (
+      <LoadingState>
+        <Trans>Loading the commander...</Trans>
+      </LoadingState>
+    )
   }
   const { standing } = profile
   return (
@@ -96,12 +106,18 @@ function StationOwner({ stationId }: { stationId: string }) {
         <div className="grid gap-1">
           <Presence profile={profile} />
           {standing === null ? (
-            <p className="m-0 text-slate-400">Not on the leaderboard yet</p>
+            <p className="m-0 text-slate-400">
+              <Trans>Not on the leaderboard yet</Trans>
+            </p>
           ) : (
             <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-              <dt className="text-slate-400">Rank</dt>
+              <dt className="text-slate-400">
+                <Trans>Rank</Trans>
+              </dt>
               <dd className="m-0 font-medium tabular-nums">#{standing.rank}</dd>
-              <dt className="text-slate-400">Score</dt>
+              <dt className="text-slate-400">
+                <Trans>Score</Trans>
+              </dt>
               <dd className="m-0 font-medium tabular-nums">{formatUnits(standing.score)}</dd>
             </dl>
           )}
@@ -112,7 +128,7 @@ function StationOwner({ stationId }: { stationId: string }) {
           to={leaderboardStationPath(stationId)}
           className={`${stationButtonClassName} text-center no-underline`}
         >
-          View on leaderboard
+          <Trans>View on leaderboard</Trans>
         </Link>
       )}
     </>
@@ -132,11 +148,13 @@ function Presence({
         className={`size-2 rounded-full ${isOnline ? 'bg-emerald-400 shadow-[0_0_8px_1px_rgb(52_211_153/0.6)]' : 'bg-slate-500'}`}
       />
       {isOnline ? (
-        <span className="text-emerald-200">Online</span>
+        <span className="text-emerald-200">
+          <Trans>Online</Trans>
+        </span>
       ) : lastSeenAt === null ? (
-        'Never online'
+        t`Never online`
       ) : (
-        `Last online ${formatTimeAgo(Date.parse(lastSeenAt), nowMs)}`
+        t`Last online ${formatTimeAgo(Date.parse(lastSeenAt), nowMs)}`
       )}
     </p>
   )

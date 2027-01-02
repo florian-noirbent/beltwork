@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { useEffect, useRef, useState } from 'react'
 import type { JournalEventRow, JournalFilters } from '../../types/app'
 import { fetchJournalEvents } from './api'
@@ -87,7 +88,7 @@ export function useJournalEvents() {
         return
       }
 
-      setLoadMoreError('The archive could not recover older transmissions. Try again.')
+      setLoadMoreError(t`The archive could not recover older transmissions. Try again.`)
     } finally {
       if (requestVersion === requestVersionRef.current) {
         setIsLoadingMore(false)

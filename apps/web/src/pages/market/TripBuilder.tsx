@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { trackAction } from '../../features/effects/actionFeedback'
 import { type Dispatch, type FormEvent, useMemo } from 'react'
 import { tradeTripCommitCredits } from '@beltwork/domain'
@@ -87,7 +89,7 @@ function netCreditsOf(lines: readonly PricedLine[]): number {
 }
 
 function sideVerb(side: PricedLine['side']): string {
-  return side === 'sale' ? 'Sell' : 'Buy'
+  return side === 'sale' ? t`Sell` : t`Buy`
 }
 
 /**
@@ -118,7 +120,7 @@ export function TripBuilder({
   if (tradeDock === null || estimate === null) {
     return (
       <p className="text-sm text-amber-100">
-        Build a Trade Dock on your station to send freighters to this hub.
+        <Trans>Build a Trade Dock on your station to send freighters to this hub.</Trans>
       </p>
     )
   }
@@ -158,10 +160,12 @@ export function TripBuilder({
 
   if (step.kind !== 'editing' && step.movedFrom !== null) {
     return (
-      <section aria-label="Confirm trip" className="grid gap-3 text-sm">
+      <section aria-label={t`Confirm trip`} className="grid gap-3 text-sm">
         <p role="alert" className="text-amber-200">
-          The price moved by more than your tolerance of {formatRate(tolerancePermille / 1000)}.
-          Nothing was sent.
+          <Trans>
+            The price moved by more than your tolerance of {formatRate(tolerancePermille / 1000)}.
+            Nothing was sent.
+          </Trans>
         </p>
         <ul className="grid gap-1">
           {step.lines.map((line) => (
@@ -183,7 +187,7 @@ export function TripBuilder({
             className={`${stationButtonClassName} ${disabledButtonClassName}`}
             onClick={() => void send(step.lines, step.idempotencyKey)}
           >
-            {isCommitting ? 'Sending...' : 'Send at the new price'}
+            {isCommitting ? t`Sending...` : t`Send at the new price`}
           </button>
           <button
             type="button"
@@ -191,7 +195,7 @@ export function TripBuilder({
             className={stationSecondaryButtonClassName}
             onClick={() => dispatch({ type: 'backToEditing' })}
           >
-            Back
+            <Trans>Back</Trans>
           </button>
         </div>
       </section>
@@ -218,18 +222,20 @@ export function TripBuilder({
 
   return (
     <form
-      aria-label="Trip builder"
+      aria-label={t`Trip builder`}
       noValidate
       className="grid gap-3 text-sm"
       onSubmit={handleSubmit}
     >
       {state.sentTrip === null ? null : (
         <p role="status" className="animate-notice-in text-emerald-200">
-          Freighter sent. It is back at {formatClockTime(state.sentTrip.returnAtMs)}.
+          <Trans>Freighter sent. It is back at {formatClockTime(state.sentTrip.returnAtMs)}.</Trans>
         </p>
       )}
       {state.lines.length === 0 ? (
-        <p className="text-slate-300">Press a price in the table to sell or to buy.</p>
+        <p className="text-slate-300">
+          <Trans>Press a price in the table to sell or to buy.</Trans>
+        </p>
       ) : (
         <>
           {/* Nothing changes while the trip is being sent. */}
@@ -244,7 +250,7 @@ export function TripBuilder({
                   <TripLineEditor
                     // The other side of a commodity is a new line, which takes the focus.
                     key={`${line.key}-${line.side}`}
-                    label={`${line.side === 'sale' ? 'Sale' : 'Purchase'} of ${name}`}
+                    label={line.side === 'sale' ? t`Sale of ${name}` : t`Purchase of ${name}`}
                     verb={sideVerb(line.side)}
                     name={name}
                     quantity={line.quantity}
@@ -274,7 +280,7 @@ export function TripBuilder({
                             className={stationSmallButtonClassName}
                             onClick={() => setQuantity(limit.maxQuantity)}
                           >
-                            Use {formatUnits(limit.maxQuantity)}
+                            <Trans>Use {formatUnits(limit.maxQuantity)}</Trans>
                           </button>
                         ) : null}
                       </span>
@@ -287,14 +293,14 @@ export function TripBuilder({
 
           {load.outboundUnits > 0 ? (
             <CargoBar
-              label="Outbound cargo"
+              label={t`Outbound cargo`}
               units={load.outboundUnits}
               capacity={tradeDock.cargoUnits}
             />
           ) : null}
           {load.returnUnits > 0 ? (
             <CargoBar
-              label="Return cargo"
+              label={t`Return cargo`}
               units={load.returnUnits}
               capacity={tradeDock.cargoUnits}
             />
@@ -304,20 +310,28 @@ export function TripBuilder({
           )}
 
           {estimate.kind === 'not_traded' ? (
-            <p className="text-xs text-amber-200">The hub does not take one of these lines.</p>
+            <p className="text-xs text-amber-200">
+              <Trans>The hub does not take one of these lines.</Trans>
+            </p>
           ) : null}
           {estimate.kind === 'zero_proceeds' ? (
             <p className="text-xs text-amber-200">
-              A sale would pay nothing once the commission is taken. Sell more or elsewhere.
+              <Trans>
+                A sale would pay nothing once the commission is taken. Sell more or elsewhere.
+              </Trans>
             </p>
           ) : null}
           {canPay || balanceCredits === null ? null : (
             <p className="text-xs text-amber-200">
-              Your wallet holds {formatCredits(balanceCredits)}, less than the trip costs.
+              <Trans>
+                Your wallet holds {formatCredits(balanceCredits)}, less than the trip costs.
+              </Trans>
             </p>
           )}
           {trips !== null && !hasFreeFreighter ? (
-            <p className="text-xs text-amber-200">Every freighter is away.</p>
+            <p className="text-xs text-amber-200">
+              <Trans>Every freighter is away.</Trans>
+            </p>
           ) : null}
           {errorAlert}
           <button
@@ -326,7 +340,7 @@ export function TripBuilder({
             disabled={!canSend || isCommitting}
             className={`${stationButtonClassName} ${disabledButtonClassName} justify-self-start`}
           >
-            {isCommitting ? 'Sending...' : 'Send freighter'}
+            {isCommitting ? t`Sending...` : t`Send freighter`}
           </button>
         </>
       )}

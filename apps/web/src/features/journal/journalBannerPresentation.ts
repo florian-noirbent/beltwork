@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { UiIconName } from '../../components/icons/UiIcon'
 import type { JournalImportance } from '@beltwork/contracts'
 
@@ -26,7 +27,7 @@ export function journalBannerTheme(importance: JournalImportance): {
 }
 
 export function journalBannerTagline(importance: JournalImportance): string {
-  return importance === 'warning' ? 'Needs attention' : 'Completion registered'
+  return importance === 'warning' ? t`Needs attention` : t`Completion registered`
 }
 
 /** By the start of the event type. The first that matches counts. */

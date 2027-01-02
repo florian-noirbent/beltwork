@@ -1,6 +1,8 @@
+import { plural, t } from '@lingui/core/macro'
 import type { AwayContractResult, AwaySummary, ResourceAmount } from '@beltwork/contracts'
 import type { Catalog } from '../../features/catalog/catalog'
 import { stationBuildingPath } from '../../features/station/stationLinks'
+import { journalText } from '../../features/journal/journalText'
 import type { StationContextValue } from '../../features/station/stationContext'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { formatUnits } from '../../pages/market/marketFormat'
@@ -44,37 +46,37 @@ export function awaySummarySections(summary: AwaySummary, catalog: Catalog): Awa
 
   const sections: AwaySummarySection[] = [
     {
-      title: 'Mining',
+      title: t`Mining`,
       lines: amounts(summary.resources_mined).map((text, index) => {
         const { amount, resource_key: key } = summary.resources_mined[index]
         return { text, gains: [key], amount }
       }),
     },
     {
-      title: 'Construction',
+      title: t`Construction`,
       lines: summary.buildings_completed.map(({ building_type: type, level }) =>
         line(
           level === 1
-            ? `${catalog.buildings.name(type)} built.`
-            : `${catalog.buildings.name(type)} upgraded to level ${level}.`,
+            ? t`${catalog.buildings.name(type)} built.`
+            : t`${catalog.buildings.name(type)} upgraded to level ${level}.`,
         ),
       ),
     },
     {
-      title: 'Production',
+      title: t`Production`,
       lines: summary.factory_batches.map(({ blueprint_id: blueprintId, batches, cycles }) =>
         line(
-          `${catalog.blueprints.name(blueprintId)}: ${plural(batches, 'batch', 'batches')} finished, ${plural(cycles, 'cycle', 'cycles')}.`,
+          t`${catalog.blueprints.name(blueprintId)}: ${plural(batches, { one: '# batch', other: '# batches' })} finished, ${plural(cycles, { one: '# cycle', other: '# cycles' })}.`,
         ),
       ),
     },
     {
-      title: 'Hub trips',
+      title: t`Hub trips`,
       lines: [
         ...(hubTrips.arrivals > 0
           ? [
               line(
-                `${plural(hubTrips.arrivals, 'freighter', 'freighters')} reached a hub: ${formatCredits(hubTrips.proceeds_credits)} of sales.`,
+                t`${plural(hubTrips.arrivals, { one: '# freighter reached a hub', other: '# freighters reached a hub' })}: ${formatCredits(hubTrips.proceeds_credits)} of sales.`,
                 hubTrips.proceeds_credits > 0 ? ['credits'] : [],
               ),
             ]
@@ -82,7 +84,7 @@ export function awaySummarySections(summary: AwaySummary, catalog: Catalog): Awa
         ...(hubTrips.goods_received.length > 0
           ? [
               line(
-                `Goods received: ${amounts(hubTrips.goods_received).join(', ')}.`,
+                t`Goods received: ${amounts(hubTrips.goods_received).join(', ')}.`,
                 hubTrips.goods_received.map(({ resource_key: key }) => key),
               ),
             ]
@@ -90,23 +92,23 @@ export function awaySummarySections(summary: AwaySummary, catalog: Catalog): Awa
       ],
     },
     {
-      title: 'Deliveries',
+      title: t`Deliveries`,
       lines: [
         ...(deliveries.meetings > 0
           ? [
               line(
-                `${plural(deliveries.meetings, 'freighter', 'freighters')} met the Aldrin Cycler: ${formatCredits(deliveries.reward_credits)} of contract rewards.`,
+                t`${plural(deliveries.meetings, { one: '# freighter met the Aldrin Cycler', other: '# freighters met the Aldrin Cycler' })}: ${formatCredits(deliveries.reward_credits)} of contract rewards.`,
                 deliveries.reward_credits > 0 ? ['credits'] : [],
               ),
             ]
           : []),
         ...(deliveries.goods_delivered.length > 0
-          ? [line(`Goods delivered: ${amounts(deliveries.goods_delivered).join(', ')}.`)]
+          ? [line(t`Goods delivered: ${amounts(deliveries.goods_delivered).join(', ')}.`)]
           : []),
       ],
     },
     {
-      title: 'Help received',
+      title: t`Help received`,
       lines: summary.help_received.map(({ amount, resource_key: key }, index) => ({
         text: amounts(summary.help_received)[index],
         gains: [key],
@@ -114,18 +116,18 @@ export function awaySummarySections(summary: AwaySummary, catalog: Catalog): Awa
       })),
     },
     {
-      title: 'Contracts closed',
+      title: t`Contracts closed`,
       lines: summary.contracts.map((contract) => line(contractLine(contract, catalog))),
     },
     {
-      title: 'Warnings',
+      title: t`Warnings`,
       lines:
         warnings.count === 0
           ? []
           : [
-              ...warnings.latest.map(({ description }) => line(description)),
+              ...warnings.latest.map((warning) => line(journalText(warning))),
               ...(warnings.count > warnings.latest.length
-                ? [line(`And ${formatUnits(warnings.count - warnings.latest.length)} more.`)]
+                ? [line(t`And ${formatUnits(warnings.count - warnings.latest.length)} more.`)]
                 : []),
             ],
     },
@@ -155,26 +157,32 @@ export function idleItems(
     ...(rigs > 0
       ? [
           {
-            text: `${plural(rigs, 'mining rig', 'mining rigs')} at home`,
-            link: { to: '/map', label: 'Open the map' },
+            text: t`${plural(rigs, { one: '# mining rig at home', other: '# mining rigs at home' })}`,
+            link: { to: '/map', label: t`Open the map` },
           },
         ]
       : []),
     ...idleFactories.map(({ type }) => ({
-      text: `${catalog.buildings.name(type)} without a job`,
-      link: { to: stationBuildingPath(type), label: `Open the ${catalog.buildings.name(type)}` },
+      text: t`${catalog.buildings.name(type)} without a job`,
+      link: { to: stationBuildingPath(type), label: t`Open the ${catalog.buildings.name(type)}` },
     })),
   ]
 }
 
 function contractLine(contract: AwayContractResult, catalog: Catalog): string {
-  const progress = `${formatUnits(contract.committed_units)} / ${formatUnits(contract.demand_units)} units`
-  return (
-    `${catalog.resources.name(contract.resource_id)}: ${contract.filled ? 'filled' : 'not filled'}, ${progress}. ` +
-    `You delivered ${plural(contract.own_units, 'unit', 'units')} (rank ${contract.rank} of ${contract.total_contributors}) for ${formatCredits(contract.own_reward_credits)} and ${formatUnits(contract.own_reward_credits)} reputation${contract.reputation_bonus === 0 ? '' : ` plus a bonus of ${formatUnits(contract.reputation_bonus)}`}.`
-  )
-}
-
-function plural(count: number, one: string, many: string): string {
-  return `${formatUnits(count)} ${count === 1 ? one : many}`
+  const name = catalog.resources.name(contract.resource_id)
+  const committed = formatUnits(contract.committed_units)
+  const demand = formatUnits(contract.demand_units)
+  const outcome = contract.filled
+    ? t`${name}: filled, ${committed} / ${demand} units.`
+    : t`${name}: not filled, ${committed} / ${demand} units.`
+  const { own_units: units, rank, total_contributors: contributors } = contract
+  const delivered = t`You delivered ${plural(units, { one: '# unit', other: '# units' })} (rank ${rank} of ${contributors})`
+  const reward = formatCredits(contract.own_reward_credits)
+  const reputation = formatUnits(contract.own_reward_credits)
+  const gain =
+    contract.reputation_bonus === 0
+      ? t`for ${reward} and ${reputation} reputation.`
+      : t`for ${reward} and ${reputation} reputation plus a bonus of ${formatUnits(contract.reputation_bonus)}.`
+  return `${outcome} ${delivered} ${gain}`
 }

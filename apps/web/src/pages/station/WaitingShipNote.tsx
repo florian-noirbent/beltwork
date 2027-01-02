@@ -1,3 +1,4 @@
+import { plural, t } from '@lingui/core/macro'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useOutsidePress } from '../../hooks/useOutsidePress'
@@ -10,15 +11,15 @@ const MIN_TARGET_PX = 40
 /** Each note stays on the canvas: its edge is by the ship on the side where the berth is. */
 const NOTES = {
   rig: {
-    one: 'Mining rig waiting for assignment',
-    many: (count: number) => `${count} mining rigs waiting for assignment`,
-    link: { to: '/map', label: 'Open the map' },
+    text: (count: number) =>
+      t`${plural(count, { one: 'Mining rig waiting for assignment', other: '# mining rigs waiting for assignment' })}`,
+    link: { to: '/map', label: t`Open the map` },
     className: 'left-0 border-amber-300/50 text-amber-200',
   },
   freighter: {
-    one: 'Trade ship ready for the next market trip',
-    many: (count: number) => `${count} trade ships ready for the next market trip`,
-    link: { to: '/market', label: 'Open the market' },
+    text: (count: number) =>
+      t`${plural(count, { one: 'Trade ship ready for the next market trip', other: '# trade ships ready for the next market trip' })}`,
+    link: { to: '/market', label: t`Open the market` },
     className: 'right-0 border-purple-400/50 text-purple-200',
   },
 } as const
@@ -42,8 +43,8 @@ export function WaitingShipNote({ ship, count, camera }: WaitingShipNoteProps) {
   if (count === 0) {
     return null
   }
-  const { one, many, link, className } = NOTES[ship]
-  const text = count === 1 ? one : many(count)
+  const { text: textFor, link, className } = NOTES[ship]
+  const text = textFor(count)
   const place = waitingShipPlace(ship, camera)
   const size = Math.max(MIN_TARGET_PX, place.width)
   return (

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import type { ShopProduct } from '../../features/shop/shopModels'
@@ -9,8 +11,8 @@ import { SALES_TERMS_PATH } from '../../features/site/sitePaths'
  * a statement of its own, never ticked in advance (ADR-0016, section 8).
  */
 const STATEMENTS: Record<ShopProduct['kind'], string> = {
-  deal: 'Deliver my purchase right away. I understand that I then lose my right to withdraw within 14 days.',
-  vip: 'Start VIP right away. I understand that if I withdraw within 14 days, I pay for the days I had it.',
+  deal: t`Deliver my purchase right away. I understand that I then lose my right to withdraw within 14 days.`,
+  vip: t`Start VIP right away. I understand that if I withdraw within 14 days, I pay for the days I had it.`,
 }
 
 type DeliveryConsentProps = {
@@ -36,17 +38,19 @@ export function DeliveryConsent({ product, isGiven, onChange }: DeliveryConsentP
         {STATEMENTS[product.kind]}
       </label>
       <p id={hintId} className="m-0 text-xs text-slate-300">
-        Tick the box to pay. By paying, you accept the{' '}
-        {/* In a new tab, so that the purchase stays. */}
-        <Link
-          to={SALES_TERMS_PATH}
-          target="_blank"
-          rel="noopener"
-          className="text-sky-200 underline underline-offset-2"
-        >
-          terms of sale<span className="sr-only"> (opens in a new tab)</span>
-        </Link>
-        .
+        <Trans>
+          Tick the box to pay. By paying, you accept the{' '}
+          {/* In a new tab, so that the purchase stays. */}
+          <Link
+            to={SALES_TERMS_PATH}
+            target="_blank"
+            rel="noopener"
+            className="text-sky-200 underline underline-offset-2"
+          >
+            terms of sale<span className="sr-only"> (opens in a new tab)</span>
+          </Link>
+          .
+        </Trans>
       </p>
     </div>
   )

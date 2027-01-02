@@ -166,7 +166,9 @@ export type JournalEventRow = {
   id: string
   eventType: string
   importance: JournalImportance
+  /** In the language of the page. */
   description: string
+  metadata: Readonly<Record<string, unknown>>
   occurredAt: string
 }
 

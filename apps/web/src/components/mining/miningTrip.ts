@@ -1,7 +1,9 @@
+import { t } from '@lingui/core/macro'
 import { miningOperationHomeAt, previewMiningTrip, type MiningTripPreview } from '@beltwork/domain'
 import type { ActiveMiningOperationRow, MapAsteroid, MiningRigRow } from '../../types/app'
 import { formatDuration } from '../formatDuration'
 import { launchMiningRateUnitsPerMin } from './miningRate'
+import { dateLocale } from '../../i18n/format'
 
 /** If nothing recalls the rig. It dates the phases as the server's transitions do. */
 export function operationHomeAtMs(operation: ActiveMiningOperationRow): number | null {
@@ -22,11 +24,11 @@ export function operationHomeAtMs(operation: ActiveMiningOperationRow): number |
 export function phaseEndLabel(status: ActiveMiningOperationRow['status']): string {
   switch (status) {
     case 'flying_to_destination':
-      return 'Reaches the asteroid'
+      return t`Reaches the asteroid`
     case 'mining':
-      return 'Done mining'
+      return t`Done mining`
     case 'returning':
-      return 'Home'
+      return t`Home`
   }
 }
 
@@ -80,7 +82,7 @@ export function previewTripToAsteroid(source: TripPreviewSource): TripPreviewRes
   return preview === null ? { kind: 'exhausted' } : { kind: 'trip', preview }
 }
 
-const arrivalTimeFormat = new Intl.DateTimeFormat(undefined, {
+const arrivalTimeFormat = new Intl.DateTimeFormat(dateLocale(), {
   hour: '2-digit',
   minute: '2-digit',
   second: '2-digit',
@@ -88,5 +90,5 @@ const arrivalTimeFormat = new Intl.DateTimeFormat(undefined, {
 
 /** How long from now, and the clock time. */
 export function formatArrival(atMs: number, nowMs: number): string {
-  return `in ${formatDuration((atMs - nowMs) / 1000)} (${arrivalTimeFormat.format(atMs)})`
+  return t`in ${formatDuration((atMs - nowMs) / 1000)} (${arrivalTimeFormat.format(atMs)})`
 }

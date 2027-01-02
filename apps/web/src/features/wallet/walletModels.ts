@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type {
   LedgerEntryKindValue,
   WalletAccount,
@@ -49,14 +50,14 @@ export function toWalletEntriesPage(response: WalletEntriesResponse): WalletEntr
 }
 
 const LEDGER_ENTRY_KIND_LABELS: Record<LedgerEntryKindValue, string> = {
-  starting_grant: 'Starting grant',
-  shop_grant: 'Store purchase',
-  daily_gift: 'Daily gift',
-  hub_sale: 'Sale at a hub',
-  contract_reward: 'Contract reward',
-  hub_purchase: 'Purchase at a hub',
-  commission: 'Trade Dock commission',
-  transit_release: 'Freighter arrived: credits released',
+  starting_grant: t`Starting grant`,
+  shop_grant: t`Store purchase`,
+  daily_gift: t`Daily gift`,
+  hub_sale: t`Sale at a hub`,
+  contract_reward: t`Contract reward`,
+  hub_purchase: t`Purchase at a hub`,
+  commission: t`Trade Dock commission`,
+  transit_release: t`Freighter arrived: credits released`,
 }
 
 export function ledgerEntryKindLabel(kind: LedgerEntryKindValue): string {
@@ -64,8 +65,8 @@ export function ledgerEntryKindLabel(kind: LedgerEntryKindValue): string {
 }
 
 const WALLET_ACCOUNT_LABELS: Record<WalletAccount, string> = {
-  wallet: 'Wallet',
-  transit: 'In transit',
+  wallet: t`Wallet`,
+  transit: t`In transit`,
 }
 
 export function walletAccountLabel(account: WalletAccount): string {

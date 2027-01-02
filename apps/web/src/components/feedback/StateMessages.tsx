@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { ReactNode } from 'react'
 import { stationButtonClassName } from '../styles'
 
@@ -66,7 +67,7 @@ type ErrorStateProps = {
 export function ErrorState({
   message,
   onRetry,
-  retryLabel = 'Retry',
+  retryLabel = t`Retry`,
   size = 'sm',
 }: ErrorStateProps) {
   return (

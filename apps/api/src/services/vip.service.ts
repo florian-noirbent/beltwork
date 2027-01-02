@@ -1,4 +1,5 @@
 import type {
+  Language,
   AppStore,
   ShopCheckoutResponse,
   ShopStore,
@@ -37,11 +38,13 @@ export async function createVipCheckoutForPlayer(
   services: AppServices,
   playerId: string,
   immediateDelivery: boolean,
+  language: Language,
 ): Promise<ShopCheckoutResponse> {
   return openCheckout(services, {
     ...(await prepareVipPurchase(services, playerId, 'web')),
     billing: 'monthly',
     immediateDelivery,
+    language,
   })
 }
 
@@ -52,7 +55,12 @@ export async function createVipStoreOrderForPlayer(
 ): Promise<StoreOrderResponse> {
   const request = await prepareVipPurchase(services, playerId, store)
   return {
-    order_token: await openStoreOrder(services, { ...request, store, immediateDelivery: false }),
+    order_token: await openStoreOrder(services, {
+      ...request,
+      store,
+      immediateDelivery: false,
+      language: null,
+    }),
     store_product_id: services.catalog.config.shop.vip.store_product_id,
   }
 }

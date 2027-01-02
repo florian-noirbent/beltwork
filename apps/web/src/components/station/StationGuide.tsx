@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro'
 import { useState } from 'react'
 import type { Objective } from '@beltwork/contracts'
 import { DrawnTick } from '../effects/DrawnTick'
@@ -23,7 +24,9 @@ export function StationGuideView({ guide }: StationGuideViewProps) {
     >
       <details open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer text-sm font-medium text-slate-100 marker:text-sky-300">
-          {guide.title}: {guide.doneCount} of {total} done
+          <Trans>
+            {guide.title}: {guide.doneCount} of {total} done
+          </Trans>
         </summary>
         <div aria-hidden="true" className="mt-2 h-1 overflow-hidden rounded-full bg-slate-800/80">
           <div

@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { fetchJournalEvents } from './api'
 import type { JournalEventType } from '@beltwork/contracts'
@@ -91,9 +92,9 @@ export function JournalNotificationsProvider({ children }: JournalNotificationsP
     }
     if (rewards.length > 0) {
       showRewardCard({
-        title: 'Contract paid',
+        title: t`Contract paid`,
         text: rewards[0].description,
-        detail: rewards.length > 1 ? `And ${rewards.length - 1} more in the journal.` : null,
+        detail: rewards.length > 1 ? t`And ${rewards.length - 1} more in the journal.` : null,
         progress: null,
         moment: 'contract.paid',
       })

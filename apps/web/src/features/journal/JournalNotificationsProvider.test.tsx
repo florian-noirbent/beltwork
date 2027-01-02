@@ -47,6 +47,7 @@ describe('JournalNotificationsProvider', () => {
               event_type: 'station.building.upgrade.finalize.v1',
               importance: 'important',
               description: 'Storage upgraded to level 2!',
+              metadata: {},
               occurred_at: '2026-03-12T16:30:05.000Z',
             },
           ],
@@ -61,6 +62,7 @@ describe('JournalNotificationsProvider', () => {
               event_type: 'station.mining.rig.returned.v1',
               importance: 'important',
               description: 'Mining rig returned with full cargo: Metals x12, Water x3!',
+              metadata: {},
               occurred_at: '2026-03-12T17:30:05.000Z',
             },
             {
@@ -68,6 +70,7 @@ describe('JournalNotificationsProvider', () => {
               event_type: 'station.mining.rig.arrived.v1',
               importance: 'warning',
               description: 'Mining rig arrived on an occupied destination!',
+              metadata: {},
               occurred_at: '2026-03-12T17:20:05.000Z',
             },
           ],
@@ -82,6 +85,7 @@ describe('JournalNotificationsProvider', () => {
               event_type: 'station.mining.rig.arrived.v1',
               importance: 'info',
               description: 'Mining rig arrived at destination',
+              metadata: {},
               occurred_at: '2026-03-12T17:10:05.000Z',
             },
             {
@@ -89,6 +93,7 @@ describe('JournalNotificationsProvider', () => {
               event_type: 'station.building.upgrade.finalize.v1',
               importance: 'important',
               description: 'Storage upgraded to level 2!',
+              metadata: {},
               occurred_at: '2026-03-12T16:30:05.000Z',
             },
           ],
@@ -141,6 +146,7 @@ describe('JournalNotificationsProvider', () => {
               event_type: 'station.building.upgrade.finalize.v1',
               importance: 'important',
               description: 'Storage upgraded to level 3!',
+              metadata: {},
               occurred_at: '2026-03-12T18:30:05.000Z',
             },
             {
@@ -148,6 +154,7 @@ describe('JournalNotificationsProvider', () => {
               event_type: 'station.mining.rig.arrived.v1',
               importance: 'warning',
               description: 'Mining rig arrived on an occupied destination!',
+              metadata: {},
               occurred_at: '2026-03-12T18:20:05.000Z',
             },
           ],
@@ -202,6 +209,7 @@ describe('JournalNotificationsProvider', () => {
               event_type: 'station.building.upgrade.finalize.v1',
               importance: 'important',
               description: 'Storage upgraded to level 2!',
+              metadata: {},
               occurred_at: '2026-03-12T16:30:05.000Z',
             },
           ],
@@ -216,6 +224,7 @@ describe('JournalNotificationsProvider', () => {
               event_type: 'station.mining.rig.returned.v1',
               importance: 'important',
               description: 'Mining rig returned with full cargo: Metals x12!',
+              metadata: {},
               occurred_at: '2026-03-12T17:30:05.000Z',
             },
             {
@@ -223,6 +232,7 @@ describe('JournalNotificationsProvider', () => {
               event_type: 'station.building.upgrade.finalize.v1',
               importance: 'important',
               description: 'Storage upgraded to level 2!',
+              metadata: {},
               occurred_at: '2026-03-12T16:30:05.000Z',
             },
           ],
@@ -257,6 +267,7 @@ describe('JournalNotificationsProvider', () => {
       event_type: 'station.contract.reward.received.v1',
       importance: 'important' as const,
       description,
+      metadata: {},
       occurred_at: new Date(Date.now() - agoMs).toISOString(),
     })
     vi.spyOn(window, 'fetch')

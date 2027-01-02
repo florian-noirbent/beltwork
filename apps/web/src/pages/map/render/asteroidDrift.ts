@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { driftAt, driftOnLine, isInScanArea } from '@beltwork/domain'
 import type { MapAsteroid, MapCoordinates, MapSnapshot, MapWorldBounds } from '../../../types/app'
 import { asteroidIconSize } from './asteroidSize'
@@ -98,6 +99,6 @@ export function drawDriftArrow(
   context.font = '600 12px system-ui, sans-serif'
   context.textAlign = direction.x > 0.4 ? 'left' : direction.x < -0.4 ? 'right' : 'center'
   context.textBaseline = direction.y > 0.4 ? 'top' : direction.y < -0.4 ? 'bottom' : 'middle'
-  context.fillText(`${String(Math.round(speed))} units/h`, label.x, label.y)
+  context.fillText(t`${String(Math.round(speed))} units/h`, label.x, label.y)
   context.restore()
 }

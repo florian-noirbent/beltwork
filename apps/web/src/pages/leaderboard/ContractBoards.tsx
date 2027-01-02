@@ -1,9 +1,11 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { EmptyState, ErrorState, LoadingState } from '../../components/feedback/StateMessages'
 import { stationCardClassName, stationFieldClassName } from '../../components/styles'
 import { contractWeekParam, pastWeekOpenings } from '../../features/contracts/contractLinks'
 import { useContractsFeed } from '../../features/contracts/useContractsFeed'
 import { useNowMs } from '../../hooks/useNowMs'
-import { contractIssuer } from '../contracts/contractFormat'
+import { forContractIssuer } from '../contracts/contractFormat'
 import { FullBoard } from '../contracts/FullBoard'
 
 type ContractBoardsProps = {
@@ -22,17 +24,19 @@ export function ContractBoards({ week, onSelectWeek }: ContractBoardsProps) {
   return (
     <div className={`${stationCardClassName} grid gap-4 p-4`}>
       <select
-        aria-label="Week"
+        aria-label={t`Week`}
         value={week ?? CURRENT_WEEK_VALUE}
         onChange={({ target }) =>
           onSelectWeek(target.value === CURRENT_WEEK_VALUE ? null : target.value)
         }
         className={`${stationFieldClassName} mb-0! justify-self-start`}
       >
-        <option value={CURRENT_WEEK_VALUE}>This week</option>
+        <option value={CURRENT_WEEK_VALUE}>
+          <Trans>This week</Trans>
+        </option>
         {options.map((value) => (
           <option key={value} value={value}>
-            Week of {value}
+            <Trans>Week of {value}</Trans>
           </option>
         ))}
       </select>
@@ -45,19 +49,27 @@ export function ContractBoards({ week, onSelectWeek }: ContractBoardsProps) {
 function WeekBoards({ week }: { week: string | null }) {
   const { status, snapshot, refresh } = useContractsFeed(week)
   if (status === 'error') {
-    return <ErrorState message="The contracts could not be loaded." onRetry={refresh} />
+    return <ErrorState message={t`The contracts could not be loaded.`} onRetry={refresh} />
   }
   if (status === 'loading') {
-    return <LoadingState>Loading the contracts...</LoadingState>
+    return (
+      <LoadingState>
+        <Trans>Loading the contracts...</Trans>
+      </LoadingState>
+    )
   }
   if (snapshot === null || snapshot.contracts.length === 0) {
-    return <EmptyState>No contract that week.</EmptyState>
+    return (
+      <EmptyState>
+        <Trans>No contract that week.</Trans>
+      </EmptyState>
+    )
   }
   return snapshot.contracts.map((contract) => (
     <FullBoard
       key={contract.id}
       contract={contract}
-      issuer={contractIssuer(snapshot.issuers, contract.hubId)}
+      issuer={forContractIssuer(snapshot.issuers, contract.hubId)}
       isCurrentWeek={week === null}
     />
   ))

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useEffect, useState } from 'react'
 import { useAuthSession } from '../../features/auth/useAuthSession'
 import { readSeenTier, saveSeenTier } from '../../features/station/seenTier'
@@ -52,7 +54,7 @@ export function TierScene() {
   }
   return (
     <BigMoment
-      eyebrow="Your station has grown"
+      eyebrow={t`Your station has grown`}
       title={tier.name}
       moment="tier.reached"
       onClose={close}
@@ -66,15 +68,17 @@ export function TierScene() {
       }
     >
       <p className="relative m-0 animate-rise-in text-sm text-slate-200 [animation-delay:300ms]">
-        Your buildings add up to a new class of station. Every commander sees its new look on the
-        map.
+        <Trans>
+          Your buildings add up to a new class of station. Every commander sees its new look on the
+          map.
+        </Trans>
       </p>
       <button
         type="button"
         onClick={close}
         className={`${stationButtonClassName} relative min-w-40`}
       >
-        Continue
+        <Trans>Continue</Trans>
       </button>
     </BigMoment>
   )

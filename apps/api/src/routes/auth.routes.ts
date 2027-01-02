@@ -6,6 +6,7 @@ import { ApiError } from '../errors/api-error.js'
 import { registerContractRoute, type ContractRouteHandler } from '../http/contract-route.js'
 import { requireSession } from '../http/session.js'
 import { sendSessionEnd, sendSessionToken } from '../http/session-token.js'
+import { requestLanguage } from '../i18n/request-language.js'
 import { deleteAccount } from '../services/account-deletion.service.js'
 import {
   assertCurrentPassword,
@@ -275,11 +276,11 @@ export function registerAuthRoutes(app: FastifyInstance, services: AppServices):
   }
 
   const handleRequestPasswordReset: ContractRouteHandler<typeof routes.requestPasswordReset> = (
-    _request,
+    request,
     _reply,
     { body },
   ) => {
-    startPasswordReset(services, normalizeEmail(body.email))
+    startPasswordReset(services, normalizeEmail(body.email), requestLanguage(request))
     return { ok: true }
   }
 

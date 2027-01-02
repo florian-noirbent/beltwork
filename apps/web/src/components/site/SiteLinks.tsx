@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { Link } from 'react-router-dom'
 import {
   ABOUT_PATH,
@@ -7,10 +8,10 @@ import {
 } from '../../features/site/sitePaths'
 
 const links = [
-  { to: HELP_PATH, label: 'Help' },
-  { to: CONTACT_PATH, label: 'Contact' },
-  { to: LEGAL_NOTICE_PATH, label: 'Legal' },
-  { to: ABOUT_PATH, label: 'About' },
+  { to: HELP_PATH, label: t`Help` },
+  { to: CONTACT_PATH, label: t`Contact` },
+  { to: LEGAL_NOTICE_PATH, label: t`Legal` },
+  { to: ABOUT_PATH, label: t`About` },
 ]
 
 type SiteLinksProps = {
@@ -22,13 +23,13 @@ type SiteLinksProps = {
 /** The way from the game to the site, on one line. */
 export function SiteLinks({ label, onClick }: SiteLinksProps) {
   return (
-    <nav aria-label={label} className="flex justify-center gap-x-4 text-xs text-slate-300">
+    <nav aria-label={label} className="flex justify-center gap-x-2 text-xs text-slate-300">
       {links.map(({ to, label: linkLabel }) => (
         <Link
           key={to}
           to={to}
           onClick={onClick}
-          className="rounded px-2 py-1.5 transition-colors hover:text-slate-50"
+          className="rounded px-2 whitespace-nowrap py-1.5 transition-colors hover:text-slate-50"
         >
           {linkLabel}
         </Link>

@@ -32,9 +32,9 @@ export const DEAL_ENDS_AT = '2100-01-01T00:00:00.000Z'
  * objectives, of which one asks for metal plates. `requests` holds each call, such as `POST /v1/shop/vip/cancel`.
  */
 export function stubShopApi(shop: Partial<ShopResponse> = {}) {
-  const state: { shop: ShopResponse; receivedPurchases: string[] } = {
+  const state: { shop: ShopResponse; receivedDealIds: string[] } = {
     shop: buildShopResponse(shop),
-    receivedPurchases: [],
+    receivedDealIds: [],
   }
   const requests: string[] = []
   vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
@@ -46,11 +46,12 @@ export function stubShopApi(shop: Partial<ShopResponse> = {}) {
     }
     if (request === 'GET /v1/journal/events') {
       return routeResponse(apiRoutes.journal.listEvents, 200, {
-        events: state.receivedPurchases.map((name, index) => ({
+        events: state.receivedDealIds.map((dealId, index) => ({
           id: `00000000-0000-4000-8000-00000000000${index}`,
           event_type: 'shop.purchase.received.v1',
           importance: 'important' as const,
-          description: `${name} received. Thank you for supporting the game.`,
+          description: `${dealId} received. Thank you for supporting the game.`,
+          metadata: { deal_id: dealId },
           occurred_at: '2026-03-12T17:00:00.000Z',
         })),
         next_cursor: null,
@@ -123,6 +124,7 @@ export function renderInShop(ui: ReactNode, options: ShopHarnessOptions = {}) {
                   eventType,
                   importance: 'info',
                   description: '',
+                  metadata: {},
                   occurredAt: '2026-03-12T17:00:00.000Z',
                   expiresAt: 0,
                 })),

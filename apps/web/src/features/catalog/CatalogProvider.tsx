@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useEffect, useState, type ReactNode } from 'react'
 import { fetchCatalog } from './api'
 import { CatalogContext, type CatalogState } from './catalogContext'
@@ -45,9 +47,11 @@ export function CatalogProvider({ children }: CatalogProviderProps) {
       {state.status === 'ready' ? (
         children
       ) : state.status === 'loading' ? (
-        <LoadingState>Loading game catalog...</LoadingState>
+        <LoadingState>
+          <Trans>Loading game catalog...</Trans>
+        </LoadingState>
       ) : (
-        <ErrorState message="The game catalog could not be loaded." onRetry={retry} />
+        <ErrorState message={t`The game catalog could not be loaded.`} onRetry={retry} />
       )}
     </CatalogContext.Provider>
   )

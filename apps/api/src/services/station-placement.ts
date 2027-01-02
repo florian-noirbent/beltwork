@@ -217,6 +217,6 @@ function stationRelocatedJournalRecord(from: Point, to: Point, at: Date): Statio
     importance: 'warning',
     description: `The station moved ${String(distance)} units during your long absence: its old place was no longer available.`,
     occurredAt: at.getTime(),
-    metadata: { from, to },
+    metadata: { from, to, distance },
   }
 }

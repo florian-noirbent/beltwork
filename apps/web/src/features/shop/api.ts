@@ -12,6 +12,7 @@ import {
   type StorePurchaseResponse,
 } from '@beltwork/contracts'
 import { callRoute } from '../../api/contractClient'
+import { gameText } from '../../i18n/gameText'
 import type { AppStorePurchase } from '../../native/appStore'
 import { isNativeApp } from '../../native/nativeApp'
 import type { ShopProduct } from './shopModels'
@@ -22,7 +23,20 @@ async function readShopStore(): Promise<ShopStore> {
 }
 
 export async function fetchShop(): Promise<ShopResponse> {
-  return callRoute(apiRoutes.shop.getShop, { query: { store: await readShopStore() } })
+  const shop = await callRoute(apiRoutes.shop.getShop, { query: { store: await readShopStore() } })
+  return {
+    ...shop,
+    deals: shop.deals.map(dealInPageLanguage),
+    vip: shop.vip && vipInPageLanguage(shop.vip),
+  }
+}
+
+function dealInPageLanguage(deal: ShopDeal): ShopDeal {
+  return { ...deal, name: gameText(deal.name), description: gameText(deal.description) }
+}
+
+function vipInPageLanguage(vip: ShopVip): ShopVip {
+  return { ...vip, name: gameText(vip.name), perks: vip.perks.map(gameText) }
 }
 
 export function claimDailyGift(): Promise<DailyGift> {
@@ -30,8 +44,8 @@ export function claimDailyGift(): Promise<DailyGift> {
 }
 
 /** Starts the time limit of the deal the first time. */
-export function markDealShown(dealId: string): Promise<ShopDeal> {
-  return callRoute(apiRoutes.shop.showDeal, { params: { dealId } })
+export async function markDealShown(dealId: string): Promise<ShopDeal> {
+  return dealInPageLanguage(await callRoute(apiRoutes.shop.showDeal, { params: { dealId } }))
 }
 
 /**
@@ -65,6 +79,6 @@ export function submitStorePurchase(
   })
 }
 
-export function cancelVipRenewal(): Promise<ShopVip> {
-  return callRoute(apiRoutes.shop.cancelVip)
+export async function cancelVipRenewal(): Promise<ShopVip> {
+  return vipInPageLanguage(await callRoute(apiRoutes.shop.cancelVip))
 }

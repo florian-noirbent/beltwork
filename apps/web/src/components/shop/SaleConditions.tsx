@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { PRIVACY_PATH, SALES_TERMS_PATH, TERMS_PATH } from '../../features/site/sitePaths'
 import { isNativeApp } from '../../native/nativeApp'
@@ -11,18 +13,18 @@ const linkClassName = 'text-sky-200 underline underline-offset-2'
 export function SaleConditions({ refunds }: { refunds: string }) {
   return (
     <p className="m-0 text-xs text-slate-300">
-      {isNativeApp() ? 'Refunds follow the rules of the store you pay in.' : refunds}{' '}
+      {isNativeApp() ? t`Refunds follow the rules of the store you pay in.` : refunds}{' '}
       <Link to={SALES_TERMS_PATH} className={linkClassName}>
-        Terms of sale
+        <Trans>Terms of sale</Trans>
       </Link>
       {isNativeApp() ? (
         <>
           {' '}
           <Link to={TERMS_PATH} className={linkClassName}>
-            Terms of use
+            <Trans>Terms of use</Trans>
           </Link>{' '}
           <Link to={PRIVACY_PATH} className={linkClassName}>
-            Privacy
+            <Trans>Privacy</Trans>
           </Link>
         </>
       ) : null}

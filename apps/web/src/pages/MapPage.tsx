@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import {
   useEffect,
   useEffectEvent,
@@ -743,7 +745,7 @@ export function MapPage() {
     : null
 
   return (
-    <section aria-label="Map page canvas" className={canvasPageClassName}>
+    <section aria-label={t`Map page canvas`} className={canvasPageClassName}>
       <div ref={containerRef} className={canvasViewportClassName}>
         <div className={canvasOverlayClassName}>
           {isMapLoading ? (
@@ -751,7 +753,7 @@ export function MapPage() {
               role="status"
               className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200"
             >
-              Loading map...
+              <Trans>Loading map...</Trans>
             </span>
           ) : null}
           {mapError ? (
@@ -759,7 +761,7 @@ export function MapPage() {
               role="alert"
               className="rounded-md bg-rose-900/70 px-2 py-1 text-xs text-rose-100"
             >
-              Map unavailable.
+              <Trans>Map unavailable.</Trans>
             </span>
           ) : null}
           {isCourseRefused ? (
@@ -767,18 +769,18 @@ export function MapPage() {
               role="alert"
               className="animate-notice-in rounded-md bg-rose-900/70 px-2 py-1 text-xs text-rose-100"
             >
-              The course could not be set. Try again.
+              <Trans>The course could not be set. Try again.</Trans>
             </span>
           ) : null}
           {selectedLabel ? (
             <span className="rounded-full border border-slate-300/12 bg-slate-950/70 px-2.5 py-1 backdrop-blur-md text-xs text-slate-200">
-              Selected: {selectedLabel}
+              <Trans>Selected: {selectedLabel}</Trans>
             </span>
           ) : null}
           {/* The keyboard's way to the elements: out of sight until the focus is in it. */}
           <div className="sr-only focus-within:not-sr-only">
             <CanvasElementList
-              title="Map elements"
+              title={t`Map elements`}
               items={listItems}
               selectedKey={selectedElementRef ? mapElementKey(selectedElementRef) : null}
               onSelect={(key) => {

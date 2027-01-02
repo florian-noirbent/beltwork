@@ -470,6 +470,16 @@
 }
 
 /*
+ * The content that `build/prerender.ts` puts in a page, for search engines and browsers without
+ * scripts. The app draws the page itself, so nobody sees one replace the other.
+ */
+@media (scripting: enabled) {
+  [data-prerendered] {
+    display: none;
+  }
+}
+
+/*
  * A visible focus ring for keyboard users (roadmap item P8-03). The browser default is thin and
  * dark, and hard to see on the dark surfaces of the app. A pointer click does not show it.
  *

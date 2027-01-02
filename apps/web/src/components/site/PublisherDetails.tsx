@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { SitePublisher } from '@beltwork/contracts'
 import { useSite } from '../../features/site/useSite'
 
@@ -13,10 +14,10 @@ export function PublisherValue({ field }: PublisherValueProps) {
     return (
       <span className="text-amber-200">
         {site === null && !hasFailed
-          ? 'loading...'
+          ? t`loading...`
           : hasFailed
-            ? 'could not be loaded, please reload the page'
-            : 'not published yet'}
+            ? t`could not be loaded, please reload the page`
+            : t`not published yet`}
       </span>
     )
   }

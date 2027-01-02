@@ -1104,7 +1104,7 @@ Query parameters, all optional and each given at most once:
 - `date_range`: `all` (default), `24h`, `7d` or `30d`.
 - `importance`: comma-separated list of `info`, `important`, `warning`.
 - `event_type`: comma-separated list of the types of the journal event type registry
-  (`JOURNAL_EVENT_TYPE_REGISTRY` in `packages/contracts/src/journal.ts`):
+  (`JOURNAL_EVENT_TYPES` in `packages/contracts/src/journal.ts`):
   `station.building.construction.completed.v1`, `station.building.upgrade.finalize.v1`,
   `station.mining.rig.arrived.v1`, `station.mining.rig.returned.v1`,
   `station.mining.trip.dropped.v1`, `station.trade.trip.committed.v1`, `station.trade.trip.arrived.v1`,
@@ -1121,7 +1121,9 @@ Query parameters, all optional and each given at most once:
   `400 invalid_payload` with the detail `{ "code": "custom", "path": ["cursor"], "message": "Invalid journal cursor" }`.
 
 The response holds up to 20 `events` (`id`, `event_type`, `importance`, `description`,
-`occurred_at`) and `next_cursor`, which is `null` on the last page. Entries are deleted after
+`metadata`, `occurred_at`) and `next_cursor`, which is `null` on the last page. `description` is in
+English. A client that writes the entry in another language uses `metadata`, in which the API adds the
+English name next to each id of the game config, such as `resource_name` next to `resource_key`. Entries are deleted after
 `JOURNAL_RETENTION_DAYS` (default 90), except the first one that completes each objective.
 
 `GET /v1/journal/events` reads the stored entries and settles nothing. An entry of a change that is due

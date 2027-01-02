@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { formatPermille } from '../../../components/station/stationStatusModel'
 import type { BuildingPanelProps } from './types'
 import { BuildingPanelShell } from './BuildingPanelShell'
@@ -13,10 +14,10 @@ export function FusionReactorPanel({ data, context }: BuildingPanelProps) {
         <>
           <PanelGauge
             status={status}
-            name="Power"
+            gaugeId="power"
             note={
               status.power.factorPermille < 1000
-                ? `Power factor: ${formatPermille(status.power.factorPermille)}`
+                ? t`Power factor: ${formatPermille(status.power.factorPermille)}`
                 : null
             }
           />

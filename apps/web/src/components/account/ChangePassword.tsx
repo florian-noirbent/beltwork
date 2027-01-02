@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { type SubmitEvent, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { isEmailUnknown } from '../../features/auth/signInText'
@@ -34,7 +36,7 @@ export function ChangePassword() {
         }}
         className={`${stationSecondaryButtonClassName} w-fit`}
       >
-        {profile.hasPassword ? 'Change password' : 'Set a password'}
+        {profile.hasPassword ? t`Change password` : t`Set a password`}
       </button>
       <FormMessage message={savedText === null ? null : { kind: 'saved', text: savedText }} />
       {isOpen ? (
@@ -79,18 +81,20 @@ function ChangePasswordPopup({ onClose, onSaved }: ChangePasswordPopupProps) {
     )
     if (isSaved) {
       onSaved(
-        `Your password is ${hadPassword ? 'changed' : 'set'}. Your other devices are signed out.`,
+        hadPassword
+          ? t`Your password is changed. Your other devices are signed out.`
+          : t`Your password is set. Your other devices are signed out.`,
       )
     }
   }
 
   return (
-    <Popup title={hadPassword ? 'Change your password' : 'Set a password'} onClose={onClose}>
+    <Popup title={hadPassword ? t`Change your password` : t`Set a password`} onClose={onClose}>
       <form onSubmit={(event) => void handleSubmit(event)} className="grid gap-3">
         {needsEmail ? (
           <div className="grid gap-1.5">
             <label htmlFor={emailId} className={stationLabelClassName}>
-              Email
+              <Trans>Email</Trans>
             </label>
             <input
               id={emailId}
@@ -109,7 +113,7 @@ function ChangePasswordPopup({ onClose, onSaved }: ChangePasswordPopupProps) {
         {hadPassword ? (
           <>
             <PasswordField
-              label="Current password"
+              label={t`Current password`}
               autoComplete="current-password"
               value={currentPassword}
               onChange={setCurrentPassword}
@@ -118,23 +122,29 @@ function ChangePasswordPopup({ onClose, onSaved }: ChangePasswordPopupProps) {
               to={FORGOT_PASSWORD_PATH}
               className="justify-self-start text-sm text-sky-200 underline underline-offset-4 hover:text-sky-100"
             >
-              Forgot your password?
+              <Trans>Forgot your password?</Trans>
             </Link>
           </>
         ) : (
           <p className="m-0 text-sm text-slate-200">
-            With a password you can also sign in with {needsEmail ? 'this email' : email}, on any
-            device.
+            <Trans>
+              With a password you can also sign in with {needsEmail ? t`this email` : email}, on any
+              device.
+            </Trans>
           </p>
         )}
-        <NewPasswordFields label="New password" value={newPassword} />
+        <NewPasswordFields
+          label={t`New password`}
+          confirmationLabel={t`Confirm new password`}
+          value={newPassword}
+        />
         <FormMessage message={error === null ? null : { kind: 'failed', text: error }} />
         <footer className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={onClose} className={stationSecondaryButtonClassName}>
-            Cancel
+            <Trans>Cancel</Trans>
           </button>
           <button type="submit" disabled={isSaving} className={stationButtonClassName}>
-            {isSaving ? 'Saving...' : 'Save new password'}
+            {isSaving ? t`Saving...` : t`Save new password`}
           </button>
         </footer>
       </form>

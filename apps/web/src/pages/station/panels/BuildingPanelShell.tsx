@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro'
 import { stationSecondaryButtonClassName } from '../../../components/styles'
 import { SidePanelTitle } from '../../../components/SidePanel'
 import type { ReactNode } from 'react'
@@ -21,7 +22,7 @@ export function BuildingPanelShell({
   children,
 }: BuildingPanelShellProps) {
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <SidePanelTitle>{data.buildingName}</SidePanelTitle>
 
       {showGoToMap ? (
@@ -30,7 +31,7 @@ export function BuildingPanelShell({
           className={stationSecondaryButtonClassName}
           onClick={context.onGoToMap}
         >
-          Go to Map
+          <Trans>Go to Map</Trans>
         </button>
       ) : null}
 

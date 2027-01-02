@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { type SubmitEvent, useContext, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiErrorCodeOf } from '../../api/errors'
@@ -30,11 +32,15 @@ export function DeleteAccount() {
   const [isConfirming, setIsConfirming] = useState(false)
 
   return (
-    <section aria-label="Delete account" className={stationSectionWrapperClassName}>
-      <h2 className={stationSectionTitleClassName}>Delete account</h2>
+    <section aria-label={t`Delete account`} className={stationSectionWrapperClassName}>
+      <h2 className={stationSectionTitleClassName}>
+        <Trans>Delete account</Trans>
+      </h2>
       <p>
-        You lose your station, your credits and your chat messages for good. An active VIP
-        subscription ends at once, without a refund of the time left.
+        <Trans>
+          You lose your station, your credits and your chat messages for good. An active VIP
+          subscription ends at once, without a refund of the time left.
+        </Trans>
       </p>
       <button
         type="button"
@@ -42,15 +48,14 @@ export function DeleteAccount() {
         onClick={() => setIsConfirming(true)}
         className={`${openButtonClassName} w-fit`}
       >
-        Delete account
+        <Trans>Delete account</Trans>
       </button>
       {isConfirming ? <DeleteAccountPopup onClose={() => setIsConfirming(false)} /> : null}
     </section>
   )
 }
 
-const APPLE_NOT_CONFIRMED =
-  'Apple did not confirm, so nothing was deleted. Delete again to go on without it.'
+const APPLE_NOT_CONFIRMED = t`Apple did not confirm, so nothing was deleted. Delete again to go on without it.`
 
 /** `null` where the player cannot sign in with Apple. */
 async function findAppleAsk() {
@@ -82,16 +87,18 @@ function AppleSubscriptionWarning() {
   }
   return (
     <p className="m-0 text-sm text-amber-200">
-      You bought {vip.name} in the App Store, which goes on charging you.{' '}
-      <a
-        href={STORE_SUBSCRIPTIONS_URLS.apple}
-        target="_blank"
-        rel="noreferrer"
-        className="underline underline-offset-2"
-      >
-        Cancel it there
-      </a>{' '}
-      first.
+      <Trans>
+        You bought {vip.name} in the App Store, which goes on charging you.{' '}
+        <a
+          href={STORE_SUBSCRIPTIONS_URLS.apple}
+          target="_blank"
+          rel="noreferrer"
+          className="underline underline-offset-2"
+        >
+          Cancel it there
+        </a>{' '}
+        first.
+      </Trans>
     </p>
   )
 }
@@ -115,17 +122,17 @@ function DeleteAccountPopup({ onClose }: { onClose: () => void }) {
   function errorMessageOf(deleteError: unknown): string {
     switch (apiErrorCodeOf(deleteError)) {
       case 'invalid_credentials':
-        return 'This password is not right.'
+        return t`This password is not right.`
       case 'invalid_apple_token':
         return APPLE_NOT_CONFIRMED
       case 'payments_unavailable':
-        return 'Your VIP subscription could not be ended, so nothing was deleted. Try again later.'
+        return t`Your VIP subscription could not be ended, so nothing was deleted. Try again later.`
       case 'unauthorized':
-        return 'You are signed out. Log in and try again.'
+        return t`You are signed out. Log in and try again.`
       default:
         return requestErrorMessage(
           deleteError,
-          'Your account could not be deleted. Check your connection and try again.',
+          t`Your account could not be deleted. Check your connection and try again.`,
         )
     }
   }
@@ -164,16 +171,18 @@ function DeleteAccountPopup({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Popup title="Delete your account?" onClose={onClose}>
+    <Popup title={t`Delete your account?`} onClose={onClose}>
       <form onSubmit={(event) => void handleSubmit(event)} className="grid gap-3">
         <p className="m-0 text-sm text-slate-200">
-          {profile.displayName} and everything on the station will be gone. This cannot be undone.
+          <Trans>
+            {profile.displayName} and everything on the station will be gone. This cannot be undone.
+          </Trans>
         </p>
         <AppleSubscriptionWarning />
         {profile.hasPassword ? (
           <div className="grid gap-1.5">
             <label htmlFor="delete-password" className={stationLabelClassName}>
-              Your password
+              <Trans>Your password</Trans>
             </label>
             <input
               id="delete-password"
@@ -188,8 +197,10 @@ function DeleteAccountPopup({ onClose }: { onClose: () => void }) {
         ) : null}
         {profile.appleLinked ? (
           <p className="m-0 text-sm text-slate-300">
-            To also end the access of Beltwork to your Apple account, confirm when Apple asks, or
-            remove Beltwork in the settings of your Apple account, under Sign in with Apple.
+            <Trans>
+              To also end the access of Beltwork to your Apple account, confirm when Apple asks, or
+              remove Beltwork in the settings of your Apple account, under Sign in with Apple.
+            </Trans>
           </p>
         ) : null}
         {error === null ? null : (
@@ -199,10 +210,10 @@ function DeleteAccountPopup({ onClose }: { onClose: () => void }) {
         )}
         <footer className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={onClose} className={stationSecondaryButtonClassName}>
-            Keep my account
+            <Trans>Keep my account</Trans>
           </button>
           <button type="submit" disabled={isDeleting} className={deleteButtonClassName}>
-            {isDeleting ? 'Deleting...' : 'Delete for good'}
+            {isDeleting ? t`Deleting...` : t`Delete for good`}
           </button>
         </footer>
       </form>

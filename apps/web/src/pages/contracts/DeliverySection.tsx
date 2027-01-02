@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { ContractsSnapshot, ContractView } from '../../features/contracts/contractModels'
 import { stationGate } from '../../features/contracts/contractStatus'
 import type { CyclerReach } from '../../features/contracts/cyclerReach'
@@ -30,18 +32,24 @@ export function DeliverySection({
   const { unlocked, tradeDockLevel, minTradeDockLevel } = stationGate(snapshot.gate, buildings)
 
   if (snapshot.station === null || reach === null) {
-    return <p className="m-0 text-sm text-amber-200">You have no station yet.</p>
+    return (
+      <p className="m-0 text-sm text-amber-200">
+        <Trans>You have no station yet.</Trans>
+      </p>
+    )
   }
   if (!unlocked) {
     return (
       <p role="status" className="m-0 text-sm text-amber-200">
-        Deliveries need a Trade Dock at level {minTradeDockLevel} (yours: {tradeDockLevel}).
+        <Trans>
+          Deliveries need a Trade Dock at level {minTradeDockLevel} (yours: {tradeDockLevel}).
+        </Trans>
       </p>
     )
   }
   const { tripNow, closestApproachAtMs, tripAtClosestApproach } = reach
   return (
-    <section aria-label="Send a delivery" className="grid gap-2">
+    <section aria-label={t`Send a delivery`} className="grid gap-2">
       <DeliveryForm
         contract={contract}
         week={snapshot.week}
@@ -53,14 +61,20 @@ export function DeliverySection({
       />
       {tripNow === null ? (
         <p role="status" className="m-0 text-xs text-amber-200">
-          The cycler is out of reach until next week.
+          <Trans>The cycler is out of reach until next week.</Trans>
         </p>
       ) : (
         <p className="m-0 text-xs text-slate-300">
-          Cycler: {formatDurationMs(tripNow.outboundMs)} away
-          {closestApproachAtMs <= nowMs || tripAtClosestApproach === null
-            ? ''
-            : ` · nearest ${formatDayTime(closestApproachAtMs)} (${formatDurationMs(tripAtClosestApproach.outboundMs)})`}
+          <Trans>Cycler: {formatDurationMs(tripNow.outboundMs)} away</Trans>
+          {closestApproachAtMs <= nowMs || tripAtClosestApproach === null ? null : (
+            <>
+              {' · '}
+              <Trans>
+                nearest {formatDayTime(closestApproachAtMs)} (
+                {formatDurationMs(tripAtClosestApproach.outboundMs)})
+              </Trans>
+            </>
+          )}
         </p>
       )}
     </section>

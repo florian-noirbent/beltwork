@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { MarketHub, MarketTradeDock, MarketTrip } from '../../features/market/marketModels'
@@ -40,13 +42,15 @@ export function FreighterBoard({
 
   return (
     <>
-      <section aria-label="Freighters" className={stationSectionWrapperClassName}>
+      <section aria-label={t`Freighters`} className={stationSectionWrapperClassName}>
         <div className="flex items-center gap-2">
           <h2 className="m-0 mr-auto font-display text-lg font-medium tracking-tight text-slate-50">
-            Freighters
+            <Trans>Freighters</Trans>
             {trips === null || tradeDock === null ? null : (
               <span className="ml-2 font-sans text-xs font-normal tracking-normal text-slate-300">
-                {activeTrips.length} of {tradeDock.maxActiveFreighters} away
+                <Trans>
+                  {activeTrips.length} of {tradeDock.maxActiveFreighters} away
+                </Trans>
               </span>
             )}
           </h2>
@@ -56,7 +60,7 @@ export function FreighterBoard({
             className={headerButtonClassName}
             onClick={() => setOpenPanel('past-trips')}
           >
-            Past trips
+            <Trans>Past trips</Trans>
           </button>
           <button
             type="button"
@@ -64,13 +68,17 @@ export function FreighterBoard({
             className={headerButtonClassName}
             onClick={() => setOpenPanel('settings')}
           >
-            Settings
+            <Trans>Settings</Trans>
           </button>
         </div>
         {trips === null ? (
-          <LoadingState>Loading the trips...</LoadingState>
+          <LoadingState>
+            <Trans>Loading the trips...</Trans>
+          </LoadingState>
         ) : activeTrips.length === 0 ? (
-          <EmptyState>No freighter is on a trip.</EmptyState>
+          <EmptyState>
+            <Trans>No freighter is on a trip.</Trans>
+          </EmptyState>
         ) : (
           <TripRows
             trips={activeTrips}
@@ -86,14 +94,20 @@ export function FreighterBoard({
           <SidePanel
             side="left"
             isOpen={openPanel === 'past-trips'}
-            label="Past trips"
+            label={t`Past trips`}
             onClose={closePanel}
           >
-            <SidePanelTitle>Past trips</SidePanelTitle>
+            <SidePanelTitle>
+              <Trans>Past trips</Trans>
+            </SidePanelTitle>
             {trips === null ? (
-              <LoadingState>Loading the trips...</LoadingState>
+              <LoadingState>
+                <Trans>Loading the trips...</Trans>
+              </LoadingState>
             ) : pastTrips.length === 0 ? (
-              <EmptyState>No freighter has come home yet.</EmptyState>
+              <EmptyState>
+                <Trans>No freighter has come home yet.</Trans>
+              </EmptyState>
             ) : (
               <TripRows trips={pastTrips} hubs={hubs} />
             )}
@@ -101,12 +115,16 @@ export function FreighterBoard({
           <SidePanel
             side="left"
             isOpen={openPanel === 'settings'}
-            label="Market settings"
+            label={t`Market settings`}
             onClose={closePanel}
           >
-            <SidePanelTitle>Market settings</SidePanelTitle>
+            <SidePanelTitle>
+              <Trans>Market settings</Trans>
+            </SidePanelTitle>
             <label className="grid justify-items-start gap-1">
-              <span className={stationLabelClassName}>Price tolerance (%)</span>
+              <span className={stationLabelClassName}>
+                <Trans>Price tolerance (%)</Trans>
+              </span>
               <input
                 type="number"
                 min={0}
@@ -119,8 +137,10 @@ export function FreighterBoard({
               />
             </label>
             <p id="price-tolerance-hint" className="m-0 text-xs text-slate-300">
-              A trip leaves at once while its price is at most this much worse than shown. If the
-              price has moved further, you are asked first.
+              <Trans>
+                A trip leaves at once while its price is at most this much worse than shown. If the
+                price has moved further, you are asked first.
+              </Trans>
             </p>
           </SidePanel>
         </>,

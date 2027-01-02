@@ -22,11 +22,16 @@ const DEAL = testGameCatalog.config.shop.deals[0]
 const DEAL_PATH = `/v1/shop/deals/${DEAL.id}`
 const OFFER_MS = DEAL.offer_duration_minutes * 60_000
 
-function post(buyer: Buyer, action: 'show' | 'checkout', immediateDelivery = true) {
+function post(
+  buyer: Buyer,
+  action: 'show' | 'checkout',
+  immediateDelivery = true,
+  language = 'en',
+) {
   return buyer.app.inject({
     method: 'POST',
     url: `${DEAL_PATH}/${action}`,
-    headers: { cookie: buyer.cookie },
+    headers: { cookie: buyer.cookie, 'accept-language': language },
     payload: action === 'checkout' ? { immediate_delivery: immediateDelivery } : undefined,
   })
 }
@@ -220,6 +225,22 @@ describe.runIf(runDbTests)('the store', () => {
     expect(text).toContain(`${DEAL.contents.credits.toLocaleString('en-US')} credits`)
     expect(text).toContain('you then lose your right to withdraw within 14 days')
     expect(text).toContain('/legal/sales')
+  })
+
+  it('confirms the purchase in the language of the page that opened the checkout', async () => {
+    const buyer = await startBuyer()
+    const email = new FakeEmail()
+    buyer.services.email = email
+    await post(buyer, 'checkout', true, 'fr')
+    const [purchase] = await readPurchases()
+
+    await sendEvent(buyer, checkoutEvent(purchase.checkoutSessionId!))
+
+    const [{ subject, text }] = email.sent
+    expect(subject).toBe('Beltwork\u00a0: votre achat (Pack de démarrage)')
+    expect(text).toContain('Produit\u00a0: Pack de démarrage')
+    expect(text).toContain('avez accepté de perdre alors votre droit de rétractation de 14 jours')
+    expect(text).not.toContain('email.')
   })
 
   it('leaves the 14 days to a buyer who paid without asking for the delivery', async () => {

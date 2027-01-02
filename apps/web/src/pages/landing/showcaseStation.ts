@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { gameText } from '../../i18n/gameText'
 import type { BuildingRow } from '../../types/app'
 import { buildingIconScale, getBuildingIcon } from '../../features/station/iconPaths'
 import type { StationSlotEntity } from '../station/panels/types'
@@ -29,41 +31,46 @@ function everyBuilding(levels: {
 }): readonly ShowcaseBuilding[] {
   const { common, scanner, storage, thrusters } = levels
   return [
-    { type: 'fusion_reactor', name: 'Fusion Reactor', level: common, slotIndex: 1 },
-    { type: 'storage', name: 'Storage', level: storage, slotIndex: 2 },
-    { type: 'scanner_survey', name: 'Scanner and Survey', level: scanner, slotIndex: 3 },
-    { type: 'mining_docks', name: 'Mining Docks', level: common, slotIndex: 4 },
-    { type: 'life_support', name: 'Life Support', level: common, slotIndex: 5 },
-    { type: 'refinery', name: 'Refinery', level: common, slotIndex: 6 },
-    { type: 'trade_dock', name: 'Trade Dock', level: common, slotIndex: 7 },
-    { type: 'radiators', name: 'Radiators', level: common, slotIndex: 8 },
-    { type: 'assembler', name: 'Assembler', level: common, slotIndex: 9 },
-    { type: 'station_thrusters', name: 'Station Thrusters', level: thrusters, slotIndex: 10 },
+    { type: 'fusion_reactor', name: gameText('Fusion Reactor'), level: common, slotIndex: 1 },
+    { type: 'storage', name: gameText('Storage'), level: storage, slotIndex: 2 },
+    { type: 'scanner_survey', name: gameText('Scanner and Survey'), level: scanner, slotIndex: 3 },
+    { type: 'mining_docks', name: gameText('Mining Docks'), level: common, slotIndex: 4 },
+    { type: 'life_support', name: gameText('Life Support'), level: common, slotIndex: 5 },
+    { type: 'refinery', name: gameText('Refinery'), level: common, slotIndex: 6 },
+    { type: 'trade_dock', name: gameText('Trade Dock'), level: common, slotIndex: 7 },
+    { type: 'radiators', name: gameText('Radiators'), level: common, slotIndex: 8 },
+    { type: 'assembler', name: gameText('Assembler'), level: common, slotIndex: 9 },
+    {
+      type: 'station_thrusters',
+      name: gameText('Station Thrusters'),
+      level: thrusters,
+      slotIndex: 10,
+    },
   ]
 }
 
 export const showcaseStages: readonly ShowcaseStage[] = [
   {
     id: 'first-day',
-    label: 'First day',
-    description: 'A new station has a reactor, storage, a scanner and mining docks.',
+    label: t`First day`,
+    description: t`A new station has a reactor, storage, a scanner and mining docks.`,
     buildings: [
-      { type: 'fusion_reactor', name: 'Fusion Reactor', level: 1, slotIndex: 1 },
-      { type: 'storage', name: 'Storage', level: 1, slotIndex: 2 },
-      { type: 'scanner_survey', name: 'Scanner and Survey', level: 1, slotIndex: 3 },
-      { type: 'mining_docks', name: 'Mining Docks', level: 1, slotIndex: 4 },
+      { type: 'fusion_reactor', name: gameText('Fusion Reactor'), level: 1, slotIndex: 1 },
+      { type: 'storage', name: gameText('Storage'), level: 1, slotIndex: 2 },
+      { type: 'scanner_survey', name: gameText('Scanner and Survey'), level: 1, slotIndex: 3 },
+      { type: 'mining_docks', name: gameText('Mining Docks'), level: 1, slotIndex: 4 },
     ],
   },
   {
     id: 'growing',
-    label: 'Growing',
-    description: 'All ten buildings stand, and their first upgrades are done.',
+    label: t`Growing`,
+    description: t`All ten buildings stand, and their first upgrades are done.`,
     buildings: everyBuilding({ common: 5, scanner: 5, storage: 5, thrusters: 5 }),
   },
   {
     id: 'complete',
-    label: 'Fully built',
-    description: 'Every building has reached its last look.',
+    label: t`Fully built`,
+    description: t`Every building has reached its last look.`,
     buildings: everyBuilding({ common: 10, scanner: 8, storage: 12, thrusters: 8 }),
   },
 ]

@@ -238,6 +238,10 @@ documents that match the code matter as much as features.
 - **Music and sound.** The shell loops a quiet ambience and plays a sound for the game's moments, such
   as a rig that comes home. The account page mutes the music and the sound effects separately, on this
   device (sources of the files: `apps/web/src/features/audio/files/README.md`).
+- **Languages.** The game, its site and its emails are in English and French, each page with its own address
+  (`/fr` in front for French). A browser opens in its own language, and a selector on the account page, the login page and the
+  site changes it. Every text a player reads is in `locales/<language>.po`: see
+  [`docs/translations.md`](docs/translations.md) before you add one (ADR-0024).
 - **Phone apps.** `apps/mobile` puts the web client in an Android and an iOS app with Capacitor
   ([ADR-0018](docs/adr/0018-phone-apps.md)). An app signs in with a bearer token instead of the cookie,
   and sells through the store of the phone only. When the player leaves it, it tells the phone when to report rigs, freighters

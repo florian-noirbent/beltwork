@@ -1,3 +1,4 @@
+import { plural, t } from '@lingui/core/macro'
 import { operationHomeAtMs } from '../components/mining/miningTrip'
 import type { ActiveMiningOperationRow, BuildingRow } from '../types/app'
 
@@ -45,25 +46,28 @@ export function stationEvents(
     const name = buildingName(building.type)
     const text =
       building.status === 'constructing' || building.nextLevel === null
-        ? `${name} is ready.`
-        : `${name} is now level ${building.nextLevel.level}.`
+        ? t`${name} is ready.`
+        : t`${name} is now level ${building.nextLevel.level}.`
     events.push({ kind: 'building_done', atMs: Date.parse(building.upgradeFinishAt), text })
   }
   return events
 }
 
-function countText(count: number, one: string, many: string): string[] {
-  if (count === 0) {
-    return []
-  }
-  return [count === 1 ? one : `${count} ${many}`]
-}
-
 function describe(events: readonly StationEvent[]): string {
   const count = (kind: StationEvent['kind']) => events.filter((event) => event.kind === kind).length
+  const rigs = count('rig_home')
+  const freighters = count('freighter_home')
   return [
-    ...countText(count('rig_home'), 'Your mining rig is home.', 'mining rigs are home.'),
-    ...countText(count('freighter_home'), 'Your freighter is home.', 'freighters are home.'),
+    ...(rigs === 0
+      ? []
+      : [
+          t`${plural(rigs, { one: 'Your mining rig is home.', other: '# mining rigs are home.' })}`,
+        ]),
+    ...(freighters === 0
+      ? []
+      : [
+          t`${plural(freighters, { one: 'Your freighter is home.', other: '# freighters are home.' })}`,
+        ]),
     ...events.flatMap((event) => (event.kind === 'building_done' ? [event.text] : [])),
   ].join(' ')
 }
@@ -86,7 +90,7 @@ export function planNotifications(
   return groups.slice(0, MAX_NOTIFICATIONS).map((group, index) => ({
     id: index + 1,
     atMs: group[group.length - 1].atMs,
-    title: 'Station report',
+    title: t`Station report`,
     body: describe(group),
   }))
 }

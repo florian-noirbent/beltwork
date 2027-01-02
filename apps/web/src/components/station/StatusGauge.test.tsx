@@ -4,6 +4,7 @@ import type { StationGauge } from './stationStatusModel'
 import { StatusGauge } from './StatusGauge'
 
 const gauge = (fill: number, tone: StationGauge['tone']): StationGauge => ({
+  id: 'storage',
   name: 'Storage',
   fill,
   tone,

@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { useState } from 'react'
 import { requestErrorMessage } from '../../api/requestErrorMessage'
 
@@ -25,7 +26,7 @@ export function useStartNow(onStartNow: () => Promise<void>): StartNow {
       setError(
         requestErrorMessage(
           startError,
-          'Your station could not be created. Check your connection and try again.',
+          t`Your station could not be created. Check your connection and try again.`,
         ),
       )
     } finally {

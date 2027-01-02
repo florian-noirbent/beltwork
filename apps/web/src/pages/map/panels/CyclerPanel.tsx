@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { stationSecondaryButtonClassName } from '../../../components/styles'
 import { SidePanelTitle } from '../../../components/SidePanel'
 import { useMemo } from 'react'
@@ -19,7 +21,7 @@ import { useStation } from '../../../features/station/useStation'
 import { formatCredits } from '../../../features/wallet/creditsFormat'
 import { useNowMs } from '../../../hooks/useNowMs'
 import type { PlacedMapCycler } from '../../../types/app'
-import { contractIssuer } from '../../contracts/contractFormat'
+import { forContractIssuer } from '../../contracts/contractFormat'
 import { CyclerReachFigures } from './CyclerReachFigures'
 import { formatDayTime, formatDurationMs, formatUnits } from '../../market/marketFormat'
 import { CYCLER_NAME } from '../../market/marketPresentation'
@@ -33,8 +35,8 @@ const linkClassName = `${stationSecondaryButtonClassName} justify-self-start`
 const CLOCK_TICK_MS = 1_000
 
 const NO_DELIVERY_TEXT: Record<Exclude<ContractState, 'open'>, string> = {
-  filled: 'Filled',
-  closed: 'Closed',
+  filled: t`Filled`,
+  closed: t`Closed`,
 }
 
 type CyclerPanelProps = {
@@ -58,23 +60,29 @@ export function CyclerPanel({ cycler }: CyclerPanelProps) {
       <div className={boxClassName}>
         <p>{formatCoordinates(placed.x, placed.y)}</p>
         <p>
-          Leaves the map {formatDayTime(cycler.closesAtMs)}, in{' '}
-          {formatDurationMs(weekTimeLeftMs(cycler, nowMs))}.
+          <Trans>
+            Leaves the map {formatDayTime(cycler.closesAtMs)}, in{' '}
+            {formatDurationMs(weekTimeLeftMs(cycler, nowMs))}.
+          </Trans>
         </p>
       </div>
       {feed.status === 'ready' ? (
         feed.snapshot === null ? (
-          <p className={boxClassName}>No contracts this week.</p>
+          <p className={boxClassName}>
+            <Trans>No contracts this week.</Trans>
+          </p>
         ) : (
           <CyclerContractFigures snapshot={feed.snapshot} cycler={placed} nowMs={nowMs} />
         )
       ) : feed.status === 'error' ? (
         <ErrorState
-          message="The contracts of the week could not be loaded."
+          message={t`The contracts of the week could not be loaded.`}
           onRetry={feed.refresh}
         />
       ) : (
-        <LoadingState>Loading the contracts of the week...</LoadingState>
+        <LoadingState>
+          <Trans>Loading the contracts of the week...</Trans>
+        </LoadingState>
       )}
     </div>
   )
@@ -98,18 +106,24 @@ function CyclerContractFigures({ snapshot, cycler, nowMs }: CyclerContractFigure
   return (
     <>
       {station === null || reach === null ? (
-        <p className={boxClassName}>Distance and trip time: n/a (you have no station).</p>
+        <p className={boxClassName}>
+          <Trans>Distance and trip time: n/a (you have no station).</Trans>
+        </p>
       ) : (
         <div className={`${boxClassName} grid gap-1`}>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3">
-            <dt className="text-slate-400">Distance now</dt>
+            <dt className="text-slate-400">
+              <Trans>Distance now</Trans>
+            </dt>
             <dd>
-              {formatUnits(
-                Math.round(
-                  Math.hypot(cycler.x - station.position.x, cycler.y - station.position.y),
-                ),
-              )}{' '}
-              units
+              <Trans>
+                {formatUnits(
+                  Math.round(
+                    Math.hypot(cycler.x - station.position.x, cycler.y - station.position.y),
+                  ),
+                )}{' '}
+                units
+              </Trans>
             </dd>
           </dl>
           <CyclerReachFigures reach={reach} nowMs={nowMs} />
@@ -123,10 +137,10 @@ function CyclerContractFigures({ snapshot, cycler, nowMs }: CyclerContractFigure
         />
       ) : (
         <p role="status" className={`${boxClassName} text-amber-100`}>
-          Contracts open with a Trade Dock at level {gate.minTradeDockLevel}.{' '}
+          <Trans>Contracts open with a Trade Dock at level {gate.minTradeDockLevel}.</Trans>{' '}
           {gate.tradeDockLevel === 0
-            ? 'Your station has no Trade Dock.'
-            : `Yours is at level ${gate.tradeDockLevel}.`}
+            ? t`Your station has no Trade Dock.`
+            : t`Yours is at level ${gate.tradeDockLevel}.`}
         </p>
       )}
     </>
@@ -148,7 +162,9 @@ function WeekContracts({ snapshot, lastDeliveryAtMs, nowMs }: WeekContractsProps
   return (
     <div className={`${boxClassName} grid gap-2`}>
       {snapshot.contracts.length === 0 ? (
-        <EmptyState>No contracts this week.</EmptyState>
+        <EmptyState>
+          <Trans>No contracts this week.</Trans>
+        </EmptyState>
       ) : (
         <ul className="m-0 grid list-none gap-2 p-0">
           {snapshot.contracts.map((contract) => {
@@ -163,12 +179,14 @@ function WeekContracts({ snapshot, lastDeliveryAtMs, nowMs }: WeekContractsProps
                   />
                   {name}
                   <span className="text-xs text-slate-400">
-                    for {contractIssuer(snapshot.issuers, contract.hubId)}
+                    {forContractIssuer(snapshot.issuers, contract.hubId)}
                   </span>
                 </span>
                 <span className="text-xs">
-                  {formatCredits(contract.rewardPerUnitCredits)} per unit, delivered{' '}
-                  {formatUnits(contract.committedUnits)} / {formatUnits(contract.demandUnits)}
+                  <Trans>
+                    {formatCredits(contract.rewardPerUnitCredits)} per unit, delivered{' '}
+                    {formatUnits(contract.committedUnits)} / {formatUnits(contract.demandUnits)}
+                  </Trans>
                 </span>
                 <NoDelivery
                   contract={contract}
@@ -182,7 +200,7 @@ function WeekContracts({ snapshot, lastDeliveryAtMs, nowMs }: WeekContractsProps
         </ul>
       )}
       <Link to={CONTRACTS_PATH} className={linkClassName}>
-        {delivers ? 'Deliver' : 'Open the contract'}
+        {delivers ? t`Deliver` : t`Open the contract`}
       </Link>
     </div>
   )
@@ -203,7 +221,7 @@ function NoDelivery({ contract, snapshot, lastDeliveryAtMs, nowMs }: NoDeliveryP
   }
   return (
     <span className="text-xs text-slate-400">
-      {state === 'open' ? 'Out of reach' : NO_DELIVERY_TEXT[state]}
+      {state === 'open' ? t`Out of reach` : NO_DELIVERY_TEXT[state]}
     </span>
   )
 }

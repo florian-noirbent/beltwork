@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { requestErrorMessage } from '../../api/requestErrorMessage'
@@ -25,7 +27,7 @@ export function BlockedNotice({ name, onUndo }: BlockedNoticeProps) {
     try {
       await onUndo()
     } catch (undoError) {
-      setError(requestErrorMessage(undoError, 'The player is still blocked. Try again.'))
+      setError(requestErrorMessage(undoError, t`The player is still blocked. Try again.`))
       setIsUndoing(false)
     }
   }
@@ -33,11 +35,13 @@ export function BlockedNotice({ name, onUndo }: BlockedNoticeProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-slate-300/20 px-3 py-2 text-xs text-slate-300">
       <p role="status" className="m-0 min-w-0 flex-1 break-words">
-        You no longer see messages from {name}. You can change this on the{' '}
-        <Link to="/account" className="text-sky-200 underline underline-offset-2">
-          account page
-        </Link>
-        .
+        <Trans>
+          You no longer see messages from {name}. You can change this on the{' '}
+          <Link to="/account" className="text-sky-200 underline underline-offset-2">
+            account page
+          </Link>
+          .
+        </Trans>
       </p>
       <button
         ref={undoRef}
@@ -46,7 +50,7 @@ export function BlockedNotice({ name, onUndo }: BlockedNoticeProps) {
         onClick={() => void handleUndo()}
         className={chatActionButtonClassName}
       >
-        Undo
+        <Trans>Undo</Trans>
       </button>
       {error === null ? null : (
         <p role="alert" className="m-0 w-full text-rose-200">

@@ -1,3 +1,5 @@
+import { plural, t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import {
   CHAT_SUSPENSION_DAYS,
   type ChatDecision,
@@ -17,7 +19,7 @@ import { decideOnChatReport, fetchChatReport } from '../features/chat/api'
 import { useHashToken } from '../hooks/useHashToken'
 
 function suspensionLabel(days: ChatSuspensionDays): string {
-  return days === null ? 'For good' : days === 1 ? '1 day' : `${days} days`
+  return days === null ? t`For good` : t`${plural(days, { one: '# day', other: '# days' })}`
 }
 
 /** Opened by the publisher from the email about a report, `/chat-report#token=...`. */
@@ -25,7 +27,7 @@ export function ChatReportPage() {
   const token = useHashToken()
 
   return (
-    <SitePage title="Reported message">
+    <SitePage title={t`Reported message`}>
       {token === null ? <UnknownReport /> : <Report key={token} token={token} />}
     </SitePage>
   )
@@ -44,7 +46,7 @@ function reasonSummary(reasons: readonly ChatReportReason[]): string {
 function UnknownReport() {
   return (
     <p role="alert" className="m-0 text-lg leading-relaxed text-slate-100">
-      This link does not work. Open it again from the email about the report.
+      <Trans>This link does not work. Open it again from the email about the report.</Trans>
     </p>
   )
 }
@@ -78,10 +80,12 @@ function Report({ token }: { token: string }) {
   }
   if (report === null) {
     return error === null ? (
-      <LoadingState>Loading the report...</LoadingState>
+      <LoadingState>
+        <Trans>Loading the report...</Trans>
+      </LoadingState>
     ) : (
       <ErrorState
-        message="The report could not be loaded."
+        message={t`The report could not be loaded.`}
         onRetry={() => {
           setError(null)
           void load()
@@ -102,20 +106,24 @@ function Report({ token }: { token: string }) {
         <blockquote className="m-0 mt-2 border-l-2 border-slate-300/30 pl-4 text-lg break-words text-slate-50">
           {message.body}
         </blockquote>
-        <p className="mt-3 mb-0 text-slate-300">Reported as: {reasonSummary(reasons)}</p>
+        <p className="mt-3 mb-0 text-slate-300">
+          <Trans>Reported as: {reasonSummary(reasons)}</Trans>
+        </p>
       </div>
 
       {error === null ? null : (
         <p role="alert" className="m-0 text-rose-200">
-          {requestErrorMessage(error, 'That did not work. Try again.')}
+          {requestErrorMessage(error, t`That did not work. Try again.`)}
         </p>
       )}
 
-      <section aria-label="Messages" className="grid justify-items-start gap-3">
-        <h2 className="m-0 text-xl font-medium text-slate-50">Messages</h2>
+      <section aria-label={t`Messages`} className="grid justify-items-start gap-3">
+        <h2 className="m-0 text-xl font-medium text-slate-50">
+          <Trans>Messages</Trans>
+        </h2>
         {message.is_removed ? (
           <p role="status" className="m-0">
-            The reported message is no longer in the chat.
+            <Trans>The reported message is no longer in the chat.</Trans>
           </p>
         ) : (
           <button
@@ -124,7 +132,7 @@ function Report({ token }: { token: string }) {
             onClick={() => void decide({ action: 'remove_message' })}
             className={siteSecondaryButtonClassName}
           >
-            Remove this message
+            <Trans>Remove this message</Trans>
           </button>
         )}
         {isConfirming ? (
@@ -136,7 +144,7 @@ function Report({ token }: { token: string }) {
               onClick={() => setIsConfirming(false)}
               className={siteSecondaryButtonClassName}
             >
-              Keep them
+              <Trans>Keep them</Trans>
             </button>
             <button
               type="button"
@@ -144,7 +152,7 @@ function Report({ token }: { token: string }) {
               onClick={() => void decide({ action: 'remove_all_messages' })}
               className={siteSecondaryButtonClassName}
             >
-              Remove them all for good
+              <Trans>Remove them all for good</Trans>
             </button>
           </div>
         ) : (
@@ -154,23 +162,27 @@ function Report({ token }: { token: string }) {
             onClick={() => setIsConfirming(true)}
             className={siteSecondaryButtonClassName}
           >
-            Remove all messages of {message.author_name}
+            <Trans>Remove all messages of {message.author_name}</Trans>
           </button>
         )}
       </section>
 
-      <section aria-label="Author" className="grid justify-items-start gap-3">
-        <h2 className="m-0 text-xl font-medium text-slate-50">Stop them from chatting</h2>
+      <section aria-label={t`Author`} className="grid justify-items-start gap-3">
+        <h2 className="m-0 text-xl font-medium text-slate-50">
+          <Trans>Stop them from chatting</Trans>
+        </h2>
         {isAuthorDeleted ? (
-          <p className="m-0">This player no longer exists, so there is nobody to stop.</p>
+          <p className="m-0">
+            <Trans>This player no longer exists, so there is nobody to stop.</Trans>
+          </p>
         ) : (
           <>
             <p role="status" className="m-0">
               {suspension === null
-                ? 'They can chat. Stopping them removes this message too.'
+                ? t`They can chat. Stopping them removes this message too.`
                 : suspension.until === null
-                  ? 'They cannot chat any more.'
-                  : `They cannot chat until ${formatChatDate(new Date(suspension.until))}.`}
+                  ? t`They cannot chat any more.`
+                  : t`They cannot chat until ${formatChatDate(new Date(suspension.until))}.`}
             </p>
             <div className="flex flex-wrap gap-2">
               {CHAT_SUSPENSION_DAYS.map((days) => (
@@ -192,7 +204,7 @@ function Report({ token }: { token: string }) {
                 onClick={() => void decide({ action: 'lift_suspension' })}
                 className={siteSecondaryButtonClassName}
               >
-                Let them chat again
+                <Trans>Let them chat again</Trans>
               </button>
             )}
           </>

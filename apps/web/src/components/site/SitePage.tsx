@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro'
 import type { ReactNode } from 'react'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { useScrollToStart } from '../../hooks/useScrollToStart'
@@ -23,7 +24,9 @@ export function SitePage({ title, intro, updatedOn, children }: SitePageProps) {
         {title}
       </h1>
       {updatedOn === undefined ? null : (
-        <p className="mt-3 mb-0 text-sm text-slate-300">Last updated on {updatedOn}</p>
+        <p className="mt-3 mb-0 text-sm text-slate-300">
+          <Trans>Last updated on {updatedOn}</Trans>
+        </p>
       )}
       {intro === undefined ? null : (
         <div className="mt-4 text-lg leading-relaxed text-pretty text-slate-300">{intro}</div>

@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { HubPriceHistoryRange, HubPriceHistoryResponse } from '@beltwork/contracts'
 import { formatDayTime, formatUnitPrice } from './marketFormat'
 
@@ -79,7 +80,7 @@ export function chartSummary(history: HubPriceHistoryResponse): string | null {
   if (first === undefined || last === undefined) {
     return null
   }
-  return `from ${formatUnitPrice(first)} to ${formatUnitPrice(last)}, lowest ${formatUnitPrice(Math.min(...prices))}, highest ${formatUnitPrice(Math.max(...prices))}`
+  return t`from ${formatUnitPrice(first)} to ${formatUnitPrice(last)}, lowest ${formatUnitPrice(Math.min(...prices))}, highest ${formatUnitPrice(Math.max(...prices))}`
 }
 
 /** The values the player points at. */
@@ -87,5 +88,5 @@ export function bucketText(bucket: PriceBucket, mode: PriceChartMode): string {
   const time = formatDayTime(bucket.startMs)
   return mode === 'line'
     ? `${time}: ${formatUnitPrice(bucket.close)}`
-    : `${time}: open ${formatUnitPrice(bucket.open)}, high ${formatUnitPrice(bucket.high)}, low ${formatUnitPrice(bucket.low)}, close ${formatUnitPrice(bucket.close)}`
+    : t`${time}: open ${formatUnitPrice(bucket.open)}, high ${formatUnitPrice(bucket.high)}, low ${formatUnitPrice(bucket.low)}, close ${formatUnitPrice(bucket.close)}`
 }

@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import type { PlannedNotification } from './notificationPlan'
@@ -5,7 +6,7 @@ import type { PlannedNotification } from './notificationPlan'
 const DISABLED_KEY = 'beltwork-notifications-off'
 
 /** Android lists its name in the settings of the app. */
-const CHANNEL = { id: 'station', name: 'Station reports' }
+const CHANNEL = { id: 'station', name: t`Station reports` }
 
 /** What the player chose in the game. The phone's own permission is separate. */
 function isTurnedOff(): boolean {

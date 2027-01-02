@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiErrorCodeOf } from '../../../api/errors'
@@ -123,10 +124,10 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
       await discardInventoryGoods(resourceKey, amount)
     } catch (error) {
       if (apiErrorCodeOf(error) !== 'insufficient_inventory') {
-        setActionError('Discard failed. Please try again.')
+        setActionError(t`Discard failed. Please try again.`)
         return
       }
-      setActionError('The station no longer holds these goods.')
+      setActionError(t`The station no longer holds these goods.`)
       try {
         await refreshStationSnapshot()
       } catch {
@@ -140,7 +141,7 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
       setActionError(null)
       await startProductionInBuilding(buildingId, order)
     } catch {
-      setActionError('Production start failed. Please try again.')
+      setActionError(t`Production start failed. Please try again.`)
     }
   }
 
@@ -149,7 +150,7 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
       setActionError(null)
       await stopProductionInBuilding(buildingId)
     } catch {
-      setActionError('Production stop failed. Please try again.')
+      setActionError(t`Production stop failed. Please try again.`)
     }
   }
 
@@ -158,7 +159,7 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
       setActionError(null)
       await recallMiningOperationById(operationId)
     } catch {
-      setActionError('Recall failed. Please try again.')
+      setActionError(t`Recall failed. Please try again.`)
     }
   }
 
@@ -167,7 +168,7 @@ export function useStationPanelContext({ onBuilt }: StationPanelContextOptions =
       setActionError(null)
       await cancelWaitingTripById(tripId)
     } catch {
-      setActionError('Cancel failed. Please try again.')
+      setActionError(t`Cancel failed. Please try again.`)
     }
   }
 

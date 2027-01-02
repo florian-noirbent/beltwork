@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { playerFlag } from '../../features/auth/playerFlag'
@@ -37,13 +39,13 @@ export function SaveAccountPopup() {
   }
   if (isSaved) {
     return (
-      <Popup title="Your account is saved" onClose={close}>
+      <Popup title={t`Your account is saved`} onClose={close}>
         <p role="status" className="m-0 text-sm text-slate-200">
-          You keep all your progress. {signInText(profile)}
+          <Trans>You keep all your progress. {signInText(profile)}</Trans>
         </p>
         <footer className="flex justify-end">
           <button type="button" onClick={close} className={stationButtonClassName}>
-            Continue
+            <Trans>Continue</Trans>
           </button>
         </footer>
       </Popup>
@@ -51,20 +53,22 @@ export function SaveAccountPopup() {
   }
   return (
     // Google's button is a frame.
-    <Popup title="Save your account" onClose={close} closeLabel="Close">
+    <Popup title={t`Save your account`} onClose={close} closeLabel={t`Close`}>
       <p className="m-0 text-sm text-slate-200">
         {isAccountRequired
-          ? 'Save your account before you buy, so that you never lose what you pay for.'
-          : 'Your refinery is running and your station is taking shape. Save your account so that you never lose it.'}
+          ? t`Save your account before you buy, so that you never lose what you pay for.`
+          : t`Your refinery is running and your station is taking shape. Save your account so that you never lose it.`}
       </p>
       <p className="m-0 text-sm text-slate-300">
-        You play as a guest, and only this browser knows your station. With an account you keep all
-        your progress on any device.
+        <Trans>
+          You play as a guest, and only this browser knows your station. With an account you keep
+          all your progress on any device.
+        </Trans>
       </p>
       <SaveAccountForm onSaved={() => setIsSaved(true)} />
       <footer className="flex justify-end">
         <button type="button" onClick={close} className={stationSecondaryButtonClassName}>
-          Later
+          <Trans>Later</Trans>
         </button>
       </footer>
     </Popup>

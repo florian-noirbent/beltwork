@@ -1,4 +1,5 @@
 import {
+  type Language,
   shopStoreSchema,
   type AppStore,
   type ShopCheckoutResponse,
@@ -64,11 +65,13 @@ export async function createCheckoutForPlayer(
   playerId: string,
   dealId: string,
   immediateDelivery: boolean,
+  language: Language,
 ): Promise<ShopCheckoutResponse> {
   return openCheckout(services, {
     ...(await prepareDealPurchase(services, playerId, dealId, 'web')),
     billing: 'once',
     immediateDelivery,
+    language,
   })
 }
 
@@ -80,7 +83,12 @@ export async function createStoreOrderForPlayer(
 ): Promise<StoreOrderResponse> {
   const request = await prepareDealPurchase(services, playerId, dealId, store)
   return {
-    order_token: await openStoreOrder(services, { ...request, store, immediateDelivery: false }),
+    order_token: await openStoreOrder(services, {
+      ...request,
+      store,
+      immediateDelivery: false,
+      language: null,
+    }),
     store_product_id: request.storeProductId,
   }
 }

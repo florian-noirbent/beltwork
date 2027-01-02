@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro'
 import type { ReactNode } from 'react'
 import { isSameProduct, type ShopProduct } from '../../features/shop/shopModels'
 import { useShop } from '../../features/shop/useShop'
@@ -17,7 +18,7 @@ export function BuyButton({ product, onBuy, children }: BuyButtonProps) {
   if (purchase?.isPaid && !purchase.isDelivered && isSameProduct(purchase.product, product)) {
     return (
       <p role="status" className="m-0 text-sm text-emerald-200">
-        Payment received. Your purchase is on its way.
+        <Trans>Payment received. Your purchase is on its way.</Trans>
       </p>
     )
   }

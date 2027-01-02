@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { levelEffectLine } from '../../../../components/station/stationStatusModel'
 import type { BuildingLevelEffectRow } from '../../../../types/app'
 
@@ -12,7 +13,7 @@ export function LevelEffectList({ effects }: LevelEffectListProps) {
   }
 
   return (
-    <ul aria-label="Effect of the next level" className="m-0 grid list-none gap-0.5 p-0 text-xs">
+    <ul aria-label={t`Effect of the next level`} className="m-0 grid list-none gap-0.5 p-0 text-xs">
       {effects.map(levelEffectLine).map((line) => (
         <li key={line.kind} className="text-slate-300">
           {line.label}:{' '}

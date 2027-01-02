@@ -33,7 +33,7 @@ describe('takeDeliveredPurchases', () => {
     rememberPurchase('player-1', deal)
     expect(await takeDeliveredPurchases('player-1', withoutDeals)).toEqual([])
 
-    state.receivedPurchases = [deal.deal.name]
+    state.receivedDealIds = [deal.deal.id]
     expect(await takeDeliveredPurchases('player-1', withoutDeals)).toEqual([deal])
   })
 

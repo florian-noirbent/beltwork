@@ -1,7 +1,10 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useCallback, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { apiErrorCodeOf } from '../api/errors'
 import { requestErrorMessage } from '../api/requestErrorMessage'
+import { LanguageSelector } from '../components/site/LanguageSelector'
 import { StartConditions } from '../components/site/StartConditions'
 import { AppleSignIn } from '../features/auth/appleSignIn'
 import { GoogleSignInButton } from '../features/auth/GoogleSignInButton'
@@ -43,10 +46,10 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
       const code = apiErrorCodeOf(error)
       setSignInError(
         code === 'invalid_credentials' || code === 'invalid_payload'
-          ? 'The email or the password is not right.'
+          ? t`The email or the password is not right.`
           : requestErrorMessage(
               error,
-              'You could not be signed in. Check your connection and try again.',
+              t`You could not be signed in. Check your connection and try again.`,
             ),
       )
     } finally {
@@ -61,7 +64,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
       try {
         await onGoogleSignIn(idToken)
       } catch (error) {
-        setGoogleError(requestErrorMessage(error, 'Google sign-in failed. Please try again.'))
+        setGoogleError(requestErrorMessage(error, t`Google sign-in failed. Please try again.`))
       } finally {
         setIsSigningIn(false)
       }
@@ -78,14 +81,15 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
       return
     }
 
-    setGoogleError('Google sign-in is currently unavailable. Please try again.')
+    setGoogleError(t`Google sign-in is currently unavailable. Please try again.`)
   }, [])
 
   return (
     <section
-      aria-label="Login page"
-      className="mx-auto grid min-h-full w-full max-w-md content-center gap-6 py-8"
+      aria-label={t`Login page`}
+      className="mx-auto grid min-h-full w-full max-w-md content-center gap-6 pt-12 pb-8"
     >
+      <LanguageSelector className="absolute top-0 right-0" />
       <header className="animate-rise-in text-center">
         <p
           aria-hidden="true"
@@ -94,7 +98,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
           Beltwork
         </p>
         <h1 className="mt-3 text-base font-normal tracking-normal text-slate-300">
-          Log in, or start a station in the belt in one click.
+          <Trans>Log in, or start a station in the belt in one click.</Trans>
         </h1>
       </header>
 
@@ -105,7 +109,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
           disabled={startNow.isStarting || isSigningIn}
           className={`${buttonClassName} w-full py-3 text-base`}
         >
-          {startNow.isStarting ? 'Starting...' : 'Start now'}
+          {startNow.isStarting ? t`Starting...` : t`Start now`}
         </button>
         {startNow.error !== null ? (
           <p role="alert" className="m-0 text-center text-sm text-rose-300">
@@ -113,7 +117,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
           </p>
         ) : (
           <p className="m-0 text-center text-xs text-slate-400">
-            No account needed. Add an email later to keep your station.
+            <Trans>No account needed. Add an email later to keep your station.</Trans>
           </p>
         )}
         <StartConditions className="text-center" />
@@ -124,14 +128,14 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
         className="flex items-center gap-3 text-[11px] tracking-[0.2em] text-slate-400 uppercase"
       >
         <span className="h-px flex-1 bg-gradient-to-r from-transparent to-slate-500/50" />
-        or sign in
+        <Trans>or sign in</Trans>
         <span className="h-px flex-1 bg-gradient-to-l from-transparent to-slate-500/50" />
       </div>
 
       <div className={`${cardClassName} p-5 [animation-delay:160ms]`}>
         <form onSubmit={(event) => void handleSignIn(event)} className="grid w-full gap-2">
           <label htmlFor="email" className={labelClassName}>
-            Email
+            <Trans>Email</Trans>
           </label>
           <input
             id="email"
@@ -143,7 +147,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
           />
 
           <label htmlFor="password" className={labelClassName}>
-            Password
+            <Trans>Password</Trans>
           </label>
           <input
             id="password"
@@ -158,7 +162,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
             to={FORGOT_PASSWORD_PATH}
             className="justify-self-end py-1 text-sm text-sky-200 underline underline-offset-4 hover:text-sky-100"
           >
-            Forgot your password?
+            <Trans>Forgot your password?</Trans>
           </Link>
 
           {signInError !== null ? (
@@ -171,7 +175,7 @@ export function LoginPage({ onSignIn, onStartNow, onGoogleSignIn, onAppleSignIn 
             disabled={isSigningIn}
             className={`${secondaryButtonClassName} mt-1`}
           >
-            {isSigningIn ? 'Signing in...' : 'Sign in'}
+            {isSigningIn ? t`Signing in...` : t`Sign in`}
           </button>
 
           <AppleSignIn onSignIn={onAppleSignIn} />

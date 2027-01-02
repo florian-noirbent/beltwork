@@ -11,8 +11,10 @@ import {
   type JournalImportance,
   type ResourceAmount,
 } from '@beltwork/contracts'
+import type { GameCatalog } from '@beltwork/game-config'
 import { and, desc, eq, gt, gte, inArray, lt, lte, or, sql, type SQL } from 'drizzle-orm'
 import type { ContractRepository } from '../application/ports/contract-repository.js'
+import { nameJournalMetadata } from '../application/journal-metadata-names.js'
 import { settleStationOfPlayer } from '../application/settle-station.js'
 import type { Tx } from '../db/client.js'
 import { playerJournalEntries, players } from '../db/schema.js'
@@ -73,6 +75,7 @@ export async function getJournalEventsForPlayer(
       eventType: playerJournalEntries.eventType,
       importance: playerJournalEntries.importance,
       description: playerJournalEntries.description,
+      metadata: playerJournalEntries.metadataJson,
       occurredAt: playerJournalEntries.occurredAt,
     })
     .from(playerJournalEntries)
@@ -85,13 +88,7 @@ export async function getJournalEventsForPlayer(
   const lastVisibleRow = visibleRows.at(-1)
 
   return {
-    events: visibleRows.map((row) => ({
-      id: row.id,
-      event_type: row.eventType,
-      importance: row.importance,
-      description: row.description,
-      occurred_at: row.occurredAt.toISOString(),
-    })),
+    events: visibleRows.map((row) => toJournalEvent(row, services.catalog)),
     next_cursor:
       hasMore && lastVisibleRow
         ? encodeJournalCursor({
@@ -99,6 +96,26 @@ export async function getJournalEventsForPlayer(
             id: lastVisibleRow.id,
           })
         : null,
+  }
+}
+
+type JournalRow = {
+  readonly id: string
+  readonly eventType: string
+  readonly importance: JournalImportance
+  readonly description: string
+  readonly metadata: unknown
+  readonly occurredAt: Date
+}
+
+function toJournalEvent(row: JournalRow, catalog: GameCatalog): JournalEvent {
+  return {
+    id: row.id,
+    event_type: row.eventType,
+    importance: row.importance,
+    description: row.description,
+    metadata: nameJournalMetadata(row.metadata, catalog),
+    occurred_at: row.occurredAt.toISOString(),
   }
 }
 
@@ -207,7 +224,7 @@ export async function getAwaySummaryForPlayer(
     summary: {
       since: since.toISOString(),
       until: until.toISOString(),
-      ...(await summariseJournalPeriod(tx, playerId, period)),
+      ...(await summariseJournalPeriod(tx, services.catalog, playerId, period)),
       contracts: await readClosedContractResults(tx, contractRepository, playerId, period),
     },
   }))
@@ -234,6 +251,7 @@ export async function markAwaySummarySeen(
  */
 async function summariseJournalPeriod(
   tx: Tx,
+  catalog: GameCatalog,
   playerId: string,
   period: AwayPeriod,
 ): Promise<JournalPeriodSummary> {
@@ -343,6 +361,7 @@ async function summariseJournalPeriod(
       eventType: entries.eventType,
       importance: entries.importance,
       description: entries.description,
+      metadata: entries.metadataJson,
       occurredAt: entries.occurredAt,
     })
     .from(entries)
@@ -371,13 +390,7 @@ async function summariseJournalPeriod(
     help_received: resourcesOf(AWAY_EVENT_TYPES.helpReceived),
     warnings: {
       count: totals?.warnings ?? 0,
-      latest: latestWarnings.map((row): JournalEvent => ({
-        id: row.id,
-        event_type: row.eventType,
-        importance: row.importance,
-        description: row.description,
-        occurred_at: row.occurredAt.toISOString(),
-      })),
+      latest: latestWarnings.map((row) => toJournalEvent(row, catalog)),
     },
   }
 }

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import type { MarketHub, MarketTrip } from '../../features/market/marketModels'
 import { formatCredits } from '../../features/wallet/creditsFormat'
@@ -34,7 +36,7 @@ export function TripRows({ trips, hubs, className = 'grid gap-3' }: TripRowsProp
       {trips.map((trip) => {
         const destination = tripDestinationName(trip, hubs)
         return (
-          <li key={trip.id} aria-label={`Trip to ${destination}`} className="grid gap-1 text-sm">
+          <li key={trip.id} aria-label={t`Trip to ${destination}`} className="grid gap-1 text-sm">
             <p className="flex flex-wrap items-baseline justify-between gap-x-3">
               <span className="font-medium text-slate-50">{destination}</span>
               <span className="text-xs text-slate-300">{tripCountdownText(trip, nowMs)}</span>
@@ -44,7 +46,7 @@ export function TripRows({ trips, hubs, className = 'grid gap-3' }: TripRowsProp
                 isRunning
                 progress={tripProgress(trip, nowMs)}
                 colorClassName="bg-sky-400"
-                label={`Progress of the trip to ${destination}`}
+                label={t`Progress of the trip to ${destination}`}
               />
             )}
             <ul className="grid gap-0.5 text-xs text-slate-300">
@@ -52,9 +54,12 @@ export function TripRows({ trips, hubs, className = 'grid gap-3' }: TripRowsProp
                 <li key={`${line.side}-${line.resourceId}`}>
                   {tripLineVerb(line.side)} {formatUnits(line.quantity)}{' '}
                   {resources.name(line.resourceId)}
-                  {line.side === 'help'
-                    ? ''
-                    : ` for ${formatCredits(line.totalCredits - line.commissionCredits)}`}
+                  {line.side === 'help' ? null : (
+                    <>
+                      {' '}
+                      <Trans>for {formatCredits(line.totalCredits - line.commissionCredits)}</Trans>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

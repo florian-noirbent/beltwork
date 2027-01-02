@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { ShopDeal } from '@beltwork/contracts'
 import { dealImagePath } from '../../features/shop/shopModels'
 import { useProductPrice } from '../../features/shop/useProductPrice'
@@ -48,20 +50,24 @@ export function DealOffer({ deal, onBuy, isRevealed = false }: DealOfferProps) {
         >
           <ProductPrice price={price} />
           <p className="m-0 text-xs text-slate-300">
-            {isNativeApp() ? 'One payment' : 'One payment, taxes included'}
+            {isNativeApp() ? t`One payment` : t`One payment, taxes included`}
           </p>
           {leftMs !== null && !isOver ? (
-            <p className="m-0 text-xs text-amber-200">Ends in {formatDuration(leftMs / 1_000)}</p>
+            <p className="m-0 text-xs text-amber-200">
+              <Trans>Ends in {formatDuration(leftMs / 1_000)}</Trans>
+            </p>
           ) : null}
         </div>
         {isOver ? (
-          <p className="m-0 text-sm text-slate-300">This offer has ended.</p>
+          <p className="m-0 text-sm text-slate-300">
+            <Trans>This offer has ended.</Trans>
+          </p>
         ) : price === null ? null : (
           <BuyButton product={{ kind: 'deal', deal }} onBuy={onBuy}>
-            Buy
+            <Trans>Buy</Trans>
           </BuyButton>
         )}
-        {isOver ? null : <SaleConditions refunds="Not refundable once delivered." />}
+        {isOver ? null : <SaleConditions refunds={t`Not refundable once delivered.`} />}
       </div>
     </div>
   )

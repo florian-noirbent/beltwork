@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { Suspense, type SubmitEvent, useEffect } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
@@ -46,42 +48,42 @@ const landingPage = lazyPage(() =>
 const SHELL_PAGES = [
   {
     path: '/station/*',
-    name: 'station',
+    name: t`station`,
     ...lazyPage(() => import('./pages/StationPage').then((module) => module.StationPage)),
   },
   {
     path: '/journal',
-    name: 'journal',
+    name: t`journal`,
     ...lazyPage(() => import('./pages/JournalPage').then((module) => module.JournalPage)),
   },
   {
     path: '/map',
-    name: 'map',
+    name: t`map`,
     ...lazyPage(() => import('./pages/MapPage').then((module) => module.MapPage)),
   },
   {
     path: '/market',
-    name: 'market',
+    name: t`market`,
     ...lazyPage(() => import('./pages/MarketPage').then((module) => module.MarketPage)),
   },
   {
     path: '/contracts',
-    name: 'contracts',
+    name: t`contracts`,
     ...lazyPage(() => import('./pages/ContractsPage').then((module) => module.ContractsPage)),
   },
   {
     path: '/leaderboard',
-    name: 'leaderboard',
+    name: t`leaderboard`,
     ...lazyPage(() => import('./pages/LeaderboardPage').then((module) => module.LeaderboardPage)),
   },
   {
     path: STORE_PATH,
-    name: 'store',
+    name: t`store`,
     ...lazyPage(() => import('./pages/StorePage').then((module) => module.StorePage)),
   },
   {
     path: '/account',
-    name: 'account',
+    name: t`account`,
     ...lazyPage(() => import('./pages/AccountPage').then((module) => module.AccountPage)),
   },
 ]
@@ -90,53 +92,53 @@ const SHELL_PAGES = [
 const SITE_PAGES = [
   {
     path: HELP_PATH,
-    name: 'help',
+    name: t`help`,
     ...lazyPage(() => import('./pages/HelpPage').then((module) => module.HelpPage)),
   },
   {
     path: CONTACT_PATH,
-    name: 'contact',
+    name: t`contact`,
     ...lazyPage(() => import('./pages/ContactPage').then((module) => module.ContactPage)),
   },
   {
     path: FORGOT_PASSWORD_PATH,
-    name: 'password',
+    name: t`password`,
     ...lazyPage(() =>
       import('./pages/ForgotPasswordPage').then((module) => module.ForgotPasswordPage),
     ),
   },
   {
     path: RESET_PASSWORD_PATH,
-    name: 'password',
+    name: t`password`,
     ...lazyPage(() =>
       import('./pages/ResetPasswordPage').then((module) => module.ResetPasswordPage),
     ),
   },
   {
     path: CHAT_REPORT_PATH,
-    name: 'report',
+    name: t`report`,
     ...lazyPage(() => import('./pages/ChatReportPage').then((module) => module.ChatReportPage)),
   },
   {
     path: TERMS_PATH,
-    name: 'terms',
+    name: t`terms`,
     ...lazyPage(() => import('./pages/legal/TermsPage').then((module) => module.TermsPage)),
   },
   {
     path: SALES_TERMS_PATH,
-    name: 'terms of sale',
+    name: t`terms of sale`,
     ...lazyPage(() =>
       import('./pages/legal/SalesTermsPage').then((module) => module.SalesTermsPage),
     ),
   },
   {
     path: PRIVACY_PATH,
-    name: 'privacy',
+    name: t`privacy`,
     ...lazyPage(() => import('./pages/legal/PrivacyPage').then((module) => module.PrivacyPage)),
   },
   {
     path: LEGAL_NOTICE_PATH,
-    name: 'legal notice',
+    name: t`legal notice`,
     ...lazyPage(() =>
       import('./pages/legal/LegalNoticePage').then((module) => module.LegalNoticePage),
     ),
@@ -144,7 +146,7 @@ const SITE_PAGES = [
   // Any address that no other route takes.
   {
     path: '*',
-    name: 'requested',
+    name: t`requested`,
     ...lazyPage(() => import('./pages/NotFoundPage').then((module) => module.NotFoundPage)),
   },
 ]
@@ -245,7 +247,9 @@ function AppRoutes() {
   if (isBootstrapping) {
     return (
       <main className="grid h-screen place-items-center bg-slate-950 p-5 text-slate-100">
-        <LoadingState showsText>Starting Beltwork...</LoadingState>
+        <LoadingState showsText>
+          <Trans>Starting Beltwork...</Trans>
+        </LoadingState>
       </main>
     )
   }
@@ -253,17 +257,21 @@ function AppRoutes() {
   if (isAppOutdated) {
     return (
       <main className="grid h-dvh place-content-center justify-items-start gap-3 bg-slate-950 p-5 text-slate-100">
-        <h1 className="m-0 text-xl font-semibold">Update Beltwork</h1>
+        <h1 className="m-0 text-xl font-semibold">
+          <Trans>Update Beltwork</Trans>
+        </h1>
         <p className="m-0">
-          This version is too old for the game. Get the new one from the store of your phone. Your
-          station is safe.
+          <Trans>
+            This version is too old for the game. Get the new one from the store of your phone. Your
+            station is safe.
+          </Trans>
         </p>
         <button
           type="button"
           className={stationSecondaryButtonClassName}
           onClick={() => window.location.reload()}
         >
-          Try again
+          <Trans>Try again</Trans>
         </button>
       </main>
     )
@@ -277,7 +285,7 @@ function AppRoutes() {
     return (
       <main className="grid h-dvh place-content-center justify-items-start gap-3 bg-slate-950 p-5 text-slate-100">
         <ErrorState
-          message="Your sign-in could not be read from this phone. Try again first: signing in again gives up a guest station that was never saved to an account."
+          message={t`Your sign-in could not be read from this phone. Try again first: signing in again gives up a guest station that was never saved to an account.`}
           onRetry={retryBootstrap}
         />
         <button
@@ -285,7 +293,7 @@ function AppRoutes() {
           className={stationSecondaryButtonClassName}
           onClick={() => void forgetSession()}
         >
-          Sign in again
+          <Trans>Sign in again</Trans>
         </button>
       </main>
     )
@@ -295,11 +303,13 @@ function AppRoutes() {
     // The landing page presents the game to a visitor who has not got it yet.
     <Navigate replace to="/login" />
   ) : (
-    <RouteErrorBoundary pageName="landing">
+    <RouteErrorBoundary pageName={t`landing`}>
       <Suspense
         fallback={
           <div className="grid h-screen place-items-center">
-            <LoadingState showsText>Starting Beltwork...</LoadingState>
+            <LoadingState showsText>
+              <Trans>Starting Beltwork...</Trans>
+            </LoadingState>
           </div>
         }
       >
@@ -319,7 +329,13 @@ function AppRoutes() {
             path={page.path}
             element={
               <RouteErrorBoundary pageName={page.name}>
-                <Suspense fallback={<LoadingState>Loading the {page.name} page...</LoadingState>}>
+                <Suspense
+                  fallback={
+                    <LoadingState>
+                      <Trans>Loading the {page.name} page...</Trans>
+                    </LoadingState>
+                  }
+                >
                   <page.Component />
                 </Suspense>
               </RouteErrorBoundary>
@@ -334,7 +350,7 @@ function AppRoutes() {
             hasSession ? (
               <Navigate replace to="/station" />
             ) : (
-              <RouteErrorBoundary pageName="login">
+              <RouteErrorBoundary pageName={t`login`}>
                 <LoginPage
                   onSignIn={handleSignIn}
                   onStartNow={handleStartNowAsGuest}
@@ -353,7 +369,9 @@ function AppRoutes() {
               <Suspense
                 fallback={
                   <div className="grid h-full place-items-center">
-                    <LoadingState showsText>Starting Beltwork...</LoadingState>
+                    <LoadingState showsText>
+                      <Trans>Starting Beltwork...</Trans>
+                    </LoadingState>
                   </div>
                 }
               >
@@ -368,7 +386,13 @@ function AppRoutes() {
               path={page.path}
               element={
                 <RouteErrorBoundary pageName={page.name} homePath="/station">
-                  <Suspense fallback={<LoadingState>Loading the {page.name} page...</LoadingState>}>
+                  <Suspense
+                    fallback={
+                      <LoadingState>
+                        <Trans>Loading the {page.name} page...</Trans>
+                      </LoadingState>
+                    }
+                  >
                     <page.Component />
                   </Suspense>
                 </RouteErrorBoundary>

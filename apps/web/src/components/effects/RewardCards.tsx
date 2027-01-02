@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { announceMoment } from '../../features/effects/gameMoments'
 import { centerOf } from '../../features/effects/elementEffects'
@@ -86,7 +88,9 @@ function Card({ card, onClose }: { card: RewardCard; onClose: () => void }) {
           {card.title}
           {card.progress === null ? null : (
             <span className="tracking-normal text-slate-300 normal-case">
-              {card.progress.done} of {card.progress.total}
+              <Trans>
+                {card.progress.done} of {card.progress.total}
+              </Trans>
             </span>
           )}
         </span>
@@ -97,7 +101,7 @@ function Card({ card, onClose }: { card: RewardCard; onClose: () => void }) {
       </span>
       <button
         type="button"
-        aria-label="Close"
+        aria-label={t`Close`}
         onClick={onClose}
         className="pointer-events-auto -my-1 cursor-pointer self-start rounded-lg p-2 text-slate-300 transition hover:bg-slate-700/60 hover:text-slate-50"
       >

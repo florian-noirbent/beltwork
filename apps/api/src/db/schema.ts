@@ -1,4 +1,4 @@
-import type { ChatReportReason } from '@beltwork/contracts'
+import type { ChatReportReason, Language } from '@beltwork/contracts'
 import type {
   AccountKind,
   BuildingStatus,
@@ -1546,6 +1546,8 @@ export const purchases = pgTable(
     /** When the buyer last asked for the delivery right away, before they paid. */
     deliveryRequestedAt: timestamp('delivery_requested_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    /** Of the page the buyer paid on, for the email that confirms it. `null` when none is sent. */
+    language: text('language').$type<Language>(),
     /** When the provider closes an unpaid checkout. */
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     /** When the contents reached the station. */

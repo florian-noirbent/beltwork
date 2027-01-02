@@ -29,6 +29,7 @@ describe('JournalPage', () => {
             event_type: 'station.mining.rig.returned.v1',
             importance: 'important',
             description: 'Mining rig returned with full cargo: Metals x12, Water x3!',
+            metadata: {},
             occurred_at: '2026-03-12T17:01:05.000Z',
           },
           {
@@ -36,6 +37,7 @@ describe('JournalPage', () => {
             event_type: 'station.building.upgrade.finalize.v1',
             importance: 'important',
             description: 'Storage upgraded to level 3!',
+            metadata: {},
             occurred_at: '2026-03-12T16:30:05.000Z',
           },
         ],
@@ -86,6 +88,7 @@ describe('JournalPage', () => {
               event_type: 'station.mining.rig.arrived.v1',
               importance: 'info',
               description: 'Mining rig arrived at destination',
+              metadata: {},
               occurred_at: '2026-03-12T15:45:49.000Z',
             },
           ],
@@ -132,6 +135,7 @@ describe('JournalPage', () => {
               event_type: 'station.mining.rig.arrived.v1',
               importance: 'warning',
               description: 'Mining rig arrived on an occupied destination!',
+              metadata: {},
               occurred_at: '2026-03-12T18:30:05.000Z',
             },
           ],
@@ -146,6 +150,7 @@ describe('JournalPage', () => {
             event_type: 'station.mining.rig.returned.v1',
             importance: 'important',
             description: 'Mining rig returned with Metals x12, Water x3!',
+            metadata: {},
             occurred_at: '2026-03-12T17:01:05.000Z',
           },
         ],
@@ -183,6 +188,7 @@ describe('JournalPage', () => {
             event_type: 'station.trade.trip.returned.v1',
             importance: 'info',
             description: 'Freighter returned from Ares Freight Depot with Water x200.',
+            metadata: {},
             occurred_at: '2026-03-12T18:30:00.000Z',
           },
         ],
@@ -224,6 +230,7 @@ describe('JournalPage', () => {
             event_type: 'station.factory.blocked.v1',
             importance: 'warning',
             description: 'Refinery stopped Metal Plating: missing inputs.',
+            metadata: {},
             occurred_at: '2026-03-12T18:45:00.000Z',
           },
         ],
@@ -262,6 +269,7 @@ describe('JournalPage', () => {
               event_type: 'station.mining.rig.returned.v1',
               importance: 'important',
               description: 'Mining rig returned with Metals x12, Water x3!',
+              metadata: {},
               occurred_at: '2026-03-12T17:01:05.000Z',
             },
           ],
@@ -276,6 +284,7 @@ describe('JournalPage', () => {
               event_type: 'station.building.upgrade.finalize.v1',
               importance: 'important',
               description: 'Storage upgraded to level 3!',
+              metadata: {},
               occurred_at: '2026-03-12T16:30:05.000Z',
             },
           ],
@@ -308,6 +317,7 @@ describe('JournalPage', () => {
               event_type: 'station.mining.rig.arrived.v1',
               importance: 'info',
               description: 'Mining rig arrived at destination',
+              metadata: {},
               occurred_at: '2026-03-12T15:45:49.000Z',
             },
           ],
@@ -323,6 +333,7 @@ describe('JournalPage', () => {
               event_type: 'station.mining.rig.returned.v1',
               importance: 'important',
               description: 'Mining rig returned after depleting the asteroid with Metals x4!',
+              metadata: {},
               occurred_at: '2026-03-12T15:40:49.000Z',
             },
           ],
@@ -424,7 +435,12 @@ describe('JournalPage', () => {
   it('lights the entries that are newer than the last visit in this browser', async () => {
     localStorage.clear()
     const event = (index: number, description: string, occurredAt: string) =>
-      buildJournalEvent({ id: fixtureId(index), description, occurred_at: occurredAt })
+      buildJournalEvent({
+        id: fixtureId(index),
+        description,
+        metadata: {},
+        occurred_at: occurredAt,
+      })
     const old = event(1, 'Old entry', '2026-03-12T16:30:05.000Z')
     const recent = event(2, 'New entry', '2026-03-12T17:30:05.000Z')
     const fetchSpy = vi.spyOn(window, 'fetch')

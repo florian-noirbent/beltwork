@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useOutsidePress } from '../../hooks/useOutsidePress'
 
@@ -42,7 +43,7 @@ export function FilterDropdown<T extends string>({
     }
   }, [isOpen])
 
-  const summary = active.length > 1 ? `${active.length} selected` : active[0]?.label
+  const summary = active.length > 1 ? t`${active.length} selected` : active[0]?.label
 
   function handleKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape' && isOpen) {

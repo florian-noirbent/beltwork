@@ -1,8 +1,10 @@
+import type { Language } from '@beltwork/contracts'
 import { and, eq, gt } from 'drizzle-orm'
 import type { Tx } from '../db/client.js'
 import { lockPlayerRow, lockPlayerRowByEmail } from '../db/row-locks.js'
 import { passwordResetTokens, players } from '../db/schema.js'
 import { ApiError, isApiError } from '../errors/api-error.js'
+import { translations } from '../i18n/translations.js'
 import type { AppServices } from '../types/api.js'
 import { createLinkToken, hashLinkToken } from '../utils/link-token.js'
 import { hashPassword } from '../utils/passwords.js'
@@ -18,11 +20,11 @@ export const PASSWORD_RESET_PAUSE_MS = 2 * 60 * 1000
  * Does not wait for the email, nor for the lookup of the account: the time of the answer would tell
  * whether the account exists.
  */
-export function startPasswordReset(services: AppServices, email: string): void {
+export function startPasswordReset(services: AppServices, email: string, language: Language): void {
   if (services.email === null) {
     throw new ApiError('email_unavailable')
   }
-  sendPasswordResetEmail(services, email).catch((error: unknown) => {
+  sendPasswordResetEmail(services, email, language).catch((error: unknown) => {
     // `sendEmail` has logged its own failure.
     if (!isApiError(error)) {
       services.logger.error({ err: error }, 'password_reset_request_failed')
@@ -34,7 +36,11 @@ export function startPasswordReset(services: AppServices, email: string): void {
  * `email` is normalized. A player who only used Google may set a password this way: the email
  * proves that the address is theirs.
  */
-export async function sendPasswordResetEmail(services: AppServices, email: string): Promise<void> {
+export async function sendPasswordResetEmail(
+  services: AppServices,
+  email: string,
+  language: Language,
+): Promise<void> {
   const created = await createToken(services, email)
   if (created === null) {
     return
@@ -42,17 +48,27 @@ export async function sendPasswordResetEmail(services: AppServices, email: strin
   const { token, tokenHash } = created
   // In the fragment, which browsers send to no server, so no log holds it.
   const link = `${webAppUrl(services)}/reset-password#token=${token}`
+  const i18n = translations(language)
   try {
     await sendEmail(services, 'password_reset', {
       to: email,
-      subject: 'Beltwork: set a new password',
+      subject: i18n._({ id: 'email.reset.subject', message: 'Beltwork: set a new password' }),
       text: [
-        'Someone asked to set a new password for the Beltwork account of this address.',
+        i18n._({
+          id: 'email.reset.reason',
+          message: 'Someone asked to set a new password for the Beltwork account of this address.',
+        }),
         '',
-        'Open this link within one hour to choose it:',
+        i18n._({
+          id: 'email.reset.link',
+          message: 'Open this link within one hour to choose it:',
+        }),
         link,
         '',
-        'If it was not you, ignore this email: your password stays the same.',
+        i18n._({
+          id: 'email.reset.ignore',
+          message: 'If it was not you, ignore this email: your password stays the same.',
+        }),
       ].join('\n'),
     })
   } catch (error) {

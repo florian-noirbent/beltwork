@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build --ssr src/prerender/entry.ts --outDir node_modules/.tmp/prerender && node build/prerender.ts",
     "typecheck": "tsc -b --pretty false",
     "lint": "eslint . --max-warnings=0",
     "preview": "vite preview",
@@ -25,6 +25,8 @@
     "@capgo/native-purchases": "^9.0.2",
     "@fontsource-variable/inter": "^6.0.0",
     "@fontsource-variable/space-grotesk": "^6.0.0",
+    "@lingui/core": "^6.13.0",
+    "@lingui/react": "^6.13.0",
     "@stripe/react-stripe-js": "^8.0.1",
     "@stripe/stripe-js": "^10.5.1",
     "lightweight-charts": "^5.4.0",
@@ -34,9 +36,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@lingui/vite-plugin": "^6.13.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

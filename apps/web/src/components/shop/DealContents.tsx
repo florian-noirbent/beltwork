@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { ShopDeal } from '@beltwork/contracts'
 import type { Ref } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
@@ -55,7 +56,7 @@ export function DealContents({
   ]
 
   return (
-    <ul ref={listRef} aria-label={`Contents of ${deal.name}`} className={perkListClassName}>
+    <ul ref={listRef} aria-label={t`Contents of ${deal.name}`} className={perkListClassName}>
       {lines.map(({ key, className, icon, amount, format, name }, index) => {
         const reveal = perkRevealAt(revealAfterMs, index)
         return (

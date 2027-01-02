@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { CHAT_MESSAGE_MAX_LENGTH, chatMessageBodySchema } from '@beltwork/contracts'
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -17,25 +19,26 @@ type ChatMessageFormProps = {
 }
 
 function suspendedMessage(until: string | null): string {
-  const end = until === null ? '' : ` until ${formatChatDate(new Date(until))}`
-  return `This message was not sent: you cannot write in the chat${end}, because of a report about your messages.`
+  return until === null
+    ? t`This message was not sent: you cannot write in the chat, because of a report about your messages.`
+    : t`This message was not sent: you cannot write in the chat until ${formatChatDate(new Date(until))}, because of a report about your messages.`
 }
 
 function sendErrorMessage(error: unknown): string {
   switch (apiErrorCodeOf(error)) {
     case 'chat_too_fast':
     case 'rate_limited':
-      return 'You are sending messages too fast. Wait a moment and try again.'
+      return t`You are sending messages too fast. Wait a moment and try again.`
     case 'chat_message_refused':
-      return 'This message was not sent: an automated check found that it does not follow the chat rules (no abuse, sexual content, advertising or scams). Change it before you send it again.'
+      return t`This message was not sent: an automated check found that it does not follow the chat rules (no abuse, sexual content, advertising or scams). Change it before you send it again.`
     case 'chat_banned':
-      return 'This message was not sent: an automated check found that an earlier one did not follow the chat rules.'
+      return t`This message was not sent: an automated check found that an earlier one did not follow the chat rules.`
     case 'chat_suspended':
       return suspendedMessage(chatSuspensionOf(error)?.until ?? null)
     case 'chat_check_unavailable':
-      return 'Messages cannot be checked right now, so yours was not sent. Try again in a moment.'
+      return t`Messages cannot be checked right now, so yours was not sent. Try again in a moment.`
     default:
-      return 'The message could not be sent. Try again.'
+      return t`The message could not be sent. Try again.`
   }
 }
 
@@ -98,7 +101,7 @@ export function ChatMessageForm({ onSend }: ChatMessageFormProps) {
             <>
               {' '}
               <Link to={REPORT_PATH} className="text-sky-200 underline underline-offset-2">
-                Think this is a mistake? Tell us
+                <Trans>Think this is a mistake? Tell us</Trans>
               </Link>
             </>
           ) : null}
@@ -106,15 +109,15 @@ export function ChatMessageForm({ onSend }: ChatMessageFormProps) {
       ) : null}
       {banSecondsLeft > 0 ? (
         <p className="m-0 text-xs text-slate-300">
-          You can write again in {formatDuration(banSecondsLeft)}.
+          <Trans>You can write again in {formatDuration(banSecondsLeft)}.</Trans>
         </p>
       ) : null}
       <div className="flex gap-2">
         <input
           ref={inputRef}
           type="text"
-          aria-label="Message to all players"
-          placeholder="Message all players"
+          aria-label={t`Message to all players`}
+          placeholder={t`Message all players`}
           autoComplete="off"
           maxLength={CHAT_MESSAGE_MAX_LENGTH}
           readOnly={isSending}
@@ -127,7 +130,7 @@ export function ChatMessageForm({ onSend }: ChatMessageFormProps) {
           disabled={!canSend}
           className={`${stationButtonClassName} disabled:cursor-not-allowed disabled:opacity-60`}
         >
-          Send
+          <Trans>Send</Trans>
         </button>
       </div>
     </form>

@@ -6,6 +6,7 @@ import {
   SESSION_ENDED,
   SESSION_TOKEN_HEADER,
 } from '@beltwork/contracts'
+import { pageLanguage } from '../i18n/pageLanguage'
 import { isNativeApp } from '../native/nativeApp'
 import { markAppOutdated } from '../native/outdatedApp'
 import { resolveApiBaseUrl } from './apiUrl'
@@ -22,16 +23,20 @@ export function apiBaseUrl(): string {
  */
 export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const url = `${apiBaseUrl()}${path}`
-  const request = isPlayerPresent() ? init : withIdleHeader(init)
+  const request = { ...init, headers: playerHeaders(init.headers) }
   return isNativeApp()
     ? fetchWithToken(url, request)
     : fetch(url, { ...request, credentials: 'include' })
 }
 
-function withIdleHeader(init: RequestInit): RequestInit {
-  const headers = new Headers(init.headers)
-  headers.set(PLAYER_IDLE_HEADER, '1')
-  return { ...init, headers }
+/** With the language of the page, in which the API writes its emails. */
+function playerHeaders(init: HeadersInit | undefined): Headers {
+  const headers = new Headers(init)
+  headers.set('accept-language', pageLanguage())
+  if (!isPlayerPresent()) {
+    headers.set(PLAYER_IDLE_HEADER, '1')
+  }
+  return headers
 }
 
 async function fetchWithToken(url: string, init: RequestInit): Promise<Response> {

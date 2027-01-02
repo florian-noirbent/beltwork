@@ -113,6 +113,7 @@ export function toStationJournalRecord(
         occurredAt: entry.occurredAt,
         metadata: {
           help_request_id: entry.helpRequestId,
+          sender_name: entry.senderName,
           resources: [...entry.cargo].map(([resourceKey, amount]) => ({
             resource_key: resourceKey,
             amount,

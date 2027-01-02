@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { Objective, ObjectivesResponse } from '@beltwork/contracts'
 
 export type ObjectivesSummary = {
@@ -32,11 +33,11 @@ export type StationGuide = ObjectivesSummary & {
 export function currentGuide(response: ObjectivesResponse): StationGuide | null {
   const firstSession = summarizeObjectives(response.objectives)
   if (firstSession.next !== null) {
-    return { title: 'First session', ...firstSession }
+    return { title: t`First session`, ...firstSession }
   }
   const lastStep = response.contract_steps.at(-1)
   if (lastStep === undefined || isObjectiveDone(lastStep)) {
     return null
   }
-  return { title: 'Unlock contracts', ...summarizeObjectives(response.contract_steps) }
+  return { title: t`Unlock contracts`, ...summarizeObjectives(response.contract_steps) }
 }

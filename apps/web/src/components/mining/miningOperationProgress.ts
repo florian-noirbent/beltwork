@@ -1,15 +1,16 @@
+import { t } from '@lingui/core/macro'
 import type { ActiveMiningOperationRow } from '../../types/app'
 
 export function statusLabel(status: ActiveMiningOperationRow['status']): string {
   if (status === 'flying_to_destination') {
-    return 'Flying toward destination'
+    return t`Flying toward destination`
   }
 
   if (status === 'mining') {
-    return 'Mining'
+    return t`Mining`
   }
 
-  return 'Returning'
+  return t`Returning`
 }
 
 export function operationProgress(operation: ActiveMiningOperationRow, nowMs: number): number {

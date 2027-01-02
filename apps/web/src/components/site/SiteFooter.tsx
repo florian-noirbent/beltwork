@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import {
   ABOUT_PATH,
@@ -13,13 +15,13 @@ import { siteContentClassName } from './siteStyles'
 const SOURCE_CODE_URL = 'https://github.com/florian-noirbent/beltwork'
 
 const links = [
-  { to: ABOUT_PATH, label: 'About' },
-  { to: HELP_PATH, label: 'Help' },
-  { to: CONTACT_PATH, label: 'Contact' },
-  { to: TERMS_PATH, label: 'Terms' },
-  { to: SALES_TERMS_PATH, label: 'Terms of sale' },
-  { to: PRIVACY_PATH, label: 'Privacy' },
-  { to: LEGAL_NOTICE_PATH, label: 'Legal notice' },
+  { to: ABOUT_PATH, label: t`About` },
+  { to: HELP_PATH, label: t`Help` },
+  { to: CONTACT_PATH, label: t`Contact` },
+  { to: TERMS_PATH, label: t`Terms` },
+  { to: SALES_TERMS_PATH, label: t`Terms of sale` },
+  { to: PRIVACY_PATH, label: t`Privacy` },
+  { to: LEGAL_NOTICE_PATH, label: t`Legal notice` },
 ]
 
 const linkClassName =
@@ -30,7 +32,7 @@ export function SiteFooter() {
   return (
     <footer className="border-t border-slate-300/14">
       <div className={`${siteContentClassName} py-6 text-sm text-slate-300`}>
-        <nav aria-label="Footer">
+        <nav aria-label={t`Footer`}>
           <ul className="m-0 -mx-2.5 flex list-none flex-wrap gap-x-1 p-0">
             {links.map(({ to, label }) => (
               <li key={to}>
@@ -41,12 +43,14 @@ export function SiteFooter() {
             ))}
             <li>
               <a href={SOURCE_CODE_URL} className={linkClassName}>
-                Source code
+                <Trans>Source code</Trans>
               </a>
             </li>
           </ul>
         </nav>
-        <p className="mt-3 mb-0">© 2026 Beltwork</p>
+        <p className="mt-3 mb-0">
+          <Trans>© 2026 Beltwork</Trans>
+        </p>
       </div>
     </footer>
   )

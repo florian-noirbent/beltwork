@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { stationBuildingPath } from '../../features/station/stationLinks'
 import type { StationStatusRow } from '../../types/app'
@@ -27,25 +29,25 @@ export function StationStatusBar({ status, onOpenStorage }: StationStatusBarProp
 
   return (
     <section
-      aria-label="Station constraints"
+      aria-label={t`Station constraints`}
       className="grid w-full grid-cols-3 gap-x-3 gap-y-1 text-xs text-slate-200 min-[35rem]:w-auto min-[35rem]:flex-1 lg:gap-x-6"
     >
       {stationGauges(status).map((gauge) => (
-        <div key={gauge.name} className="group relative min-w-0">
+        <div key={gauge.id} className="group relative min-w-0">
           <StatusGauge gauge={gauge} />
-          {gauge.name === 'Storage' ? (
+          {gauge.id === 'storage' ? (
             <button
               type="button"
               aria-haspopup="dialog"
-              aria-label="Open the storage"
+              aria-label={t`Open the storage`}
               onClick={onOpenStorage}
               className={`${gaugeOverlayClassName} cursor-pointer`}
             />
-          ) : gauge.name === 'Heat' ? (
+          ) : gauge.id === 'heat' ? (
             <>
               <Link
                 to={stationBuildingPath('radiators')}
-                aria-label="Open the radiators"
+                aria-label={t`Open the radiators`}
                 className={gaugeOverlayClassName}
               />
               <FactorySpeedNote status={status} />
@@ -53,7 +55,7 @@ export function StationStatusBar({ status, onOpenStorage }: StationStatusBarProp
           ) : (
             <Link
               to={stationBuildingPath('fusion_reactor')}
-              aria-label="Open the fusion reactor"
+              aria-label={t`Open the fusion reactor`}
               className={gaugeOverlayClassName}
             />
           )}
@@ -61,12 +63,12 @@ export function StationStatusBar({ status, onOpenStorage }: StationStatusBarProp
       ))}
       {status.lifeSupportDry ? (
         <p role="alert" className="col-span-full m-0 text-rose-200">
-          Life support is dry: bring water.
+          <Trans>Life support is dry: bring water.</Trans>
         </p>
       ) : null}
       {status.storage.overCapacity ? (
         <p role="alert" className="col-span-full m-0 text-rose-200">
-          Storage over capacity: factories wait and no rig launches.
+          <Trans>Storage over capacity: factories wait and no rig launches.</Trans>
         </p>
       ) : null}
     </section>

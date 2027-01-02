@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { type ReactNode, type Ref, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useAuthSession } from '../../features/auth/useAuthSession'
@@ -71,7 +73,7 @@ export function StationLayout({
 
   return (
     <section
-      aria-label="Station page"
+      aria-label={t`Station page`}
       className="box-border flex min-h-full w-full flex-col lg:pl-72"
     >
       {isSidebarOpen ? (
@@ -80,7 +82,7 @@ export function StationLayout({
 
       <aside
         id={STATION_MENU_ID}
-        aria-label="Station menu"
+        aria-label={t`Station menu`}
         {...drawerFocusProps}
         className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-slate-300/10 bg-[linear-gradient(180deg,rgb(11_18_32/0.94),rgb(6_10_19/0.97))] shadow-[24px_0_60px_-30px_rgb(0_0_0/0.9)] outline-none backdrop-blur-xl transition-[translate,visibility] duration-300 ease-out-soft lg:visible lg:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}
       >
@@ -100,14 +102,16 @@ export function StationLayout({
               className="flex items-center gap-1.5 rounded-lg border border-slate-300/15 px-2.5 py-1 text-xs text-slate-200 transition hover:bg-slate-800/70 lg:hidden"
             >
               <UiIcon name="close" className="size-3.5" />
-              Close menu
+              <Trans>Close menu</Trans>
             </button>
           </div>
 
           {/* The heading of the pages that have none of their own. */}
-          <h1 className="sr-only">Station</h1>
+          <h1 className="sr-only">
+            <Trans>Station</Trans>
+          </h1>
 
-          <nav aria-label="Station navigation" className="relative mt-5 grid gap-0.5">
+          <nav aria-label={t`Station navigation`} className="relative mt-5 grid gap-0.5">
             <NavMarker />
             {navItems
               .filter((item) => item.to !== CONTRACTS_PATH || showsContracts)
@@ -131,7 +135,7 @@ export function StationLayout({
                       {item.label}
                       {showsNewContracts && item.to === CONTRACTS_PATH ? (
                         <span className="ml-auto rounded-full bg-amber-300/15 px-2 py-0.5 text-[10px] font-medium tracking-wide text-amber-200 uppercase">
-                          New
+                          <Trans>New</Trans>
                         </span>
                       ) : null}
                     </>
@@ -149,7 +153,11 @@ export function StationLayout({
           <Link
             to="/account"
             onClick={closeSidebar}
-            aria-label={`Commander profile: ${profile.displayName}${isVip ? ', VIP' : ''}`}
+            aria-label={
+              isVip
+                ? t`Commander profile: ${profile.displayName}, VIP`
+                : t`Commander profile: ${profile.displayName}`
+            }
             className={`group flex items-center gap-3 rounded-2xl border bg-slate-900/50 p-2.5 transition [@media(max-height:30rem)]:p-1.5 duration-200 ease-out hover:bg-slate-800/60 ${isVip ? 'border-amber-300/70 shadow-[0_0_16px_rgb(242_182_94/0.25)] hover:border-amber-200' : 'border-slate-300/10 hover:border-sky-300/25'}`}
           >
             <CommanderPortrait
@@ -158,7 +166,7 @@ export function StationLayout({
             />
             <span className="grid min-w-0">
               <span className="text-[11px] font-medium tracking-[0.2em] text-sky-200/80 uppercase [@media(max-height:30rem)]:hidden">
-                {isVip ? 'VIP commander' : 'Commander'}
+                {isVip ? t`VIP commander` : t`Commander`}
               </span>
               <span className="truncate font-display text-[15px] text-slate-50">
                 {profile.displayName}
@@ -166,17 +174,17 @@ export function StationLayout({
               <span
                 className={`w-fit rounded-full [@media(max-height:30rem)]:hidden px-1.5 py-px text-[10px] tracking-wide uppercase ${profile.authType === 'guest' ? 'bg-amber-400/12 text-amber-200' : 'bg-emerald-400/12 text-emerald-200'}`}
               >
-                {profile.authType === 'guest' ? 'guest' : 'activated'}
+                {profile.authType === 'guest' ? t`guest` : t`activated`}
               </span>
             </span>
           </Link>
-          <SiteLinks label="Help and legal" onClick={closeSidebar} />
+          <SiteLinks label={t`Help and legal`} onClick={closeSidebar} />
         </div>
       </aside>
 
       {/* One row from 35rem up, such as a phone in landscape. Below it the gauges take a second row.
           It stands above the page, so the tooltip of the heat gauge shows over a canvas. */}
-      <header className="bw-glass sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-none border-x-0 border-t-0 px-2 py-1.5 lg:px-5">
+      <header className="bw-glass sticky top-0 z-20 flex flex-wrap items-center gap-x-2 gap-y-2 rounded-none min-[35rem]:gap-x-4 border-x-0 border-t-0 px-2 py-1.5 lg:px-5">
         <button
           type="button"
           aria-expanded={isSidebarOpen}
@@ -200,7 +208,9 @@ export function StationLayout({
               />
             ) : null}
           </span>
-          <span className="min-[35rem]:max-md:sr-only">Menu</span>
+          <span className="min-[35rem]:max-md:sr-only">
+            <Trans>Menu</Trans>
+          </span>
         </button>
         <WalletBalance onOpenLedger={() => onOpenPanel('ledger')} />
         {showsStore ? (
@@ -209,8 +219,12 @@ export function StationLayout({
             className={`${stationSecondaryButtonClassName} flex items-center gap-2 lg:hidden ${hasGift ? 'bw-gift-glow' : ''}`}
           >
             <UiIcon name="store" className="size-4 text-amber-300" />
-            Store
-            {hasGift ? <span className="sr-only">, free gift ready</span> : null}
+            <Trans>Store</Trans>
+            {hasGift ? (
+              <span className="sr-only">
+                , <Trans>free gift ready</Trans>
+              </span>
+            ) : null}
           </Link>
         ) : null}
         <StationStatusBar status={stationStatus} onOpenStorage={() => onOpenPanel('storage')} />
@@ -231,7 +245,11 @@ export function StationLayout({
 
       {/* Outside the header, whose blur would hold the fixed panel inside it. */}
       <div ref={panelContainerRef} className="relative z-30">
-        <SidePanel isOpen={openPanel === 'ledger'} label="Wallet" onClose={() => onOpenPanel(null)}>
+        <SidePanel
+          isOpen={openPanel === 'ledger'}
+          label={t`Wallet`}
+          onClose={() => onOpenPanel(null)}
+        >
           <WalletLedger />
         </SidePanel>
       </div>

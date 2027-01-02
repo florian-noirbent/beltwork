@@ -14,7 +14,7 @@ export function RadiatorsPanel({ data, context }: BuildingPanelProps) {
       {status ? (
         <PanelGauge
           status={status}
-          name="Heat"
+          gaugeId="heat"
           note={factorySpeedText(status)}
           isNoteWarning={status.slowdownReason !== null}
         />

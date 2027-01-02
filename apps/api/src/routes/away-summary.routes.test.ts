@@ -322,6 +322,7 @@ describe.runIf(runDbTests)('the "While you were away" summary (P8-02)', () => {
           event_type: 'station.constraint.supply.v1',
           importance: 'warning',
           description: `Warning ${index}`,
+          metadata: {},
           occurred_at: at(1 + index).toISOString(),
         })),
       },

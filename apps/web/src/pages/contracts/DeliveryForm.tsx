@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { type FormEvent, useId, useMemo, useReducer } from 'react'
 import { newIdempotencyKey } from '../../api/contractClient'
 import { stationButtonClassName, stationFieldClassName } from '../../components/styles'
@@ -123,33 +125,33 @@ export function DeliveryForm({
     }
     if (state.outOfReach !== null) {
       return state.outOfReach.lastDeliveryAtMs === null
-        ? 'The cycler is out of reach this week.'
-        : `The cycler is out of reach since ${formatDayTime(state.outOfReach.lastDeliveryAtMs)}.`
+        ? t`The cycler is out of reach this week.`
+        : t`The cycler is out of reach since ${formatDayTime(state.outOfReach.lastDeliveryAtMs)}.`
     }
     // The trip just sent may be the one that took the last freighter.
     if (state.sentTrip !== null) {
       return null
     }
     if (trips !== null && tradeDock !== null && !hasFreeFreighter) {
-      return 'Every freighter is away.'
+      return t`Every freighter is away.`
     }
     if (quantity === 0) {
       return null
     }
     if (quantity > openUnits) {
-      return `The contract takes ${formatUnits(openUnits)} more.`
+      return t`The contract takes ${formatUnits(openUnits)} more.`
     }
     if (quantity > heldUnits) {
-      return `You have ${formatUnits(heldUnits)}.`
+      return t`You have ${formatUnits(heldUnits)}.`
     }
     return tradeDock !== null && quantity > cargoUnits
-      ? `A freighter carries ${formatUnits(cargoUnits)}.`
+      ? t`A freighter carries ${formatUnits(cargoUnits)}.`
       : null
   }
 
   return (
     <form
-      aria-label={`Deliver ${name}`}
+      aria-label={t`Deliver ${name}`}
       noValidate
       className="grid gap-1.5 text-sm"
       onSubmit={handleSubmit}
@@ -165,8 +167,8 @@ export function DeliveryForm({
           inputMode="numeric"
           min={1}
           step={1}
-          placeholder="Units"
-          aria-label={`Units of ${name}`}
+          placeholder={t`Units`}
+          aria-label={t`Units of ${name}`}
           aria-describedby={`${id}-result`}
           value={quantity === 0 ? '' : quantity}
           onChange={(event) =>
@@ -183,14 +185,14 @@ export function DeliveryForm({
           className="cursor-pointer rounded-lg border border-slate-300/18 px-3 text-sm text-slate-100 transition hover:bg-slate-700/40 disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() => dispatch({ type: 'setQuantity', quantity: maxQuantity })}
         >
-          Max {formatUnits(maxQuantity)}
+          <Trans>Max {formatUnits(maxQuantity)}</Trans>
         </button>
         <button
           type="submit"
           disabled={!canSend}
           className={`${stationButtonClassName} flex-1 disabled:cursor-not-allowed disabled:opacity-60`}
         >
-          {isCommitting ? 'Sending...' : 'Send delivery'}
+          {isCommitting ? t`Sending...` : t`Send delivery`}
         </button>
       </fieldset>
       <p
@@ -200,9 +202,9 @@ export function DeliveryForm({
       >
         {problem ??
           (state.sentTrip !== null
-            ? `Sent: ${formatCredits(state.sentTrip.transitCredits)} at ${formatClockTime(state.sentTrip.arriveAtMs)}`
+            ? t`Sent: ${formatCredits(state.sentTrip.transitCredits)} at ${formatClockTime(state.sentTrip.arriveAtMs)}`
             : estimate.kind === 'priced'
-              ? `+${formatCredits(estimate.quote.totalRewardCredits)} and as much reputation`
+              ? t`+${formatCredits(estimate.quote.totalRewardCredits)} and as much reputation`
               : null)}
       </p>
     </form>

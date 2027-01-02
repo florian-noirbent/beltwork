@@ -1,3 +1,6 @@
+import { t } from '@lingui/core/macro'
+import { gameText } from '../../i18n/gameText'
+
 /**
  * The goods of the game as the landing page draws them. A visitor has no session, so no catalog:
  * `productionChain.test.ts` checks them against the game config.
@@ -15,55 +18,60 @@ export type ChainStep = { title: string; goods: readonly ChainGood[] }
 
 export const productionChain: readonly ChainStep[] = [
   {
-    title: 'Mine',
+    title: t`Mine`,
     goods: [
-      { id: 'carbon_materials', name: 'Carbon Materials', icon: 'res_carbon', inputs: [] },
-      { id: 'conductors', name: 'Conductors', icon: 'res_conductors', inputs: [] },
-      { id: 'metals', name: 'Metals', icon: 'res_metals', inputs: [] },
-      { id: 'water', name: 'Water', icon: 'res_water', inputs: [] },
+      {
+        id: 'carbon_materials',
+        name: gameText('Carbon Materials'),
+        icon: 'res_carbon',
+        inputs: [],
+      },
+      { id: 'conductors', name: gameText('Conductors'), icon: 'res_conductors', inputs: [] },
+      { id: 'metals', name: gameText('Metals'), icon: 'res_metals', inputs: [] },
+      { id: 'water', name: gameText('Water'), icon: 'res_water', inputs: [] },
     ],
   },
   {
-    title: 'Refine',
+    title: t`Refine`,
     goods: [
       {
         id: 'polymer_parts',
-        name: 'Polymer Parts',
+        name: gameText('Polymer Parts'),
         icon: 'cmp_polymer_parts',
         inputs: ['carbon_materials'],
       },
       {
         id: 'wire_spools',
-        name: 'Wire Spools',
+        name: gameText('Wire Spools'),
         icon: 'cmp_wire_spools',
         inputs: ['conductors'],
       },
       {
         id: 'metal_plates',
-        name: 'Metal Plates',
+        name: gameText('Metal Plates'),
         icon: 'cmp_metal_plates',
         inputs: ['metals'],
       },
       {
         id: 'coolant_cells',
-        name: 'Coolant Cells',
+        name: gameText('Coolant Cells'),
         icon: 'cmp_coolant_cells',
         inputs: ['water', 'metals'],
       },
     ],
   },
   {
-    title: 'Assemble',
+    title: t`Assemble`,
     goods: [
       {
         id: 'rig_kits',
-        name: 'Rig Kits',
+        name: gameText('Rig Kits'),
         icon: 'adv_rig_kits',
         inputs: ['metal_plates', 'wire_spools', 'polymer_parts'],
       },
       {
         id: 'station_parts',
-        name: 'Station Parts',
+        name: gameText('Station Parts'),
         icon: 'adv_station_parts',
         inputs: ['metal_plates', 'wire_spools', 'coolant_cells'],
       },

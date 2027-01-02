@@ -59,7 +59,8 @@ npm run check
 ```
 
 It runs, in order, `format:check` (Prettier), `lint` (ESLint with `--max-warnings=0`), `typecheck`,
-`config:validate` (the game config against its schemas and reference rules), the tests of every
+`config:validate` (the game config against its schemas and reference rules), `i18n:check` (every
+text has its translations), the tests of every
 workspace, and `build`. Each also runs alone, for example `npm run lint`. `npm run format` fixes
 the formatting. The lint rules are in [`docs/style-guide.md`](docs/style-guide.md).
 
@@ -108,6 +109,8 @@ The roadmap's sections 3.2 to 3.5 set what a pull request must contain. In short
   with a row in its index.
 - **No `any` and no `console.*`** in application code. API code reads the time only from
   `services.clock.now()`.
+- **Texts.** A text that a player reads goes through the translations, in every language:
+  [`docs/translations.md`](docs/translations.md).
 
 ## Commits
 

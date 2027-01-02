@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useSyncExternalStore } from 'react'
 import { stationButtonClassName } from '../styles'
 
@@ -30,15 +32,15 @@ export function GameUnreachableScreen({ onRetry }: GameUnreachableScreenProps) {
     <main className="grid h-dvh place-content-center justify-items-start gap-3 bg-slate-950 p-5 text-slate-100">
       <div role="alert" className="grid max-w-sm animate-notice-in justify-items-start gap-3">
         <h1 className="m-0 text-xl font-semibold">
-          {isOnline ? 'Beltwork is offline' : 'No connection'}
+          {isOnline ? t`Beltwork is offline` : t`No connection`}
         </h1>
         <p className="m-0 text-sm text-slate-300">
           {isOnline
-            ? 'The game server is not answering. It may be down for maintenance, or your connection may not reach it. Your station is safe: try again in a few minutes.'
-            : 'This phone is not connected to the internet. Your station is safe: connect, then try again.'}
+            ? t`The game server is not answering. It may be down for maintenance, or your connection may not reach it. Your station is safe: try again in a few minutes.`
+            : t`This phone is not connected to the internet. Your station is safe: connect, then try again.`}
         </p>
         <button type="button" className={stationButtonClassName} onClick={onRetry}>
-          Try again
+          <Trans>Try again</Trans>
         </button>
       </div>
     </main>

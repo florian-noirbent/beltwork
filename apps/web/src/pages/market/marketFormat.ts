@@ -1,14 +1,16 @@
+import { t } from '@lingui/core/macro'
 import { formatConstructionDuration } from '../station/panels/construction/constructionOrder'
+import { dateLocale, formatPercent, numberFormat } from '../../i18n/format'
 
-const unitPriceFormat = new Intl.NumberFormat('en-US', {
+const unitPriceFormat = numberFormat({
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 })
-const unitsFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+const unitsFormat = numberFormat({ maximumFractionDigits: 0 })
 
 /** The API does not round it: `1,234.57 cr`. */
 export function formatUnitPrice(credits: number): string {
-  return `${unitPriceFormat.format(credits)} cr`
+  return t`${unitPriceFormat.format(credits)} cr`
 }
 
 /** `+1.20 cr`, `-0.35 cr` or `0.00 cr`. */
@@ -27,7 +29,7 @@ export function formatUnits(units: number): string {
 
 /** With up to two decimals: `5.6%`. */
 export function formatRate(rate: number): string {
-  return `${Math.round(rate * 10_000) / 100}%`
+  return formatPercent(rate, 2)
 }
 
 /** Its two largest units, rounded up (`formatConstructionDuration`). */
@@ -37,7 +39,7 @@ export function formatDurationMs(ms: number): string {
 
 /** In the player's locale. */
 export function formatClockTime(atMs: number): string {
-  return new Date(atMs).toLocaleTimeString(undefined, {
+  return new Date(atMs).toLocaleTimeString(dateLocale(), {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -46,7 +48,7 @@ export function formatClockTime(atMs: number): string {
 
 /** For an instant that may be days away. */
 export function formatDayTime(atMs: number): string {
-  return new Date(atMs).toLocaleString(undefined, {
+  return new Date(atMs).toLocaleString(dateLocale(), {
     weekday: 'short',
     hour: '2-digit',
     minute: '2-digit',

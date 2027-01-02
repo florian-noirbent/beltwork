@@ -1,4 +1,4 @@
-import type { ShopCheckoutResponse, ShopStore } from '@beltwork/contracts'
+import type { Language, ShopCheckoutResponse, ShopStore } from '@beltwork/contracts'
 import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { CheckoutOrder } from '../application/ports/payments.js'
 import type { Tx } from '../db/client.js'
@@ -25,6 +25,8 @@ export type PurchaseRequest = {
   >
   /** The buyer has just asked for the delivery right away, which the purchase records. */
   readonly immediateDelivery: boolean
+  /** Of the buyer's page. The apps' stores use that of the phone. */
+  readonly language: Language | null
   /** Runs under the station lock, and throws when the player may not buy the product now. */
   readonly assertSellable: (tx: Tx) => Promise<void>
 }
@@ -173,7 +175,7 @@ async function openPurchase(
   services: AppServices,
   request: PurchaseRequest,
 ): Promise<{ purchase: Purchase; isNew: boolean }> {
-  const { store, playerId, product, immediateDelivery, assertSellable } = request
+  const { store, playerId, product, immediateDelivery, language, assertSellable } = request
   return services.stationTransactions.run(async (tx) => {
     const stationId = await services.stationRepository.findStationIdOfPlayer(tx, playerId)
     if (stationId === null || !(await services.stationTransactions.lockStation(tx, stationId))) {
@@ -206,6 +208,7 @@ async function openPurchase(
         store,
         playerId,
         deliveryRequestedAt: immediateDelivery ? now : null,
+        language,
         createdAt: now,
         expiresAt: new Date(now.getTime() + CHECKOUT_DURATION_MS),
       })

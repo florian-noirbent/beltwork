@@ -1,4 +1,6 @@
+import { t } from '@lingui/core/macro'
 import { miningRateAtAsteroid } from '@beltwork/domain'
+import { numberFormat } from '../../i18n/format'
 
 /**
  * For a rig launched now. It is the function the launch applies to the same docks' rate, so the
@@ -16,5 +18,5 @@ export function launchMiningRateUnitsPerMin(
 }
 
 export function formatMiningRate(unitsPerMin: number): string {
-  return `${unitsPerMin.toLocaleString('en-US', { maximumFractionDigits: 2 })} units/min`
+  return t`${numberFormat({ maximumFractionDigits: 2 }).format(unitsPerMin)} units/min`
 }

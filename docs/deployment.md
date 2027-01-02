@@ -354,11 +354,12 @@ migration locks a table for longer, the old release answers `500` instead of wai
 not reach these variables: to change one, add it to the `environment` of the `api` service (of the
 `worker` service for the two retentions, of each process for the timeouts) in `compose.yml`.
 
-The web image reads no variable at run time. Its `VITE_*` values are compiled in by the release
+The web image reads no variable at run time. Its public pages, sitemap and `robots.txt` name
+`https://beltwork.nofl.uk`: another domain sets `VITE_SITE_ORIGIN` for the build. Its `VITE_*` values are compiled in by the release
 workflow: an empty `VITE_API_URL`, the repository variables
 `VITE_GOOGLE_CLIENT_ID` and `VITE_APPLE_CLIENT_ID` (Settings, Secrets and variables, Actions, Variables), and the Actions secret `STRIPE_PUBLISHEABLE` as
 `VITE_STRIPE_PUBLISHABLE_KEY`. The publishable key is public, and must be of the same Stripe account and mode as the API's secret key. Its Content-Security-Policy is written into
-`index.html` from the same values (`apps/web/build/contentSecurityPolicy.ts`): scripts, styles,
+the pages from the same values (`apps/web/build/contentSecurityPolicy.ts`): scripts, styles,
 images, fonts and connections from its own origin only, plus Google Identity Services when the
 build has a client id and Stripe when it has a publishable key.
 

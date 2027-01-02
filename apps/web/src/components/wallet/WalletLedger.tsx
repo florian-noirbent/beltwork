@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { formatCredits } from '../../features/wallet/creditsFormat'
 import { useWallet } from '../../features/wallet/useWallet'
 import { useWalletEntries } from '../../features/wallet/useWalletEntries'
@@ -19,21 +21,31 @@ export function WalletLedger() {
   const ledger = useWalletEntries(balancesKey)
 
   return (
-    <section aria-label="Wallet" className="grid gap-3">
-      <SidePanelTitle>Wallet</SidePanelTitle>
+    <section aria-label={t`Wallet`} className="grid gap-3">
+      <SidePanelTitle>
+        <Trans>Wallet</Trans>
+      </SidePanelTitle>
       <p className="text-sm text-slate-300">
-        Credits pay for trades at the hubs. Credits from a sale wait in transit until the freighter
-        reaches the hub, then move to your wallet.
+        <Trans>
+          Credits pay for trades at the hubs. Credits from a sale wait in transit until the
+          freighter reaches the hub, then move to your wallet.
+        </Trans>
       </p>
       {wallet === null ? null : (
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-slate-300">Balance</dt>
+          <dt className="text-slate-300">
+            <Trans>Balance</Trans>
+          </dt>
           <dd className="m-0 font-medium">{formatCredits(wallet.balanceCredits)}</dd>
-          <dt className="text-slate-300">In transit</dt>
+          <dt className="text-slate-300">
+            <Trans>In transit</Trans>
+          </dt>
           <dd className="m-0 font-medium">{formatCredits(wallet.inTransitCredits)}</dd>
         </dl>
       )}
-      <h4 className="m-0 text-sm text-sky-100">Ledger</h4>
+      <h4 className="m-0 text-sm text-sky-100">
+        <Trans>Ledger</Trans>
+      </h4>
       <LedgerBody ledger={ledger} />
     </section>
   )
@@ -41,21 +53,33 @@ export function WalletLedger() {
 
 function LedgerBody({ ledger }: { ledger: ReturnType<typeof useWalletEntries> }) {
   if (ledger.status === 'loading') {
-    return <LoadingState>Loading the ledger...</LoadingState>
+    return (
+      <LoadingState>
+        <Trans>Loading the ledger...</Trans>
+      </LoadingState>
+    )
   }
   if (ledger.status === 'error') {
-    return <ErrorState message="The ledger could not be loaded." onRetry={ledger.reload} />
+    return <ErrorState message={t`The ledger could not be loaded.`} onRetry={ledger.reload} />
   }
   if (ledger.status === 'no_wallet') {
-    return <EmptyState>Your account has no wallet.</EmptyState>
+    return (
+      <EmptyState>
+        <Trans>Your account has no wallet.</Trans>
+      </EmptyState>
+    )
   }
   if (ledger.entries.length === 0) {
-    return <EmptyState>No ledger entry yet.</EmptyState>
+    return (
+      <EmptyState>
+        <Trans>No ledger entry yet.</Trans>
+      </EmptyState>
+    )
   }
 
   return (
     <>
-      <ul aria-label="Ledger entries" className="bw-stagger grid gap-1 text-sm">
+      <ul aria-label={t`Ledger entries`} className="bw-stagger grid gap-1 text-sm">
         {ledger.entries.map((entry) => (
           <li
             key={entry.id}
@@ -77,7 +101,7 @@ function LedgerBody({ ledger }: { ledger: ReturnType<typeof useWalletEntries> })
         ))}
       </ul>
       {ledger.loadMoreFailed ? (
-        <ErrorState message="The next entries could not be loaded." />
+        <ErrorState message={t`The next entries could not be loaded.`} />
       ) : null}
       {ledger.hasMore ? (
         <button
@@ -86,7 +110,7 @@ function LedgerBody({ ledger }: { ledger: ReturnType<typeof useWalletEntries> })
           disabled={ledger.isLoadingMore}
           className={`${stationButtonClassName} justify-self-start disabled:cursor-not-allowed disabled:opacity-60`}
         >
-          {ledger.isLoadingMore ? 'Loading...' : 'Load older entries'}
+          {ledger.isLoadingMore ? t`Loading...` : t`Load older entries`}
         </button>
       ) : null}
     </>

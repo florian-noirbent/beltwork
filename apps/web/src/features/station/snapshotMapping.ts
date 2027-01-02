@@ -1,3 +1,4 @@
+import { gameText } from '../../i18n/gameText'
 import type {
   BuildableBuilding as BuildableBuildingResponse,
   BuildingNextLevel as BuildingNextLevelResponse,
@@ -95,7 +96,7 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
     })),
     buildableBuildings: payload.buildable_buildings.map((building) => ({
       id: building.id,
-      name: building.name,
+      name: gameText(building.name),
       ...toConstructionLevel(building),
     })),
     miningRigCapacity: payload.mining_rig_capacity,
@@ -163,11 +164,11 @@ export function toStationSnapshot(payload: StationSnapshotResponse): StationSnap
     nextChangeAt: payload.next_change_at,
     tier: {
       tier: payload.tier.tier,
-      name: payload.tier.name,
+      name: gameText(payload.tier.name),
       totalLevels: payload.tier.total_levels,
       minTotalLevels: payload.tier.min_total_levels,
       next: payload.tier.next && {
-        name: payload.tier.next.name,
+        name: gameText(payload.tier.next.name),
         minTotalLevels: payload.tier.next.min_total_levels,
       },
     },
@@ -246,7 +247,7 @@ export function toMapSnapshot(payload: MapSnapshotResponse): MapSnapshot {
     })),
     hubs: payload.hubs.map((hub) => ({
       id: hub.id,
-      name: hub.name,
+      name: gameText(hub.name),
       operator: hub.operator,
       x: hub.x,
       y: hub.y,
@@ -322,7 +323,7 @@ function toMapAsteroid(asteroid: MapAsteroidResponse): MapAsteroidCourse {
     drift: asteroid.drift,
     occupiedUntilMs,
     isScanned: true,
-    name: asteroid.name,
+    name: asteroid.name && gameText(asteroid.name),
     yieldMultiplier: asteroid.yield_multiplier,
     composition: asteroid.composition,
     templateId: asteroid.template_id,

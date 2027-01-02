@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { findEffectTarget, centerOf, jolt } from '../../features/effects/elementEffects'
@@ -88,7 +89,7 @@ export function useSceneMoments({ containerRef, camera, motion, trips }: SceneMo
     const isNew = building.level === 1
     const delayMs = isNew && !prefersReducedMotion() ? TOUCHDOWN_MS : 0
     motion.start(building.id, isNew ? 'drop' : 'hop')
-    const label = isNew ? catalog.buildings.name(building.type) : `Level ${building.level}`
+    const label = isNew ? catalog.buildings.name(building.type) : t`Level ${building.level}`
     moments.add({ kind: 'finished', slot, label, startedAtMs: performance.now() + delayMs })
     if (containerRef.current !== null) {
       // Not the container: that would move the panel inside it, which is fixed to the window.

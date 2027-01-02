@@ -436,6 +436,7 @@ Gates CI enforces, one job each. Together they are `npm run check`:
 | Format                | `npm run format:check`                                                                            |
 | Lint                  | `npm run lint` (scripts, packages, API and web client)                                            |
 | Typecheck             | `npm run typecheck`                                                                               |
+| Texts                 | `npm run i18n:check`                                                                              |
 | Game config           | `npm run config:validate`                                                                         |
 | Build                 | `npm run build`                                                                                   |
 | Web and package tests | `npm test` in `@beltwork/web`, `@beltwork/contracts`, `@beltwork/game-config`, `@beltwork/domain` |
@@ -628,14 +629,14 @@ local use:
 API. `migrate` and `bootstrap` receive `METRICS_TOKEN` for the same reason.
 
 `VITE_*` values are build arguments, not run-time variables: after changing one, rebuild with
-`docker compose build web`. The build writes its Content-Security-Policy into `index.html` from
+`docker compose build web`. The build writes its Content-Security-Policy into the pages from
 the same values, so the page may connect to its own origin and to the origin of `VITE_API_URL`
 only, and load Google Identity Services only when `VITE_GOOGLE_CLIENT_ID` is set, Apple's script only
 when `VITE_APPLE_CLIENT_ID` is, and Stripe only
 when `VITE_STRIPE_PUBLISHABLE_KEY` is. An empty
-`VITE_API_URL` makes the app call the API on its own origin, as the production stack does. The web server answers `index.html` for any path that is not a file
+`VITE_API_URL` makes the app call the API on its own origin, as the production stack does. The web server answers `app.html` for any path that is not a file
 (client-side routes), caches the hashed bundles for a year, and makes the browser revalidate
-`index.html` and the unhashed images.
+the pages and the unhashed images.
 
 Bot players are left out unless you ask for them. Their console is then on
 [http://localhost:9465](http://localhost:9465), with any user name and the password

@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { CanvasElementListItem } from '../../components/CanvasElementList'
 import { withStationEntityRenderer } from './panels/entityRenderers'
 import type { StationSlotEntity } from './panels/types'
@@ -5,7 +6,7 @@ import type { StationSlotEntity } from './panels/types'
 export const CONTROL_TOWER_KEY = 'control-tower'
 
 export function controlTowerLabel(isHelpReady: boolean): string {
-  return isHelpReady ? 'Control tower: a help crate is ready to pick' : 'Control tower'
+  return isHelpReady ? t`Control tower: a help crate is ready to pick` : t`Control tower`
 }
 
 /**
@@ -24,7 +25,7 @@ export function stationSlotListItems(
     .map((entity) => ({
       key: String(entity.slot.slotIndex),
       label: withStationEntityRenderer(entity, (renderer, data) => renderer.getLabel(data)),
-      group: entity.kind === 'building_slot' ? 'Buildings' : 'Empty slots',
+      group: entity.kind === 'building_slot' ? t`Buildings` : t`Empty slots`,
     }))
   return tower === null
     ? slots
@@ -33,7 +34,7 @@ export function stationSlotListItems(
         {
           key: CONTROL_TOWER_KEY,
           label: controlTowerLabel(tower.isHelpReady),
-          group: 'Control tower',
+          group: t`Control tower`,
         },
       ]
 }

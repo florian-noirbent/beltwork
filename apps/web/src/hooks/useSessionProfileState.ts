@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { AccountSettingsRequest, AuthProfile, DeleteAccountRequest } from '@beltwork/contracts'
 import { type SubmitEvent, useCallback, useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -165,7 +166,7 @@ export function useSessionProfileState() {
   async function disconnect(): Promise<boolean> {
     if (profile.authType === 'guest') {
       const confirmed = window.confirm(
-        'You are using a guest session. Disconnecting now will delete this guest progress. Activate your account with email and password before disconnecting if you want to keep your save. Disconnect anyway?',
+        t`You are using a guest session. Disconnecting now will delete this guest progress. Activate your account with email and password before disconnecting if you want to keep your save. Disconnect anyway?`,
       )
       if (!confirmed) {
         return false

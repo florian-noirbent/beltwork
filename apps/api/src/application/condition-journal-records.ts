@@ -111,6 +111,7 @@ function clearedText(
           building_type: condition.buildingType,
           blueprint_id: condition.blueprintId,
           reason: condition.reason,
+          hold_minutes: HOLD_MINUTES,
         },
       }
   }

@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import { factorySpeedText } from '../../../../components/station/stationStatusModel'
 import type { StationStatusRow } from '../../../../types/app'
 
@@ -16,12 +17,12 @@ function figure(label: string, value: string, warning = false): PanelFigure {
 
 export function lifeSupportFigures(status: StationStatusRow): PanelFigure[] {
   return [
-    figure('Highest factory level', String(status.allowedFactoryLevel)),
+    figure(t`Highest factory level`, String(status.allowedFactoryLevel)),
     figure(
-      'Life support',
-      status.lifeSupportDry ? 'Dry: factories run at their slowest' : 'Supplied',
+      t`Life support`,
+      status.lifeSupportDry ? t`Dry: factories run at their slowest` : t`Supplied`,
       status.lifeSupportDry,
     ),
-    figure('Factory speed', factorySpeedText(status), status.slowdownReason !== null),
+    figure(t`Factory speed`, factorySpeedText(status), status.slowdownReason !== null),
   ]
 }

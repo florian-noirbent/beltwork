@@ -85,6 +85,7 @@ describe('strategyPrompt', () => {
     event_type: 'test',
     importance: 'warning',
     description,
+    metadata: {},
     occurred_at: hoursLater(hours),
   })
   const prompt = strategyPrompt({

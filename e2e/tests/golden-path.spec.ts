@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test'
-import { formatCredits } from '../../apps/web/src/features/wallet/creditsFormat'
 import { recordContentSecurityPolicyViolations } from '../support/contentSecurityPolicy'
 import { GameApi, type ClockStepping } from '../support/gameApi'
 import { MapScreen } from '../support/mapScreen'
@@ -19,6 +18,9 @@ import {
   type ResourceLines,
 } from '../support/snapshots'
 import { StationScreen } from '../support/stationScreen'
+
+/** As the page writes it in English. */
+const formatCredits = (credits: number) => `${credits.toLocaleString('en-US')} cr`
 
 /** Ids in `gameconfig/buildings.json`. */
 const LIFE_SUPPORT = 'life_support'

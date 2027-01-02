@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { Objective } from '@beltwork/contracts'
 import { Link } from 'react-router-dom'
 import { CONTRACTS_PATH } from '../../features/contracts/contractLinks'
@@ -31,8 +33,8 @@ type SessionSceneProps = {
 function SessionScene({ goals, nextGuide, onClose }: SessionSceneProps) {
   return (
     <BigMoment
-      eyebrow={`${goals.length} of ${goals.length} goals`}
-      title="First session complete"
+      eyebrow={t`${goals.length} of ${goals.length} goals`}
+      title={t`First session complete`}
       moment="session.completed"
       onClose={onClose}
       picture={
@@ -43,7 +45,7 @@ function SessionScene({ goals, nextGuide, onClose }: SessionSceneProps) {
       }
     >
       <p className="relative m-0 animate-rise-in text-sm text-slate-200 [animation-delay:300ms]">
-        Your station mines, refines, builds and trades.
+        <Trans>Your station mines, refines, builds and trades.</Trans>
       </p>
       {nextGuide === null ? null : <NextList guide={nextGuide} />}
       <button
@@ -51,7 +53,7 @@ function SessionScene({ goals, nextGuide, onClose }: SessionSceneProps) {
         onClick={onClose}
         className={`${stationButtonClassName} relative min-w-40`}
       >
-        Continue
+        <Trans>Continue</Trans>
       </button>
     </BigMoment>
   )
@@ -63,10 +65,12 @@ function NextList({ guide }: { guide: StationGuide }) {
     // It opens under the title a moment later, so that the title is read first. Its place is kept
     // from the start, so that the button under it never moves.
     <section
-      aria-label={`Next: ${guide.title}`}
+      aria-label={t`Next: ${guide.title}`}
       className="relative w-full animate-reveal-down rounded-2xl border border-sky-300/25 bg-slate-950/60 p-4 text-left [animation-delay:900ms]"
     >
-      <h3 className="m-0 text-sm font-medium text-sky-100">Next: {guide.title}</h3>
+      <h3 className="m-0 text-sm font-medium text-sky-100">
+        <Trans>Next: {guide.title}</Trans>
+      </h3>
       <ol className="mt-2 mb-0 grid list-none gap-1.5 p-0 text-sm text-slate-200">
         {guide.objectives.map((step) => (
           <li key={step.id} className="flex items-center gap-2">
@@ -77,7 +81,12 @@ function NextList({ guide }: { guide: StationGuide }) {
               {isObjectiveDone(step) ? <UiIcon name="check" className="size-2.5" /> : null}
             </span>
             {step.title}
-            {isObjectiveDone(step) ? <span className="sr-only"> (done)</span> : null}
+            {isObjectiveDone(step) ? (
+              <span className="sr-only">
+                {' '}
+                <Trans>(done)</Trans>
+              </span>
+            ) : null}
           </li>
         ))}
       </ol>
@@ -88,8 +97,8 @@ function NextList({ guide }: { guide: StationGuide }) {
 function ContractsScene({ onClose }: { onClose: () => void }) {
   return (
     <BigMoment
-      eyebrow="New on the menu"
-      title="Contracts unlocked"
+      eyebrow={t`New on the menu`}
+      title={t`Contracts unlocked`}
       moment="contracts.unlocked"
       onClose={onClose}
       picture={
@@ -99,14 +108,14 @@ function ContractsScene({ onClose }: { onClose: () => void }) {
       }
     >
       <p className="relative m-0 animate-rise-in text-sm text-slate-200 [animation-delay:300ms]">
-        Every week Mars and the Moon pay for the advanced components you deliver.
+        <Trans>Every week Mars and the Moon pay for the advanced components you deliver.</Trans>
       </p>
       <footer className="relative flex animate-rise-in flex-wrap justify-center gap-3 [animation-delay:420ms]">
         <button type="button" onClick={onClose} className={stationSecondaryButtonClassName}>
-          Later
+          <Trans>Later</Trans>
         </button>
         <Link to={CONTRACTS_PATH} onClick={onClose} className={stationButtonClassName}>
-          Open Contracts
+          <Trans>Open Contracts</Trans>
         </Link>
       </footer>
     </BigMoment>

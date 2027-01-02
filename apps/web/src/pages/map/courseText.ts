@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { MapStation } from '../../types/app'
 import { formatDurationMs } from '../market/marketFormat'
 
@@ -15,6 +16,6 @@ export function courseText(
     return null
   }
   return arrivesAtMs === null
-    ? `Waits for ${supply} to drift on`
-    : `Parks in ${formatDurationMs(arrivesAtMs - nowMs)}`
+    ? t`Waits for ${supply} to drift on`
+    : t`Parks in ${formatDurationMs(arrivesAtMs - nowMs)}`
 }

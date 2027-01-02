@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { ChatMessage } from '@beltwork/contracts'
 import { useId } from 'react'
 import { UiIcon } from '../icons/UiIcon'
@@ -32,7 +33,7 @@ export function ChatMessageItem({ message, now, isOpen, onToggle, onBlock }: Cha
           // Taller than its line for a finger, without making the line taller.
           <button
             type="button"
-            aria-label={`Report or block ${message.author_name}`}
+            aria-label={t`Report or block ${message.author_name}`}
             aria-expanded={isOpen}
             aria-controls={isOpen ? actionsId : undefined}
             onClick={onToggle}

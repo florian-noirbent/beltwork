@@ -1,13 +1,14 @@
+import { t } from '@lingui/core/macro'
 import type { CanvasElementListItem } from '../../components/CanvasElementList'
 import type { MapElement, MapElementRef, MapElementType } from '../../types/app'
 import { withMapEntityRenderer } from './panels/entityRenderers'
 
 /** The order of the entries is the order of the groups in the list. */
 const GROUP_BY_TYPE: Record<MapElementType, string> = {
-  station: 'Stations',
-  hub: 'Trading hubs',
-  cycler: 'Aldrin Cycler',
-  asteroid: 'Asteroids',
+  station: t`Stations`,
+  hub: t`Trading hubs`,
+  cycler: t`Aldrin Cycler`,
+  asteroid: t`Asteroids`,
 }
 
 const TYPE_ORDER = Object.keys(GROUP_BY_TYPE) as MapElementType[]
@@ -39,10 +40,10 @@ export function mapElementListItems(elements: readonly MapElement[]): CanvasElem
 function listLabel(element: MapElement): string {
   const name = withMapEntityRenderer(element, (renderer, data) => renderer.getLabel(data))
   if (element.type === 'station' && element.data.helpRequest !== null) {
-    return `${name}, needs a help crate`
+    return t`${name}, needs a help crate`
   }
   if (element.type !== 'asteroid') {
     return name
   }
-  return `${name} at ${Math.round(element.data.x)}, ${Math.round(element.data.y)}`
+  return t`${name} at ${Math.round(element.data.x)}, ${Math.round(element.data.y)}`
 }

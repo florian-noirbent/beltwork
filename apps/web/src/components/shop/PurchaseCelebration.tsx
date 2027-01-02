@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
 import { flyContents } from '../../features/effects/gainFlight'
@@ -54,8 +56,8 @@ function Celebration({ product, onClose }: { product: ShopProduct; onClose: () =
   const name = productName(product)
   return (
     <BigMoment
-      eyebrow="Thank you, commander"
-      title={isVip ? `${name} is active` : `${name} received`}
+      eyebrow={t`Thank you, commander`}
+      title={isVip ? t`${name} is active` : t`${name} received`}
       moment={isVip ? 'vip.started' : 'purchase.delivered'}
       onClose={close}
       isPictureWide
@@ -69,8 +71,8 @@ function Celebration({ product, onClose }: { product: ShopProduct; onClose: () =
     >
       <p className="relative m-0 animate-rise-in text-sm text-slate-200 [animation-delay:300ms]">
         {isVip
-          ? 'Thank you for supporting the game.'
-          : 'It is in your station. Thank you for supporting the game.'}
+          ? t`Thank you for supporting the game.`
+          : t`It is in your station. Thank you for supporting the game.`}
       </p>
       <div className="relative min-w-60 rounded-2xl border border-amber-300/25 bg-slate-950/60 px-5 py-4 text-left">
         {isVip ? (
@@ -89,7 +91,7 @@ function Celebration({ product, onClose }: { product: ShopProduct; onClose: () =
         onClick={close}
         className={`${stationButtonClassName} relative min-w-40`}
       >
-        Back to the game
+        <Trans>Back to the game</Trans>
       </button>
     </BigMoment>
   )

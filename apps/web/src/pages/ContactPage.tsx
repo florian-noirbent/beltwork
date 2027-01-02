@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import {
   CONTACT_MESSAGE_MAX_LENGTH,
   CONTACT_TOPICS,
@@ -25,13 +27,13 @@ import { sendContactMessage } from '../features/site/api'
 import { useSite } from '../features/site/useSite'
 
 const TOPIC_LABELS: Record<ContactTopic, string> = {
-  question: 'A question about the game',
-  bug: 'Something does not work',
-  account: 'My account',
-  purchase: 'A purchase',
-  report: 'Report a player or a chat message',
-  privacy: 'Privacy and my data',
-  other: 'Something else',
+  question: t`A question about the game`,
+  bug: t`Something does not work`,
+  account: t`My account`,
+  purchase: t`A purchase`,
+  report: t`Report a player or a chat message`,
+  privacy: t`Privacy and my data`,
+  other: t`Something else`,
 }
 
 /** The counter shows once fewer characters are left. */
@@ -46,13 +48,18 @@ export function ContactPage() {
 
   return (
     <SitePage
-      title="Contact"
-      intro="A question, a bug, a player to report? Write to us and we answer by email."
+      title={t`Contact`}
+      intro={t`A question, a bug, a player to report? Write to us and we answer by email.`}
     >
       {site === null && !hasFailed ? (
-        <LoadingState>Loading the form...</LoadingState>
+        <LoadingState>
+          <Trans>Loading the form...</Trans>
+        </LoadingState>
       ) : site?.email_available === false ? (
-        <EmailUnavailable what="The contact form" email={site.publisher.email} />
+        <EmailUnavailable
+          text={t`The contact form isn't available yet.`}
+          email={site.publisher.email}
+        />
       ) : (
         <ContactForm publisherEmail={site?.publisher.email ?? null} />
       )}
@@ -62,10 +69,10 @@ export function ContactPage() {
 
 function contactErrorMessage(error: unknown): string {
   return apiErrorCodeOf(error) === 'invalid_payload'
-    ? 'Check your email address and your message, then send it again.'
+    ? t`Check your email address and your message, then send it again.`
     : requestErrorMessage(
         error,
-        'Your message could not be sent. Check your connection and try again.',
+        t`Your message could not be sent. Check your connection and try again.`,
       )
 }
 
@@ -102,8 +109,10 @@ function ContactForm({ publisherEmail }: { publisherEmail: SitePublisher['email'
     return (
       <div className="grid justify-items-start gap-5">
         <SentMessage>
-          Thank you, your message is sent. We answer at{' '}
-          <span className="wrap-anywhere text-slate-50">{email}</span>.
+          <Trans>
+            Thank you, your message is sent. We answer at{' '}
+            <span className="wrap-anywhere text-slate-50">{email}</span>.
+          </Trans>
         </SentMessage>
         <button
           type="button"
@@ -113,7 +122,7 @@ function ContactForm({ publisherEmail }: { publisherEmail: SitePublisher['email'
             setStatus('writing')
           }}
         >
-          Write another message
+          <Trans>Write another message</Trans>
         </button>
       </div>
     )
@@ -123,7 +132,7 @@ function ContactForm({ publisherEmail }: { publisherEmail: SitePublisher['email'
     <form onSubmit={(event) => void handleSubmit(event)} className="relative grid gap-5">
       <div className="grid gap-1.5">
         <label htmlFor="contact-topic" className={stationLabelClassName}>
-          What is it about?
+          <Trans>What is it about?</Trans>
         </label>
         <select
           id="contact-topic"
@@ -141,7 +150,7 @@ function ContactForm({ publisherEmail }: { publisherEmail: SitePublisher['email'
 
       <div className="grid gap-1.5">
         <label htmlFor="contact-name" className={stationLabelClassName}>
-          Your name (optional)
+          <Trans>Your name (optional)</Trans>
         </label>
         <input
           id="contact-name"
@@ -156,7 +165,7 @@ function ContactForm({ publisherEmail }: { publisherEmail: SitePublisher['email'
 
       <div className="grid gap-1.5">
         <label htmlFor="contact-email" className={stationLabelClassName}>
-          Your email
+          <Trans>Your email</Trans>
         </label>
         <input
           id="contact-email"
@@ -172,7 +181,7 @@ function ContactForm({ publisherEmail }: { publisherEmail: SitePublisher['email'
 
       <div className="grid gap-1.5">
         <label htmlFor="contact-message" className={stationLabelClassName}>
-          Your message
+          <Trans>Your message</Trans>
         </label>
         <textarea
           id="contact-message"
@@ -186,9 +195,9 @@ function ContactForm({ publisherEmail }: { publisherEmail: SitePublisher['email'
         />
         <p id="contact-message-hint" className="m-0 min-h-5 text-sm text-slate-300">
           {charactersLeft <= COUNTER_FROM_LEFT
-            ? `${charactersLeft} characters left`
+            ? t`${charactersLeft} characters left`
             : topic === 'report'
-              ? "Tell us the commander's name, what was said, and when."
+              ? t`Tell us the commander's name, what was said, and when.`
               : null}
         </p>
       </div>
@@ -201,11 +210,16 @@ function ContactForm({ publisherEmail }: { publisherEmail: SitePublisher['email'
           {publisherEmail === null ? null : (
             <>
               {' '}
-              You can also write to{' '}
-              <a href={`mailto:${publisherEmail}`} className={`${siteLinkClassName} wrap-anywhere`}>
-                {publisherEmail}
-              </a>
-              .
+              <Trans>
+                You can also write to{' '}
+                <a
+                  href={`mailto:${publisherEmail}`}
+                  className={`${siteLinkClassName} wrap-anywhere`}
+                >
+                  {publisherEmail}
+                </a>
+                .
+              </Trans>
             </>
           )}
         </p>
@@ -215,7 +229,7 @@ function ContactForm({ publisherEmail }: { publisherEmail: SitePublisher['email'
         disabled={status === 'sending'}
         className={`${siteButtonClassName} justify-self-start`}
       >
-        {status === 'sending' ? 'Sending...' : 'Send'}
+        {status === 'sending' ? t`Sending...` : t`Send`}
       </button>
     </form>
   )

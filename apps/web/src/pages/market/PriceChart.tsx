@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import {
   HUB_PRICE_HISTORY_RANGE_VALUES,
   type HubPriceHistoryRange,
@@ -30,9 +32,15 @@ type PriceChartProps = {
 }
 
 const MODE_LABELS: ReadonlyArray<readonly [PriceChartMode, string]> = [
-  ['line', 'Line'],
-  ['candles', 'Candles'],
+  ['line', t`Line`],
+  ['candles', t`Candles`],
 ]
+
+const RANGE_LABELS: Readonly<Record<HubPriceHistoryRange, string>> = {
+  '24h': t`24h`,
+  '7d': t`7d`,
+  '30d': t`30d`,
+}
 
 type LoadedHistory = { key: string; history: HubPriceHistoryResponse }
 
@@ -128,14 +136,18 @@ export function PriceChart({
   const summary = history === null ? null : chartSummary(history)
 
   return (
-    <section aria-label={`Price chart of ${name}`} className="grid gap-2">
+    <section aria-label={t`Price chart of ${name}`} className="grid gap-2">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h3 className="text-sm text-sky-100">Spot price of {name}</h3>
+        <h3 className="text-sm text-sky-100">
+          <Trans>Spot price of {name}</Trans>
+        </h3>
         <p className="m-0 text-xs text-slate-400">
-          Stock / target{' '}
-          <span className="text-sm text-slate-200 tabular-nums">
-            {formatUnits(stockUnits)} / {formatUnits(targetStockUnits)}
-          </span>
+          <Trans>
+            Stock / target{' '}
+            <span className="text-sm text-slate-200 tabular-nums">
+              {formatUnits(stockUnits)} / {formatUnits(targetStockUnits)}
+            </span>
+          </Trans>
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -151,19 +163,21 @@ export function PriceChart({
               className={`text-sm ${changeRate > 0 ? 'text-emerald-300' : changeRate < 0 ? 'text-rose-300' : 'text-slate-300'}`}
             >
               {changeRate > 0 ? '+' : ''}
-              {formatRate(changeRate)} in {range}
+              <Trans>
+                {formatRate(changeRate)} in {RANGE_LABELS[range]}
+              </Trans>
             </span>
           )}
         </p>
         <div className="flex flex-wrap gap-3">
           <ChoiceButtons
-            label="Chart range"
-            choices={HUB_PRICE_HISTORY_RANGE_VALUES.map((value) => [value, value])}
+            label={t`Chart range`}
+            choices={HUB_PRICE_HISTORY_RANGE_VALUES.map((value) => [value, RANGE_LABELS[value]])}
             selected={range}
             onSelect={setRange}
           />
           <ChoiceButtons
-            label="Chart display"
+            label={t`Chart display`}
             choices={MODE_LABELS}
             selected={mode}
             onSelect={setMode}
@@ -175,26 +189,30 @@ export function PriceChart({
           size="xs"
           message={
             hasViewFailed
-              ? 'The chart could not be loaded. Reload the page to try again.'
-              : 'The price history could not be loaded.'
+              ? t`The chart could not be loaded. Reload the page to try again.`
+              : t`The price history could not be loaded.`
           }
           onRetry={hasViewFailed ? undefined : () => setRetryRevision((revision) => revision + 1)}
         />
       ) : isReady ? (
         <p className="m-0 min-h-8 text-xs text-slate-300 tabular-nums sm:min-h-4">
           {pointed === null
-            ? 'Point at the chart to read a price. Drag to move, pinch or Ctrl + scroll to zoom.'
+            ? t`Point at the chart to read a price. Drag to move, pinch or Ctrl + scroll to zoom.`
             : bucketText(pointed, mode)}
         </p>
       ) : (
-        <LoadingState size="xs">Loading prices...</LoadingState>
+        <LoadingState size="xs">
+          <Trans>Loading prices...</Trans>
+        </LoadingState>
       )}
       {/* The library measures its container, so it stays in the page while a history loads. */}
       <div
         ref={containerRef}
         role="img"
         aria-hidden={!isReady}
-        aria-label={`Spot price of ${name} over ${range}${summary === null ? '' : `: ${summary}`}`}
+        aria-label={[t`Spot price of ${name} over ${RANGE_LABELS[range]}`, summary]
+          .filter((part) => part !== null)
+          .join(': ')}
         className={`h-72 w-full overflow-hidden rounded-lg bg-slate-950/50 ${isReady ? '' : 'invisible'}`}
       />
       <a
@@ -203,7 +221,7 @@ export function PriceChart({
         rel="noreferrer"
         className="justify-self-end text-xs text-slate-400 underline"
       >
-        Charts by TradingView
+        <Trans>Charts by TradingView</Trans>
       </a>
     </section>
   )

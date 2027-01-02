@@ -1,4 +1,5 @@
 import type { CatalogResponse } from '@beltwork/contracts'
+import { gameText } from '../../i18n/gameText'
 import {
   buildingIconScale,
   getBuildingIcon,
@@ -9,7 +10,7 @@ import {
 
 /**
  * The game catalog as the web app reads it. The lookups never fail: an id the catalog does not list
- * gets its id as name and the fallback icon of its family.
+ * gets its id as name and the fallback icon of its family. Its texts are in the language of the page.
  */
 
 type CatalogResourceEntry = {
@@ -93,7 +94,7 @@ export function createCatalog(response: CatalogResponse): Catalog {
     resources: createSection(
       response.resources.map((resource) => ({
         id: resource.id,
-        name: resource.name,
+        name: gameText(resource.name),
         iconPath: getIconPath('resource', resource.icon),
         tags: resource.tags,
       })),
@@ -102,10 +103,10 @@ export function createCatalog(response: CatalogResponse): Catalog {
     buildings: createSection(
       response.buildings.map((building) => ({
         id: building.id,
-        name: building.name,
+        name: gameText(building.name),
         icon: building.icon,
         iconPath: getIconPath('building', building.icon),
-        description: building.description,
+        description: gameText(building.description),
         maxLevel: building.max_level,
         enabled: building.enabled,
       })),
@@ -114,9 +115,9 @@ export function createCatalog(response: CatalogResponse): Catalog {
     blueprints: createSection(
       response.blueprints.map((blueprint) => ({
         id: blueprint.id,
-        name: blueprint.name,
+        name: gameText(blueprint.name),
         iconPath: getIconPath('blueprint', blueprint.icon),
-        description: blueprint.description,
+        description: gameText(blueprint.description),
         buildingId: blueprint.building_id,
         minBuildingLevel: blueprint.min_building_level,
         inputs: blueprint.inputs.map(toRecipeLine),

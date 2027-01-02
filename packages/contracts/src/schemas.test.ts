@@ -58,7 +58,6 @@ import {
   type HubTradeDock,
 } from './hub.js'
 import {
-  JOURNAL_EVENT_TYPE_REGISTRY,
   JOURNAL_EVENT_TYPES,
   journalEventsQuerySchema,
   journalEventsResponseSchema,
@@ -362,14 +361,6 @@ describe('journal event type registry', () => {
       expect(journalEventTypeSchema.parse(eventType)).toBe(eventType)
     }
     expect(journalEventTypeSchema.safeParse('station.unknown.v1').success).toBe(false)
-  })
-
-  it('gives every type a label of its own', () => {
-    const labels = JOURNAL_EVENT_TYPES.map(
-      (eventType) => JOURNAL_EVENT_TYPE_REGISTRY[eventType].label,
-    )
-    expect(labels.every((label) => label.length > 0)).toBe(true)
-    expect(new Set(labels).size).toBe(labels.length)
   })
 })
 
@@ -816,6 +807,7 @@ describe('response schemas', () => {
             event_type: 'tests.journal.entry.v1',
             importance: 'warning',
             description: 'Rig returned',
+            metadata: { amount: 3 },
             occurred_at: '2026-12-13T10:00:00.000Z',
           },
         ],

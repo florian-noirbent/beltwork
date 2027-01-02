@@ -74,7 +74,7 @@ jobs:
       - run: npm run lint
 
   config:
-    name: Game config
+    name: Game config and texts
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -83,6 +83,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm run config:validate
+      # The texts of every language, in locales/.
+      - run: npm run i18n:check
 
   audit:
     name: Dependency audit

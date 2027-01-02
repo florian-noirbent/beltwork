@@ -66,7 +66,7 @@ async function startPlayer() {
     saveCredentials,
     /** Sends the email and waits for it, which the route does not. */
     async requestToken(): Promise<string> {
-      await sendPasswordResetEmail(services, EMAIL)
+      await sendPasswordResetEmail(services, EMAIL, 'en')
       return tokenOf(email)
     },
     reset: (token: string, password = NEW_PASSWORD) =>
@@ -132,6 +132,24 @@ describe.runIf(runDbTests)('password reset', () => {
     )
   })
 
+  it('writes the email in the language of the page that asked for it', async () => {
+    const player = await startPlayer()
+
+    await player.app.inject({
+      method: 'POST',
+      url: '/v1/auth/password-reset/request',
+      headers: { 'accept-language': 'fr-CA,fr;q=0.9,en;q=0.8' },
+      payload: { email: EMAIL },
+    })
+
+    await vi.waitFor(() => expect(player.email.sent).toHaveLength(1))
+    const [{ subject, text }] = player.email.sent
+    expect(subject).toBe('Beltwork\u00a0: choisissez un nouveau mot de passe')
+    expect(text).toContain('Ouvrez ce lien')
+    expect(text).not.toContain('email.')
+    expect(await player.reset(tokenOf(player.email))).toMatchObject({ statusCode: 200 })
+  })
+
   it('links to the web app of the settings', async () => {
     const player = await startPlayer()
     player.services.env = { ...player.services.env, WEB_APP_URL: 'https://beltwork.example' }
@@ -145,7 +163,7 @@ describe.runIf(runDbTests)('password reset', () => {
     const response = await player.post('/v1/auth/password-reset/request', {
       email: 'nobody@example.com',
     })
-    await sendPasswordResetEmail(player.services, 'nobody@example.com')
+    await sendPasswordResetEmail(player.services, 'nobody@example.com', 'en')
 
     expect(response.statusCode).toBe(200)
     expect(response.json()).toEqual({ ok: true })
@@ -170,7 +188,7 @@ describe.runIf(runDbTests)('password reset', () => {
 
   it('sends one email per account every two minutes, however many ask at once', async () => {
     const player = await startPlayer()
-    const request = () => sendPasswordResetEmail(player.services, EMAIL)
+    const request = () => sendPasswordResetEmail(player.services, EMAIL, 'en')
 
     await Promise.all([request(), request(), request()])
     player.clock.advance(PASSWORD_RESET_PAUSE_MS - 1)

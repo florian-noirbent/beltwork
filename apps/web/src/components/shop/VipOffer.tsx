@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { ShopVip } from '@beltwork/contracts'
 import { useState } from 'react'
 import {
@@ -17,20 +19,21 @@ import { ProductPrice } from './ProductPrice'
 import { SaleConditions } from './SaleConditions'
 import { StoreImage } from './StoreImage'
 import { VipPerks } from './VipPerks'
+import { dateLocale } from '../../i18n/format'
 
 /** In the player's locale. */
 function formatDate(at: string): string {
-  return new Date(at).toLocaleDateString(undefined, { dateStyle: 'long' })
+  return new Date(at).toLocaleDateString(dateLocale(), { dateStyle: 'long' })
 }
 
 function VipStatus({ vip }: { vip: ShopVip }) {
   if (vip.status === 'payment_failed') {
     return (
       <p className="m-0 max-w-prose text-sm text-amber-200">
-        {vip.name} is off, because your last payment did not go through.{' '}
+        <Trans>{vip.name} is off, because your last payment did not go through.</Trans>{' '}
         {isAppStore(vip.store)
-          ? `Update your payment method in ${APP_STORE_NAMES[vip.store]} to get it back.`
-          : 'Subscribe again to get it back, or cancel so that no other payment is tried.'}
+          ? t`Update your payment method in ${APP_STORE_NAMES[vip.store]} to get it back.`
+          : t`Subscribe again to get it back, or cancel so that no other payment is tried.`}
       </p>
     )
   }
@@ -41,9 +44,9 @@ function VipStatus({ vip }: { vip: ShopVip }) {
   return (
     <p className="m-0 text-xs text-emerald-200">
       {vip.status === 'active' ? (
-        <>Active. Renews on {date}.</>
+        <Trans>Active. Renews on {date}.</Trans>
       ) : (
-        <>Active until {date}. It does not renew.</>
+        <Trans>Active until {date}. It does not renew.</Trans>
       )}
     </p>
   )
@@ -70,21 +73,25 @@ export function VipOffer({ vip }: { vip: ShopVip }) {
             <>
               <ProductPrice price={price}>
                 {' '}
-                <span className="text-sm text-slate-300">per month</span>
+                <span className="text-sm text-slate-300">
+                  <Trans>per month</Trans>
+                </span>
               </ProductPrice>
               <p className="m-0 text-xs text-slate-300">
                 {isNativeApp()
-                  ? 'Renews monthly until you cancel in the settings of the store'
+                  ? t`Renews monthly until you cancel in the settings of the store`
                   : canSubscribe
-                    ? 'Billed monthly until you cancel, taxes included'
-                    : 'Taxes included'}
+                    ? t`Billed monthly until you cancel, taxes included`
+                    : t`Taxes included`}
               </p>
             </>
           )}
           <VipStatus vip={vip} />
         </div>
         {canSubscribe && price !== null ? (
-          <BuyButton product={{ kind: 'vip', vip }}>Subscribe</BuyButton>
+          <BuyButton product={{ kind: 'vip', vip }}>
+            <Trans>Subscribe</Trans>
+          </BuyButton>
         ) : null}
         {isAppStore(store) ? (
           <a
@@ -93,7 +100,7 @@ export function VipOffer({ vip }: { vip: ShopVip }) {
             rel="noreferrer"
             className={`${stationSecondaryButtonClassName} text-center no-underline`}
           >
-            Manage in {APP_STORE_NAMES[store]}
+            <Trans>Manage in {APP_STORE_NAMES[store]}</Trans>
           </a>
         ) : isRenewing ? (
           <button
@@ -102,10 +109,10 @@ export function VipOffer({ vip }: { vip: ShopVip }) {
             onClick={() => setIsConfirming(true)}
             className={stationSecondaryButtonClassName}
           >
-            Cancel renewal
+            <Trans>Cancel renewal</Trans>
           </button>
         ) : null}
-        {canSubscribe ? <SaleConditions refunds="A started month is not refunded." /> : null}
+        {canSubscribe ? <SaleConditions refunds={t`A started month is not refunded.`} /> : null}
       </div>
       {isConfirming ? (
         <CancelRenewalPopup vip={vip} onClose={() => setIsConfirming(false)} />
@@ -123,18 +130,18 @@ function CancelRenewalPopup({ vip, onClose }: { vip: ShopVip; onClose: () => voi
     cancelVip().then(onClose, () => setStatus('failed'))
   }
   return (
-    <Popup title={`Cancel the renewal of ${vip.name}?`} onClose={onClose}>
+    <Popup title={t`Cancel the renewal of ${vip.name}?`} onClose={onClose}>
       <p className="m-0 text-sm text-slate-200">
         {vip.status === 'payment_failed' || vip.paid_until === null
-          ? 'You will not be charged again.'
-          : `You keep ${vip.name} until ${formatDate(vip.paid_until)}, and you will not be charged again.`}
+          ? t`You will not be charged again.`
+          : t`You keep ${vip.name} until ${formatDate(vip.paid_until)}, and you will not be charged again.`}
       </p>
       {status === 'failed' ? (
-        <ErrorState message="The renewal could not be cancelled. Please try again." />
+        <ErrorState message={t`The renewal could not be cancelled. Please try again.`} />
       ) : null}
       <footer className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={onClose} className={stationSecondaryButtonClassName}>
-          Keep {vip.name}
+          <Trans>Keep {vip.name}</Trans>
         </button>
         <button
           type="button"
@@ -142,7 +149,7 @@ function CancelRenewalPopup({ vip, onClose }: { vip: ShopVip; onClose: () => voi
           disabled={status === 'sending'}
           className={stationButtonClassName}
         >
-          Cancel renewal
+          <Trans>Cancel renewal</Trans>
         </button>
       </footer>
     </Popup>

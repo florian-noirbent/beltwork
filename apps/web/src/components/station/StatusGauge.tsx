@@ -19,10 +19,10 @@ const toneClassNames: Record<GaugeTone, { fill: string; text: string }> = {
 
 const toneRanks: Record<GaugeTone, number> = { ok: 0, warning: 1, alert: 2 }
 
-const gaugeIcons: Record<StationGauge['name'], UiIconName> = {
-  Power: 'bolt',
-  Heat: 'heat',
-  Storage: 'storage',
+const gaugeIcons: Record<StationGauge['id'], UiIconName> = {
+  power: 'bolt',
+  heat: 'heat',
+  storage: 'storage',
 }
 
 /**
@@ -56,8 +56,8 @@ export function StatusGauge({ gauge }: { gauge: StationGauge }) {
       className={`@container grid min-w-0 gap-1 ${shown.alertCount > 0 ? 'animate-gauge-alert' : ''}`}
     >
       <p className="m-0 flex items-center gap-1.5 whitespace-nowrap">
-        <span data-effect-target={gauge.name === 'Storage' ? 'storage' : undefined}>
-          <UiIcon name={gaugeIcons[gauge.name]} className="size-3.5 text-slate-400" />
+        <span data-effect-target={gauge.id === 'storage' ? 'storage' : undefined}>
+          <UiIcon name={gaugeIcons[gauge.id]} className="size-3.5 text-slate-400" />
         </span>
         <span className="hidden font-medium text-slate-100 @min-[10rem]:inline">{gauge.name}</span>
         <span

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { DailyGift } from '@beltwork/contracts'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useCatalog } from '../../features/catalog/useCatalog'
@@ -16,6 +18,7 @@ import { ErrorState } from '../feedback/StateMessages'
 import { stationButtonClassName } from '../styles'
 import { DealContents } from './DealContents'
 import { GiftPod } from './GiftPod'
+import { dateLocale } from '../../i18n/format'
 
 const COUNTDOWN_TICK_MS = 1_000
 const GIFT_PERIOD_MS = 24 * 60 * 60 * 1_000
@@ -56,15 +59,19 @@ export function DailyGiftOffer({ gift }: { gift: DailyGift }) {
         }
       />
       <p className="m-0 text-sm text-slate-300">
-        One free gift a day: {formatCredits(gift.min_value_credits)} to{' '}
-        {formatCredits(gift.max_value_credits)}, or a raw material worth as much.
+        <Trans>
+          One free gift a day: {formatCredits(gift.min_value_credits)} to{' '}
+          {formatCredits(gift.max_value_credits)}, or a raw material worth as much.
+        </Trans>
       </p>
       {gift.received === null ? null : (
         <div role="status" className="grid gap-1.5">
-          <p className="m-0 text-sm text-emerald-200">You received:</p>
+          <p className="m-0 text-sm text-emerald-200">
+            <Trans>You received:</Trans>
+          </p>
           <div className={isOpening ? '[&>ul]:text-lg' : undefined}>
             <DealContents
-              deal={{ name: 'the daily gift', ...gift.received }}
+              deal={{ name: t`the daily gift`, ...gift.received }}
               revealAfterMs={isOpening ? CONTENTS_AFTER_MS : null}
               countsUp={isOpening}
               listRef={contentsRef}
@@ -75,9 +82,11 @@ export function DailyGiftOffer({ gift }: { gift: DailyGift }) {
       <div className="mt-auto grid gap-2">
         {isReady ? (
           <>
-            <p className="m-0 font-display text-xl text-slate-50">Free</p>
+            <p className="m-0 font-display text-xl text-slate-50">
+              <Trans>Free</Trans>
+            </p>
             {status === 'failed' ? (
-              <ErrorState message="The gift could not be opened. Please try again." />
+              <ErrorState message={t`The gift could not be opened. Please try again.`} />
             ) : null}
             <button
               type="button"
@@ -85,11 +94,13 @@ export function DailyGiftOffer({ gift }: { gift: DailyGift }) {
               disabled={status === 'sending'}
               className={stationButtonClassName}
             >
-              Open the gift
+              <Trans>Open the gift</Trans>
             </button>
           </>
         ) : leftMs <= 0 ? (
-          <p className="m-0 text-xs text-slate-300">Your next gift is on its way.</p>
+          <p className="m-0 text-xs text-slate-300">
+            <Trans>Your next gift is on its way.</Trans>
+          </p>
         ) : (
           <div className="flex items-center gap-3">
             <span aria-hidden="true" className="relative grid size-12 shrink-0 place-items-center">
@@ -104,11 +115,13 @@ export function DailyGiftOffer({ gift }: { gift: DailyGift }) {
               />
             </span>
             <p className="m-0 text-xs text-slate-300">
-              Next gift in {formatDuration(leftMs / 1_000)}, at{' '}
-              <time dateTime={gift.resets_at}>
-                {resetsAt.toLocaleTimeString(undefined, { timeStyle: 'short' })}
-              </time>
-              .
+              <Trans>
+                Next gift in {formatDuration(leftMs / 1_000)}, at{' '}
+                <time dateTime={gift.resets_at}>
+                  {resetsAt.toLocaleTimeString(dateLocale(), { timeStyle: 'short' })}
+                </time>
+                .
+              </Trans>
             </p>
           </div>
         )}

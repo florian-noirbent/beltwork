@@ -1,3 +1,5 @@
+import { plural, t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { stationSecondaryButtonClassName } from '../../../../components/styles'
 import type { StationFactoryJobStatus } from '@beltwork/contracts'
 import { ProgressBar } from '../../../../components/ProgressBar'
@@ -8,9 +10,9 @@ import { formatDuration } from '../../../../components/formatDuration'
 import { cycleDurationSeconds, cycleProgress, cycleSecondsLeft } from './factoryPanelModel'
 
 const statusLabel: Record<StationFactoryJobStatus, string> = {
-  running: 'Running',
-  blocked: 'Blocked',
-  completed: 'Batch complete',
+  running: t`Running`,
+  blocked: t`Blocked`,
+  completed: t`Batch complete`,
 }
 
 const statusClassName: Record<StationFactoryJobStatus, string> = {
@@ -36,12 +38,16 @@ function RunningCycle({ job }: { job: FactoryJobRow }) {
       <ProgressBar
         progress={cycleProgress(job, nowMs)}
         colorClassName="bg-teal-400"
-        label="Cycle progress"
+        label={t`Cycle progress`}
         isRunning
       />
       <p className="m-0 text-xs text-slate-300">
-        {durationSeconds === null ? null : `Cycle time: ${formatDuration(durationSeconds)}`}
-        {secondsLeft === null ? null : `, ends in ${formatDuration(secondsLeft)}`}
+        {[
+          durationSeconds === null ? null : t`Cycle time: ${formatDuration(durationSeconds)}`,
+          secondsLeft === null ? null : t`ends in ${formatDuration(secondsLeft)}`,
+        ]
+          .filter((part) => part !== null)
+          .join(', ')}
       </p>
     </>
   )
@@ -54,30 +60,32 @@ export function FactoryJobCard({ job, isActionPending, onStop }: FactoryJobCardP
   if (job === null) {
     return (
       <section
-        aria-label="Current job"
+        aria-label={t`Current job`}
         className="rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-300"
       >
-        <p className="m-0">Idle: no blueprint is running.</p>
+        <p className="m-0">
+          <Trans>Idle: no blueprint is running.</Trans>
+        </p>
       </section>
     )
   }
 
   return (
     <section
-      aria-label="Current job"
+      aria-label={t`Current job`}
       className="grid gap-2 rounded-md border border-slate-400/30 bg-slate-900/55 p-3 text-sm text-slate-100"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="font-semibold text-sky-100">{blueprints.name(job.blueprintId)}</span>
-        <span className={`rounded px-2 py-0.5 text-xs ${statusClassName[job.status]}`}>
+        <span className={`shrink-0 rounded px-2 py-0.5 text-xs ${statusClassName[job.status]}`}>
           {statusLabel[job.status]}
         </span>
       </div>
 
       <p className="m-0 text-xs text-slate-300">
         {job.targetCycles === null
-          ? `Continuous: ${job.cyclesCompleted} cycles completed`
-          : `Batch: ${job.cyclesCompleted} of ${job.targetCycles} cycles completed`}
+          ? t`Continuous: ${plural(job.cyclesCompleted, { one: '# cycle completed', other: '# cycles completed' })}`
+          : t`Batch: ${job.cyclesCompleted} of ${job.targetCycles} cycles completed`}
       </p>
 
       {job.status === 'running' ? <RunningCycle job={job} /> : null}
@@ -88,11 +96,11 @@ export function FactoryJobCard({ job, isActionPending, onStop }: FactoryJobCardP
         className={stationSecondaryButtonClassName}
         onClick={onStop}
       >
-        {job.status === 'completed' ? 'Clear job' : 'Stop production'}
+        {job.status === 'completed' ? t`Clear job` : t`Stop production`}
       </button>
       {job.status === 'running' ? (
         <p className="m-0 text-xs text-slate-400">
-          Stopping returns the inputs of the running cycle.
+          <Trans>Stopping returns the inputs of the running cycle.</Trans>
         </p>
       ) : null}
     </section>

@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { ReactNode } from 'react'
 import { stationFieldClassName, stationSmallButtonClassName } from '../../components/styles'
 import { formatUnits } from './marketFormat'
@@ -40,7 +42,7 @@ export function TripLineEditor({
             inputMode="numeric"
             min={1}
             step={1}
-            aria-label={`Quantity of ${name}`}
+            aria-label={t`Quantity of ${name}`}
             // A line that the player just added waits for its quantity.
             autoFocus={quantity === 0}
             value={quantity === 0 ? '' : quantity}
@@ -51,20 +53,20 @@ export function TripLineEditor({
           />
           <button
             type="button"
-            aria-label={`Maximum of ${name}: ${formatUnits(maxQuantity)}`}
+            aria-label={t`Maximum of ${name}: ${formatUnits(maxQuantity)}`}
             disabled={maxQuantity === 0 || maxQuantity === quantity}
             className={stationSmallButtonClassName}
             onClick={() => onQuantityChange(maxQuantity)}
           >
-            Max {formatUnits(maxQuantity)}
+            <Trans>Max {formatUnits(maxQuantity)}</Trans>
           </button>
           <button
             type="button"
-            aria-label={`Remove ${name}`}
+            aria-label={t`Remove ${name}`}
             className={stationSmallButtonClassName}
             onClick={onRemove}
           >
-            Remove
+            <Trans>Remove</Trans>
           </button>
         </span>
       </div>

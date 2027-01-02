@@ -1,8 +1,13 @@
 import { APPLE_RETURN_PATH } from '@beltwork/contracts'
+import { LANGUAGE_DETAILS } from '../../i18n/languages'
+import { pageLanguage } from '../../i18n/pageLanguage'
 import { isNativeApp } from '../../native/nativeApp'
 
-const SCRIPT_URL =
-  'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js'
+/** With the language of the window that it opens, such as `fr_FR`. */
+function scriptUrl(): string {
+  const locale = LANGUAGE_DETAILS[pageLanguage()].locale.replace('-', '_')
+  return `https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/${locale}/appleid.auth.js`
+}
 
 /** A request that stalls must not keep a player from deleting the account. */
 const SCRIPT_TIMEOUT_MS = 10_000
@@ -41,7 +46,7 @@ let appleAuth: Promise<AppleAuth> | null = null
 export function loadAppleAuth(): Promise<AppleAuth> {
   appleAuth ??= new Promise<AppleAuth>((resolve, reject) => {
     const script = document.createElement('script')
-    script.src = SCRIPT_URL
+    script.src = scriptUrl()
     script.async = true
     const fail = () => {
       window.clearTimeout(timer)

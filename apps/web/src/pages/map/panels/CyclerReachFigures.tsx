@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import type { CyclerReach } from '../../../features/contracts/cyclerReach'
 import { formatDayTime, formatDurationMs } from '../../market/marketFormat'
 
@@ -11,27 +13,38 @@ export function CyclerReachFigures({ reach, nowMs }: CyclerReachFiguresProps) {
   const { tripNow, tripAtClosestApproach, closestApproachAtMs, lastDeliveryAtMs } = reach
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-      <dt className="text-slate-400">A trip now</dt>
+      <dt className="text-slate-400">
+        <Trans>A trip now</Trans>
+      </dt>
       <dd>
         {tripNow === null
-          ? 'Out of reach'
-          : `${formatDurationMs(tripNow.outboundMs)} out, ${formatDurationMs(tripNow.returnMs)} back`}
+          ? t`Out of reach`
+          : t`${formatDurationMs(tripNow.outboundMs)} out, ${formatDurationMs(tripNow.returnMs)} back`}
       </dd>
-      <dt className="text-slate-400">Nearest pass</dt>
+      <dt className="text-slate-400">
+        <Trans>Nearest pass</Trans>
+      </dt>
       <dd>
-        {formatDayTime(closestApproachAtMs)}
-        {closestApproachAtMs <= nowMs ? ' (passed)' : ''}
-        {tripAtClosestApproach === null
-          ? ''
-          : `: ${formatDurationMs(tripAtClosestApproach.outboundMs)} out, ${formatDurationMs(tripAtClosestApproach.returnMs)} back`}
+        {[
+          closestApproachAtMs <= nowMs
+            ? t`${formatDayTime(closestApproachAtMs)} (passed)`
+            : formatDayTime(closestApproachAtMs),
+          tripAtClosestApproach === null
+            ? null
+            : t`${formatDurationMs(tripAtClosestApproach.outboundMs)} out, ${formatDurationMs(tripAtClosestApproach.returnMs)} back`,
+        ]
+          .filter((part) => part !== null)
+          .join(': ')}
       </dd>
-      <dt className="text-slate-400">Last delivery</dt>
+      <dt className="text-slate-400">
+        <Trans>Last delivery</Trans>
+      </dt>
       <dd>
         {lastDeliveryAtMs === null
-          ? 'None this week'
+          ? t`None this week`
           : lastDeliveryAtMs < nowMs
-            ? `${formatDayTime(lastDeliveryAtMs)} (passed)`
-            : `${formatDayTime(lastDeliveryAtMs)} (in ${formatDurationMs(lastDeliveryAtMs - nowMs)})`}
+            ? t`${formatDayTime(lastDeliveryAtMs)} (passed)`
+            : t`${formatDayTime(lastDeliveryAtMs)} (in ${formatDurationMs(lastDeliveryAtMs - nowMs)})`}
       </dd>
     </dl>
   )

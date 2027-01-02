@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { StartConditions } from '../../components/site/StartConditions'
 import { stationButtonClassName } from '../../components/styles'
@@ -13,7 +15,7 @@ export function StartNowButton({ startNow }: { startNow: StartNow }) {
   if (hasSession) {
     return (
       <Link to="/station" className={`${buttonClassName} inline-flex items-center`}>
-        Back to your station
+        <Trans>Back to your station</Trans>
       </Link>
     )
   }
@@ -25,7 +27,7 @@ export function StartNowButton({ startNow }: { startNow: StartNow }) {
         disabled={startNow.isStarting}
         className={buttonClassName}
       >
-        {startNow.isStarting ? 'Starting...' : 'Start now'}
+        {startNow.isStarting ? t`Starting...` : t`Start now`}
       </button>
       {startNow.error !== null ? (
         <p role="alert" className="m-0 text-sm text-rose-300">
@@ -33,7 +35,7 @@ export function StartNowButton({ startNow }: { startNow: StartNow }) {
         </p>
       ) : (
         <p className="m-0 text-sm text-slate-300">
-          No account needed. Add an email later to keep your station.
+          <Trans>No account needed. Add an email later to keep your station.</Trans>
         </p>
       )}
       <StartConditions />

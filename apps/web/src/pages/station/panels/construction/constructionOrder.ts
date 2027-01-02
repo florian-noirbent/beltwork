@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type {
   BuildableBuildingRow,
   BuildingRow,
@@ -150,13 +151,13 @@ export function formatConstructionDuration(totalSeconds: number): string {
   const pad = (value: number) => value.toString().padStart(2, '0')
 
   if (days > 0) {
-    return `${days}d ${pad(hours)}h`
+    return t`${days}d ${pad(hours)}h`
   }
   if (hours > 0) {
-    return `${hours}h ${pad(minutes)}m`
+    return t`${hours}h ${pad(minutes)}m`
   }
   if (minutes > 0) {
-    return `${minutes}m ${pad(rest)}s`
+    return t`${minutes}m ${pad(rest)}s`
   }
-  return `${rest}s`
+  return t`${rest}s`
 }

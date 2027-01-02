@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type { ShopVip } from '@beltwork/contracts'
 import { UiIcon } from '../icons/UiIcon'
 import { perkClassName, perkListClassName, perkRevealAt } from './perkStyles'
@@ -10,7 +11,7 @@ type VipPerksProps = {
 
 export function VipPerks({ vip, revealAfterMs = null }: VipPerksProps) {
   return (
-    <ul aria-label={`What ${vip.name} gives`} className={perkListClassName}>
+    <ul aria-label={t`What ${vip.name} gives`} className={perkListClassName}>
       {vip.perks.map((perk, index) => {
         const reveal = perkRevealAt(revealAfterMs, index)
         return (

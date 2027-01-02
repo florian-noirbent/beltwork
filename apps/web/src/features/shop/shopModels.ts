@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro'
 import type {
   AppStore,
   DailyGift,
@@ -6,6 +7,7 @@ import type {
   ShopStore,
   ShopVip,
 } from '@beltwork/contracts'
+import { numberFormat } from '../../i18n/format'
 
 /** What the player buys, as it was offered: a bought deal leaves the store. */
 export type ShopProduct = { kind: 'deal'; deal: ShopDeal } | { kind: 'vip'; vip: ShopVip }
@@ -69,8 +71,8 @@ export function isAppStore(store: ShopStore | null): store is AppStore {
 }
 
 export const APP_STORE_NAMES: Record<AppStore, string> = {
-  apple: 'the App Store',
-  google: 'Google Play',
+  apple: t`the App Store`,
+  google: t`Google Play`,
 }
 
 /** Where a buyer sees and cancels their subscriptions. A phone opens them in the app of its store. */
@@ -81,6 +83,6 @@ export const STORE_SUBSCRIPTIONS_URLS: Record<AppStore, string> = {
 
 /** `$3.00` */
 export function formatPrice(cents: number, currency: string): string {
-  const format = new Intl.NumberFormat('en-US', { style: 'currency', currency })
+  const format = numberFormat({ style: 'currency', currency })
   return format.format(cents / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2))
 }
